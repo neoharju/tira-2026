@@ -329,7 +329,7 @@ TEST_CASE("task2: percentiles of the histogram") {
 
     std::mt19937_64 rng(3360);
     std::lognormal_distribution<double> latency(11.0, 1.5);  // a median of 60 microseconds, and a long tail
-    for (std::size_t n : {1, 2, 3, 10, 1001, 54321}) {
+    for (std::size_t n : {1, 2, 3, 10, 1000, 1001, 10000, 54321}) {
         CAPTURE(n);
         LatencyHistogram h;
         baseline::SortedLatencies exact;
@@ -359,6 +359,17 @@ TEST_CASE("task2: percentiles of the histogram") {
     CHECK(small.percentile(50) == 50);
     CHECK(small.percentile(75) == 75);
     CHECK(small.percentile(100) == 100);
+
+    // The rank is exact. In double, ceil(99.9 / 100 * 1000) is 1000.
+    CHECK(percentile_rank(99.9, 1000) == 999);
+    CHECK(percentile_rank(99.9, 10000) == 9990);
+    CHECK(percentile_rank(99, 100) == 99);
+    CHECK(percentile_rank(50, 3) == 2);
+    CHECK(percentile_rank(0, 7) == 1);
+    CHECK(percentile_rank(100, 7) == 7);
+    LatencyHistogram thousand;  // 999 is the highest value of its bucket, and 1000 is the maximum
+    for (std::uint64_t v = 1; v <= 1000; ++v) thousand.record(v);
+    CHECK(thousand.percentile(99.9) == 999);
 
     // A value of more than 18 minutes goes into the last bucket, and max() is exact.
     LatencyHistogram large;

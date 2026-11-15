@@ -9,7 +9,9 @@
 //   task 7: train                               (task7_train.cpp)
 //   task 8: poly_eval                           (task8_poly.cpp)
 #pragma once
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -72,6 +74,17 @@ struct Measurement {
 
 // ---------------------------------------------------------------- Task 2
 
+// The rank of the percentile p (0 <= p <= 100) in count >= 1 sorted values:
+// max(1, ceil(p / 100 * count)). Use this function for it. The same formula in
+// double is not exact: 99.9 / 100 * 1000 gives 999.0000000000001, and its ceil
+// is 1000, not 999. This one computes with integers, with p rounded to a
+// thousandth of a per cent.
+inline std::uint64_t percentile_rank(double p, std::uint64_t count) {
+    const auto milli = static_cast<std::uint64_t>(std::llround(std::clamp(p, 0.0, 100.0) * 1000));  // 0 ... 100,000
+    const std::uint64_t rank = count / 100'000 * milli + (count % 100'000 * milli + 99'999) / 100'000;
+    return std::max<std::uint64_t>(1, rank);
+}
+
 // A histogram of latencies in nanoseconds, with a fixed size. It has all values
 // below 128 exactly. From 128 on, each power of two [2^e, 2^(e + 1)) is divided
 // into 64 buckets of the same width, so a bucket is at most 1/64 of its values
@@ -98,7 +111,7 @@ public:
     std::uint64_t max() const { return max_; }
 
     // The value at the percentile p (0 <= p <= 100): find the bucket of the
-    // value with the rank max(1, ceil(p / 100 * count())), counted from the
+    // value with the rank percentile_rank(p, count()), counted from the
     // smallest value. The result is highest_value_of(that bucket), but not more
     // than max(). For no values, the result is 0.
     std::uint64_t percentile(double p) const;
@@ -199,7 +212,7 @@ public:
     }
     std::uint64_t count() const { return values_.size(); }
     std::uint64_t max() const;
-    // The exact value with the rank max(1, ceil(p / 100 * count())).
+    // The exact value with the rank percentile_rank(p, count()).
     std::uint64_t percentile(double p);
 
 private:

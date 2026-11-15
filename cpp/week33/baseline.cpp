@@ -47,9 +47,7 @@ std::uint64_t SortedLatencies::percentile(double p) {
         std::ranges::sort(values_);
         sorted_ = true;
     }
-    const auto n = static_cast<double>(values_.size());
-    const auto rank = static_cast<std::uint64_t>(std::max(1.0, std::ceil(p / 100.0 * n)));
-    return values_[std::min<std::uint64_t>(rank, values_.size()) - 1];
+    return values_[percentile_rank(p, values_.size()) - 1];
 }
 
 void run_closed_loop(Server& server, std::uint64_t requests, LatencyHistogram& histogram) {
