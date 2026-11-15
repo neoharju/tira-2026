@@ -55,6 +55,11 @@ if [ "$(id -u)" = 0 ]; then
 fi
 
 gcc=$(command -v "$gcc") clang=$(command -v "$clang")
+# CMake and CTest of this computer, by their full paths: the PATH of the sandbox
+# has only /usr/bin and /bin, and GitHub's runner image has CMake in /usr/local/bin.
+cmake=$(readlink -f "$(command -v cmake)") || { echo "cmake is needed" >&2; exit 2; }
+ctest="$(dirname "$cmake")/ctest"
+[ -x "$ctest" ] || { echo "no ctest next to $cmake" >&2; exit 2; }
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 log="$out/grade.log"
@@ -140,9 +145,13 @@ for d in bin sbin lib lib32 lib64; do
     if [ -L "/$d" ]; then sandbox_args+=(--symlink "$(readlink "/$d")" "/$d")
     elif [ -d "/$d" ]; then sandbox_args+=(--ro-bind "/$d" "/$d"); fi
 done
-for tool in "$gcc" "$clang"; do  # Mount a compiler outside /usr (for example GCC 16 in /opt) read-only.
+mounted=" "
+for tool in "$gcc" "$clang" "$cmake"; do  # Mount a tool outside /usr (for example GCC 16 in /opt) read-only, one time.
     prefix=$(dirname "$(dirname "$(readlink -f "$tool")")")
-    case "$prefix" in /usr | /usr/*) ;; *) sandbox_args+=(--ro-bind "$prefix" "$prefix") ;; esac
+    case "$prefix" in /usr | /usr/*) continue ;; esac
+    case "$mounted" in *" $prefix "*) continue ;; esac
+    sandbox_args+=(--ro-bind "$prefix" "$prefix")
+    mounted+="$prefix "
 done
 [ -n "$data" ] && [ -d "$data" ] && sandbox_args+=(--ro-bind "$(cd "$data" && pwd)" /grade/data)
 
@@ -164,14 +173,14 @@ run() {
 }
 
 targets=(--target "w${week}_test" --target "w${week}_bench")
-run configure-debug cmake --preset debug -DCMAKE_CXX_COMPILER="$gcc"
-run build-debug cmake --build --preset debug -j "$threads" "${targets[@]}"
-run tests-debug ctest --preset debug -R "^w$week\." --timeout "$step_timeout"
-run configure-tsan cmake --preset tsan -DCMAKE_CXX_COMPILER="$clang"
-run build-tsan cmake --build --preset tsan -j "$threads" "${targets[@]}"
-run tests-tsan ctest --preset tsan -R "^w$week\." --timeout "$step_timeout"
-run configure-release cmake --preset release -DCMAKE_CXX_COMPILER="$gcc"
-run build-release cmake --build --preset release -j "$threads" "${targets[@]}"
+run configure-debug "$cmake" --preset debug -DCMAKE_CXX_COMPILER="$gcc"
+run build-debug "$cmake" --build --preset debug -j "$threads" "${targets[@]}"
+run tests-debug "$ctest" --preset debug -R "^w$week\." --timeout "$step_timeout"
+run configure-tsan "$cmake" --preset tsan -DCMAKE_CXX_COMPILER="$clang"
+run build-tsan "$cmake" --build --preset tsan -j "$threads" "${targets[@]}"
+run tests-tsan "$ctest" --preset tsan -R "^w$week\." --timeout "$step_timeout"
+run configure-release "$cmake" --preset release -DCMAKE_CXX_COMPILER="$gcc"
+run build-release "$cmake" --build --preset release -j "$threads" "${targets[@]}"
 for r in $(seq 1 "$runs"); do
     run "bench-$r" env TIRA_SEED=random "./build/release/week$week/w${week}_bench"
 done
