@@ -20,9 +20,6 @@ concurrency:
   group: cpp-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  GCC16: ${{ github.workspace }}/../gcc16
-
 jobs:
   gcc:
     runs-on: ubuntu-24.04
@@ -34,6 +31,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: The folder of GCC 16
+        # A full path without "..": the cache action cannot save a path with "..",
+        # and the sandbox of the grader cannot follow one.
+        run: echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
 
       - name: Cache GCC 16
         id: cache-gcc
@@ -100,6 +102,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: The folder of GCC 16
+        # A full path without "..": the cache action cannot save a path with "..",
+        # and the sandbox of the grader cannot follow one.
+        run: echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
 
       - name: Restore GCC 16
         uses: actions/cache/restore@v6

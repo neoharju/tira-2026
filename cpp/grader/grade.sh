@@ -54,7 +54,15 @@ if [ "$(id -u)" = 0 ]; then
     echo "warning: run the grader as an unprivileged user: in the sandbox, root outside is still root" >&2
 fi
 
-gcc=$(command -v "$gcc") clang=$(command -v "$clang")
+# The compilers by full paths without ".." and without linked folders: the
+# sandbox has only some folders of this computer, and it cannot follow them.
+canonical() {
+    local p
+    p=$(command -v "$1") || return 1
+    printf '%s/%s\n' "$(cd "$(dirname "$p")" && pwd -P)" "$(basename "$p")"
+}
+gcc=$(canonical "$gcc") || { echo "no GCC: ${TIRA_GCC:-g++}" >&2; exit 2; }
+clang=$(canonical "$clang") || { echo "no Clang: ${TIRA_CLANG:-clang++}" >&2; exit 2; }
 # CMake and CTest of this computer, by their full paths: the PATH of the sandbox
 # has only /usr/bin and /bin, and GitHub's runner image has CMake in /usr/local/bin.
 cmake=$(readlink -f "$(command -v cmake)") || { echo "cmake is needed" >&2; exit 2; }
