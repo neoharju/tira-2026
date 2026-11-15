@@ -1510,3 +1510,135 @@ html.dark .ix-digit { stroke: #0e1018; }
 .en-tbar.is-cur { stroke-width: 2.4; }
 .en-snapdot { fill: var(--vz-c5); stroke: var(--fg); stroke-width: 1; }
 .en-wm { stroke: var(--vz-cur); stroke-width: 2.2; }
+
+/* ============ Part V, chapters 33–34 (viz-perf.js, viz-simd.js): measurement, the core, SIMD ============ */
+
+/* two more categorical colours: 8 rows of a block, 8 accumulators */
+.viz { --pf-c6: #c0398f; --pf-c7: #64748b; }
+html.dark .viz { --pf-c6: #f17ac0; --pf-c7: #a3b0c2; }
+.vz-node.pf-k6 .vz-shape { fill: color-mix(in srgb, var(--pf-c6) 18%, var(--vz-node)); stroke: var(--pf-c6); stroke-width: 2.4; }
+.vz-node.pf-k7 .vz-shape { fill: color-mix(in srgb, var(--pf-c7) 18%, var(--vz-node)); stroke: var(--pf-c7); stroke-width: 2.4; }
+.vz-rect.pf-frame { fill: none; stroke: var(--vz-cur); stroke-width: 2; }
+
+/* the samples of a measurement */
+.pf-bar { fill: color-mix(in srgb, var(--vz-c5) 50%, var(--vz-node)); stroke: var(--vz-c5); stroke-width: .8; }
+.pf-mark { stroke-width: 1.6; }
+.pf-mark.is-min { stroke: var(--vz-ok); }
+.pf-mark.is-med { stroke: var(--vz-cur); stroke-dasharray: 6 3; }
+.pf-mark.is-mean { stroke: var(--vz-c0); stroke-dasharray: 2 3; }
+.pf-marklbl { font: 700 10.5px var(--font-sans); dominant-baseline: central; paint-order: stroke; stroke: var(--bg-soft); stroke-width: 3px; stroke-linejoin: round; }
+html.dark .pf-marklbl { stroke: #0e1018; }
+.pf-marklbl.is-min { fill: var(--vz-ok); }
+.pf-marklbl.is-med { fill: var(--vz-cur); }
+.pf-marklbl.is-mean { fill: var(--vz-c0); }
+.pf-dots { fill: none; stroke: var(--vz-c5); stroke-width: 2.4; stroke-linecap: round; opacity: .75; }
+.pf-dots.is-slow { stroke: var(--vz-c4); stroke-width: 3.4; opacity: 1; }
+
+/* a server, a pause and two load generators */
+.pf-srv { fill: color-mix(in srgb, var(--vz-ok) 24%, var(--vz-node)); stroke: var(--vz-ok); stroke-width: 1; }
+.pf-srv.is-pause { fill: color-mix(in srgb, var(--vz-bad) 34%, var(--vz-node)); stroke: var(--vz-bad); }
+.pf-srvlbl { fill: var(--vz-node-text); font: 700 10px var(--font-sans); text-anchor: middle; dominant-baseline: central; }
+.pf-lat { fill: none; stroke-width: 1.1; }
+.pf-lat.is-closed { stroke: var(--vz-c5); }
+.pf-lat.is-open { stroke: var(--vz-c0); }
+.pf-send { fill: none; stroke: var(--fg-faint); stroke-width: .9; }
+.viz .pf-table { display: table; width: auto; margin: .55rem auto .15rem; border-collapse: collapse; border: 0; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.viz .pf-table th, .viz .pf-table td { padding: .26rem .7rem; border: 0; border-bottom: 1px solid var(--border-soft); background: none; text-align: right; white-space: nowrap; }
+.viz .pf-table th { color: var(--fg-mute); font-weight: 650; }
+.viz .pf-table tbody th, .viz .pf-table thead th:first-child { text-align: left; }
+.viz .pf-table td { color: var(--fg); font: 700 .82rem var(--vz-mono); }
+.viz .pf-table td.is-bad { color: var(--vz-bad); }
+.viz .pf-table td.is-ok { color: var(--vz-ok); }
+.viz .pf-table tbody tr:last-child th, .viz .pf-table tbody tr:last-child td { border-bottom: 0; }
+
+/* chains of additions on the adders */
+.pf-slot { fill: none; stroke: var(--fg-faint); stroke-width: .9; stroke-dasharray: 3 2; }
+.pf-wait { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 2 3; }
+.pf-op { stroke-width: 1.2; }
+.pf-op.k0 { fill: color-mix(in srgb, var(--vz-c5) 32%, var(--vz-node)); stroke: var(--vz-c5); }
+.pf-op.k1 { fill: color-mix(in srgb, var(--vz-c0) 32%, var(--vz-node)); stroke: var(--vz-c0); }
+.pf-op.k2 { fill: color-mix(in srgb, var(--vz-c2) 32%, var(--vz-node)); stroke: var(--vz-c2); }
+.pf-op.k3 { fill: color-mix(in srgb, var(--vz-c1) 32%, var(--vz-node)); stroke: var(--vz-c1); }
+.pf-op.k4 { fill: color-mix(in srgb, var(--vz-c3) 36%, var(--vz-node)); stroke: var(--vz-c3); }
+.pf-op.k5 { fill: color-mix(in srgb, var(--vz-c4) 32%, var(--vz-node)); stroke: var(--vz-c4); }
+.pf-op.k6 { fill: color-mix(in srgb, var(--pf-c6) 32%, var(--vz-node)); stroke: var(--pf-c6); }
+.pf-op.k7 { fill: color-mix(in srgb, var(--pf-c7) 32%, var(--vz-node)); stroke: var(--pf-c7); }
+.pf-oplbl { fill: var(--vz-node-text); font: 700 10px var(--vz-mono); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+
+/* top-down: the slots of a core */
+.pf-td { stroke: var(--bg-soft); stroke-width: 1.4; }
+html.dark .pf-td { stroke: #0e1018; }
+.pf-td.is-R { fill: var(--vz-ok); }
+.pf-td.is-S { fill: var(--vz-c4); }
+.pf-td.is-F { fill: var(--vz-c3); }
+.pf-td.is-B { fill: var(--vz-c5); }
+.pf-tdlbl { fill: var(--vz-on); font: 700 9.5px var(--font-sans); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.pf-tdlbl.is-F { fill: #1f2937; }
+.pf-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.1rem; padding: .45rem .6rem .3rem; color: var(--fg-mute); font-size: .78rem; }
+.pf-key::before { content: ""; display: inline-block; width: .72rem; height: .72rem; margin-right: .35rem; border-radius: 3px; vertical-align: -.07rem; }
+.pf-key.is-R::before { background: var(--vz-ok); }
+.pf-key.is-S::before { background: var(--vz-c4); }
+.pf-key.is-F::before { background: var(--vz-c3); }
+.pf-key.is-B::before { background: var(--vz-c5); }
+.pf-key b { margin-left: .35rem; color: var(--fg); font: 750 .84rem var(--vz-mono); }
+
+/* the roofline */
+.pf-roof { fill: none; stroke: var(--vz-c0); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.pf-roof.is-faded { stroke: var(--fg-faint); stroke-width: 1.4; stroke-dasharray: 5 4; }
+.pf-ridge { stroke: var(--vz-c0); stroke-width: 1; stroke-dasharray: 2 4; opacity: .7; }
+.pf-rooflbl { fill: var(--vz-c0); font: 700 11px var(--font-sans); dominant-baseline: central; }
+.pf-lblbg { fill: var(--bg-soft); stroke: var(--border); stroke-width: 1; }
+html.dark .pf-lblbg { fill: #0e1018; }
+.pf-pt { fill: var(--vz-c5); stroke: var(--vz-bg); stroke-width: 1.5; }
+.pf-pt.is-on { stroke: var(--fg); stroke-width: 2.2; }
+.pf-gap { stroke: var(--fg); stroke-width: 1.4; stroke-dasharray: 3 3; }
+.st-svg.pf-chart { max-width: 680px; }
+.viz-tools .pf-val { white-space: nowrap; }
+.vz-sub.pf-tiny { font-size: 9.5px; }
+@container viz (max-width: 520px) {
+  .vz-sub.pf-tiny { font-size: 11.5px; }
+}
+
+/* rows of lanes (viz-simd.js): a name, and one cell for each lane */
+.sd-grid { display: grid; gap: 3px; overflow-x: auto; overscroll-behavior-x: contain; padding: .1rem .1rem .3rem; font: .76rem/1.3 var(--vz-mono); font-variant-numeric: tabular-nums; }
+.sd-row { display: grid; grid-template-columns: var(--sd-name, 7.6rem) repeat(var(--sd-lanes, 8), minmax(var(--sd-min, 2.1rem), 1fr)); gap: 3px; align-items: center; }
+.sd-name { padding-right: .3rem; color: var(--fg-mute); font: 650 .72rem var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-cell { min-width: 0; padding: .28rem .1rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-elev); color: var(--fg); font-weight: 600; text-align: center; white-space: nowrap; transition: background .3s, border-color .3s, color .3s; }
+.sd-cell:empty::before { content: "\00a0"; }
+.sd-cell.is-half { margin-left: .4rem; }
+.sd-row.is-head .sd-cell { padding-block: 0; border: 0; background: none; color: var(--fg-faint); font-size: .66rem; }
+.sd-row.is-const .sd-cell { background: var(--bg-soft); }
+.sd-row.is-new .sd-cell { animation: vz-flash .9s ease; }
+.sd-cell.is-on { border-color: var(--vz-ok); background: var(--vz-ok-soft); color: var(--vz-ok); }
+.sd-cell.is-off { border-style: dashed; background: none; color: var(--fg-faint); }
+.sd-cell.is-bad { border-color: var(--vz-bad); background: var(--vz-bad-soft); color: var(--vz-bad); }
+.sd-cell.is-hl, .sd-row.is-const .sd-cell.is-hl { border-color: var(--vz-c3); background: color-mix(in srgb, var(--vz-c3) 20%, var(--bg-elev)); }
+.sd-cell.is-ghost { border-color: transparent; background: none; }
+.sd-space { height: .55rem; }
+.viz-tools .sd-text { width: 12.5rem; letter-spacing: .08em; }
+.sd-source { margin: .5rem auto .1rem; max-width: 680px; padding: .5rem .75rem; overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-elev); color: var(--tk-fg); font: .74rem/1.6 var(--vz-mono); }
+.sd-source code { padding: 0; background: none; font: inherit; color: inherit; white-space: pre; }
+
+/* lanes and bytes in the drawings of chapter 34 */
+.sd-half { fill: var(--bg-elev); stroke: var(--border); stroke-width: 1; }
+.sd-lane { stroke-width: 1.6; }
+.sd-lane.is-lo { fill: color-mix(in srgb, var(--vz-c5) 22%, var(--vz-node)); stroke: var(--vz-c5); }
+.sd-lane.is-hi { fill: color-mix(in srgb, var(--vz-c0) 22%, var(--vz-node)); stroke: var(--vz-c0); }
+.sd-lanelbl { fill: var(--vz-node-text); font: 700 13px var(--vz-mono); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.sd-wire { stroke-width: 1.8; stroke-linecap: round; opacity: .8; }
+.sd-wire.is-lo { stroke: var(--vz-c5); }
+.sd-wire.is-hi { stroke: var(--vz-c0); }
+.sd-wire.is-cross { stroke-dasharray: 6 4; stroke-width: 2.2; opacity: 1; }
+.sd-byte { stroke: var(--bg-soft); stroke-width: .6; }
+html.dark .sd-byte { stroke: #0e1018; }
+.sd-byte.is-day { fill: var(--vz-c5); }
+.sd-byte.is-qty { fill: var(--vz-c0); }
+.sd-byte.is-amt { fill: var(--vz-c2); }
+.sd-byte.is-none { fill: color-mix(in srgb, var(--fg-faint) 38%, var(--vz-node)); }
+.sd-split { stroke: var(--fg); stroke-width: 1.4; }
+.sd-reg { fill: none; stroke: var(--fg); stroke-width: 1.8; stroke-dasharray: 5 3; }
+.sd-key::before { content: ""; display: inline-block; width: .72rem; height: .72rem; margin-right: .35rem; border-radius: 3px; vertical-align: -.07rem; }
+.sd-key.is-day::before { background: var(--vz-c5); }
+.sd-key.is-qty::before { background: var(--vz-c0); }
+.sd-key.is-amt::before { background: var(--vz-c2); }
+.sd-key.is-none::before { background: color-mix(in srgb, var(--fg-faint) 38%, var(--vz-node)); }

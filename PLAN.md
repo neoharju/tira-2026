@@ -11,7 +11,9 @@ This file is the agreed plan for new 5-credit courses. The courses continue
 * Parts III and IV (weeks 17–32) are complete. They have 16 chapters with
   interactive figures and 128 tasks. Each task has starting code, tests, a
   benchmark and a calibrated goal in `cpp/`.
-* Part V (weeks 33–40) is the next part. Section 7 gives its plan.
+* Part V (weeks 33–40) is in work. Weeks 33 and 34 are complete: 2 chapters
+  with 15 interactive figures, and 16 tasks with starting code, tests,
+  benchmarks and goals. Section 7 gives the plan of weeks 35–40.
 * Section 8 gives the plan of Part VI.
 * Parts I–II will change to English and to C++ (section 13).
 
@@ -349,7 +351,44 @@ project. Measurement becomes a topic in week 33.
 | 39 | Memory Allocators and Real I/O | — | caches for each thread, asynchronous I/O |
 | 40 | Capstone Project | as the project must have | as the project must have |
 
-### Week 33 — The CPU in Depth and How to Measure
+Weeks 33 and 34 are complete. These are the tasks of the chapters:
+
+| Week | Tasks |
+|---|---|
+| 33 | A stable measurement · A latency histogram without coordinated omission · The sum with more than one accumulator · A partition without branches · The transpose of 8 × 8 floats · The transpose in cache blocks · The training run of a profile · A polynomial at the roof |
+| 34 | Count bits with a table in a register · Decode hexadecimal text · A filter with compress · Values back between the nulls · A dictionary column with a gather · A query on columns · The smallest and the largest value with std::simd · The query with std::simd |
+
+These are the changes against the plan of the two weeks:
+
+* Week 33 has 8 tasks of 1 point. The transpose is two tasks: the block of
+  8 × 8 floats in registers, and the cache blocks.
+* The tasks of week 33 are in the sequence of the chapter. The two tasks on
+  measurement come first, because all other tasks use the method.
+* The goal of the first task is a spread below 10 %. A fixed governor is not
+  a part of the goal: a student cannot change the governor of the course
+  machine or of a virtual machine. The chapter gives the commands.
+* The task on PGO and LTO has no speed goal. The gain of a profile on a small
+  program is some per cent, and it is not stable enough for a goal. The task
+  is the training run: a test compares its mix of operations with the mix of
+  production. The benchmark shows the four builds (`-O3`, LTO, PGO, and the
+  two together). With the training run of the starting code, the build with
+  the two was not faster than `-O3` in our runs (0.98 to 1.02 times). With
+  the reference training run, it was 1.14 to 1.24 times faster. A later
+  calibration on the course machine can make a goal from this difference.
+* The test machine of the two weeks is a virtual machine, and it hides its
+  hardware counters. The chapters give times, counts of instructions from a
+  simulator (Valgrind) and the `perf` commands. The outputs of `perf stat`
+  with hardware counters must come from the course machine.
+* Week 34 has `expand` as its second AVX-512 task. It has no task on scatters.
+* The bonuses are the clock speed of a core from a chain of multiplications
+  (33) and function multiversioning with `target_clones` (34).
+
+The goals of the two weeks come from two virtual machines with 4 cores: an
+Intel Xeon of the Granite Rapids generation, and one of the Emerald Rapids
+generation. Each goal is the lower one of the two calibrations. Calibrate
+them again on the course machine (`cpp/CALIBRATION.md`).
+
+### Week 33 — The CPU in Depth and How to Measure (complete)
 
 **Content:**
 
@@ -395,7 +434,7 @@ project. Measurement becomes a topic in week 33.
 Tene, *How NOT to Measure Latency*; HdrHistogram; the BOLT paper (Panchenko et
 al., CGO 2019); Brendan Gregg, *Systems Performance*.
 
-### Week 34 — Advanced SIMD
+### Week 34 — Advanced SIMD (complete)
 
 **Content:**
 
@@ -707,7 +746,7 @@ checks, because no course uses the template yet.
   * the collections `_material_3`–`_material_5` with `lang: en`;
   * the English interface (navigation, chapter header, search, code blocks,
     zen mode, figure player);
-  * chapters 17–32 with their figures;
+  * chapters 17–34 with their figures;
   * each page loads only the figure scripts of its figures, and the URL of an
     asset contains a hash of its content (`_scripts/asset-data.py`).
 * **Chapter files:** each chapter is a file, for example `_material_5/33.md`:
@@ -723,9 +762,11 @@ checks, because no course uses the template yet.
   ---
   ```
 
-* **Figures:** new modules for Part V (for example `viz-perf.js` and
-  `viz-query.js`). Each figure registers itself as before. `_data/assets.yml`
-  connects each figure to its module.
+* **Figures:** Part V has a module for each chapter: `viz-perf.js` (week 33)
+  and `viz-simd.js` (week 34) are complete, and the next ones follow (for
+  example `viz-query.js`). Each figure registers itself as before.
+  `_data/assets.yml` connects each figure to its module. Each chapter also has
+  a glyph `c-weekNN` in `_includes/icons.html`.
 * **New pages:** see section 14.
 
 ## 11. Sequence of work

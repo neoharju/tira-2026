@@ -2,7 +2,7 @@
 
 This file is written in ASD-STE100 Simplified Technical English (Issue 9).
 
-This folder has the starting code for the tasks of weeks 17–32. It has one
+This folder has the starting code for the tasks of weeks 17–34. It has one
 file for each task, tests for each task, and benchmarks with the speed goals.
 The course material gives the descriptions of the tasks.
 
@@ -12,11 +12,14 @@ The course material gives the descriptions of the tasks.
   (2013), AMD Zen (2017) or newer.
 * GCC 16, CMake 3.25 or newer, and gdb. GCC 14 and GCC 15 also compile the
   code. But the speed goals come from GCC 16, and other compilers give other
-  speedups (week 18 has an example). Measure with GCC 16.
+  speedups (week 18 has an example). Measure with GCC 16. Tasks 7 and 8 of
+  week 34 use the header `<simd>`, which only GCC 16 has. With an older
+  compiler, the build does not contain these two tasks, and their tests tell
+  you so.
 * For the `tsan` and `fuzz` presets: Clang with the OpenMP runtime of LLVM and
   its sanitizer libraries. These libraries include libFuzzer.
-* For AVX-512 code (week 18 task 5, week 25 task 5, week 26 task 7) on a
-  computer without AVX-512:
+* For AVX-512 code (week 18 task 5, week 25 task 5, week 26 task 7, week 34
+  tasks 3 and 4) on a computer without AVX-512:
   [Intel SDE](https://www.intel.com/content/www/us/en/developer/articles/tool/software-development-emulator.html).
   It runs a program as if the CPU has AVX-512. It is slow, thus use it only
   for tests.
@@ -119,7 +122,9 @@ and the goal:
 
 Without an argument, a benchmark program does all tasks of the week. The
 goals come from GCC 16 on an Intel Xeon (Emerald Rapids) with 4 cores and
-AVX-512. The parallel tasks use as many threads as OpenMP (`OMP_NUM_THREADS`;
+AVX-512. The goals of weeks 33 and 34 come from two calibrations, on 4 cores
+of a Xeon of the Granite Rapids generation and of the Emerald Rapids
+generation: each goal is the lower one of the two. The parallel tasks use as many threads as OpenMP (`OMP_NUM_THREADS`;
 the default is one thread for each hardware thread). Stop other programs
 before you measure.
 
@@ -182,6 +187,10 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 31 | 1–8 | `week31/task1_wal.cpp` … `week31/task8_subcompactions.cpp` |
 | 32 | 1–7 | `week32/task1_find.cpp` … `week32/task7_check.cpp` |
 | 32 | 8 | `week32/task8_stress.hpp` (a template; the tests use it) |
+| 33 | 1 | `week33/task1_measure.hpp` (three functions; one is a template) |
+| 33 | 2–8 | `week33/task2_latency.cpp` … `week33/task8_poly.cpp` |
+| 34 | 1–6 | `week34/task1_popcount.cpp` … `week34/task6_columns.cpp` |
+| 34 | 7, 8 | `week34/task7_min_max.cpp`, `week34/task8_query_simd.cpp` (C++26, with `<simd>`) |
 
 `tasks.hpp` in the folder of each week tells what each function must do. Do
 not change the tests, the baselines or the benchmarks. The grader uses its
@@ -207,5 +216,23 @@ own copies.
 * **Week 30:** generated points that follow the towns of Finland.
 * **Weeks 31 and 32:** generated keys, values and transactions. In week 32,
   all tasks use threads. Thus run all of its tests in the `tsan` preset too.
+* **Weeks 33 and 34:** generated numbers, text, orders and programs for an
+  interpreter.
+
+## Notes for weeks 33 and 34
+
+* Week 33 measures, thus use the `release` preset and a quiet machine. Task 1
+  has no speedup: its goal is a spread of the samples below 10 %. Task 7 has
+  no speed goal: its tests are the goal.
+* The `release` preset with GCC builds the interpreter of week 33 four times:
+  with `-O3`, with link-time optimization, with a profile, and with the two
+  together. The build runs your training run (`task7_train.cpp`) to make the
+  profile. Thus a change of that file compiles the interpreter again.
+* A virtual machine or WSL 2 can hide the hardware counters of `perf`. Then
+  `perf stat` shows `<not supported>` for cycles and instructions. Chapter 33
+  tells what you can measure without them. The course machine has the
+  counters.
+* Tasks 7 and 8 of week 34 are compiled as C++26. Do not use intrinsics in
+  them.
 
 Keep your solutions private. Do not put them in a public repository.

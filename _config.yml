@@ -78,7 +78,7 @@ defaults:
       type: material_5
     values:
       lang: en
-      viz: []
+      viz: [perf, simd]
 
 # Files that are part of the repository but not of the website. In Jekyll 3
 # this list replaces the default one, so the defaults are repeated here.
