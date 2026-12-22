@@ -1640,6 +1640,8 @@ html.dark .viz {
 .bd-line.is-wide, .bd-path.is-wide { stroke-width: 4; }
 .bd-line.is-dash, .bd-path.is-dash { stroke-dasharray: 5 4; }
 .bd-line.is-axis, .bd-path.is-axis { stroke: var(--border-strong); stroke-width: 1; }
+.bd-line.is-grid, .bd-path.is-grid { stroke: var(--vz-grid); }
+.is-pick { cursor: pointer; }
 .bd-path.is-fill { fill: color-mix(in srgb, var(--tone) 16%, transparent); stroke: none; }
 .bd-area { fill: color-mix(in srgb, var(--vz-node) 60%, transparent); stroke: var(--border); stroke-width: 1; }
 .bd-area:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done) { fill: color-mix(in srgb, var(--tone) 10%, transparent); stroke: color-mix(in srgb, var(--tone) 55%, transparent); }

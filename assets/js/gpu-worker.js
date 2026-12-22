@@ -142,8 +142,9 @@ layout(location=1) in vec4 aA;       // start, control
 layout(location=2) in vec4 aB;       // end, width, glow
 layout(location=3) in vec4 aColor;
 layout(location=4) in vec4 aDash;    // on, off, flow, opacity
+layout(location=5) in vec4 aHead;    // the arrow head: its length and half of its width
 uniform float uMode;
-out vec2 vUV; flat out float vLen; flat out vec4 vColor; flat out vec4 vDash; flat out vec2 vWG; out vec2 vWorld;
+out vec2 vUV; flat out vec2 vHead; flat out float vLen; flat out vec4 vColor; flat out vec4 vDash; flat out vec2 vWG; out vec2 vWorld;
 vec2 at(float t) { return mix(mix(aA.xy, aA.zw, t), mix(aA.zw, aB.xy, t), t); }
 void main() {
   int k = gl_VertexID / 2; float side = float(gl_VertexID % 2) * 2. - 1.;
@@ -156,29 +157,33 @@ void main() {
   float len = 0.; vec2 q = aA.xy; float here = 0.;
   for (int i = 1; i <= 12; i++) { vec2 r = at(float(i) / 12.); len += distance(q, r); q = r; }
   here = len * t;                                   // near enough for dashes and for the flow
-  float half_ = aB.z * .5 + (uMode > 1.5 ? 30. : 1.5);
+  float half_ = max(aB.z * .5, aHead.y) + (uMode > 1.5 ? 30. : 1.5);
   float end = t == 0. ? -1. : t == 1. ? 1. : 0.;
   vec2 pos = p + vec2(-dir.y, dir.x) * side * half_ + dir * end * half_;
   vUV = vec2(here + end * half_, side * half_);
-  vLen = len; vColor = aColor; vDash = aDash; vWG = aB.zw; vWorld = pos;
+  vLen = len; vColor = aColor; vDash = aDash; vWG = aB.zw; vWorld = pos; vHead = aHead.xy;
   gl_Position = toClip(pos);
 }`;
 const LINK_FS = `${HEAD}${COMMON}
-in vec2 vUV; flat in float vLen; flat in vec4 vColor; flat in vec4 vDash; flat in vec2 vWG; in vec2 vWorld;
+in vec2 vUV; flat in float vLen; flat in vec4 vColor; flat in vec4 vDash; flat in vec2 vWG; in vec2 vWorld; flat in vec2 vHead;
 uniform float uMode;
 out vec4 o;
 void main() {
-  float r = vWG.x * .5, over = max(max(-vUV.x, vUV.x - vLen), 0.);
-  float d = length(vec2(over, vUV.y)) - r;
+  float r = vWG.x * .5, over = max(max(-vUV.x, vUV.x - vLen + .7 * vHead.x), 0.);   // with a head, the line ends inside it
+  float d = length(vec2(over, vUV.y)) - r; bool tip = false;
+  if (vHead.x > 0.) {
+    float back = vLen - vUV.x, e = max((abs(vUV.y) * vHead.x - vHead.y * back) / length(vHead), back - vHead.x) - .5;
+    if (e < d) { d = e; tip = true; }
+  }
   if (uMode > 1.5) { o = vec4(vColor.rgb * vWG.y * vDash.w * .55 * exp(-max(d, 0.) / 11.), 0.); return; }
-  float px = 1. / uDpr, a = sat(.5 - d / px) * min(1., vWG.x / px);
-  if (vDash.y > 0.) {
+  float px = 1. / uDpr, a = sat(.5 - d / px) * (tip ? 1. : min(1., vWG.x / px));
+  if (vDash.y > 0. && !tip) {
     float period = vDash.x + vDash.y, s = mod(vUV.x - uTime * vDash.z * 30., period) - vDash.x * .5;
     a *= sat(.5 - (abs(s) - vDash.x * .5) / px);
   }
   if (a <= 0.) discard;
   vec3 c = vColor.rgb;
-  if (vWG.x > 2.1) {                                // a round tube
+  if (vWG.x > 2.1 && !tip) {                        // a round tube
     float across = sat(abs(vUV.y) / max(r, .5));
     c *= 1.12 - .38 * across * across;
     c += (uDark > .5 ? .22 : .12) * pow(sat(1. - abs(vUV.y / max(r, .5) + .35) * 1.6), 3.);
@@ -374,7 +379,7 @@ function setup() {
     for (let i = 0; i < count; i++) { gl.enableVertexAttribArray(first + i); gl.vertexAttribPointer(first + i, 4, gl.FLOAT, false, count * 16, i * 16); gl.vertexAttribDivisor(first + i, 1); }
     return v;
   };
-  vaos = { shape: instanced(buffers.shape, 1, 6, true), link: instanced(buffers.link, 1, 4, false), text: instanced(buffers.text, 1, 4, true), full: gl.createVertexArray(), poly: gl.createVertexArray() };
+  vaos = { shape: instanced(buffers.shape, 1, 6, true), link: instanced(buffers.link, 1, 5, false), text: instanced(buffers.text, 1, 4, true), full: gl.createVertexArray(), poly: gl.createVertexArray() };
   gl.bindVertexArray(vaos.poly);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffers.poly);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
@@ -727,7 +732,7 @@ class Figure {
 }
 
 /* ----------------------------------------------------------------- drawing */
-const F = { shape: new Float32Array(24 * 4096), link: new Float32Array(16 * 8192), text: new Float32Array(16 * 4096), poly: new Float32Array(6 * 4096) };
+const F = { shape: new Float32Array(24 * 4096), link: new Float32Array(20 * 8192), text: new Float32Array(16 * 4096), poly: new Float32Array(6 * 4096) };
 function room(name, floats) { if (F[name].length < floats) { const b = new Float32Array(Math.max(floats, F[name].length * 2)); b.set(F[name]); F[name] = b; } return F[name]; }
 
 function common(p, fig, now, mode) {
@@ -758,10 +763,10 @@ function collect(fig) {
       it.lift = lift;
       add("shape", nS++, 1);
     } else if (s.t === "link") {
-      const n = s.segs ? s.segs.length / 4 : s.pts ? s.pts.length / 2 - 1 : 1, b = room("link", (nL + n) * 16);
+      const n = s.segs ? s.segs.length / 4 : s.pts ? s.pts.length / 2 - 1 : 1, b = room("link", (nL + n) * 20), hd = s.head || 0;
       for (let i = 0; i < n; i++) {
         const g = s.segs, q = g ? [g[4 * i], g[4 * i + 1], (g[4 * i] + g[4 * i + 2]) / 2, (g[4 * i + 1] + g[4 * i + 3]) / 2, g[4 * i + 2], g[4 * i + 3]] : s.pts ? [s.pts[2 * i], s.pts[2 * i + 1], (s.pts[2 * i] + s.pts[2 * i + 2]) / 2, (s.pts[2 * i + 1] + s.pts[2 * i + 3]) / 2, s.pts[2 * i + 2], s.pts[2 * i + 3]] : [c.x1, c.y1, c.cx, c.cy, c.x2, c.y2];
-        b.set([...q, c.w, c.g, c.color[0], c.color[1], c.color[2], c.color[3], s.dash ? s.dash[0] : 0, s.dash ? s.dash[1] : 0, reduced ? 0 : s.flow || 0, it.o], (nL + i) * 16);
+        b.set([...q, c.w, c.g, c.color[0], c.color[1], c.color[2], c.color[3], s.dash ? s.dash[0] : 0, s.dash ? s.dash[1] : 0, reduced ? 0 : s.flow || 0, it.o, i === n - 1 ? hd : 0, i === n - 1 ? hd * 0.42 : 0, 0, 0], (nL + i) * 20);
       }
       add("link", nL, n);
       nL += n;
@@ -798,7 +803,7 @@ function collect(fig) {
   }
   const up = (name, n, k) => { if (!n) return; gl.bindBuffer(gl.ARRAY_BUFFER, buffers[name]); gl.bufferData(gl.ARRAY_BUFFER, F[name].subarray(0, n * k), gl.DYNAMIC_DRAW); };
   const epoch = atlas.epoch;
-  up("shape", nS, 24); up("link", nL, 16); up("text", nT, 16);
+  up("shape", nS, 24); up("link", nL, 20); up("text", nT, 16);
   up("poly", nP, 6);
   return { runs, nS, nL, nT, epoch };
 }
@@ -813,7 +818,7 @@ function drawShapes(first, count) {
 function drawLinks(first, count) {
   gl.bindVertexArray(vaos.link);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffers.link);
-  for (let i = 0; i < 4; i++) gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 64, first * 64 + i * 16);
+  for (let i = 0; i < 5; i++) gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 80, first * 80 + i * 16);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (LINK_STEPS + 1), count);
 }
 function drawText(first, count) {

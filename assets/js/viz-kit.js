@@ -11,6 +11,7 @@
      { k, t: "cell" | "dot" | "text" | "line" | "path" | "area",
        x, y, w, h, r       the middle and the size. An area starts at its left top corner.
        x2, y2, q: [x, y]   the end of a line, and the control point of a curve
+       head: 9             an arrow head of this length at the end of a line or a path
        d                   the data of a path
        c: "is-cur"         classes for the colours (viz.css, section "board")
        v: 0 … 1            a colour from the scale of values
@@ -32,6 +33,8 @@
   // A colour for a value from 0 to 1: blue, violet, pink, orange, yellow.
   const ramp = (v) => { const u = Math.min(3.9999, Math.max(0, v) * 4), i = Math.floor(u); return `color-mix(in srgb, var(--vz-r${i + 1}) ${r2((u - i) * 100)}%, var(--vz-r${i}))`; };
 
+  let boards = 0;
+
   /* --------------------------------------------------------------- board */
   class Board {
     constructor(ui, w, height, { min = 0, grow = 1.35, cls = "" } = {}) {
@@ -39,6 +42,9 @@
       this.w = w; this.h = height;
       this.svg = s("svg", { viewBox: `0 0 ${w} ${height}`, class: `bd ${cls}`, "aria-hidden": "true", focusable: "false" });
       this.svg.style.maxWidth = `${Math.round(w * grow)}px`;
+      this.id = `bd${++boards}`;
+      this.defs = s("defs", {}, this.svg);       // the arrow heads for paper and for a browser without the renderer
+      s("path", { d: "M0 0L10 4.2L0 8.4z", fill: "context-stroke" }, s("marker", { id: `${this.id}-head`, viewBox: "0 0 10 8.4", refX: 9, refY: 4.2, markerWidth: 9, markerHeight: 7.6, markerUnits: "userSpaceOnUse", orient: "auto" }, this.defs));
       if (min) this.svg.style.minWidth = `${min}px`;
       this.wrap = h("div", { class: "bd-wrap" }, this.svg);
       ui.stage.appendChild(this.wrap);
@@ -73,6 +79,10 @@
         if (o.font !== key) { o.el.setAttribute("style", `${d.f ? `font-size:${d.f}px;` : ""}text-anchor:${d.a || "middle"}`); o.font = key; }
       } else if (o.t === "area") o.el.setAttribute("rx", d.r == null ? 6 : d.r);
       else if (o.t === "path") o.el.setAttribute("d", d.d);
+      if ((o.head || 0) !== (d.head || 0)) {
+        o.head = d.head;
+        if (d.head) { o.el.dataset.head = d.head; o.el.setAttribute("marker-end", `url(#${this.id}-head)`); } else { delete o.el.dataset.head; o.el.removeAttribute("marker-end"); }
+      }
     }
     write(el, text) { const x = text == null ? "" : String(text); if (el.textContent !== x) el.textContent = x; }
     label(o, el, text, cls, size, below) {
@@ -116,7 +126,7 @@
         if (o && o.t !== d.t) { o.el.remove(); o = null; }
         const fresh = !o;
         if (fresh) { o = this.make(d.t, k); this.items.set(k, o); }
-        if (this.svg.children[at] !== o.el) this.svg.insertBefore(o.el, this.svg.children[at] || null);
+        if (this.svg.children[at + 1] !== o.el) this.svg.insertBefore(o.el, this.svg.children[at + 1] || null);   // + 1: the first child is <defs>
         at++;
         const goal = { x: d.x || 0, y: d.y || 0, w: d.w || 0, h: d.h || 0, x2: d.x2, y2: d.y2, qx: d.q ? d.q[0] : null, qy: d.q ? d.q[1] : null };
         this.timing(o, d, seq);
@@ -151,6 +161,8 @@
       const m = this.svg.getScreenCTM(), r = this.stage.getBoundingClientRect(), z = r.width ? this.stage.offsetWidth / r.width : 1;
       return m ? [(m.a * x + m.e - r.left) * z - this.stage.clientLeft, (m.d * y + m.f - r.top) * z - this.stage.clientTop, m.a * w * z, m.d * hh * z] : [0, 0, 1, 1];
     }
+    // Calls fn(key, event) when the reader clicks a shape with the class is-pick.
+    pick(fn) { this.svg.addEventListener("click", (e) => { const q = e.target.closest("[data-key]"); if (q && q.classList.contains("is-pick")) fn(q.dataset.key, e); }); }
     // The place of a pointer event in the units of the board.
     at(e) { const m = this.svg.getScreenCTM(); return m ? [(e.clientX - m.e) / m.a, (e.clientY - m.f) / m.d] : [0, 0]; }
   }
@@ -258,6 +270,35 @@
   }
   function shuffle(a, rand) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
+  /* ------------------------------------------- lists of shapes for a board */
+  /* A row of cells, for example an array, a register or a page: x, y is its left top corner.
+     c, sub and more may be functions of (value, i). A value `undefined` leaves a hole. */
+  function row(k, values, { x, y, w = 34, h = 34, gap = 4, r = 7, c = "", key, sub, more } = {}) {
+    const of = (f, v, i) => (typeof f === "function" ? f(v, i) : f);
+    return values.map((v, i) => (v === undefined ? null : { k: key ? key(v, i) : `${k}${i}`, t: "cell", x: x + i * (w + gap) + w / 2, y: y + h / 2, w, h, r, s: v, c: of(c, v, i), sub: of(sub, v, i), ...of(more, v, i) })).filter(Boolean);
+  }
+  /* The axes of a chart. X and Y turn a value into a place, and `shapes` are the lines and the numbers.
+     The name of the y axis is above it: nobody has to turn the head. */
+  function chart({ k = "ax", x, y, w, h: tall, xs, ys, logx = false, logy = false, xt = [], yt = [], xf = String, yf = String, xname = "", yname = "" }) {
+    const u = (v, [a, b], log) => (log ? Math.log(v / a) / Math.log(b / a) : (v - a) / (b - a));
+    const X = (v) => x + w * u(v, xs, logx), Y = (v) => y + tall - tall * u(v, ys, logy);
+    const shapes = [
+      ...yt.flatMap((v) => [{ k: `${k}-g${v}`, t: "line", x, y: Y(v), x2: x + w, y2: Y(v), c: "is-hair is-grid" }, { k: `${k}-y${v}`, t: "text", x: x - 8, y: Y(v), s: yf(v), a: "end", c: "is-tick" }]),
+      { k: `${k}-base`, t: "line", x, y: y + tall, x2: x + w, y2: y + tall, c: "is-axis" },
+      ...xt.map((v) => ({ k: `${k}-x${v}`, t: "text", x: X(v), y: y + tall + 14, s: xf(v), c: "is-tick" })),
+      yname && { k: `${k}-yn`, t: "text", x: x - 8, y: y - 15, s: yname, a: "start", f: 11.5 },
+      xname && { k: `${k}-xn`, t: "text", x: x + w, y: y + tall + 31, s: xname, a: "end", f: 11.5 },
+    ].filter(Boolean);
+    return { X, Y, shapes };
+  }
+  // A curve of short lines through the points [x, y]. When its points change, the whole curve bends to its new form.
+  const curve = (k, pts, c = "", more = {}) => pts.slice(1).map((p, i) => ({ k: `${k}-${i}`, t: "line", x: pts[i][0], y: pts[i][1], x2: p[0], y2: p[1], c, ...more }));
+  // A flat bracket over (or under) the places x1 … x2, with a text in its middle.
+  function bracket(k, x1, x2, y, text, { up = true, c = "", f = 11.5 } = {}) {
+    const d = up ? 6 : -6;
+    return [{ k: `${k}-m`, t: "line", x: x1, y, x2, y2: y, c }, { k: `${k}-a`, t: "line", x: x1, y, x2: x1, y2: y + d, c }, { k: `${k}-b`, t: "line", x: x2, y, x2, y2: y + d, c }, text && { k: `${k}-t`, t: "text", x: (x1 + x2) / 2, y: y - 2 * d, s: text, c, f }].filter(Boolean);
+  }
+
   // A line of numbers below a drawing.
   function facts(parent) {
     const box = h("div", { class: "en-stats bd-facts" });
@@ -276,5 +317,5 @@
   const comma = (n) => Math.round(n).toLocaleString("en-US");
   const range = (n, f = (i) => i) => Array.from({ length: n }, (_, i) => f(i));
 
-  V.kit = { Board, Points, tools, rng, shuffle, ramp, facts, onView, plural, comma, range };
+  V.kit = { Board, Points, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, plural, comma, range };
 })();

@@ -298,7 +298,7 @@
         if (st.sw > 0 && st.stroke[3] > 0.01) {
           if (part.curve) this.line(first, st, t, o, [pts[0], pts[1], pts[28], pts[29]], cls, near, c, part.curve);
           else if (pts.length === 4) this.line(first, st, t, o, pts, cls, near, c);
-          else this.push(`l:${first}`, { t: "link", pts: pts.map((v, i) => (i % 2 ? Y(v) : X(v))), x1: 0, y1: 0, cx: 0, cy: 0, x2: 0, y2: 0, w: round(st.sw * t.k), color: st.stroke, dash: this.dash(st, t), ...this.glow(st, cls, near), o }, c);
+          else this.push(`l:${first}`, { t: "link", pts: pts.map((v, i) => (i % 2 ? Y(v) : X(v))), x1: 0, y1: 0, cx: 0, cy: 0, x2: 0, y2: 0, w: round(st.sw * t.k), color: st.stroke, dash: this.dash(st, t), head: c.dataset.head ? c.dataset.head * t.k : 0, ...this.glow(st, cls, near), o }, c);
         }
       }
     }
@@ -311,7 +311,7 @@
       if (!(st.sw > 0) || st.stroke[3] <= 0.01) return;
       const X = (x) => round(t.x + t.k * x), Y = (y) => round(t.y + t.k * y);
       const cx = curve ? curve.a : (p[0] + p[2]) / 2, cy = curve ? curve.b : (p[1] + p[3]) / 2;
-      this.push(`l:${first}`, { t: "link", x1: X(p[0]), y1: Y(p[1]), cx: X(cx), cy: Y(cy), x2: X(p[2]), y2: Y(p[3]), w: round(st.sw * t.k), color: st.stroke, dash: this.dash(st, t), ...this.glow(st, cls, near), o }, c);
+      this.push(`l:${first}`, { t: "link", x1: X(p[0]), y1: Y(p[1]), cx: X(cx), cy: Y(cy), x2: X(p[2]), y2: Y(p[3]), w: round(st.sw * t.k), color: st.stroke, dash: this.dash(st, t), head: c.dataset.head ? c.dataset.head * t.k : 0, ...this.glow(st, cls, near), o }, c);
     }
     // A grid of HTML cells: a box for each cell with a border or a background, and its text.
     cells(root, index) {
