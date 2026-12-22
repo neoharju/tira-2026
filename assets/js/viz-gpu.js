@@ -126,6 +126,20 @@
   const BASE = { dark: color("#161e30"), light: color("#ffffff"), floorDark: color("#0f1422"), floorLight: color("#f6f8fc") };
 
   // A path as polylines: [{ pts, closed }]. A path of one curve keeps its control point.
+  // Points on an elliptical arc, with the formulas of the SVG standard: first find the centre and the two angles.
+  function arc(x1, y1, rx, ry, turn, large, sweep, x2, y2) {
+    const phi = (turn * Math.PI) / 180, c = Math.cos(phi), n = Math.sin(phi), dx = (x1 - x2) / 2, dy = (y1 - y2) / 2, p = c * dx + n * dy, q = c * dy - n * dx;
+    if (!rx || !ry || (!dx && !dy)) return [[x2, y2]];
+    const grow = Math.max(1, Math.hypot(p / rx, q / ry));      // a radius that is too small for the two ends
+    rx = Math.abs(rx) * grow; ry = Math.abs(ry) * grow;
+    const d = (rx * q) ** 2 + (ry * p) ** 2, f = (!large === !sweep ? -1 : 1) * Math.sqrt(Math.max(0, (rx * ry) ** 2 - d) / d);
+    const u = (f * rx * q) / ry, v = (-f * ry * p) / rx, cx = c * u - n * v + (x1 + x2) / 2, cy = n * u + c * v + (y1 + y2) / 2;
+    const a = Math.atan2((q - v) / ry, (p - u) / rx);
+    let b = Math.atan2((-q - v) / ry, (-p - u) / rx) - a;
+    if (sweep && b < 0) b += 2 * Math.PI; else if (!sweep && b > 0) b -= 2 * Math.PI;
+    const steps = Math.max(2, Math.ceil(Math.abs(b) / 0.14));
+    return Array.from({ length: steps }, (_, i) => { const w = a + (b * (i + 1)) / steps, X = rx * Math.cos(w), Y = ry * Math.sin(w); return [c * X - n * Y + cx, n * X + c * Y + cy]; });
+  }
   function flatten(d) {
     const tok = d.match(/[a-zA-Z]|-?\d*\.?\d+(?:e-?\d+)?/g) || [], out = [];
     let i = 0, x = 0, y = 0, sx = 0, sy = 0, cur = null, cmd = "", curve = null;
@@ -141,7 +155,7 @@
       else if (c === "Z") { if (cur) { cur.closed = true; if (cur.pts[0] !== x || cur.pts[1] !== y) cur.pts.push(cur.pts[0], cur.pts[1]); } x = sx; y = sy; cur = null; }
       else if (c === "Q") { const x0 = x, y0 = y, a = ox + num(), b = oy + num(), ex = ox + num(), ey = oy + num(); if (!cur) curve = { a, b }; for (let k = 1; k <= 14; k++) { const t = k / 14, u = 1 - t; to(u * u * x0 + 2 * u * t * a + t * t * ex, u * u * y0 + 2 * u * t * b + t * t * ey); } }
       else if (c === "C") { const x0 = x, y0 = y, a = ox + num(), b = oy + num(), e = ox + num(), f = oy + num(), ex = ox + num(), ey = oy + num(); for (let k = 1; k <= 18; k++) { const t = k / 18, u = 1 - t; to(u * u * u * x0 + 3 * u * u * t * a + 3 * u * t * t * e + t * t * t * ex, u * u * u * y0 + 3 * u * u * t * b + 3 * u * t * t * f + t * t * t * ey); } }
-      else if (c === "A") { i += 5; to(ox + num(), oy + num()); }
+      else if (c === "A") { const q = [num(), num(), num(), num(), num()], ex = ox + num(), ey = oy + num(); for (const [px, py] of arc(x, y, ...q, ex, ey)) to(px, py); }
       else i++;
     }
     if (curve && out.length === 1 && out[0].pts.length === 30) out[0].curve = curve;

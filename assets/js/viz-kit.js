@@ -165,6 +165,22 @@
       const m = this.svg.getScreenCTM(), r = this.stage.getBoundingClientRect(), z = r.width ? this.stage.offsetWidth / r.width : 1;
       return m ? [(m.a * x + m.e - r.left) * z - this.stage.clientLeft, (m.d * y + m.f - r.top) * z - this.stage.clientTop, m.a * w * z, m.d * hh * z] : [0, 0, 1, 1];
     }
+    /* Calls fn(key, x, y, "start" | "move" | "end") when the reader drags a shape with the class is-grab.
+       A finger that starts on such a shape moves it; anywhere else it scrolls the page. */
+    drag(fn) {
+      let key = null;
+      this.svg.addEventListener("pointerdown", (e) => {
+        const q = e.target.closest("[data-key]");
+        if (!q || !q.classList.contains("is-grab") || e.button) return;
+        key = q.dataset.key;
+        this.svg.setPointerCapture(e.pointerId);
+        this.svg.classList.add("is-held");
+        e.preventDefault();
+        fn(key, ...this.at(e), "start");
+      });
+      this.svg.addEventListener("pointermove", (e) => { if (key != null) fn(key, ...this.at(e), "move"); });
+      for (const end of ["pointerup", "pointercancel"]) this.svg.addEventListener(end, (e) => { if (key == null) return; const k = key; key = null; this.svg.classList.remove("is-held"); fn(k, ...this.at(e), "end"); });
+    }
     // Calls fn(key, event) when the reader clicks a shape with the class is-pick.
     pick(fn) { this.svg.addEventListener("click", (e) => { const q = e.target.closest("[data-key]"); if (q && q.classList.contains("is-pick")) fn(q.dataset.key, e); }); }
     // The place of a pointer event in the units of the board.

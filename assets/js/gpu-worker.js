@@ -142,9 +142,9 @@ layout(location=1) in vec4 aA;       // start, control
 layout(location=2) in vec4 aB;       // end, width, glow
 layout(location=3) in vec4 aColor;
 layout(location=4) in vec4 aDash;    // on, off, flow, opacity
-layout(location=5) in vec4 aHead;    // the arrow head: its length and half of its width
+layout(location=5) in vec4 aHead;    // the arrow head: its length and half of its width; the way before this piece; its smooth joints
 uniform float uMode;
-out vec2 vUV; flat out vec2 vHead; flat out float vLen; flat out vec4 vColor; flat out vec4 vDash; flat out vec2 vWG; out vec2 vWorld;
+out vec2 vUV; flat out vec4 vHead; flat out float vLen; flat out vec4 vColor; flat out vec4 vDash; flat out vec2 vWG; out vec2 vWorld;
 vec2 at(float t) { return mix(mix(aA.xy, aA.zw, t), mix(aA.zw, aB.xy, t), t); }
 void main() {
   int k = gl_VertexID / 2; float side = float(gl_VertexID % 2) * 2. - 1.;
@@ -160,24 +160,27 @@ void main() {
   float end = t == 0. ? -1. : t == 1. ? 1. : 0.;
   vec2 pos = p + vec2(-dir.y, dir.x) * side * half_ + dir * end * half_;
   vUV = vec2(here + end * half_, side * half_);
-  vLen = len; vColor = aColor; vDash = aDash; vWG = aB.zw; vWorld = pos; vHead = aHead.xy;
+  vLen = len; vColor = aColor; vDash = aDash; vWG = aB.zw; vWorld = pos; vHead = aHead;
   gl_Position = toClip(pos);
 }`;
 const LINK_FS = `${HEAD}${COMMON}
-in vec2 vUV; flat in float vLen; flat in vec4 vColor; flat in vec4 vDash; flat in vec2 vWG; in vec2 vWorld; flat in vec2 vHead;
+in vec2 vUV; flat in float vLen; flat in vec4 vColor; flat in vec4 vDash; flat in vec2 vWG; in vec2 vWorld; flat in vec4 vHead;
 uniform float uMode;
 out vec4 o;
 void main() {
   float r = vWG.x * .5, over = max(max(-vUV.x, vUV.x - vLen + .7 * vHead.x), 0.);   // with a head, the line ends inside it
   float d = length(vec2(over, vUV.y)) - r; bool tip = false;
   if (vHead.x > 0.) {
-    float back = vLen - vUV.x, e = max((abs(vUV.y) * vHead.x - vHead.y * back) / length(vHead), back - vHead.x) - .5;
+    float back = vLen - vUV.x, e = max((abs(vUV.y) * vHead.x - vHead.y * back) / length(vHead.xy), back - vHead.x) - .5;
     if (e < d) { d = e; tip = true; }
   }
   if (uMode > 1.5) { o = vec4(vColor.rgb * vWG.y * vDash.w * .55 * exp(-max(d, 0.) / 11.), 0.); return; }
   float px = 1. / uDpr, a = sat(.5 - d / px) * (tip ? 1. : min(1., vWG.x / px));
+  if (mod(vHead.w, 2.) > .5) a *= sat(vUV.x / px + .5);                // a piece of a smooth curve ends where the next one starts
+  if (vHead.w > 1.5) a *= sat((vLen - vUV.x) / px + .5);
+  float way = vHead.z + vUV.x;
   if (vDash.y > 0. && !tip) {
-    float period = vDash.x + vDash.y, s = mod(vUV.x - uTime * vDash.z * 30., period) - vDash.x * .5;
+    float period = vDash.x + vDash.y, s = mod(way - uTime * vDash.z * 30., period) - vDash.x * .5;
     a *= sat(.5 - (abs(s) - vDash.x * .5) / px);
   }
   if (a <= 0.) discard;
@@ -189,7 +192,7 @@ void main() {
   }
   c *= 1. + vWG.y * (uDark > .5 ? 1.1 : .06);
   if (vDash.z > 0. && vDash.y <= 0.) {              // pulses that run along the link
-    float s = fract((vUV.x - uTime * 95.) / 120.);
+    float s = fract((way - uTime * 95.) / 120.);
     c += vColor.rgb * (uDark > .5 ? 2.6 : .35) * exp(-60. * s * s) * vWG.y;
   }
   o = vec4(c, 1.) * a * vColor.a * vDash.w;
@@ -760,6 +763,22 @@ const bindTex = (unit, tex, loc) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.b
 const into = (t, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null); gl.viewport(0, 0, w, h); };
 
 /* The items in the sequence of the figure, as runs of one kind: each run is one draw call. */
+/* For each piece of a line with many corners: the way before it, and which of its ends are smooth
+   joints (1: the start, 2: the end). The pieces do not overlap there, so a clear line has no beads. */
+function joints(p) {
+  const n = p.length / 2 - 1, out = new Float32Array(2 * n);
+  let way = 0;
+  for (let i = 0; i < n; i++) {
+    const ax = p[2 * i + 2] - p[2 * i], ay = p[2 * i + 3] - p[2 * i + 1], len = Math.hypot(ax, ay);
+    out[2 * i] = way;
+    way += len;
+    if (i === n - 1) break;
+    const bx = p[2 * i + 4] - p[2 * i + 2], by = p[2 * i + 5] - p[2 * i + 3];
+    if (ax * bx + ay * by > 0.97 * len * Math.hypot(bx, by)) { out[2 * i + 1] += 2; out[2 * i + 3] += 1; }
+  }
+  return out;
+}
+
 function collect(fig) {
   const list = [...fig.items.values()].filter((i) => i.o > 0.003 && i.wait <= 0).sort((a, b) => a.order - b.order);
   const runs = [];
@@ -775,9 +794,10 @@ function collect(fig) {
       add("shape", nS++, 1);
     } else if (s.t === "link") {
       const n = s.segs ? s.segs.length / 4 : s.pts ? s.pts.length / 2 - 1 : 1, b = room("link", (nL + n) * 20), hd = s.head || 0;
+      if (s.pts && !s.joints) s.joints = joints(s.pts);
       for (let i = 0; i < n; i++) {
         const g = s.segs, q = g ? [g[4 * i], g[4 * i + 1], (g[4 * i] + g[4 * i + 2]) / 2, (g[4 * i + 1] + g[4 * i + 3]) / 2, g[4 * i + 2], g[4 * i + 3]] : s.pts ? [s.pts[2 * i], s.pts[2 * i + 1], (s.pts[2 * i] + s.pts[2 * i + 2]) / 2, (s.pts[2 * i + 1] + s.pts[2 * i + 3]) / 2, s.pts[2 * i + 2], s.pts[2 * i + 3]] : [c.x1, c.y1, c.cx, c.cy, c.x2, c.y2];
-        b.set([...q, c.w, c.g, c.color[0], c.color[1], c.color[2], c.color[3], s.dash ? s.dash[0] : 0, s.dash ? s.dash[1] : 0, reduced ? 0 : s.flow || 0, it.o, i === n - 1 ? hd : 0, i === n - 1 ? hd * 0.42 : 0, 0, 0], (nL + i) * 20);
+        b.set([...q, c.w, c.g, c.color[0], c.color[1], c.color[2], c.color[3], s.dash ? s.dash[0] : 0, s.dash ? s.dash[1] : 0, reduced ? 0 : s.flow || 0, it.o, i === n - 1 ? hd : 0, i === n - 1 ? hd * 0.42 : 0, s.joints ? s.joints[2 * i] : 0, s.joints ? s.joints[2 * i + 1] : 0], (nL + i) * 20);
       }
       add("link", nL, n);
       nL += n;
