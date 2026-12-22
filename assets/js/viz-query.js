@@ -123,7 +123,7 @@
 
   /* ============================================= the selection vector */
   register("selection-vector", (fig) => {
-    const N = 16, CW = 37, W = 720, H = 336, X0 = 104 + CW / 2, YI = 20, YC = [52, 88, 124, 160], YS = 224, COL = ["day", "quantity", "discount", "price"], RANGE = [[300, 1577], [1, 25], [0, 4]];
+    const N = 16, CW = 37, W = 720, H = 350, X0 = 104 + CW / 2, YI = 36, YC = [68, 104, 140, 176], YS = 238, COL = ["day", "quantity", "discount", "price"], RANGE = [[300, 1577], [1, 25], [0, 4]];
     const QUERY = `n = select_range(day, 300, 1578, sel);
 n = refine_range(quantity, sel, n, 1, 26, sel);
 n = refine_range(discount, sel, n, 0, 5, sel);
@@ -158,7 +158,7 @@ for (std::size_t i = 0; i < 16; ++i) {
       for (let i = 0; i <= f.i; i++) { sel[k] = i; if (pass(0, i)) k++; }
       base(list, (c, i) => (c > 0 ? ["is-slot", 0.35] : i > f.i ? ["", 1] : i === f.i ? [pass(0, i) ? "is-ok is-on is-thick" : "is-bad is-on is-thick", 1] : [pass(0, i) ? "is-ok" : "", pass(0, i) ? 1 : 0.35]));
       for (let i = 0; i < N; i++) { const at = sel.indexOf(i); if (at >= 0) list.push({ k: `s${i}`, t: "cell", x: X(at), y: YS, w: CW - 5, h: 30, s: i, c: `is-mono is-f ${at < k ? "is-c5" : "is-c7"}`, o: at < k ? 1 : 0.55, z: i === f.i ? 0.7 : 0.2 }); }
-      if (f.i >= 0) list.push({ k: "i", t: "text", x: X(f.i), y: YI - 13, s: "i", c: "is-cur is-code", f: 13 });
+      if (f.i >= 0) list.push({ k: "i", t: "text", x: X(f.i), y: YI - 18, s: "i", c: "is-cur is-code", f: 13 });
       const kx = X(Math.min(k, N - 1)) + (k >= N ? CW : 0);
       list.push({ k: "ka", t: "line", x: kx, y: YS + 34, x2: kx, y2: YS + 20, c: "is-cur is-bold" }, { k: "k", t: "text", x: kx, y: YS + 46, s: `k = ${k}`, c: "is-cur is-code", f: 13 });
       board.draw(list, instant);
@@ -537,7 +537,7 @@ bad |= overflow & valid;`;
         list.push({ k: "p2", t: "area", x: PX - 12, y: 158, w: 248, h: 92, r: 11, c: row.outside ? "is-bad" : "is-cur" });
         T("r1", 178, `day ${row.d}${row.d < 7 ? ` (${DAYS[row.d]})` : ""}, store ${row.st}`, "is-strong", 13);
         T("r2", 204, `id = ${row.d} · 10 + ${row.st - MIN} = ${row.id}`, `is-num ${row.outside ? "is-bad" : "is-cur"}`, 15);
-        T("r3", 230, row.outside ? (check ? "day ≥ 7: outside → std::nullopt" : `count[${row.id}] += 1, and the array ends at 69`) : `count[${row.id}] += 1`, `is-code ${row.outside ? "is-bad" : ""}`, 11);
+        T("r3", 230, row.outside ? (check ? "day ≥ 7: outside → std::nullopt" : `count[${row.id}] += 1, past the end`) : `count[${row.id}] += 1`, `is-code ${row.outside ? "is-bad" : ""}`, 11);
       } else T("r1", 178, "no row yet", "is-tick", 11);
       // The same array in memory, and what comes after it.
       list.push({ k: "mt", t: "text", x: 25 - MW / 2, y: MY - 22, s: "count[0 … 69] in memory", a: "start", c: "is-strong", f: 11.5 }, { k: "mo", t: "text", x: MXX(SLOTS - 1) + MW / 2, y: MY - 22, s: "somebody else's memory", a: "end", c: bad.length ? "is-bad is-strong" : "is-tick", f: 11.5 });
@@ -728,7 +728,7 @@ bad |= overflow & valid;`;
 
   /* ======================================================= morsels */
   register("morsels", (fig) => {
-    const N = 64, W = 720, H = 404, X0 = 78, X1 = 700, SW = (X1 - X0) / N, TY = 34, TH = 58, CY = 150, LANES = 216, SLOW = 0.12;
+    const N = 64, W = 720, H = 404, X0 = 96, X1 = 704, SW = (X1 - X0) / N, TY = 34, TH = 58, CY = 150, LANES = 216, SLOW = 0.12;
     const LOW = 0.36, RANGE = 1.9023;
     // The work in each 64th of the table, in milliseconds: fitted to the four times that we measured (35.2, 27.9, 12.4 and 6.5 ms).
     const START = range(N, (i) => 1 / (1 + Math.exp(((i + 0.5) / N - 0.4839) / 0.0993)));
@@ -748,7 +748,7 @@ bad |= overflow & valid;`;
     const scale = () => Math.max(plan.end, 36);
     const tableY = (v) => TY + TH - 5 - (TH - 8) * v;
     function table(list) {
-      list.push({ k: "tt", t: "text", x: X0 - 10, y: TY + TH / 2 - 7, s: "table", a: "end", c: "is-strong" }, { k: "tu", t: "text", x: X0 - 10, y: TY + TH / 2 + 8, s: "rows that pass", a: "end", c: "is-tick", f: 8.5 });
+      list.push({ k: "tt", t: "text", x: X0 - 10, y: TY + TH / 2 - 7, s: "table", a: "end", c: "is-strong" }, { k: "tu", t: "text", x: X0 - 10, y: TY + TH / 2 + 8, s: "rows that pass", a: "end", c: "is-tick", f: 9.5 });
       list.push({ k: "ta", t: "area", x: X0 - 3, y: TY - 4, w: X1 - X0 + 6, h: TH + 6, r: 8, c: "is-line" });
       const step = mode === "fixed" ? N / threads : size;
       for (let a = step; a < N - 0.5; a += step) if (SW * step > 5) list.push({ k: `c${a}`, t: "line", x: X0 + Math.round(a) * SW, y: TY - 4, x2: X0 + Math.round(a) * SW, y2: TY + TH + 2, c: mode === "fixed" ? "is-cur" : "is-hair is-axis" });

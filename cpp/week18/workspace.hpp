@@ -1,6 +1,6 @@
 // Task 8: the distances of one query. A workspace is reused for many queries,
 // so begin_query() must make every distance INF again. Now it writes INF to
-// every node, which takes as long as a short query. Make it O(1) with a
+// every node, which takes much longer than a short query. Make it O(1) with a
 // version number for every node (see the chapter).
 #pragma once
 #include <algorithm>
