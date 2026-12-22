@@ -32,7 +32,8 @@ This file is the agreed plan for new 5-credit courses. The courses continue
   shows the tools again.
 * **Week format:** the same as in Osa I–II. Each week has one chapter, a
   lecture of 2 hours and 8 tasks.
-* **Language:** English for the material, the tasks and the exam.
+* **Language:** English for the material, the tasks and the exam. The chapters
+  have the voice of a lecturer (section 2.10).
 
 ## 2. Design principles
 
@@ -139,6 +140,34 @@ Students learn to measure before they optimize. The benchmark of each goal
 cannot be tricked (section 4). Week 33 makes measurement a topic. It teaches
 the noise of a machine, the statistics of a benchmark, tail latency, and the
 tools that show where the time goes.
+
+### 2.10 The voice of the chapters
+
+The chapters are lecture notes. They sound like a lecturer who thinks aloud in
+front of a class, and not like a manual. Thus they do not use the Simplified
+Technical English of this file and of the READMEs. These rules are for each
+chapter, and also for its bonus section:
+
+* **A paragraph is one connected argument**, of approximately 100 words. It
+  says where we stand, it turns ("yet", "however", "but there is a catch"), and
+  it follows the turn to its result. A paragraph is not a list of facts.
+* **Sentences are as long as the thought.** The mean is 18–21 words. One
+  sentence in ten has more than 30 words, and one in ten has fewer than 8. The
+  short sentence comes at the place where the argument turns.
+* **Tension comes first, and then the plan.** A chapter starts with something
+  that we believe and something that does not agree with it. The questions
+  come from this contradiction. Then the text says what we will do.
+* **"We" do things together, and "I" am a person in the room.** The text uses
+  spoken forms ("it's", "we'll", "don't"), idioms where the picture is correct,
+  dry humour, and asides in brackets and in footnotes.
+* **After a formula, a number or a listing**, the text says what it means.
+* **Simple ideas get their chance and fail.** The text asks what the failure
+  tells us, and the next section starts from the answer.
+* **The thoughts stay easy to follow.** English is a foreign language for most
+  of the students. A long sentence has clear parts in their natural sequence,
+  and each technical word gets an explanation where it first occurs.
+* **A task stays short and exact**, because the grade depends on its text.
+* The text is original. All numbers, code and links stay correct.
 
 ## 3. Tools
 
@@ -803,9 +832,9 @@ the full course uses one language and one programming language. This is the
 plan:
 
 * **Language:** The chapters, the tasks, the exam and the pages will be in
-  English, in the style of Parts III–V: short sentences and one topic in each
-  paragraph. The Finnish version stays available until the English version
-  has run one time.
+  English. The chapters have the voice of a lecturer, as in Parts III–V
+  (section 2.10). The Finnish version stays available until the English
+  version has run one time.
 * **C++ from week 1:** The C++ self-study chapter (section 3) becomes the
   start of Part I. The examples and the tasks change from Python to C++23.
   Where the material compares languages (lists, dictionaries, `set`), it
