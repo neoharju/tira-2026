@@ -887,7 +887,7 @@ html.dark .viz { --rr-q0: #475569; --rr-q1: #3b528b; --rr-q2: #21918c; --rr-q3: 
 .vx-fs .vx-cell { min-width: 0; padding: .22rem 0; overflow: hidden; white-space: nowrap; }
 .vx-fs .vx-rowname { min-width: 0; }
 
-/* ============ Part IV, chapters 25–26 (viz-storage.js): memory, layouts, B+ trees ============ */
+/* ============ Part IV, chapters 25–26 (viz-memory.js): memory, layouts, B+ trees ============ */
 
 .st-svg { display: block; width: 100%; max-width: 640px; height: auto; margin: 0 auto; overflow: visible; user-select: none; -webkit-user-select: none; }
 .st-svg.st-chart { max-width: 660px; }
@@ -1031,7 +1031,7 @@ html.dark .viz { --rr-q0: #475569; --rr-q1: #3b528b; --rr-q2: #21918c; --rr-q3: 
 .viz-tools .st-slider { flex: 0 1 8.5rem; min-width: 6rem; }
 .viz-tools .st-val { min-width: 2.6rem; color: var(--fg); font-family: var(--vz-mono); }
 
-/* ============ Part IV, chapters 27–28 (viz-storage.js): pages, caches, hash tables ============ */
+/* ============ Part IV, chapters 27–28 (viz-pages.js): pages, caches, hash tables ============ */
 
 /* colors by slot, server or key: c0 ... c5 */
 .st-cell.c0 { border-color: var(--vz-c0); background: color-mix(in srgb, var(--vz-c0) 14%, var(--bg-elev)); }
@@ -1305,7 +1305,7 @@ html.dark .ix-digit { stroke: #0e1018; }
 .viz-tools .ix-ctl { display: inline-flex; align-items: center; gap: .45rem; min-width: 0; }
 .viz-tools .ix-ctl.is-wrap { flex-wrap: wrap; }
 
-/* ============ Part IV, chapters 31–32 (viz-engines.js): LSM trees, concurrency control and MVCC ============ */
+/* ============ Part IV, chapters 31–32 (viz-lsm.js, viz-mvcc.js): LSM trees, concurrency control and MVCC ============ */
 
 /* shared */
 .en-sub { fill: var(--fg-mute); font: 600 9.5px var(--font-sans); dominant-baseline: central; }

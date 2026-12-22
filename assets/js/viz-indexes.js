@@ -4,7 +4,7 @@
    Node16, longest-prefix match with a two-level table, and the parallel build.
    The small examples run the algorithms of the chapters' C++ code; the
    charts show the measurements quoted in the text.
-   Part IV pages load this file after viz-storage.js (the `viz` list in _config.yml). */
+*/
 (() => {
   "use strict";
   const V = window.TiraViz;
