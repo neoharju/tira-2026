@@ -143,29 +143,30 @@ tools that show where the time goes.
 
 ### 2.10 The voice of the chapters
 
-The chapters are lecture notes. They sound like a lecturer who thinks aloud in
-front of a class, and not like a manual. Thus they do not use the Simplified
-Technical English of this file and of the READMEs. These rules are for each
-chapter, and also for its bonus section:
+The chapters are lecture notes. They sound like a lecturer who explains the
+subject to a class. Thus they do not use the Simplified Technical English of
+this file and of the READMEs. These rules are for each chapter, and also for
+its bonus section:
 
-* **A paragraph is one connected argument**, of approximately 100 words. It
-  says where we stand, it turns ("yet", "however", "but there is a catch"), and
-  it follows the turn to its result. A paragraph is not a list of facts.
-* **Sentences are as long as the thought.** The mean is 18–21 words. One
-  sentence in ten has more than 30 words, and one in ten has fewer than 8. The
-  short sentence comes at the place where the argument turns.
-* **Tension comes first, and then the plan.** A chapter starts with something
-  that we believe and something that does not agree with it. The questions
-  come from this contradiction. Then the text says what we will do.
-* **"We" do things together, and "I" am a person in the room.** The text uses
-  spoken forms ("it's", "we'll", "don't"), idioms where the picture is correct,
-  dry humour, and asides in brackets and in footnotes.
-* **After a formula, a number or a listing**, the text says what it means.
-* **Simple ideas get their chance and fail.** The text asks what the failure
-  tells us, and the next section starts from the answer.
-* **The thoughts stay easy to follow.** English is a foreign language for most
-  of the students. A long sentence has clear parts in their natural sequence,
-  and each technical word gets an explanation where it first occurs.
+* **Say the thing.** Each sentence gives information: what we will do, what a
+  thing is, the next step, the result, or what the result means. The
+  information is in the main clause, at the start. There are no sentences that
+  only make an effect (hooks, slogans, surprises, last lines).
+* **A chapter starts with plain sentences:** what we have, what it cannot do,
+  what we will do now, and how.
+* **A section starts with its subject:** a definition, the next step, or the
+  problem that the last section left.
+* **A simple idea that fails** is a good example. The text says that it fails,
+  and what the failure tells us.
+* **After a formula, a number, a table or a listing**, the text says what it
+  means and where its limits are.
+* **Questions and jokes are rare.** The text answers a question immediately. A
+  joke is one short remark.
+* **"We" do the work, and "I" make comments.** The text uses the short forms of
+  speech ("it's", "we'll", "don't") and simple words. Only the technical words
+  are difficult, and each gets an explanation where it first occurs.
+* **There are no targets** for the length of a sentence or for the number of
+  questions, because such targets make a text artificial.
 * **A task stays short and exact**, because the grade depends on its text.
 * The text is original. All numbers, code and links stay correct.
 
