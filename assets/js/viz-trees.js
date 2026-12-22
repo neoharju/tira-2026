@@ -34,7 +34,7 @@
       ["root", "Juuri"], ["children", "Lapset"], ["leaves", "Lehdet"], ["subtree", "Alipuu"], ["depth", "Syvyys"], ["height", "Korkeus"],
     ];
     let view = "root";
-    const ui = frame(fig, { title: "Puun käsitteet", kicker: "Kokeile", tabs: views, tab: view, onTab: (t) => { view = t; show(); } });
+    const ui = frame(fig, { title: "Puun käsitteet", tabs: views, tab: view, onTab: (t) => { view = t; show(); } });
     const sc = new Scene(ui.stage, { w: 420, h: 272 });
     function show(clicked) {
       if (clicked) {
@@ -136,7 +136,7 @@
   }
   register("tree-recursion", (fig, { mode }) => {
     let kind = mode || "count";
-    const ui = frame(fig, { title: "Rekursio puussa", split: true, kicker: "Animaatio",
+    const ui = frame(fig, { title: "Rekursio puussa", split: true,
       tabs: [["traverse", "traverse"], ["count", "count_nodes"], ["height", "count_height"]], tab: kind, onTab: (t) => { kind = t; build(); } });
     const sc = new Scene(ui.stage, { w: 420, h: 272 });
     let code = null;
@@ -203,7 +203,7 @@
     let tab = "solutions";
     let n = 4;
     let queens = [];
-    const ui = frame(fig, { title: "Kuningattaret", kicker: "Kokeile", tabs: [["solutions", "Ratkaisut"], ["try", "Kokeile itse"]], tab, onTab: (t) => { tab = t; show(); } });
+    const ui = frame(fig, { title: "Kuningattaret", tabs: [["solutions", "Ratkaisut"], ["try", "Kokeile itse"]], tab, onTab: (t) => { tab = t; show(); } });
     const svg = s("svg", { class: "vz-svg", viewBox: "0 0 440 210" }, ui.stage);
     const tools = h("div", { class: "viz-tools" });
     function show() {
@@ -249,7 +249,7 @@
 
   function queensSearch(fig) {
     const n = 4;
-    const ui = frame(fig, { title: "Peruuttava haku, n = 4", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Peruuttava haku, n = 4", split: true });
     const W = 440;
     const sc = new Scene(ui.stage, { w: W, h: 250, r: 11 });
     const boardSvg = s("svg", { class: "vz-svg", viewBox: "0 0 200 200" }, h("div"));
@@ -448,7 +448,7 @@
   register("bst", (fig, { mode }) => {
     const m = mode || "set";
     if (m === "playground") return bstPlayground(fig);
-    const ui = frame(fig, { title: "Binäärihakupuu", kicker: m === "set" || m === "shapes" ? "Kuva" : "Animaatio" });
+    const ui = frame(fig, { title: "Binäärihakupuu" });
     if (m === "shapes") {
       const sc = new Scene(ui.stage, { w: 470, h: 290, r: 18 });
       const a = build([4, 2, 5, 1, 3]);
@@ -475,7 +475,7 @@
   });
 
   function bstPlayground(fig) {
-    const ui = frame(fig, { title: "Kokeile binäärihakupuuta", kicker: "Kokeile" });
+    const ui = frame(fig, { title: "Kokeile binäärihakupuuta" });
     const sc = new Scene(ui.stage, { w: 460, h: 300, r: 17 });
     let root = build([50, 30, 70, 20, 40, 60, 80]);
     const tools = h("div", { class: "viz-tools" });
@@ -563,7 +563,7 @@
     const m = mode || "balance";
     if (m === "playground") return avlPlayground(fig);
     if (m === "balance") {
-      const ui = frame(fig, { title: "AVL-puun tasapainoehto", kicker: "Kuva" });
+      const ui = frame(fig, { title: "AVL-puun tasapainoehto" });
       const sc = new Scene(ui.stage, { w: 500, h: 250, r: 17 });
       const a = T(3, T(2, null, null, { id: "a2" }), T(7, T(5, null, null, { id: "a5" }), T(8, null, null, { id: "a8" }), { id: "a7" }), { id: "a3" });
       const b = T(3, T(2), T(7, T(5), T(8, null, T(9))));
@@ -578,7 +578,7 @@
       return;
     }
     if (m === "rotation" || m === "case1" || m === "case2") {
-      const ui = frame(fig, { title: m === "rotation" ? "Kierrot" : m === "case1" ? "Tapaus 1: yksi kierto" : "Tapaus 2: kaksi kiertoa", kicker: "Animaatio" });
+      const ui = frame(fig, { title: m === "rotation" ? "Kierrot" : m === "case1" ? "Tapaus 1: yksi kierto" : "Tapaus 2: kaksi kiertoa" });
       const sc = new Scene(ui.stage, { w: 420, h: 250, r: 18 });
       const tri = (l) => T(l, null, null, { tri: true, id: `t${l}` });
       const v = (l, a, b) => T(l, a, b, { italic: true, id: `v${l}` });
@@ -600,7 +600,7 @@
       return;
     }
     // Example steps e1…e6
-    const ui = frame(fig, { title: m === "e1" ? "Esimerkkipuu" : "Lisääminen AVL-puuhun", kicker: ["e3", "e5", "e6"].includes(m) ? "Animaatio" : "Kuva" });
+    const ui = frame(fig, { title: m === "e1" ? "Esimerkkipuu" : "Lisääminen AVL-puuhun" });
     const sc = new Scene(ui.stage, { w: 420, h: 250, r: 18 });
     const caps = {
       e1: "Lähtötilanne. Solmujen viereen on merkitty niiden alipuiden korkeudet.",
@@ -625,7 +625,7 @@
 
   // AVL insertion with automatic rebalancing.
   function avlPlayground(fig) {
-    const ui = frame(fig, { title: "Kokeile AVL-puuta", kicker: "Kokeile" });
+    const ui = frame(fig, { title: "Kokeile AVL-puuta" });
     const sc = new Scene(ui.stage, { w: 460, h: 290, r: 17 });
     let root = null;
     const tools = h("div", { class: "viz-tools" });
@@ -730,7 +730,7 @@
   }
   register("heap", (fig, { mode }) => {
     const m = mode || "structure";
-    const ui = frame(fig, { title: m === "structure" ? "Minimikeko puuna ja listana" : m === "push" ? "Alkion lisääminen kekoon" : "Pienimmän alkion poistaminen", kicker: m === "structure" ? "Kokeile" : "Animaatio" });
+    const ui = frame(fig, { title: m === "structure" ? "Minimikeko puuna ja listana" : m === "push" ? "Alkion lisääminen kekoon" : "Pienimmän alkion poistaminen" });
     const H = heapScene(ui, HEAP0.length);
     let els = HEAP0.map((v, i) => ({ id: `e${i}`, v }));
     if (m === "structure") {

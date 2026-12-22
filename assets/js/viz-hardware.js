@@ -33,7 +33,6 @@
     const MISS_NS = 80;
     tabbed(fig, {
       title: "Reading a 4 × 16 matrix of ints through a cache",
-      kicker: "Animation",
       tabs: [["rows", "Row by row"], ["cols", "Column by column"]],
       tab: "rows",
     }, (ui, mode) => {
@@ -122,7 +121,6 @@ for (; i < n; ++i)  // the last n % 8 values, one at a time
     };
     tabbed(fig, {
       title: "Adding two arrays of 19 ints",
-      kicker: "Animation",
       tabs: [["scalar", "One at a time"], ["simd", "AVX2: 8 at a time"]],
       tab: "simd",
     }, (ui, mode) => {
@@ -187,7 +185,6 @@ for (; i < n; ++i)  // the last n % 8 values, one at a time
     const COL = { r: "c4", g: "c2", b: "c5", a: "c3" };  // red, aqua, blue, yellow
     tabbed(fig, {
       title: "Loading pixels into an AVX2 register (32 bytes)",
-      kicker: "Animation",
       tabs: [["aos", "Array of structs"], ["soa", "Struct of arrays"]],
       tab: "aos",
     }, (ui, mode) => {
@@ -246,7 +243,6 @@ for (int i = 0; i < 2; ++i)
     };
     tabbed(fig, {
       title: "Two threads add 1 to the same variable",
-      kicker: "Animation",
       tabs: [["race", "Shared sum"], ["reduction", "reduction(+ : sum)"]],
       tab: "race",
     }, (ui, mode) => {
@@ -288,7 +284,6 @@ for (int i = 0; i < 2; ++i)
   register("false-sharing", (fig) => {
     tabbed(fig, {
       title: "Two counters, two threads, two cores",
-      kicker: "Animation",
       tabs: [["shared", "Same cache line"], ["padded", "alignas(64)"]],
       tab: "shared",
     }, (ui, mode) => {
@@ -379,7 +374,7 @@ for (i = begin; i < end; ++i) {
     run += p[i];
     p[i] = run;
 }`;
-    const ui = frame(fig, { title: "Prefix sum with 4 threads", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Prefix sum with 4 threads", split: true });
     const sc = new Scene(ui.stage, { w: 470, h: 240 });
     const code = new CodePanel(ui.side, CODE, "c++");
     const CW = 26;
@@ -430,7 +425,6 @@ for (i = begin; i < end; ++i) {
     const THREADS = [1, 2, 4, 8, 16, 32, 64];
     const ui = frame(fig, {
       title: "Amdahl's law: speedup = 1 / ((1 − p) + p / T)",
-      kicker: "Interactive",
       tabs: PS.map((p) => [String(p), `p = ${p}`]),
       tab: "0.9",
       onTab: (k) => show(+k),

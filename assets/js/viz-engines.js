@@ -185,7 +185,7 @@
       }
       return { path, found: null };
     }
-    const ui = frame(fig, { title: "Writes and reads in an LSM tree", kicker: "Try it" });
+    const ui = frame(fig, { title: "Writes and reads in an LSM tree" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 262, X0 = 92, X1 = 624;
     const svg = svgBox(ui.stage, W, H, "en-lsm");
@@ -290,7 +290,7 @@
     }
     const bytes = () => recs.reduce((a, r) => a + r.n, 0);
     function append() { recs.push({ n: 8 + 4 + Math.floor(rand() * 11), id: recs.length + 1 }); }
-    const ui = frame(fig, { title: "A log, a crash and its recovery", kicker: "Try it" });
+    const ui = frame(fig, { title: "A log, a crash and its recovery" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 150;
     const svg = svgBox(ui.stage, W, H, "en-wal");
@@ -417,7 +417,7 @@
       if (inserted != null && inserted === target) fr[fr.length - 1].cap += ` It was inserted with height ${nodes.find((n) => n.k === target).h}: on each of its levels, the last node before it now links to it.`;
       return fr;
     }
-    const ui = frame(fig, { title: "Search and insert in a skip list", kicker: "Animation" });
+    const ui = frame(fig, { title: "Search and insert in a skip list" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 190;
     const svg = svgBox(ui.stage, W, H, "en-skip");
@@ -515,7 +515,7 @@
       }
       return fr;
     }
-    const ui = frame(fig, { title: "A lookup in a table", kicker: "Animation" });
+    const ui = frame(fig, { title: "A lookup in a table" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 92;
     const svg = svgBox(ui.stage, W, H, "en-tbl");
@@ -561,7 +561,7 @@
   register("crc-chains", (fig) => {
     let chains = 1;
     const T = 18;
-    const ui = frame(fig, { title: "One chain of crc32, or three", kicker: "Animation" });
+    const ui = frame(fig, { title: "One chain of crc32, or three" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 156;
     const svg = svgBox(ui.stage, W, H, "en-crc");
@@ -646,7 +646,7 @@
       fr[fr.length - 1].cap += ` Done: ${n} versions read, ${out.length} written.`;
       return fr;
     }
-    const ui = frame(fig, { title: "A compaction keeps what readers can see", kicker: "Animation" });
+    const ui = frame(fig, { title: "A compaction keeps what readers can see" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "en-cmbox" });
     ui.stage.appendChild(box);
@@ -771,7 +771,7 @@
       }
     }
     const metrics = (sim) => ({ wa: (user + sim.st.disk) / user, ra: sim.runs(), sa: sim.size() / Math.max(1, seen.size) });
-    const ui = frame(fig, { title: "Leveled and tiered compaction", kicker: "Try it" });
+    const ui = frame(fig, { title: "Leveled and tiered compaction" });
     ui.stage.classList.add("is-plain");
     const W = 640;
     const svg = svgBox(ui.stage, W, 170, "en-amp");
@@ -831,7 +831,7 @@
   }
   register("bloom-fpr", (fig) => {
     let bits = 10, k = 7;
-    const ui = frame(fig, { title: "False positive rates of Bloom filters", kicker: "Try it" });
+    const ui = frame(fig, { title: "False positive rates of Bloom filters" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 270, X0 = 64, X1 = 610, Y0 = 18, Y1 = 226;
     const svg = svgBox(ui.stage, W, H, "en-fpr st-chart");
@@ -881,7 +881,7 @@
     let other = 0;
     for (;;) { other = Math.floor(rand() * 4294967296) >>> 0; if (sbbfBits(other).some((b, i) => !((block[i] >>> b) & 1))) break; }
     let mode = "in";
-    const ui = frame(fig, { title: "Eight bits in one AVX2 register", kicker: "Animation" });
+    const ui = frame(fig, { title: "Eight bits in one AVX2 register" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "en-lanes" });
     ui.stage.appendChild(box);
@@ -956,7 +956,7 @@
       const work = Array.from({ length: T }, (_, p) => w.slice(edges[p], edges[p + 1]).reduce((a, b) => a + b, 0));
       return { w, total, edges, work, end: Math.max(...work) };
     }
-    const ui = frame(fig, { title: "Subcompactions in four threads", kicker: "Animation" });
+    const ui = frame(fig, { title: "Subcompactions in four threads" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 236;
     const svg = svgBox(ui.stage, W, H, "ix-gantt");
@@ -1031,7 +1031,7 @@
       fr[fr.length - 1].cap += ` In all: ${plural(compared, "hash", "hashes")} compared, ${plural(diffs.length, "range")} to repair${diffs.length ? ` (${diffs.join(", ")})` : ""}, instead of all 16 ranges.`;
       return fr;
     }
-    const ui = frame(fig, { title: "Anti-entropy with two Merkle trees", kicker: "Animation" });
+    const ui = frame(fig, { title: "Anti-entropy with two Merkle trees" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 320;
     const svg = svgBox(ui.stage, W, H, "en-merkle");
@@ -1191,7 +1191,7 @@
       }
       return fr;
     }
-    const ui = frame(fig, { title: "Latch coupling in a B+ tree", kicker: "Animation" });
+    const ui = frame(fig, { title: "Latch coupling in a B+ tree" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 236;
     const svg = svgBox(ui.stage, W, H, "en-crab");
@@ -1251,7 +1251,7 @@
       { st: S1, reader: "L1′", move: true, cap: "So the reader **moves right** along the link, and finds 18 in the new leaf. It needed no latch coupling to get there." },
       { st: S2, writer: "P", cap: "Later the writer adds the separator 14 and the new leaf to the parent. New searches go to the right leaf directly." },
     ];
-    const ui = frame(fig, { title: "Moving right in a B-link tree", kicker: "Animation" });
+    const ui = frame(fig, { title: "Moving right in a B-link tree" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 170;
     const svg = svgBox(ui.stage, W, H, "en-blink");
@@ -1323,7 +1323,7 @@
     txn("T3").commit = 4;
     snap("T3 commits at 4. A reader with snapshot 4 or later finds no value for C; readers with an older snapshot still see 70.", { focus: "T3" });
     let chosen = null;
-    const ui = frame(fig, { title: "Version chains and snapshots", kicker: "Animation" });
+    const ui = frame(fig, { title: "Version chains and snapshots" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "en-chains" });
     ui.stage.appendChild(box);
@@ -1377,7 +1377,7 @@
       }
       return fr;
     }
-    const ui = frame(fig, { title: "First updater wins", kicker: "Animation" });
+    const ui = frame(fig, { title: "First updater wins" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "en-chains" });
     ui.stage.appendChild(box);
@@ -1431,7 +1431,7 @@
       snap(`Freed: ${freed.length} versions. A long transaction keeps the watermark back; this is why one forgotten transaction makes a PostgreSQL table grow.`);
       return fr;
     }
-    const ui = frame(fig, { title: "Garbage collection under the watermark", kicker: "Animation" });
+    const ui = frame(fig, { title: "Garbage collection under the watermark" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "en-chains" });
     ui.stage.appendChild(box);
@@ -1470,7 +1470,7 @@
       { alice: ["0 pending A", 1], bob: ["0 pending B", 1], ta: "write alice_on_call = 0", tb: "write bob_on_call = 0", cap: "Each writes its own key. They write **different** keys, so first updater wins sees no conflict." },
       { alice: ["0 @8", 1], bob: ["0 @9", 1], ta: "commit at 8", tb: "commit at 9", bad: true, cap: "Both commit. Now **nobody** is on call: the rule is broken. In any serial order, the second transaction would have seen that the first doctor left, and it would have stayed. This is **write skew**: snapshot isolation allows it, serializable isolation does not." },
     ];
-    const ui = frame(fig, { title: "Write skew", kicker: "Animation" });
+    const ui = frame(fig, { title: "Write skew" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "en-chains" });
     ui.stage.appendChild(box);

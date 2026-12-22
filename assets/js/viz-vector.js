@@ -125,7 +125,7 @@
     let q = [0.42, 0.22];
     let metric = "l2";
     const K = 3;
-    const ui = frame(fig, { title: "Nearest by which measure?", kicker: "Try it" });
+    const ui = frame(fig, { title: "Nearest by which measure?" });
     ui.stage.classList.add("is-plain");
     const W = 440, H = 300, S = 128, cx = W / 2, cy = H / 2;
     const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot", role: "img", "aria-hidden": "true" });
@@ -178,7 +178,7 @@
     const OPS = 16;  // 128 values, 8 per FMA
     const LAT = 4;   // cycles until the result of an FMA can be used
     let A = 1;
-    const ui = frame(fig, { title: "Hiding the latency of FMA", kicker: "Try it" });
+    const ui = frame(fig, { title: "Hiding the latency of FMA" });
     ui.stage.classList.add("is-plain");
     const W = 560, rowH = 22, M = { l: 70, r: 14, t: 18, b: 34 };
     const svg = s("svg", { class: "vx-plot vx-time", role: "img", "aria-hidden": "true" });
@@ -310,7 +310,7 @@
       shown = replay[replay.length - 1];
     }
     frames.push({ phase: "search", st: { cap: "" }, ...shown, done: true });
-    const ui = frame(fig, { title: "A k-d tree in two dimensions", kicker: "Animation" });
+    const ui = frame(fig, { title: "A k-d tree in two dimensions" });
     ui.stage.classList.add("is-plain");
     const P = plane(ui.stage, 440, 300, 10);
     new Player(fig, {
@@ -380,7 +380,7 @@
     const states = lloyd(KM_POINTS, start, 6);
     const first = objective(KM_POINTS, states[0].c);
     const frames = states.map((st, i) => ({ ...st, i }));
-    const ui = frame(fig, { title: "k-means: assign, then move", kicker: "Animation" });
+    const ui = frame(fig, { title: "k-means: assign, then move" });
     ui.stage.classList.add("is-plain");
     const P = plane(ui.stage, 440, 290, 10);
     new Player(fig, {
@@ -422,7 +422,7 @@
     });
     let q = [0.36, 0.43];
     let nprobe = 1;
-    const ui = frame(fig, { title: "Searching the nearest lists", kicker: "Try it" });
+    const ui = frame(fig, { title: "Searching the nearest lists" });
     ui.stage.classList.add("is-plain");
     const P = plane(ui.stage, 440, 290, 10);
     const tools = toolbar(ui);
@@ -487,7 +487,7 @@
     frames.push({ upto: 4, codeOnly: true, cap: `The vector is stored as its code **${code.join(" ")}**: 4 numbers of 2 bits instead of 8 numbers of 32 bits. It now stands for (${recon.join(", ")}), close to the original.` });
     frames.push({ upto: 4, table: true, cap: "A query comes. For each part of the query and each centroid of that part, compute the distance once: a table of 4 × 4 numbers. It does not depend on the vectors in the database." });
     frames.push({ upto: 4, table: true, sum: true, cap: `The approximate distance to the vector is the sum of one entry per part, chosen by the code: **${table.map((r, j) => r[code[j]]).join(" + ")} = ${approx}**. The exact distance is ${exact}. No vector is read, and the table stays in the L1 cache: four lookups and three additions per vector.` });
-    const ui = frame(fig, { title: "Product quantization and distance tables", kicker: "Animation" });
+    const ui = frame(fig, { title: "Product quantization and distance tables" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "vx-pq" });
     ui.stage.appendChild(box);
@@ -541,7 +541,7 @@
       frames.push({ j, step: "shuffle", sums: sums.slice(), cap: `**vpshufb**: every byte of the code register picks the table entry with its number, in both halves at once: 32 lookups in one instruction. Then the bytes are added to 16-bit sums.` });
     }
     frames.push({ j: M, sums: sums.slice(), cap: `After ${M} parts the 32 sums are ready: about two instructions per part for 32 vectors. A scalar loop does 32 separate lookups per part. On our machine: **1.4 ns per vector** instead of 13.8 (the 4-bit codes of 200,000 vectors with 32 parts).` });
-    const ui = frame(fig, { title: "Fast scan: 32 lookups in one instruction", kicker: "Animation" });
+    const ui = frame(fig, { title: "Fast scan: 32 lookups in one instruction" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "vx-fs" });
     ui.stage.appendChild(box);
@@ -572,7 +572,7 @@
     let seed = 1;
     let a = [0.8, 0.35], b = [0.45, 0.75];
     let normals = [];
-    const ui = frame(fig, { title: "SimHash: the angle from bits", kicker: "Try it" });
+    const ui = frame(fig, { title: "SimHash: the angle from bits" });
     ui.stage.classList.add("is-plain");
     const W = 440, H = 300, S = 120, cx = W / 2, cy = H / 2 + 10;
     const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot", role: "img", "aria-hidden": "true" });
@@ -679,7 +679,7 @@
     const graphs = { knn: knnGraph(pts, 3), nsw: nswGraph(pts, 3, 9) };
     let kind = "knn";
     let q = [0.84, 0.82];
-    const ui = frame(fig, { title: "Greedy search on a graph", kicker: "Try it" });
+    const ui = frame(fig, { title: "Greedy search on a graph" });
     ui.stage.classList.add("is-plain");
     const P = plane(ui.stage, 440, 300, 12);
     const tools = toolbar(ui);
@@ -774,7 +774,7 @@
     const { adj } = nswGraph(pts, 3, 9);
     let ef = 3;
     let q = [0.84, 0.82];
-    const ui = frame(fig, { title: "Beam search with ef", kicker: "Try it", split: true });
+    const ui = frame(fig, { title: "Beam search with ef", split: true });
     ui.stage.classList.add("is-plain");
     const P = plane(ui.stage, 440, 300, 12);
     const lists = h("div", { class: "vx-lists" });
@@ -858,7 +858,7 @@
     frames.push({ l: 0, cur, path: path.map((p) => p.slice()), computed, cap: `Go down to layer 0, where all ${n} points are. The search starts close to the query already.` });
     frames.push({ l: 0, cur, path: path.map((p) => p.slice()), computed: computed + last.seen.size - 1, res: last.res.map((r) => r.id), seen: last.seen, done: true,
       cap: `On layer 0, a beam search with ef = 4 finds the 4 nearest: ${last.res.map((r) => r.id).filter((i) => nearest.includes(i)).length} of the true 4, with **${computed + last.seen.size - 1} distances** for ${n} points.` });
-    const ui = frame(fig, { title: "Down the layers of HNSW", kicker: "Animation" });
+    const ui = frame(fig, { title: "Down the layers of HNSW" });
     ui.stage.classList.add("is-plain");
     const W = 660, H = 250, Wp = 200;
     const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot vx-layers", role: "img", "aria-hidden": "true" });
@@ -899,7 +899,7 @@
     const C = [[0.68, 0.5], [0.74, 0.44], [0.78, 0.57], [0.83, 0.49], [0.36, 0.32], [0.3, 0.27], [0.44, 0.78], [0.39, 0.84], [0.88, 0.62], [0.2, 0.6]];
     const order = C.map((p, i) => [d2(p, base), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     let M = 3, mode = "heuristic";
-    const ui = frame(fig, { title: "Choosing the neighbours of a new point", kicker: "Try it" });
+    const ui = frame(fig, { title: "Choosing the neighbours of a new point" });
     ui.stage.classList.add("is-plain");
     const P = plane(ui.stage, 440, 300, 12);
     const tools = toolbar(ui);
@@ -960,7 +960,7 @@
       { name: "brute force, bytes", cls: "c2", knob: "", pts: [[0, 1.0, 937]] },
     ];
     let need = 0.95;
-    const ui = frame(fig, { title: "Recall against speed", kicker: "Try it" });
+    const ui = frame(fig, { title: "Recall against speed" });
     ui.stage.classList.add("is-plain");
     const W = 560, H = 300, M = { l: 62, r: 16, t: 14, b: 40 };
     const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot vx-chart", role: "img", "aria-hidden": "true" });
@@ -1007,7 +1007,7 @@
   register("prefetch-timeline", (fig) => {
     const N = 6, WORK = 9;
     let lat = 40;
-    const ui = frame(fig, { title: "Waiting for memory, with and without prefetching", kicker: "Try it" });
+    const ui = frame(fig, { title: "Waiting for memory, with and without prefetching" });
     ui.stage.classList.add("is-plain");
     const W = 560, H = 196, M = { l: 150, r: 12, t: 12 };
     const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot vx-time", role: "img", "aria-hidden": "true" });

@@ -112,7 +112,7 @@
     snap({ phase: "done", count, offset, docs, freqs, term: shoes,
       cap: `Done. The postings of “shoes” (term ${shoes}) are at positions ${offset[shoes]}–${offset[shoes + 1] - 1}: documents ${andList(docs.slice(offset[shoes], offset[shoes + 1]).map(String))}. They are in increasing order without any sorting, because the counting sort is stable.` });
 
-    const ui = frame(fig, { title: "Building an inverted index", kicker: "Animation" });
+    const ui = frame(fig, { title: "Building an inverted index" });
     ui.stage.classList.add("is-plain");
     const wrap = h("div", { class: "wb-ix" });
     ui.stage.appendChild(wrap);
@@ -216,7 +216,7 @@
     const merged = mergeFrames();
     const sets = { merge: merged, gallop: gallopFrames(merged[merged.length - 1].c) };
     let tab = "merge";
-    const ui = frame(fig, { title: "Intersecting a short list with a long one", kicker: "Animation", tabs: [["merge", "Merge"], ["gallop", "Galloping"]], tab, onTab: (k) => { tab = k; player.setFrames(sets[k]); } });
+    const ui = frame(fig, { title: "Intersecting a short list with a long one", tabs: [["merge", "Merge"], ["gallop", "Galloping"]], tab, onTab: (k) => { tab = k; player.setFrames(sets[k]); } });
     ui.stage.classList.add("is-plain");
     const wrap = h("div", { class: "wb-lists" });
     ui.stage.appendChild(wrap);
@@ -261,7 +261,7 @@
     steps.push({ show: 9, mask: true, cap: `After 8 comparisons, every pair of the 64 has been compared. \`_mm256_movemask_ps\` takes the top bit of every lane: the mask **${mask.toString(2).padStart(8, "0")}** (binary, lane 7 first) = ${mask}.` });
     steps.push({ show: 10, mask: true, pack: true, cap: `Entry ${mask} of a table of 256 shuffles lists the matching lanes: ${andList(lanes.map(String))}. One permute packs their values to the front, and one store writes all 8 lanes; the output moves by popcount(${mask}) = **${lanes.length}**.` });
     steps.push({ show: 10, mask: true, pack: true, advance: true, cap: `The blocks end with ${A[7]} and ${B[7]}. ${A[7] === B[7] ? "Both are done, so both lists move 8 values forward." : "The block with the smaller last value is done and moves 8 values forward."} The lanes after the ${lanes.length} results hold garbage, which the next store overwrites.` });
-    const ui = frame(fig, { title: "8 values against 8 with AVX2", kicker: "Animation" });
+    const ui = frame(fig, { title: "8 values against 8 with AVX2" });
     ui.stage.classList.add("is-plain");
     const grid = h("div", { class: "ln-grid wb-lanes" });
     ui.stage.appendChild(grid);
@@ -296,7 +296,7 @@
     const M = { l: 44, r: 92, t: 14, b: 34 };
     const fMax = 12;
     const yMax = 4;
-    const ui = frame(fig, { title: "The term factor of BM25", kicker: "Try it" });
+    const ui = frame(fig, { title: "The term factor of BM25" });
     ui.stage.classList.add("is-plain");
     const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "wb-chart", role: "img", "aria-hidden": "true" });
     ui.stage.appendChild(svg);
@@ -399,7 +399,7 @@
     const touched = read.reduce((a, x) => a + x.size, 0) + searched.reduce((a, x) => a + x.size, 0);
     snap({ done: true, cap: `The essential lists are used up. The top 2: ${heap.map((x) => `document ${x.d} (${x.s})`).join(" and ")}, the same as scoring everything. MaxScore read ${touched} of the ${total} postings; the end of the list of ba was never read.` });
 
-    const ui = frame(fig, { title: "MaxScore with k = 2", kicker: "Animation" });
+    const ui = frame(fig, { title: "MaxScore with k = 2" });
     ui.stage.classList.add("is-plain");
     const wrap = h("div", { class: "wb-ms" });
     ui.stage.appendChild(wrap);
@@ -464,7 +464,7 @@
       { st: 4, cap: `The four lanes now hold ${four.join(", ")}. A prefix sum inside the register turns the gaps back into the ids ${IDS.slice(0, 4).join(", ")}. We implement this in week 40.` },
     ];
     let tab = "varint";
-    const ui = frame(fig, { title: "Gaps and varints", kicker: "Animation", tabs: [["varint", "Varint"], ["svb", "Stream VByte"]], tab, onTab: (k) => { tab = k; player.setFrames(k === "varint" ? vFrames : sFrames); } });
+    const ui = frame(fig, { title: "Gaps and varints", tabs: [["varint", "Varint"], ["svb", "Stream VByte"]], tab, onTab: (k) => { tab = k; player.setFrames(k === "varint" ? vFrames : sFrames); } });
     ui.stage.classList.add("is-plain");
     const wrap = h("div", { class: "wb-var" });
     ui.stage.appendChild(wrap);
@@ -496,7 +496,7 @@
   register("roaring", (fig) => {
     let density = 0.03;
     let run = 1;
-    const ui = frame(fig, { title: "Which container is the smallest?", kicker: "Try it" });
+    const ui = frame(fig, { title: "Which container is the smallest?" });
     ui.stage.classList.add("is-plain");
     const wrap = h("div", { class: "wb-roar" });
     ui.stage.appendChild(wrap);
@@ -611,7 +611,7 @@
     let lastEdge = null;
     let jumped = false;
     let timer = 0;
-    const ui = frame(fig, { title: "The random surfer", kicker: "Try it", split: true });
+    const ui = frame(fig, { title: "The random surfer", split: true });
     const scene = webScene(ui.stage);
     const barBox = h("div", { class: "wb-bars" });
     ui.side.appendChild(h("div", { class: "viz-panel" }, h("div", { class: "viz-panel-head" }, h("span", { text: "time on each page" }), h("span", { text: "mark: PageRank" })), barBox));
@@ -656,7 +656,7 @@
       x = y;
     }
     frames.push({ x: x.slice(), k: 15, change: frames[14].change, done: true, cap: `The ranks settle: A and C ${pct0(exact[0])} and ${pct0(exact[2])}, B ${pct0(exact[1])}, the cycle G and H only ${pct0(exact[6])} and ${pct0(exact[7])}. In the long run the change shrinks by the factor d = 0.85 per step.` });
-    const ui = frame(fig, { title: "Power iteration", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Power iteration", split: true });
     const scene = webScene(ui.stage);
     const barBox = h("div", { class: "wb-bars" });
     ui.side.appendChild(h("div", { class: "viz-panel" }, h("div", { class: "viz-panel-head" }, h("span", { text: "rank" }), h("span", { text: "mark: final value" })), barBox));
@@ -700,7 +700,7 @@
     }
     const sets = { push: pushFrames(), pull: pullFrames() };
     let tab = "push";
-    const ui = frame(fig, { title: "Push or pull with two threads", kicker: "Animation", tabs: [["push", "Push"], ["pull", "Pull"]], tab, onTab: (k) => { tab = k; player.setFrames(sets[k]); } });
+    const ui = frame(fig, { title: "Push or pull with two threads", tabs: [["push", "Push"], ["pull", "Pull"]], tab, onTab: (k) => { tab = k; player.setFrames(sets[k]); } });
     const scene = webScene(ui.stage);
     const player = new Player(fig, {
       frames: sets[tab], interval: 2300,
@@ -768,7 +768,7 @@
     const rest = r.reduce((a, v) => a + v, 0);
     frames.push({ p: p.slice(), r: r.slice(), u: -1, q: [], done: true, cap: `Done after ${frames.length - 1} pushes: every residual is below ε times the number of links. The residuals left add up to ${rest.toFixed(3)}, which is the whole error. G and H were never touched: no link leads there from A.` });
     const scale = 1 / Math.max(...exact, 1e-9) * 0.8;
-    const ui = frame(fig, { title: "Forward push from page A", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Forward push from page A", split: true });
     const scene = webScene(ui.stage);
     const barBox = h("div", { class: "wb-bars" });
     ui.side.appendChild(h("div", { class: "viz-panel" }, h("div", { class: "viz-panel-head" }, h("span", { text: "estimate + residual" }), h("span", { text: "mark: exact" })), barBox));
@@ -850,7 +850,7 @@
       return { m, reads, rows };
     }
     let order = "random";
-    const ui = frame(fig, { title: "The links as a matrix", kicker: "Try it" });
+    const ui = frame(fig, { title: "The links as a matrix" });
     ui.stage.classList.add("is-plain");
     const svg = s("svg", { viewBox: `0 0 ${n} ${n}`, class: "wb-spy", "aria-hidden": "true" });
     ui.stage.appendChild(h("div", { class: "wb-spybox" }, svg, h("div", { class: "wb-note", text: "row: the page that is computed; column: the page that is read" })));

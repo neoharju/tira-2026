@@ -19,7 +19,7 @@
     const EDGES = [[2, 0, 4], [0, 1, 2], [3, 4, 1], [0, 2, 5], [2, 3, 3], [1, 3, 6], [4, 0, 2], [2, 1, 1]];
     const POS = [[52, 92], [168, 74], [58, 200], [172, 196], [116, 282]];
     const BEND = { "2-0": 0.18, "0-2": 0.18, "4-0": -0.28 };
-    const ui = frame(fig, { title: "Building the CSR arrays with counting", kicker: "Animation" });
+    const ui = frame(fig, { title: "Building the CSR arrays with counting" });
     const sc = new Scene(ui.stage, { w: 600, h: 320 });
     const vars = new VarsPanel(ui.side, "State");
     const XC = (i) => 252 + i * 44;
@@ -90,7 +90,7 @@ while (!heap.empty()) {
             heap.push(make_key(d + w, v));
         }
 }`;
-    const ui = frame(fig, { title: "Dijkstra's algorithm with lazy deletion", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Dijkstra's algorithm with lazy deletion", split: true });
     const sc = new Scene(ui.stage, { w: 460, h: 320 });
     const code = new CodePanel(ui.side, CODE, "c++");
     const vars = new VarsPanel(ui.side, "Counters");
@@ -155,7 +155,7 @@ while (!heap.empty()) {
   register("dary-heap", (fig) => {
     const D = 4;
     let a = [1, 6, 2, 8, 3, 9, 7, 12, 10, 5, 11, 4, 14];
-    const ui = frame(fig, { title: "Removing the minimum from a 4-ary heap", kicker: "Animation" });
+    const ui = frame(fig, { title: "Removing the minimum from a 4-ary heap" });
     const sc = new Scene(ui.stage, { w: 580, h: 300 });
     // positions of heap index i in the tree picture
     const TX = [300, 122, 347, 470, 540, 40, 95, 150, 205, 265, 320, 375, 430];
@@ -223,7 +223,7 @@ m = _mm512_min_epu64(m, _mm512_shuffle_i64x2(m, m, 0xB1));
 m = _mm512_min_epu64(m, _mm512_shuffle_epi32(m, _MM_PERM_BADC));
 __mmask8 is_min = _mm512_cmpeq_epu64_mask(k, m);
 return 8 * h + 1 + std::countr_zero(unsigned(is_min));`;
-    const ui = frame(fig, { title: "Finding the smallest of 8 children with AVX-512", kicker: "Animation" });
+    const ui = frame(fig, { title: "Finding the smallest of 8 children with AVX-512" });
     const sc = new Scene(ui.stage, { w: 600, h: 352 });
     const code = new CodePanel(ui.side, CODE, "c++");
     const SX = (j) => 30 + j * 23.4 + Math.floor(j / 8) * 6;
@@ -298,7 +298,7 @@ void set_dist(Node v, Dist d) {
     dist_[v] = d;
     version_[v] = current_;
 }`;
-    const ui = frame(fig, { title: "Versioned distances: starting a query without clearing", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Versioned distances: starting a query without clearing", split: true });
     const sc = new Scene(ui.stage, { w: 450, h: 230 });
     const code = new CodePanel(ui.side, CODE, "c++");
     const vars = new VarsPanel(ui.side, "State");

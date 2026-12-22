@@ -87,7 +87,7 @@
       [16384, 124.9, 103.3], [65536, 158.3, 145.9], [262144, 203.7, 169.5], [1048576, 245.9, 180.4]];
     let at = 9;
     let huge = true;
-    const ui = frame(fig, { title: "How long one load waits", kicker: "Try it" });
+    const ui = frame(fig, { title: "How long one load waits" });
     ui.stage.classList.add("is-plain");
     const W = 560, H = 290, M = { l: 54, r: 18, t: 16, b: 42 };
     const svg = svgBox(ui.stage, W, H, "st-chart");
@@ -158,7 +158,7 @@
     // Eytzinger: place 0 unused (none), node k in place k, as in the C++ code.
     let layout = "sorted";
     let x = 35;
-    const ui = frame(fig, { title: "The same tree, two layouts in memory", kicker: "Try it", split: true });
+    const ui = frame(fig, { title: "The same tree, two layouts in memory", split: true });
     ui.stage.classList.add("is-plain");
     const W = 520, H = 262;
     const svg = svgBox(ui.stage, W, H);
@@ -250,7 +250,7 @@
     const sorted = Array.from({ length: N }, (_, i) => 2 + i * 3);
     const E = eytzingerOf(sorted);
     let x = 70;
-    const ui = frame(fig, { title: "Asking for memory four steps early", kicker: "Animation" });
+    const ui = frame(fig, { title: "Asking for memory four steps early" });
     ui.stage.classList.add("is-plain");
     const W = 560, H = 210;
     const wrap = h("div", { class: "st-scroll" });
@@ -335,7 +335,7 @@
       under *= F;
     }
     let x = 50;
-    const ui = frame(fig, { title: "A static B+ tree: one compare per node", kicker: "Try it" });
+    const ui = frame(fig, { title: "A static B+ tree: one compare per node" });
     ui.stage.classList.add("is-plain");
     const W = 720, H = 250, SLOT = 20;
     const wrap = h("div", { class: "st-scroll" });
@@ -419,7 +419,7 @@
       { name: "searches, 512 MB", cls: "c2", v: [200, 87, 56], unit: "ns per search", lower: true },
       { name: "building the tree", cls: "c0", v: [417, 215, 145], unit: "ms", lower: true },
     ];
-    const ui = frame(fig, { title: "What more threads give", kicker: "Measured" });
+    const ui = frame(fig, { title: "What more threads give" });
     ui.stage.classList.add("is-plain");
     const W = 560, H = 270, M = { l: 40, r: 12, t: 14, b: 54 };
     const svg = svgBox(ui.stage, W, H, "st-chart");
@@ -451,7 +451,7 @@
   register("first-touch", (fig) => {
     let mode = "one";
     const PAGES = 16;
-    const ui = frame(fig, { title: "First touch decides where a page lives", kicker: "Try it" });
+    const ui = frame(fig, { title: "First touch decides where a page lives" });
     ui.stage.classList.add("is-plain");
     const W = 560, H = 230;
     const svg = svgBox(ui.stage, W, H);
@@ -763,7 +763,7 @@
       for (const k of START) tree.insert(k);
     }
     reset();
-    const ui = frame(fig, { title: "A B+ tree with pages of 4 keys", kicker: "Try it" });
+    const ui = frame(fig, { title: "A B+ tree with pages of 4 keys" });
     ui.stage.classList.add("is-plain");
     const wrap = h("div", { class: "st-scroll" });
     ui.stage.appendChild(wrap);
@@ -842,7 +842,7 @@
       last = { text: order === "random" ? "An empty tree. The keys will come in a random order." : "An empty tree. The keys will come in increasing order, like ids or times.", mark: {} };
     }
     reset();
-    const ui = frame(fig, { title: "How full are the pages?", kicker: "Try it" });
+    const ui = frame(fig, { title: "How full are the pages?" });
     ui.stage.classList.add("is-plain");
     const W = 560, H = 200, M = { l: 30, r: 10, t: 12, b: 26 };
     const svg = svgBox(ui.stage, W, H, "st-chart");
@@ -928,7 +928,7 @@
     // A node of 16 keys; the last four are >= 2^63 when "large keys" is on.
     const SMALL = [3, 8, 12, 19, 23, 31, 36, 40, 47, 52, 58, 61, 67, 72, 80, 91];
     let large = false, isa = "avx2", flip = true, x = 50;
-    const ui = frame(fig, { title: "Searching a node with SIMD", kicker: "Try it" });
+    const ui = frame(fig, { title: "Searching a node with SIMD" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-lanesbox" });
     ui.stage.appendChild(box);
@@ -990,7 +990,7 @@
     // The first byte picks the operation: 0 insert, 1 erase, 2 find, 3 scan.
     const BYTES = ["00 05 32", "00 09 5a", "02 09", "00 05 37", "03 04 09", "01 07", "00 46 07", "03 00 63", "01 05", "02 05"];
     let bug = "none";
-    const ui = frame(fig, { title: "Differential fuzzing", kicker: "Try it" });
+    const ui = frame(fig, { title: "Differential fuzzing" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-fuzz" });
     ui.stage.appendChild(box);
@@ -1065,7 +1065,7 @@
       level1.push(Array.from({ length: size }, (_, i) => first + i));
       first += size;
     }
-    const ui = frame(fig, { title: "Bulk loading, bottom up", kicker: "Animation" });
+    const ui = frame(fig, { title: "Bulk loading, bottom up" });
     ui.stage.classList.add("is-plain");
     const pageW = CAP * 18, gap = 8;
     const W = L * (pageW + gap) + gap, H = 170;
@@ -1151,7 +1151,7 @@
       for (const len of [40, 72, 28, 56, 36]) insert(len);
     }
     reset();
-    const ui = frame(fig, { title: "A slotted page", kicker: "Try it" });
+    const ui = frame(fig, { title: "A slotted page" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 118, X0 = 16, X1 = 624;
     const svg = svgBox(ui.stage, W, H, "st-page-svg");
@@ -1293,7 +1293,7 @@
       });
       frames[frames.length - 1].cap += ` In all: ${n.hits} hits and ${n.misses} misses. Page 2 is used often, so its bit is set again before the hand comes back: it was never evicted.`;
     }
-    const ui = frame(fig, { title: "A buffer pool with CLOCK", kicker: "Animation" });
+    const ui = frame(fig, { title: "A buffer pool with CLOCK" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-clock" });
     ui.stage.appendChild(box);
@@ -1356,7 +1356,7 @@
       truth[i]++;
       last = i;
     }
-    const ui = frame(fig, { title: "A Count-Min sketch", kicker: "Try it" });
+    const ui = frame(fig, { title: "A Count-Min sketch" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-cm" });
     ui.stage.appendChild(box);
@@ -1485,7 +1485,7 @@
       }
       frames[frames.length - 1].cap += " The scan passed through the window, and a, b and c are still in the cache.";
     }
-    const ui = frame(fig, { title: "W-TinyLFU", kicker: "Animation" });
+    const ui = frame(fig, { title: "W-TinyLFU" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-wtl" });
     ui.stage.appendChild(box);
@@ -1603,7 +1603,7 @@
       return hits / trace.length;
     }
     let trace = "scans", size = 300;
-    const ui = frame(fig, { title: "LRU, CLOCK and W-TinyLFU", kicker: "Try it" });
+    const ui = frame(fig, { title: "LRU, CLOCK and W-TinyLFU" });
     ui.stage.classList.add("is-plain");
     const W = 560, H = 236, M = { l: 112, r: 60, t: 14, b: 26 };
     const svg = svgBox(ui.stage, W, H, "st-chart");
@@ -1695,7 +1695,7 @@
     const zL = findL("Z", 3), zR = findR("Z", 3);
     const stopAt = zR[zR.length - 1];
     frames.push({ lin: copy(lin), rh: copy(rh), home: 3, walkL: zL, walkR: zR, look: true, cap: `Look up **Z** (home slot 3), which is not in the table. Linear probing must walk to an empty slot: ${zL.length} slots. Robin Hood stops at slot ${stopAt}: ${rh[stopAt].k} there is ${rh[stopAt].d} from home, but Z would already be ${zR.length - 1}. If Z were in the table, it would have taken this slot. ${zR.length} slots.` });
-    const ui = frame(fig, { title: "Linear probing and Robin Hood", kicker: "Animation" });
+    const ui = frame(fig, { title: "Linear probing and Robin Hood" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-oa" });
     ui.stage.appendChild(box);
@@ -1808,7 +1808,7 @@
       }
       return fr;
     }
-    const ui = frame(fig, { title: "A lookup in a Swiss table", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "A lookup in a Swiss table", split: true });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-swiss" });
     ui.stage.appendChild(box);
@@ -1851,7 +1851,7 @@
     const BUCKETS = 64, KEYS = 256;
     let hash = "identity", shift = 8;
     const sup = (n) => String(n).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
-    const ui = frame(fig, { title: "Hash flooding", kicker: "Try it" });
+    const ui = frame(fig, { title: "Hash flooding" });
     ui.stage.classList.add("is-plain");
     const W = 560, H = 210, M = { l: 34, r: 10, t: 14, b: 30 };
     const svg = svgBox(ui.stage, W, H, "st-chart");
@@ -1888,7 +1888,7 @@
     const pointsOf = (list) => list.flatMap((srv) => Array.from({ length: points }, (_, v) => ({ t: mix32((srv + 1) * 1000003 + v * 7777) / 4294967296, srv, v }))).sort((x, y) => x.t - y.t);
     const ringOwner = (list) => { const ps = pointsOf(list); return KEYS.map((k) => (ps.find((q) => q.t >= k) || ps[0]).srv); };
     const modOwner = (list) => KEYS.map((k) => list[Math.floor(k * 4294967296) % list.length]);
-    const ui = frame(fig, { title: "Consistent hashing", kicker: "Try it", split: true });
+    const ui = frame(fig, { title: "Consistent hashing", split: true });
     ui.stage.classList.add("is-plain");
     const W = 320, H = 320, C = 160, R = 118;
     const svg = svgBox(ui.stage, W, H, "st-ring");
@@ -2030,7 +2030,7 @@
       }
       return frames;
     }
-    const ui = frame(fig, { title: "Cuckoo hashing", kicker: "Animation" });
+    const ui = frame(fig, { title: "Cuckoo hashing" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-cuckoo" });
     ui.stage.appendChild(box);

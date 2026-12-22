@@ -1,0 +1,1004 @@
+/* The renderer of the figures: one WebGL 2 context in a worker for all figures
+   of a page. The main thread (viz-gpu.js) sends the shapes of a figure as a
+   list of items. This worker moves them with springs, lights them and draws
+   them, so an animation does not need the main thread for its frames.
+
+   A frame of a figure:
+     1. shadows      R8,      half size     soft, and wider for a token that is higher
+     2. light        RGBA16F, quarter size  the light that glowing items give to the floor
+     3. the picture  RGBA16F, full size     floor, links, tokens, text, points
+     4. bloom        RGBA16F, a chain       only in the dark theme
+     5. the output   the drawing buffer, and a copy into the canvas of the figure
+
+   All positions are CSS pixels of the figure. Colours are linear. */
+"use strict";
+
+/* ----------------------------------------------------------------- shaders */
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+`;
+const COMMON = `
+uniform vec2 uSize;     // the figure in CSS pixels
+uniform float uDpr;
+uniform vec3 uLight;    // the lamp: x, y in CSS pixels, and its height
+uniform float uDark;    // 1: dark theme
+uniform float uTime;
+float sat(float x) { return clamp(x, 0., 1.); }
+vec4 toClip(vec2 p) { vec2 c = p / uSize * 2. - 1.; return vec4(c.x, -c.y, 0., 1.); }
+`;
+const SHAPE_SDF = `
+float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+float sdTri(vec2 p, vec2 b, float r) {            // an isosceles triangle with its top at -b.y
+  p.x = abs(p.x); p.y += b.y;
+  vec2 q = vec2(b.x, 2. * b.y);
+  vec2 a = p - q * sat(dot(p, q) / dot(q, q));
+  vec2 c = p - q * vec2(sat(p.x / q.x), 1.);
+  float s = -sign(q.y);
+  vec2 d = min(vec2(dot(a, a), s * (p.x * q.y - p.y * q.x)), vec2(dot(c, c), s * (p.y - q.y)));
+  return -sqrt(d.x) * sign(d.y);
+}
+float sdShape(vec2 p, vec2 b, float r, float kind) {
+  if (kind > 1.5) return sdTri(p, b, r);
+  if (kind > .5) return length(p) - b.x;
+  return sdBox(p, b, min(r, min(b.x, b.y)));
+}
+`;
+const SHAPE_VS = `${HEAD}${COMMON}
+layout(location=0) in vec2 aQuad;
+layout(location=1) in vec4 aRect;    // centre, half size
+layout(location=2) in vec4 aShape;   // radius, stroke width, height, glow
+layout(location=3) in vec4 aFill;
+layout(location=4) in vec4 aStroke;
+layout(location=5) in vec4 aMisc;    // kind, opacity, flat, pulse
+layout(location=6) in vec4 aMove;    // the way back to its place a moment ago, and the speed (0 to 1)
+uniform float uMode;                 // 0: picture, 1: shadow, 2: light
+out vec2 vP; out vec2 vWorld;
+flat out vec4 vRect; flat out vec4 vShape; flat out vec4 vFill; flat out vec4 vStroke; flat out vec4 vMisc; flat out vec3 vMove;
+void main() {
+  float pad = 2. + aShape.y;
+  vec2 c = aRect.xy, more = vec2(0.);
+  if (uMode > 1.5) { pad = 3.2 * (20. + .55 * min(aRect.z, aRect.w) + .1 * max(aRect.z, aRect.w)); more = aMove.xy * .5; }
+  else if (uMode > .5) { pad = 10. + 34. * aShape.z; c += normalize(aRect.xy - uLight.xy + vec2(.001, 90.)) * (1.5 + 13. * aShape.z); }
+  else c.y -= 2.4 * aShape.z;        // a token that is higher moves up a little
+  vP = aQuad * (aRect.zw + pad + abs(more)) + more;
+  vWorld = c + vP; vMove = aMove.xyz;
+  vRect = aRect; vShape = aShape; vFill = aFill; vStroke = aStroke; vMisc = aMisc;
+  gl_Position = toClip(vWorld);
+}`;
+const SHAPE_FS = `${HEAD}${COMMON}${SHAPE_SDF}
+in vec2 vP; in vec2 vWorld;
+flat in vec4 vRect; flat in vec4 vShape; flat in vec4 vFill; flat in vec4 vStroke; flat in vec4 vMisc; flat in vec3 vMove;
+uniform float uMode;
+out vec4 o;
+float sd(vec2 p) { return sdShape(p, vRect.zw, vShape.x, vMisc.x); }
+void main() {
+  float d = sd(vP), op = vMisc.y, z = vShape.z, glow = vShape.w;
+  if (uMode > 1.5) {                                        // the light that this token gives to the floor
+    float t = vMove.z > 0. ? sat(dot(vP, vMove.xy) / max(dot(vMove.xy, vMove.xy), 1e-3)) : 0.;   // a flying token leaves a trail
+    if (glow + vMove.z < .003) discard;
+    d = sd(vP - vMove.xy * t);
+    float reach = 20. + .55 * min(vRect.z, vRect.w) + .1 * max(vRect.z, vRect.w);   // the thickness counts, not the length
+    // The light has the more colourful one of the two colours: a white border gives no white light.
+    vec2 k = vec2(max(max(vFill.r, vFill.g), vFill.b) - min(min(vFill.r, vFill.g), vFill.b), max(max(vStroke.r, vStroke.g), vStroke.b) - min(min(vStroke.r, vStroke.g), vStroke.b)) * vec2(vFill.a, vStroke.a);
+    vec3 c = k.x > k.y * .8 ? vFill.rgb : vStroke.rgb;
+    float sharp = mix(reach, 7., vMove.z * step(.001, t));                          // the trail is narrow
+    float light = max(glow, vMove.z * .5) * pow(1. - t, 1.4);
+    o = vec4(c * light * op * exp(-max(d, 0.) / sharp) * smoothstep(3.2 * reach, 0., d), 0.);
+    return;
+  }
+  if (uMode > .5) {                                         // the shadow: sharp where the token is near the floor
+    if (vMisc.z > .5) discard;
+    float soft = 2.5 + 26. * z;
+    float wide = 1. - smoothstep(-soft, soft, d), near = 1. - smoothstep(-2., 6. + 8. * z, d);
+    o = vec4(op * max(.62 * wide, .5 * near * (1. - z)) * max(vFill.a, .35));
+    return;
+  }
+  float px = 1. / uDpr, sw = vShape.y;
+  float cover = sat(.5 - (d - sw * .5) / px);
+  if (cover <= 0.) discard;
+  float ring = sw > 0. ? sat(.5 + (d + sw * .5) / px) * vStroke.a : 0.;
+  vec3 fill = vFill.rgb, line = vStroke.rgb;
+  float a = vFill.a;
+  if (vMisc.z < .5) {                                       // a token: a bevel, a lamp and the sky
+    float bevel = clamp(min(vRect.z, vRect.w) * .5, 2., 9.);
+    float t = sat(-d / bevel);
+    vec2 e = vec2(.6, 0.);
+    vec2 g = vec2(sd(vP + e.xy) - sd(vP - e.xy), sd(vP + e.yx) - sd(vP - e.yx));
+    g = g / max(length(g), 1e-4);
+    float edge = 1. - t;
+    vec3 n = normalize(vec3(g * edge * edge, sqrt(max(1. - edge * edge * .92, .05))));
+    vec3 l = normalize(vec3(uLight.xy - vWorld, uLight.z));
+    vec3 hv = normalize(l + vec3(0., 0., 1.));
+    float nl = sat(dot(n, l)), nh = sat(dot(n, hv));
+    float fres = pow(1. - n.z, 2.5);
+    float sky = .5 - .5 * n.y;
+    float up = -vP.y / max(vRect.w, 1.);
+    float spec = pow(nh, 90.) * .55 + pow(nh, 14.) * .07;
+    if (uDark > .5) {
+      fill = fill * (.68 + .44 * nl) + fill * .13 * up;
+      fill += fres * mix(vec3(.012, .018, .04), vec3(.42, .52, .78), sky) * .5;
+      fill += spec * vec3(.75, .85, 1.) * (.35 + .65 * edge);
+    } else {
+      fill = fill * (.86 + .17 * nl) + fill * .03 * up;
+      fill -= fres * (1. - sky) * vec3(.13, .11, .07);
+      fill += spec * .5 * edge;
+    }
+    float core = 1. - smoothstep(0., 1., length(vP / max(vRect.zw, vec2(1.))));
+    vec3 hot = max(fill, line * vStroke.a * .6);
+    fill += hot * glow * (uDark > .5 ? .04 + .26 * core : .05);
+    line = mix(line, line * (.75 + .6 * sky), .6) * (1. + glow * (uDark > .5 ? .55 : .06));
+    float pulse = vMisc.w;                                  // a wave of light just after a change
+    if (pulse > 0. && pulse < 1.) fill += hot * (uDark > .5 ? .9 : .16) * exp(-14. * abs(length(vP / vRect.zw) - pulse * 1.6)) * (1. - pulse);
+  }
+  vec3 c = mix(fill * a, line, ring);
+  float alpha = mix(a, 1., ring);
+  o = vec4(c, alpha) * cover * op;
+}`;
+/* Links: a quadratic curve as a strip. gl_VertexID gives the place on the curve. */
+const LINK_STEPS = 28;
+const LINK_VS = `${HEAD}${COMMON}
+layout(location=1) in vec4 aA;       // start, control
+layout(location=2) in vec4 aB;       // end, width, glow
+layout(location=3) in vec4 aColor;
+layout(location=4) in vec4 aDash;    // on, off, flow, opacity
+uniform float uMode;
+out vec2 vUV; flat out float vLen; flat out vec4 vColor; flat out vec4 vDash; flat out vec2 vWG; out vec2 vWorld;
+vec2 at(float t) { return mix(mix(aA.xy, aA.zw, t), mix(aA.zw, aB.xy, t), t); }
+void main() {
+  int k = gl_VertexID / 2; float side = float(gl_VertexID % 2) * 2. - 1.;
+  float t = float(k) / ${LINK_STEPS}.;
+  vec2 p = at(t);
+  vec2 dir = mix(aA.zw - aA.xy, aB.xy - aA.zw, t);
+  if (dot(dir, dir) < 1e-6) dir = aB.xy - aA.xy;
+  float dl = length(dir);
+  dir = dl > 1e-5 ? dir / dl : vec2(1., 0.);         // a line without a length is a dot
+  float len = 0.; vec2 q = aA.xy; float here = 0.;
+  for (int i = 1; i <= 12; i++) { vec2 r = at(float(i) / 12.); len += distance(q, r); q = r; }
+  here = len * t;                                   // near enough for dashes and for the flow
+  float half_ = aB.z * .5 + (uMode > 1.5 ? 30. : 1.5);
+  float end = t == 0. ? -1. : t == 1. ? 1. : 0.;
+  vec2 pos = p + vec2(-dir.y, dir.x) * side * half_ + dir * end * half_;
+  vUV = vec2(here + end * half_, side * half_);
+  vLen = len; vColor = aColor; vDash = aDash; vWG = aB.zw; vWorld = pos;
+  gl_Position = toClip(pos);
+}`;
+const LINK_FS = `${HEAD}${COMMON}
+in vec2 vUV; flat in float vLen; flat in vec4 vColor; flat in vec4 vDash; flat in vec2 vWG; in vec2 vWorld;
+uniform float uMode;
+out vec4 o;
+void main() {
+  float r = vWG.x * .5, over = max(max(-vUV.x, vUV.x - vLen), 0.);
+  float d = length(vec2(over, vUV.y)) - r;
+  if (uMode > 1.5) { o = vec4(vColor.rgb * vWG.y * vDash.w * .55 * exp(-max(d, 0.) / 11.), 0.); return; }
+  float px = 1. / uDpr, a = sat(.5 - d / px) * min(1., vWG.x / px);
+  if (vDash.y > 0.) {
+    float period = vDash.x + vDash.y, s = mod(vUV.x - uTime * vDash.z * 30., period) - vDash.x * .5;
+    a *= sat(.5 - (abs(s) - vDash.x * .5) / px);
+  }
+  if (a <= 0.) discard;
+  vec3 c = vColor.rgb;
+  if (vWG.x > 2.1) {                                // a round tube
+    float across = sat(abs(vUV.y) / max(r, .5));
+    c *= 1.12 - .38 * across * across;
+    c += (uDark > .5 ? .22 : .12) * pow(sat(1. - abs(vUV.y / max(r, .5) + .35) * 1.6), 3.);
+  }
+  c *= 1. + vWG.y * (uDark > .5 ? 1.1 : .06);
+  if (vDash.z > 0. && vDash.y <= 0.) {              // pulses that run along the link
+    float s = fract((vUV.x - uTime * 95.) / 120.);
+    c += vColor.rgb * (uDark > .5 ? 2.6 : .35) * exp(-60. * s * s) * vWG.y;
+  }
+  o = vec4(c, 1.) * a * vColor.a * vDash.w;
+}`;
+const POLY_VS = `${HEAD}${COMMON}
+layout(location=0) in vec2 aPos; layout(location=1) in vec4 aCol;
+out vec4 vCol; void main() { vCol = aCol; gl_Position = toClip(aPos); }`;
+const POLY_FS = `${HEAD}
+in vec4 vCol; out vec4 o; void main() { o = vec4(vCol.rgb * vCol.a, vCol.a); }`;
+const TEXT_VS = `${HEAD}${COMMON}
+layout(location=0) in vec2 aQuad;
+layout(location=1) in vec4 aBox;     // left, top, width, height in CSS pixels
+layout(location=2) in vec4 aUV;
+layout(location=3) in vec4 aColor;
+layout(location=4) in vec4 aTurn;    // cosine, sine, and the point that stays where it is
+out vec2 vUV; flat out vec4 vColor;
+void main() {
+  vec2 q = aQuad * .5 + .5; vUV = mix(aUV.xy, aUV.zw, q); vColor = aColor;
+  vec2 d = aBox.xy + aBox.zw * q - aTurn.zw;
+  gl_Position = toClip(aTurn.zw + vec2(d.x * aTurn.x - d.y * aTurn.y, d.x * aTurn.y + d.y * aTurn.x));
+}`;
+const TEXT_FS = `${HEAD}
+uniform sampler2D uAtlas; in vec2 vUV; flat in vec4 vColor; out vec4 o;
+vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+void main() { float a = texture(uAtlas, vUV).r * vColor.a; if (a < .004) discard; o = vec4(srgb(vColor.rgb) * a, a); }`;
+const FULL_VS = `${HEAD}
+out vec2 vUV; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+const FLOOR_FS = `${HEAD}${COMMON}
+uniform sampler2D uShadow, uGlow; uniform vec2 uShadowUV, uGlowUV;
+uniform vec3 uFloorA, uFloorB, uDot, uEdge; uniform float uFade, uRound; uniform vec4 uRipple[6]; uniform vec3 uRippleColor[6]; uniform vec3 uPointer; uniform float uGrid;
+in vec2 vUV; out vec4 o;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() {
+  vec2 p = vec2(vUV.x, 1. - vUV.y) * uSize;
+  vec3 glow = texture(uGlow, vUV * uGlowUV).rgb;
+  glow /= 1. + .9 * max(max(glow.r, glow.g), glow.b);   // many lights together do not burn out
+  float sh = texture(uShadow, vUV * uShadowUV).r;
+  float fall = length((p - uLight.xy) / vec2(max(uSize.x, 500.), max(uSize.y, 320.) * 1.35));
+  vec3 c = mix(uFloorA, uFloorB, smoothstep(.0, 1.25, fall));
+  float lum = dot(glow, vec3(.3, .5, .2)), wave = 0.; vec3 tint = vec3(0.);
+  for (int i = 0; i < 6; i++) {
+    float t = uRipple[i].z; if (t <= 0. || t >= 1.) continue;
+    float r = uRipple[i].w * (1. + 5. * (1. - pow(1. - t, 2.2))), w = exp(-pow((distance(p, uRipple[i].xy) - r) / 7., 2.)) * pow(1. - t, 1.6);
+    wave += w; tint += uRippleColor[i] * w;
+  }
+  float hover = uPointer.z * exp(-pow(distance(p, uPointer.xy) / 95., 2.));
+  vec2 cell = abs(fract(p / 22. + .5) - .5) * 22.;
+  float dotR = .75 + .9 * sat(lum * 1.6 + wave + hover * .6), dotA = sat(.5 - (length(cell) - dotR) * uDpr) * uGrid;
+  if (uDark > .5) {
+    c *= 1. - .78 * sh;
+    c += glow * .46 + tint * .32;
+    c += dotA * (uDot * (1. + 2.5 * hover) + glow * 1.1 + tint * 1.4) * (1. - .6 * sh);
+  } else {
+    c = mix(c, c * vec3(.52, .59, .76), .72 * sh);
+    vec3 t = glow + tint * .8; float k = max(max(t.r, t.g), t.b);
+    if (k > .001) c = mix(c, c * mix(vec3(1.), t / k, .55), min(k * .8, .5));
+    c = mix(c, mix(uDot, uDot * .5, hover), dotA * (.75 + .25 * hover));
+  }
+  // Near its edges the floor fades into the surface of the figure (the background of the page element).
+  vec2 mid = uSize * .5, q = abs(p - mid) - mid + uRound;
+  float inside = smoothstep(0., 1., sat((uRound - length(max(q, 0.)) - min(max(q.x, q.y), 0.)) / uFade));
+  c = mix(uEdge, c, inside);
+  c += (hash(gl_FragCoord.xy) - .5) / 420. * inside;
+  o = vec4(max(c, 0.), 1.);
+}`;
+const DOWN_FS = `${HEAD}
+uniform sampler2D uTex; uniform vec2 uTexel, uMaxUV; uniform float uThreshold; in vec2 vUV; out vec4 o;
+vec3 s(vec2 q) { vec3 c = texture(uTex, clamp(q, uTexel, uMaxUV - uTexel)).rgb; return uThreshold > 0. ? c * smoothstep(uThreshold, uThreshold * 1.9, max(max(c.r, c.g), c.b)) : c; }
+void main() { vec2 u = vUV * uMaxUV; o = vec4((s(u) * 4. + s(u - uTexel) + s(u + uTexel) + s(u + vec2(uTexel.x, -uTexel.y)) + s(u + vec2(-uTexel.x, uTexel.y))) / 8., 1.); }`;
+const UP_FS = `${HEAD}
+uniform sampler2D uTex; uniform vec2 uTexel, uMaxUV; in vec2 vUV; out vec4 o;
+vec3 s(vec2 q) { return texture(uTex, clamp(q, uTexel, uMaxUV - uTexel)).rgb; }
+void main() { vec2 u = vUV * uMaxUV, h = uTexel * .5;
+  o = vec4((s(u + vec2(-h.x * 2., 0.)) + s(u + vec2(-h.x, h.y)) * 2. + s(u + vec2(0., h.y * 2.)) + s(u + h) * 2. + s(u + vec2(h.x * 2., 0.)) + s(u + vec2(h.x, -h.y)) * 2. + s(u + vec2(0., -h.y * 2.)) + s(u - h) * 2.) / 12., 1.); }`;
+const OUT_FS = `${HEAD}
+uniform sampler2D uTex, uBloom; uniform vec2 uUV, uBloomUV, uSize; uniform float uBloomK, uFade; in vec2 vUV; out vec4 o;
+vec3 shoulder(vec3 x) { vec3 k = vec3(.82); return mix(x, k + (1. - k) * (1. - exp(-(x - k) / (1. - k))), step(k, x)); }  // exact below 0.82: the palette stays as it is
+vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+void main() {
+  vec3 c = texture(uTex, vUV * uUV).rgb;
+  if (uBloomK > 0.) {
+    vec2 rim = min(vUV, 1. - vUV) * uSize / uFade;        // no hard edge where the glow meets the border of the stage
+    c += texture(uBloom, vUV * uBloomUV).rgb * uBloomK * smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
+  }
+  o = vec4(srgb(uBloomK > 0. ? shoulder(c) : min(c, 1.)), 1.);     // the light theme has no light above white
+}`;
+/* Point clouds: the positions live on the GPU. A new target first writes the
+   present positions into a buffer with transform feedback, so a step can start
+   in the middle of another one. */
+const POINT_MOVE = `
+layout(location=0) in vec2 aFrom; layout(location=1) in vec2 aTo; layout(location=2) in vec4 aData;  // colour index, size, delay, seed
+uniform float uT, uArc; uniform vec4 uFrame;   // the plot: left, top, width, height
+float ease(float t) { return t < .5 ? 4. * t * t * t : 1. - pow(-2. * t + 2., 3.) / 2.; }
+float own(float u) { return clamp((u - aData.z * .35) / .65, 0., 1.); }
+vec2 at(float u) {
+  float t = ease(own(u));
+  vec2 d = aTo - aFrom;
+  return mix(aFrom, aTo, t) + vec2(-d.y, d.x) * sin(3.14159 * t) * uArc * (aData.w - .5);
+}`;
+/* A point is a small ball. While it flies it is a streak from its place a moment
+   ago to its place now, as in a photo with a long exposure. */
+const POINT_VS = `${HEAD}${COMMON}${POINT_MOVE}
+layout(location=3) in vec2 aQuad;
+uniform sampler2D uPalette; uniform float uPointScale, uLit, uBefore, uMode; uniform int uSkip;
+flat out vec4 vCol; flat out vec3 vCap; out vec2 vL;    // speed, half length and radius of the streak
+void main() {
+  vec4 col = texelFetch(uPalette, ivec2(int(aData.x + .5), 0), 0);
+  vec2 A = uFrame.xy + at(uBefore) * uFrame.zw, B = uFrame.xy + at(uT) * uFrame.zw, d = B - A;
+  float len = length(d), speed = min(len / 26., 1.);
+  vec2 dir = len > .02 ? d / len : vec2(1., 0.);
+  float r = max(aData.y * uPointScale * .5, .35), pad = 1. / uDpr;
+  if (uMode > 1.5) {                                     // the light: only a part of the points, but each gives more
+    if (gl_InstanceID % uSkip != 0 || speed + uLit < .01) { gl_Position = vec4(2., 2., 0., 1.); return; }
+    r = 9. + 3. * r; pad = 0.;
+  }
+  vL = vec2(aQuad.x * (len * .5 + r + pad), aQuad.y * (r + pad));
+  vec2 p = (A + B) * .5 + dir * vL.x + vec2(-dir.y, dir.x) * vL.y;
+  vCap = vec3(speed, len * .5, r); vCol = col;
+  gl_Position = toClip(p);
+}`;
+const POINT_FS = `${HEAD}${COMMON}
+flat in vec4 vCol; flat in vec3 vCap; in vec2 vL; uniform float uMode, uLit; uniform int uSkip; out vec4 o;
+void main() {
+  vec2 q = vec2(sign(vL.x) * max(abs(vL.x) - vCap.y, 0.), vL.y); float d = length(q), r = vCap.z;
+  if (uMode > 1.5) { float f = sat(1. - d / r); o = vec4(vCol.rgb * vCol.a * f * f * (.016 * vCap.x + .012 * uLit) * float(uSkip), 0.); return; }
+  float a = sat(.5 - (d - r) * uDpr) * min(1., r * 2. * uDpr) * vCol.a;
+  if (a <= 0.) discard;
+  vec2 u = q / max(r, .01); vec3 n = vec3(u.x, -u.y, sqrt(max(1. - dot(u, u), 0.)));
+  float l = sat(dot(n, normalize(vec3(-.45, .7, .75))));
+  float spread = 1. / (1. + .9 * vCap.y / max(r, .5));   // a long streak is thinner light
+  vec3 c = vCol.rgb * (uDark > .5 ? .6 + .6 * l + .55 * vCap.x + .5 * uLit : .8 + .26 * l) + pow(l, 24.) * (uDark > .5 ? .45 : .3) * (1. - vCap.x);
+  o = vec4(c, 1.) * a * mix(1., spread, vCap.x);
+}`;
+const BAKE_VS = `${HEAD}${POINT_MOVE}
+out vec2 vOut; void main() { vOut = at(uT); gl_Position = vec4(0.); }`;
+const BAKE_FS = `${HEAD}
+out vec4 o; void main() { o = vec4(0.); }`;
+
+/* ------------------------------------------------------------------- state */
+let canvas, gl, prog, vaos, buffers, targets = null, atlas, halfFloat = false, lost = false;
+let fontReport = [], theme = null, reduced = false, looping = false, fontsReady = false, last = 0;
+const figures = new Map();
+const stats = { frames: 0, cpu: [], gaps: [], lastFrame: 0 };
+const post = (m) => self.postMessage(m);
+
+function compile(vs, fs, feedback) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(sh) + src.split("\n").map((l, i) => `${i + 1}: ${l}`).slice(0, 80).join("\n"));
+    gl.attachShader(p, sh);
+    gl.deleteShader(sh);
+  }
+  if (feedback) gl.transformFeedbackVaryings(p, feedback, gl.SEPARATE_ATTRIBS);
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+    const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
+    u[name] = gl.getUniformLocation(p, name);
+  }
+  return { p, u };
+}
+
+function setup() {
+  gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "low-power" });
+  if (!gl) throw new Error("no WebGL 2 in the worker");
+  if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) throw new Error("no float render targets");
+  halfFloat = true;
+  prog = {
+    shape: compile(SHAPE_VS, SHAPE_FS), link: compile(LINK_VS, LINK_FS), poly: compile(POLY_VS, POLY_FS), text: compile(TEXT_VS, TEXT_FS),
+    floor: compile(FULL_VS, FLOOR_FS), down: compile(FULL_VS, DOWN_FS), up: compile(FULL_VS, UP_FS), out: compile(FULL_VS, OUT_FS),
+    point: compile(POINT_VS, POINT_FS), bake: compile(BAKE_VS, BAKE_FS, ["vOut"]),
+  };
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  buffers = { quad, shape: gl.createBuffer(), link: gl.createBuffer(), poly: gl.createBuffer(), text: gl.createBuffer() };
+  const instanced = (buffer, first, count, withQuad) => {
+    const v = gl.createVertexArray();
+    gl.bindVertexArray(v);
+    if (withQuad) { gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    for (let i = 0; i < count; i++) { gl.enableVertexAttribArray(first + i); gl.vertexAttribPointer(first + i, 4, gl.FLOAT, false, count * 16, i * 16); gl.vertexAttribDivisor(first + i, 1); }
+    return v;
+  };
+  vaos = { shape: instanced(buffers.shape, 1, 6, true), link: instanced(buffers.link, 1, 4, false), text: instanced(buffers.text, 1, 4, true), full: gl.createVertexArray(), poly: gl.createVertexArray() };
+  gl.bindVertexArray(vaos.poly);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.poly);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8);
+  gl.bindVertexArray(null);
+  targets = null;
+  atlas = new Atlas();
+  for (const f of figures.values()) { f.cloud && f.cloud.upload(); f.dirty = true; }
+}
+
+function texture(w, h, internal, format, type, filter) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function target(w, h, hdr) {
+  const tex = hdr ? texture(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR) : texture(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  return { tex, fbo, w, h };
+}
+/* One set of render targets, as large as the largest figure: the figures use a
+   part of them, so a second figure does not make new textures in each frame. */
+function ensureTargets(w, h) {
+  if (targets && targets.w >= w && targets.h >= h) return;
+  const W = Math.max(w, targets ? targets.w : 0), H = Math.max(h, targets ? targets.h : 0);
+  if (targets) for (const t of targets.all) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); }
+  const at = (k, hdr = true) => target(Math.ceil(W / k), Math.ceil(H / k), hdr);
+  const t = { w: W, h: H, main: at(1), shadow: at(2, false), glow: at(4), glow2: at(8), glow3: at(16), bloom: [at(2), at(4), at(8), at(16)] };
+  t.all = [t.main, t.shadow, t.glow, t.glow2, t.glow3, ...t.bloom];
+  targets = t;
+  canvas.width = W;
+  canvas.height = H;
+}
+
+/* ------------------------------------------------------------------- text */
+class Atlas {
+  constructor() {
+    this.size = 2048;
+    this.tex = texture(this.size, this.size, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+    this.reset();
+  }
+  reset() {
+    this.cv = new OffscreenCanvas(64, 64);
+    this.cx = this.cv.getContext("2d", { willReadFrequently: true });
+    this.map = new Map(); this.x = 0; this.y = 0; this.row = 0; this.epoch = (this.epoch || 0) + 1;
+  }
+  get(text, font, spacing, scale) {
+    const key = `${scale}|${font}|${spacing}|${text}`;
+    let g = this.map.get(key);
+    if (g) return g;
+    const cx = this.cx;
+    const style = () => { cx.font = font; if ("letterSpacing" in cx) cx.letterSpacing = spacing || "0px"; cx.textBaseline = "alphabetic"; };
+    style();
+    const m = cx.measureText(text);
+    const up = Math.ceil(m.fontBoundingBoxAscent || 12), down = Math.ceil(m.fontBoundingBoxDescent || 4), pad = 2;
+    const cw = m.width + 2 * pad, ch = up + down + 2 * pad, w = Math.min(this.size, Math.ceil(cw * scale)), h = Math.ceil(ch * scale);
+    if (w < 1 || h < 1) return null;
+    if (this.x + w > this.size) { this.x = 0; this.y += this.row + 1; this.row = 0; }
+    if (this.y + h > this.size) { this.reset(); return this.get(text, font, spacing, scale); }
+    if (this.cv.width < w || this.cv.height < h) { this.cv.width = Math.max(this.cv.width, w); this.cv.height = Math.max(this.cv.height, h); }
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    cx.clearRect(0, 0, w, h);
+    cx.setTransform(scale, 0, 0, scale, 0, 0);
+    style();
+    cx.fillStyle = "#fff";
+    cx.fillText(text, pad, pad + up);
+    const data = cx.getImageData(0, 0, w, h).data, one = new Uint8Array(w * h);
+    for (let i = 0; i < one.length; i++) one[i] = data[4 * i + 3];
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, this.x, this.y, w, h, gl.RED, gl.UNSIGNED_BYTE, one);
+    // The middle of the capital letters is the vertical centre, as `dominant-baseline: central` does it.
+    const mid = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
+    g = { u0: this.x / this.size, v0: this.y / this.size, u1: (this.x + w) / this.size, v1: (this.y + h) / this.size, w: w / scale, h: h / scale, adv: m.width, pad, up, mid };
+    this.x += w + 1;
+    this.row = Math.max(this.row, h);
+    this.map.set(key, g);
+    return g;
+  }
+}
+
+/* ------------------------------------------------------- items with springs */
+const NUM = { box: ["x", "y", "w", "h", "r", "sw", "z", "g"], link: ["x1", "y1", "cx", "cy", "x2", "y2", "w", "g"], text: ["x", "y"], poly: [] };
+const K = 190, DAMP = 23;       // slightly less than critical: a small, quick settle
+const isBox = (t) => t === "box" || t === "disc" || t === "tri";
+const props = (it) => (isBox(it.t) ? NUM.box : NUM[it.t]);
+
+/* A shape moves with a spring if its spec has no `time`. With `time` it needs exactly
+   that many seconds, and `ease` gives the kind of the move. With `delay` it waits first.
+   `seq` is the number of the step: a spec with the same number does not start again. */
+const EASE = { lin: (t) => t, in: (t) => t * t, out: (t) => 1 - (1 - t) * (1 - t), io: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2) };
+const COLORS = ["fill", "stroke", "color"];
+const copy = (spec) => { const c = { ...spec }; for (const k of COLORS) if (spec[k]) c[k] = [...spec[k]]; return c; };
+
+class Item {
+  constructor(spec, order, enter, index) {
+    this.o = enter ? 0 : spec.o == null ? 1 : spec.o;
+    this.pulse = 0;
+    this.gone = false;
+    this.order = order;
+    this.s = spec;
+    this.wait = enter ? spec.delay || Math.min(index * 0.012, 0.16) : 0;
+    this.v = {};
+    this.c = copy(spec);
+    if (isBox(spec.t) && enter) { this.c.w *= 0.72; this.c.h *= 0.72; }
+    this.run = enter && spec.time && spec.from != null ? { t: 0, a: { ...this.c } } : null;
+  }
+  // Returns true if the shape starts to glow: then the floor gets a wave.
+  set(spec, order) {
+    this.order = order;
+    this.gone = false;
+    if (spec.seq != null && this.next && this.next.spec.seq === spec.seq) { this.next.spec = spec; return false; }   // it still waits
+    const again = spec.seq != null && spec.seq === this.s.seq;
+    if (!again && spec.delay) { this.next = { spec, wait: spec.delay }; return false; }
+    this.next = null;
+    return this.start(spec, again);
+  }
+  start(spec, again) {
+    const old = this.s;
+    this.s = spec;
+    if (!again) this.run = spec.time ? { t: 0, a: { ...this.c } } : null;
+    if (isBox(spec.t) && spec.g > 0.3 && (old.g < 0.3 || (spec.id != null && spec.id !== old.id))) { this.pulse = 0.001; return true; }
+    return false;
+  }
+  snap() {
+    if (this.next) { this.s = this.next.spec; this.next = null; }
+    this.c = copy(this.s);
+    this.v = {};
+    this.o = this.gone ? 0 : this.s.o == null ? 1 : this.s.o;
+    this.wait = 0;
+    this.pulse = 0;
+    this.run = null;
+  }
+  step(dt, fig) {
+    let busy = false;
+    if (this.wait > 0) { this.wait -= dt; return true; }
+    if (this.next && !this.gone) {
+      this.next.wait -= dt;
+      busy = true;
+      if (this.next.wait <= 0) { const n = this.next.spec; this.next = null; if (this.start(n, false)) fig.ripple(n); }
+    }
+    const s = this.s, c = this.c, v = this.v;
+    if (this.run) {
+      const r = this.run;
+      r.t = Math.min(1, r.t + dt / s.time);
+      const k = (EASE[s.ease] || EASE.lin)(r.t);
+      for (const q of props(s)) { const x = r.a[q] == null ? s[q] : r.a[q]; const to = x + (s[q] - x) * k; v[q] = dt > 0 ? (to - c[q]) / dt : 0; c[q] = to; }
+      busy = true;
+      if (r.t >= 1) { this.run = null; for (const q of props(s)) { c[q] = s[q]; v[q] = 0; } }
+    } else for (const k of props(s)) {
+      const to = s[k], d = to - c[k];
+      let vel = v[k] || 0;
+      if (Math.abs(d) < 0.02 && Math.abs(vel) < 0.4) { c[k] = to; v[k] = 0; continue; }
+      const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+      for (let i = 0; i < n; i++) { vel += ((to - c[k]) * K - vel * DAMP) * h; c[k] += vel * h; }
+      v[k] = vel;
+      busy = true;
+    }
+    const f = 1 - Math.exp(-dt * 13);
+    for (const k of COLORS) {
+      if (!s[k]) continue;
+      for (let i = 0; i < 4; i++) { const d = s[k][i] - c[k][i]; if (Math.abs(d) > 0.002) { c[k][i] += d * f; busy = true; } else c[k][i] = s[k][i]; }
+    }
+    const o = this.gone ? 0 : s.o == null ? 1 : s.o;
+    if (Math.abs(o - this.o) > 0.004) { this.o += (o - this.o) * f; busy = true; } else this.o = o;
+    if (this.pulse > 0) { this.pulse += dt * 1.7; if (this.pulse >= 1) this.pulse = 0; busy = true; }
+    return busy;
+  }
+  speed() { return Math.hypot(this.v.x || 0, this.v.y || 0); }
+  // The text of a number that counts up from `from` to the number in the text.
+  text() {
+    const s = this.s;
+    if (s.from == null || !this.run) return null;
+    if (!s.num) { const m = /-?\d[\d,]*(?:\.\d+)?/.exec(s.s); s.num = m ? { a: s.s.slice(0, m.index), b: s.s.slice(m.index + m[0].length), to: +m[0].replace(/,/g, ""), d: (m[0].split(".")[1] || "").length, group: m[0].includes(",") } : {}; }
+    if (s.num.to == null) return null;
+    const x = s.from + (s.num.to - s.from) * (EASE[s.ease] || EASE.lin)(this.run.t);
+    let t = x.toFixed(s.num.d);
+    if (s.num.group) t = t.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return s.num.a + t + s.num.b;
+  }
+}
+
+/* Ear clipping for the small filled polygons of charts and arrow heads. */
+function triangulate(p) {
+  let n = p.length / 2;
+  while (n > 3 && p[0] === p[2 * n - 2] && p[1] === p[2 * n - 1]) n--;     // a closed path names its first point twice
+  const out = [];
+  if (n < 3) return out;
+  const same = (a, b) => p[2 * a] === p[2 * b] && p[2 * a + 1] === p[2 * b + 1];
+  let area = 0;
+  for (let i = 0, j = n - 1; i < n; j = i++) area += p[2 * j] * p[2 * i + 1] - p[2 * i] * p[2 * j + 1];
+  const idx = Array.from({ length: n }, (_, i) => (area > 0 ? i : n - 1 - i));
+  const cross = (a, b, c) => (p[2 * b] - p[2 * a]) * (p[2 * c + 1] - p[2 * a + 1]) - (p[2 * b + 1] - p[2 * a + 1]) * (p[2 * c] - p[2 * a]);
+  let guard = 2 * n * n;
+  while (idx.length > 3 && guard-- > 0) {
+    let cut = false;
+    for (let i = 0; i < idx.length; i++) {
+      const a = idx[(i + idx.length - 1) % idx.length], b = idx[i], c = idx[(i + 1) % idx.length];
+      if (cross(a, b, c) <= 0) continue;
+      if (idx.some((q) => q !== a && q !== b && q !== c && !same(q, a) && !same(q, b) && !same(q, c) && cross(a, b, q) >= 0 && cross(b, c, q) >= 0 && cross(c, a, q) >= 0)) continue;
+      out.push(a, b, c);
+      idx.splice(i, 1);
+      cut = true;
+      break;
+    }
+    if (!cut) break;
+  }
+  if (idx.length === 3) out.push(...idx);
+  return out;
+}
+
+/* ------------------------------------------------------------ point clouds */
+class Cloud {
+  constructor(spec) { this.t = 1; this.dur = 1.4; this.lit = this.glow = 0; this.apply(spec); }
+  apply(spec) {
+    if (spec.data) { this.data = spec.data; this.n = spec.data.length / 4; this.pos = spec.to; this.from = null; }
+    Object.assign(this, { frame: spec.frame || this.frame, palette: spec.palette || this.palette, scale: spec.scale || this.scale || 1, arc: spec.arc == null ? this.arc || 0 : spec.arc });
+    if (gl) this.upload();
+  }
+  upload() {
+    this.free();
+    const make = (d) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_COPY); return b; };
+    this.b = { from: make(this.pos), to: make(this.pos), data: make(this.data), bake: make(new Float32Array(2 * this.n)) };
+    this.tf = gl.createTransformFeedback();
+    this.vao = gl.createVertexArray();
+    this.vaoBake = gl.createVertexArray();
+    this.bind();
+    this.pal = gl.createTexture();
+    this.colors(this.palette);
+  }
+  bind() {
+    for (const [vao, div] of [[this.vao, 1], [this.vaoBake, 0]]) {
+      gl.bindVertexArray(vao);
+      [["from", 2], ["to", 2], ["data", 4]].forEach(([k, n], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, this.b[k]); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(i, div); });
+      if (div) { gl.bindBuffer(gl.ARRAY_BUFFER, buffers.quad); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0); }
+    }
+    gl.bindVertexArray(null);
+  }
+  colors(list) {
+    this.palette = list;
+    if (!this.pal) return;
+    gl.bindTexture(gl.TEXTURE_2D, this.pal);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, list.length, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array(list.flat()));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  }
+  move(to, data, dur, instant) {
+    // Write the present positions into `bake`, and make them the start of the new step.
+    if (this.b && !instant && this.t < 1) {
+      gl.useProgram(prog.bake.p);
+      gl.uniform1f(prog.bake.u.uT, this.t);
+      gl.uniform1f(prog.bake.u.uArc, this.arc);
+      gl.bindVertexArray(this.vaoBake);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, this.tf);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, this.b.bake);
+      gl.enable(gl.RASTERIZER_DISCARD);
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArrays(gl.POINTS, 0, this.n);
+      gl.endTransformFeedback();
+      gl.disable(gl.RASTERIZER_DISCARD);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+      [this.b.from, this.b.bake] = [this.b.bake, this.b.from];
+    } else [this.b.from, this.b.to] = [this.b.to, this.b.from];
+    this.pos = to;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.b.to);
+    gl.bufferData(gl.ARRAY_BUFFER, to, gl.DYNAMIC_COPY);
+    if (data) { this.data = data; gl.bindBuffer(gl.ARRAY_BUFFER, this.b.data); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_COPY); }
+    this.bind();
+    this.t = instant ? 2 : 0;
+    this.dur = dur || 1.4;
+  }
+  free() {
+    if (!this.b) return;
+    for (const b of Object.values(this.b)) gl.deleteBuffer(b);
+    gl.deleteVertexArray(this.vao); gl.deleteVertexArray(this.vaoBake); gl.deleteTexture(this.pal); gl.deleteTransformFeedback(this.tf);
+    this.b = null;
+  }
+}
+
+/* ----------------------------------------------------------------- figures */
+class Figure {
+  constructor(m) {
+    this.id = m.id;
+    this.canvas = m.canvas;
+    this.cx = m.canvas.getContext("2d", { alpha: false });
+    this.items = new Map();
+    this.visible = false;
+    this.dirty = true;
+    this.busyUntil = 0;
+    this.pointer = { x: 0, y: 0, on: 0, to: 0, tx: 0, ty: 0 };
+    this.ripples = [];
+    this.grid = 1;
+    this.first = true;
+    this.resize(m);
+  }
+  resize(m) {
+    this.w = m.w; this.h = m.h; this.dpr = m.dpr;
+    this.pw = Math.max(1, Math.round(m.w * m.dpr)); this.ph = Math.max(1, Math.round(m.h * m.dpr));
+    if (this.canvas.width !== this.pw) this.canvas.width = this.pw;
+    if (this.canvas.height !== this.ph) this.canvas.height = this.ph;
+    this.dirty = true;
+  }
+  update(list, instant) {
+    const seen = new Set();
+    let fresh = 0;
+    list.forEach((spec, i) => {
+      seen.add(spec.k);
+      let it = this.items.get(spec.k);
+      if (it && it.s.t !== spec.t) { this.items.delete(spec.k); it = null; }
+      if (!it) this.items.set(spec.k, (it = new Item(spec, i, !instant && !this.first, fresh++)));
+      else if (it.set(spec, i) && !instant && !reduced) this.ripple(spec);
+      if (instant || reduced) it.snap();
+    });
+    for (const [k, it] of this.items) if (!seen.has(k)) { it.gone = true; if (instant || reduced) this.items.delete(k); }
+    this.first = false;
+    this.dirty = true;
+  }
+  ripple(spec) {
+    if (this.ripples.length < 6 && spec.w * spec.h > 260) this.ripples.push({ x: spec.x, y: spec.y, r: Math.max(spec.w, spec.h) * 0.5, t: 0.001, c: spec.stroke && spec.stroke[3] > 0.5 ? spec.stroke : spec.fill });
+  }
+  step(dt) {
+    let busy = false;
+    for (const [k, it] of this.items) {
+      if (it.step(dt, this)) busy = true;
+      if (it.gone && it.o < 0.01) this.items.delete(k);
+    }
+    for (const r of this.ripples) r.t += dt * 1.05;
+    this.ripples = this.ripples.filter((r) => r.t < 1);
+    if (this.ripples.length) busy = true;
+    const p = this.pointer, f = 1 - Math.exp(-dt * 9);
+    for (const [a, b] of [["x", "tx"], ["y", "ty"], ["on", "to"]]) { const d = p[b] - p[a]; if (Math.abs(d) > (a === "on" ? 0.004 : 0.2)) { p[a] += d * f; busy = true; } else p[a] = p[b]; }
+    const cl = this.cloud;
+    if (cl) {
+      if (cl.t < 1 + 0.03 / cl.dur) { cl.t += dt / cl.dur; busy = true; }          // a moment more: the last streak becomes a point
+      if (Math.abs(cl.lit - cl.glow) > 0.004) { cl.glow += (cl.lit - cl.glow) * (1 - Math.exp(-dt * 4)); busy = true; } else cl.glow = cl.lit;
+    }
+    let flows = false;
+    for (const it of this.items.values()) if (it.s.flow > 0) { flows = true; break; }
+    return busy || (flows && !reduced);
+  }
+}
+
+/* ----------------------------------------------------------------- drawing */
+const F = { shape: new Float32Array(24 * 4096), link: new Float32Array(16 * 8192), text: new Float32Array(16 * 4096), poly: new Float32Array(6 * 4096) };
+function room(name, floats) { if (F[name].length < floats) { const b = new Float32Array(Math.max(floats, F[name].length * 2)); b.set(F[name]); F[name] = b; } return F[name]; }
+
+function common(p, fig, now, mode) {
+  gl.useProgram(p.p);
+  gl.uniform2f(p.u.uSize, fig.w, fig.h);
+  if (p.u.uDpr) gl.uniform1f(p.u.uDpr, fig.dpr);
+  if (p.u.uLight) gl.uniform3f(p.u.uLight, fig.lamp[0], fig.lamp[1], fig.lamp[2]);
+  if (p.u.uDark) gl.uniform1f(p.u.uDark, theme.dark ? 1 : 0);
+  if (p.u.uTime) gl.uniform1f(p.u.uTime, now);
+  if (p.u.uMode) gl.uniform1f(p.u.uMode, mode || 0);
+}
+const full = () => { gl.bindVertexArray(vaos.full); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+const bindTex = (unit, tex, loc) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc, unit); };
+const into = (t, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null); gl.viewport(0, 0, w, h); };
+
+/* The items in the sequence of the figure, as runs of one kind: each run is one draw call. */
+function collect(fig) {
+  const list = [...fig.items.values()].filter((i) => i.o > 0.003 && i.wait <= 0).sort((a, b) => a.order - b.order);
+  const runs = [];
+  let nS = 0, nL = 0, nT = 0, nP = 0;
+  const add = (kind, first, count) => { const r = runs[runs.length - 1]; if (r && r.kind === kind) r.count += count; else runs.push({ kind, first, count }); };
+  for (const it of list) {
+    const c = it.c, s = it.s;
+    if (isBox(s.t)) {
+      const v = it.speed(), b = room("shape", (nS + 1) * 24), lift = s.flat ? 0 : Math.min(1, c.z + Math.min(v / 900, 0.55));
+      const far = s.flat || reduced || v < 90 ? 0 : Math.min(v * 0.06, 130) / v;       // the length of the trail: the way of the last 60 ms
+      b.set([c.x, c.y, Math.max(c.w * 0.5, 0.01), Math.max(c.h * 0.5, 0.01), c.r, c.sw, lift, c.g, c.fill[0], c.fill[1], c.fill[2], c.fill[3], c.stroke[0], c.stroke[1], c.stroke[2], c.stroke[3], s.t === "disc" ? 1 : s.t === "tri" ? 2 : 0, it.o, s.flat ? 1 : 0, it.pulse, far ? -(it.v.x || 0) * far : 0, far ? -(it.v.y || 0) * far : 0, far ? Math.min((v - 90) / 900, 1) : 0, 0], nS * 24);
+      it.lift = lift;
+      add("shape", nS++, 1);
+    } else if (s.t === "link") {
+      const n = s.segs ? s.segs.length / 4 : s.pts ? s.pts.length / 2 - 1 : 1, b = room("link", (nL + n) * 16);
+      for (let i = 0; i < n; i++) {
+        const g = s.segs, q = g ? [g[4 * i], g[4 * i + 1], (g[4 * i] + g[4 * i + 2]) / 2, (g[4 * i + 1] + g[4 * i + 3]) / 2, g[4 * i + 2], g[4 * i + 3]] : s.pts ? [s.pts[2 * i], s.pts[2 * i + 1], (s.pts[2 * i] + s.pts[2 * i + 2]) / 2, (s.pts[2 * i + 1] + s.pts[2 * i + 3]) / 2, s.pts[2 * i + 2], s.pts[2 * i + 3]] : [c.x1, c.y1, c.cx, c.cy, c.x2, c.y2];
+        b.set([...q, c.w, c.g, c.color[0], c.color[1], c.color[2], c.color[3], s.dash ? s.dash[0] : 0, s.dash ? s.dash[1] : 0, reduced ? 0 : s.flow || 0, it.o], (nL + i) * 16);
+      }
+      add("link", nL, n);
+      nL += n;
+    } else if (s.t === "text") {
+      const count = it.text();
+      if (count != null) {                                 // the digits have equal widths, so the number does not shake
+        const wide = atlas.get("0", s.font, s.ls, fig.dpr), parts = [...count].map((ch) => [atlas.get(ch, s.font, s.ls, fig.dpr), /\d/.test(ch)]);
+        const all = parts.reduce((w, [q, digit]) => w + (digit ? wide.adv : q.adv), 0);
+        let x = c.x - (s.a === "middle" ? all / 2 : s.a === "end" ? all : 0);
+        for (const [q, digit] of parts) {
+          const b = room("text", (nT + 1) * 16), w = digit ? wide.adv : q.adv, y = c.y - q.pad - (s.b === "alphabetic" ? q.up : q.up - q.mid);
+          b.set([Math.round((x - q.pad + (w - q.adv) / 2) * fig.dpr) / fig.dpr, Math.round(y * fig.dpr) / fig.dpr, q.w, q.h, q.u0, q.v0, q.u1, q.v1, c.color[0], c.color[1], c.color[2], c.color[3] * it.o, 1, 0, 0, 0], nT * 16);
+          add("text", nT++, 1);
+          x += w;
+        }
+        continue;
+      }
+      const g = atlas.get(s.s, s.font, s.ls, fig.dpr);
+      if (!g) continue;
+      const b = room("text", (nT + 1) * 16);
+      let x = c.x - (s.a === "middle" ? g.adv / 2 : s.a === "end" ? g.adv : 0) - g.pad, y = c.y - g.pad - (s.b === "alphabetic" ? g.up : g.up - g.mid);
+      if (s.up) y -= 2.4 * s.up;
+      if (it.speed() < 2 && !s.turn) { x = Math.round(x * fig.dpr) / fig.dpr; y = Math.round(y * fig.dpr) / fig.dpr; }  // sharp letters at rest
+      const turn = s.turn || 0;
+      b.set([x, y, g.w, g.h, g.u0, g.v0, g.u1, g.v1, c.color[0], c.color[1], c.color[2], c.color[3] * it.o, Math.cos(turn), Math.sin(turn), c.x, c.y], nT * 16);
+      add("text", nT++, 1);
+    } else if (s.t === "poly") {
+      if (!s.mesh) { const p = s.pts; s.mesh = new Float32Array(triangulate(p).flatMap((i) => [p[2 * i], p[2 * i + 1]])); }
+      const n = s.mesh.length / 2, b = room("poly", (nP + n) * 6), f = c.fill, al = f[3] * it.o;
+      for (let i = 0, k = nP * 6; i < n; i++, k += 6) { b[k] = s.mesh[2 * i]; b[k + 1] = s.mesh[2 * i + 1]; b[k + 2] = f[0]; b[k + 3] = f[1]; b[k + 4] = f[2]; b[k + 5] = al; }
+      add("poly", nP, n);
+      nP += n;
+    }
+  }
+  const up = (name, n, k) => { if (!n) return; gl.bindBuffer(gl.ARRAY_BUFFER, buffers[name]); gl.bufferData(gl.ARRAY_BUFFER, F[name].subarray(0, n * k), gl.DYNAMIC_DRAW); };
+  const epoch = atlas.epoch;
+  up("shape", nS, 24); up("link", nL, 16); up("text", nT, 16);
+  up("poly", nP, 6);
+  return { runs, nS, nL, nT, epoch };
+}
+
+function drawShapes(first, count) {
+  // WebGL 2 has no base instance: move the attribute pointers to the first instance of the run.
+  gl.bindVertexArray(vaos.shape);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.shape);
+  for (let i = 0; i < 6; i++) gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 96, first * 96 + i * 16);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+}
+function drawLinks(first, count) {
+  gl.bindVertexArray(vaos.link);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.link);
+  for (let i = 0; i < 4; i++) gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 64, first * 64 + i * 16);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (LINK_STEPS + 1), count);
+}
+function drawText(first, count) {
+  gl.bindVertexArray(vaos.text);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.text);
+  for (let i = 0; i < 4; i++) gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 64, first * 64 + i * 16);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+}
+function drawCloud(fig, now, mode) {
+  const c = fig.cloud, p = prog.point;
+  common(p, fig, now, mode);
+  gl.uniform1f(p.u.uT, c.t); gl.uniform1f(p.u.uArc, c.arc); gl.uniform4fv(p.u.uFrame, c.frame);
+  gl.uniform1f(p.u.uPointScale, c.scale); gl.uniform1f(p.u.uLit, c.glow);
+  gl.uniform1f(p.u.uBefore, reduced ? c.t : Math.max(0, c.t - 0.03 / c.dur));
+  gl.uniform1i(p.u.uSkip, Math.max(1, Math.round(c.n / 2500)));
+  bindTex(3, c.pal, p.u.uPalette);
+  gl.bindVertexArray(c.vao);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n);
+}
+
+function draw(fig, now) {
+  ensureTargets(fig.pw, fig.ph);
+  const T = targets, dark = theme.dark, w = fig.pw, h = fig.ph;
+  const p = fig.pointer;
+  fig.lamp = [fig.w * 0.3 + (p.x - fig.w * 0.3) * 0.55 * p.on, -fig.h * 0.25 - 60 + (p.y + 120) * 0.35 * p.on, 300];
+  let data = collect(fig);
+  if (data.epoch !== atlas.epoch) data = collect(fig);   // the atlas was full and started again
+  const size = (k) => [Math.ceil(w / k), Math.ceil(h / k)];
+  gl.enable(gl.BLEND);
+
+  // 1. shadows: the darkest one counts, two shadows do not add
+  let [sw, sh] = size(2);
+  into(T.shadow, sw, sh);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  if (data.nS) { gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); common(prog.shape, fig, now, 1); drawShapes(0, data.nS); gl.blendEquation(gl.FUNC_ADD); }
+
+  // 2. light on the floor, and two steps of blur
+  [sw, sh] = size(4);
+  into(T.glow, sw, sh);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  // Links first, and the strongest light counts: the short pieces of a curve must not add up.
+  if (data.nL) { gl.blendEquation(gl.MAX); common(prog.link, fig, now, 2); drawLinks(0, data.nL); gl.blendEquation(gl.FUNC_ADD); }
+  if (data.nS) { common(prog.shape, fig, now, 2); drawShapes(0, data.nS); }
+  if (fig.cloud) drawCloud(fig, now, 2);
+  gl.disable(gl.BLEND);
+  const filter = (pr, from, fw, fh, to, tw, th, threshold) => {
+    into(to, tw, th);
+    gl.useProgram(pr.p);
+    bindTex(0, from.tex, pr.u.uTex);
+    gl.uniform2f(pr.u.uTexel, 1 / from.w, 1 / from.h);
+    gl.uniform2f(pr.u.uMaxUV, fw / from.w, fh / from.h);
+    if (pr.u.uThreshold) gl.uniform1f(pr.u.uThreshold, threshold || 0);
+    full();
+  };
+  filter(prog.down, T.glow, ...size(4), T.glow2, ...size(8));
+  filter(prog.down, T.glow2, ...size(8), T.glow3, ...size(16));
+  filter(prog.up, T.glow3, ...size(16), T.glow2, ...size(8));
+  filter(prog.up, T.glow2, ...size(8), T.glow, ...size(4));
+
+  // 3. the picture
+  into(T.main, w, h);
+  const fl = prog.floor;
+  common(fl, fig, now);
+  bindTex(0, T.shadow.tex, fl.u.uShadow); bindTex(1, T.glow.tex, fl.u.uGlow);
+  gl.uniform2f(fl.u.uShadowUV, size(2)[0] / T.shadow.w, size(2)[1] / T.shadow.h);
+  gl.uniform2f(fl.u.uGlowUV, size(4)[0] / T.glow.w, size(4)[1] / T.glow.h);
+  gl.uniform3fv(fl.u.uFloorA, theme.floorA); gl.uniform3fv(fl.u.uFloorB, theme.floorB); gl.uniform3fv(fl.u.uDot, theme.dot); gl.uniform3fv(fl.u.uEdge, theme.edge); gl.uniform1f(fl.u.uFade, Math.min(110, fig.h * 0.36)); gl.uniform1f(fl.u.uRound, Math.min(190, fig.h * 0.5, fig.w * 0.5));
+  gl.uniform3f(fl.u.uPointer, p.x, p.y, p.on); gl.uniform1f(fl.u.uGrid, fig.grid);
+  const rip = new Float32Array(24), ripC = new Float32Array(18);
+  fig.ripples.slice(0, 6).forEach((r, i) => { rip.set([r.x, r.y, r.t, r.r], 4 * i); ripC.set([r.c[0], r.c[1], r.c[2]], 3 * i); });
+  gl.uniform4fv(fl.u.uRipple, rip); gl.uniform3fv(fl.u.uRippleColor, ripC);
+  full();
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  for (const r of data.runs) {
+    if (r.kind === "shape") { common(prog.shape, fig, now, 0); drawShapes(r.first, r.count); }
+    else if (r.kind === "link") { common(prog.link, fig, now, 0); drawLinks(r.first, r.count); }
+    else if (r.kind === "poly") { common(prog.poly, fig, now); gl.bindVertexArray(vaos.poly); gl.drawArrays(gl.TRIANGLES, r.first, r.count); }
+  }
+  if (fig.cloud) drawCloud(fig, now, 0);
+  gl.disable(gl.BLEND);
+
+  // 4. bloom
+  if (dark) {
+    const B = T.bloom;
+    filter(prog.down, T.main, w, h, B[0], ...size(2), 0.62);
+    for (let i = 1; i < 4; i++) filter(prog.down, B[i - 1], ...size(2 ** i), B[i], ...size(2 ** (i + 1)));
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    for (let i = 3; i > 0; i--) filter(prog.up, B[i], ...size(2 ** (i + 1)), B[i - 1], ...size(2 ** i));
+    gl.disable(gl.BLEND);
+  }
+
+  // 5. to the screen
+  into(null, w, h);
+  gl.useProgram(prog.out.p);
+  bindTex(0, T.main.tex, prog.out.u.uTex); bindTex(1, T.bloom[0].tex, prog.out.u.uBloom);
+  gl.uniform2f(prog.out.u.uUV, w / T.main.w, h / T.main.h);
+  gl.uniform2f(prog.out.u.uBloomUV, size(2)[0] / T.bloom[0].w, size(2)[1] / T.bloom[0].h);
+  gl.uniform1f(prog.out.u.uBloomK, dark ? 0.26 : 0);
+  gl.uniform2f(prog.out.u.uSize, fig.w, fig.h); gl.uniform1f(prog.out.u.uFade, 34);
+  full();
+  // The text is the last step: no glow over the letters.
+  if (data.nT) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); common(prog.text, fig, now); bindTex(0, atlas.tex, prog.text.u.uAtlas); drawText(0, data.nT); gl.disable(gl.BLEND); }
+  fig.cx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
+  if (!fig.shown && fig.items.size + (fig.cloud ? 1 : 0) > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
+}
+
+function frame(ms) {
+  looping = false;
+  if (lost || !gl || !theme || !fontsReady) return;
+  const now = ms / 1000, dt = Math.min(0.05, last ? now - last : 0.016);
+  const t0 = performance.now();
+  let again = false, drew = false;
+  for (const fig of figures.values()) {
+    if (!fig.visible || !fig.w || !fig.h) continue;
+    const busy = fig.step(dt);
+    if (busy || fig.dirty) { fig.dirty = false; draw(fig, now); drew = true; }
+    if (busy) again = true;
+  }
+  if (drew) {
+    stats.frames++;
+    stats.cpu.push(performance.now() - t0);
+    if (stats.lastFrame && last) stats.gaps.push(ms - stats.lastFrame);
+    stats.lastFrame = ms;
+    if (stats.cpu.length > 2000) { stats.cpu.splice(0, 1000); stats.gaps.splice(0, 1000); }
+  }
+  last = again ? now : 0;
+  if (!again) stats.lastFrame = 0;
+  if (again) loop();
+}
+function loop() {
+  if (looping) return;
+  looping = true;
+  if (self.requestAnimationFrame) self.requestAnimationFrame(frame);
+  else setTimeout(() => frame(performance.now()), 16);
+}
+
+/* ---------------------------------------------------------------- messages */
+self.onmessage = async ({ data: m }) => {
+  const fig = m.id != null ? figures.get(m.id) : null;
+  try {
+    switch (m.type) {
+      case "init":
+        theme = m.theme;
+        reduced = m.reduced;
+        canvas = new OffscreenCanvas(64, 64);
+        setup();
+        canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; post({ type: "lost" }); });
+        canvas.addEventListener("webglcontextrestored", () => { lost = false; setup(); post({ type: "restored" }); loop(); });
+        // Wait for the fonts before the first picture. A worker that asks for a font too
+        // early gets the font of the system, and it remembers that answer.
+        if (self.fonts && self.FontFace) {
+          const load = Promise.allSettled(m.fonts.map(async (f) => { const face = new FontFace(f.family, `url(${f.url})`, { weight: f.weight || "100 900", style: "normal" }); await face.load(); self.fonts.add(face); }));
+          fontReport = (await Promise.race([load, new Promise((done) => setTimeout(done, 2500, []))])) || [];
+        }
+        fontsReady = true;
+        for (const r of fontReport) if (r.status === "rejected") post({ type: "note", message: `a font did not load: ${r.reason}` });
+        post({ type: "ready", halfFloat });
+        break;
+      case "add": figures.set(m.id, new Figure(m)); break;
+      case "remove": if (fig) { fig.cloud && fig.cloud.free(); figures.delete(m.id); } break;
+      case "resize": if (fig) fig.resize(m); break;
+      case "items": if (fig) fig.update(m.items, m.instant); break;
+      case "grid": if (fig) { fig.grid = m.value; fig.dirty = true; } break;
+      case "cloud": if (fig) { if (fig.cloud) fig.cloud.free(); fig.cloud = new Cloud(m); fig.dirty = true; } break;
+      case "cloud-frame": if (fig && fig.cloud) { fig.cloud.frame = m.frame; if (m.scale) fig.cloud.scale = m.scale; fig.dirty = true; } break;
+      case "cloud-move": if (fig && fig.cloud) { fig.cloud.move(m.to, m.data, m.duration, m.instant || reduced); if (m.lit != null) fig.cloud.lit = m.lit; fig.dirty = true; } break;
+      case "cloud-clear": if (fig && fig.cloud) { fig.cloud.free(); fig.cloud = null; fig.dirty = true; } break;
+      case "cloud-colors": if (fig && fig.cloud) { fig.cloud.colors(m.palette); fig.dirty = true; } break;
+      case "pointer": if (fig) { const p = fig.pointer; if (m.on && p.on < 0.02) { p.x = m.x; p.y = m.y; } p.tx = m.x; p.ty = m.y; p.to = m.on && !reduced ? 1 : 0; } break;
+      case "visible": if (fig) { fig.visible = m.on; fig.dirty = true; } break;
+      case "theme": theme = m.theme; for (const f of figures.values()) f.dirty = true; break;
+      case "reduced": reduced = m.on; break;
+      case "stats": {
+        const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(2) : null; };
+        post({ type: "stats", token: m.token, frames: stats.frames, cpu50: q(stats.cpu, 0.5), cpu99: q(stats.cpu, 0.99), gap50: q(stats.gaps, 0.5), gap99: q(stats.gaps, 0.99), gapMax: q(stats.gaps, 1), figures: figures.size, fonts: fontsReady });
+        if (m.reset) { stats.frames = 0; stats.cpu = []; stats.gaps = []; }
+        return;
+      }
+      default: return;
+    }
+    if (gl && !lost) loop();
+  } catch (err) {
+    post({ type: "error", message: String(err && err.message ? err.message : err) });
+  }
+};
+

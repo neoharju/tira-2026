@@ -92,7 +92,7 @@
     const G = VERKKO1;
     const adj = adjacency(G);
     if (mode === "connected" || mode === "plain") {
-      const ui = frame(fig, { title: mode === "connected" ? "Yhtenäinen verkko" : "Suuntaamaton verkko", kicker: "Kuva" });
+      const ui = frame(fig, { title: mode === "connected" ? "Yhtenäinen verkko" : "Suuntaamaton verkko" });
       const sc = sceneFor(ui, G);
       sc.set(makeState(G, { defaultCls: mode === "connected" ? "c1" : "", defaultEcls: mode === "connected" ? "c1" : "" }), true);
       ui.setCaption(mode === "connected"
@@ -246,7 +246,7 @@
   }
 
   function searchViz(fig, kind, G, start, title) {
-    const ui = frame(fig, { title, split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title, split: true });
     const sc = sceneFor(ui, G);
     const code = new CodePanel(ui.side, kind === "dfs" ? DFS_CODE : BFS_CODE);
     const vars = new VarsPanel(ui.side, "Tila");
@@ -260,7 +260,7 @@
   register("components", (fig) => {
     const G = VERKKO2;
     const adj = adjacency(G);
-    const ui = frame(fig, { title: "Komponenttien etsiminen syvyyshaulla", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Komponenttien etsiminen syvyyshaulla" });
     const sc = sceneFor(ui, G);
     const vars = new VarsPanel(ui.side, "Tila");
     const comp = {};
@@ -307,7 +307,7 @@
   register("bfs-distances", (fig) => {
     const G = VERKKO1;
     const adj = adjacency(G);
-    const ui = frame(fig, { title: "Etäisyydet leveyshaulla", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Etäisyydet leveyshaulla" });
     const sc = sceneFor(ui, G);
     const vars = new VarsPanel(ui.side, "distances");
     const dist = { 1: 0 };
@@ -368,7 +368,7 @@
     explore(grid, y, x + 1)`;
     let grid = ORIGINAL.map((r) => r.slice());
     let editing = false;
-    const ui = frame(fig, { title: "Labyrintin läpikäynti syvyyshaulla", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Labyrintin läpikäynti syvyyshaulla", split: true });
     const C = 44;
     const sc = new Scene(ui.stage, { w: 8 * C + 16, h: 6 * C + 16 });
     const code = new CodePanel(ui.side, CODE);
@@ -474,7 +474,7 @@
     const G = SUUVER;
     const adj = adjacency(G);
     if (mode === "scc") {
-      const ui = frame(fig, { title: "Vahvasti yhtenäiset komponentit", kicker: "Kuva" });
+      const ui = frame(fig, { title: "Vahvasti yhtenäiset komponentit" });
       const sc = sceneFor(ui, G);
       const cls = { 1: "c1", 2: "c1", 4: "c1", 3: "c0", 5: "c2" };
       sc.set(makeState(G, { cls, ecls: { "1>2": "c1", "2>4": "c1", "4>1": "c1" },
@@ -482,7 +482,7 @@
       ui.setCaption("Komponentit ovat {1, 2, 4}, {3} ja {5}: solmut 1, 2 ja 4 ovat syklillä 1 → 2 → 4 → 1, mutta solmusta 5 ei pääse minnekään ja solmuun 3 ei pääse mistään.");
       return;
     }
-    const ui = frame(fig, { title: "Suunnattu verkko", kicker: "Kokeile" });
+    const ui = frame(fig, { title: "Suunnattu verkko" });
     const sc = sceneFor(ui, G);
     function select(id) {
       const r = reachable(adj, id);
@@ -507,13 +507,13 @@
   register("topo", (fig, { mode }) => {
     const G = TOPO;
     if (mode !== "line") {
-      const ui = frame(fig, { title: "Suunnattu syklitön verkko", kicker: "Kuva" });
+      const ui = frame(fig, { title: "Suunnattu syklitön verkko" });
       const sc = sceneFor(ui, G);
       sc.set(makeState(G, {}), true);
       ui.setCaption("Verkossa ei ole sykliä, joten sille on olemassa topologinen järjestys.");
       return;
     }
-    const ui = frame(fig, { title: "Topologinen järjestys", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Topologinen järjestys" });
     const sc = sceneFor(ui, G);
     const linePos = {};
     TOPO_ORDER.forEach((v, i) => { linePos[v] = [45 + i * 66, 112]; });
@@ -544,7 +544,7 @@
     self.state[node] = 2
     self.order.append(node)`;
     let tab = "dag";
-    const ui = frame(fig, { title: "Topologisen järjestyksen muodostaminen", split: true, kicker: "Animaatio",
+    const ui = frame(fig, { title: "Topologisen järjestyksen muodostaminen", split: true,
       tabs: [["dag", "Syklitön verkko"], ["cycle", "Verkossa sykli"]], tab, onTab: (t) => { tab = t; build(); } });
     // Extra room at the top for the arc 3 → 1 of the cyclic variant, which passes above the labels.
     const BASE = { ...TOPO, h: TOPO.h + 26, pos: Object.fromEntries(Object.entries(TOPO.pos).map(([v, [x, y]]) => [v, [x, y + 26]])) };
@@ -605,7 +605,7 @@
   register("dag-paths", (fig) => {
     const G = TOPO;
     const adj = adjacency(G);
-    const ui = frame(fig, { title: "Polkujen määrä dynaamisella ohjelmoinnilla", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Polkujen määrä dynaamisella ohjelmoinnilla" });
     const sc = sceneFor(ui, G);
     const vars = new VarsPanel(ui.side, "result");
     const result = { 3: 1 };
@@ -660,7 +660,7 @@
       }
     }
     const G = { w: 530, h: 215, dir: true, pos, edges, r: 18 };
-    const ui = frame(fig, { title: "Rahamäärät verkkona", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Rahamäärät verkkona" });
     const sc = sceneFor(ui, G);
     const count = { 0: 1 };
     const frames = [];
@@ -706,7 +706,7 @@
     const edges = L.map(([a, b]) => [`L${a}`, `L${b}`]).concat(R.map(([a, b]) => [`R${a}`, `R${b}`]));
     const G = { w: 545, h: 218, dir: true, pos, labels, edges };
     const adj = adjacency(G);
-    const ui = frame(fig, { title: "Vahva yhtenäisyys", kicker: "Kokeile" });
+    const ui = frame(fig, { title: "Vahva yhtenäisyys" });
     const sc = sceneFor(ui, G);
     function select(id) {
       const r = reachable(adj, id);
@@ -733,7 +733,7 @@
   register("scc", (fig, { mode }) => {
     const G = SCC;
     if (mode === "graph") {
-      const ui = frame(fig, { title: "Suunnattu verkko", kicker: "Kuva" });
+      const ui = frame(fig, { title: "Suunnattu verkko" });
       const sc = sceneFor(ui, G);
       sc.set(makeState(G, {}), true);
       ui.setCaption("Esimerkkiverkossa on 7 solmua ja 10 kaarta.");
@@ -748,14 +748,14 @@
     const labels = [{ id: "lA", type: "text", x: 124, y: 13, text: "A", cls: "big" }, { id: "lB", type: "text", x: 376, y: 13, text: "B", cls: "big" }, { id: "lC", type: "text", x: 20, y: 178, text: "C", cls: "big" }, { id: "lD", type: "text", x: 236, y: 205, text: "D", cls: "big" }];
     const compState = makeState(G, { cls, ecls, marks: hulls.concat(labels) });
     if (mode === "components") {
-      const ui = frame(fig, { title: "Vahvasti yhtenäiset komponentit", kicker: "Kuva" });
+      const ui = frame(fig, { title: "Vahvasti yhtenäiset komponentit" });
       const sc = sceneFor(ui, G);
       sc.set(compState, true);
       ui.setCaption("Komponentit ovat A = {1, 2}, B = {3, 6, 7}, C = {4} ja D = {5}. Komponentin sisällä mistä tahansa solmusta pääsee mihin tahansa solmuun.");
       return;
     }
     // mode "condense": collapse each component into one node
-    const ui = frame(fig, { title: "Komponenttiverkko", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Komponenttiverkko" });
     const sc = sceneFor(ui, G);
     const centre = { 0: [124, 52], 1: [370, 115], 2: [58, 178], 3: [190, 178] };
     const cNodes = [0, 1, 2, 3].map((c) => ({ id: SCC_NAMES[c], x: centre[c][0], y: centre[c][1], label: SCC_NAMES[c], cls: `solid ${compCls(c)}`, r: 22 }));
@@ -777,7 +777,7 @@
     for (const v of Object.keys(G.pos)) radj[v] = [];
     for (const [a, b] of G.edges) radj[b].push(String(a));
     const RG = { ...G, edges: G.edges.map(([a, b, w, bend]) => [b, a, w, bend]) };
-    const ui = frame(fig, { title: "Kosarajun algoritmi", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Kosarajun algoritmi" });
     const sc = sceneFor(ui, G);
     const vars = new VarsPanel(ui.side, "Tila");
     const visited = new Set();
@@ -841,7 +841,7 @@
 
   register("weighted", (fig, { mode }) => {
     const G = LYHPOL;
-    const ui = frame(fig, { title: "Painotettu verkko", kicker: "Kuva" });
+    const ui = frame(fig, { title: "Painotettu verkko" });
     const sc = sceneFor(ui, G);
     if (mode === "example") {
       sc.set(makeState(G, { cls: { 1: "cur", 3: "act", 2: "cur" }, ecls: { "1>3": "path", "3>2": "path" } }), true);
@@ -861,7 +861,7 @@
             distances[node_b] = new_distance`;
   register("bellman-ford", (fig) => {
     const G = LYHPOL;
-    const ui = frame(fig, { title: "Bellman-Ford-algoritmi", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Bellman-Ford-algoritmi", split: true });
     const sc = sceneFor(ui, G);
     const code = new CodePanel(ui.side, BF_CODE);
     const out = new OutputPanel(ui.side);
@@ -912,7 +912,7 @@
   register("dijkstra", (fig) => {
     const G = LYHPOL;
     const adj = adjacency(G);
-    const ui = frame(fig, { title: "Dijkstran algoritmi", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Dijkstran algoritmi", split: true });
     const sc = sceneFor(ui, G);
     const code = new CodePanel(ui.side, DIJ_CODE);
     const vars = new VarsPanel(ui.side, "Tila");
@@ -956,7 +956,7 @@
   register("floyd-warshall", (fig) => {
     const G = LYHPOL;
     const ids = Object.keys(G.pos).sort((a, b) => a - b);
-    const ui = frame(fig, { title: "Floyd-Warshall-algoritmi", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Floyd-Warshall-algoritmi", split: true });
     const sc = sceneFor(ui, G);
     const matrixPanel = h("div", { class: "viz-panel" }, h("div", { class: "viz-panel-head" }, h("span", { text: "distances" }), h("span", { class: "fw-k" })));
     const table = h("table", { class: "vz-matrix" });
@@ -1038,7 +1038,7 @@
     const pos = { 1: [52, 48], 4: [52, 150], 5: [196, 48], 2: [146, 150], 6: [246, 150], 3: [372, 48], 7: [372, 145], 8: [372, 240] };
     const link = { 4: 1, 2: 5, 6: 5, 7: 3, 8: 7 };
     const G = (lk) => ({ w: 430, h: 275, dir: true, pos, edges: Object.entries(lk).map(([a, b]) => [a, b]) });
-    const ui = frame(fig, { title: mode === "union" ? "Joukkojen yhdistäminen" : "Union-find-rakenne", kicker: "Animaatio" });
+    const ui = frame(fig, { title: mode === "union" ? "Joukkojen yhdistäminen" : "Union-find-rakenne" });
     const sc = new Scene(ui.stage, { w: 430, h: 275 });
     const reps = (lk) => Object.keys(pos).filter((v) => lk[v] == null);
     const st = (lk, cls = {}, ecls = {}) => makeState(G(lk), { cls: { ...Object.fromEntries(reps(lk).map((v) => [v, "ring"])), ...cls }, ecls });
@@ -1072,7 +1072,7 @@ def union(self, a, b):
     self.link[a] = b
     self.size[b] += self.size[a]`;
     const nodes = ["1", "2", "3", "4", "5", "6", "7", "8"];
-    const ui = frame(fig, { title: "Yhdistämiset koodiesimerkissä", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Yhdistämiset koodiesimerkissä", split: true });
     const sc = new Scene(ui.stage, { w: 420, h: 180, r: 17 });
     const code = new CodePanel(ui.side, CODE);
     const vars = new VarsPanel(ui.side, "Tila");
@@ -1111,7 +1111,7 @@ def union(self, a, b):
 
   register("tree-graph", (fig) => {
     const G = { w: 360, h: 195, pos: { 1: [50, 45], 3: [50, 152], 4: [200, 152], 2: [200, 45], 5: [312, 98] }, edges: [[1, 3], [3, 4], [2, 4], [4, 5]] };
-    const ui = frame(fig, { title: "Puu verkkona", kicker: "Kuva" });
+    const ui = frame(fig, { title: "Puu verkkona" });
     const sc = sceneFor(ui, G);
     sc.set(makeState(G, { cls: { 1: "ok", 2: "ok", 5: "ok" }, sub: { 1: "lehti", 2: "lehti", 5: "lehti" }, subPos: { 1: "above", 2: "above", 5: "above" } }), true);
     ui.setCaption("Verkko on yhtenäinen ja syklitön. Lehtiä ovat solmut 1, 2 ja 5, joiden aste on 1. Viidellä solmulla on 5 − 1 = 4 kaarta.");
@@ -1119,7 +1119,7 @@ def union(self, a, b):
 
   register("spanning", (fig, { mode }) => {
     const G = SPAN;
-    const ui = frame(fig, { title: mode === "weighted" ? "Virittävien puiden painot" : "Virittävä puu", kicker: "Animaatio" });
+    const ui = frame(fig, { title: mode === "weighted" ? "Virittävien puiden painot" : "Virittävä puu" });
     const sc = sceneFor(ui, G);
     const T1 = ["1-3", "2-3", "2-4", "4-5"];
     const T2 = ["1-2", "2-3", "2-4", "4-5"];
@@ -1144,7 +1144,7 @@ def union(self, a, b):
 
   register("kruskal", (fig) => {
     const G = SPAN;
-    const ui = frame(fig, { title: "Kruskalin algoritmi", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Kruskalin algoritmi", split: true });
     const sc = sceneFor(ui, G);
     const panel = h("div", { class: "viz-panel" }, h("div", { class: "viz-panel-head" }, h("span", { text: "Kaaret painojärjestyksessä" })));
     const tbl = h("table", { class: "vz-matrix vz-edgelist" });
@@ -1238,7 +1238,7 @@ def union(self, a, b):
 
   register("flow", (fig) => {
     const G = FLOWG;
-    const ui = frame(fig, { title: "Maksimivirtaus", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Maksimivirtaus" });
     const sc = sceneFor(ui, G);
     const elabel = {};
     const ecls = {};
@@ -1267,7 +1267,7 @@ def union(self, a, b):
     return c;
   };
   register("residual", (fig) => {
-    const ui = frame(fig, { title: "Verkko Ford-Fulkerson-algoritmille", kicker: "Kuva" });
+    const ui = frame(fig, { title: "Verkko Ford-Fulkerson-algoritmille" });
     const sc = new Scene(ui.stage, { w: FLOWG.w, h: FLOWG.h });
     const cap = capInit();
     const ecls = {};
@@ -1277,7 +1277,7 @@ def union(self, a, b):
   });
 
   register("ford-fulkerson", (fig) => {
-    const ui = frame(fig, { title: "Ford-Fulkerson-algoritmi", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Ford-Fulkerson-algoritmi" });
     const sc = new Scene(ui.stage, { w: FLOWG.w, h: FLOWG.h });
     const vars = new VarsPanel(ui.side, "Tila");
     const cap = capInit();
@@ -1331,7 +1331,7 @@ def union(self, a, b):
   });
 
   register("min-cut", (fig, { mode }) => {
-    const ui = frame(fig, { title: mode === "reach" ? "Maksimivirtaus ja minimileikkaus" : "Minimileikkaus", kicker: "Kuva" });
+    const ui = frame(fig, { title: mode === "reach" ? "Maksimivirtaus ja minimileikkaus" : "Minimileikkaus" });
     if (mode === "reach") {
       const sc = new Scene(ui.stage, { w: FLOWG.w, h: FLOWG.h });
       const cap = { "1>2": 0, "2>1": 4, "1>3": 3, "3>1": 3, "2>3": 7, "3>2": 1, "2>4": 0, "4>2": 3, "3>5": 0, "5>3": 4, "4>5": 2, "5>4": 3 };
@@ -1352,7 +1352,7 @@ def union(self, a, b):
     const G = { w: 400, h: 205, dir: true, pos: { 1: [45, 102], 2: [200, 38], 3: [200, 167], 4: [355, 102] },
       edges: [[1, 2, "Z"], [1, 3, "Z"], [2, 3, 1], [2, 4, "Z"], [3, 4, "Z"]] };
     let tab = "bad";
-    const ui = frame(fig, { title: "Täydennyspolkujen valinta", kicker: "Animaatio",
+    const ui = frame(fig, { title: "Täydennyspolkujen valinta",
       tabs: [["bad", "Huono valinta"], ["bfs", "Edmonds-Karp"]], tab, onTab: (t) => { tab = t; build(); } });
     const sc = sceneFor(ui, G);
     const vars = new VarsPanel(ui.side, `Tila (Z = ${Z})`);
@@ -1400,7 +1400,7 @@ def union(self, a, b):
     for (const [v, y] of Object.entries(L)) bip.pos[v] = [125, y];
     for (const [v, y] of Object.entries(R)) bip.pos[v] = [310, y];
     if (mode !== "flow") {
-      const ui = frame(fig, { title: "Kaksijakoisen verkon maksimiparitus", kicker: "Kuva" });
+      const ui = frame(fig, { title: "Kaksijakoisen verkon maksimiparitus" });
       const sc = sceneFor(ui, bip);
       const ecls = {};
       for (const [a, b] of E) ecls[eid(a, b)] = M.includes(eid(a, b)) ? "path" : "";
@@ -1408,7 +1408,7 @@ def union(self, a, b):
       ui.setCaption("Maksimiparitus sisältää 3 kaarta: 1–6, 3–5 ja 4–7. Jokainen solmu kuuluu enintään yhteen kaareen.");
       return;
     }
-    const ui = frame(fig, { title: "Paritus maksimivirtauksena", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Paritus maksimivirtauksena" });
     const flowPos = { s: [30, 137] , t: [410, 137] };
     for (const [v, y] of Object.entries(L)) flowPos[v] = [140, y];
     for (const [v, y] of Object.entries(R)) flowPos[v] = [290, y];

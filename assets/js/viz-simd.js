@@ -100,7 +100,7 @@
       copy: { name: "Copy lane 0", inHalf: () => 0, any: () => 0 },
     };
     let op = "epi32", pat = "reverse";
-    const ui = frame(fig, { title: "A shuffle in each half, and a permute across the halves", kicker: "Try it" });
+    const ui = frame(fig, { title: "A shuffle in each half, and a permute across the halves" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 222;
     const svg = chart(ui.stage, W, H, 500);
@@ -153,7 +153,7 @@ const __m256i bits = _mm256_add_epi8(a, b);
 total = _mm256_add_epi64(total, _mm256_sad_epu8(bits, zero));`;
     const rand = rng(34);
     let rows, used;
-    const ui = frame(fig, { title: "The 1 bits of 8 bytes, with a table of 16 entries", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "The 1 bits of 8 bytes, with a table of 16 entries", split: true });
     ui.stage.classList.add("is-plain");
     const table = lanesGrid(16, { min: "1.55rem" });
     const lanes = lanesGrid(8);
@@ -200,7 +200,7 @@ total = _mm256_add_epi64(total, _mm256_sad_epu8(bits, zero));`;
     const LOW_CLASS = [1, 3, 3, 3, 3, 3, 3, 1, 1, 1, 0, 0, 0, 0, 0, 0];
     const PLUS9 = [0, 0, 0, 0, 9, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     const SAYS = ["–", "D", "L", "D L"];
-    const ui = frame(fig, { title: "Decode 16 characters of hexadecimal text", kicker: "Try it" });
+    const ui = frame(fig, { title: "Decode 16 characters of hexadecimal text" });
     ui.stage.classList.add("is-plain");
     const lanes = lanesGrid(16, { name: "6.4rem", min: "1.8rem" });
     ui.stage.appendChild(lanes.grid);
@@ -267,8 +267,7 @@ k += std::popcount(keep);`;
     const rand = rng(expand ? 344 : 343);
     let rows;
     const ui = frame(fig, {
-      title: expand ? "Expand: values go back to the lanes of their rows" : `A filter with compress: keep the values v with ${FIRST} ≤ v < ${LAST}`,
-      kicker: "Animation", split: true,
+      title: expand ? "Expand: values go back to the lanes of their rows" : `A filter with compress: keep the values v with ${FIRST} ≤ v < ${LAST}`, split: true,
     });
     ui.stage.classList.add("is-plain");
     const lanes = lanesGrid(16, { name: "8.2rem", min: "1.85rem" });
@@ -334,7 +333,7 @@ const __m256 p = _mm256_i32gather_ps(price, idx, 4);
 const __m256 q = _mm256_loadu_ps(quantity + i);
 _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
     let kind = "good", rows, used;
-    const ui = frame(fig, { title: "Prices from a dictionary of 16 entries, 8 rows in one round", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Prices from a dictionary of 16 entries, 8 rows in one round", split: true });
     ui.stage.classList.add("is-plain");
     const dict = lanesGrid(16, { min: "1.9rem" });
     const lanes = lanesGrid(8);
@@ -383,7 +382,7 @@ _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
   register("record-layout", (fig) => {
     const FIELDS = [["day", 4, "day"], ["quantity", 4, "qty"], ["amount", 4, "amt"], ["customer", 4, "none"], ["id", 8, "none"], ["address", 8, "none"]];
     let layout = "aos";
-    const ui = frame(fig, { title: "The memory that a query on three fields must load", kicker: "Compare" });
+    const ui = frame(fig, { title: "The memory that a query on three fields must load" });
     ui.stage.classList.add("is-plain");
     const W = 640, B = 8, X0 = 112, LH = 22;
     const svg = chart(ui.stage, W, 150, 540);
@@ -441,7 +440,7 @@ _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
       v4: { name: "-march=x86-64-v4", set: "AVX-512", lanes: 16, makes: "vminps (512 bits)", ns: "0.032" },
     };
     let target = "v3";
-    const ui = frame(fig, { title: "One source, three widths of a register", kicker: "Measured" });
+    const ui = frame(fig, { title: "One source, three widths of a register" });
     ui.stage.classList.add("is-plain");
     const W = 640, N = 32, CW = 17, X0 = 48;
     const svg = chart(ui.stage, W, 96, 520);

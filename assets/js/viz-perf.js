@@ -124,7 +124,7 @@
         slow: v.filter((x) => x > 20).length,
       };
     }
-    const ui = frame(fig, { title: "2000 samples of the same function (a sample is a batch of 100 calls)", kicker: "Measured" });
+    const ui = frame(fig, { title: "2000 samples of the same function (a sample is a batch of 100 calls)" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 276, L = 52, R = 16, TOP = 46, BOT = 42;
     const PW = W - L - R, PH = H - TOP - BOT, BASE = H - BOT;
@@ -208,7 +208,7 @@
   register("open-loop", (fig) => {
     const S = 0.5, T0 = 20, SPAN = 400, SEC = 1000;  // milliseconds: the service time, the start of the pause, the part in the drawing, the run
     let pause = 50, rate = 1000;
-    const ui = frame(fig, { title: "One pause of a server, measured in two ways (a model)", kicker: "Try it" });
+    const ui = frame(fig, { title: "One pause of a server, measured in two ways (a model)" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 262, L = 100, R = 14, PW = W - L - R, BAR = 60;
     const svg = chart(ui.stage, W, H);
@@ -297,7 +297,7 @@
   register("chain-ports", (fig) => {
     const PORTS = 2, CYCLES = 24, PORT_NAME = ["port 1", "port 5"];
     let chains = 1, latency = 2;
-    const ui = frame(fig, { title: "Chains of additions on the two adders of a core (a model)", kicker: "Try it" });
+    const ui = frame(fig, { title: "Chains of additions on the two adders of a core (a model)" });
     ui.stage.classList.add("is-plain");
     const W = 640, X0 = 124, CW = (W - X0 - 10) / CYCLES;
     const svg = chart(ui.stage, W, 100);
@@ -364,7 +364,7 @@
     const NAME = ["not taken", "not taken", "taken", "taken"];
     let kind = "random", pred = "counter", player = null;
     const ui = frame(fig, {
-      title: "A branch predictor guesses 36 branches (a model)", kicker: "Animation",
+      title: "A branch predictor guesses 36 branches (a model)",
       tabs: [["random", "Random data"], ["sorted", "Sorted data"], ["pattern", "A pattern"]], tab: kind,
       onTab: (k) => { kind = k; build(); },
     });
@@ -477,7 +477,7 @@ out4 = _mm256_permute2f128_ps(u0, u4, 0x31);`;
       const pick = (code) => (code & 2 ? b : a).slice((code & 1) * 4, (code & 1) * 4 + 4);
       return [...pick(imm & 3), ...pick((imm >> 4) & 3)];
     };
-    const ui = frame(fig, { title: "The transpose of 8 × 8 floats in three steps of shuffles", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "The transpose of 8 × 8 floats in three steps of shuffles", split: true });
     const sc = new Scene(ui.stage, { w: 520, h: 316 });
     sc.duration = 900;
     const code = new CodePanel(ui.side, CODE, "c++");
@@ -515,7 +515,6 @@ out4 = _mm256_permute2f128_ps(u0, u4, 0x31);`;
     const N = 12, LINE = 4, CACHE = 6, B = 4, LPR = N / LINE;  // LPR: the lines in a row of the output
     tabbed(fig, {
       title: "The writes of a transpose through a cache of 6 lines (a model)",
-      kicker: "Animation",
       tabs: [["rows", "Row by row"], ["blocks", "Blocks of 4 × 4"]],
       tab: "rows",
     }, (ui, mode) => {
@@ -622,7 +621,7 @@ out4 = _mm256_permute2f128_ps(u0, u4, 0x31);`;
       },
     };
     const ui = frame(fig, {
-      title: "Where the slots of a core go (a model: 4 slots in each cycle)", kicker: "Model",
+      title: "Where the slots of a core go (a model: 4 slots in each cycle)",
       tabs: [["chain", "A chain"], ["branch", "A random branch"], ["memory", "Waits for memory"], ["code", "Too much code"], ["good", "A good loop"]],
       tab: "chain", onTab: (k) => show(k),
     });
@@ -673,7 +672,7 @@ out4 = _mm256_permute2f128_ps(u0, u4, 0x31);`;
       4: { peak: 491, mem: 53.9, pts: [8.4, 17.2, 32.7, 70.2, 136.6, 276.6, 392.7] },
     };
     let threads = 4, di = 4;
-    const ui = frame(fig, { title: "The roofline of our 4 cores, and a polynomial under it", kicker: "Measured" });
+    const ui = frame(fig, { title: "The roofline of our 4 cores, and a polynomial under it" });
     ui.stage.classList.add("is-plain");
     const W = 640, H = 330, L = 56, R = 18, TOP = 18, BOT = 46;
     const PW = W - L - R, PH = H - TOP - BOT, BASE = H - BOT;

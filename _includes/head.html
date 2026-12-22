@@ -56,6 +56,9 @@ the modules of its part (`viz` in _config.yml), as before.
 {%- if has_viz %}
 <link rel="stylesheet" href="{{ '/assets/css/viz.css' | relative_url }}?v={{ hash['/assets/css/viz.css'] | default: v }}">
 <script defer src="{{ '/assets/js/viz-core.js' | relative_url }}?v={{ hash['/assets/js/viz-core.js'] | default: v }}"></script>
+<script defer src="{{ '/assets/js/viz-gpu.js' | relative_url }}?v={{ hash['/assets/js/viz-gpu.js'] | default: v }}" data-worker="{{ '/assets/js/gpu-worker.js' | relative_url }}?v={{ hash['/assets/js/gpu-worker.js'] | default: v }}" data-font-sans="{{ '/assets/fonts/geist-latin-wght-normal.woff2' | relative_url }}" data-font-mono="{{ '/assets/fonts/geist-mono-latin-wght-normal.woff2' | relative_url }}"></script>
+
+<script defer src="{{ '/assets/js/viz-kit.js' | relative_url }}?v={{ hash['/assets/js/viz-kit.js'] | default: v }}"></script>
 {%- for module in viz_modules %}
 {%- assign path = '/assets/js/viz-' | append: module | append: '.js' %}
 <script defer src="{{ path | relative_url }}?v={{ hash[path] | default: v }}"></script>

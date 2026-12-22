@@ -165,7 +165,7 @@
   }
   register("art-insert", (fig) => {
     let view = "art";
-    const ui = frame(fig, { title: "Inserting keys into a radix tree", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Inserting keys into a radix tree", split: true });
     ui.stage.classList.add("is-plain");
     const W = 600, H = 300;
     const svg = svgBox(ui.stage, W, H, "ix-tree");
@@ -311,7 +311,7 @@
   const kindFor = (c) => ART_KINDS.find((k) => c <= k.max);
   register("art-nodes", (fig) => {
     let c = 20;
-    const ui = frame(fig, { title: "Four kinds of nodes", kicker: "Try it" });
+    const ui = frame(fig, { title: "Four kinds of nodes" });
     ui.stage.classList.add("is-plain");
     const cards = h("div", { class: "ix-kinds" });
     ui.stage.appendChild(cards);
@@ -408,7 +408,7 @@
         : `popcount counts the ones: **${answer}** key${answer === 1 ? " is" : "s are"} less than 0x${hex2(b)}, so b belongs at place ${answer}. ${ok ? "That is right." : `**Wrong:** the right place is ${scalar}. Without the flip, the keys 0x80 and up count as negative.`}`, ok });
       return fr.map((f) => ({ ...f, hits, raw, masked, answer, ok: f.ok }));
     }
-    const ui = frame(fig, { title: "A byte among 16 in one compare", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "A byte among 16 in one compare", split: true });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-swiss ix-n16" });
     ui.stage.appendChild(box);
@@ -489,7 +489,7 @@
       return { tbl, groups, last: hist[hist.length - 1] };
     }
     const frames = Array.from({ length: LPM_ROUTES.length + 2 }, (_, i) => i);
-    const ui = frame(fig, { title: "Longest-prefix match with two tables", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Longest-prefix match with two tables", split: true });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "ix-lpm" });
     ui.stage.appendChild(box);
@@ -574,7 +574,7 @@
       const one = 10 + total + (split ? sizes.filter((sz) => sz > total / (2 * T)).reduce((a, sz) => a + sz / 10, 0) : 0);
       return { sizes, blocks, phases, end, one, busy: blocks.reduce((a, b) => a + b.size, 0) };
     }
-    const ui = frame(fig, { title: "Building the groups in parallel", kicker: "Animation" });
+    const ui = frame(fig, { title: "Building the groups in parallel" });
     ui.stage.classList.add("is-plain");
     const W = 600, H = 250;
     const svg = svgBox(ui.stage, W, H, "ix-gantt");
@@ -656,7 +656,7 @@
   register("sfc-ranges", (fig) => {
     const N = 16;
     let curve = "z", box = { x: 5, y: 3, w: 6, h: 5 };
-    const ui = frame(fig, { title: "A box on a space-filling curve", kicker: "Try it", split: true });
+    const ui = frame(fig, { title: "A box on a space-filling curve", split: true });
     ui.stage.classList.add("is-plain");
     const C = 21, M = 8, W = N * C + 2 * M;
     const svg = svgBox(ui.stage, W, W, "ix-grid");
@@ -730,7 +730,7 @@
   /* ---------------------------------------------- Morton keys with pdep */
   register("morton-bits", (fig) => {
     let x = 5, y = 3;
-    const ui = frame(fig, { title: "A Morton key with pdep", kicker: "Try it" });
+    const ui = frame(fig, { title: "A Morton key with pdep" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "st-swiss ix-bits" });
     ui.stage.appendChild(box);
@@ -757,7 +757,7 @@
   /* ---------------------------------------------- squares or hexagons */
   register("hex-cells", (fig) => {
     let grid = "hex", k = 2;
-    const ui = frame(fig, { title: "Cells around a point", kicker: "Try it" });
+    const ui = frame(fig, { title: "Cells around a point" });
     ui.stage.classList.add("is-plain");
     const W = 520, H = 330;
     const svg = svgBox(ui.stage, W, H, "ix-hexsvg");
@@ -906,7 +906,7 @@
   const flipY = (y) => MAP_H - y;  // the map's y grows upward
   register("str-pack", (fig) => {
     let order = "str";
-    const ui = frame(fig, { title: "Packing an R-tree", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Packing an R-tree", split: true });
     ui.stage.classList.add("is-plain");
     const svg = svgBox(ui.stage, MAP_W, MAP_H, "ix-map");
     const side = h("div", { class: "st-side" });
@@ -1013,7 +1013,7 @@
       }
       return fr;
     }
-    const ui = frame(fig, { title: "Queries in an R-tree", kicker: "Animation", split: true });
+    const ui = frame(fig, { title: "Queries in an R-tree", split: true });
     ui.stage.classList.add("is-plain");
     const svg = svgBox(ui.stage, MAP_W, MAP_H, "ix-map");
     const side = h("div", { class: "st-side" });
@@ -1063,7 +1063,7 @@
     const SLOTS = [[20, 30, 90, 80], [60, 120, 150, 190], [130, 40, 200, 100], [210, 130, 280, 200], [240, 30, 330, 90], [320, 110, 380, 190]];
     let qx = 150, qy = 70;
     const QW = 110, QH = 80;
-    const ui = frame(fig, { title: "Eight boxes in one compare", kicker: "Try it" });
+    const ui = frame(fig, { title: "Eight boxes in one compare" });
     ui.stage.classList.add("is-plain");
     const W = 400, H = 220;
     const svg = svgBox(ui.stage, W, H, "ix-map");

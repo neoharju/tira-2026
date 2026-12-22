@@ -237,7 +237,7 @@
   register("astar-steps", (fig) => {
     let mode = "astar";
     const ui = frame(fig, {
-      title: "Dijkstra and A* from s = 2 to t = 10", split: true, kicker: "Animation",
+      title: "Dijkstra and A* from s = 2 to t = 10", split: true,
       tabs: [["dijkstra", "Dijkstra"], ["astar", "A*"]], tab: mode, onTab: (t) => { mode = t; player.setFrames(astarFrames(mode === "astar")); },
     });
     const sc = new Scene(ui.stage, { w: 580, h: 296, r: 17 });
@@ -275,7 +275,7 @@
   register("reduced-costs", (fig) => {
     let view = "reduced";
     const ui = frame(fig, {
-      title: "Reduced costs w(u, v) − h(u) + h(v)", kicker: "Figure",
+      title: "Reduced costs w(u, v) − h(u) + h(v)",
       tabs: [["weights", "Weights"], ["reduced", "Reduced costs"], ["bad", "Inconsistent h"]], tab: view,
       onTab: (t) => { view = t; show(); },
     });
@@ -432,7 +432,7 @@
   register("bidir-steps", (fig) => {
     let mode = "rule";
     const ui = frame(fig, {
-      title: "Bidirectional Dijkstra from s to t", split: true, kicker: "Animation",
+      title: "Bidirectional Dijkstra from s to t", split: true,
       tabs: [["rule", "Stopping rule"], ["naive", "Naive rule"]], tab: mode,
       onTab: (t) => { mode = t; player.setFrames(bidirFrames(mode === "naive")); },
     });
@@ -587,7 +587,7 @@
   register("ch-contract", (fig) => {
     let layout = "map";
     const ui = frame(fig, {
-      title: "Contracting the nodes one by one", kicker: "Animation",
+      title: "Contracting the nodes one by one",
       tabs: [["map", "Map"], ["hier", "Hierarchy"]], tab: layout,
       onTab: (t) => { layout = t; player.setFrames(contractionFrames(layout), true); },
     });
@@ -698,7 +698,7 @@
   }
 
   register("ch-query", (fig) => {
-    const ui = frame(fig, { title: "A CH query from 0 to 11", kicker: "Animation" });
+    const ui = frame(fig, { title: "A CH query from 0 to 11" });
     const sc = new Scene(ui.stage, { w: 580, h: 290, r: 15 });
     const vars = new VarsPanel(ui.main, "State");
     new Player(fig, {
@@ -766,7 +766,7 @@
   }
 
   register("ch-rounds", (fig) => {
-    const ui = frame(fig, { title: "Contraction in parallel rounds", kicker: "Animation" });
+    const ui = frame(fig, { title: "Contraction in parallel rounds" });
     const sc = new Scene(ui.stage, { w: 580, h: 270, r: 15 });
     new Player(fig, {
       frames: roundsFrames(), interval: 2200,
@@ -826,7 +826,7 @@
     });
     snapT("Done. Every entry is the shortest distance; for example d(0, 11) = 26 as in the query above.", -1);
 
-    const ui = frame(fig, { title: "A distance table as a min-plus product", kicker: "Animation" });
+    const ui = frame(fig, { title: "A distance table as a min-plus product" });
     const wrap = h("div", { class: "mp-wrap" });
     ui.stage.appendChild(wrap);
     ui.stage.classList.add("is-plain");
@@ -1252,7 +1252,7 @@
     let s = mode === "intro" ? M.nearest(298, 178) : mode === "all" ? M.nearest(337, 190) : M.nearest(60, 330);
     let t = mode === "intro" ? M.nearest(32, 37) : mode === "all" ? M.nearest(14, 13) : M.nearest(600, 60);
     let clickSets = "t";
-    const ui = frame(fig, { title: keys.length === 2 ? `${RACERS[keys[0]].name} vs ${RACERS[keys[1]].name}` : "Four searches, one route", kicker: "Try it" });
+    const ui = frame(fig, { title: keys.length === 2 ? `${RACERS[keys[0]].name} vs ${RACERS[keys[1]].name}` : "Four searches, one route" });
     ui.stage.classList.add("is-plain");
     const grid = h("div", { class: `rr-grid is-${keys.length}` });
     ui.stage.appendChild(grid);
@@ -1372,7 +1372,7 @@
     let t = M.nearest(330, 170);
     let clickSets = "t";
     const BANDS = ["0–20%", "20–40%", "40–60%", "60–80%", "80–95%", "95–100%"];
-    const ui = frame(fig, { title: "How good is the lower bound?", kicker: "Try it" });
+    const ui = frame(fig, { title: "How good is the lower bound?" });
     ui.stage.classList.add("is-plain");
     const box = h("div", { class: "rr-panel is-single" });
     ui.stage.appendChild(box);
@@ -1492,7 +1492,7 @@ return static_cast<Dist>(std::max(_mm_cvtsi128_si32(x), 0));`;
       { show: 9, hl: [8], line: [8], cap: "Swap the two 64-bit halves with a shuffle and take the maximum again: 2 different lanes are left." },
       { show: 10, hl: [9], line: [9, 10], cap: `Swap neighbouring lanes and take the maximum: every lane now holds the answer. Lane 0 is read out, and a negative value would become 0: **h(v) = ${result}**. The true distance is d(v, t) = ${truth}.` },
     ];
-    const ui = frame(fig, { title: "The ALT bound with AVX2", split: true, kicker: "Animation" });
+    const ui = frame(fig, { title: "The ALT bound with AVX2", split: true });
     ui.stage.classList.add("is-plain");
     const grid = h("div", { class: "ln-grid" });
     ui.stage.appendChild(grid);

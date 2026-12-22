@@ -20,7 +20,7 @@
             else:
                 break`;
     const start = [5, 2, 4, 2, 6, 1];
-    const ui = frame(fig, { title: "Lisäysjärjestäminen", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Lisäysjärjestäminen", split: true });
     const W = 400;
     const sc = new Scene(ui.stage, { w: W, h: 170 });
     const code = new CodePanel(ui.side, CODE);
@@ -60,7 +60,7 @@
   /* ========================================================= merge sort */
   register("merge-sort", (fig) => {
     const A = [5, 1, 2, 9, 7, 5, 4, 2];
-    const ui = frame(fig, { title: "Lomitusjärjestäminen", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Lomitusjärjestäminen" });
     const W = 520;
     const sc = new Scene(ui.stage, { w: W, h: 392 });
     const CW = 38;
@@ -142,7 +142,7 @@
 
   /* ============================================ list in memory (ch. 2) */
   register("list-memory", (fig) => {
-    const ui = frame(fig, { title: "Lista muistissa", kicker: "Kokeile" });
+    const ui = frame(fig, { title: "Lista muistissa" });
     const COLS = 12;
     const CW = 36;
     const W = COLS * CW + 40;
@@ -271,7 +271,7 @@
 
   /* ======================================== complexity classes (ch. 1) */
   register("complexity", (fig) => {
-    const ui = frame(fig, { title: "Aikavaativuuksien kasvu", kicker: "Kokeile" });
+    const ui = frame(fig, { title: "Aikavaativuuksien kasvu" });
     const fns = [
       { k: "1", f: () => 1, c: "var(--vz-c5)" },
       { k: "log n", f: (n) => Math.log2(n), c: "var(--vz-c2)" },
@@ -368,7 +368,7 @@
   register("hash-table", (fig) => {
     let tab = "chain";
     const N = 10;
-    const ui = frame(fig, { title: "Hajautustaulu, N = 10 ja h(x) = 7x", kicker: "Kokeile",
+    const ui = frame(fig, { title: "Hajautustaulu, N = 10 ja h(x) = 7x",
       tabs: [["chain", "Ketjuhajautus"], ["open", "Avoin hajautus"]], tab, onTab: (t) => { tab = t; reset(); } });
     const W = 470;
     const sc = new Scene(ui.stage, { w: W, h: 250 });
@@ -452,7 +452,7 @@
         min_buy_price = min(min_buy_price, prices[sell_day])
         best = max(best, prices[sell_day] - min_buy_price)
     return best`;
-    const ui = frame(fig, { title: "Osakekauppa yhdellä silmukalla", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Osakekauppa yhdellä silmukalla", split: true });
     const W = 400;
     const sc = new Scene(ui.stage, { w: W, h: 250 });
     const code = new CodePanel(ui.side, CODE);
@@ -509,7 +509,7 @@
             a = i - 1
         result += a - b
     return result`;
-    const ui = frame(fig, { title: "Osalistat kahdella osoittimella", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Osalistat kahdella osoittimella", split: true });
     const W = 420;
     const sc = new Scene(ui.stage, { w: W, h: 175 });
     const code = new CodePanel(ui.side, CODE);
@@ -567,7 +567,7 @@
         pos[song] = i
 
     return length`;
-    const ui = frame(fig, { title: "Pisin osa ilman toistoja", split: true, kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Pisin osa ilman toistoja", split: true });
     const sc = new Scene(ui.stage, { w: 420, h: 160 });
     const code = new CodePanel(ui.side, CODE);
     const vars = new VarsPanel(ui.side, "Muuttujat");
@@ -608,7 +608,7 @@
   register("restaurant", (fig) => {
     const arr = [6, 3, 6, 1, 2];
     const dep = [8, 7, 9, 5, 8];
-    const ui = frame(fig, { title: "Tapahtumat aikajärjestyksessä", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Tapahtumat aikajärjestyksessä" });
     const W = 460;
     const sc = new Scene(ui.stage, { w: W, h: 250 });
     const vars = new VarsPanel(ui.side, "Muuttujat");
@@ -650,7 +650,7 @@
   /* ============================================ chapter 10: coin DP table */
   register("coins-dp", (fig) => {
     let tab = "125";
-    const ui = frame(fig, { title: "Dynaamisen ohjelmoinnin taulukko", kicker: "Animaatio",
+    const ui = frame(fig, { title: "Dynaamisen ohjelmoinnin taulukko",
       tabs: [["125", "Pienin määrä [1, 2, 5]"], ["145", "Pienin määrä [1, 4, 5]"], ["count", "Tapojen määrä [1, 2, 5]"]], tab, onTab: (t) => { tab = t; build(); } });
     const X = 13;
     const W = 520;
@@ -697,7 +697,7 @@
 
   /* ========================================== linked list in memory */
   register("linked-list", (fig) => {
-    const ui = frame(fig, { title: "Linkitetty lista muistissa", kicker: "Animaatio" });
+    const ui = frame(fig, { title: "Linkitetty lista muistissa" });
     const W = 480;
     const sc = new Scene(ui.stage, { w: W, h: 250 });
     const CW = 37;
