@@ -1,0 +1,280 @@
+/* The tool set of the figures from week 35 on.
+
+   Board    a drawing as a list of shapes. Each step of a figure gives the whole
+            list, each shape has a key, and the shapes fly from their old places
+            to the new ones. With the GPU renderer the worker moves them. Without
+            it, the board does it.
+   Points   a cloud of many thousand points in a part of a board
+   tools    buttons, switches and sliders below a figure
+
+   A shape of a board:
+     { k, t: "cell" | "dot" | "text" | "line" | "path" | "area",
+       x, y, w, h, r       the middle and the size. An area starts at its left top corner.
+       x2, y2, q: [x, y]   the end of a line, and the control point of a curve
+       d                   the data of a path
+       c: "is-cur"         classes for the colours (viz.css, section "board")
+       v: 0 … 1            a colour from the scale of values
+       s, f, a, sub        a text, its size, its anchor, and a small text below a cell
+       o                   the opacity
+       delay, time, ease   seconds to wait, and seconds for a move with an exact duration
+       from                a number in the text counts up from here (with `time`)
+       g, z                the light that the shape gives, and its height above the floor } */
+(() => {
+  "use strict";
+  const V = window.TiraViz;
+  if (!V) return;
+  const { h, s, reduced } = V;
+  const GPU = () => (window.TiraGPU && window.TiraGPU.on ? window.TiraGPU : null);
+  const EASE = { lin: (t) => t, in: (t) => t * t, out: (t) => 1 - (1 - t) * (1 - t), io: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2) };
+  const PLACE = ["x", "y", "w", "h", "x2", "y2", "qx", "qy"];
+  const r2 = (v) => Math.round(v * 100) / 100;
+
+  // A colour for a value from 0 to 1: blue, violet, pink, orange, yellow.
+  const ramp = (v) => { const u = Math.min(3.9999, Math.max(0, v) * 4), i = Math.floor(u); return `color-mix(in srgb, var(--vz-r${i + 1}) ${r2((u - i) * 100)}%, var(--vz-r${i}))`; };
+
+  /* --------------------------------------------------------------- board */
+  class Board {
+    constructor(ui, w, height, { min = 0, grow = 1.35, cls = "" } = {}) {
+      this.stage = ui.stage;
+      this.w = w; this.h = height;
+      this.svg = s("svg", { viewBox: `0 0 ${w} ${height}`, class: `bd ${cls}`, "aria-hidden": "true", focusable: "false" });
+      this.svg.style.maxWidth = `${Math.round(w * grow)}px`;
+      if (min) this.svg.style.minWidth = `${min}px`;
+      this.wrap = h("div", { class: "bd-wrap" }, this.svg);
+      ui.stage.appendChild(this.wrap);
+      this.items = new Map();
+      this.seq = 0;
+      this.raf = 0;
+      this.shapes = [];
+    }
+    size(w, height) { this.w = w; this.h = height; this.svg.setAttribute("viewBox", `0 0 ${w} ${height}`); }
+    make(t, k) {
+      const el = t === "cell" || t === "dot" ? s("g", { "data-key": k }) : s(t === "text" ? "text" : t === "area" ? "rect" : "path", { "data-key": k });
+      const o = { t, el, at: null, text: null, cls: null };
+      if (t === "cell" || t === "dot") o.shape = s(t === "cell" ? "rect" : "circle", { class: "bd-r" }, el);
+      return o;
+    }
+    dress(o, d) {
+      const kind = `bd-${o.t}`, cls = `${kind} ${d.c || ""}${d.v != null ? " is-v" : ""}`.trim();
+      if (o.cls !== cls) { o.el.setAttribute("class", cls); o.cls = cls; }
+      const shape = o.shape || o.el, style = d.v != null ? `--tone:${ramp(d.v)}` : d.tone ? `--tone:${d.tone}` : "";
+      if ((o.style || "") !== style) { if (style) shape.setAttribute("style", style); else shape.removeAttribute("style"); o.style = style; }
+      const op = d.o == null ? 1 : d.o;
+      if ((o.op == null ? 1 : o.op) !== op) { if (op === 1) o.el.removeAttribute("opacity"); else o.el.setAttribute("opacity", op); o.op = op; }
+      if (o.t === "cell" || o.t === "dot") {
+        o.label = this.label(o, o.label, d.s, "bd-t", d.f, 0);
+        o.under = this.label(o, o.under, d.sub, "bd-sub", 0, 1);
+        if (o.t === "cell") shape.setAttribute("rx", d.r == null ? 6 : d.r); else shape.setAttribute("r", d.r || 8);
+        o.subAt = d.subAt || "below";
+        o.r = d.r;
+      } else if (o.t === "text") {
+        this.write(o.el, d.s);
+        const key = `${d.f || ""}|${d.a || ""}`;
+        if (o.font !== key) { o.el.setAttribute("style", `${d.f ? `font-size:${d.f}px;` : ""}text-anchor:${d.a || "middle"}`); o.font = key; }
+      } else if (o.t === "area") o.el.setAttribute("rx", d.r == null ? 6 : d.r);
+      else if (o.t === "path") o.el.setAttribute("d", d.d);
+    }
+    write(el, text) { const x = text == null ? "" : String(text); if (el.textContent !== x) el.textContent = x; }
+    label(o, el, text, cls, size, below) {
+      if (text == null || text === "") { if (el) el.remove(); return null; }
+      if (!el) el = s("text", { class: cls }, o.el);
+      this.write(el, text);
+      if (size) el.style.fontSize = `${size}px`; else if (el.style.fontSize) el.style.fontSize = "";
+      return el;
+    }
+    place(o, p) {
+      o.at = p;
+      if (o.t === "cell") {
+        o.el.setAttribute("transform", `translate(${r2(p.x)} ${r2(p.y)})`);
+        const w = Math.max(0, p.w), hh = Math.max(0, p.h), q = o.shape;
+        q.setAttribute("x", r2(-w / 2)); q.setAttribute("y", r2(-hh / 2)); q.setAttribute("width", r2(w)); q.setAttribute("height", r2(hh));
+        if (o.under) o.under.setAttribute("y", r2(o.subAt === "above" ? -hh / 2 - 9 : hh / 2 + 9));
+      } else if (o.t === "dot") {
+        o.el.setAttribute("transform", `translate(${r2(p.x)} ${r2(p.y)})`);
+        if (o.under) o.under.setAttribute("y", r2((o.r || 8) + 9) * (o.subAt === "above" ? -1 : 1));
+      } else if (o.t === "text") { o.el.setAttribute("x", r2(p.x)); o.el.setAttribute("y", r2(p.y)); }
+      else if (o.t === "area") { o.el.setAttribute("x", r2(p.x)); o.el.setAttribute("y", r2(p.y)); o.el.setAttribute("width", r2(Math.max(0, p.w))); o.el.setAttribute("height", r2(Math.max(0, p.h))); }
+      else if (o.t === "line") o.el.setAttribute("d", p.qx == null ? `M${r2(p.x)} ${r2(p.y)}L${r2(p.x2)} ${r2(p.y2)}` : `M${r2(p.x)} ${r2(p.y)}Q${r2(p.qx)} ${r2(p.qy)} ${r2(p.x2)} ${r2(p.y2)}`);
+    }
+    timing(o, d, seq) {
+      const q = o.el.dataset;
+      q.seq = seq;
+      for (const [k, v] of [["delay", d.delay], ["time", d.time], ["ease", d.ease], ["from", d.from], ["g", d.g], ["z", d.z]]) { if (v == null || v === 0 && k === "delay") { if (q[k] != null) delete q[k]; } else q[k] = v; }
+    }
+    // Draws the list. `instant`: without a move.
+    draw(list, instant = false) {
+      this.shapes = list;
+      const gpu = GPU(), stage = gpu && gpu.find(this.stage), still = instant || reduced.matches || !!stage;
+      const seq = ++this.seq, seen = new Set(), now = performance.now();
+      let at = 0, moves = false;
+      for (const d of list) {
+        if (!d) continue;
+        const k = String(d.k == null ? `${d.t}${at}` : d.k);
+        if (seen.has(k)) console.warn("Board: two shapes have the key", k);
+        seen.add(k);
+        let o = this.items.get(k);
+        if (o && o.t !== d.t) { o.el.remove(); o = null; }
+        const fresh = !o;
+        if (fresh) { o = this.make(d.t, k); this.items.set(k, o); }
+        if (this.svg.children[at] !== o.el) this.svg.insertBefore(o.el, this.svg.children[at] || null);
+        at++;
+        const goal = { x: d.x || 0, y: d.y || 0, w: d.w || 0, h: d.h || 0, x2: d.x2, y2: d.y2, qx: d.q ? d.q[0] : null, qy: d.q ? d.q[1] : null };
+        this.timing(o, d, seq);
+        if (still || (fresh && !d.delay && d.from == null)) { this.dress(o, d); this.place(o, goal); o.move = null; o.el.style.visibility = ""; continue; }
+        if (fresh) { this.dress(o, d); this.place(o, goal); if (d.delay) o.el.style.visibility = "hidden"; }
+        o.move = { d, to: goal, start: now + (d.delay || 0) * 1000, dur: (d.time || 0.48) * 1000, ease: EASE[d.time ? d.ease || "lin" : "io"], from: null };
+        moves = true;
+      }
+      for (const [k, o] of this.items) if (!seen.has(k)) { o.el.remove(); this.items.delete(k); }
+      if (stage) stage.flush(instant);
+      else if (moves && !this.raf) this.raf = requestAnimationFrame((t) => this.step(t));
+    }
+    step(now) {   // only without the GPU renderer
+      this.raf = 0;
+      let busy = false;
+      for (const o of this.items.values()) {
+        const m = o.move;
+        if (!m) continue;
+        busy = true;
+        if (now < m.start) continue;
+        if (!m.from) { this.dress(o, m.d); o.el.style.visibility = ""; m.from = { ...o.at }; const n = m.d.from != null && /-?\d[\d,]*(\.\d+)?/.exec(m.d.s); m.num = n && { to: +n[0].replace(/,/g, ""), d: (n[0].split(".")[1] || "").length, at: n }; }
+        const u = Math.min(1, (now - m.start) / m.dur), k = m.ease(u), p = {};
+        for (const q of PLACE) p[q] = m.to[q] == null || m.from[q] == null ? m.to[q] : m.from[q] + (m.to[q] - m.from[q]) * k;
+        this.place(o, p);
+        if (m.num) this.write(o.el, u < 1 ? m.d.s.replace(m.num.at[0], (m.d.from + (m.num.to - m.d.from) * k).toFixed(m.num.d)) : m.d.s);
+        if (u >= 1) o.move = null;
+      }
+      if (busy) this.raf = requestAnimationFrame((t) => this.step(t));
+    }
+    // A box in the units of the board as a box in the CSS pixels of the stage.
+    px([x, y, w, hh]) {
+      const m = this.svg.getScreenCTM(), r = this.stage.getBoundingClientRect(), z = r.width ? this.stage.offsetWidth / r.width : 1;
+      return m ? [(m.a * x + m.e - r.left) * z - this.stage.clientLeft, (m.d * y + m.f - r.top) * z - this.stage.clientTop, m.a * w * z, m.d * hh * z] : [0, 0, 1, 1];
+    }
+    // The place of a pointer event in the units of the board.
+    at(e) { const m = this.svg.getScreenCTM(); return m ? [(e.clientX - m.e) / m.a, (e.clientY - m.f) / m.d] : [0, 0]; }
+  }
+
+  /* -------------------------------------------------------------- points */
+  /* A cloud in the box [x, y, w, h] of a board. Each point has a place from 0 to 1 in
+     the box (y goes down), the number of a colour, a size and a delay. */
+  class Points {
+    constructor(board, box, { palette, size = 2.4, arc = 0.25 }) {
+      Object.assign(this, { board, box, palette, size, arc, n: 0 });
+      const gpu = GPU();
+      this.stage = gpu ? gpu.stage(board.stage) : null;
+      if (this.stage) {
+        this.stage.onresize = () => this.frame();
+        this.stage.ontheme = () => this.colors(this.palette);
+        this.stage.onfallback = () => { this.stage = null; this.sample(); };
+      }
+      this.paths = s("g", { class: "bd-sample" });
+      window.addEventListener("beforeprint", () => this.sample(true));
+    }
+    frame() { if (this.stage && this.n) this.stage.tell({ type: "cloud-frame", frame: this.board.px(this.box), scale: this.scale() }); }
+    scale() { return this.board.px([0, 0, 1, 1])[2]; }
+    resolve(list) {
+      const probe = h("i", {});
+      this.board.stage.appendChild(probe);
+      const out = list.map((c) => { probe.style.color = c; return window.TiraGPU.color(getComputedStyle(probe).color); });
+      probe.remove();
+      return out;
+    }
+    colors(palette) { this.palette = palette; if (this.stage) this.stage.tell({ type: "cloud-colors", palette: this.resolve(palette) }); else this.sample(); }
+    /* x, y, c: arrays with one number for each point. size, delay: arrays, or nothing. */
+    set({ x, y, c, size, delay }, { time = 1.3, instant = false, lit = 0 } = {}) {
+      const n = x.length;
+      this.now = { x, y, c, size };
+      if (!this.stage) { this.n = n; this.sample(); return; }
+      const to = new Float32Array(2 * n), data = new Float32Array(4 * n);
+      for (let i = 0; i < n; i++) {
+        to[2 * i] = x[i]; to[2 * i + 1] = y[i];
+        data[4 * i] = c[i]; data[4 * i + 1] = (size ? size[i] : 1) * this.size; data[4 * i + 2] = delay ? delay[i] : 0; data[4 * i + 3] = ((i * 2654435761) >>> 0) / 4294967296;
+      }
+      if (n !== this.n) { this.n = n; this.stage.cloud({ to, data, frame: this.board.px(this.box), palette: this.resolve(this.palette), scale: this.scale(), arc: this.arc }); return; }
+      this.stage.move({ to, data, duration: time, instant, lit });
+    }
+    clear() { if (this.stage) this.stage.tell({ type: "cloud-clear" }); this.n = 0; this.now = null; this.paths.textContent = ""; }
+    // For paper, and without the GPU renderer: some thousand of the points, as paths.
+    sample(force) {
+      if (!this.now || (this.stage && !force)) return;
+      const { x, y, c, size } = this.now, step = Math.max(1, Math.ceil(x.length / 3000)), d = this.palette.map(() => []), [bx, by, bw, bh] = this.box;
+      for (let i = 0; i < x.length; i += step) d[c[i]].push(`M${(bx + x[i] * bw).toFixed(1)} ${(by + y[i] * bh).toFixed(1)}h.01`);
+      this.paths.textContent = "";
+      d.forEach((list, i) => { if (list.length) s("path", { d: list.join(""), style: `stroke:${this.palette[i]};stroke-width:${this.size * (size ? 1.4 : 1.2)}` }, this.paths); });
+      if (!this.paths.isConnected) this.board.wrap.appendChild(h("div", { class: "bd-paper" }, s("svg", { viewBox: this.board.svg.getAttribute("viewBox"), class: "bd-sample" }))).firstChild.appendChild(this.paths);
+    }
+  }
+
+  /* --------------------------------------------------------------- tools */
+  function tools(ui) {
+    const box = h("div", { class: "viz-tools" });
+    ui.main.after(box);
+    const T = {
+      box,
+      button(text, fn, cls = "") {
+        const b = h("button", { type: "button", class: `viz-btn is-text ${cls}`, text });
+        b.addEventListener("click", () => fn(b));
+        box.appendChild(b);
+        return b;
+      },
+      toggle(name, options, value, fn) {
+        const group = h("span", { class: "ix-ctl is-wrap" });
+        if (name) group.appendChild(h("span", { class: "viz-label", text: name }));
+        const list = options.map(([key, text]) => {
+          const b = h("button", { type: "button", class: "viz-btn is-text", text, "aria-pressed": String(key === value) });
+          b.addEventListener("click", () => { set(key); fn(key); });
+          group.appendChild(b);
+          return [key, b];
+        });
+        const set = (key) => list.forEach(([k, b]) => b.setAttribute("aria-pressed", String(k === key)));
+        box.appendChild(group);
+        return { set };
+      },
+      slider(name, { min, max, step = 1, value, format = String }, fn) {
+        const out = h("span", { class: "viz-label st-val pf-val" });
+        const input = h("input", { type: "range", class: "viz-range st-slider", min, max, step, value, "aria-label": name });
+        const show = () => { input.style.setProperty("--p", `${max > min ? ((input.value - min) / (max - min)) * 100 : 0}%`); out.textContent = format(+input.value); input.setAttribute("aria-valuetext", out.textContent); };
+        input.addEventListener("input", () => { show(); fn(+input.value); });
+        input.addEventListener("keydown", (e) => e.stopPropagation());   // the arrow keys move the slider, not a player
+        box.append(h("span", { class: "ix-ctl" }, h("span", { class: "viz-label", text: name }), input, out));
+        show();
+        return { input, set: (v) => { input.value = v; show(); } };
+      },
+      space() { box.appendChild(h("span", { class: "viz-sep" })); },
+    };
+    return T;
+  }
+
+  function rng(seed) {   // mulberry32: the same numbers on every visit
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function shuffle(a, rand) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  // A line of numbers below a drawing.
+  function facts(parent) {
+    const box = h("div", { class: "en-stats bd-facts" });
+    parent.appendChild(box);
+    return (pairs) => { box.textContent = ""; for (const [k, v, cls] of pairs) box.appendChild(h("span", {}, k, h("b", { class: cls || "", text: String(v) }))); };
+  }
+
+  // A function that runs once, when the figure is on the screen.
+  function onView(fig, fn, threshold = 0.45) {
+    if (!("IntersectionObserver" in window)) { fn(); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); fn(); } }, { threshold });
+    io.observe(fig);
+  }
+
+  const plural = (n, one, many = `${one}s`) => `${typeof n === "number" ? n.toLocaleString("en-US") : n} ${n === 1 ? one : many}`;
+  const comma = (n) => Math.round(n).toLocaleString("en-US");
+  const range = (n, f = (i) => i) => Array.from({ length: n }, (_, i) => f(i));
+
+  V.kit = { Board, Points, tools, rng, shuffle, ramp, facts, onView, plural, comma, range };
+})();

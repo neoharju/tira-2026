@@ -13,3 +13,5 @@ vendor
 *.zip
 *.patch
 
+# Exam questions and reference solutions: do not publish them.
+weeks-*-private/

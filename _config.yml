@@ -78,7 +78,7 @@ defaults:
       type: material_5
     values:
       lang: en
-      viz: [perf, simd]
+      viz: [perf, simd, sort, query]
 
 # Files that are part of the repository but not of the website. In Jekyll 3
 # this list replaces the default one, so the defaults are repeated here.
@@ -93,3 +93,5 @@ exclude:
   - CORRECTIONS.md
   - PLAN.md
   - cpp
+  # Exam questions, reference solutions and calibrations: never on the website.
+  - "weeks-*-private"
