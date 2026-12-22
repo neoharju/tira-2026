@@ -1,0 +1,59 @@
+// Week 38: threads on cores of their own (given).
+#include "cores.hpp"
+
+#include <pthread.h>
+#include <sched.h>
+
+#include <algorithm>
+#include <atomic>
+#include <format>
+#include <fstream>
+#include <thread>
+
+#include "env.hpp"
+
+namespace w38 {
+
+namespace {
+std::vector<int> find_cores() {
+    cpu_set_t allowed;
+    CPU_ZERO(&allowed);
+    sched_getaffinity(0, sizeof allowed, &allowed);
+    std::vector<int> first, second, seen;
+    for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+        if (!CPU_ISSET(cpu, &allowed)) continue;
+        int core = cpu;  // the smallest number of the hardware threads of its core
+        std::ifstream(std::format("/sys/devices/system/cpu/cpu{}/topology/thread_siblings_list", cpu)) >> core;
+        const bool new_core = std::ranges::find(seen, core) == seen.end();
+        (new_core ? first : second).push_back(cpu);
+        if (new_core) seen.push_back(core);
+    }
+    first.insert(first.end(), second.begin(), second.end());
+    if (first.empty()) first.push_back(0);
+    return first;
+}
+}  // namespace
+
+const std::vector<int>& cores() {
+    static const std::vector<int> list = find_cores();
+    return list;
+}
+
+void on_cores(unsigned threads, const std::function<void(unsigned)>& f) {
+    const std::vector<int>& cpus = cores();
+    std::atomic<unsigned> missing{threads};
+    std::vector<std::jthread> team;
+    for (unsigned i = 0; i < threads; ++i) {
+        team.emplace_back([&, i] {
+            cpu_set_t one;
+            CPU_ZERO(&one);
+            CPU_SET(static_cast<std::size_t>(cpus[i % cpus.size()]), &one);
+            pthread_setaffinity_np(pthread_self(), sizeof one, &one);  // if it fails, the thread runs anywhere
+            missing.fetch_sub(1, std::memory_order_acq_rel);
+            while (missing.load(std::memory_order_acquire) != 0) std::this_thread::yield();
+            f(i);
+        });
+    }
+}
+
+}  // namespace w38
