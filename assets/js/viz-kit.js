@@ -19,6 +19,8 @@
        o                   the opacity
        delay, time, ease   seconds to wait, and seconds for a move with an exact duration
        from                a number in the text counts up from here (with `time`)
+       start: [x, y]       a new shape begins here and moves to its place; a line grows from here
+       hop                 the shape rises this far on its way, as if a hand moves it
        g, z                the light that the shape gives, and its height above the floor } */
 (() => {
   "use strict";
@@ -109,7 +111,8 @@
     timing(o, d, seq) {
       const q = o.el.dataset;
       q.seq = seq;
-      for (const [k, v] of [["delay", d.delay], ["time", d.time], ["ease", d.ease], ["from", d.from], ["g", d.g], ["z", d.z]]) { if (v == null || v === 0 && k === "delay") { if (q[k] != null) delete q[k]; } else q[k] = v; }
+      const fly = d.start && `${r2(d.start[0] - (d.x || 0))} ${r2(d.start[1] - (d.y || 0))}`;
+      for (const [k, v] of [["delay", d.delay], ["time", d.time], ["ease", d.ease], ["from", d.from], ["fly", fly], ["hop", d.hop], ["g", d.g], ["z", d.z]]) { if (v == null || v === 0 && k === "delay") { if (q[k] != null) delete q[k]; } else q[k] = v; }
     }
     // Draws the list. `instant`: without a move.
     draw(list, instant = false) {
@@ -130,8 +133,8 @@
         at++;
         const goal = { x: d.x || 0, y: d.y || 0, w: d.w || 0, h: d.h || 0, x2: d.x2, y2: d.y2, qx: d.q ? d.q[0] : null, qy: d.q ? d.q[1] : null };
         this.timing(o, d, seq);
-        if (still || (fresh && !d.delay && d.from == null)) { this.dress(o, d); this.place(o, goal); o.move = null; o.el.style.visibility = ""; continue; }
-        if (fresh) { this.dress(o, d); this.place(o, goal); if (d.delay) o.el.style.visibility = "hidden"; }
+        if (still || (fresh && !d.delay && d.from == null && !d.start)) { this.dress(o, d); this.place(o, goal); o.move = null; o.el.style.visibility = ""; continue; }
+        if (fresh) { const [a, b] = d.start || []; this.dress(o, d); this.place(o, !d.start ? goal : d.t === "line" ? { ...goal, x: a, y: b, x2: a, y2: b, qx: d.q && a, qy: d.q && b } : { ...goal, x: a, y: b }); if (d.delay) o.el.style.visibility = "hidden"; }
         o.move = { d, to: goal, start: now + (d.delay || 0) * 1000, dur: (d.time || 0.48) * 1000, ease: EASE[d.time ? d.ease || "lin" : "io"], from: null };
         moves = true;
       }
@@ -150,6 +153,7 @@
         if (!m.from) { this.dress(o, m.d); o.el.style.visibility = ""; m.from = { ...o.at }; const n = m.d.from != null && /-?\d[\d,]*(\.\d+)?/.exec(m.d.s); m.num = n && { to: +n[0].replace(/,/g, ""), d: (n[0].split(".")[1] || "").length, at: n }; }
         const u = Math.min(1, (now - m.start) / m.dur), k = m.ease(u), p = {};
         for (const q of PLACE) p[q] = m.to[q] == null || m.from[q] == null ? m.to[q] : m.from[q] + (m.to[q] - m.from[q]) * k;
+        if (m.d.hop && u < 1 && Math.abs(m.to.x - m.from.x) + Math.abs(m.to.y - m.from.y) > 4) p.y -= m.d.hop * 4 * k * (1 - k);
         this.place(o, p);
         if (m.num) this.write(o.el, u < 1 ? m.d.s.replace(m.num.at[0], (m.d.from + (m.num.to - m.d.from) * k).toFixed(m.num.d)) : m.d.s);
         if (u >= 1) o.move = null;

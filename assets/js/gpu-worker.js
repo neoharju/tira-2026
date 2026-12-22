@@ -154,9 +154,8 @@ void main() {
   if (dot(dir, dir) < 1e-6) dir = aB.xy - aA.xy;
   float dl = length(dir);
   dir = dl > 1e-5 ? dir / dl : vec2(1., 0.);         // a line without a length is a dot
-  float len = 0.; vec2 q = aA.xy; float here = 0.;
-  for (int i = 1; i <= 12; i++) { vec2 r = at(float(i) / 12.); len += distance(q, r); q = r; }
-  here = len * t;                                   // near enough for dashes and for the flow
+  float len = 0., here = 0.; vec2 q = aA.xy;         // the way along the curve, for even dashes
+  for (int i = 1; i <= 12; i++) { vec2 r = at(float(i) / 12.); float s = distance(q, r); len += s; here += s * sat(t * 12. - float(i - 1)); q = r; }
   float half_ = max(aB.z * .5, aHead.y) + (uMode > 1.5 ? 30. : 1.5);
   float end = t == 0. ? -1. : t == 1. ? 1. : 0.;
   vec2 pos = p + vec2(-dir.y, dir.x) * side * half_ + dir * end * half_;
@@ -488,11 +487,23 @@ class Item {
     this.gone = false;
     this.order = order;
     this.s = spec;
-    this.wait = enter ? spec.delay || Math.min(index * 0.012, 0.16) : 0;
+    const flies = enter && spec.fx != null;
+    this.wait = enter ? spec.delay || (flies ? 0 : Math.min(index * 0.012, 0.16)) : 0;
     this.v = {};
     this.c = copy(spec);
-    if (isBox(spec.t) && enter) { this.c.w *= 0.72; this.c.h *= 0.72; }
-    this.run = enter && spec.time && spec.from != null ? { t: 0, a: { ...this.c } } : null;
+    if (flies) {                                       // it begins at another place; a line grows from its first point
+      const c = this.c;
+      if (spec.t === "link") { c.x1 = c.cx = c.x2 = spec.x1 + spec.fx; c.y1 = c.cy = c.y2 = spec.y1 + spec.fy; } else { c.x += spec.fx; c.y += spec.fy; }
+    } else if (isBox(spec.t) && enter) { this.c.w *= 0.72; this.c.h *= 0.72; }
+    this.run = enter && spec.time && (flies || spec.from != null) ? { t: 0, a: { ...this.c } } : null;
+    this.way = this.far();
+  }
+  far() { return this.s.hop ? Math.hypot(this.s.x - this.c.x, this.s.y - this.c.y) : 0; }
+  // On its way, a shape with `hop` rises from the floor and comes down again: 0 at both ends, 1 in the middle.
+  rise() {
+    if (!this.s.hop || this.way < 4) return 0;
+    const u = Math.min(1, this.far() / this.way);
+    return 4 * u * (1 - u);
   }
   // Returns true if the shape starts to glow: then the floor gets a wave.
   set(spec, order) {
@@ -507,7 +518,7 @@ class Item {
   start(spec, again) {
     const old = this.s;
     this.s = spec;
-    if (!again) this.run = spec.time ? { t: 0, a: { ...this.c } } : null;
+    if (!again) { this.run = spec.time ? { t: 0, a: { ...this.c } } : null; this.way = this.far(); }
     if (isBox(spec.t) && spec.g > 0.3 && (old.g < 0.3 || (spec.id != null && spec.id !== old.id))) { this.pulse = 0.001; return true; }
     return false;
   }
@@ -757,9 +768,9 @@ function collect(fig) {
   for (const it of list) {
     const c = it.c, s = it.s;
     if (isBox(s.t)) {
-      const v = it.speed(), b = room("shape", (nS + 1) * 24), lift = s.flat ? 0 : Math.min(1, c.z + Math.min(v / 900, 0.55));
+      const v = it.speed(), b = room("shape", (nS + 1) * 24), up = it.rise(), lift = s.flat ? 0 : Math.min(1, c.z + Math.min(v / 900, 0.55) + 0.4 * up);
       const far = s.flat || reduced || v < 90 ? 0 : Math.min(v * 0.06, 130) / v;       // the length of the trail: the way of the last 60 ms
-      b.set([c.x, c.y, Math.max(c.w * 0.5, 0.01), Math.max(c.h * 0.5, 0.01), c.r, c.sw, lift, c.g, c.fill[0], c.fill[1], c.fill[2], c.fill[3], c.stroke[0], c.stroke[1], c.stroke[2], c.stroke[3], s.t === "disc" ? 1 : s.t === "tri" ? 2 : 0, it.o, s.flat ? 1 : 0, it.pulse, far ? -(it.v.x || 0) * far : 0, far ? -(it.v.y || 0) * far : 0, far ? Math.min((v - 90) / 900, 1) : 0, 0], nS * 24);
+      b.set([c.x, c.y - (s.hop || 0) * up, Math.max(c.w * 0.5, 0.01), Math.max(c.h * 0.5, 0.01), c.r, c.sw, lift, c.g, c.fill[0], c.fill[1], c.fill[2], c.fill[3], c.stroke[0], c.stroke[1], c.stroke[2], c.stroke[3], s.t === "disc" ? 1 : s.t === "tri" ? 2 : 0, it.o, s.flat ? 1 : 0, it.pulse, far ? -(it.v.x || 0) * far : 0, far ? -(it.v.y || 0) * far : 0, far ? Math.min((v - 90) / 900, 1) : 0, 0], nS * 24);
       it.lift = lift;
       add("shape", nS++, 1);
     } else if (s.t === "link") {
@@ -789,9 +800,11 @@ function collect(fig) {
       const b = room("text", (nT + 1) * 16);
       let x = c.x - (s.a === "middle" ? g.adv / 2 : s.a === "end" ? g.adv : 0) - g.pad, y = c.y - g.pad - (s.b === "alphabetic" ? g.up : g.up - g.mid);
       if (s.up) y -= 2.4 * s.up;
+      const lift = (s.hop || 0) * it.rise();
+      y -= lift;
       if (it.speed() < 2 && !s.turn) { x = Math.round(x * fig.dpr) / fig.dpr; y = Math.round(y * fig.dpr) / fig.dpr; }  // sharp letters at rest
       const turn = s.turn || 0;
-      b.set([x, y, g.w, g.h, g.u0, g.v0, g.u1, g.v1, c.color[0], c.color[1], c.color[2], c.color[3] * it.o, Math.cos(turn), Math.sin(turn), c.x, c.y], nT * 16);
+      b.set([x, y, g.w, g.h, g.u0, g.v0, g.u1, g.v1, c.color[0], c.color[1], c.color[2], c.color[3] * it.o, Math.cos(turn), Math.sin(turn), c.x, c.y - lift], nT * 16);
       add("text", nT++, 1);
     } else if (s.t === "poly") {
       if (!s.mesh) { const p = s.pts; s.mesh = new Float32Array(triangulate(p).flatMap((i) => [p[2 * i], p[2 * i + 1]])); }

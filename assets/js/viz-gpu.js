@@ -169,6 +169,8 @@
           if (q.delay) it.delay = +q.delay;
           if (q.time) { it.time = +q.time; it.ease = q.ease; }
           if (q.from && it.t === "text") it.from = +q.from;
+          if (q.fly) { const [a, b] = q.fly.split(" "); it.fx = a * this.k; it.fy = b * this.k; }
+          if (q.hop) it.hop = q.hop * this.k;
           if (q.g && it.g != null) it.g = +q.g;
           if (q.z && it.z != null && !it.flat) it.z = +q.z;
         }
@@ -221,7 +223,7 @@
       const m = svg.getScreenCTM();
       if (!m || !svg.getBoundingClientRect().width) return;
       const box = this.stage.box, z = this.stage.zoom, k = (Math.hypot(m.a, m.b) || 1) * z;
-      this.root = svg; this.src = `s${index}`; this.named = new Map();
+      this.root = svg; this.src = `s${index}`; this.named = new Map(); this.k = k;
       this.walk(svg, { k, x: (m.e - box.left) * z, y: (m.f - box.top) * z, o: 1, turn: 0 }, svg.getAttribute("class") || "", null);
     }
     walk(el, tf, near, lift) {
