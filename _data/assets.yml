@@ -22,7 +22,7 @@ hash:
   /assets/js/viz-heap.js: 74eb224faa
   /assets/js/viz-indexes.js: 396817df9a
   /assets/js/viz-kit.js: c2b221b78d
-  /assets/js/viz-lanes.js: 6976496e68
+  /assets/js/viz-lanes.js: 6c2b57b312
   /assets/js/viz-lists.js: b3d2c5ec27
   /assets/js/viz-loops.js: 2a7841b301
   /assets/js/viz-lsm.js: fb62c8be64
@@ -35,7 +35,7 @@ hash:
   /assets/js/viz-query.js: 7c64327f90
   /assets/js/viz-queues.js: fa0342dc5f
   /assets/js/viz-recursion.js: 81b9d3812c
-  /assets/js/viz-scan.js: d0401f1cf4
+  /assets/js/viz-scan.js: 0563da4b1f
   /assets/js/viz-search.js: d237b228e4
   /assets/js/viz-service.js: 8d3da2b09e
   /assets/js/viz-simd.js: d3051e1a0e
@@ -76,6 +76,7 @@ viz:
   bloom-fpr: lsm
   bm25-curve: web
   bplus-ops: memory
+  bracket-depth: scan
   branch-predictor: perf
   bst: balance
   buffer-pool: pages
@@ -92,6 +93,7 @@ viz:
   coin-dag: directed
   coins: choices
   coins-dp: tables
+  compaction: scan
   compaction-merge: lsm
   complexity: lists
   components: search
@@ -186,6 +188,7 @@ viz:
   little-area: service
   load: tables
   lock-syscall: service
+  look-back: scan
   loser-tree: sort
   lpm-dir: indexes
   lru-cache: classes
@@ -296,6 +299,7 @@ viz:
   spanning: union
   split-node: flow
   spy-reorder: web
+  state-functions: scan
   static-btree: memory
   steal-deque: atomic
   steal-scheduler: atomic
