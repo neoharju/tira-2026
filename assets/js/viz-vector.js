@@ -1,1046 +1,1158 @@
-/* Figures for chapters 23–24: vector search. Distances and their meaning,
-   FMA accumulators, the k-d tree, k-means and the inverted file, product
-   quantization, fast scan with vpshufb, SimHash (chapter 23); greedy and
-   beam search on graphs, the layers of HNSW, the neighbour heuristic,
-   recall against speed and prefetching (chapter 24). The small examples run
-   the algorithms of the chapters' C++ code on points in the plane.
-   Part III pages load this file through the `viz` list in _config.yml. */
+/* Figures for chapters 23 and 24: vector search. The points lie in the plane, but the algorithms are the ones of the
+   chapters' C++ code: a k-d tree, k-means, the inverted file, product quantization and fast scan (chapter 23), and
+   greedy search, beam search and HNSW on graphs (chapter 24). They run in the browser each time the reader moves the
+   query. Times in nanoseconds or microseconds are measurements of the chapters. */
 (() => {
   "use strict";
   const V = window.TiraViz;
-  if (!V) return;
-  const { register, Player, frame, h, s } = V;
+  if (!V || !V.kit) return;
+  const { register, Player, frame, reduced } = V;
+  const { Board, Points, Lines, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, plural, comma, range } = V.kit;
 
-  /* -------------------------------------------------------------- helpers */
-  function toolbar(ui) {
-    const tools = h("div", { class: "viz-tools" });
-    ui.main.after(tools);
-    return tools;
-  }
-  function button(tools, text, onClick, cls = "") {
-    const b = h("button", { type: "button", class: `viz-btn is-text ${cls}`, text });
-    b.addEventListener("click", onClick);
-    tools.appendChild(b);
-    return b;
-  }
-  function toggle(tools, label, options, value, onChange) {
-    if (label) tools.appendChild(h("span", { class: "viz-label", text: label }));
-    const buttons = options.map(([key, text]) => {
-      const b = h("button", { type: "button", class: "viz-btn is-text", text, "aria-pressed": String(key === value) });
-      b.addEventListener("click", () => {
-        buttons.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-        onChange(key);
-      });
-      tools.appendChild(b);
-      return b;
-    });
-    return buttons;
-  }
-  function slider(tools, label, { min, max, step, value, format }, onInput) {
-    const out = h("span", { class: "viz-label vx-val" });
-    const input = h("input", { type: "range", class: "viz-range vx-slider", min, max, step, value, "aria-label": label });
-    const show = () => {
-      input.style.setProperty("--p", `${((input.value - min) / (max - min)) * 100}%`);
-      out.textContent = format(+input.value);
-    };
-    input.addEventListener("input", () => { show(); onInput(+input.value); });
-    tools.append(h("span", { class: "viz-label", text: label }), input, out);
-    show();
-    return input;
-  }
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return () => {
-      a = (a + 0x6d2b79f5) >>> 0;
-      let t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  const gauss = (rng) => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const gauss = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
   const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
-  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-  // Points in [0.04, 0.96]^2 in Gaussian clusters.
-  function clustered(rng, n, centers, spread) {
-    const pts = [];
+  const far = (a, b) => Math.sqrt(d2(a, b));
+  const pct = (v, d = 0) => `${v.toFixed(d)}\u202f%`;
+  // The same colour from strong (100) to pale (0), as the renderer wants it.
+  const mix = (c, share, base = "var(--fig)") => `color-mix(in srgb, ${c} ${share}%, ${base})`;
+  const KINDS = range(8, (i) => `var(--vz-c${i})`);
+  const SHADES = 32, SCALE = range(SHADES, (i) => ramp(i / (SHADES - 1))), shade = (v) => clamp(Math.floor(v * SHADES), 0, SHADES - 1);
+
+  /* Points in a box of w × h, in groups. A group is [x, y, its two spreads, its angle, its share of the points], with
+     x and y from 0 to 1. A few of the points are anywhere. */
+  function groups(seed, n, w, h, list, loose = 0.05, edge = 6) {
+    const r = rng(seed), total = list.reduce((a, q) => a + q[5], 0), P = [];
+    while (P.length < n) {
+      let x, y;
+      if (r() < loose) { x = r() * w; y = r() * h; } else {
+        let u = r() * total, i = 0;
+        while (u > list[i][5]) u -= list[i++][5];
+        const [cx, cy, sa, sb, t] = list[i], a = sa * gauss(r), b = sb * gauss(r);
+        x = cx * w + a * Math.cos(t) - b * Math.sin(t); y = cy * h + a * Math.sin(t) + b * Math.cos(t);
+      }
+      if (x > edge && x < w - edge && y > edge && y < h - edge) P.push([x, y]);
+    }
+    return P;
+  }
+  // The k nearest points, nearest first, as numbers. `dist` gives the distance of a point.
+  function best(n, k, dist) {
+    const heap = [];                         // sorted, the worst at the end: k is small
     for (let i = 0; i < n; i++) {
-      const c = centers[i % centers.length];
-      pts.push([clamp(c[0] + spread * gauss(rng), 0.04, 0.96), clamp(c[1] + spread * gauss(rng), 0.04, 0.96)]);
+      const d = dist(i);
+      if (heap.length === k && d >= heap[k - 1][0]) continue;
+      let j = heap.length === k ? k - 1 : heap.length;
+      while (j > 0 && heap[j - 1][0] > d) { heap[j] = heap[j - 1]; j--; }
+      heap[j] = [d, i];
     }
-    return pts;
+    return heap;
   }
-  // An SVG drawing area with a coordinate map from the unit square.
-  function plane(parent, W, H, pad = 14, cls = "") {
-    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: `vx-plot ${cls}`, role: "img", "aria-hidden": "true" });
-    parent.appendChild(svg);
-    const X = (x) => pad + x * (W - 2 * pad);
-    const Y = (y) => pad + y * (H - 2 * pad);
-    const fromSvg = (p) => [(p.x - pad) / (W - 2 * pad), (p.y - pad) / (H - 2 * pad)];
-    return { svg, X, Y, fromSvg, W, H };
-  }
-  function svgPoint(svg, e) {
-    const p = svg.createSVGPoint();
-    p.x = e.clientX;
-    p.y = e.clientY;
-    return p.matrixTransform(svg.getScreenCTM().inverse());
-  }
-  // Calls onMove(point) while the pointer is pressed (or moved after a tap).
-  function dragging(svg, onMove) {
-    let down = false;
-    svg.style.touchAction = "none";
-    svg.addEventListener("pointerdown", (e) => { down = true; svg.setPointerCapture(e.pointerId); onMove(svgPoint(svg, e)); });
-    svg.addEventListener("pointermove", (e) => { if (down) onMove(svgPoint(svg, e)); });
-    const up = () => { down = false; };
-    svg.addEventListener("pointerup", up);
-    svg.addEventListener("pointercancel", up);
-  }
-  const dot = (g, x, y, r, cls) => s("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r, class: cls }, g);
-  const seg = (g, x1, y1, x2, y2, cls) => s("line", { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1), class: cls }, g);
-  const label = (g, x, y, text, cls = "vx-lbl", anchor = "middle") => {
-    const t = s("text", { x: x.toFixed(1), y: y.toFixed(1), class: cls, "text-anchor": anchor }, g);
-    t.textContent = text;
-    return t;
-  };
-  // The query: a diamond.
-  const diamond = (g, x, y, r = 7, cls = "vx-q") =>
-    s("path", { d: `M${x} ${y - r}L${x + r} ${y}L${x} ${y + r}L${x - r} ${y}Z`, class: cls }, g);
-  const panel = (title, note, ...children) => h("div", { class: "viz-panel" }, h("div", { class: "viz-panel-head" }, h("span", { text: title }), note ? h("span", { text: note }) : null), ...children);
-  const cells = (values, cls = () => "", name = null) =>
-    h("div", { class: "vx-cells" }, name ? h("span", { class: "vx-rowname", text: name }) : null,
-      ...values.map((v, i) => h("span", { class: `vx-cell ${cls(i, v) || ""}`, text: v == null ? "" : String(v) })));
-  const fix = (v, d = 1) => Number(v).toFixed(d);
-
-  /* =========================================== chapter 23: exact and IVF */
-
-  /* --------------------------------------------- which points are nearest */
-  register("vec-metrics", (fig) => {
-    const rng = mulberry32(23);
-    const P = [];
-    for (let i = 0; i < 34; i++) {
-      const a = rng() * 2 * Math.PI;
-      const r = 0.18 + 0.78 * Math.sqrt(rng());
-      P.push([r * Math.cos(a), r * Math.sin(a)]);
-    }
-    let q = [0.42, 0.22];
-    let metric = "l2";
-    const K = 3;
-    const ui = frame(fig, { title: "Nearest by which measure?" });
-    ui.stage.classList.add("is-plain");
-    const W = 440, H = 300, S = 128, cx = W / 2, cy = H / 2;
-    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot", role: "img", "aria-hidden": "true" });
-    ui.stage.appendChild(svg);
-    const X = (x) => cx + x * S, Y = (y) => cy - y * S;
-    const tools = toolbar(ui);
-    toggle(tools, "Measure", [["l2", "Euclidean"], ["cos", "cosine"], ["ip", "inner product"]], metric, (m) => { metric = m; draw(); });
-    tools.appendChild(h("span", { class: "viz-label", text: "Drag to move the query." }));
-    dragging(svg, (p) => { q = [clamp((p.x - cx) / S, -1.15, 1.15), clamp((cy - p.y) / S, -1.1, 1.1)]; draw(); });
-    const dotp = (a, b) => a[0] * b[0] + a[1] * b[1];
-    const len = (a) => Math.hypot(a[0], a[1]);
-    const score = (p) => metric === "l2" ? d2(p, q) : metric === "cos" ? 1 - dotp(p, q) / (len(p) * len(q) || 1) : -dotp(p, q);
-    function draw() {
-      svg.textContent = "";
-      seg(svg, X(-1.3), Y(0), X(1.3), Y(0), "vx-axis");
-      seg(svg, X(0), Y(-1.15), X(0), Y(1.15), "vx-axis");
-      const order = P.map((p, i) => [score(p), i]).sort((a, b) => a[0] - b[0]).slice(0, K).map((x) => x[1]);
-      const best = new Set(order);
-      const ql = len(q) || 1;
-      if (metric !== "l2") {
-        const far = 1.35 / ql;
-        seg(svg, X(0), Y(0), X(q[0] * far), Y(q[1] * far), "vx-ray");
+  // The straight borders between the cells of the points C in the box [x, y, w, h]: a list of [i, j, x1, y1, x2, y2].
+  function borders(C, [bx, by, bw, bh]) {
+    const out = [];
+    for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
+      // The line of the points with the same distance to i and j, cut by the box and by all other cells.
+      const mx = (C[i][0] + C[j][0]) / 2, my = (C[i][1] + C[j][1]) / 2, dx = C[i][1] - C[j][1], dy = C[j][0] - C[i][0];
+      let lo = -1e9, hi = 1e9;
+      const cut = (a, b) => { if (Math.abs(b) < 1e-12) { if (a < 0) hi = -1e9; } else if (b > 0) lo = Math.max(lo, -a / b); else hi = Math.min(hi, -a / b); };    // a + b t >= 0
+      cut(mx - bx, dx); cut(bx + bw - mx, -dx); cut(my - by, dy); cut(by + bh - my, -dy);
+      for (let k = 0; k < C.length && lo < hi; k++) {
+        if (k === i || k === j) continue;
+        const ux = C[k][0] - C[i][0], uy = C[k][1] - C[i][1];
+        cut((C[k][0] ** 2 + C[k][1] ** 2 - C[i][0] ** 2 - C[i][1] ** 2) / 2 - (mx * ux + my * uy), -(dx * ux + dy * uy));
       }
-      if (metric === "ip") {
-        // Points beyond this line have a larger inner product than the third best.
-        const t = -score(P[order[K - 1]]) / (ql * ql);
-        const bx = q[0] * t, by = q[1] * t, nx = -q[1] / ql, ny = q[0] / ql;
-        seg(svg, X(bx - 1.6 * nx), Y(by - 1.6 * ny), X(bx + 1.6 * nx), Y(by + 1.6 * ny), "vx-level");
-      }
-      for (const i of order) {
-        const p = P[i];
-        if (metric === "l2") seg(svg, X(q[0]), Y(q[1]), X(p[0]), Y(p[1]), "vx-link is-ok");
-        else seg(svg, X(0), Y(0), X(p[0]), Y(p[1]), "vx-link is-ok");
-      }
-      P.forEach((p, i) => dot(svg, X(p[0]), Y(p[1]), best.has(i) ? 5.5 : 4, best.has(i) ? "vx-pt is-near" : "vx-pt"));
-      if (metric === "l2") s("circle", { cx: X(q[0]), cy: Y(q[1]), r: Math.sqrt(score(P[order[K - 1]])) * S, class: "vx-ring" }, svg);
-      diamond(svg, X(q[0]), Y(q[1]));
-      const cap = {
-        l2: "**Euclidean distance**: the 3 nearest points (green) are inside the circle around the query. Our tasks use the squared distance: it gives the same order and needs no square root.",
-        cos: "**Cosine similarity** looks only at the direction: the 3 best points have directions closest to the query's, whether they are near the origin or far away. For vectors of length 1 it gives the same order as the Euclidean distance.",
-        ip: "The **inner product** q · x likes long vectors: the 3 best points are far out in the direction of the query, and every point beyond the dashed line beats every point before it, even a point right next to the query.",
-      };
-      ui.setCaption(cap[metric]);
-    }
-    draw();
-  });
-
-  /* ---------------------------------------------------- FMA accumulators */
-  register("fma-accumulators", (fig) => {
-    const OPS = 16;  // 128 values, 8 per FMA
-    const LAT = 4;   // cycles until the result of an FMA can be used
-    let A = 1;
-    const ui = frame(fig, { title: "Hiding the latency of FMA" });
-    ui.stage.classList.add("is-plain");
-    const W = 560, rowH = 22, M = { l: 70, r: 14, t: 18, b: 34 };
-    const svg = s("svg", { class: "vx-plot vx-time", role: "img", "aria-hidden": "true" });
-    ui.stage.appendChild(svg);
-    const tools = toolbar(ui);
-    toggle(tools, "Accumulators", [[1, "1"], [2, "2"], [4, "4"], [8, "8"]], A, (a) => { A = a; draw(); });
-    // One FMA can start per cycle: each needs two loads, and the loads are the limit.
-    function schedule() {
-      const ready = new Array(A).fill(0);
-      const ops = [];
-      let slot = 0;
-      for (let i = 0; i < OPS; i++) {
-        const acc = i % A;
-        const start = Math.max(ready[acc], slot);
-        ops.push({ i, acc, start });
-        ready[acc] = start + LAT;
-        slot = start + 1;
-      }
-      return { ops, end: Math.max(...ready) };
-    }
-    function draw() {
-      const { ops, end } = schedule();
-      const H = M.t + A * rowH + M.b;
-      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-      svg.textContent = "";
-      const maxC = 66;
-      const X = (c) => M.l + (c / maxC) * (W - M.l - M.r);
-      for (let c = 0; c <= maxC; c += 8) {
-        seg(svg, X(c), M.t - 4, X(c), M.t + A * rowH, "vx-grid");
-        label(svg, X(c), M.t + A * rowH + 14, String(c), "vx-tick");
-      }
-      label(svg, (M.l + W - M.r) / 2, H - 4, "cycles", "vx-axis-label");
-      for (let a = 0; a < A; a++) label(svg, M.l - 8, M.t + a * rowH + rowH / 2, `sum ${a}`, "vx-tick", "end");
-      for (const o of ops) {
-        const y = M.t + o.acc * rowH + 3;
-        s("rect", { x: X(o.start), y, width: Math.max(2, X(o.start + LAT) - X(o.start) - 1.5), height: rowH - 6, rx: 3, class: `vx-op c${o.acc % 6}` }, svg);
-        label(svg, X(o.start + LAT / 2), y + (rowH - 6) / 2, String(o.i + 1), "vx-op-lbl");
-      }
-      seg(svg, X(end), M.t - 6, X(end), M.t + A * rowH + 2, "vx-end");
-      const notes = {
-        1: `With **one sum**, every FMA waits ${LAT} cycles for the one before it: 16 FMAs take ${end} cycles, and the FMA units are idle most of the time.`,
-        2: `With **two sums**, two chains run side by side: ${end} cycles.`,
-        4: `With **four sums**, a new FMA starts in every cycle: ${end} cycles, 4 times faster than one sum. The loads (two per FMA) are now the limit.`,
-        8: `**Eight sums** do not help any more: the loads allow about one FMA per cycle, so it stays at ${end} cycles. On our machine, a dot product of 4096 values took 524, 269, 162 and 165 ns with 1, 2, 4 and 8 sums.`,
-      };
-      ui.setCaption(`${notes[A]} At the end the sums are added together.`);
-    }
-    draw();
-  });
-
-  /* ------------------------------------------------------------ k-d tree */
-  register("kdtree", (fig) => {
-    const rng = mulberry32(5);
-    const N = 44, LEAF = 3;
-    const pts = [];
-    for (let i = 0; i < N; i++) pts.push([0.05 + 0.9 * rng(), 0.06 + 0.88 * rng()]);
-    const order = pts.map((_, i) => i);
-    const nodes = [];  // internal nodes in the order of the build
-    (function build(lo, hi, depth, box) {
-      if (hi - lo <= LEAF) { nodes.push({ leaf: true, lo, hi, box, depth }); return; }
-      const axis = depth % 2, mid = lo + ((hi - lo) >> 1);
-      const part = order.slice(lo, hi).sort((a, b) => pts[a][axis] - pts[b][axis]);
-      for (let i = lo; i < hi; i++) order[i] = part[i - lo];
-      const v = pts[order[mid]][axis];
-      const node = { lo, hi, mid, axis, v, box, depth };
-      nodes.push(node);
-      const left = axis === 0 ? [box[0], v, box[2], box[3]] : [box[0], box[1], box[2], v];
-      const right = axis === 0 ? [v, box[1], box[2], box[3]] : [box[0], box[1], v, box[3]];
-      node.left = nodes.length;
-      build(lo, mid, depth + 1, left);
-      node.right = nodes.length;
-      build(mid + 1, hi, depth + 1, right);
-    })(0, N, 0, [0, 1, 0, 1]);
-    const q = [0.63, 0.43];
-    // The search for the nearest point: first the captions of its steps...
-    const steps = [];
-    let best = Infinity;
-    function offer(i) {
-      best = Math.min(best, d2(pts[i], q));
-    }
-    (function visit(k) {
-      const n = nodes[k];
-      if (n.leaf) {
-        for (let i = n.lo; i < n.hi; i++) offer(order[i]);
-        steps.push({ box: n.box, leaf: true, cap: `A leaf: compute the distances of its ${n.hi - n.lo} point${n.hi - n.lo === 1 ? "" : "s"}.` });
-        return;
-      }
-      offer(order[n.mid]);
-      const plane = q[n.axis] - n.v;
-      const [near, far] = plane < 0 ? [n.left, n.right] : [n.right, n.left];
-      steps.push({ box: n.box, line: n, cap: `The query is on the ${n.axis === 0 ? (plane < 0 ? "left" : "right") : (plane < 0 ? "upper" : "lower")} side of this ${n.axis === 0 ? "vertical" : "horizontal"} line: search that side first.` });
-      visit(near);
-      if (plane * plane <= best) {
-        steps.push({ box: nodes[far].box, cap: `The line is only ${fix(Math.abs(plane) * 100, 0)} away and the best distance so far is ${fix(Math.sqrt(best) * 100, 0)}: the other side may have a nearer point, so search it too.` });
-        visit(far);
-      } else {
-        steps.push({ box: nodes[far].box, prune: true, cap: `The line is ${fix(Math.abs(plane) * 100, 0)} away, farther than the best distance ${fix(Math.sqrt(best) * 100, 0)}: nothing on the other side can be nearer. **Skip it.**` });
-      }
-    })(0);
-    // The frames: first the build, then the search.
-    const frames = [{ phase: "build", upto: 0, cap: `${N} points. The tree splits them at the median, by x and by y in turn, until at most ${LEAF} are left.` }];
-    const internal = nodes.filter((n) => !n.leaf);
-    internal.forEach((n, k) => frames.push({ phase: "build", upto: k + 1, cap: k === 0 ? "The first split: the median x. Half of the points are on each side." : `Split ${k + 1}: the median ${n.axis === 0 ? "x" : "y"} of this part (depth ${n.depth}).` }));
-    const fullBuild = internal.length;
-    let shown = null;
-    {
-      // ...then the same search again, with the state after each step.
-      let b = Infinity, id = -1, c = 0;
-      const vis = new Set();
-      let pr = [];
-      const replay = [];
-      (function visit(k) {
-        const n = nodes[k];
-        if (n.leaf) {
-          for (let i = n.lo; i < n.hi; i++) { c++; vis.add(order[i]); const d = d2(pts[order[i]], q); if (d < b) { b = d; id = order[i]; } }
-          replay.push({ vis: new Set(vis), b, id, c, pr: pr.slice() });
-          return;
-        }
-        c++; vis.add(order[n.mid]);
-        { const d = d2(pts[order[n.mid]], q); if (d < b) { b = d; id = order[n.mid]; } }
-        replay.push({ vis: new Set(vis), b, id, c, pr: pr.slice() });
-        const plane = q[n.axis] - n.v;
-        const [near, far] = plane < 0 ? [n.left, n.right] : [n.right, n.left];
-        visit(near);
-        if (plane * plane <= b) { replay.push({ vis: new Set(vis), b, id, c, pr: pr.slice() }); visit(far); }
-        else { pr = pr.concat([nodes[far].box]); replay.push({ vis: new Set(vis), b, id, c, pr: pr.slice() }); }
-      })(0);
-      steps.forEach((st, i) => frames.push({ phase: "search", st, ...replay[i] }));
-      shown = replay[replay.length - 1];
-    }
-    frames.push({ phase: "search", st: { cap: "" }, ...shown, done: true });
-    const ui = frame(fig, { title: "A k-d tree in two dimensions" });
-    ui.stage.classList.add("is-plain");
-    const P = plane(ui.stage, 440, 300, 10);
-    new Player(fig, {
-      frames, interval: 1200,
-      apply: (f) => {
-        const g = P.svg;
-        g.textContent = "";
-        s("rect", { x: P.X(0), y: P.Y(0), width: P.X(1) - P.X(0), height: P.Y(1) - P.Y(0), class: "vx-frame" }, g);
-        if (f.phase === "search") {
-          for (const b of f.pr) s("rect", { x: P.X(b[0]), y: P.Y(b[2]), width: P.X(b[1]) - P.X(b[0]), height: P.Y(b[3]) - P.Y(b[2]), class: "vx-pruned" }, g);
-          if (f.st && f.st.box && !f.done) s("rect", { x: P.X(f.st.box[0]), y: P.Y(f.st.box[2]), width: P.X(f.st.box[1]) - P.X(f.st.box[0]), height: P.Y(f.st.box[3]) - P.Y(f.st.box[2]), class: f.st.prune ? "vx-box is-skip" : "vx-box" }, g);
-        }
-        const upto = f.phase === "build" ? f.upto : fullBuild;
-        internal.slice(0, upto).forEach((n, k) => {
-          const b = n.box;
-          const cls = f.phase === "build" && k === upto - 1 ? "vx-split is-new" : "vx-split";
-          if (n.axis === 0) seg(g, P.X(n.v), P.Y(b[2]), P.X(n.v), P.Y(b[3]), cls);
-          else seg(g, P.X(b[0]), P.Y(n.v), P.X(b[1]), P.Y(n.v), cls);
-        });
-        pts.forEach((p, i) => {
-          let cls = "vx-pt";
-          if (f.phase === "search") cls = i === f.id ? "vx-pt is-near" : f.vis.has(i) ? "vx-pt is-seen" : "vx-pt is-faint";
-          dot(g, P.X(p[0]), P.Y(p[1]), f.phase === "search" && i === f.id ? 5.5 : 4, cls);
-        });
-        if (f.phase === "search") {
-          if (f.id >= 0) s("circle", { cx: P.X(q[0]), cy: P.Y(q[1]), r: Math.sqrt(f.b) * (P.X(1) - P.X(0)), class: "vx-ring" }, g);
-          diamond(g, P.X(q[0]), P.Y(q[1]));
-        }
-        if (f.phase === "build") ui.setCaption(f.cap);
-        else if (f.done) ui.setCaption(`Done: the nearest point (green) was found with **${f.c} distances** instead of ${N}. The grey parts were skipped. In 2 dimensions the skipping saves almost everything; in 128 dimensions it saves almost nothing.`);
-        else ui.setCaption(`${f.st.cap} (${f.c} distances so far)`);
-      },
-    });
-  });
-
-  /* ----------------------------------------------------------- k-means */
-  const KM_CENTERS = [[0.2, 0.25], [0.72, 0.2], [0.5, 0.55], [0.18, 0.78], [0.82, 0.72], [0.45, 0.88]];
-  const KM_POINTS = clustered(mulberry32(17), 150, KM_CENTERS, 0.075);
-  function lloyd(points, start, rounds) {
-    const out = [{ c: start.map((c) => c.slice()), a: null }];
-    let c = start.map((x) => x.slice());
-    for (let r = 0; r < rounds; r++) {
-      const a = points.map((p) => {
-        let b = 0;
-        for (let j = 1; j < c.length; j++) if (d2(p, c[j]) < d2(p, c[b])) b = j;
-        return b;
-      });
-      out.push({ c: c.map((x) => x.slice()), a, step: "assign" });
-      const sum = c.map(() => [0, 0, 0]);
-      points.forEach((p, i) => { sum[a[i]][0] += p[0]; sum[a[i]][1] += p[1]; sum[a[i]][2]++; });
-      c = c.map((x, j) => (sum[j][2] ? [sum[j][0] / sum[j][2], sum[j][1] / sum[j][2]] : x));
-      out.push({ c: c.map((x) => x.slice()), a, step: "move" });
+      if (hi - lo > 1e-9 && hi > lo) out.push([i, j, mx + lo * dx, my + lo * dy, mx + hi * dx, my + hi * dy]);
     }
     return out;
   }
-  const objective = (points, c) => points.reduce((t, p) => t + Math.min(...c.map((x) => d2(p, x))), 0) / points.length;
-
-  register("kmeans", (fig) => {
-    const K = 6;
-    const rng = mulberry32(3);
-    const start = [];
-    const used = new Set();
-    while (start.length < K) {
-      const i = Math.floor(rng() * KM_POINTS.length);
-      if (!used.has(i)) { used.add(i); start.push(KM_POINTS[i].slice()); }
+  const nearest = (C, p) => { let b = 0, d = Infinity; for (let i = 0; i < C.length; i++) { const e = d2(C[i], p); if (e < d) { d = e; b = i; } } return b; };
+  // The part of the line from (x, y) in the direction (dx, dy) that lies in the box, for t from `from` on.
+  function within([bx, by, bw, bh], x, y, dx, dy, from = -1e9) {
+    let lo = from, hi = 1e9;
+    for (const [p, d, a, b] of [[x, dx, bx, bx + bw], [y, dy, by, by + bh]]) {
+      if (Math.abs(d) < 1e-9) { if (p < a || p > b) return null; continue; }
+      const t = [(a - p) / d, (b - p) / d];
+      lo = Math.max(lo, Math.min(...t)); hi = Math.min(hi, Math.max(...t));
     }
-    const states = lloyd(KM_POINTS, start, 6);
-    const first = objective(KM_POINTS, states[0].c);
-    const frames = states.map((st, i) => ({ ...st, i }));
-    const ui = frame(fig, { title: "k-means: assign, then move" });
-    ui.stage.classList.add("is-plain");
-    const P = plane(ui.stage, 440, 290, 10);
-    new Player(fig, {
-      frames, interval: 1300,
-      apply: (f) => {
-        const g = P.svg;
-        g.textContent = "";
-        KM_POINTS.forEach((p, i) => dot(g, P.X(p[0]), P.Y(p[1]), 3.6, f.a ? `vx-pt c${f.a[i]}` : "vx-pt"));
-        if (f.step === "move") {
-          const prev = frames[f.i - 1].c;
-          f.c.forEach((c, j) => seg(g, P.X(prev[j][0]), P.Y(prev[j][1]), P.X(c[0]), P.Y(c[1]), "vx-move"));
-        }
-        f.c.forEach((c, j) => s("path", { d: `M${P.X(c[0]) - 7} ${P.Y(c[1])}h14M${P.X(c[0])} ${P.Y(c[1]) - 7}v14`, class: `vx-centroid c${j}` }, g));
-        const obj = objective(KM_POINTS, f.c);
-        const round = Math.ceil(f.i / 2);
-        if (f.i === 0) ui.setCaption(`${KM_POINTS.length} points and ${K} centroids (+), chosen at random among the points. Two of them may start in the same group.`);
-        else if (f.step === "assign") ui.setCaption(`Round ${round}, **assign**: every point takes the color of its nearest centroid.`);
-        else ui.setCaption(`Round ${round}, **move**: every centroid moves to the mean of its points. The mean squared distance to the nearest centroid fell from ${fix(first * 1e4, 0)} to **${fix(obj * 1e4, 0)}**${round > 2 ? ": the changes get small, and the centroids settle" : ""}.`);
-      },
-    });
+    return hi > lo ? { x: x + lo * dx, y: y + lo * dy, x2: x + hi * dx, y2: y + hi * dy } : null;
+  }
+  // A circle as short lines, without the parts outside of the box.
+  function hoop(k, x, y, r, c, [bx, by, bw, bh], more = {}) {
+    const n = 80, at = (i) => [x + r * Math.cos((2 * Math.PI * i) / n), y + r * Math.sin((2 * Math.PI * i) / n)], out = [];
+    for (let i = 0; i < n; i++) {
+      const [ax, ay] = at(i), [ex, ey] = at(i + 1), dx = ex - ax, dy = ey - ay;
+      let lo = 0, hi = 1;
+      for (const [p, d, a, b] of [[ax, dx, bx, bx + bw], [ay, dy, by, by + bh]]) {
+        if (Math.abs(d) < 1e-9) { if (p < a || p > b) hi = -1; continue; }
+        const t = [(a - p) / d, (b - p) / d];
+        lo = Math.max(lo, Math.min(...t)); hi = Math.min(hi, Math.max(...t));
+      }
+      if (hi > lo) out.push({ k: `${k}${i}`, t: "line", x: ax + lo * dx, y: ay + lo * dy, x2: ax + hi * dx, y2: ay + hi * dy, c: `is-line ${c}`, g: 0, ...more });
+    }
+    return out;
+  }
+
+  /* ============================================ chapter 23: which points are near? */
+  register("vec-metrics", (fig) => {
+    const W = 860, H = 400, BOX = [0, 0, W, H], O = [W / 2, H / 2], K = 300, R = 178, N = 4400;
+    const ui = frame(fig, { title: "Which points are the nearest to q?" });
+    const board = new Board(ui, W, H, { min: 600, grow: 1.15 });
+    const show = facts(ui.stage);
+    const plain = groups(29, N, W, H, [[0.17, 0.26, 70, 34, 0.5, 5], [0.44, 0.17, 80, 26, 0, 4], [0.76, 0.24, 62, 40, -0.4, 5], [0.9, 0.62, 40, 60, 0, 4], [0.62, 0.8, 95, 32, 0.1, 5], [0.3, 0.72, 60, 40, -0.6, 5], [0.08, 0.6, 30, 60, 0, 3], [0.55, 0.45, 60, 34, 0.7, 4]], 0.22).map(([x, y]) => [x - O[0], y - O[1]]);
+    const round = plain.map(([x, y]) => { const l = Math.sqrt(x * x + y * y) || 1; return [(R * x) / l, (R * y) / l]; });
+    const wave = plain.map(([x, y]) => (Math.atan2(y, x) + Math.PI) / (2 * Math.PI));
+    const cloud = new Points(board, BOX, { palette: [...SCALE, "var(--vz-ok)"], size: 2.3, arc: 0.12 });
+    let q = [132, -58], measure = "l2", unit = false;
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1], len = (a) => Math.sqrt(dot(a, a)) || 1e-9;
+    const SCORE = { l2: (p) => d2(p, q), cos: (p) => -dot(p, q) / len(p) / len(q), ip: (p) => -dot(p, q) };
+
+    function draw(move, instant) {
+      const P = unit ? round : plain, X = (p) => p[0] + O[0], Y = (p) => p[1] + O[1], l = len(q), dir = [q[0] / l, q[1] / l];
+      const order = (m) => { const score = P.map(SCORE[m]); return [range(N).sort((a, b) => score[a] - score[b]), score]; };
+      const [list, score] = order(measure), rank = new Float32Array(N), near = new Set(best(N, K, (i) => d2(P[i], q)).map((e) => e[1]));
+      list.forEach((i, r) => { rank[i] = r / N; });
+      const top = list.slice(0, K), inTop = new Uint8Array(N);
+      for (const i of top) inTop[i] = 1;
+      cloud.set({ x: P.map((p) => X(p) / W), y: P.map((p) => Y(p) / H), c: rank.map((v, i) => (inTop[i] ? SHADES : shade((1 - v) ** 1.5))), size: rank.map((v, i) => (inTop[i] ? (unit ? 2.3 : 1.7) : unit ? 1.25 : 1.25 - 0.55 * v)), delay: wave }, { time: move ? 1.6 : 0.1, instant: instant || !move });
+
+      // The shape that holds the best points: a circle, a cone, or everything behind a line.
+      const shapes = [{ k: "ax", t: "line", x: 0, y: O[1], x2: W, y2: O[1], c: "is-axis is-hair", o: 0.6 }, { k: "ay", t: "line", x: O[0], y: 0, x2: O[0], y2: H, c: "is-axis is-hair", o: 0.6 }];
+      const line = (k, seg, strong) => { if (seg) shapes.push({ k, t: "line", ...seg, c: `is-ok ${strong ? "is-line" : "is-hair"}`, g: strong ? 0.3 : 0 }); };
+      for (const m of ["l2", "cos", "ip"]) {
+        if (m !== measure && !unit) continue;
+        const strong = m === measure, edge = m === measure ? score[top[K - 1]] : (([o, z]) => z[o[K - 1]])(order(m));
+        if (m === "l2") shapes.push(...hoop("ring", X(q), Y(q), Math.sqrt(edge) + 2, `is-ok ${strong ? "is-bold" : "is-hair"}`, BOX, { g: strong ? 0.12 : 0 }));
+        if (m === "cos") { const a = Math.atan2(q[1], q[0]), w = Math.acos(clamp(-edge, -1, 1)); [-w, w].forEach((e, i) => line(`c${i}`, within(BOX, ...O, Math.cos(a + e), Math.sin(a + e), 0), strong)); }
+        if (m === "ip") line("level", within(BOX, O[0] - (dir[0] * edge) / l, O[1] - (dir[1] * edge) / l, -dir[1], dir[0]), strong);
+      }
+      shapes.push({ k: "arrow", t: "line", x: O[0], y: O[1], x2: X(q) - dir[0] * 13, y2: Y(q) - dir[1] * 13, c: "is-c5 is-bold", head: 10 });
+      shapes.push({ k: "o", t: "dot", x: O[0], y: O[1], r: 3.5, c: "is-f is-c7", g: 0, z: 0 }, { k: "o0", t: "text", x: O[0] - 10, y: O[1] + 12, s: "0", c: "is-num", f: 12 });
+      shapes.push({ k: "q", t: "dot", x: X(q), y: Y(q), r: 12, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.6, say: "the query q" });
+      board.draw(shapes, instant || !move);
+      show([[`of these ${K}, also among the ${K} nearest by distance`, `${top.filter((i) => near.has(i)).length}`, measure === "l2" || unit ? "is-ok" : ""]]);
+      ui.setCaption(unit ? `Now every vector has the length 1, so all the points lie on a circle. The circle around q, the cone and the line cut off the same arc. So the three measures give **the same ${K} points**, in the same order.`
+        : measure === "l2" ? `With the Euclidean distance, the ${K} nearest points (green) fill a circle around q. The colour shows the order of the other points, from yellow (near) to blue (far).`
+          : measure === "cos" ? `The cosine looks only at the direction. The ${K} best points fill a cone, and it doesn't matter how far away from 0 they are.`
+            : `The inner product prefers long vectors. The ${K} best points lie behind a line, farthest out in the direction of q, and a point right next to q loses against them.`);
+    }
+    const tool = tools(ui);
+    tool.toggle("Measure", [["l2", "Euclidean"], ["cos", "cosine"], ["ip", "inner product"]], measure, (m) => { measure = m; draw(true); });
+    tool.toggle("Vectors", [["plain", "as they are"], ["unit", "all of length 1"]], "plain", (m) => { unit = m === "unit"; draw(true); });
+    board.drag((key, x, y) => { q = [clamp(x, 14, W - 14) - O[0], clamp(y, 14, H - 14) - O[1]]; const l = len(q); if (l < 30) q = [(30 * q[0]) / l, (30 * q[1]) / l]; draw(false); });
+    draw(false, true);
   });
 
-  /* ------------------------------------------------------ IVF: the probes */
-  register("ivf-probe", (fig) => {
-    const K = 6, TOPK = 5;
-    const rng = mulberry32(3);
-    const start = [];
-    const used = new Set();
-    while (start.length < K) {
-      const i = Math.floor(rng() * KM_POINTS.length);
-      if (!used.has(i)) { used.add(i); start.push(KM_POINTS[i].slice()); }
+  /* ------------------------------------------------------------ k-means */
+  register("kmeans", (fig) => {
+    const W = 860, H = 400, PW = 606, BOX = [0, 0, PW, H], N = 9000, ROUNDS = 10, r = rng(77);
+    const ui = frame(fig, { title: "The points choose a centroid, then the centroids move" });
+    const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
+    const P = groups(12, N, PW, H, [[0.15, 0.2, 44, 26, 0.6, 5], [0.42, 0.24, 34, 30, 0, 4], [0.8, 0.17, 60, 24, -0.2, 6], [0.2, 0.68, 34, 48, 0.3, 6], [0.5, 0.62, 52, 26, -0.5, 6], [0.82, 0.56, 30, 34, 0, 4], [0.68, 0.87, 62, 20, 0.1, 5], [0.36, 0.9, 34, 16, 0, 3]], 0.03);
+    const xs = P.map((p) => p[0] / PW), ys = P.map((p) => p[1] / H), GREY = 8;
+    const cloud = new Points(board, BOX, { palette: [...KINDS, mix("var(--vz-edge)", 80)], size: 1.95, under: true });
+    let k = 6, start = null, film = null, record = {};
+    const random = () => range(k, () => P[Math.floor(r() * N)].slice());
+
+    // Lloyd's algorithm. The film has the centroids and the groups before and after each step.
+    function lloyd(C) {
+      const mean = (C, g) => P.reduce((a, p, i) => a + d2(p, C[g[i]]), 0) / N, nearestOf = (C) => Uint8Array.from(P, (p) => nearest(C, p));
+      const frames = [{ C, g: null, at: 0 }], loss = [];
+      let g = null;
+      for (let round = 1; round <= ROUNDS; round++) {
+        const now = nearestOf(C), moved = g ? now.reduce((a, c, i) => a + (c !== g[i]), 0) : N;
+        loss.push(mean(C, now));
+        frames.push({ C, g: now, was: g, round, moved, step: "choose", at: loss.length });
+        g = now;
+        if (!moved) break;
+        const sum = C.map(() => [0, 0, 0]);
+        P.forEach((p, i) => { const s = sum[g[i]]; s[0] += p[0]; s[1] += p[1]; s[2]++; });
+        const next = sum.map(([x, y, n], c) => (n ? [x / n, y / n] : C[c]));
+        frames.push({ C: next, old: C, g, was: g, round, step: "move", at: loss.length });
+        C = next;
+      }
+      loss.push(mean(C, nearestOf(C)));
+      frames.push({ C, g, was: g, step: "end", at: loss.length });
+      return { frames, loss };
     }
-    const states = lloyd(KM_POINTS, start, 6);
-    const C = states[states.length - 1].c;
-    const list = KM_POINTS.map((p) => {
-      let b = 0;
-      for (let j = 1; j < K; j++) if (d2(p, C[j]) < d2(p, C[b])) b = j;
-      return b;
+    function make() {
+      film = lloyd(start);
+      const last = film.loss[film.loss.length - 1];
+      film.best = Math.min(last, record[k] || Infinity);
+      film.first = !record[k];
+      return film.frames;
+    }
+    const show = (v) => comma(Math.round(v)), CX = PW + 52, CW = W - CX - 14;
+    function draw(f, i, instant) {
+      // A wave of colour goes out from each centroid.
+      const reach = 230, g = f.g || new Uint8Array(N).fill(GREY), was = f.was || new Uint8Array(N).fill(GREY);
+      board.clock(0, 0);
+      cloud.set({ x: xs, y: ys, c: g, at: Float32Array.from(P, (p, j) => (f.step === "choose" ? 0.05 + 0.9 * Math.min(1, far(p, f.C[g[j]]) / reach) : 0)), was: { c: was } });
+      board.clock(1, instant || f.step !== "choose" ? 0 : 0.8);
+      const list = f.g ? borders(f.C, BOX).map(([a, b, x, y, x2, y2]) => ({ k: `e${a}-${b}`, t: "line", x, y, x2, y2, c: "is-line is-thin", o: 0.95, time: 0.8, ease: "io" })) : [];
+      // The way of each centroid so far.
+      for (let j = 1; j <= i; j++) { const q = film.frames[j]; if (q.step === "move") q.C.forEach((c, n) => { if (d2(c, q.old[n]) > 4) list.push({ k: `w${j}-${n}`, t: "line", x: q.old[n][0], y: q.old[n][1], x2: c[0], y2: c[1], c: `is-c${n} is-bold`, o: 0.8, start: [...q.old[n]], time: 0.8, ease: "io" }); }); }
+      f.C.forEach((c, n) => list.push({ k: `c${n}`, t: "dot", x: c[0], y: c[1], r: 10.5, c: `is-f is-grab is-c${n}`, s: `${n + 1}`, f: 11.5, z: 1, g: f.step === "move" || !f.g ? 0.7 : 0.25, time: 0.8, ease: "io", say: `centroid ${n + 1}` }));
+      // The mean squared distance, which never gets larger.
+      const L = film.loss, top = Math.max(...L) * 1.08, C = chart({ k: "h", x: CX, y: 78, w: CW, h: 252, xs: [0, ROUNDS], ys: [0, top], xt: [0, 2, 4, 6, 8, 10], yt: [], xname: "rounds" }), pts = L.slice(0, Math.max(1, f.at)).map((v, j) => [C.X(j), C.Y(v)]);
+      list.push(...C.shapes, { k: "t1", t: "text", x: CX, y: 18, s: "mean squared distance", c: "is-strong", a: "start", f: 13 });
+      if (f.at) {
+        const v = L[f.at - 1], before = f.at > 1 ? L[f.at - 2] : v;
+        list.push({ k: "loss", t: "text", x: CX, y: 46, s: show(v), c: "is-num", f: 26, a: "start", ...(instant || f.step !== "choose" ? {} : { from: before, time: 0.8 }) });
+        if (pts.length > 1) list.push(...curve("lc", pts, "is-c5 is-line is-bold"));
+        pts.forEach(([x, y], j) => list.push({ k: `lp${j}`, t: "dot", x, y, r: j === pts.length - 1 ? 6 : 3.6, c: "is-f is-c5", g: j === pts.length - 1 ? 0.2 : 0, start: j ? [...pts[j - 1]] : [x, y] }));
+        if (!film.first && film.best < Infinity) list.push({ k: "rec", t: "line", x: CX, y: C.Y(film.best), x2: CX + CW, y2: C.Y(film.best), c: "is-ok is-thin is-dash" }, { k: "rect", t: "text", x: CX + CW, y: C.Y(film.best) + 14, s: `best so far: ${show(film.best)}`, a: "end", c: "is-ok", f: 12 });
+      }
+      board.draw(list, instant);
+      const v = L[f.at - 1];
+      if (f.step === "end") record[k] = film.best;
+      ui.setCaption(!f.g ? `${plural(N, "point")}, and ${k} centroids that start at random points. We don't know the groups yet. You can also drag the centroids and choose your own start.`
+        : f.step === "choose" ? (f.round === 1 ? `Round 1: each point goes to its **nearest centroid** and takes its colour. The mean squared distance is ${show(v)}.` : f.moved ? `Round ${f.round}: ${f.moved === 1 ? "1 point has" : `${comma(f.moved)} points have`} another nearest centroid now.` : `Round ${f.round}: no point changes its group any more, so the centroids can't move either.`)
+          : f.step === "move" ? `Now each centroid moves to the **mean** of its points. This makes the squared distances as small as they can be for these groups.`
+            : `After ${plural(film.loss.length - 1, "round")}, the mean squared distance has gone from ${show(L[0])} down to ${show(L[L.length - 1])}, and most of this happened in the first rounds.${film.first ? " Another start can end at another value." : L[L.length - 1] > film.best * 1.004 ? ` An earlier start did better, with ${show(film.best)}.` : " This is the best start so far."}`);
+    }
+    start = [[300, 60], [350, 120], [90, 90], [470, 60], [260, 300], [540, 330]];
+    const player = new Player(fig, { frames: make(), interval: 1150, apply: draw });
+    const again = (C, play) => { start = C; player.touched = true; player.setFrames(make()); if (play) player.play(); };
+    board.drag((key, x, y, phase) => {
+      const C = player.frames[player.i].C.map((c) => c.slice());
+      C[+key.slice(1)] = [clamp(x, 8, PW - 8), clamp(y, 8, H - 8)];
+      again(C, phase === "end");
     });
-    let q = [0.36, 0.43];
-    let nprobe = 1;
-    const ui = frame(fig, { title: "Searching the nearest lists" });
-    ui.stage.classList.add("is-plain");
-    const P = plane(ui.stage, 440, 290, 10);
-    const tools = toolbar(ui);
-    slider(tools, "nprobe", { min: 1, max: K, step: 1, value: nprobe, format: (v) => `${v} of ${K}` }, (v) => { nprobe = v; draw(); });
-    tools.appendChild(h("span", { class: "viz-label", text: "Drag to move the query." }));
-    dragging(P.svg, (p) => { q = P.fromSvg(p).map((v) => clamp(v, 0, 1)); draw(); });
-    // A coarse grid colored by the nearest centroid shows the cells.
-    const GX = 44, GY = 29;
-    function draw() {
-      const g = P.svg;
-      g.textContent = "";
-      const probes = C.map((c, j) => [d2(q, c), j]).sort((a, b) => a[0] - b[0]).slice(0, nprobe).map((x) => x[1]);
-      const probed = new Set(probes);
-      for (let gx = 0; gx < GX; gx++)
-        for (let gy = 0; gy < GY; gy++) {
-          const p = [(gx + 0.5) / GX, (gy + 0.5) / GY];
-          let b = 0;
-          for (let j = 1; j < K; j++) if (d2(p, C[j]) < d2(p, C[b])) b = j;
-          s("rect", { x: P.X(gx / GX), y: P.Y(gy / GY), width: P.X(1 / GX) - P.X(0) + 0.4, height: P.Y(1 / GY) - P.Y(0) + 0.4, class: `vx-cellbg c${b}${probed.has(b) ? " is-on" : ""}` }, g);
-        }
-      const exact = KM_POINTS.map((p, i) => [d2(p, q), i]).sort((a, b) => a[0] - b[0]).slice(0, TOPK).map((x) => x[1]);
-      const cand = KM_POINTS.map((p, i) => [d2(p, q), i]).filter(([, i]) => probed.has(list[i])).sort((a, b) => a[0] - b[0]);
-      const found = new Set(cand.slice(0, TOPK).map((x) => x[1]));
-      const truth = new Set(exact);
-      KM_POINTS.forEach((p, i) => {
-        let cls = probed.has(list[i]) ? `vx-pt c${list[i]}` : "vx-pt is-faint";
-        if (found.has(i)) cls = "vx-pt is-near";
-        if (truth.has(i) && !found.has(i)) cls = "vx-pt is-miss";
-        dot(g, P.X(p[0]), P.Y(p[1]), truth.has(i) || found.has(i) ? 5 : 3.4, cls);
-      });
-      C.forEach((c, j) => s("path", { d: `M${P.X(c[0]) - 7} ${P.Y(c[1])}h14M${P.X(c[0])} ${P.Y(c[1]) - 7}v14`, class: `vx-centroid c${j}` }, g));
-      diamond(g, P.X(q[0]), P.Y(q[1]));
-      const hits = exact.filter((i) => found.has(i)).length;
-      ui.setCaption(`The query looks only at the points of the **${nprobe} nearest list${nprobe > 1 ? "s" : ""}**: ${cand.length} of ${KM_POINTS.length} distances (plus ${K} to the centroids). It found **${hits} of the true ${TOPK} nearest** (green)${hits < TOPK ? `; the red ones are in lists it did not search` : ""}. Move the query near a border to see why more lists help.`);
+    const tool = tools(ui);
+    tool.button("Another start", () => again(random(), true), "is-primary");
+    tool.slider("Centroids", { min: 2, max: 8, value: k, format: String }, (v) => { k = v; again(random(), false); });
+    player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------- the inverted file */
+  register("ivf-probe", (fig) => {
+    const W = 860, H = 400, PW = 606, BOX = [0, 0, PW, H], N = 7000, LISTS = 40, K = 100, MOST = 12;
+    const ui = frame(fig, { title: "Search only the cells near the query" });
+    const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
+    const P = groups(31, N, PW, H, [[0.16, 0.24, 46, 30, 0.5, 5], [0.47, 0.18, 60, 24, 0, 5], [0.8, 0.26, 44, 40, 0.3, 5], [0.27, 0.62, 50, 34, -0.5, 6], [0.58, 0.55, 40, 40, 0, 5], [0.86, 0.7, 36, 46, 0, 5], [0.5, 0.87, 74, 20, 0, 4], [0.1, 0.85, 30, 24, 0, 3]], 0.16);
+    // The lists: some rounds of k-means, then each point goes into the list of its nearest centroid.
+    const r = rng(8);
+    let C = range(LISTS, () => P[Math.floor(r() * N)].slice()), list = null;
+    for (let round = 0; round < 7; round++) {
+      list = Uint8Array.from(P, (p) => nearest(C, p));
+      const sum = C.map(() => [0, 0, 0]);
+      P.forEach((p, i) => { const s = sum[list[i]]; s[0] += p[0]; s[1] += p[1]; s[2]++; });
+      C = sum.map(([x, y, n], c) => (n ? [x / n, y / n] : C[c]));
     }
-    draw();
+    list = Uint8Array.from(P, (p) => nearest(C, p));
+    const members = C.map(() => []);
+    P.forEach((_, i) => members[list[i]].push(i));
+    const walls = borders(C, BOX), touch = C.map(() => []);
+    for (const [a, b] of walls) { touch[a].push(b); touch[b].push(a); }
+    // Neighbours get different colours.
+    const tone = new Int8Array(LISTS).fill(-1);
+    for (let c = 0; c < LISTS; c++) { const used = new Set(touch[c].map((b) => tone[b])); let t = c % 5; while (used.has([0, 1, 5, 3, 6][t])) t = (t + 1) % 5; tone[c] = [0, 1, 5, 3, 6][t]; }
+
+    const order = (q) => range(LISTS).sort((a, b) => d2(C[a], q) - d2(C[b], q) || a - b);
+    const truth = (q) => best(N, K, (i) => d2(P[i], q));
+    // Recall and the share of the points that are read, on 300 queries near the points.
+    const stat = range(MOST + 1, () => [0, 0]), QUERIES = 300;
+    let first = null;
+    for (let j = 0; j < QUERIES; j++) {
+      const p = P[Math.floor(r() * N)], q = [clamp(p[0] + 12 * gauss(r), 0, PW), clamp(p[1] + 12 * gauss(r), 0, H)], o = order(q), place = new Uint8Array(LISTS);
+      o.forEach((c, i) => { place[c] = i + 1; });
+      const T = truth(q), found = (n) => T.filter(([, i]) => place[list[i]] <= n).length;
+      let read = 0;
+      if (!first && Math.abs(q[0] - PW / 2) < 160 && Math.abs(q[1] - H / 2) < 90 && found(1) < 62 && found(1) > 45 && found(3) > 90) first = q;      // a query near a border
+      for (let n = 1; n <= MOST; n++) { read += members[o[n - 1]].length; stat[n][0] += found(n) / K / QUERIES; stat[n][1] += read / N / QUERIES; }
+    }
+
+    const DIM = 8, cloud = new Points(board, BOX, { palette: [...KINDS, mix("var(--vz-edge)", 60)], size: 1.9, under: true });
+    const xs = P.map((p) => p[0] / PW), ys = P.map((p) => p[1] / H), CX = PW + 58, CW = W - CX - 16;
+    let q = first || [329, 171], n = 1, was = new Uint8Array(N).fill(DIM), clock = 0;
+    function draw(instant) {
+      const o = order(q), open = new Uint8Array(LISTS);
+      for (let i = 0; i < n; i++) open[o[i]] = 1;
+      const T = truth(q), radius = Math.sqrt(T[K - 1][0]), hit = T.filter(([, i]) => open[list[i]]).length, reach = far(C[o[n - 1]], q) + 90, now = Uint8Array.from(list, (c) => (open[c] ? tone[c] : DIM));
+      const read = o.slice(0, n).reduce((a, c) => a + members[c].length, 0);
+      if (instant) { board.clock(0, 0); clock = 0; }
+      cloud.set({ x: xs, y: ys, c: now, size: Float32Array.from(now, (c) => (c === DIM ? 0.95 : 1.2)), at: instant ? new Float32Array(N).fill(-1) : Float32Array.from(P, (p) => 0.9 * Math.min(1, far(p, q) / reach)), was: { c: was } });
+      if (!instant) { board.clock(0, 0); clock = 1; board.clock(1, 0.7); }
+      was = now;
+      const L = walls.map(([a, b, x, y, x2, y2]) => ({ k: `e${a}-${b}`, t: "line", x, y, x2, y2, c: open[a] || open[b] ? "is-c5 is-thin" : "is-line is-hair", o: open[a] || open[b] ? 0.9 : 0.55, g: 0 }));
+      o.slice(0, n).forEach((c) => L.push({ k: `l${c}`, t: "line", x: q[0], y: q[1], x2: C[c][0], y2: C[c][1], c: "is-c5 is-line", start: [...q], time: 0.5, ease: "out" }));
+      C.forEach((c, i) => L.push({ k: `c${i}`, t: "dot", x: c[0], y: c[1], r: open[i] ? 5.5 : 3.6, c: open[i] ? "is-f is-c5" : "is-f is-c7", g: open[i] ? 0.3 : 0, z: 0.3, o: open[i] ? 1 : 0.7 }));
+      L.push({ k: "near", t: "dot", x: q[0], y: q[1], r: radius + 3, c: "is-ring", g: 0, z: 0 });
+      T.forEach(([, i], j) => { const ok = open[list[i]]; L.push({ k: `t${j}`, t: "dot", x: P[i][0], y: P[i][1], r: ok ? 2.4 : 3, c: `${ok ? "is-ok" : "is-bad"} is-f`, g: ok ? 0.06 : 0.14, z: 0.2 }); });
+      L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11.5, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
+      // The chart: how many lists are enough?
+      const A = chart({ k: "h", x: CX, y: 70, w: CW, h: 250, xs: [1, MOST], ys: [0, 1], xt: [1, 4, 8, 12], yt: [0, 0.5, 1], yf: (v) => `${v * 100}\u202f%`, xname: "nprobe" }), line = (k) => range(MOST, (i) => [A.X(i + 1), A.Y(stat[i + 1][k])]);
+      L.push(...A.shapes, ...curve("rec", line(0), "is-ok is-line is-bold", { g: 0.1 }), ...curve("read", line(1), "is-c0 is-line is-bold", { g: 0.1 }));
+      L.push({ k: "tr", t: "text", x: CX - 34, y: 18, a: "start", s: `recall@${K}`, c: "is-ok is-strong", f: 13 }, { k: "vr", t: "text", x: W - 16, y: 18, a: "end", s: pct(100 * stat[n][0]), c: "is-ok is-num", f: 15 });
+      L.push({ k: "ts", t: "text", x: CX - 34, y: 42, a: "start", s: "points read", c: "is-c0 is-strong", f: 13 }, { k: "vs", t: "text", x: W - 16, y: 42, a: "end", s: pct(100 * stat[n][1]), c: "is-c0 is-num", f: 15 });
+      L.push({ k: "pr", t: "dot", x: A.X(n), y: A.Y(stat[n][0]), r: 6, c: "is-ok is-f", g: 0.3 }, { k: "ps", t: "dot", x: A.X(n), y: A.Y(stat[n][1]), r: 6, c: "is-c0 is-f", g: 0.2 });
+      board.draw(L, instant);
+      ui.setCaption(`We read ${n === 1 ? "only the nearest list" : `the ${n} nearest lists`}, with ${plural(read, "point")} of ${comma(N)}, and find **${hit} of the ${K} nearest** (green). ${hit === K ? "None of them lies in a cell that we haven't searched." : `The red ${K - hit === 1 ? "one lies" : "ones lie"} in cells that we haven't searched, on the other side of a border.`} The curves show the averages of ${QUERIES} queries.`);
+    }
+    board.drag((key, x, y) => { q = [clamp(x, 4, PW - 4), clamp(y, 4, H - 4)]; draw(true); });
+    tools(ui).slider("nprobe", { min: 1, max: MOST, value: n, format: (v) => `${v} of ${LISTS}` }, (v) => { n = v; draw(false); });
+    draw(true);
+  });
+
+  /* ------------------------------------------------------------ k-d tree */
+  /* The points are coloured by their place in the array. std::nth_element puts the points of the left half into the
+     left half of the array, so with each depth the colours sort themselves into smaller and smaller cells. */
+  register("kdtree", (fig) => {
+    const W = 860, H = 416, PH = 356, BOX = [0, 0, W, PH], N = 3000, LEAF = 12, K = 30, SY = PH + 22, SH = 20;
+    const ui = frame(fig, { title: "Which points can the search skip?" });
+    const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
+    const show = facts(ui.stage);
+    const P = groups(5, N, W, PH, [[0.2, 0.3, 90, 50, 0.4, 5], [0.55, 0.65, 110, 50, -0.3, 6], [0.84, 0.3, 60, 60, 0, 4]], 0.45, 5);
+    // The tree, as in the chapter: ranges of the array, the median in the middle, x and y in turn.
+    const order = range(N), nodes = [], place = [];
+    let level = [{ lo: 0, hi: N, box: [...BOX], depth: 0, id: -1 }];
+    const snapshot = () => { const at = new Uint16Array(N); order.forEach((p, i) => { at[p] = i; }); place.push(at); };
+    snapshot();
+    for (let depth = 0; level.length; depth++) {
+      const next = [];
+      for (const q of level) {
+        if (q.hi - q.lo <= LEAF) { q.leaf = true; nodes.push(q); q.id = nodes.length - 1; continue; }
+        const axis = depth % 2, mid = q.lo + ((q.hi - q.lo) >> 1), part = order.slice(q.lo, q.hi).sort((a, b) => P[a][axis] - P[b][axis] || a - b);
+        part.forEach((p, i) => { order[q.lo + i] = p; });
+        const v = P[order[mid]][axis], [x, y, w, h] = q.box;
+        Object.assign(q, { axis, mid, v });
+        nodes.push(q);
+        q.id = nodes.length - 1;
+        q.left = { lo: q.lo, hi: mid, depth: depth + 1, box: axis ? [x, y, w, v - y] : [x, y, v - x, h] };
+        q.right = { lo: mid + 1, hi: q.hi, depth: depth + 1, box: axis ? [x, v, w, y + h - v] : [v, y, x + w - v, h] };
+        next.push(q.left, q.right);
+      }
+      if (next.length) snapshot();
+      level = next;
+    }
+    const root = nodes[0], DEEP = place.length - 1, inner = nodes.filter((q) => !q.leaf);
+    const walls = new Lines(board, range(DEEP, (d) => [mix("var(--fg)", 84 - 9 * d), Math.max(0.7, 2.6 - 0.3 * d)]), { fade: 0.05 });
+    {
+      const ends = [], kind = [], from = [], to = [];
+      for (const q of inner) {
+        const [x, y, w, h] = q.box, c = q.axis ? P[order[q.mid]][0] : P[order[q.mid]][1];        // a line grows from its median point to both sides
+        for (const e of [0, 1]) { if (q.axis) ends.push(c, q.v, e ? x + w : x, q.v); else ends.push(q.v, c, q.v, e ? y + h : y); kind.push(q.depth); from.push(q.depth + 0.1); to.push(q.depth + 0.95); }
+      }
+      walls.set({ ends, kind, from, to });
+    }
+    const DIM = SHADES, HIT = SHADES + 1, cloud = new Points(board, BOX, { palette: [...SCALE, mix("var(--vz-edge)", 46), "var(--vz-ok)"], size: 2 });
+    const xs = P.map((p) => p[0] / W), ys = P.map((p) => p[1] / PH);
+
+    // The search. Each step says what it does, and which part of the array is finished.
+    function search(q) {
+      const steps = [], heap = [], read = [], skipped = [], state = (extra) => steps.push({ ...extra, r: heap.length === K ? Math.sqrt(heap[K - 1][0]) : 0, read: read.slice(), skipped: skipped.slice(), top: heap.map((e) => e[1]) });
+      const offer = (i) => { const p = order[i], e = [d2(P[p], q), p]; read.push(i); let j = heap.length; while (j && (heap[j - 1][0] > e[0])) j--; heap.splice(j, 0, e); if (heap.length > K) heap.pop(); };
+      const worth = (d) => heap.length < K || d * d <= heap[K - 1][0];
+      (function visit(n) {
+        if (n.leaf) { for (let i = n.lo; i < n.hi; i++) offer(i); state({ t: "leaf", n }); return; }
+        if (!heap.length) state({ t: "down", n });        // only the first way down is shown step by step
+        const d = q[n.axis] - n.v, [near, away] = d < 0 ? [n.left, n.right] : [n.right, n.left];
+        offer(n.mid);
+        visit(near);
+        if (worth(d)) { if (heap.length === K) state({ t: "other", n, away, d: Math.abs(d) }); visit(away); } else { skipped.push([away.lo, away.hi, away.box]); state({ t: "skip", n, away, d: Math.abs(d) }); }
+      })(root);
+      state({ t: "end", n: root });
+      return steps;
+    }
+    let q = [352, 214], steps = search(q);
+    const make = () => [...range(DEEP + 1, (d) => ({ t: "build", d })), { t: "ask" }, ...steps];
+
+    const SW = 120, strip = range(SW), sx = (i) => (i / N) * W;
+    function draw(f, i, instant) {
+      const build = f.t === "build", at = build ? place[f.d] : place[DEEP], hot = new Uint8Array(N), cut = new Uint8Array(N), top = new Set(f.top || []);
+      if (!build) { for (const j of f.read || []) hot[j] = 1; for (const [lo, hi] of f.skipped || []) for (let j = lo; j < hi; j++) cut[j] = 1; }
+      const c = Array.from(P, (_, p) => (top.has(p) ? HIT : cut[at[p]] ? DIM : f.d === 0 ? DIM : shade(at[p] / N)));
+      cloud.set({ x: xs, y: ys, c, size: Array.from(P, (_, p) => (top.has(p) ? 2 : cut[at[p]] ? 0.8 : hot[at[p]] ? 1.7 : 1.1)) }, { time: 0.1, instant: true });
+      board.clock(build ? f.d : DEEP, instant ? 0 : 0.7);
+      const L = [];
+      // The array, in the colours of its places.
+      const cuts = build ? f.d : DEEP;
+      strip.forEach((j) => { const lo = Math.floor((j * N) / SW), hi = Math.floor(((j + 1) * N) / SW), gone = !build && cut.subarray(lo, hi).every((v) => v), some = !build && hot.subarray(lo, hi).some((v) => v); L.push({ k: `s${j}`, t: "cell", x: sx((lo + hi) / 2), y: SY + SH / 2, w: W / SW + 0.4, h: some ? SH + 8 : SH, r: 0, c: `bd-flat ${build && f.d === 0 ? "is-slot" : gone ? "is-done" : "is-v is-f"}`, v: j / (SW - 1), o: gone ? 0.35 : 1, g: some ? 0.25 : 0 }); });
+      for (const n of inner) if (n.depth < Math.min(cuts, 5)) L.push({ k: `m${n.lo}-${n.hi}`, t: "line", x: sx(n.mid), y: SY - 7, x2: sx(n.mid), y2: SY + SH + (n.depth < 2 ? 7 : 3), c: n.depth < 2 ? "is-strong" : "is-hair" });
+      L.push({ k: "an", t: "text", x: 0, y: SY - 12, a: "start", s: "the array of points", f: 11.5 });
+      if (!build) {
+        const n = f.t === "skip" || f.t === "other" ? f.away : f.n || root, [x, y, w, h] = n.box;
+        if (f.t !== "ask" && f.t !== "end") L.push({ k: "box", t: "area", x, y, w, h, r: 2, c: f.t === "skip" ? "is-bad is-soft" : "is-cur is-line", g: 0, z: 0, time: 0.45, ease: "io" }, { k: "bar", t: "area", x: sx(n.lo) - 1, y: SY - 5, w: sx(n.hi) - sx(n.lo) + 2, h: SH + 10, r: 3, c: f.t === "skip" ? "is-bad is-line" : "is-cur is-line", g: 0, z: 0, time: 0.45, ease: "io" });
+        if (f.r) L.push({ k: "ring", t: "dot", x: q[0], y: q[1], r: f.r, c: "is-ok is-ring", g: 0.2, z: 0, time: 0.45 });
+        if (f.t === "skip" || f.t === "other") { const m = f.n; L.push(m.axis ? { k: "gap", t: "line", x: q[0], y: q[1], x2: q[0], y2: m.v, c: f.t === "skip" ? "is-bad is-bold" : "is-ok is-bold" } : { k: "gap", t: "line", x: q[0], y: q[1], x2: m.v, y2: q[1], c: f.t === "skip" ? "is-bad is-bold" : "is-ok is-bold" }); }
+        L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
+      }
+      board.draw(L, instant);
+      const done = (f.read || []).length;
+      show(build ? [["points", comma(N)], ["depth", `${f.d}`], ["cells", comma(2 ** f.d)]] : [["distances computed", `${done} of ${comma(N)}`, "is-ok"], ["share", pct((100 * done) / N, 1)]]);
+      ui.setCaption(build ? (f.d === 0 ? `${plural(N, "point")}, in no order. We want to find the nearest ones to a query without looking at all of them.`
+        : f.d === 1 ? "We cut the points at the median of x, and `std::nth_element` brings the left half of them into the left half of the array. The colour of a point is its place in the array."
+          : f.d === 2 ? "Then we cut each half at the median of y, and the array again in the middle."
+            : f.d < DEEP ? `Depth ${f.d}: x and y take turns. There are ${2 ** f.d} cells now.` : `After ${DEEP} cuts, no cell has more than ${LEAF} points. The tree doesn't need any pointers, because each part of the array is a node.`)
+        : f.t === "ask" ? `Now we look for the ${K} points that are nearest to q.`
+          : f.t === "down" ? "The search goes down to the side of q first. It will come back later to look at the other sides."
+            : f.t === "leaf" ? `In this leaf, it computes the distances to all of the points.${f.r ? ` The circle goes through the ${K}th best point so far.` : ""}`
+              : f.t === "other" ? `The cut is ${Math.round(f.d)} away, but the circle has the radius ${Math.round(f.r)} and crosses it. So there could be a nearer point on the other side, and we have to look there.`
+                : f.t === "skip" ? `The cut is ${Math.round(f.d)} away and the circle has the radius ${Math.round(f.r)}, so no point behind the cut can be nearer. We **skip ${plural(f.away.hi - f.away.lo, "point")}**.`
+                  : `The ${K} nearest points are found, with ${done} distances instead of ${comma(N)}. You can drag q to another place.`);
+    }
+    const player = new Player(fig, { frames: make(), interval: 950, apply: draw });
+    board.drag((key, x, y) => { q = [clamp(x, 4, W - 4), clamp(y, 4, PH - 4)]; steps = search(q); player.touched = true; player.pause(); player.setFrames(make()); player.go(player.frames.length - 1, true); });
+    player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------ several accumulators */
+  /* A model of the loop: one FMA can start in each cycle, because the core can only load the values for one, and its
+     result is ready 4 cycles later. An FMA also waits for the FMA before it that adds to the same sum. */
+  register("fma-accumulators", (fig) => {
+    const W = 860, H = 404, N = 16, LAT = 4, MOST = 64;
+    const ui = frame(fig, { title: "Each FMA waits for its sum" });
+    const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
+    const TONE = [0, 5, 2, 6, 1, 3, 4, 7];
+    const PLANS = [[1, 524], [2, 269], [4, 162], [8, 165]].map(([k, ns]) => {
+      const at = [];
+      for (let i = 0; i < N; i++) at.push(Math.max(i ? at[i - 1] + 1 : 0, i >= k ? at[i - k] + LAT : 0));
+      return { k, ns, at, end: at[N - 1] + LAT };
+    });
+    const frames = PLANS.flatMap((p, r) => range(p.end + 1, (t) => ({ r, t, hold: t === 0 ? (r ? 6 : 9) : t === p.end ? 12 : 1 })));
+    const first = PLANS.map((_, r) => frames.findIndex((f) => f.r === r));
+
+    const PX = 424, PW = 58, PY = 96, BX = 730, BW = 112, X0 = 78, CW = 9.4, RY = (r) => 251 + 42 * r;
+    let tool = null;
+    function draw(f, i, instant) {
+      const p = PLANS[f.r], { k, at, end } = p, { t } = f, L = [], step = { time: instant ? 0 : 0.17, ease: "lin" };
+      const started = at.filter((s) => s < t || (s === t && t < end)).length, per = N / k, bh = Math.min(38, 146 / k - 3), top = PY + 8 - (k * (bh + 3) - 3) / 2;
+      // The unit: four steps, and a new FMA can come in while the others are still inside.
+      L.push({ k: "pipe", t: "area", x: PX, y: PY - 33, w: 4 * PW, h: 66, r: 16, c: "is-c5", g: 0, z: 0.4 });
+      range(3).forEach((j) => L.push({ k: `pl${j}`, t: "line", x: PX + (j + 1) * PW, y: PY - 24, x2: PX + (j + 1) * PW, y2: PY + 24, c: "is-hair is-dash" }));
+      L.push({ k: "pn", t: "text", x: PX + 2 * PW, y: PY - 48, s: "the FMA unit: 4 cycles for each FMA", c: "is-strong", f: 13 });
+      L.push({ k: "qn", t: "text", x: 8, y: PY - 48, a: "start", s: started < N ? "FMAs that haven't started" : "all FMAs have started", c: "is-strong", f: 13 });
+      L.push({ k: "sn", t: "text", x: BX, y: 13, a: "start", s: plural(k, "sum"), c: "is-strong", f: 13 });
+      // The result goes back to the entrance.
+      const wait = started < N && t < end && started >= k && at[started - k] + LAT > t + 1;
+      L.push({ k: "back", t: "path", d: `M${BX + BW / 2} ${PY + 85}L${BX + BW / 2} ${PY + 89}Q${BX + BW / 2} ${PY + 97} ${BX + BW / 2 - 8} ${PY + 97}L${PX - 7} ${PY + 97}Q${PX - 15} ${PY + 97} ${PX - 15} ${PY + 89}L${PX - 15} ${PY + 24}`, c: wait ? "is-bad is-dash" : "is-dash", o: wait ? 1 : 0.6, head: 9 });
+      L.push({ k: "bt", t: "text", x: PX + 2, y: PY + 80, a: "start", s: wait ? `the next FMA needs s${started % k}, which is still in the unit` : "the next FMA of this sum needs its result", c: wait ? "is-bad" : "", f: 12.5 });
+      // The sums, with a place for each of their FMAs.
+      const sums = range(k, (j) => top + j * (bh + 3) + bh / 2), place = (i) => { const w = (BW - 28) / per; return [BX + 28 + (Math.floor(i / k) + 0.5) * w, sums[i % k], w - 1.5, Math.min(bh - 6, 22)]; };
+      sums.forEach((y, j) => L.push({ k: `s${k}-${j}`, t: "area", x: BX - 4, y: y - bh / 2, w: BW + 6, h: bh, r: 5, c: "bd-flat is-soft is-line", g: 0, z: 0 }, { k: `sl${k}-${j}`, t: "text", x: BX + 11, y, s: `s${j}`, c: `is-code is-c${TONE[j]}`, f: Math.min(14, bh) }));
+      range(N).forEach((n) => {
+        const c = `is-f is-c${TONE[n % k]}`, age = t - at[n], key = `f${n}`;
+        if (n >= started) L.push({ k: key, t: "cell", x: PX - 26 - 26 * (n - started), y: PY, w: 21, h: 34, r: 5, c, s: `${n}`, f: 11.5, g: 0, o: 0.92, ...step });
+        else if (age < LAT) L.push({ k: key, t: "cell", x: PX + (age + 0.5) * PW, y: PY, w: 34, h: 40, r: 8, c, s: `${n}`, f: 14, g: 0.3, z: 0.8, ...step });
+        else { const [x, y, w, h] = place(n); L.push({ k: key, t: "cell", x, y, w, h, r: 2, c, g: 0, z: 0.2, time: instant ? 0 : 0.34, ease: "io" }); }
+      });
+      // One line of cycles for each number of sums.
+      L.push({ k: "h1", t: "text", x: X0, y: 216, a: "start", s: "a new FMA starts in these cycles", c: "is-strong", f: 13 }, { k: "h2", t: "text", x: W - 8, y: 216, a: "end", s: "measured, 4096 values", c: "is-strong", f: 13 });
+      PLANS.forEach((q, r) => {
+        const y = RY(r), on = r === f.r, upto = on ? t : r < f.r ? q.end : -1;
+        L.push({ k: `hit${r}`, t: "area", x: 0, y: y - 19, w: W, h: 38, r: 8, c: on ? "is-soft is-c5 is-pick" : "is-bare is-pick", g: 0, z: 0, say: plural(q.k, "sum") });
+        L.push({ k: `rn${r}`, t: "text", x: 10, y, a: "start", s: plural(q.k, "sum"), c: on ? "is-strong is-c5" : "is-strong", f: 13.5 });
+        L.push({ k: `base${r}`, t: "line", x: X0, y: y + 12, x2: X0 + CW * (upto < 0 ? MOST : q.end), y2: y + 12, c: "is-axis", o: upto < 0 ? 0.35 : 1 });
+        q.at.forEach((s, n) => { if (s < upto || s === upto && upto < q.end) L.push({ k: `c${r}-${n}`, t: "cell", x: X0 + (s + 0.5) * CW, y, w: CW - 1.4, h: 18, r: 2, c: `is-f is-c${TONE[n % q.k]}`, g: on && s === upto ? 0.3 : 0, o: on || r < f.r ? 1 : 0.5 }); });
+        if (upto >= q.end) L.push({ k: `e${r}`, t: "text", x: X0 + CW * q.end + 9, y, a: "start", s: `${q.end} cycles`, c: r >= 2 ? "is-ok is-num" : "is-num", f: 14.5 }, { k: `m${r}`, t: "text", x: W - 8, y, a: "end", s: `${q.ns} ns`, c: r >= 2 ? "is-ok is-num" : "is-num", f: 14.5 });
+      });
+      if (t < end) L.push({ k: "now", t: "line", x: X0 + (t + 0.5) * CW, y: RY(f.r) - 17, x2: X0 + (t + 0.5) * CW, y2: RY(f.r) + 17, c: "is-cur", g: 0.3, ...step });
+      board.draw(L, instant);
+      if (tool) tool.set(String(k));
+      ui.setCaption(t === end ? [`With one sum, the 16 FMAs take **${end} cycles**. The unit was nearly empty all the time, because each FMA had to wait for the one before.`,
+        `Two sums need **${end} cycles**, nearly half as many. There are two FMAs in the unit now, but still two empty places.`,
+        `With four sums it takes **${end} cycles**. The unit is always full, so a new FMA starts in each cycle.`,
+        `Eight sums take **${end} cycles** too. The unit was already full with four, so more sums can't make the loop faster. The measured times agree with this.`][f.r]
+        : k === 1 ? "A distance of 128 values needs 16 FMAs. If all of them add to the same sum, an FMA can only start when the one before has left the unit."
+          : k === 2 ? "Now the FMAs with even numbers add to s0 and the others to s1. While one sum is in the unit, the other one can go in too."
+            : k === 4 ? "With four sums, s0 comes out of the unit just when the next FMA needs it. So the FMAs never have to wait."
+              : "Eight sums would allow eight FMAs in the unit, but it can only take one new FMA in each cycle, because the core can't load the values any faster.");
+    }
+    const player = new Player(fig, { frames, interval: 170, apply: draw });
+    const jump = (r) => { player.touched = true; player.pause(); player.go(first[r], true); player.play(); };
+    board.pick((key) => { if (key.startsWith("hit")) jump(+key.slice(3)); });
+    tool = tools(ui).toggle("Sums", PLANS.map((p) => [String(p.k), String(p.k)]), "1", (k) => jump(PLANS.findIndex((p) => String(p.k) === k)));
+    player.playWhenVisible();
   });
 
   /* ------------------------------------------------ product quantization */
   register("pq-adc", (fig) => {
-    // A vector of 8 values in 4 parts of 2; each part has 4 centroids (codes 0-3).
-    const BOOK = [
-      [[2, 8], [7, 3], [9, 9], [3, 2]],
-      [[1, 1], [6, 7], [2, 9], [8, 2]],
-      [[5, 5], [9, 1], [1, 6], [8, 8]],
-      [[3, 7], [7, 7], [2, 2], [8, 3]],
+    const W = 860, H = 442, PARTS = 4, K = 8, N = 520, PW = 197, GAP = 24, PY = 38, PH = 150, UX = 14, UY = (UX * PH) / PW;
+    const ui = frame(fig, { title: "Four small numbers instead of eight values" });
+    const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
+    const left = (j) => j * (PW + GAP), X = (j, v) => left(j) + (v / UX) * PW, Y = (v) => PY + PH - (v / UY) * PH;
+    // The part of the training vectors that each plane shows, and k-means on it.
+    const BLOBS = [
+      [[0.2, 0.25, 1.1, 0.7, 0.4, 3], [0.7, 0.2, 1.4, 0.6, 0, 3], [0.45, 0.6, 1.0, 1.0, 0, 3], [0.85, 0.65, 0.8, 1.2, 0, 3], [0.15, 0.8, 1.0, 0.7, 0, 2]],
+      [[0.3, 0.5, 2.6, 0.7, 0.8, 5], [0.75, 0.3, 1.0, 1.0, 0, 3], [0.8, 0.8, 1.2, 0.6, 0, 3], [0.15, 0.15, 0.8, 0.8, 0, 2]],
+      [[0.5, 0.5, 3.0, 0.8, -0.6, 6], [0.2, 0.2, 1.0, 0.7, 0, 2], [0.82, 0.82, 0.9, 0.8, 0, 3]],
+      [[0.25, 0.3, 1.2, 0.8, 0, 3], [0.6, 0.65, 1.3, 1.3, 0, 4], [0.85, 0.2, 0.9, 0.9, 0, 3], [0.2, 0.82, 1.2, 0.6, 0, 3]],
     ];
-    const x = [7, 4, 2, 8, 9, 2, 3, 6];
-    const q = [3, 3, 5, 6, 8, 8, 4, 2];
-    const code = BOOK.map((b, j) => {
-      const part = [x[2 * j], x[2 * j + 1]];
-      let best = 0;
-      b.forEach((c, k) => { if (d2(part, c) < d2(part, b[best])) best = k; });
-      return best;
+    const data = BLOBS.map((b, j) => groups(40 + j, N, UX, UY, b, 0.12, 0.35)), r = rng(91);
+    const books = data.map((P) => {
+      const C = [P[Math.floor(r() * N)].slice()];                          // k-means++, then Lloyd's rounds
+      while (C.length < K) { const w = P.map((p) => Math.min(...C.map((c) => d2(c, p)))), all = w.reduce((a, b) => a + b, 0); let u = r() * all, i = 0; while (u > w[i]) u -= w[i++]; C.push(P[i].slice()); }
+      for (let round = 0; round < 12; round++) { const sum = C.map(() => [0, 0, 0]); for (const p of P) { const s = sum[nearest(C, p)]; s[0] += p[0]; s[1] += p[1]; s[2]++; } sum.forEach(([x, y, n], c) => { if (n) C[c] = [x / n, y / n]; }); }
+      return C.sort((a, b) => a[0] - b[0]);
     });
-    const table = BOOK.map((b, j) => b.map((c) => d2([q[2 * j], q[2 * j + 1]], c)));
-    const approx = table.reduce((t, row, j) => t + row[code[j]], 0);
-    const exact = x.reduce((t, v, i) => t + (v - q[i]) ** 2, 0);
-    const recon = code.flatMap((c, j) => BOOK[j][c]);
-    const frames = [{ upto: -1, cap: "A vector of 8 numbers. Product quantization cuts it into **4 parts of 2 numbers**. Each part has its own small codebook of 4 centroids (in practice 256), found by k-means on the parts of many vectors." }];
-    for (let j = 0; j < 4; j++) frames.push({ upto: j, cap: `Part ${j + 1}, (${x[2 * j]}, ${x[2 * j + 1]}): its nearest centroid in codebook ${j + 1} is number **${code[j]}**, (${BOOK[j][code[j]].join(", ")}). Only that number is stored.` });
-    frames.push({ upto: 4, codeOnly: true, cap: `The vector is stored as its code **${code.join(" ")}**: 4 numbers of 2 bits instead of 8 numbers of 32 bits. It now stands for (${recon.join(", ")}), close to the original.` });
-    frames.push({ upto: 4, table: true, cap: "A query comes. For each part of the query and each centroid of that part, compute the distance once: a table of 4 × 4 numbers. It does not depend on the vectors in the database." });
-    frames.push({ upto: 4, table: true, sum: true, cap: `The approximate distance to the vector is the sum of one entry per part, chosen by the code: **${table.map((r, j) => r[code[j]]).join(" + ")} = ${approx}**. The exact distance is ${exact}. No vector is read, and the table stays in the L1 cache: four lookups and three additions per vector.` });
-    const ui = frame(fig, { title: "Product quantization and distance tables" });
-    ui.stage.classList.add("is-plain");
-    const box = h("div", { class: "vx-pq" });
-    ui.stage.appendChild(box);
-    new Player(fig, {
-      frames, interval: 2200,
-      apply: (f) => {
-        box.textContent = "";
-        box.appendChild(cells(x, (i) => (Math.floor(i / 2) === f.upto ? "is-cur" : Math.floor(i / 2) < f.upto ? "is-done" : "") + (i % 2 === 1 && i < 7 ? " vx-gap" : ""), "vector"));
-        const books = h("div", { class: "vx-books" });
-        BOOK.forEach((b, j) => {
-          const W = 112, H = 112, pad = 10;
-          const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-book", role: "img", "aria-hidden": "true" });
-          const Xs = (v) => pad + (v / 10) * (W - 2 * pad), Ys = (v) => H - pad - (v / 10) * (H - 2 * pad);
-          s("rect", { x: pad, y: pad, width: W - 2 * pad, height: H - 2 * pad, class: "vx-frame" }, svg);
-          const part = [x[2 * j], x[2 * j + 1]];
-          const qp = [q[2 * j], q[2 * j + 1]];
-          b.forEach((c, k) => {
-            const chosen = j <= f.upto && k === code[j];
-            if (f.table) seg(svg, Xs(qp[0]), Ys(qp[1]), Xs(c[0]), Ys(c[1]), f.sum && chosen ? "vx-link is-ok" : "vx-link is-faint");
-            s("circle", { cx: Xs(c[0]), cy: Ys(c[1]), r: chosen ? 6.5 : 5, class: chosen ? "vx-cent is-on" : "vx-cent" }, svg);
-            label(svg, Xs(c[0]), Ys(c[1]) + 0.5, String(k), "vx-cent-lbl");
-          });
-          if (j <= f.upto && !f.codeOnly && !f.table) dot(svg, Xs(part[0]), Ys(part[1]), 4, "vx-pt is-cur");
-          if (f.table) diamond(svg, Xs(qp[0]), Ys(qp[1]), 6);
-          books.appendChild(h("div", { class: "vx-bookbox" }, svg, h("span", { class: "vx-booklbl", text: `part ${j + 1}` })));
-        });
-        box.appendChild(books);
-        if (f.upto >= 0) box.appendChild(cells(code.map((c, j) => (j <= f.upto ? c : "")), (j) => (j <= f.upto ? "is-hit" : "is-empty"), "code"));
-        if (f.table) {
-          const t = h("div", { class: "vx-table" });
-          table.forEach((row, j) => t.appendChild(cells(row, (k) => (f.sum && k === code[j] ? "is-hit" : ""), `part ${j + 1}`)));
-          box.appendChild(panel("distance table of the query", "centroid 0 1 2 3", t));
+    const walls = books.map((C) => borders(C, [0, 0, UX, UY])), cell = data.map((P, j) => P.map((p) => nearest(books[j], p)));
+    const cloud = new Points(board, [0, 0, W, H], { palette: [...KINDS, mix("var(--vz-edge)", 95)], size: 1.9, under: true });
+    const cx = data.flatMap((P, j) => P.map((p) => X(j, p[0]) / W)), cy = data.flatMap((P) => P.map((p) => Y(p[1]) / H)), cc = cell.flat(), reach = data.flatMap((P, j) => P.map((p, i) => 0.05 + 0.9 * Math.min(1, far(p, books[j][cell[j][i]]) / 4)));
+
+    // Six vectors: x, which the reader can move, and five others that we only know as codes.
+    const vec = (seed) => { const u = rng(seed); return range(PARTS, (j) => data[j][Math.floor(u() * N)].slice()); };
+    let x = [[4.4, 8.4], [9.6, 8.8], [5.1, 6.1], [10.9, 3.6]], q = [[7.4, 7.2], [8.2, 6.2], [7.6, 7.4], [8.2, 5.8]];
+    const others = [3, 8, 14, 19, 27].map(vec), NAMES = ["x", "a", "b", "c", "d", "e"];
+    const encode = (v) => v.map((p, j) => nearest(books[j], p)), true2 = (v) => v.reduce((a, p, j) => a + d2(p, q[j]), 0);
+    const FILM = ["cut", "book", "code", "query", "sum", "more"];
+
+    function draw(name, i, instant) {
+      const L = [], code = encode(x), table = books.map((C, j) => C.map((c) => Math.round(d2(c, q[j])))), after = (s) => i >= FILM.indexOf(s), now = (s) => name === s && !instant;
+      board.clock(0, 0);
+      cloud.set({ x: cx, y: cy, c: after("book") ? cc : cc.map(() => 8), at: name === "book" ? reach : reach.map(() => -1), was: { c: cc.map(() => 8) } });
+      board.clock(1, now("book") ? 1 : 0);
+      for (let j = 0; j < PARTS; j++) {
+        const x0 = left(j), C = books[j], at = [X(j, x[j][0]), Y(x[j][1])], c = code[j], w = PW / K;
+        L.push({ k: `p${j}`, t: "area", x: x0, y: PY, w: PW, h: PH, r: 8, c: "is-line", g: 0, z: 0 });
+        // The two numbers of the part, above its plane.
+        x[j].forEach((v, e) => L.push({ k: `v${j}${e}`, t: "cell", x: x0 + PW / 2 + (e ? 27 : -27), y: 17, w: 50, h: 25, r: 5, c: after("code") ? "is-slot" : "is-c1", s: v.toFixed(1), f: 13, g: 0 }));
+        if (after("book")) {
+          walls[j].forEach(([a, b, p, s, u, t]) => L.push({ k: `w${j}-${a}-${b}`, t: "line", x: X(j, p), y: Y(s), x2: X(j, u), y2: Y(t), c: "is-line is-hair", o: 0.8 }));
+          if (after("query")) L.push({ k: `ql${j}`, t: "line", x: X(j, q[j][0]), y: Y(q[j][1]), x2: X(j, C[c][0]), y2: Y(C[c][1]), c: `is-c${c} is-bold`, g: 0.1 });
+          C.forEach((p, e) => L.push({ k: `c${j}-${e}`, t: "dot", x: X(j, p[0]), y: Y(p[1]), r: after("code") && e === c ? 10.5 : 8, c: `is-f is-c${e}`, s: `${e}`, f: 11, g: after("code") && e === c ? 0.3 : 0, z: 0.5, ...(name === "book" ? { delay: 0.05 * e } : {}) }));
         }
-        ui.setCaption(f.cap);
-      },
+        if (after("code")) L.push({ k: `sn${j}`, t: "line", x: at[0], y: at[1], x2: X(j, C[c][0]), y2: Y(C[c][1]), c: "is-c1 is-dash", start: [...at] });
+        L.push({ k: `x${j}`, t: "dot", x: at[0], y: at[1], r: 9, s: "x", f: 12, c: "is-f is-c1 is-grab", z: 0.9, g: after("code") ? 0 : 0.35, o: after("code") ? 0.85 : 1, say: `part ${j} of x` });
+        if (after("query")) L.push({ k: `q${j}`, t: "dot", x: X(j, q[j][0]), y: Y(q[j][1]), r: 9.5, s: "q", f: 12, c: "is-f is-c5 is-grab", z: 1, g: 0.4, say: `part ${j} of the query` });
+        // The code of the part, and the table of the distances from q to all of the centroids.
+        if (after("code")) L.push({ k: `k${j}`, t: "cell", x: x0 + PW / 2, y: 207, w: 40, h: 27, r: 6, c: `is-f is-c${c}`, s: `${c}`, f: 15, g: name === "code" ? 0.3 : 0, ...(now("code") ? { start: [X(j, C[c][0]), Y(C[c][1]), 20, 20], delay: 0.35, time: 0.6, ease: "io" } : {}) });
+        if (after("query")) table[j].forEach((v, e) => { const on = after("sum") && e === c; L.push({ k: `t${j}-${e}`, t: "cell", x: x0 + (e + 0.5) * w, y: 246, w: w - 2, h: on ? 30 : 25, r: 4, c: on || !after("sum") ? `is-f is-c${e}` : `is-c${e}`, s: `${v}`, f: v > 99 ? 10 : 12, g: on ? 0.3 : 0, o: !after("sum") || on ? 1 : 0.75, ...(now("query") ? { start: [X(j, C[e][0]), Y(C[e][1]), 16, 16], delay: 0.04 * e, time: 0.7, ease: "io" } : {}) }); });
+      }
+      // The six vectors in memory: first their numbers, then only their codes. A bar has one piece for each part.
+      {
+        const all = [x, ...others].map((v, n) => { const k = encode(v), parts = k.map((c, j) => table[j][c]); return { n, v, k, parts, sum: parts.reduce((a, b) => a + b, 0), exact: true2(v) }; });
+        const list = after("more") ? all.slice().sort((a, b) => a.sum - b.sum || a.n - b.n) : all, most = Math.max(...all.map((e) => Math.max(e.sum, e.exact))), scale = 410 / Math.max(120, most), B0 = 180, rh = 25, shown = after("more") ? 6 : after("sum") ? 1 : 0;
+        L.push({ k: "h0", t: "text", x: 38, y: 284, a: "start", s: after("code") ? "in memory" : "in memory: x and five other vectors", c: "is-strong", f: 12.5 });
+        if (shown) L.push({ k: "h1", t: "text", x: B0, y: 284, a: "start", s: "sum of the 4 table entries, and the true distance as a line", c: "is-strong", f: 12.5 });
+        list.forEach((e, row) => {
+          const y = 304 + rh * row, id = NAMES[e.n], fresh = name === "sum" ? now("sum") : now("more") && e.n > 0;
+          L.push({ k: `n${id}`, t: "text", x: 14, y, s: id, c: `is-strong ${e.n ? "" : "is-c1"}`, f: 14 });
+          if (!after("code")) { e.v.forEach((p, j) => p.forEach((v, o) => L.push({ k: `m${id}${j}${o}`, t: "cell", x: 58 + 44 * (2 * j + o), y, w: 41, h: 20, r: 4, c: e.n ? "is-mono" : "is-c1 is-mono", s: v.toFixed(1), f: 11.5, g: 0 }))); return; }
+          e.k.forEach((c, j) => L.push({ k: `o${id}${j}`, t: "cell", x: 50 + 27 * j, y, w: 24, h: 20, r: 4, c: `is-f is-c${c}`, s: `${c}`, f: 12, g: 0, ...(now("code") ? { start: [80 + 88 * j, y, 84, 20], delay: 0.8 + 0.06 * row, time: 0.6, ease: "io" } : {}) }));
+          if (row >= shown && !after("more")) return;
+          let s = 0;
+          e.parts.forEach((v, j) => { const w = Math.max(1.5, v * scale - 1.5), at = B0 + s * scale; L.push({ k: `b${id}${j}`, t: "cell", x: at + w / 2, y, w, h: 18, r: 3, c: `is-f is-c${e.k[j]}`, s: w > 20 ? `${v}` : "", f: 11, g: 0, ...(fresh ? { start: [left(j) + (e.k[j] + 0.5) * (PW / K), 246, PW / K - 2, 25], delay: 0.12 * j + (e.n ? 0.12 * row : 0), time: 0.6, ease: "io" } : {}) }); s += v; });
+          L.push({ k: `u${id}`, t: "line", x: B0 + e.exact * scale, y: y - 11, x2: B0 + e.exact * scale, y2: y + 11, c: "is-strong is-bold", ...(fresh ? { delay: 0.9 } : {}) });
+          L.push({ k: `r${id}`, t: "text", x: W - 6, y, a: "end", s: `sum ${e.sum}, true ${Math.round(e.exact)}`, c: "is-num", f: 13 });
+        });
+        draw.list = list;
+      }
+      board.draw(L, instant);
+      const list = draw.list, one = list.find((e) => e.n === 0), right = list.filter((e) => list.every((o) => o === e || (o.sum - e.sum) * (o.exact - e.exact) >= 0)).length;
+      ui.setCaption(name === "cut" ? "The vector x has 8 numbers. We cut it into 4 parts of 2 numbers, and draw each part as a point in a plane of its own. The small dots are the parts of many other vectors."
+        : name === "book" ? "In each plane, k-means finds 8 centroids. These four lists of centroids are the codebooks."
+          : name === "code" ? `We replace each part by the number of its nearest centroid. So x becomes the code **${code.join(" ")}**, which has only 4 × 3 bits, and we can throw the 8 numbers away.`
+            : name === "query" ? "Now a query q comes. For each part, we compute the squared distances from q to all 8 centroids (rounded to whole numbers here). This is the distance table, and we need it only once per query."
+              : name === "sum" ? `The code of x chooses one entry in each part of the table. Their sum is **${one.sum}**, and the true squared distance is ${Math.round(one.exact)}. You can drag q and x in each of the planes.`
+                : `For five other vectors we also need only their codes and 4 entries each. The sums aren't exact, but ${right === list.length ? "they put the six vectors in the right order" : "the near vectors are still near the top"}. You can drag q and see how the order changes.`);
+    }
+    const player = new Player(fig, { frames: FILM, interval: 3000, apply: draw });
+    board.drag((key, px, py) => {
+      const j = +key[1], v = [clamp(((px - left(j)) / PW) * UX, 0.3, UX - 0.3), clamp(((PY + PH - py) / PH) * UY, 0.3, UY - 0.3)];
+      if (key[0] === "x") x = x.map((p, n) => (n === j ? v : p)); else q = q.map((p, n) => (n === j ? v : p));
+      player.touched = true; player.pause(); player.go(player.i, true);
     });
+    player.playWhenVisible();
   });
 
-  /* ------------------------------------------------------------ fast scan */
+  /* ---------------------------------------------------------- fast scan */
   register("fast-scan", (fig) => {
-    // 4 parts with 16 centroids each (4-bit codes), 32 vectors in a block.
-    const rng = mulberry32(11);
-    const M = 4;
-    const LUT = Array.from({ length: M }, () => Array.from({ length: 16 }, () => Math.floor(rng() * 25)));
-    const CODES = Array.from({ length: 32 }, () => Array.from({ length: M }, () => Math.floor(rng() * 16)));
-    const frames = [{ j: -1, cap: "A block of **32 vectors** with 4-bit codes: 16 centroids per part. The 16 entries of the table of a part are rounded to bytes, so one table fills 16 bytes: half a 256-bit register." }];
-    const sums = new Array(32).fill(0);
-    for (let j = 0; j < M; j++) {
-      frames.push({ j, step: "codes", sums: sums.slice(), cap: `Part ${j + 1}: one 16-byte load brings the codes of all 32 vectors (two 4-bit codes per byte). The low 4 bits go to the low half of the register (vectors 1–16), the high 4 bits to the high half (vectors 17–32).` });
-      for (let v = 0; v < 32; v++) sums[v] += LUT[j][CODES[v][j]];
-      frames.push({ j, step: "shuffle", sums: sums.slice(), cap: `**vpshufb**: every byte of the code register picks the table entry with its number, in both halves at once: 32 lookups in one instruction. Then the bytes are added to 16-bit sums.` });
+    const W = 860, H = 436, M = 4, LW = 24.4, GAP = 14, X0 = 60, BASE = 416, SCALE = 0.27;
+    const ui = frame(fig, { title: "One instruction looks up 32 values" });
+    const board = new Board(ui, W, H, { min: 680, grow: 1.15 });
+    const show = facts(ui.stage);
+    const r = rng(23), X = (i) => X0 + (i + 0.5) * LW + (i >= 16 ? GAP : 0);
+    // The tables: distances from the query to 16 centroids, as bytes. Near vectors have small entries in all parts.
+    const tables = range(M, () => shuffle(range(16, (c) => Math.min(255, Math.round(6 + 15.5 * c + 14 * r()))), r));
+    const near = range(32, () => (r() < 0.22 ? 0.3 : 1)), codes = tables.map((T) => { const by = range(16).sort((a, b) => T[a] - T[b]); return near.map((s) => by[Math.min(15, Math.floor(16 * r() * s))]); });
+    const value = codes.map((C, j) => C.map((c) => tables[j][c])), total = range(32, (i) => value.reduce((a, v) => a + v[i], 0)), limit = 262;
+    const FILM = [{ t: "start", j: 0 }, ...range(M, (j) => ["load", "shuffle", "add"].map((t) => ({ t, j }))).flat(), { t: "compare", j: M - 1 }];
+    function draw(f, step, instant) {
+      const { t, j } = f, L = [], T = tables[j], loaded = t !== "start", done = t === "add" || t === "compare" ? j + 1 : j, now = (s) => t === s && !instant;
+      const name = (k, y, s) => L.push({ k, t: "text", x: X0 - 12, y, a: "end", s, c: "is-strong", f: 12.5 });
+      const rowC = 122, rowV = 176;
+      name("n0", 40, "table"); name("n1", rowC, "codes"); if (t !== "compare") name("n2", rowV, "result"); name("n3", BASE - 40, "sums");
+      // The register with the table: the same 16 bytes in both halves.
+      for (const h of [0, 1]) {
+        L.push({ k: `half${h}`, t: "text", x: X(16 * h + 7.5), y: 11, s: loaded ? `the 16 bytes of part ${j}${h ? ", again" : ""}` : h ? "the high half of the register" : "the low half of the register", f: 12 });
+        T.forEach((v, c) => {
+          const x = X(16 * h + c), used = t === "shuffle" && codes[j].slice(16 * h, 16 * h + 16).includes(c);
+          L.push({ k: `i${h}-${c}`, t: "text", x, y: 62, s: `${c}`, c: "is-tick", f: 10 });
+          L.push(loaded ? { k: `t${h}-${c}`, t: "cell", x, y: 40, w: LW - 2, h: 26, r: 4, c: "is-v is-f", v: v / 255, s: `${v}`, f: 11, g: used ? 0.25 : 0, z: used ? 0.7 : 0.2 } : { k: `t${h}-${c}`, t: "cell", x, y: 40, w: LW - 2, h: 26, r: 4, c: "is-slot", s: "" });
+        });
+      }
+      for (let i = 0; i < 32; i++) {
+        const c = codes[j][i], h = i < 16 ? 0 : 1, from = [X(16 * h + c), 40];
+        L.push(loaded ? { k: `c${i}`, t: "cell", x: X(i), y: rowC, w: LW - 2, h: 24, r: 4, c: "is-mono", s: `${c}`, f: 12, g: 0 } : { k: `c${i}`, t: "cell", x: X(i), y: rowC, w: LW - 2, h: 24, r: 4, c: "is-slot", s: "" });
+        if (t === "shuffle") L.push({ k: `w${i}`, t: "line", x: from[0], y: 72, x2: X(i), y2: rowC - 14, c: "is-hair", o: 0.5 });
+        // The sum of a vector grows by one piece per part, as high as its value.
+        let y = BASE;
+        for (let p = 0; p < done; p++) { const v = value[p][i], tall = Math.max(2, v * SCALE), good = t === "compare" && total[i] < limit; L.push({ k: `v${p}-${i}`, t: "cell", x: X(i), y: y - tall / 2, w: LW - 5, h: tall - 1, r: 2, c: "is-v is-f", v: v / 255, s: "", g: good ? 0.2 : 0, o: t !== "compare" || good ? 1 : 0.32, ...(now("add") && p === j ? { time: 0.75, ease: "io" } : {}) }); y -= tall; }
+        if (t === "shuffle") L.push({ k: `v${j}-${i}`, t: "cell", x: X(i), y: rowV, w: LW - 2, h: 24, r: 4, c: "is-v is-f", v: value[j][i] / 255, s: `${value[j][i]}`, f: 11, g: 0.1, z: 0.8, ...(now("shuffle") ? { start: [from[0], from[1], LW - 2, 26], time: 0.95, ease: "io", hop: 0 } : {}) });
+        else if (t !== "compare") L.push({ k: `vs${i}`, t: "cell", x: X(i), y: rowV, w: LW - 2, h: 24, r: 4, c: "is-slot", s: "" });
+        if (t === "compare" && total[i] < limit) L.push({ k: `a${i}`, t: "text", x: X(i), y: y - 11, s: `${total[i]}`, c: "is-ok is-num", f: 11.5 });
+      }
+      L.push({ k: "base", t: "line", x: X0, y: BASE, x2: X(31) + LW / 2, y2: BASE, c: "is-axis" });
+      if (t === "compare") L.push({ k: "lim", t: "line", x: X0 - 4, y: BASE - limit * SCALE, x2: X(31) + LW / 2 + 4, y2: BASE - limit * SCALE, c: "is-ok is-dash is-thin", start: [X0 - 4, BASE - limit * SCALE], time: 0.6 }, { k: "lt", t: "text", x: X0 - 12, y: BASE - limit * SCALE, a: "end", s: `${limit}`, c: "is-ok is-num", f: 12.5 });
+      board.draw(L, instant);
+      const shuffles = t === "start" ? 0 : t === "load" ? j : j + 1, good = total.filter((v) => v < limit).length;
+      show([["lookups", String(32 * shuffles)], ["shuffle instructions", String(shuffles), "is-ok"]]);
+      ui.setCaption(t === "start" ? "A block of 32 vectors, and one lane for each of them. A vector has 4 codes of 4 bits, one for each part."
+        : t === "load" ? (j === 0 ? "Part 0 has a table with 16 distances, one byte each. We put it in both halves of a register. A second register gets the codes of the 32 vectors." : `Then we load the table of part ${j}, and the codes of the 32 vectors for this part.`)
+          : t === "shuffle" ? (j === 0 ? "`vpshufb` uses each code as a place in the table of its half. So **32 lookups** happen in one instruction." : "One instruction for 32 lookups again.")
+            : t === "add" ? (j === 0 ? "We add the 32 values to the sums of the 32 vectors. A short blue piece means that the vector is near to the query in this part." : `The sums have ${plural(j + 1, "part")} now.`)
+              : `At the end, we compare the 32 sums with the worst result that we have so far, which is ${limit} here. Only ${good === 1 ? "1 vector is" : `${good} vectors are`} better, so only ${good === 1 ? "this one goes" : "these go"} into the heap.`);
     }
-    frames.push({ j: M, sums: sums.slice(), cap: `After ${M} parts the 32 sums are ready: about two instructions per part for 32 vectors. A scalar loop does 32 separate lookups per part. On our machine: **1.4 ns per vector** instead of 13.8 (the 4-bit codes of 200,000 vectors with 32 parts).` });
-    const ui = frame(fig, { title: "Fast scan: 32 lookups in one instruction" });
-    ui.stage.classList.add("is-plain");
-    const box = h("div", { class: "vx-fs" });
-    ui.stage.appendChild(box);
-    const hex = (v) => v.toString(16).toUpperCase();
-    new Player(fig, {
-      frames, interval: 2000,
-      apply: (f) => {
-        box.textContent = "";
-        const j = Math.min(f.j, M - 1);
-        if (f.j >= 0 && f.j < M) {
-          const lut = LUT[j];
-          box.appendChild(panel(`table of part ${j + 1}`, "16 bytes, in both halves", cells(lut, (c) => (f.step === "shuffle" ? "is-hl" : ""), "entry"), cells([...Array(16).keys()].map(hex), () => "vx-idx", "code")));
-          const lo = CODES.slice(0, 16).map((c) => hex(c[j])), hi = CODES.slice(16).map((c) => hex(c[j]));
-          box.appendChild(panel("codes", "one register: two halves", cells(lo, () => "is-cur", "1–16"), cells(hi, () => "is-cur", "17–32")));
-          if (f.step === "shuffle") {
-            box.appendChild(panel("looked up", "vpshufb", cells(CODES.slice(0, 16).map((c) => lut[c[j]]), () => "is-hit", "1–16"), cells(CODES.slice(16).map((c) => lut[c[j]]), () => "is-hit", "17–32")));
-          }
-        }
-        if (f.sums) box.appendChild(panel("sums (16 bits)", f.j >= M ? "done" : `after part ${f.step === "shuffle" ? j + 1 : j}`, cells(f.sums.slice(0, 16), () => (f.j >= M ? "is-done" : ""), "1–16"), cells(f.sums.slice(16), () => (f.j >= M ? "is-done" : ""), "17–32")));
-        ui.setCaption(f.cap);
-      },
-    });
+    const player = new Player(fig, { frames: FILM.map((f) => ({ ...f, hold: f.t === "start" || f.t === "compare" ? 1.6 : f.j ? 0.7 : 1.4 })), interval: 2000, apply: draw });
+    player.playWhenVisible();
   });
 
   /* ------------------------------------------------------------- SimHash */
   register("simhash", (fig) => {
-    let planes = 16;
-    let seed = 1;
-    let a = [0.8, 0.35], b = [0.45, 0.75];
-    let normals = [];
-    const ui = frame(fig, { title: "SimHash: the angle from bits" });
-    ui.stage.classList.add("is-plain");
-    const W = 440, H = 300, S = 120, cx = W / 2, cy = H / 2 + 10;
-    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot", role: "img", "aria-hidden": "true" });
-    ui.stage.appendChild(svg);
-    const bitsBox = h("div", { class: "vx-bits" });
-    ui.stage.appendChild(bitsBox);
-    const tools = toolbar(ui);
-    slider(tools, "Planes", { min: 4, max: 64, step: 4, value: planes, format: (v) => String(v) }, (v) => { planes = v; make(); draw(); });
-    button(tools, "New planes", () => { seed++; make(); draw(); });
-    tools.appendChild(h("span", { class: "viz-label", text: "Drag the arrow tips." }));
-    function make() {
-      const rng = mulberry32(seed * 97);
-      normals = Array.from({ length: planes }, () => { const t = rng() * Math.PI; return [Math.cos(t + Math.PI / 2), Math.sin(t + Math.PI / 2)]; });
+    const W = 860, H = 420, O = [196, 208], R = 176, SETS = 700, B0 = 430, BW = W - B0 - 8, SIZES = [4, 8, 16, 32, 64, 128, 256];
+    const ui = frame(fig, { title: "Count the lines between two arrows" });
+    const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
+    const r = rng(17);
+    let a = -0.42, b = -1.28, size = 3, lines = [], turn = 0;
+    const lens = { a: 150, b: 138 }, fresh = () => { lines = range(256, () => r() * Math.PI); turn++; };
+    fresh();
+    // The bit of an arrow is 1 if it's on the positive side of the line.
+    const bit = (line, v) => (Math.cos(v - line - Math.PI / 2) >= 0 ? 1 : 0);
+    const angle = () => { const d = Math.abs(((a - b) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI); return d; };
+    // The same experiment many times: each dot is the estimate of another set of random lines.
+    const cloud = new Points(board, [0, 0, W, H], { palette: ["var(--vz-bad)", mix("var(--vz-c1)", 82)], size: 2.7, arc: 0.15 });
+    const luck = range(SETS, () => { const q = rng(1000 + Math.floor(r() * 1e9)); return Float32Array.from({ length: 256 }, () => q()); });
+    const HX = B0, HW = BW, HY = 372, SPAN = Math.PI;
+    const AX = (v) => HX + (v / SPAN) * HW;
+
+    function draw(instant) {
+      const n = SIZES[size], L = [], th = angle(), p = th / Math.PI, use = lines.slice(0, n), A = use.map((l) => bit(l, a)), B = use.map((l) => bit(l, b)), diff = A.map((v, i) => v !== B[i]), ham = diff.filter(Boolean).length, est = (Math.PI * ham) / n;
+      const tip = (v, l) => [O[0] + l * Math.cos(v), O[1] + l * Math.sin(v)], deg = (v) => `${((v * 180) / Math.PI).toFixed(n > 16 ? 1 : 0)}°`;
+      L.push({ k: "disc", t: "dot", x: O[0], y: O[1], r: R, c: "is-ring is-hair", g: 0, z: 0, o: 0.7 });
+      // The lines through the origin. A line that separates the arrows is red.
+      use.forEach((l, i) => { const u = tip(l, R), v = tip(l + Math.PI, R), w = n > 64 ? "is-hair" : n > 16 ? "is-thin" : "is-line"; L.push({ k: `l${i}`, t: "line", x: u[0], y: u[1], x2: v[0], y2: v[1], c: diff[i] ? `is-bad ${n > 64 ? "is-thin" : ""}` : w, g: diff[i] && n <= 32 ? 0.15 : 0, o: diff[i] ? (n > 64 ? 0.8 : 1) : n > 64 ? 0.35 : 0.7, time: 0.9, ease: "io" }); });
+      const arc = range(17, (i) => { const from = a, d = ((b - a) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI; return tip(from + (d * i) / 16, 52); });
+      L.push(...curve("arc", arc, "is-strong is-line", { o: 0.9 }));
+      const mid = arc[8], ml = Math.hypot(mid[0] - O[0], mid[1] - O[1]) || 1;
+      for (const [k, v, c, s] of [["a", a, "is-c5", "a"], ["b", b, "is-c0", "b"]]) { const e = tip(v, lens[k] - 13), t = tip(v, lens[k]); L.push({ k: `s${k}`, t: "line", x: O[0], y: O[1], x2: e[0], y2: e[1], c: `${c} is-wide`, head: 12, g: 0.25 }); L.push({ k: `t${k}`, t: "dot", x: t[0], y: t[1], r: 12, s, f: 14, c: `is-f is-grab ${c}`, z: 1, g: 0.4, say: `arrow ${s}` }); }
+      if (th > 0.55) L.push({ k: "th", t: "text", x: O[0] + ((mid[0] - O[0]) / ml) * 78, y: O[1] + ((mid[1] - O[1]) / ml) * 78, s: deg(th), c: "is-num is-strong", f: 15 });
+      L.push({ k: "o", t: "dot", x: O[0], y: O[1], r: 4, c: "is-f is-c7", g: 0, z: 0.2 });
+
+      // The two hashes, one bit per line, and their difference.
+      const cw = BW / n, gap = n > 64 ? 0 : 1, digits = cw > 11;
+      const strip = (k, y, bits, on, off) => bits.forEach((v, i) => L.push({ k: `${k}${i}`, t: "cell", x: B0 + (i + 0.5) * cw, y, w: Math.max(0.9, cw - gap), h: 25, r: n > 64 ? 0 : 3, c: v ? on : off, s: digits ? String(+v) : "", f: Math.min(13, cw * 0.95), g: 0 }));
+      const row = (k, y, s, c) => L.push({ k, t: "text", x: B0, y, a: "start", s, c: `is-strong ${c}`, f: 13 });
+      row("ha", 12, "hash of a", "is-c5"); strip("A", 36, A, "is-f is-c5", "is-slot");
+      row("hb", 70, "hash of b", "is-c0"); strip("B", 94, B, "is-f is-c0", "is-slot");
+      row("hx", 128, `different bits: ${ham} of ${n}`, "is-bad"); strip("X", 152, diff, "is-f is-bad", "is-slot");
+
+      // The estimates of many sets of lines, as piles of dots over the angle.
+      const heap = new Map(), x = new Float32Array(SETS), y = new Float32Array(SETS), hs = luck.map((u) => { let c = 0; for (let i = 0; i < n; i++) c += u[i] < p; return c; });
+      const wide = Math.max(1, Math.min(9, Math.floor(((Math.PI / n / SPAN) * HW) / 4.2))), most = Math.max(...range(n + 1, (h) => hs.filter((v) => v === h).length)), up = Math.min(4.2, 132 / Math.ceil(most / wide));
+      hs.forEach((h, i) => { const c = heap.get(h) || 0; heap.set(h, c + 1); x[i] = (AX((Math.PI * h) / n) + (h === 0 ? c % wide : h === n ? -(c % wide) : (c % wide) - (wide - 1) / 2) * 4.2) / W; y[i] = (HY - 4 - Math.floor(c / wide) * up) / H; });
+      cloud.set({ x, y, c: hs.map((h) => (h === ham ? 0 : 1)), delay: Float32Array.from({ length: SETS }, (_, i) => (i % 97) / 97) }, { time: instant ? 0.1 : 1, instant });
+      row("hh", 204, `the estimates of ${SETS} other sets of ${n} lines`, "");
+      L.push({ k: "ax", t: "line", x: HX, y: HY, x2: HX + HW, y2: HY, c: "is-axis" });
+      [0, 45, 90, 135, 180].forEach((d) => L.push({ k: `d${d}`, t: "text", x: AX((d * Math.PI) / 180), y: HY + 14, s: `${d}°`, c: "is-tick", a: d === 0 ? "start" : d === 180 ? "end" : "middle" }));
+      L.push({ k: "true", t: "line", x: AX(th), y: 222, x2: AX(th), y2: HY + 4, c: "is-ok is-bold", g: 0.2 }, { k: "tt", t: "text", x: AX(th) + (th > 2 ? -8 : 8), y: 226, a: th > 2 ? "end" : "start", s: `true angle ${deg(th)}`, c: "is-ok is-num", f: 12.5 });
+      L.push({ k: "est", t: "line", x: AX(est), y: HY + 24, x2: AX(est), y2: HY + 38, c: "is-bad is-bold", head: 0 }, { k: "et", t: "text", x: clamp(AX(est) + 8, HX, HX + HW - 90), y: HY + 33, a: "start", s: `our estimate ${deg(est)}`, c: "is-bad is-num", f: 12.5 });
+      board.draw(L, instant);
+      ui.setCaption(`${ham === 0 ? "None" : ham === 1 ? "One" : ham} of the ${n} lines ${ham < 2 ? "lies" : "lie"} between the arrows, so the two hashes ${ham ? `differ in ${ham === 1 ? "one bit" : `${ham} bits`}` : "are the same"}, and the estimate is 180°\u00a0·\u00a0${ham}\u00a0/\u00a0${n}\u00a0=\u00a0**${deg(est)}**. ${n <= 8 ? "With so few lines, the estimate can be far away from the true angle." : n >= 128 ? "With this many lines, almost every set gives a good estimate." : "Another set of lines gives a different estimate, but most of them are near the true angle."}`);
     }
-    let grab = null;
-    svg.style.touchAction = "none";
-    svg.addEventListener("pointerdown", (e) => {
-      const p = svgPoint(svg, e);
-      const v = [(p.x - cx) / S, (cy - p.y) / S];
-      grab = d2(v, a) < d2(v, b) ? "a" : "b";
-      svg.setPointerCapture(e.pointerId);
-      move(v);
-    });
-    svg.addEventListener("pointermove", (e) => { if (grab) { const p = svgPoint(svg, e); move([(p.x - cx) / S, (cy - p.y) / S]); } });
-    svg.addEventListener("pointerup", () => { grab = null; });
-    svg.addEventListener("pointercancel", () => { grab = null; });
-    function move(v) {
-      const L = Math.hypot(v[0], v[1]) || 1;
-      const u = [v[0] / L * Math.min(1.05, Math.max(0.35, L)), v[1] / L * Math.min(1.05, Math.max(0.35, L))];
-      if (grab === "a") a = u; else b = u;
-      draw();
-    }
-    const bit = (n, v) => (n[0] * v[0] + n[1] * v[1] >= 0 ? 1 : 0);
-    function draw() {
-      svg.textContent = "";
-      const ba = normals.map((n) => bit(n, a)), bb = normals.map((n) => bit(n, b));
-      normals.forEach((n, k) => {
-        const dx = -n[1], dy = n[0];
-        seg(svg, cx - dx * 1.25 * S, cy + dy * 1.25 * S, cx + dx * 1.25 * S, cy - dy * 1.25 * S, ba[k] !== bb[k] ? "vx-plane is-diff" : "vx-plane");
-      });
-      const arrow = (v, cls, name) => {
-        seg(svg, cx, cy, cx + v[0] * S, cy - v[1] * S, `vx-arrow ${cls}`);
-        dot(svg, cx + v[0] * S, cy - v[1] * S, 7, `vx-tip ${cls}`);
-        label(svg, cx + v[0] * S * 1.13, cy - v[1] * S * 1.13 + 4, name, `vx-name ${cls}`);
-      };
-      arrow(a, "c5", "a");
-      arrow(b, "c0", "b");
-      const ham = ba.filter((x, k) => x !== bb[k]).length;
-      const angle = Math.acos(clamp((a[0] * b[0] + a[1] * b[1]) / (Math.hypot(...a) * Math.hypot(...b)), -1, 1)) * 180 / Math.PI;
-      const est = ham / planes * 180;
-      bitsBox.textContent = "";
-      bitsBox.append(cells(ba, (k) => (ba[k] !== bb[k] ? "is-bad" : ""), "a"), cells(bb, (k) => (ba[k] !== bb[k] ? "is-bad" : ""), "b"));
-      ui.setCaption(`Each line through the origin gives one bit: on which side of it a vector is. **${ham} of ${planes}** bits differ (red lines): a line separates a and b with probability angle/180°, so the estimate is ${ham}/${planes} × 180° = **${fix(est, 0)}°**; the true angle is ${fix(angle, 0)}°. With 64 or 128 bits, XOR and popcount compare two hashes in a few instructions.`);
-    }
-    make();
-    draw();
+    const tool = tools(ui);
+    tool.button("New lines", () => { fresh(); draw(false); }, "is-primary");
+    tool.slider("Lines", { min: 0, max: SIZES.length - 1, value: size, format: (v) => String(SIZES[v]) }, (v) => { size = v; draw(false); });
+    board.drag((key, x, y) => { const v = Math.atan2(y - O[1], x - O[0]), l = clamp(Math.hypot(x - O[0], y - O[1]), 70, R - 14); if (key === "ta") { a = v; lens.a = l; } else { b = v; lens.b = l; } draw(true); });
+    draw(true);
   });
 
   /* ============================================ chapter 24: graph indexes */
 
-  // A navigable small world graph (Malkov et al. 2014): points inserted in a
-  // random order, each linked in both directions to its m nearest among the
-  // earlier ones. Links are never removed, so the early points keep the long
-  // links they got while the graph was still sparse.
-  function nswGraph(points, m, seed) {
-    const n = points.length;
-    const order = points.map((_, i) => i);
-    const rng = mulberry32(seed);
-    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    const adj = points.map(() => []);
-    const inserted = [];
-    for (const u of order) {
-      const near = inserted.map((v) => [d2(points[u], points[v]), v]).sort((a, b) => a[0] - b[0]).slice(0, m).map((x) => x[1]);
-      for (const v of near) {
-        adj[u].push(v);
-        adj[v].push(u);
+  // Links in both directions between each point and its m nearest: of all the points, or of those that came before it.
+  function linkNearest(P, m, order) {
+    const links = P.map(() => []), edges = [], at = order || range(P.length), has = new Set();
+    at.forEach((v, i) => {
+      const pool = order ? at.slice(0, i) : at.filter((u) => u !== v);
+      for (const [, k] of best(pool.length, m, (j) => d2(P[pool[j]], P[v]))) {
+        const u = pool[k], key = u < v ? `${u}-${v}` : `${v}-${u}`;
+        if (has.has(key)) continue;
+        has.add(key); links[v].push(u); links[u].push(v); edges.push([v, u, i]);
       }
-      inserted.push(u);
-    }
-    return { adj, entry: order[0] };
-  }
-  // Each point linked to its k nearest (and back): only short links.
-  function knnGraph(points, k) {
-    const adj = points.map(() => new Set());
-    points.forEach((p, u) => {
-      points.map((q, v) => [d2(p, q), v]).filter(([, v]) => v !== u).sort((a, b) => a[0] - b[0]).slice(0, k).forEach(([, v]) => { adj[u].add(v); adj[v].add(u); });
     });
-    return { adj: adj.map((x) => [...x]), entry: 0 };
+    return { P, links, edges };
   }
-  function drawGraph(g, P, points, adj, edgeCls = () => "vx-edge") {
-    const done = new Set();
-    adj.forEach((list, u) => list.forEach((v) => {
-      const key = u < v ? `${u}-${v}` : `${v}-${u}`;
-      if (done.has(key)) return;
-      done.add(key);
-      seg(g, P.X(points[u][0]), P.Y(points[u][1]), P.X(points[v][0]), P.Y(points[v][1]), edgeCls(u, v));
-    }));
+  // Greedy search: the path of nodes, the nodes whose distance it computes, and how many there were after each step.
+  function greedy({ P, links }, start, q) {
+    const path = [start], seen = new Set([start]), work = [];
+    for (let v = start, d = d2(P[v], q); ;) {
+      let next = -1;
+      for (const u of links[v]) { seen.add(u); const e = d2(P[u], q); if (e < d) { d = e; next = u; } }
+      work.push(seen.size);
+      if (next < 0) return { path, seen, work };
+      path.push(v = next);
+    }
   }
-  const GRAPH_POINTS = clustered(mulberry32(41), 64, [[0.15, 0.2], [0.55, 0.15], [0.85, 0.35], [0.3, 0.6], [0.7, 0.75], [0.12, 0.85]], 0.08);
+  /* Beam search, as in the chapter: the ef best nodes, nearest first. `told` hears about each node that is expanded:
+     the node, its new neighbours, and copies of the candidates and the results after this step. */
+  function beamSearch(P, linksOf, q, starts, ef, told) {
+    const seen = new Set(starts), cand = [], res = [], put = (list, e) => { let j = list.length; while (j && list[j - 1][0] > e[0]) j--; list.splice(j, 0, e); };
+    for (const v of starts) { const e = [d2(P[v], q), v]; put(cand, e); put(res, e); }
+    while (cand.length) {
+      const c = cand[0];
+      if (res.length >= ef && c[0] > res[res.length - 1][0]) { if (told) told({ stop: true, c, fresh: [], cand: cand.slice(), res: res.slice() }); break; }
+      cand.shift();
+      const fresh = [];
+      for (const u of linksOf(c[1])) {
+        if (seen.has(u)) continue;
+        seen.add(u);
+        const n = [d2(P[u], q), u], good = res.length < ef || n[0] < res[res.length - 1][0];
+        fresh.push([u, good]);
+        if (good) { put(cand, n); put(res, n); if (res.length > ef) res.pop(); }
+      }
+      if (told) told({ c, fresh, cand: cand.slice(), res: res.slice() });
+    }
+    return { res, seen };
+  }
+  const TOWNS = [[0.12, 0.25, 40, 34, 0.4, 5], [0.34, 0.7, 52, 34, -0.3, 6], [0.42, 0.2, 48, 24, 0, 4], [0.62, 0.5, 40, 44, 0, 6], [0.86, 0.22, 44, 34, 0, 5], [0.84, 0.78, 50, 30, 0.2, 5], [0.1, 0.8, 34, 28, 0, 3]];
 
-  /* ------------------------------------------------------- greedy search */
-  register("greedy-graph", (fig) => {
-    const pts = GRAPH_POINTS;
-    const graphs = { knn: knnGraph(pts, 3), nsw: nswGraph(pts, 3, 9) };
-    let kind = "knn";
-    let q = [0.84, 0.82];
-    const ui = frame(fig, { title: "Greedy search on a graph" });
-    ui.stage.classList.add("is-plain");
-    const P = plane(ui.stage, 440, 300, 12);
-    const tools = toolbar(ui);
-    toggle(tools, "Graph", [["knn", "3 nearest"], ["nsw", "small world"]], kind, (k) => { kind = k; player.setFrames(walk()); });
-    tools.appendChild(h("span", { class: "viz-label", text: "Drag to move the query." }));
-    function walk() {
-      const { adj } = graphs[kind];
-      const start = 0;  // the same start in both graphs: a point in the lower left
-      const nearest = pts.map((p, i) => [d2(p, q), i]).sort((a, b) => a[0] - b[0])[0][1];
-      const frames = [];
-      let cur = start, path = [start], computed = 1;
-      frames.push({ cur, path: path.slice(), look: [], computed, cap: `Start at a fixed point. Its distance to the query is computed.` });
-      for (;;) {
-        const look = adj[cur];
-        computed += look.length;
-        let best = cur;
-        for (const v of look) if (d2(pts[v], q) < d2(pts[best], q)) best = v;
-        frames.push({ cur, path: path.slice(), look, computed, cap: `Look at the ${look.length} neighbours of the current point: compute their distances to the query.` });
-        if (best === cur) {
-          const ok = cur === nearest;
-          frames.push({ cur, path: path.slice(), look: [], computed, done: true, nearest, cap: ok
-            ? `No neighbour is nearer: stop. This **is** the nearest point, found after ${path.length - 1} steps and ${computed} distances.`
-            : `No neighbour is nearer: stop. But the nearest point (ring) is elsewhere: greedy search got **stuck in a local minimum**, after ${computed} distances.` });
-          break;
-        }
-        cur = best;
-        path.push(cur);
-        frames.push({ cur, path: path.slice(), look: [], computed, cap: `Move to the neighbour nearest to the query.` });
-      }
-      return frames;
+  /* HNSW, as in the chapter: a random level for each node, greedy search from the top, a beam search on each layer
+     that the node is in, the heuristic that chooses the neighbours, and links in both directions. */
+  class Hnsw {
+    constructor(P, { m, ratio = m, ef = 40, seed = 1, simple = false }) {
+      Object.assign(this, { P, m, m0: 2 * m, ef, simple, entry: -1, top: -1, links: [], level: new Int8Array(P.length), count: 0 });
+      const r = rng(seed), up = 1 / Math.log(ratio);
+      P.forEach((_, i) => { this.level[i] = Math.min(2, Math.floor(-Math.log(1 - r()) * up)); });
+      P.forEach((_, i) => this.insert(i));
     }
-    const player = new Player(fig, {
-      frames: walk(), interval: 900,
-      apply: (f) => {
-        const g = P.svg;
-        g.textContent = "";
-        const { adj } = graphs[kind];
-        drawGraph(g, P, pts, adj);
-        for (let i = 1; i < f.path.length; i++) seg(g, P.X(pts[f.path[i - 1]][0]), P.Y(pts[f.path[i - 1]][1]), P.X(pts[f.path[i]][0]), P.Y(pts[f.path[i]][1]), "vx-path");
-        const looked = new Set(f.look);
-        for (const v of f.look) seg(g, P.X(pts[f.cur][0]), P.Y(pts[f.cur][1]), P.X(pts[v][0]), P.Y(pts[v][1]), "vx-edge is-act");
-        pts.forEach((p, i) => dot(g, P.X(p[0]), P.Y(p[1]), i === f.cur ? 6 : 4, i === f.cur ? "vx-pt is-cur" : looked.has(i) ? "vx-pt is-seen" : f.path.includes(i) ? "vx-pt is-path" : "vx-pt"));
-        if (f.done) s("circle", { cx: P.X(pts[f.nearest][0]), cy: P.Y(pts[f.nearest][1]), r: 9, class: f.nearest === f.cur ? "vx-mark is-ok" : "vx-mark is-bad" }, g);
-        diamond(g, P.X(q[0]), P.Y(q[1]));
-        ui.setCaption(f.cap);
-      },
-    });
-    dragging(P.svg, (p) => { q = P.fromSvg(p).map((v) => clamp(v, 0, 1)); player.setFrames(walk()); });
+    of(v, layer) { return this.links[layer] ? this.links[layer][v] || [] : []; }
+    beam(q, starts, ef, layer) {
+      const { res, seen } = beamSearch(this.P, (v) => this.of(v, layer), q, starts, ef);
+      this.count += seen.size;
+      return res;
+    }
+    // A candidate is kept if it is nearer to p than to all the neighbours that were kept before it.
+    choose(p, list, m) {
+      const kept = [];
+      for (const e of list) {
+        if (kept.length === m) break;
+        if (this.simple || kept.every((r) => d2(this.P[r[1]], this.P[e[1]]) >= e[0])) kept.push(e);
+      }
+      return kept;
+    }
+    insert(v) {
+      const p = this.P[v], L = this.level[v];
+      for (let l = 0; l <= L; l++) (this.links[l] = this.links[l] || {})[v] = [];
+      if (this.entry < 0) { this.entry = v; this.top = L; return; }
+      let at = [this.entry];
+      for (let l = this.top; l > L; l--) at = [this.beam(p, at, 1, l)[0][1]];
+      for (let l = Math.min(L, this.top); l >= 0; l--) {
+        const res = this.beam(p, at, this.ef, l), most = l ? this.m : this.m0;
+        for (const [, u] of this.choose(p, res, this.m)) {
+          this.links[l][v].push(u);
+          const list = this.links[l][u];
+          list.push(v);
+          if (list.length > most) this.links[l][u] = this.choose(this.P[u], list.map((w) => [d2(this.P[w], this.P[u]), w]).sort((a, b) => a[0] - b[0]), most).map((e) => e[1]);
+        }
+        at = res.map((e) => e[1]);
+      }
+      if (L > this.top) { this.top = L; this.entry = v; }
+    }
+    // The links of a layer, each of them once: [a, b].
+    edges(layer) {
+      const out = [], all = this.links[layer] || {};
+      for (const a of Object.keys(all)) for (const b of all[a]) if (+a < b || !(all[b] || []).includes(+a)) out.push([+a, b]);
+      return out;
+    }
+  }
+
+  /* -------------------------------------------------- the layers of HNSW */
+  register("hnsw-layers", (fig) => {
+    const W = 860, H = 430, FW = 610, FH = 330, N = 620, EF = 12, K = 8;
+    const ui = frame(fig, { title: "Large steps at the top, small steps at the bottom" });
+    const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
+    const show = facts(ui.stage);
+    const P = groups(18, N, FW, FH, [[0.14, 0.24, 52, 34, 0.4, 5], [0.42, 0.72, 60, 34, 0, 6], [0.5, 0.2, 50, 28, 0, 5], [0.84, 0.3, 48, 40, 0, 6], [0.8, 0.82, 56, 28, 0, 5], [0.12, 0.8, 40, 30, 0, 4]], 0.14, 8);
+    const G = new Hnsw(P, { m: 5, ratio: 7, ef: 40, seed: 4 });
+    // Each layer is a plane in perspective: x goes to the right, and y comes to the front.
+    const LAYERS = [{ y: 286, h: 126 }, { y: 154, h: 100 }, { y: 26, h: 100 }], LEFT = 96, SLANT = 118;
+    const at = (p, l) => { const v = p[1] / FH, u = p[0] / FW; return [LEFT + SLANT * (1 - v) + u * 636, LAYERS[l].y + v * LAYERS[l].h]; };
+    const from = (x, y) => { const v = clamp((y - LAYERS[0].y) / LAYERS[0].h, 0.02, 0.98); return [clamp((x - LEFT - SLANT * (1 - v)) / 636, 0.01, 0.99) * FW, v * FH]; };
+    const inLayer = range(3, (l) => range(N).filter((v) => G.level[v] >= l));
+    const web = new Lines(board, [[mix("var(--vz-edge)", 46), 0.7], [mix("var(--vz-c1)", 42), 0.9], [mix("var(--vz-c1)", 60), 1.2], [mix("var(--vz-edge)", 62), 0.7]]);
+    {
+      const ends = [], kind = [];
+      for (const l of [0, 1, 2]) for (const [a, b] of G.edges(l)) { ends.push(...at(P[a], l), ...at(P[b], l)); kind.push(l); }
+      web.set({ ends, kind });
+    }
+    const cloud = new Points(board, [0, 0, W, H], { palette: [mix("var(--vz-edge)", 100), "var(--vz-c5)", "var(--vz-ok)"], size: 2.5 });
+    const X0 = P.map((p) => at(p, 0)[0] / W), Y0 = P.map((p) => at(p, 0)[1] / H);
+
+    let q = [500, 262], frames = [];
+    function make() {
+      const F = [], path = [];
+      let v = G.entry, count = 1;
+      F.push({ t: "start", l: G.top, v, path: [], count });
+      for (let l = G.top; l > 0; l--) {
+        for (;;) {
+          let next = v;
+          const list = G.of(v, l);
+          for (const e of list) if (d2(P[e], q) < d2(P[next], q)) next = e;
+          count += list.length;
+          if (next === v) break;
+          path.push([l, v, next]);
+          F.push({ t: "step", l, v: next, from: v, path: path.slice(), count });
+          v = next;
+        }
+        F.push({ t: "stuck", l, v, path: path.slice(), count });
+        F.push({ t: "fall", l: l - 1, v, path: path.slice(), count });
+      }
+      const T = new Set(best(N, K, (i) => d2(P[i], q)).map((e) => e[1]));
+      const { res, seen: all } = beamSearch(P, (u) => G.of(u, 0), q, [v], EF);
+      const order = [...all].sort((a, b) => d2(P[a], P[v]) - d2(P[b], P[v]));
+      F.push({ t: "beam", l: 0, v, path: path.slice(), count: count + all.size, seen: order });
+      const top = res.slice(0, K).map((e) => e[1]);
+      F.push({ t: "end", l: 0, v: top[0], path: path.slice(), count: count + all.size, seen: order, top, hit: top.filter((i) => T.has(i)).length });
+      frames = F;
+      return F;
+    }
+    function draw(f, i, instant) {
+      const seen = new Set(f.seen || []), top = new Set(f.top || []), L = [];
+      const reach = f.seen && f.seen.length ? far(P[f.seen[f.seen.length - 1]], P[f.v]) + 1 : 1;
+      board.clock(0, 0);
+      cloud.set({ x: X0, y: Y0, c: P.map((_, v) => (top.has(v) ? 2 : seen.has(v) ? 1 : 0)), size: P.map((_, v) => (top.has(v) ? 2.1 : seen.has(v) ? 1.5 : 1)), at: P.map((p, v) => (f.t === "beam" && seen.has(v) ? 0.1 + 0.8 * Math.min(1, far(p, P[f.v]) / reach) : -1)), was: { c: new Uint8Array(N) } });
+      board.clock(1, instant || f.t !== "beam" ? 0 : 0.9);
+      // The planes, the highest one last, and the query as a needle through all of them.
+      const A = at(q, 0), B = at(q, 2);
+      L.push({ k: "needle", t: "line", x: B[0], y: B[1], x2: A[0], y2: A[1], c: "is-c0 is-dash", o: 0.55 });
+      for (const l of [0, 1, 2]) {
+        const c = [[0, 0], [FW, 0], [FW, FH], [0, FH]].map((p) => at(p, l)), on = f.l === l;
+        c.forEach((p, j) => { const e = c[(j + 1) % 4]; L.push({ k: `p${l}${j}`, t: "line", x: p[0], y: p[1], x2: e[0], y2: e[1], c: on ? "is-c5 is-thin" : "is-line is-hair", o: on ? 0.95 : 0.6 }); });
+        L.push({ k: `fl${l}`, t: "path", d: `M${c.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}Z`, c: `is-fill ${on ? "is-c5" : "is-c7"}`, o: on ? 0.55 : 0.28 });
+        L.push({ k: `la${l}`, t: "text", x: 6, y: LAYERS[l].y + 22, a: "start", s: `layer ${l}`, c: on ? "is-c5 is-strong" : "is-strong", f: 13.5 }, { k: `lb${l}`, t: "text", x: 6, y: LAYERS[l].y + 41, a: "start", s: plural(inLayer[l].length, "node"), f: 12 });
+      }
+      const used = new Set(f.path.flatMap(([l, a, b]) => [`${l}-${a}`, `${l}-${b}`]));
+      for (const l of [1, 2]) for (const v of inLayer[l]) { const [x, y] = at(P[v], l), here = f.l === l && f.v === v, was = used.has(`${l}-${v}`); L.push({ k: `n${l}-${v}`, t: "dot", x, y, r: l === 2 ? 5 : 3.4, c: `is-f ${here || was ? "is-c5" : l === 2 ? "is-c1" : "is-c7"}`, g: here ? 0.6 : 0, z: 0.3, o: here || was || l === 2 ? 1 : 0.85 }); }
+      // The way so far, and the falls from one layer to the next.
+      f.path.forEach(([l, a, b], j) => { const s = at(P[a], l), e = at(P[b], l); L.push({ k: `w${j}`, t: "line", x: s[0], y: s[1], x2: e[0], y2: e[1], c: "is-cur is-bold", g: 0.25, start: s, time: 0.45, ease: "io" }); });
+      const fell = []; for (let j = 0; j <= i; j++) if (frames[j].t === "fall") fell.push(frames[j]);
+      fell.forEach((e) => { const a = at(P[e.v], e.l + 1), b = at(P[e.v], e.l); L.push({ k: `f${e.l}`, t: "line", x: a[0], y: a[1], x2: b[0], y2: b[1], c: "is-cur is-bold is-dash", g: 0.1, start: a, time: 0.5, ease: "in" }); });
+      if (f.t !== "end") { const [x, y] = at(P[f.v], f.l); L.push({ k: "me", t: "dot", x, y, r: 7.5, c: "is-cur is-f", g: 0.8, z: 1, time: f.t === "fall" ? 0.5 : 0.45, ease: f.t === "fall" ? "in" : "io" }); }
+      for (const l of [2, 1]) { const [x, y] = at(q, l); L.push({ k: `q${l}`, t: "dot", x, y, r: 5, c: "is-c0 is-ring", g: 0, z: 0 }); }
+      L.push({ k: "q", t: "dot", x: A[0], y: A[1], r: 12, c: "is-c0 is-ring is-grab", z: 0, g: 0.45, say: "the query q" }, { k: "qt", t: "text", x: A[0] + 22, y: A[1] + 1, s: "q", c: "is-c0 is-strong", f: 15 });
+      board.draw(L, instant);
+      show([["distances computed", `${f.count} of ${N}`, f.t === "end" ? "is-ok" : ""]]);
+      ui.setCaption(f.t === "start" ? `Layer 0 has all ${N} nodes. Only a few of them are also in layer 1, and ${inLayer[2].length} are in layer 2, so the links there are long. The search starts at the entry point, on the top layer, and q is in the same place on each layer.`
+        : f.t === "step" ? `On layer ${f.l}, it goes to the neighbour that is nearest to q.`
+          : f.t === "stuck" ? `No neighbour on layer ${f.l} is nearer to q. This only means that this layer has no better node.`
+            : f.t === "fall" ? `So the search goes down to layer ${f.l} and continues from the same node.`
+              : f.t === "beam" ? `On layer 0, a beam search with ef = ${EF} looks around in the neighbourhood of this node.`
+                : `It finds **${f.hit} of the ${K} nearest nodes** (green) with ${f.count} distances, and most of the ${N} nodes were never looked at. You can drag q to another place.`);
+    }
+    const player = new Player(fig, { frames: make(), interval: 1250, apply: draw });
+    board.drag((key, x, y) => { q = from(x, y); player.touched = true; player.setFrames(make()); player.go(frames.length - 1, true); });
+    player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------------- greedy search */
+  register("greedy-graph", (fig) => {
+    const W = 860, H = 400, N = 520, CELL = 10, NX = W / CELL, NY = H / CELL;
+    const ui = frame(fig, { title: "Always to the neighbour that is nearest to q" });
+    const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
+    const show = facts(ui.stage);
+    const P = groups(11, N, W, H, TOWNS, 0.12, 8), start = nearest(P, [70, 210]);
+    const GRAPHS = { near: linkNearest(P, 3), small: linkNearest(P, 3, shuffle(range(N), rng(4))) };
+    // For each place in the plane: does a query there find its nearest point?
+    const spots = range(NX * NY, (i) => [(i % NX + 0.5) * CELL, (Math.floor(i / NX) + 0.5) * CELL]);
+    const truth = spots.map((q) => nearest(P, q)), paint = {};
+    const painted = (g) => (paint[g] = paint[g] || (() => { const ok = spots.map((q, i) => { const { path } = greedy(GRAPHS[g], start, q); return path[path.length - 1] === truth[i]; }); return { ok, share: ok.filter(Boolean).length / ok.length }; })());
+
+    const back = new Points(board, [0, 0, W, H], { palette: [mix("var(--vz-ok)", 50), mix("var(--vz-bad)", 42), "var(--fig)"], size: 3.4, ground: true });
+    const web = new Lines(board, [[mix("var(--vz-edge)", 90), 0.9], [mix("var(--vz-c1)", 88), 1.5]], { fade: 0.02 });
+    const cloud = new Points(board, [0, 0, W, H], { palette: [mix("var(--fg)", 62), "var(--vz-c5)", "var(--fg)"], size: 2.7 });
+    const sx = spots.map((p) => p[0] / W), sy = spots.map((p) => p[1] / H), xs = P.map((p) => p[0] / W), ys = P.map((p) => p[1] / H);
+    let kind = "near", q = [640, 250], path = [], work = [], nearestToQ = 0;
+
+    // The links appear one after another in the order in which the points were inserted.
+    function grow(instant) {
+      const G = GRAPHS[kind], { ok } = painted(kind), ends = [], kinds = [], from = [], to = [];
+      for (const [v, u, i] of G.edges) { const t = kind === "small" ? 0.62 * (i / N) : 0.1 + 0.4 * (P[v][0] / W); ends.push(...P[v], ...P[u]); kinds.push(far(P[v], P[u]) > 105 ? 1 : 0); from.push(t); to.push(t + 0.06); }
+      board.clock(0, 0);
+      web.set({ ends, kind: kinds, from, to });
+      back.set({ x: sx, y: sy, c: ok.map((v) => (v ? 0 : 1)), at: spots.map((p) => 0.66 + 0.29 * Math.min(1, far(p, P[start]) / 800)), was: { c: ok.map(() => 2) } });
+      board.clock(1, instant ? 0 : 2.4);
+    }
+    function make() {
+      ({ path, work } = greedy(GRAPHS[kind], start, q));
+      nearestToQ = nearest(P, q);
+      return [...path.map((v, i) => ({ v, i, hold: i ? 1 : 2 })), { v: path[path.length - 1], i: path.length - 1, end: true, hold: 3 }];
+    }
+    function draw(f, step, instant) {
+      const { v, i, end } = f, L = [], G = GRAPHS[kind], radius = far(P[v], q), inside = P.map((p) => d2(p, q) < radius * radius - 1e-9), count = inside.filter(Boolean).length, good = v === nearestToQ;
+      cloud.set({ x: xs, y: ys, c: inside.map((b) => (b ? 1 : 0)), size: inside.map((b) => (b ? 1.2 : 0.9)) }, { time: 0.1, instant: true });
+      if (radius > 9) L.push(...hoop("ring", q[0], q[1], radius, "is-c5 is-bold", [0, 0, W, H], { time: 0.6, ease: "io" }));
+      G.links[v].forEach((u) => L.push({ k: `n${v}-${u}`, t: "line", x: P[v][0], y: P[v][1], x2: P[u][0], y2: P[u][1], c: `${end ? "is-bad" : "is-c0"} is-thin`, start: [...P[v]], time: 0.35, o: end && good ? 0 : 1 }));
+      G.links[v].forEach((u) => L.push({ k: `e${u}`, t: "dot", x: P[u][0], y: P[u][1], r: 4, c: `is-f ${end && !good ? "is-bad" : "is-c0"}`, g: 0, z: 0.2 }));
+      for (let j = 1; j <= i; j++) { const a = P[path[j - 1]], b = P[path[j]]; L.push({ k: `p${j}`, t: "line", x: a[0], y: a[1], x2: b[0], y2: b[1], c: "is-cur is-wide", g: 0.25, start: [...a], time: 0.5, ease: "io" }); }
+      for (let j = 0; j < i; j++) L.push({ k: `v${j}`, t: "dot", x: P[path[j]][0], y: P[path[j]][1], r: 4.5, c: "is-f is-cur", g: 0, z: 0.4 });
+      const S = P[start], T = P[nearestToQ];
+      L.push({ k: "st", t: "text", x: S[0], y: S[1] - 17, s: "start", c: "is-strong", f: 13 });
+      if (end) L.push({ k: "near", t: "dot", x: T[0], y: T[1], r: 11, c: "is-ok is-ring", g: 0.4, z: 0 });
+      L.push({ k: "me", t: "dot", x: P[v][0], y: P[v][1], r: 8, c: `is-f ${end ? (good ? "is-ok" : "is-bad") : "is-cur"}`, g: 0.7, z: 0.9, time: 0.5, ease: "io" });
+      L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11.5, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
+      board.draw(L, instant);
+      const { share } = painted(kind);
+      show([["steps", String(i)], ["distances", String(work[i])], ["places of q where it works", pct(100 * share), share > 0.5 ? "is-ok" : ""]]);
+      ui.setCaption(end ? (good ? `No point lies inside the circle any more, so the search has found **the nearest point** after ${plural(i, "step")}. The green places are those where a query finds its nearest point.`
+        : `None of its neighbours lies inside the circle, so the search stops here. But ${count === 1 ? "one point is" : `${count} points are`} nearer to q (blue). This is a **local minimum**. In the red places, a query gets stuck like this.`)
+        : i === 0 ? `The search starts at a fixed point, looks at its neighbours, and moves to the one that is nearest to q. All of the points inside the circle are nearer to q than the search is now.`
+          : `Step ${i}: the circle has become smaller, and there are still ${plural(count, "point")} inside.`);
+    }
+    grow(true);
+    const player = new Player(fig, { frames: make(), interval: 900, apply: draw });
+    board.drag((key, x, y) => { q = [clamp(x, 6, W - 6), clamp(y, 6, H - 6)]; player.touched = true; const f = make(); player.setFrames(f); player.go(f.length - 1, true); });
+    tools(ui).toggle("Links", [["near", "3 nearest"], ["small", "small world"]], kind, (k) => { kind = k; player.touched = true; player.setFrames(make()); grow(false); if (reduced.matches) player.go(player.frames.length - 1, true); else setTimeout(() => { if (player.i === 0 && !player.playing) player.play(); }, 1900); });
+    player.playWhenVisible();
   });
 
   /* ---------------------------------------------------------- beam search */
-  // search_layer of task 2: candidates (best first) and results (the ef best).
-  function beamFrames(pts, adj, entry, q, ef) {
-    const dist = (i) => d2(pts[i], q);
-    const better = (a, b) => (a.d !== b.d ? a.d < b.d : a.id < b.id);
-    const seen = new Set([entry]);
-    let cand = [{ id: entry, d: dist(entry) }];
-    let res = [{ id: entry, d: dist(entry) }];
-    const frames = [];
-    const snap = (o) => frames.push({ seen: new Set(seen), cand: cand.slice().sort((a, b) => (better(a, b) ? -1 : 1)), res: res.slice().sort((a, b) => (better(a, b) ? -1 : 1)), ...o });
-    snap({ cap: `Start from the entry point: it is the first candidate and the first result. ef = ${ef}: keep the ${ef} best results.` });
-    for (;;) {
-      cand.sort((a, b) => (better(a, b) ? -1 : 1));
-      const c = cand[0];
-      const worst = res.reduce((w, r) => (better(w, r) ? r : w), res[0]);
-      if (res.length >= ef && better(worst, c)) {
-        snap({ cur: c.id, stop: true, cap: `The best candidate is worse than the worst of the ${ef} results: nothing better can come from it. **Stop.** ${seen.size} distances were computed.` });
-        break;
-      }
-      cand.shift();
-      const added = [], rejected = [];
-      for (const e of adj[c.id]) {
-        if (seen.has(e)) continue;
-        seen.add(e);
-        const n = { id: e, d: dist(e) };
-        const w = res.reduce((x, r) => (better(x, r) ? r : x), res[0]);
-        if (res.length < ef || better(n, w)) {
-          cand.push(n);
-          res.push(n);
-          if (res.length > ef) res = res.filter((r) => r !== res.reduce((x, y) => (better(x, y) ? y : x), res[0]));
-          added.push(e);
-        } else rejected.push(e);
-      }
-      snap({ cur: c.id, added, rejected, cap: `Expand the best candidate: ${added.length + rejected.length ? `${added.length} new neighbour${added.length === 1 ? "" : "s"} entered the results${rejected.length ? `, ${rejected.length} ${rejected.length === 1 ? "was" : "were"} too far` : ""}` : "all its neighbours were seen before"}.` });
-      if (!cand.length) { snap({ stop: true, cap: `No candidates are left. **Stop.** ${seen.size} distances were computed.` }); break; }
-    }
-    return frames;
-  }
-
   register("beam-search", (fig) => {
-    const pts = GRAPH_POINTS;
-    const { adj } = nswGraph(pts, 3, 9);
-    let ef = 3;
-    let q = [0.84, 0.82];
-    const ui = frame(fig, { title: "Beam search with ef", split: true });
-    ui.stage.classList.add("is-plain");
-    const P = plane(ui.stage, 440, 300, 12);
-    const lists = h("div", { class: "vx-lists" });
-    ui.side.appendChild(lists);
-    const tools = toolbar(ui);
-    const make = () => beamFrames(pts, adj, 0, q, ef);
-    slider(tools, "ef", { min: 1, max: 8, step: 1, value: ef, format: (v) => String(v) }, (v) => { ef = v; player.setFrames(make()); });
-    tools.appendChild(h("span", { class: "viz-label", text: "Drag to move the query." }));
-    const truth = () => new Set(pts.map((p, i) => [d2(p, q), i]).sort((a, b) => a[0] - b[0]).slice(0, ef).map((x) => x[1]));
-    const chips = (items, cls) => h("div", { class: "vx-chips" }, ...items.map((it) => h("span", { class: `vx-chip ${cls(it)}` }, h("b", { text: String(it.id) }), h("span", { text: fix(Math.sqrt(it.d) * 100, 0) }))));
-    const player = new Player(fig, {
-      frames: make(), interval: 1100,
-      apply: (f) => {
-        const g = P.svg;
-        g.textContent = "";
-        drawGraph(g, P, pts, adj, (u, v) => (f.cur != null && (u === f.cur || v === f.cur) && !f.stop ? "vx-edge is-act" : "vx-edge"));
-        const inRes = new Set(f.res.map((r) => r.id)), inCand = new Set(f.cand.map((c) => c.id));
-        const real = f.stop ? truth() : null;
-        pts.forEach((p, i) => {
-          let cls = "vx-pt";
-          if (f.seen.has(i)) cls = "vx-pt is-seen";
-          if (inCand.has(i)) cls = "vx-pt is-cand";
-          if (inRes.has(i)) cls = f.stop ? (real.has(i) ? "vx-pt is-near" : "vx-pt is-res") : "vx-pt is-res";
-          if (i === f.cur && !f.stop) cls = "vx-pt is-cur";
-          dot(g, P.X(p[0]), P.Y(p[1]), inRes.has(i) || i === f.cur ? 5.5 : 4, cls);
-          if (inRes.has(i)) label(g, P.X(p[0]) + 8, P.Y(p[1]) - 6, String(i), "vx-idlbl", "start");
-        });
-        if (f.stop) for (const i of real) if (!inRes.has(i)) s("circle", { cx: P.X(pts[i][0]), cy: P.Y(pts[i][1]), r: 8, class: "vx-mark is-bad" }, g);
-        diamond(g, P.X(q[0]), P.Y(q[1]));
-        lists.textContent = "";
-        lists.append(panel(`results (at most ${ef})`, "id, distance", chips(f.res, () => "is-res")), panel("candidates", "best first", f.cand.length ? chips(f.cand, (c) => (c.id === f.cur ? "is-cur" : "")) : h("span", { class: "vx-empty", text: "empty" })));
-        let cap = f.cap;
-        if (f.stop) {
-          const hits = [...real].filter((i) => inRes.has(i)).length;
-          cap += ` The results are **${hits} of the true ${ef} nearest**${hits < ef ? " (the red rings were missed)" : ""}.`;
-        }
-        ui.setCaption(cap);
-      },
-    });
-    dragging(P.svg, (p) => { q = P.fromSvg(p).map((v) => clamp(v, 0, 1)); player.setFrames(make()); });
-  });
+    const W = 860, H = 416, PW = 560, N = 440, MOST = 16, QUERIES = 400;
+    const ui = frame(fig, { title: "Keep the best nodes, and expand the nearest candidate" });
+    const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
+    const P = groups(9, N, PW, H, TOWNS.map(([a, b, c, d, t, s]) => [a, b, 0.75 * c, d, t, s]), 0.12, 8), G = linkNearest(P, 3, shuffle(range(N), rng(5))), start = nearest(P, [PW / 2, H / 2]), of = (v) => G.links[v];
+    // The average over many queries near the points, for each ef.
+    const r = rng(4), asked = range(QUERIES, () => { const p = P[Math.floor(r() * N)]; return [p[0] + 14 * gauss(r), p[1] + 14 * gauss(r)]; }), goal = asked.map((q) => nearest(P, q));
+    const stat = range(MOST + 1, (ef) => { if (!ef) return null; let hit = 0, work = 0; asked.forEach((q, i) => { const { res, seen } = beamSearch(P, of, q, [start], ef); hit += res[0][1] === goal[i]; work += seen.size; }); return [hit / QUERIES, work / QUERIES]; });
 
-  /* --------------------------------------------------------- HNSW layers */
-  register("hnsw-layers", (fig) => {
-    const pts = clustered(mulberry32(77), 72, [[0.2, 0.25], [0.6, 0.2], [0.85, 0.6], [0.35, 0.7], [0.65, 0.85]], 0.09);
-    const n = pts.length;
-    const rng = mulberry32(5);
-    const level = pts.map(() => Math.min(2, Math.floor(-Math.log(1 - rng()) / Math.log(4))));
-    if (!level.includes(2)) level[0] = 2;
-    const layers = [0, 1, 2].map((l) => {
-      const nodes = pts.map((_, i) => i).filter((i) => level[i] >= l);
-      const sub = nodes.map((i) => pts[i]);
-      const { adj } = nswGraph(sub, l === 0 ? 3 : 2, 13 + l);
-      return { nodes, adj: adj.map((list) => list.map((k) => nodes[k])), index: new Map(nodes.map((i, k) => [i, k])) };
-    });
-    const entry = layers[2].nodes[0];
-    const q = [0.24, 0.8];
-    const dist = (i) => d2(pts[i], q);
-    // Greedy on layers 2 and 1, then a beam search with ef = 4 on layer 0.
-    const frames = [];
-    let cur = entry, computed = 1;
-    const path = [[], [], []];
-    for (let l = 2; l >= 1; l--) {
-      path[l].push(cur);
-      frames.push({ l, cur, path: path.map((p) => p.slice()), computed, cap: l === 2 ? `Start at the entry point on the top layer (${layers[2].nodes.length} points). Its links are long.` : `Go down to layer ${l} (${layers[l].nodes.length} points) at the same point.` });
-      for (;;) {
-        const list = layers[l].adj[layers[l].index.get(cur)];
-        computed += list.length;
-        let best = cur;
-        for (const v of list) if (dist(v) < dist(best)) best = v;
-        if (best === cur) break;
-        cur = best;
-        path[l].push(cur);
-        frames.push({ l, cur, path: path.map((p) => p.slice()), computed, cap: `Layer ${l}: greedy steps (ef = 1) toward the query. ${computed} distances so far.` });
-      }
-    }
-    const nearest = pts.map((p, i) => [dist(i), i]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]);
-    const beam = beamFrames(pts, layers[0].nodes.map((i) => layers[0].adj[layers[0].index.get(i)]), cur, q, 4);
-    const last = beam[beam.length - 1];
-    path[0].push(cur);
-    frames.push({ l: 0, cur, path: path.map((p) => p.slice()), computed, cap: `Go down to layer 0, where all ${n} points are. The search starts close to the query already.` });
-    frames.push({ l: 0, cur, path: path.map((p) => p.slice()), computed: computed + last.seen.size - 1, res: last.res.map((r) => r.id), seen: last.seen, done: true,
-      cap: `On layer 0, a beam search with ef = 4 finds the 4 nearest: ${last.res.map((r) => r.id).filter((i) => nearest.includes(i)).length} of the true 4, with **${computed + last.seen.size - 1} distances** for ${n} points.` });
-    const ui = frame(fig, { title: "Down the layers of HNSW" });
-    ui.stage.classList.add("is-plain");
-    const W = 660, H = 250, Wp = 200;
-    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot vx-layers", role: "img", "aria-hidden": "true" });
-    ui.stage.appendChild(svg);
-    new Player(fig, {
-      frames, interval: 1300,
-      apply: (f) => {
-        svg.textContent = "";
-        [2, 1, 0].forEach((l, k) => {
-          const ox = 10 + k * (Wp + 25), oy = 30, size = Wp;
-          const X = (x) => ox + 8 + x * (size - 16), Y = (y) => oy + 8 + y * (size - 16);
-          s("rect", { x: ox, y: oy, width: size, height: size, rx: 8, class: f.l === l ? "vx-layer is-on" : "vx-layer" }, svg);
-          label(svg, ox + size / 2, 16, `layer ${l}: ${layers[l].nodes.length} points`, f.l === l ? "vx-axis-label is-on" : "vx-axis-label");
-          const L = layers[l];
-          L.adj.forEach((list, kk) => list.forEach((v) => { const u = L.nodes[kk]; if (u < v) seg(svg, X(pts[u][0]), Y(pts[u][1]), X(pts[v][0]), Y(pts[v][1]), "vx-edge"); }));
-          const pth = f.path[l];
-          for (let i = 1; i < pth.length; i++) seg(svg, X(pts[pth[i - 1]][0]), Y(pts[pth[i - 1]][1]), X(pts[pth[i]][0]), Y(pts[pth[i]][1]), "vx-path");
-          pts.forEach((p, i) => {
-            if (level[i] < l) return;
-            let cls = "vx-pt";
-            if (l === 0 && f.done && f.seen.has(i)) cls = "vx-pt is-seen";
-            if (l === 0 && f.done && f.res.includes(i)) cls = "vx-pt is-near";
-            if (pth.includes(i)) cls = "vx-pt is-path";
-            if (i === f.cur && f.l === l && !f.done) cls = "vx-pt is-cur";
-            dot(svg, X(p[0]), Y(p[1]), l === 0 ? 2.8 : 4, cls);
-          });
-          diamond(svg, X(q[0]), Y(q[1]), 5);
-          if (k < 2) s("path", { d: `M${ox + size + 5} ${oy + size / 2}l12 0m-5 -5l5 5l-5 5`, class: "vx-down" }, svg);
-        });
-        ui.setCaption(f.cap);
-      },
-    });
-  });
-
-  /* ------------------------------------------------ the neighbour heuristic */
-  register("select-heuristic", (fig) => {
-    const base = [0.5, 0.52];
-    const C = [[0.68, 0.5], [0.74, 0.44], [0.78, 0.57], [0.83, 0.49], [0.36, 0.32], [0.3, 0.27], [0.44, 0.78], [0.39, 0.84], [0.88, 0.62], [0.2, 0.6]];
-    const order = C.map((p, i) => [d2(p, base), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-    let M = 3, mode = "heuristic";
-    const ui = frame(fig, { title: "Choosing the neighbours of a new point" });
-    ui.stage.classList.add("is-plain");
-    const P = plane(ui.stage, 440, 300, 12);
-    const tools = toolbar(ui);
-    toggle(tools, "Rule", [["simple", "the m nearest"], ["heuristic", "the heuristic"]], mode, (m) => { mode = m; player.setFrames(make()); });
-    slider(tools, "m", { min: 2, max: 5, step: 1, value: M, format: (v) => String(v) }, (v) => { M = v; player.setFrames(make()); });
+    const web = new Lines(board, [[mix("var(--vz-edge)", 82), 0.9]]), cloud = new Points(board, [0, 0, W, H], { palette: [mix("var(--fg)", 55), "var(--vz-c5)"], size: 2.6 });
+    web.set({ ends: G.edges.flatMap(([a, b]) => [...P[a], ...P[b]]) });
+    const xs = P.map((p) => p[0] / W), ys = P.map((p) => p[1] / H);
+    let ef = 4, q = [90, 310], frames = [], seenAll = 0, truth = 0;
     function make() {
-      const frames = [{ kept: [], cap: `A new point (diamond) and ${C.length} candidates found by the search, numbered by their distance to it. Choose at most m = ${M} of them as neighbours.` }];
-      const kept = [];
-      for (const e of order) {
-        if (kept.length >= M) break;
-        if (mode === "simple") {
-          kept.push(e);
-          frames.push({ kept: kept.slice(), e, ok: true, cap: `Candidate ${order.indexOf(e) + 1}: take it, it is among the ${M} nearest.` });
-          continue;
-        }
-        const blocker = kept.find((r) => d2(C[e], C[r]) < d2(C[e], base));
-        if (blocker == null) {
-          kept.push(e);
-          frames.push({ kept: kept.slice(), e, ok: true, cap: `Candidate ${order.indexOf(e) + 1}: it is nearer to the new point than to every neighbour kept so far. **Keep it.**` });
-        } else {
-          frames.push({ kept: kept.slice(), e, ok: false, blocker, cap: `Candidate ${order.indexOf(e) + 1}: it is nearer to kept neighbour ${order.indexOf(blocker) + 1} than to the new point. A search can reach it through that neighbour: **skip it.**` });
-        }
-      }
-      frames.push({ kept: kept.slice(), done: true, cap: mode === "simple"
-        ? `The ${M} nearest are all on one side: a search that arrives here cannot easily go to the other groups.`
-        : `The kept neighbours point in different directions, so a search can leave this point toward every group. On our data, HNSW with the simple rule reached recall 0.86 at most; with the heuristic, 1.000.` });
+      const from = new Map([[start, start]]), first = [d2(P[start], q), start];
+      frames = [{ t: "start", c: first, fresh: [], cand: [first], res: [first], seen: 1, tree: [], hold: 1.7 }];
+      const tree = [];
+      let seen = 1;
+      beamSearch(P, of, q, [start], ef, (e) => { for (const [u] of e.fresh) { from.set(u, e.c[1]); tree.push([e.c[1], u]); } seen += e.fresh.length; frames.push({ t: e.stop ? "stop" : "expand", ...e, seen, tree: tree.slice(), hold: e.stop ? 2 : 1 }); });
+      seenAll = seen;
+      truth = nearest(P, q);
+      const last = frames[frames.length - 1];
+      frames.push({ ...last, t: "end", hold: 3 });
       return frames;
     }
-    const player = new Player(fig, {
-      frames: make(), interval: 1300,
-      apply: (f) => {
-        const g = P.svg;
-        g.textContent = "";
-        for (const r of f.kept) seg(g, P.X(base[0]), P.Y(base[1]), P.X(C[r][0]), P.Y(C[r][1]), "vx-link is-ok");
-        if (f.e != null && !f.done) {
-          seg(g, P.X(base[0]), P.Y(base[1]), P.X(C[f.e][0]), P.Y(C[f.e][1]), f.ok ? "vx-link is-ok" : "vx-link is-faint");
-          if (f.blocker != null) seg(g, P.X(C[f.e][0]), P.Y(C[f.e][1]), P.X(C[f.blocker][0]), P.Y(C[f.blocker][1]), "vx-link is-bad");
-        }
-        order.forEach((i, rank) => {
-          const p = C[i];
-          const cls = f.kept.includes(i) ? "vx-pt is-near" : i === f.e ? (f.ok ? "vx-pt is-near" : "vx-pt is-miss") : "vx-pt";
-          dot(g, P.X(p[0]), P.Y(p[1]), 7, cls);
-          label(g, P.X(p[0]), P.Y(p[1]) + 0.5, String(rank + 1), "vx-ptlbl");
-        });
-        diamond(g, P.X(base[0]), P.Y(base[1]), 8);
-        ui.setCaption(f.cap);
-      },
-    });
+    const LX = 592, RW = 122, RX2 = 738, ROW = 14.6, RY = (i) => 44 + ROW * i, dist = (e) => Math.round(Math.sqrt(e[0]));
+    function draw(f, i, instant) {
+      const { t, c, fresh, cand, res, tree } = f, L = [], inRes = new Set(res.map((e) => e[1])), inCand = new Set(cand.map((e) => e[1])), seen = new Set([start, ...tree.map((e) => e[1])]), worst = res[res.length - 1], full = res.length >= ef, hit = res[0][1] === truth, now = new Set(fresh.map((e) => e[0]));
+      cloud.set({ x: xs, y: ys, c: P.map((_, v) => (seen.has(v) ? 1 : 0)), size: P.map((_, v) => (seen.has(v) ? 1.25 : 0.9)) }, { time: 0.1, instant: true });
+      // Every node that the search has seen, with the link on which it came there.
+      tree.forEach(([a, b]) => { const hot = now.has(b) && t === "expand"; L.push({ k: `w${b}`, t: "line", x: P[a][0], y: P[a][1], x2: P[b][0], y2: P[b][1], c: hot ? "is-c0 is-line" : "is-c5 is-thin", o: hot ? 1 : 0.8, start: [...P[a]], time: 0.4 }); });
+      if (full) L.push(...hoop("ring", q[0], q[1], Math.sqrt(worst[0]), "is-ok is-bold", [0, 0, PW, H], { time: 0.45, ease: "io", o: 0.85 }));
+      for (const v of new Set([...inRes, ...inCand])) { const p = P[v]; if (inCand.has(v)) L.push({ k: `cr${v}`, t: "dot", x: p[0], y: p[1], r: 7.5, c: "is-c0 is-ring", g: 0, z: 0 }); if (inRes.has(v)) L.push({ k: `rs${v}`, t: "dot", x: p[0], y: p[1], r: 4.6, c: "is-ok is-f", g: 0.12, z: 0.3 }); }
+      if (t !== "end") L.push({ k: "me", t: "dot", x: P[c[1]][0], y: P[c[1]][1], r: 7.5, c: t === "stop" ? "is-f is-bad" : "is-f is-cur", g: 0.6, z: 0.9, time: 0.35, ease: "io" });
+      else L.push({ k: "goal", t: "dot", x: P[truth][0], y: P[truth][1], r: 12, c: hit ? "is-ok is-ring" : "is-bad is-ring", g: 0.4, z: 0 });
+      L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
+
+      // The two lists, nearest first. A row is a distance and a bar.
+      const scale = (RW - 34) / Math.max(120, Math.sqrt(Math.max(...cand.map((e) => e[0]), ...res.map((e) => e[0]), c[0])));
+      const list = (k, x, items, cls, most) => items.slice(0, most).forEach((e, row) => {
+        const y = RY(row), w = Math.max(3, Math.sqrt(e[0]) * scale), come = now.has(e[1]) && t === "expand" && !instant ? { start: [P[e[1]][0], P[e[1]][1], 8, 8], delay: 0.35, time: 0.45, ease: "io" } : {};
+        L.push({ k: `${k}b${e[1]}`, t: "cell", x: x + 32 + w / 2, y, w, h: ROW - 4, r: 2.5, c: `is-f ${cls}`, g: 0, o: 0.92, ...come }, { k: `${k}n${e[1]}`, t: "text", x: x + 26, y, a: "end", s: String(dist(e)), c: "is-num", f: 11.5, ...(come.start ? { delay: 0.7 } : {}) });
+      });
+      L.push({ k: "h1", t: "text", x: LX, y: 10, a: "start", s: `results: at most ${ef}`, c: "is-ok is-strong", f: 13 }, { k: "h2", t: "text", x: RX2, y: 10, a: "start", s: "candidates", c: "is-c0 is-strong", f: 13 });
+      range(ef).forEach((j) => { if (j >= res.length) L.push({ k: `slot${j}`, t: "cell", x: LX + RW / 2, y: RY(j), w: RW, h: ROW - 4, r: 2.5, c: "is-slot", s: "" }); });
+      if (full) L.push({ k: "worst", t: "area", x: LX - 3, y: RY(ef - 1) - ROW / 2 + 0.5, w: RW + 6, h: ROW - 1, r: 4, c: "is-ok is-line", g: 0, z: 0 });
+      list("r", LX, res, "is-ok", MOST);
+      list("c", RX2, cand, "is-c0", MOST);
+      if (cand.length > MOST) L.push({ k: "more", t: "text", x: RX2 + 26, y: RY(MOST), a: "end", s: `and ${cand.length - MOST}`, f: 11 });
+
+      // How the average changes with ef.
+      const C = chart({ k: "h", x: LX + 32, y: 322, w: W - LX - 40, h: 58, xs: [1, MOST], ys: [0, 1], xt: [1, 4, 8, 12, 16], yt: [0, 1], yf: (v) => `${100 * v}\u202f%`, xname: "" }), line = (j, m) => range(MOST, (e) => [C.X(e + 1), C.Y(stat[e + 1][j] / m)]);
+      L.push(...C.shapes, ...curve("c0", line(0, 1), "is-ok is-line is-bold"), ...curve("c1", line(1, 80), "is-c5 is-line is-bold"));
+      L.push({ k: "p0", t: "dot", x: C.X(ef), y: C.Y(stat[ef][0]), r: 5.5, c: "is-ok is-f", g: 0.3 }, { k: "p1", t: "dot", x: C.X(ef), y: C.Y(stat[ef][1] / 80), r: 5.5, c: "is-c5 is-f", g: 0.2 });
+      L.push({ k: "t0", t: "text", x: LX, y: 300, a: "start", s: `${pct(100 * stat[ef][0])} find the nearest`, c: "is-ok is-strong", f: 12.5 }, { k: "t1", t: "text", x: W - 6, y: 300, a: "end", s: `${Math.round(stat[ef][1])} distances`, c: "is-c5 is-strong", f: 12.5 }, { k: "tx", t: "text", x: LX, y: 394, a: "start", s: "ef", c: "is-strong", f: 12.5 });
+      board.draw(L, instant);
+      const good = fresh.filter((e) => e[1]).length;
+      ui.setCaption(t === "start" ? "The search starts with one node. It's the first result (green), and also the first candidate (orange ring), because we haven't looked at its neighbours yet."
+        : t === "expand" ? (fresh.length ? `We take the nearest candidate and look at its neighbours. ${fresh.length === 1 ? "One of them is" : `${fresh.length} of them are`} new${good === 0 ? ", but too far away for the results" : `, and ${good === fresh.length ? (good === 1 ? "it goes" : "all of them go") : good === 1 ? "one goes" : `${good} go`} into both lists`}.${full ? ` The circle goes through the worst result.` : ""}` : "The nearest candidate has no new neighbours, so it only leaves the list.")
+          : t === "stop" ? "The nearest candidate lies outside the circle, so it's farther away than the worst result. Here the search stops."
+            : `${hit ? "The search has found **the nearest point**" : "The search has **missed the nearest point** (red ring)"}, with ${plural(seenAll, "distance")}. ${hit ? (ef > 1 ? "With a smaller ef, it would compute fewer distances, but get stuck more often." : "But with ef = 1 this doesn't happen often.") : "A larger ef looks at more nodes and gets stuck less often."} The curves show the averages of ${QUERIES} queries.`);
+    }
+    const player = new Player(fig, { frames: make(), interval: 1000, apply: draw });
+    const again = () => { player.touched = true; const f = make(); player.setFrames(f); player.go(f.length - 1, true); };
+    board.drag((key, x, y) => { q = [clamp(x, 6, PW - 6), clamp(y, 6, H - 6)]; again(); });
+    tools(ui).slider("ef", { min: 1, max: MOST, value: ef, format: String }, (v) => { ef = v; again(); });
+    player.playWhenVisible();
+  });
+
+  /* ---------------------------------------------- choosing the neighbours */
+  register("select-heuristic", (fig) => {
+    const W = 860, H = 408, PW = 566, BOX = [0, 0, PW, H], CAND = 30;
+    const ui = frame(fig, { title: "Which of the candidates become neighbours?" });
+    const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
+    // A dense group on the right of p, some smaller groups around it, and no two points on top of each other.
+    const P = [], r = rng(12), put = (n, x, y, sx, sy, free) => { for (let got = 0, tries = 0; got < n && tries < 4000; tries++) { const q = [x + sx * gauss(r), y + sy * gauss(r)]; if (q[0] < 12 || q[0] > PW - 12 || q[1] < 12 || q[1] > H - 12 || d2(q, [262, 208]) < free ** 2 || P.some((e) => d2(e, q) < 19 ** 2)) continue; P.push(q); got++; } };
+    put(20, 354, 180, 28, 32, 48); put(6, 132, 116, 24, 22, 118); put(6, 146, 314, 26, 20, 118); put(5, 296, 336, 22, 14, 118); put(4, 236, 70, 20, 12, 118); put(44, PW / 2, H / 2, 260, 180, 172);
+    const N = P.length;
+    const web = new Points(board, [0, 0, W, H], { palette: [mix("var(--vz-edge)", 90)], size: 3, under: true });
+    let p = [262, 208], rule = "heuristic", m = 5, frames = [];
+    const TONE = [2, 0, 1, 5, 6, 3, 4, 7];
+
+    // The candidates in the order of their distance. Candidates that are skipped one after another make one step.
+    function make() {
+      const list = best(N, CAND, (i) => d2(P[i], p)).map((e) => e[1]), kept = [], out = [], F = [{ t: "start", kept: [], out: [], at: 0, hold: 1.6 }];
+      let group = [];
+      const flush = (at) => { if (group.length) { F.push({ t: "skip", kept: kept.slice(), out: out.slice(), group, at }); group = []; } };
+      list.forEach((c, i) => {
+        if (kept.length === m) return;
+        const by = rule === "nearest" ? undefined : kept.find((k) => d2(P[k], P[c]) < d2(P[c], p));
+        if (by === undefined) { flush(i); kept.push(c); F.push({ t: "keep", kept: kept.slice(), out: out.slice(), c, at: i + 1 }); } else { group.push([c, by]); out.push([c, by]); }
+        if (i === list.length - 1) flush(i + 1);
+      });
+      F.push({ t: "end", kept: kept.slice(), out: out.slice(), at: F[F.length - 1].at, hold: 3 });
+      frames = F;
+      frames.list = list;
+      return F;
+    }
+    // The part of the box that is nearer to c than to p.
+    function half(c) {
+      const nx = c[0] - p[0], ny = c[1] - p[1], k = (c[0] ** 2 + c[1] ** 2 - p[0] ** 2 - p[1] ** 2) / 2, side = ([x, y]) => nx * x + ny * y - k, box = [[0, 0], [PW, 0], [PW, H], [0, H]], poly = [], cut = [];
+      box.forEach((a, i) => { const b = box[(i + 1) % 4], u = side(a), v = side(b); if (u >= 0) poly.push(a); if ((u >= 0) !== (v >= 0)) { const t = u / (u - v), z = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; poly.push(z); cut.push(z); } });
+      return { poly, cut };
+    }
+    const RX = 600, RECALL = [["ef = 20", 0.718, 0.969], ["ef = 160", 0.86, 1]];
+    function draw(f, i, instant) {
+      const L = [], list = frames.list, tone = (v) => TONE[f.kept.indexOf(v) % 8], isCand = new Set(list), far1 = f.at ? far(P[list[Math.min(f.at, list.length) - 1]], p) : 0, smart = rule === "heuristic";
+      web.set({ x: P.map((q) => q[0] / W), y: P.map((q) => q[1] / H), c: P.map(() => 0), size: P.map((_, v) => (isCand.has(v) ? 0 : 1)) }, { time: 0.1, instant: true });
+      if (smart) f.kept.forEach((v) => { const { poly, cut } = half(P[v]); if (poly.length > 2) L.push({ k: `h${v}-${p.map(Math.round).join("-")}`, t: "path", d: `M${poly.map((q) => q.map((z) => z.toFixed(1)).join(" ")).join("L")}Z`, c: `is-fill is-c${tone(v)}`, o: 0.75 }); if (cut.length === 2) L.push({ k: `b${v}`, t: "line", x: cut[0][0], y: cut[0][1], x2: cut[1][0], y2: cut[1][1], c: `is-c${tone(v)} is-thin is-dash`, o: 0.9 }); });
+      if (far1 && f.t !== "end") L.push(...hoop("ring", p[0], p[1], far1, "is-c7", BOX, { time: 0.5, ease: "io", o: 0.8 }));
+      for (const [c, by] of f.out) L.push({ k: `s${c}`, t: "line", x: P[c][0], y: P[c][1], x2: P[by][0], y2: P[by][1], c: `is-c${tone(by)} is-hair`, start: [...P[c]], o: 0.9 });
+      f.kept.forEach((v) => L.push({ k: `l${v}`, t: "line", x: p[0], y: p[1], x2: P[v][0], y2: P[v][1], c: `is-c${tone(v)} is-wide`, g: 0.2, start: [...p], time: 0.45, ease: "io" }));
+      const group = new Set((f.group || []).map((e) => e[0])), gone = new Map(f.out);
+      list.forEach((v, rank) => { const k = f.kept.includes(v), g = gone.has(v), now = f.c === v || group.has(v); L.push({ k: `d${v}`, t: "dot", x: P[v][0], y: P[v][1], r: k ? 10.5 : now ? 8.5 : 7.5, s: k || now || rank < 9 ? `${rank + 1}` : "", f: k ? 11.5 : 9.5, c: k ? `is-f is-c${tone(v)}` : g ? `is-c${tone(gone.get(v))}` : "is-f is-c7", g: now ? 0.45 : 0, z: k ? 0.7 : 0.2, o: g ? (now ? 1 : 0.75) : 1 }); });
+      L.push({ k: "p", t: "dot", x: p[0], y: p[1], r: 13, s: "p", f: 14.5, c: "is-f is-cur is-grab", z: 1, g: 0.55, say: "the new point p" });
+
+      // The links of the new node, and what the chapter has measured with each of the two rules.
+      L.push({ k: "h1", t: "text", x: RX, y: 12, a: "start", s: `links of p: ${f.kept.length} of at most ${m}`, c: "is-strong", f: 13 });
+      range(m).forEach((j) => { const v = f.kept[j], x = RX + 15 + 32 * j; L.push(v == null ? { k: `slot${j}`, t: "cell", x, y: 42, w: 28, h: 28, r: 6, c: "is-slot", s: "" } : { k: `t${v}`, t: "cell", x, y: 42, w: 28, h: 28, r: 6, c: `is-f is-c${tone(v)}`, s: `${list.indexOf(v) + 1}`, f: 13, g: 0, ...(f.c === v && f.t === "keep" && !instant ? { start: [P[v][0], P[v][1], 18, 18], time: 0.6, ease: "io" } : {}) }); });
+      L.push({ k: "h2", t: "text", x: RX, y: 82, a: "start", s: `skipped: ${plural(f.out.length, "candidate")}`, f: 13, o: f.out.length ? 1 : 0.6 });
+      L.push({ k: "h3", t: "text", x: RX, y: 176, a: "start", s: "recall@10, measured with 100,000", c: "is-strong", f: 13 }, { k: "h4", t: "text", x: RX, y: 194, a: "start", s: "vectors and M = 16", c: "is-strong", f: 13 });
+      RECALL.forEach(([name, a, b], j) => {
+        const y0 = 226 + 88 * j, BW = W - RX - 66;
+        L.push({ k: `rn${j}`, t: "text", x: RX, y: y0, a: "start", s: name, f: 12.5 });
+        [[a, "M nearest", !smart, "is-bad"], [b, "heuristic", smart, "is-ok"]].forEach(([v, s, on, c], e) => { const y = y0 + 22 + 25 * e; L.push({ k: `rb${j}${e}`, t: "cell", x: RX + (BW * v) / 2, y, w: BW * v, h: 20, r: 4, c: `is-f ${c}`, s, f: 12, g: 0, o: on ? 1 : 0.42 }, { k: `rv${j}${e}`, t: "text", x: W - 6, y, a: "end", s: e || j === 0 ? v.toFixed(3) : v.toFixed(2), c: `is-num ${c}`, f: 14, o: on ? 1 : 0.6 }); });
+      });
+      board.draw(L, instant);
+      const rank = (v) => list.indexOf(v) + 1, who = f.group && [...new Set(f.group.map((e) => rank(e[1])))];
+      ui.setCaption(f.t === "start" ? `The beam search has found ${CAND} candidates for the new point p. The numbers show their order, with the nearest one first.`
+        : f.t === "keep" ? (!smart ? `Candidate ${rank(f.c)} is the next nearest, so p gets a link to it.` : f.kept.length === 1 ? "The nearest candidate is always kept. The coloured part of the plane is nearer to it than to p, so a search can reach everything there through this neighbour." : `Candidate ${rank(f.c)} is nearer to p than to all of the neighbours that we have. It lies in another direction, so we **keep** it.`)
+          : f.t === "skip" ? `${f.group.length === 1 ? `Candidate ${rank(f.group[0][0])} is` : `The next ${f.group.length} candidates are`} nearer to ${who.length === 1 ? `neighbour ${who[0]}` : "one of the neighbours"} than to p. A search can get there through ${who.length === 1 ? "it" : "them"}, so we **skip** ${f.group.length === 1 ? "this one" : "them"}.`
+            : smart ? `The ${f.kept.length} links of p go in different directions, and the other candidates can be reached through them.${f.kept.length < m ? " In the plane, this rule never keeps more than 5 neighbours, but in 128 dimensions there's room for more." : " You can drag p, or compare with the other rule."}`
+              : `All ${f.kept.length} links go to the nearest points, and most of these lie on the same side of p. From here, a search can't get to the other groups directly.`);
+    }
+    const player = new Player(fig, { frames: make(), interval: 1500, apply: draw });
+    const again = (play) => { player.touched = true; const f = make(); player.setFrames(f); if (play && !reduced.matches) player.play(); else player.go(f.length - 1, true); };
+    board.drag((key, x, y) => { p = [clamp(x, 14, PW - 14), clamp(y, 14, H - 14)]; again(false); });
+    const tool = tools(ui);
+    tool.toggle("Rule", [["heuristic", "heuristic"], ["nearest", "M nearest"]], rule, (v) => { rule = v; again(true); });
+    tool.slider("M", { min: 2, max: 8, value: m, format: String }, (v) => { m = v; again(false); });
+    player.playWhenVisible();
   });
 
   /* ---------------------------------------------------- recall and speed */
   register("recall-qps", (fig) => {
-    // Measured on 100,000 SIFT-like vectors with 1000 queries, one thread (microseconds per query).
+    // Measured on 100,000 SIFT-like vectors with 1000 queries, one thread: ef or nprobe, recall@10, microseconds per query.
     const SERIES = [
-      { name: "HNSW, ef_construction 200", cls: "c5", knob: "ef", pts: [[10, 0.896, 7.5], [16, 0.954, 10.2], [24, 0.979, 14.4], [32, 0.990, 21.2], [48, 0.996, 26.7], [64, 0.999, 33.0], [100, 0.999, 49.1], [160, 1.0, 72.9], [320, 1.0, 122.7]] },
-      { name: "HNSW, ef_construction 100", cls: "c1", knob: "ef", pts: [[10, 0.857, 8], [20, 0.933, 12], [40, 0.967, 21], [80, 0.977, 39], [160, 0.978, 71], [320, 0.978, 145]] },
-      { name: "IVF, 316 lists", cls: "c0", knob: "nprobe", pts: [[1, 0.650, 20], [2, 0.854, 31], [4, 0.963, 44], [8, 0.995, 87], [16, 0.999, 129], [32, 1.0, 233]] },
-      { name: "brute force, bytes", cls: "c2", knob: "", pts: [[0, 1.0, 937]] },
+      { name: "HNSW, efConstruction 200", c: "is-c5", knob: "ef", pts: [[10, 0.896, 7.5], [16, 0.954, 10.2], [24, 0.979, 14.4], [32, 0.990, 21.2], [48, 0.996, 26.7], [64, 0.999, 33.0], [100, 0.999, 49.1], [160, 1.0, 72.9], [320, 1.0, 122.7]] },
+      { name: "HNSW, efConstruction 100", c: "is-c1", knob: "ef", pts: [[10, 0.857, 8], [20, 0.933, 12], [40, 0.967, 21], [80, 0.977, 39], [160, 0.978, 71], [320, 0.978, 145]] },
+      { name: "inverted file, 316 lists", c: "is-c0", knob: "nprobe", pts: [[1, 0.650, 20], [2, 0.854, 31], [4, 0.963, 44], [8, 0.995, 87], [16, 0.999, 129], [32, 1.0, 233]] },
+      { name: "brute force", c: "is-c2", knob: "", pts: [[0, 1.0, 937]] },
     ];
-    let need = 0.95;
-    const ui = frame(fig, { title: "Recall against speed" });
-    ui.stage.classList.add("is-plain");
-    const W = 560, H = 300, M = { l: 62, r: 16, t: 14, b: 40 };
-    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot vx-chart", role: "img", "aria-hidden": "true" });
-    ui.stage.appendChild(svg);
-    const legend = h("div", { class: "vx-legend" }, ...SERIES.map((sr) => h("span", { class: `vx-key ${sr.cls}`, text: sr.name })));
-    ui.stage.appendChild(legend);
-    const tools = toolbar(ui);
-    slider(tools, "Recall needed", { min: 0.8, max: 0.995, step: 0.005, value: need, format: (v) => v.toFixed(3) }, (v) => { need = v; draw(); });
-    const X = (r) => M.l + ((r - 0.6) / 0.4) * (W - M.l - M.r);
-    const lq = (us) => Math.log10(1e6 / us);  // queries per second, log scale
-    const Y = (us) => H - M.b - ((lq(us) - 2.5) / (5.5 - 2.5)) * (H - M.t - M.b);
-    function draw() {
-      svg.textContent = "";
-      for (const qps of [1e3, 1e4, 1e5]) {
-        const us = 1e6 / qps;
-        seg(svg, M.l, Y(us), W - M.r, Y(us), "vx-grid");
-        label(svg, M.l - 8, Y(us), qps >= 1e5 ? "100,000" : qps >= 1e4 ? "10,000" : "1000", "vx-tick", "end");
-      }
-      for (let r = 0.6; r <= 1.0001; r += 0.1) {
-        seg(svg, X(r), M.t, X(r), H - M.b, "vx-grid");
-        label(svg, X(r), H - M.b + 14, r.toFixed(1), "vx-tick");
-      }
-      label(svg, (M.l + W - M.r) / 2, H - 6, "recall@10", "vx-axis-label");
-      const yl = label(svg, 14, (M.t + H - M.b) / 2, "queries per second", "vx-axis-label");
-      yl.setAttribute("transform", `rotate(-90 14 ${(M.t + H - M.b) / 2})`);
-      seg(svg, X(need), M.t, X(need), H - M.b, "vx-need");
-      const picks = [];
-      for (const sr of SERIES) {
-        if (sr.pts.length > 1) s("path", { d: sr.pts.map((p, i) => `${i ? "L" : "M"}${X(p[1]).toFixed(1)} ${Y(p[2]).toFixed(1)}`).join(""), class: `vx-curve ${sr.cls}` }, svg);
-        const ok = sr.pts.filter((p) => p[1] >= need).sort((a, b) => a[2] - b[2])[0];
-        sr.pts.forEach((p) => {
-          const c = dot(svg, X(p[1]), Y(p[2]), p === ok ? 6 : 3.5, `vx-cdot ${sr.cls}${p === ok ? " is-pick" : ""}`);
-          s("title", {}, c).textContent = `${sr.name}${sr.knob ? `, ${sr.knob} ${p[0]}` : ""}: recall ${p[1]}, ${p[2]} µs per query`;
-        });
-        if (ok) picks.push(`${sr.name.split(",")[0]}${sr.name.includes("100") ? " (efc 100)" : ""}: **${ok[2]} µs**${sr.knob ? ` (${sr.knob} ${ok[0]})` : ""}`);
-        else picks.push(`${sr.name.split(",")[0]} (efc 100): never reaches it`);
-      }
-      ui.setCaption(`For recall@10 of at least ${need.toFixed(3)}, the fastest setting of each method: ${picks.join("; ")}. Up and to the right is better. The graph built with ef_construction 100 stops near 0.978: searching harder cannot fix a poor graph.`);
+    const W = 860, H = 404, X0 = 62, CW = 520, Y0 = 16, CH = 330, LAST = 0.0005, PX = 624;
+    const ui = frame(fig, { title: "How much recall do you need?" });
+    const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
+    // The axis is stretched near 1: each step to the right halves the share of missed neighbours or so.
+    const u = (v) => Math.log(0.4 / Math.max(LAST, 1 - v)) / Math.log(0.4 / LAST), X = (v) => X0 + CW * u(v), back = (x) => 1 - 0.4 * Math.exp((-(x - X0) / CW) * Math.log(0.4 / LAST));
+    const Y = (us) => Y0 + CH - (CH * Math.log(1e6 / us / 800)) / Math.log(200000 / 800);
+    const STEPS = [0.6, 0.7, 0.8, 0.85, 0.9, 0.93, 0.95, 0.96, 0.97, 0.975, 0.98, 0.985, 0.99, 0.995, 0.999, 1];
+    let need = 0.95, slider = null;
+    function draw(instant) {
+      const L = [];
+      for (const [q, s] of [[1000, "1000"], [10000, "10,000"], [100000, "100,000"]]) L.push({ k: `g${q}`, t: "line", x: X0, y: Y(1e6 / q), x2: X0 + CW, y2: Y(1e6 / q), c: "is-grid is-hair" }, { k: `gt${q}`, t: "text", x: X0 - 8, y: Y(1e6 / q), a: "end", s, c: "is-tick" });
+      L.push({ k: "base", t: "line", x: X0, y: Y0 + CH, x2: X0 + CW, y2: Y0 + CH, c: "is-axis" });
+      for (const v of [0.6, 0.8, 0.9, 0.95, 0.98, 0.99, 0.995, 0.999, 1]) if (Math.abs(X(v) - clamp(X(need), X0 + 26, X0 + CW - 10)) > 42) L.push({ k: `x${v}`, t: "text", x: X(v), y: Y0 + CH + 15, s: v === 1 ? "1.000" : String(v), c: "is-tick" });
+      L.push({ k: "xn", t: "text", x: X0 + CW, y: Y0 + CH + 35, a: "end", s: "recall@10", c: "is-strong", f: 13 }, { k: "yn", t: "text", x: X0 + 8, y: Y0 + 4, a: "start", s: "queries per second", c: "is-strong", f: 13 });
+      const nx = X(need);
+      L.unshift({ k: "bad", t: "area", x: X0, y: Y0 + 16, w: Math.max(1, nx - X0), h: CH - 16, r: 0, c: "is-bad is-soft", g: 0, z: 0, o: 1, time: instant ? 0 : 0.35, ease: "io" });
+      const picks = SERIES.map((q) => q.pts.filter((e) => e[1] >= need - 1e-9).sort((a, b) => a[2] - b[2])[0]);
+      SERIES.forEach((q, i) => {
+        const pts = q.pts.map((e) => [X(e[1]), Y(e[2])]);
+        if (pts.length > 1) L.push(...curve(`s${i}-`, pts, `${q.c} is-line is-bold`, { g: 0.08 }));
+        q.pts.forEach((e, j) => { const on = e === picks[i]; L.push({ k: `d${i}-${j}`, t: "dot", x: pts[j][0], y: pts[j][1], r: on ? 9 : e[1] >= need - 1e-9 ? 4.5 : 3.5, c: `${q.c} is-f`, g: on ? 0.6 : 0, z: on ? 0.7 : 0.2, o: e[1] >= need - 1e-9 ? 1 : 0.6 }); });
+      });
+      L.push({ k: "need", t: "line", x: nx, y: Y0 + 14, x2: nx, y2: Y0 + CH, c: "is-line is-cur", g: 0.2, time: instant ? 0 : 0.35, ease: "io" });
+      L.push({ k: "grip", t: "cell", x: clamp(nx, X0 + 26, X0 + CW - 10), y: Y0 + CH + 15, w: 52, h: 22, r: 11, c: "is-f is-cur is-grab", s: need === 1 ? "1.000" : need.toFixed(3), f: 12.5, z: 1, g: 0.3, say: "the recall that you need", time: instant ? 0 : 0.35, ease: "io" });
+      // What the best setting of each method costs.
+      L.push({ k: "h", t: "text", x: PX, y: 14, a: "start", s: "time per query, best setting", c: "is-strong", f: 13 });
+      SERIES.forEach((q, i) => {
+        const e = picks[i], y = 46 + 84 * i, BW = W - PX - 6, w = e ? Math.max(3, (BW * e[2]) / 937) : 3;
+        L.push({ k: `n${i}`, t: "text", x: PX, y, a: "start", s: q.name, c: `is-strong ${q.c}`, f: 13 });
+        L.push({ k: `v${i}`, t: "text", x: PX, y: y + 21, a: "start", s: e ? `${e[2]} µs${q.knob ? `  with ${q.knob} = ${e[0]}` : ""}` : "never gets there", c: e ? "is-num" : "is-bad", f: 13.5 });
+        if (e) L.push({ k: `b${i}`, t: "cell", x: PX + w / 2, y: y + 43, w, h: 14, r: 3, c: `is-f ${q.c}`, g: 0.1 });
+      });
+      board.draw(L, instant);
+      const [a, b, , d] = picks, fast = picks.filter(Boolean).sort((p, q) => p[2] - q[2])[0];
+      ui.setCaption(`For a recall of at least ${need === 1 ? "1.000" : need}, the fastest way takes **${fast[2]} µs** per query, and brute force takes ${d[2]} µs, which is ${Math.round(d[2] / fast[2])} times as long. ${!b && a ? "The graph that was built with efConstruction = 100 never gets there, not even with ef = 320. We can't fix a poorly built graph by searching harder." : "In the red part of the chart, the recall is too low. Up and to the right is better, and the axis of the recall is stretched near 1."}`);
     }
-    draw();
+    const set = (v) => { need = v; draw(false); };
+    board.drag((key, x) => { const v = clamp(back(x), 0.6, 1), s = STEPS.reduce((a, b) => (Math.abs(u(b) - u(v)) < Math.abs(u(a) - u(v)) ? b : a)); if (slider) slider.set(STEPS.indexOf(s)); set(s); });
+    slider = tools(ui).slider("Recall needed", { min: 0, max: STEPS.length - 1, value: STEPS.indexOf(need), format: (v) => (STEPS[v] === 1 ? "1.000" : String(STEPS[v])) }, (v) => set(STEPS[v]));
+    draw(true);
   });
 
   /* ---------------------------------------------------------- prefetching */
   register("prefetch-timeline", (fig) => {
-    const N = 6, WORK = 9;
+    // A model: six vectors, a load takes `lat` cycles, a distance takes 9 cycles, and one load can start in each cycle.
+    const N = 6, WORK = 9, W = 860, H = 398, X0 = 14, BW = 700, ROWS = ["no prefetching", "prefetch the next vector", "prefetch all six vectors first"], TONE = [5, 0, 2, 6, 1, 3], RH = 15;
+    const ui = frame(fig, { title: "Wait for six vectors, one by one or together" });
+    const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     let lat = 40;
-    const ui = frame(fig, { title: "Waiting for memory, with and without prefetching" });
-    ui.stage.classList.add("is-plain");
-    const W = 560, H = 196, M = { l: 150, r: 12, t: 12 };
-    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vx-plot vx-time", role: "img", "aria-hidden": "true" });
-    ui.stage.appendChild(svg);
-    const tools = toolbar(ui);
-    slider(tools, "Memory latency", { min: 10, max: 120, step: 5, value: lat, format: (v) => `${v} cycles` }, (v) => { lat = v; draw(); });
-    function draw() {
-      svg.textContent = "";
-      // Without: each neighbour's vector is loaded when its distance is computed.
-      const plain = [];
+    const plans = () => {
+      const none = [], next = [], all = [];
       let t = 0;
-      for (let i = 0; i < N; i++) { plain.push({ wait: [t, t + lat], work: [t + lat, t + lat + WORK] }); t += lat + WORK; }
-      // With: all loads are started first, one per cycle, then the distances follow.
-      const pre = [];
-      let free = 0;
-      for (let i = 0; i < N; i++) { const ready = i + lat; const st = Math.max(ready, free); pre.push({ wait: [i, ready], work: [st, st + WORK] }); free = st + WORK; }
-      const total = Math.max(t, free);
-      const X = (c) => M.l + (c / total) * (W - M.l - M.r);
-      const rows = [["without prefetching", plain, t], ["with prefetching", pre, free]];
-      rows.forEach(([name, ops, end], r) => {
-        const y0 = M.t + r * 90;
-        label(svg, M.l - 10, y0 + 32, name, "vx-tick is-big", "end");
-        ops.forEach((o, i) => {
-          const y = y0 + 4 + i * 10;
-          s("rect", { x: X(o.wait[0]), y, width: Math.max(1, X(o.wait[1]) - X(o.wait[0])), height: 8, rx: 2, class: "vx-wait" }, svg);
-          s("rect", { x: X(o.work[0]), y, width: Math.max(1, X(o.work[1]) - X(o.work[0])), height: 8, rx: 2, class: `vx-op c${i % 6}` }, svg);
-        });
-        seg(svg, X(end), y0, X(end), y0 + 64, "vx-end");
-        const right = X(end) + 90 > W;
-        label(svg, right ? X(end) - 5 : X(end) + 5, y0 + 74, `${end} cycles`, "vx-tick is-big", right ? "end" : "start");
+      for (let i = 0; i < N; i++) { none.push([t, t + lat, t + lat, t + lat + WORK]); t += lat + WORK; }
+      const ready = [lat], asked = [0];
+      t = 0;
+      for (let i = 0; i < N; i++) { if (i + 1 < N) { asked[i + 1] = t; ready[i + 1] = t + lat; } const go = Math.max(t, ready[i]); next.push([asked[i], ready[i], go, go + WORK]); t = go + WORK; }
+      t = 0;
+      for (let i = 0; i < N; i++) { const go = Math.max(t, i + lat); all.push([i, i + lat, go, go + WORK]); t = go + WORK; }
+      return [none, next, all].map((ops) => ({ ops, end: ops[N - 1][3] }));
+    };
+    const RY = (r) => 34 + 126 * r;
+    let runs = 0;
+    function draw(run) {
+      const P = plans(), total = P[0].end, X = (c) => X0 + (c / total) * BW, L = [], T = 3.6;
+      // A bar grows for as long as its part of the work takes. All of them run on the same time.
+      const bar = (k, a, b, y, h, c, more) => L.push({ k: `${k}-${runs}`, t: "cell", x: (X(a) + X(b)) / 2, y, w: Math.max(1, X(b) - X(a) - 1), h, r: 2, c, ...more, ...(run ? { start: [X(a), y, 0.5, h], delay: (a / total) * T, time: Math.max(0.05, ((b - a) / total) * T), ease: "lin" } : {}) });
+      if (run) runs++;
+      P.forEach(({ ops, end }, r) => {
+        const y0 = RY(r), first = Math.round(P[0].end / end * 10) / 10;
+        L.push({ k: `r${r}`, t: "text", x: X0, y: y0 - 20, a: "start", s: ROWS[r], c: "is-strong", f: 13.5 });
+        L.push({ k: `f${r}`, t: "area", x: X0 - 6, y: y0 - 8, w: BW + 12, h: N * RH + 6, r: 6, c: "", g: 0, z: 0 });
+        ops.forEach(([a, b, c, d], i) => { const y = y0 + 3 + RH * i; bar(`w${r}${i}`, a, b, y, 7, "is-f is-c7", { g: 0, o: 0.5 }); bar(`d${r}${i}`, c, d, y, RH - 3, `is-f is-c${TONE[i]}`, { g: 0.12 }); });
+        const late = run ? { delay: (end / total) * T } : {};
+        L.push({ k: `e${r}`, t: "line", x: X(end), y: y0 - 8, x2: X(end), y2: y0 + N * RH - 2, c: r ? "is-ok is-line" : "is-bad is-line", g: 0.1, ...late });
+        L.push({ k: `c${r}`, t: "text", x: W - 6, y: y0 + 26, a: "end", s: `${end} cycles`, c: `is-num ${r === 2 ? "is-ok" : ""}`, f: 16, ...late });
+        if (r) L.push({ k: `s${r}`, t: "text", x: W - 6, y: y0 + 50, a: "end", s: `${first.toFixed(1)} times faster`, c: r === 2 ? "is-ok" : "", f: 13, ...late });
       });
-      ui.setCaption(`Six neighbours: grey is waiting for a vector to come from memory, colour is computing its distance (${WORK} cycles). Without prefetching the waits come one after another: **${t} cycles**. With _mm_prefetch for all six first, the waits overlap: **${free} cycles**, ${(t / free).toFixed(1)} times faster. The longer the latency, the larger the gain. On our machine, prefetching made the whole HNSW search 1.3–1.7 times faster.`);
+      const mid = (RY(0) + RY(2) + N * RH - 10) / 2, tall = RY(2) - RY(0) + N * RH + 6;
+      if (run) L.push({ k: `now-${runs}`, t: "cell", x: X0 + BW, y: mid, w: 1.6, h: tall, r: 0, c: "is-f is-cur", g: 0.2, start: [X0, mid, 1.6, tall], time: T, ease: "lin" });
+      board.draw(L, !run);
+      ui.setCaption(`Grey is waiting for a vector, and colour is the computation of its distance (${WORK} cycles). Without prefetching, the ${N} waits come one after another. If all of the loads start first, the waits overlap, and the same work takes **${P[2].end} instead of ${P[0].end} cycles**. This is a model with a latency of ${lat} cycles. A real search does more than this loop, and prefetching made ours 1.3–1.7 times faster.`);
     }
-    draw();
+    const tool = tools(ui);
+    tool.button("Run", () => draw(true), "is-primary");
+    tool.slider("Memory latency", { min: 10, max: 120, step: 5, value: lat, format: (v) => `${v} cycles` }, (v) => { lat = v; draw(false); });
+    draw(false);
+    if (!reduced.matches) onView(fig, () => draw(true), 0.6);
   });
 })();
