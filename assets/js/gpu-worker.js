@@ -285,14 +285,14 @@ void main() {
 const MESH_KINDS = 32;
 const MESH_VS = `${HEAD}${COMMON}
 layout(location=0) in vec4 aEnds; layout(location=1) in vec3 aLook;    // the kind, and the two moments
-uniform vec4 uFrame, uColor[${MESH_KINDS}]; uniform float uWidth[${MESH_KINDS}], uClock, uFade, uMode;
+uniform vec4 uFrame, uColor[${MESH_KINDS}]; uniform float uWidth[${MESH_KINDS}], uClock, uFade, uHeat, uMode;
 out vec2 vL; flat out vec4 vCol; flat out vec3 vCap;    // half length, radius, heat
 void main() {
   int kind = int(aLook.x + .5);
   float t0 = aLook.y, t1 = aLook.z;
   bool timed = t0 >= 0.;
   float grown = !timed ? 1. : t1 > t0 ? sat((uClock - t0) / (t1 - t0)) : step(t0, uClock);
-  float heat = timed && grown > 0. ? exp(-max(uClock - t1, 0.) / uFade) : 0.;
+  float heat = timed && grown > 0. ? uHeat * exp(-max(uClock - t1, 0.) / uFade) : 0.;
   if (grown <= 0. || (uMode > 1.5 && heat < .03)) { gl_Position = vec4(2., 2., 0., 1.); return; }
   vec2 A = uFrame.xy + aEnds.xy * uFrame.zw, B = uFrame.xy + mix(aEnds.xy, aEnds.zw, grown) * uFrame.zw, d = B - A;
   float len = length(d), r = max(uWidth[kind] * uFrame.z * .5 * (1. + .9 * heat), .5 / uDpr), pad = 1. / uDpr;
@@ -726,7 +726,7 @@ class Cloud {
 /* ------------------------------------------------------------------ meshes */
 class Mesh {
   constructor(m) { this.set(m); }
-  set(m) { Object.assign(this, { ends: m.ends, look: m.look, n: m.ends.length / 4, timed: !!m.timed, fade: m.fade }); this.colors(m.kinds); if (m.frame) this.frame = m.frame; if (gl) this.upload(); }
+  set(m) { Object.assign(this, { ends: m.ends, look: m.look, n: m.ends.length / 4, timed: !!m.timed, fade: m.fade, light: m.light ?? 1 }); this.colors(m.kinds); if (m.frame) this.frame = m.frame; if (gl) this.upload(); }
   colors(kinds) { this.color = new Float32Array(4 * MESH_KINDS); this.width = new Float32Array(MESH_KINDS); kinds.forEach(([c, w], i) => { this.color.set(c, 4 * i); this.width[i] = w; }); }
   upload() {
     this.free();
@@ -940,7 +940,7 @@ function drawMesh(q, fig, now, mode) {
   const p = prog.mesh;
   common(p, fig, now, mode);
   gl.uniform4fv(p.u.uFrame, q.frame); gl.uniform4fv(p.u.uColor, q.color); gl.uniform1fv(p.u.uWidth, q.width);
-  gl.uniform1f(p.u.uClock, fig.clock); gl.uniform1f(p.u.uFade, q.fade);
+  gl.uniform1f(p.u.uClock, fig.clock); gl.uniform1f(p.u.uFade, q.fade); gl.uniform1f(p.u.uHeat, q.light);
   gl.bindVertexArray(q.vao);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.n);
 }

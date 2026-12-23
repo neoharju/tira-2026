@@ -101,7 +101,7 @@
   /* ---------------------------------------------------- reading the drawing */
   const LIVE = /\bis-(cur|on|hit|hl|ok|bad|new|path|ans|found|act|asked|seen|sel|open|read|hot|less)\b/;
   const FLOW = /\bis-(on|path|cur|hl|flow|tree)\b/;
-  const FLAT = /\b(bd-area|bd-flat|sd-half|sd-reg|sd-byte|st-band|st-linebox|st-empty|vz-hull|vz-rect|st-pg-free|st-pg-garbage|pf-slot|pf-lblbg|pf-td|st-area)\b/;
+  const FLAT = /\b(bd-area|bd-flat|sd-half|sd-reg|sd-byte|st-band|st-linebox|st-empty|vz-hull|vz-rect|st-pg-free|st-pg-garbage|st-area)\b/;
   let styles = new Map();
   function look(el, parent) {
     const up = parent && parent.getAttribute ? parent.getAttribute("class") || "" : "", up2 = parent && parent.parentNode && parent.parentNode.getAttribute ? parent.parentNode.getAttribute("class") || "" : "";

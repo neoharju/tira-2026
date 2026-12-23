@@ -391,8 +391,8 @@
      line, for example [["var(--vz-line)", 1], …]. A line can have two moments, `from` and `to`: then it grows from its
      first end to its second end while the clock of the board (board.clock) goes from one to the other. */
   class Lines {
-    constructor(board, kinds, { fade = 0.03 } = {}) {
-      Object.assign(this, { board, kinds, fade, now: null, timed: false });
+    constructor(board, kinds, { fade = 0.03, light = 1 } = {}) {
+      Object.assign(this, { board, kinds, fade, light, now: null, timed: false });
       this.stage = board.layer(this);
       this.id = board.layers.length;
       this.paths = s("g", { class: "bd-sample" });
@@ -409,7 +409,7 @@
       if (!this.stage) { this.sample(); return; }
       const look = new Float32Array(3 * n), copy = new Float32Array(ends);
       for (let i = 0; i < n; i++) { look[3 * i] = kind ? kind[i] : 0; look[3 * i + 1] = from ? from[i] : -1; look[3 * i + 2] = to ? to[i] : -1; }
-      this.stage.mesh({ layer: this.id, ends: copy, look, kinds: this.look(), timed: this.timed, fade: this.fade, frame: this.box() });
+      this.stage.mesh({ layer: this.id, ends: copy, look, kinds: this.look(), timed: this.timed, fade: this.fade, light: this.light, frame: this.box() });
     }
     sample(force) {
       if (!this.now || (this.stage && !force)) return;
