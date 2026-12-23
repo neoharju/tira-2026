@@ -7,7 +7,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
-  const { Board, Points, Lines, tools, facts, chart, film, swap, replay, plural, comma, fixed, num, nb, range, rng, shuffle, ramp, onView } = V.kit;
+  const { Board, Points, Lines, tools, facts, film, swap, replay, plural, comma, fixed, num, nb, range, rng, shuffle, ramp } = V.kit;
 
   const narrow = (fig) => fig.clientWidth < 560;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -97,9 +97,10 @@
       s: T.slider("First value", { min: 0, max: 8, value: 0, format: (v) => `a[${v}]` }, (v) => { first = v; mine(scene(distance, first)); }),
     };
     let seed = 5;
-    T.button("Random addresses", () => { const r = rng(seed++); own(range(LANES, () => Math.floor(r() * VALUES)), "random"); });
-    T.button("All the same", () => own(range(LANES, () => 77), "same"));
-    T.button("Mix the lanes", () => own(shuffle([...last.a], rng(seed++)), "mixed"));
+    const orders = [T.button("Random addresses", () => { const r = rng(seed++); own(range(LANES, () => Math.floor(r() * VALUES)), "random"); }),
+      T.button("All the same", () => own(range(LANES, () => 77), "same")),
+      T.button("Mix the lanes", () => own(shuffle([...last.a], rng(seed++)), "mixed"))];
+    T.box.append(V.h("span", { class: "ix-ctl is-wrap", style: "flex-basis: 100%" }, ...orders));      // in a line of their own
     board.pick(() => {});
     board.hover((k, moved) => {
       const m = /^([nh])(\d+)$/.exec(k);
@@ -243,7 +244,7 @@
   register("banks", (fig) => {
     const N = 33 * 32, PACE = 0.105;
     let view = "32", read = "col", player = null, pick = null, kTool = null, k = 16;
-    const ui = frame(fig, { title: "One value from each bank at a time", tabs: [["32", "32 columns"], ["33", "33 columns"], ["k", "Several values for each thread"]], tab: view, onTab: (v) => { view = v; tools_(); replay(player, films[v]); } });
+    const ui = frame(fig, { title: "One value from each bank at a time", tabs: [["32", "32 columns"], ["33", "33 columns"], ["k", "Several values"]], tab: view, onTab: (v) => { view = v; tools_(); replay(player, films[v]); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 552 : 396, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 17, y: 28, dx: 12.4, dy: 5.4 } : { x: 46, y: 34, dx: 17.2, dy: 7.5 }, HEAD = G.y + 33 * G.dy + (small ? 14 : 18), LANES = HEAD + (small ? 54 : 52), bankX = (b) => G.x + G.dx * (b + 0.5);
     const T = small ? { x: 19, y: 346, d: 5.7 } : { x: 648, y: 62, d: 5.9 }, C = small ? { x: 230, y: 358 } : { x: 648, y: 290 }, BAR = small ? { x: 19, y: 350, w: 392, h: 116 } : { x: 648, y: 84, w: 196, h: 150 };
@@ -360,7 +361,7 @@
     for (const i of order) prefix.push(prefix[prefix.length - 1] + values[i]);
 
     let view = "tree", player = null;
-    const ui = frame(fig, { title: "How 8,192 values become one sum", tabs: [["tree", "Three levels"], ["line", "One atomic operation for each value"]], tab: view, onTab: (v) => { view = v; replay(player, films[v]); } });
+    const ui = frame(fig, { title: "How 8,192 values become one sum", tabs: [["tree", "Three levels"], ["line", "Only atomic operations"]], tab: view, onTab: (v) => { view = v; replay(player, films[v]); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 420 : 410, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 11, wide: 105, lane: 3.0, warp: 6.4, px: 1.5, py: 2.3, array: 30, block: 146, shared: 234, sum: 268, mem: [334, 62], dot: 1.5, ball: 2.8 } : { x: 14, wide: 212, lane: 6.1, warp: 9.6, px: 3.05, py: 3.05, array: 28, block: 160, shared: 266, sum: 304, mem: [342, 60], dot: 2.7, ball: 5 };
     const threadAt = (b, t) => [G.x + b * G.wide + G.lane * ((t % 32) + 0.5), G.block + G.warp * ((t >> 5) + 0.5)];
@@ -489,7 +490,7 @@
   register("float-order", (fig) => {
     const MOST = 4000, BASE = 4998000, PARTS = BLOCK_SUMS.length, inOrder = range(PARTS), rand = rng(21);
     let view = "atomic", player = null, more = null, mine = [];
-    const ui = frame(fig, { title: "The same numbers in another order", tabs: [["atomic", "Atomic operations"], ["fixed", "A fixed order"], ["own", "Your browser"]], tab: view, onTab: (v) => { view = v; more.hidden = v !== "own"; replay(player, films[v]()); } });
+    const ui = frame(fig, { title: "The order changes the sum", tabs: [["atomic", "Atomic operations"], ["fixed", "A fixed order"], ["own", "Your browser"]], tab: view, onTab: (v) => { view = v; more.hidden = v !== "own"; replay(player, films[v]()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 384 : 392, board = new Board(ui, W, H), show = facts(ui.stage);
     const S = { x: small ? 8 : 12, w: small ? 398 : 816, y: 40, h: small ? 18 : 20 }, end = [S.x + S.w + (small ? 7 : 12), S.y], P = { x: small ? 10 : 14, w: small ? 410 : 832, top: 92, base: H - 44 };
     // Orange is an atomic operation, as in the other figures of this chapter.
@@ -735,10 +736,11 @@
   });
 
   /* ------------------------------------------------------------ scan-steps */
-  /* The scan of an array in three steps, with 2, 4 or 8 blocks. The second view is one tile of a block, with 16 threads in two warps. */
+  /* The scan of an array in three steps, with 2, 4 or 8 blocks. The second view is one tile of a block, with 16 threads in two warps (8 on a phone). */
   register("scan-steps", (fig) => {
     const N = 32, HUES = [5, 1, 3, 6], r1 = rng(12), values = range(N, () => 1 + Math.floor(r1() * 9)), up = values.reduce((a, v) => [...a, a[a.length - 1] + v], [0]);
-    const CELLS = 48, THREADS = 16, LANES = 8, PER = 3, r2 = rng(5), tile = range(CELLS, () => Math.floor(r2() * 4)), NAME = { 2: "two", 4: "four", 8: "eight" };
+    /* A phone has room for half as many lanes in the second view. */
+    const LANES = narrow(fig) ? 4 : 8, THREADS = 2 * LANES, PER = 3, CELLS = PER * THREADS, r2 = rng(5), tile = range(CELLS, () => Math.floor(r2() * 4)), NAME = { 2: "two", 4: "four", 8: "eight" };
     let view = "steps", blocks = 4, over = null, player = null, last = null, tool = null;
     const ui = frame(fig, { title: "A scan in three steps", tabs: [["steps", "Three steps"], ["tile", "One tile"]], tab: view, onTab: (v) => { view = v; over = null; tool.el.hidden = v !== "steps"; replay(player, films[v]()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 528 : 420, board = new Board(ui, W, H), show = facts(ui.stage);
@@ -781,31 +783,31 @@
     }
 
     /* One tile. The drawing goes from the top to the bottom, and on a phone from the left to the right. */
-    const Q = small ? { u: 46, p: 9, a: 36, t: 150, s: 268, o: 390, gate: 212, extra: [492, 513] } : { u: 14, p: 16, a: 46, t: 150, s: 252, o: 372, gate: 204, extra: [806, 840] };
+    const Q = small ? { u: 46, p: 18, a: 36, t: 150, s: 268, o: 390, gate: 212, extra: [492, 513] } : { u: 14, p: 16, a: 46, t: 150, s: 252, o: 372, gate: 204, extra: [806, 840] };
     const U = (i) => Q.u + Q.p * (i + 0.5), lane = (t) => U(PER * t + 1), P = (u, v) => (small ? [v, u] : [u, v]), size = (u, v) => (small ? { w: v, h: u } : { w: u, h: v }), box = (u, v, du, dv) => (small ? { x: v, y: u, w: dv, h: du } : { x: u, y: v, w: du, h: dv });
     function oneTile(f, L, put) {
       const { phase, links = [], S, O, T, sums, gate, d, stage } = f, end = Q.u + Q.p * CELLS, group = phase === 1 || phase === 5 ? "warp" : phase >= 2 ? "thread" : null, hue = (t) => (t < LANES ? "is-c5" : "is-c1"), near = small ? 17 : 14;
-      const cellAt = (k, i, v, s, c, m) => { const [x, y] = P(U(i), v); L.push({ k: `${k}${i}`, t: "cell", x, y, ...size(Q.p - 1.4, small ? 25 : 24), r: 2.5, s: s == null ? null : String(s), f: 10.5, c, g: 0, z: 0, ...m }); };
+      const cellAt = (k, i, v, s, c, m) => { const [x, y] = P(U(i), v); if (small && !/is-f/.test(c)) { if (s != null) put(`${k}${i}`, x, y, String(s), { a: "middle", f: 10.5, c: "is-num" }); return; } L.push({ k: `${k}${i}`, t: "cell", x, y, ...size(Q.p - 1.4, small ? 25 : 24), r: 2.5, s: s == null ? null : String(s), f: 10.5, c, g: 0, z: 0, ...m }); };
       const used = new Map(links.map(([t, i]) => [i, t]));
       for (const [k, v, c] of [["A", Q.a, "is-c5"], ["S", Q.s, "is-c2"], ["O", Q.o, "is-c5"]]) L.push({ k: `band${k}`, t: "area", ...box(Q.u - 4, v - near - 4, k === "S" ? (small ? 526 : 856) - Q.u + 4 : Q.p * CELLS + 8, 2 * near + 8), r: 8, c });
       if (small) { put("A-t", Q.a, 14, "array", { a: "middle", c: "is-strong", f: 12 }); put("S-t", Q.s, 14, "shared", { a: "middle", c: "is-strong", f: 12 }); put("S-t2", Q.s, 29, "memory", { a: "middle", c: "is-strong", f: 12 }); put("O-t", Q.o, 14, "result", { a: "middle", c: "is-strong", f: 12 }); [0, 1].forEach((w) => put(`w${w}`, Q.t, 14 + 15 * w, `warp ${w}`, { a: "middle", c: w ? "is-c1" : "is-c5", f: 12 })); }
-      else { put("A-t", Q.u, 14, "one tile of the array, in the memory of the GPU", { c: "is-strong", f: 12.5 }); put("S-t", Q.u, Q.s + 30, "shared memory of the block", { c: "is-strong", f: 12.5 }); put("O-t", Q.u, Q.o - 28, "the result, in the memory of the GPU", { c: "is-strong", f: 12.5 }); put("X-t", 823, Q.s + 30, "sums of the warps", { a: "end", f: 11.5 }); }
+      else { put("A-t", Q.u, 14, "one tile of the array, in the memory of the GPU", { c: "is-strong", f: 12.5 }); put("S-t", Q.u, Q.s + 30, "shared memory of the block", { c: "is-strong", f: 12.5 }); put("O-t", Q.u, Q.o - 28, "the result, in the memory of the GPU", { c: "is-strong", f: 12.5 }); put("X-t", 856, Q.s + 30, "sums of the warps", { a: "end", f: 11.5 }); [0, 1].forEach((w) => put(`w${w}`, end + 14, Q.t - 9 + 19 * w, `warp ${w}`, { c: w ? "is-c1" : "is-c5", f: 12.5 })); }
       // The values that belong together: 8 neighbours of a warp, or the three values of a thread.
-      if (group === "warp") [0, 1].forEach((w) => { const i = links[LANES * w][1]; for (const [k, v] of phase === 1 ? [["a", Q.a], ["s", Q.s]] : [["s", Q.s], ["o", Q.o]]) L.push({ k: `g${k}${w}`, t: "area", ...box(U(i) - Q.p / 2, v - near - 1, Q.p * LANES, 2 * near + 2), r: 5, c: `${w ? "is-c1" : "is-c5"} is-line`, w: 2 }); });
+      if (group === "warp") [0, 1].forEach((w) => { const i = links[LANES * w][1]; for (const [k, v] of phase === 1 ? [["a", Q.a], ["s", Q.s]] : [["s", Q.s], ["o", Q.o]]) L.push({ k: `g${k}${w}`, t: "area", ...box(U(i) - Q.p / 2, v - near - 1, Q.p * LANES, 2 * near + 2), r: 5, c: `${w ? "is-c1" : "is-c5"} is-line` }); });
       if (group === "thread") range(THREADS, (t) => L.push({ k: `gt${t}`, t: "area", ...box(U(PER * t) - Q.p / 2 + 0.6, Q.s - near - 1, Q.p * PER - 1.2, 2 * near + 2), r: 5, c: `${hue(t)} is-line` }));
       tile.forEach((v, i) => cellAt("a", i, Q.a, v, `is-c5${phase === 1 && used.has(i) ? " is-f" : ""}`));
       S.forEach((v, i) => { const now = used.has(i) && phase !== 1; cellAt("s", i, Q.s, null, v == null ? "is-slot" : `is-c2${now ? " is-f" : ""}`); if (v != null) { const [x, y] = P(U(i), Q.s), from = P(U(i), Q.a); L.push({ k: `sn${i}-${phase >= 4 && S[i] !== tile[i] || f.changed && f.changed.has(i) ? "b" : "a"}`, t: "text", x, y, s: String(v), a: "middle", f: 10.5, c: "is-num", ...(phase === 1 && used.has(i) ? { start: from, time: 0.7, ease: "io" } : {}) }); } });
-      tile.forEach((_, i) => cellAt("o", i, Q.o, O[i], O[i] == null ? "is-slot" : "is-c5", phase === 5 && used.has(i) ? { c: "is-c5 is-f" } : {}));
+      tile.forEach((_, i) => cellAt("o", i, Q.o, O[i], O[i] == null ? "is-slot" : `is-c5${phase === 5 && used.has(i) ? " is-f" : ""}`));
       // The lines from the lanes to their values.
       const [tv, half] = [Q.t, small ? 20 : 15], line = (k, u1, v1, u2, v2, m) => { const [x, y] = P(u1, v1), [x2, y2] = P(u2, v2), q = P(u1 + 0.12 * (u2 - u1), v1 + 0.62 * (v2 - v1)); L.push({ k, t: "line", x, y, x2, y2, q, g: 0, ...m }); };
       if (group === "thread" && (phase === 2 || phase === 4)) range(THREADS, (t) => range(PER, (k) => { const i = PER * t + k, on = used.has(i); line(`l${t}-${k}`, lane(t), tv + half, U(i), Q.s - near - 2, { c: hue(t), w: on ? 2.2 : 1, o: on ? 1 : 0.3 }); }));
-      if (group === "warp") links.forEach(([t, i]) => line(`l${t}`, lane(t), phase === 1 ? tv - half - (small ? 0 : 0) : tv + half, U(i), phase === 1 ? Q.a + near + 2 : Q.s - near - 2, { c: hue(t), w: 1.3, o: 0.85 }));
+      if (group === "warp") links.forEach(([t, i]) => line(`l${t}`, lane(t), phase === 1 ? tv - half : tv + half, U(i), phase === 1 ? Q.a + near + 2 : Q.s - near - 2, { c: hue(t), w: 1.3, o: 0.85 }));
       if (d) range(THREADS, (t) => { if (t % LANES < d) return; const [x, y] = P(lane(t - d) + 5, tv - half), [x2, y2] = P(lane(t) - 5, tv - half - 1), q = P((lane(t) + lane(t - d)) / 2, tv - half - (small ? 14 + 9 * d : 12 + 11 * d)); L.push({ k: `r${d}-${t}`, t: "line", x, y, x2, y2, q, head: 6, c: hue(t), w: 1.6, g: 0 }); });
-      if (stage === "write") [0, 1].forEach((w) => line(`w${w}`, lane(LANES * w + 7), tv + half, Q.extra[w], Q.s - near, { c: hue(LANES * w), w: 2 }));
+      if (stage === "write") [0, 1].forEach((w) => line(`ws${w}`, lane(LANES * w + LANES - 1), tv + half, Q.extra[w], Q.s - near, { c: hue(LANES * w), w: 2 }));
       if (stage === "add") range(LANES, (l) => line(`e${l}`, lane(LANES + l), tv + half, Q.extra[0], Q.s - near, { c: "is-c1", w: 1.3 }));
       // The two warps, and in each lane the number that it has now.
-      [0, 1].forEach((w) => { L.push({ k: `warp${w}`, t: "area", ...box(lane(LANES * w) - Q.p * 1.5 + 1.5, tv - half - (small ? 4 : 18), Q.p * CELLS / 2 - 3, 2 * half + (small ? 8 : 22)), r: 9, c: `${w ? "is-c1" : "is-c5"}` }); if (!small) put(`wt${w}`, lane(LANES * w + 3) + 24, tv - half - 9, `warp ${w}`, { a: "middle", c: w ? "is-c1" : "is-c5", f: 11.5 }); });
-      T.forEach((s, t) => { const [x, y] = P(lane(t), tv), works = links.length || (d && t % LANES >= d) || (stage === "write" && t % LANES === 7) || (stage === "add" && t >= LANES); L.push({ k: `t${t}`, t: "cell", x, y, w: small ? 34 : 34, h: small ? 21 : 27, r: 5, s: s == null ? null : String(s), f: small ? 12 : 13.5, c: `${hue(t)}${works ? " is-f" : ""}`, g: works ? 0.08 : 0, z: 0.4 }); });
+      [0, 1].forEach((w) => { L.push({ k: `warp${w}`, t: "area", ...box(lane(LANES * w) - Q.p * 1.5 + 1.5, tv - half - 5, (Q.p * CELLS) / 2 - 3, 2 * half + 10), r: 9, c: w ? "is-c1" : "is-c5" }); });
+      T.forEach((s, t) => { const [x, y] = P(lane(t), tv), works = links.length || (d && t % LANES >= d) || (stage === "write" && t % LANES === LANES - 1) || (stage === "add" && t >= LANES); L.push({ k: `t${t}`, t: "cell", x, y, w: small ? 34 : 34, h: small ? 21 : 27, r: 5, s: s == null ? null : String(s), f: small ? 12 : 13.5, c: `${hue(t)}${works ? " is-f" : ""}`, g: works ? 0.08 : 0, z: 0.4 }); });
       sums.forEach((s, w) => { const [x, y] = P(Q.extra[w], Q.s); L.push({ k: `x${w}`, t: "cell", x, y, ...size(small ? 17 : 29, small ? 30 : 24), r: 4, s: s == null ? null : String(s), f: 12, c: s == null ? "is-slot" : `is-c2${stage ? " is-f" : ""}` }); });
       if (gate) { const [x, y] = P(Q.u - 4, Q.gate), [x2, y2] = P(small ? 484 : end + 6, Q.gate), wait = gate === "wait"; L.push({ k: "gate", t: "line", x, y, x2, y2, c: wait ? "is-c0 is-wide" : "is-ok is-dash", g: wait ? 0.3 : 0.1 }); if (!small) put("gate-t", end + 14, Q.gate, wait ? "barrier" : "open", { c: wait ? "is-c0" : "is-ok" }); }
       show([["step", phase ? `${phase} of 5` : "\u2013"], ["between two lanes", group === "warp" ? "1 place" : phase === 2 || phase === 4 ? "3 places" : "\u2013"], ["barriers", f.gates]]);
@@ -815,18 +817,18 @@
       const S = Array(CELLS).fill(null), O = Array(CELLS).fill(null), T = Array(THREADS).fill(null), sums = [null, null], F = [], changed = new Set();
       let gates = 0;
       const snap = (m) => { if (m.gate === "wait") gates++; F.push({ view: "tile", S: [...S], O: [...O], T: [...T], sums: [...sums], changed: new Set(changed), gates, ...m }); }, all = (at) => range(THREADS, (t) => [t, at(t)]);
-      snap({ phase: 0, hold: 1.8, words: "A block with 16 threads in two warps, and a tile with 48 values. Each thread is responsible for three neighbours in this tile." });
-      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([, i]) => { S[i] = tile[i]; }); snap({ phase: 1, links: all((t) => THREADS * r + t), gate: r === 2 ? "wait" : null, hold: r ? 1 : 1.6, words: "Step 1: Each warp copies 8 neighbours at a time into the shared memory. The next three values of the tile wouldn't be enough for a warp, so it doesn't matter yet which thread needs them." }); }
-      for (let k = 0; k < PER; k++) { T.forEach((s, t) => { T[t] = (s || 0) + S[PER * t + k]; }); snap({ phase: 2, links: all((t) => PER * t + k), gate: k ? null : "open", hold: k ? 1 : 1.6, words: "Step 2: Now each thread adds up its own three values. Two neighbouring lanes are 3 places apart here, and the shared memory has no problem with this." }); }
+      snap({ phase: 0, hold: 1.8, words: `A block with ${THREADS} threads in two warps, and a tile with ${CELLS} values. Each thread is responsible for three neighbours in this tile.` });
+      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([t, i]) => { S[i] = T[t] = tile[i]; }); snap({ phase: 1, links: all((t) => THREADS * r + t), gate: r === 2 ? "wait" : null, hold: r ? 1 : 1.6, words: `Step 1: Each warp copies ${LANES} neighbours at a time into the shared memory. Most of these values belong to other threads, but this doesn't matter yet.` }); }
+      for (let k = 0; k < PER; k++) { T.forEach((s, t) => { T[t] = (k ? s : 0) + S[PER * t + k]; }); snap({ phase: 2, links: all((t) => PER * t + k), gate: k ? null : "open", hold: k ? 1 : 1.6, words: "Step 2: Now each thread adds up its own three values. Neighbouring lanes are 3 places apart now, and in the shared memory this isn't a problem." }); }
       const own = [...T];
-      for (const d of [1, 2, 4]) { const old = [...T]; T.forEach((_, t) => { if (t % LANES >= d) T[t] = old[t] + old[t - d]; }); snap({ phase: 3, d, hold: d === 1 ? 1.4 : 1, words: "Step 3: Each warp calculates the scan of its 8 sums, with the distances 1, 2 and 4." }); }
-      sums[0] = T[7]; sums[1] = T[15];
+      for (const d of [1, 2, 4].filter((x) => x < LANES)) { const old = [...T]; T.forEach((_, t) => { if (t % LANES >= d) T[t] = old[t] + old[t - d]; }); snap({ phase: 3, d, hold: d === 1 ? 1.4 : 1, words: `Step 3: Each warp calculates the scan of its ${LANES} sums, with the distances ${LANES > 4 ? "1, 2 and 4" : "1 and 2"}.` }); }
+      sums[0] = T[LANES - 1]; sums[1] = T[THREADS - 1];
       own.forEach((s, t) => { T[t] -= s; });
       snap({ phase: 3, stage: "write", gate: "wait", hold: 2, words: "The last lane has the sum of its whole warp, and writes it into the shared memory. Then each lane subtracts its own sum again, because we need the exclusive scan." });
       for (let t = LANES; t < THREADS; t++) T[t] += sums[0];
       snap({ phase: 3, stage: "add", gate: "open", hold: 2, words: `After the barrier, the threads of warp 1 add ${sums[0]}, the sum of warp 0. Now each thread knows the sum of all values before its first one.` });
       for (let k = 0; k < PER; k++) { T.forEach((s, t) => { const i = PER * t + k, v = S[i]; S[i] = s; T[t] = s + v; changed.add(i); }); snap({ phase: 4, links: all((t) => PER * t + k), gate: k === 2 ? "wait" : null, hold: k ? 1 : 1.6, words: "Step 4: Each thread goes through its three values again, and replaces each of them by the sum of all values before it." }); }
-      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([, i]) => { O[i] = S[i]; }); snap({ phase: 5, links: all((t) => THREADS * r + t), gate: r ? null : "open", hold: r === 2 ? 2.4 : 1, words: r === 2 ? "The tile is done. The threads worked on groups of three, but the memory of the GPU was only used in groups of 8 neighbours." : "Step 5: The warps copy the results to the output, again with 8 neighbours at a time." }); }
+      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([t, i]) => { O[i] = T[t] = S[i]; }); snap({ phase: 5, links: all((t) => THREADS * r + t), gate: r ? null : "open", hold: r === 2 ? 2.4 : 1, words: r === 2 ? `The tile is done. The threads worked on groups of three, but the memory of the GPU was only used in groups of ${LANES} neighbours.` : `Step 5: The warps copy the results to the output, again with ${LANES} neighbours at a time.` }); }
       return F;
     }
     const films = {
@@ -844,6 +846,452 @@
     const point = (k) => { if (!/^h\d+$/.test(k) || last.view !== "steps") return; over = +k.slice(1); player.touched = true; player.pause(); draw(last, true); };
     board.pick(point);
     board.hover((k, moved) => { if (moved !== false) point(k); });
+    board.svg.addEventListener("pointerleave", () => { if (over != null) { over = null; draw(last, true); } });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------ look-back */
+  /* A scan in one pass, as a simulation: 16 tiles, and 8 blocks that run at the same time. A block takes the next tile from the
+     counter, loads it, and writes the sum of the tile into its place. Then it needs the sum of everything before its tile. With the
+     look-back, it goes from place to place until it finds a complete sum, and in the chained scan it waits for the place before its
+     own. The drawing shows the tiles from the left to the right, and the time from the top to the bottom. */
+  const HOP = 1, WRITE = 4, SLOW = 40;
+  function onePass(load, places, chained) {
+    const free = Array(places).fill(0), own = [], full = [], runs = [];
+    load.forEach((time, j) => {
+      const b = free.indexOf(Math.min(...free)), start = free[b], got = start + time, looks = [];
+      let t = got, wait = 0;
+      own[j] = got;
+      for (let p = j - 1; p >= 0; p--) {
+        const at = Math.max(t, chained ? full[p] : own[p]);      // the place must not be empty
+        wait += at - t;
+        looks.push({ p, from: t, at });
+        t = at + HOP;
+        if (full[p] <= at) break;
+      }
+      full[j] = t;
+      free[b] = t + WRITE;
+      runs.push({ j, b, start, got, looks, wait, done: t, end: t + WRITE });
+    });
+    return { runs, end: Math.max(...free), waited: runs.filter((r) => r.wait).length, wait: sum(runs.map((r) => r.wait)), back: sum(runs.map((r) => r.looks.length)) / (load.length - 1) };
+  }
+
+  register("look-back", (fig) => {
+    const N = 16, PLACES = 8, PARTS = 4, r1 = rng(77), tiles = range(N, () => range(PARTS, () => 1 + Math.floor(r1() * 9))), sums = tiles.map(sum), upTo = sums.map((_, j) => sum(sums.slice(0, j + 1)));
+    let view = "back", seed = 2154, slow = null, over = null, tip = null, player = null, last = null, runs = null;
+    const ui = frame(fig, { title: "The sum before each tile", tabs: [["back", "Look-back"], ["chain", "Chained scan"]], tab: view, onTab: (v) => { view = v; over = tip = null; replay(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 520 : 420, board = new Board(ui, W, H), show = facts(ui.stage);
+    const G = small ? { x: 19, p: 25.5, num: 40, tile: 50, th: 34, place: 101, top: 124, foot: 508, bar: 9, off: 1.4 } : { x: 84, p: 48, num: 11, tile: 21, th: 38, place: 78, top: 106, foot: 412, bar: 14, off: 2.8 };
+    const X = (j) => G.x + G.p * (j + 0.5), lane = (j, b) => X(j) + G.off * (b - (PLACES - 1) / 2);
+    function compute() {
+      const r = rng(seed), load = range(N, () => 6 + Math.floor(5 * r()));
+      if (slow != null) load[slow] = SLOW;
+      runs = { back: onePass(load, PLACES, false), chain: onePass(load, PLACES, true) };
+    }
+    // A step of the film for each time at which something happens. A long time without any news goes by faster.
+    function scenes() {
+      const R = runs[view], at = [...new Set([0, ...R.runs.flatMap((r) => [r.start, r.got, r.done, r.end, ...r.looks.flatMap((q) => [q.at, q.at + HOP])])])].sort((a, b) => a - b);
+      return [{ now: -1, hold: 1.8 }, ...at.map((now, i) => { const time = i ? clamp((now - at[i - 1]) * (now < 14 ? 0.46 : 0.32), 0.3, 1.9) : 0.5; return { now, before: i ? at[i - 1] : -1, time, hold: i === at.length - 1 ? 3 : i ? time : 1 }; })];
+    }
+    function draw(f, instant) {
+      const R = runs[view], { now } = f, L = [], put = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: 12, ...m }), chained = view === "chain";
+      const unit = (G.foot - G.top) / Math.max(runs.back.end, runs.chain.end), Y = (t) => G.top + unit * t, next = last && last.now === f.before, dur = instant ? 0 : next ? (0.92 * f.time) / speed(player) : 0.4, grow = instant ? {} : { time: dur, ease: "lin" }, later = instant ? {} : { delay: 0.85 * dur }, sofar = [], picks = [];
+      const lit = (j) => over == null || over === j, focus = over ?? (chained ? null : PLACES - 1), taken = R.runs.filter((r) => r.start <= now).length, end = now >= R.end;
+      // The time.
+      for (let t = 0; t <= runs.chain.end; t += 10) { L.push({ k: `g${t}`, t: "line", x: G.x - 4, y: Y(t), x2: G.x + N * G.p, y2: Y(t), c: "is-hair is-grid" }); put(`gt${t}`, G.x - (small ? 4 : 9), Y(t), String(t), { a: "end", c: "is-tick" }); }
+      if (!small) put("time", 12, G.top, "time", { c: "is-strong", f: 12.5 });
+      if (now > 0 && !end) L.push({ k: "now", t: "line", x: G.x - 4, y: Y(now), x2: G.x + N * G.p, y2: Y(now), c: "is-ink", w: 1, o: 0.4, g: 0, ...grow });
+      // The counter that tells a block its tile.
+      const cx = small ? 98 : 42, cy = small ? 17 : 45;
+      put("next-t", small ? 8 : 12, small ? 17 : 20, "next tile", { c: "is-strong", f: 12.5 });
+      L.push({ k: "next", t: "cell", x: cx, y: cy, w: small ? 38 : 48, h: small ? 24 : 27, r: 6, s: String(taken), f: 14, c: "is-c0 is-f", g: 0.12, z: 0.6 });
+      if (!small) put("place-t", 12, G.place, "place", { c: "is-strong", f: 12.5 });
+      // The legend, where no block works at the beginning.
+      [["is-c5", "load"], ["is-c1", "look back"], ["is-limb", "wait"], ["is-ok", "write"]].forEach(([c, s], i) => key(L, put, c, s, i, small ? 176 + 82 * (i % 2) : X(9.2) + [0, 62, 150, 208][i], small ? (i > 1 ? 24 : 9) : G.top + 11));
+      tiles.forEach((list, j) => {
+        const r = R.runs[j], x = X(j), w = G.p - (small ? 3 : 8), on = lit(j), started = r.start <= now, loaded = r.got <= now, ready = r.done <= now, written = r.end <= now;
+        put(`n${j}`, x, G.num, String(j), { a: "middle", f: small ? 10.5 : 11.5, c: slow === j ? "is-c0" : "" });
+        // The values of a tile become blue when they are loaded, and green when their results are written.
+        L.push({ k: `t${j}`, t: "area", x: x - w / 2, y: G.tile, w, h: G.th, r: 6, c: slow === j ? "is-c0" : started && !written ? "is-c5" : "", o: on ? 1 : 0.45 });
+        list.forEach((v, q) => { const h = v * (small ? 2.9 : 3.3), bw = (w - (small ? 4 : 8)) / PARTS, part = loaded || (started && (now - r.start) / (r.got - r.start) > (q + 0.5) / PARTS); L.push({ k: `v${j}-${q}`, t: "cell", x: x - w / 2 + (small ? 2 : 4) + bw * (q + 0.5), y: G.tile + G.th - 3 - h / 2, w: bw - (small ? 1 : 1.6), h, r: 1.5, c: `${written ? "is-ok is-f" : part ? "is-c5 is-f" : "is-slot"} bd-flat`, g: 0, o: on ? 1 : 0.35, ...later }); });
+        // The place: a thin frame for the sum of the tile alone, and a thick one for the sum of everything up to here.
+        L.push({ k: `p${j}`, t: "cell", x, y: G.place, w: G.p - (small ? 2.5 : 6), h: small ? 22 : 26, r: 5, s: ready ? String(upTo[j]) : loaded && !chained ? String(sums[j]) : null, f: ready ? (small ? 11 : 13.5) : small ? 10.5 : 12, c: ready ? "is-ok is-thick" : loaded && !chained ? "is-c1" : "is-ghost", g: ready ? 0.1 : 0, z: ready ? 0.5 : 0, o: on ? 1 : 0.4, ...later });
+        // Its block below: the time for loading, the way back, and the time for writing.
+        const bar = (k, t0, t1, c) => { if (now <= t0) return; const t2 = Math.min(now, t1), h = unit * (t2 - t0); L.push({ k: `${k}${j}`, t: "cell", x, y: Y(t0) + h / 2, w: G.bar, h: Math.max(0.5, h), r: Math.min(4, h / 2), c: `${c} is-f bd-flat`, g: 0.08, o: on ? 1 : 0.25, start: [x, Y(t0), G.bar, 0.5], ...grow }); };
+        bar("l", r.start, r.got, "is-c5");
+        bar("w", r.done, r.end, "is-ok");
+        let from = lane(j, r.b), total = sums[j];
+        r.looks.forEach(({ p, from: t0, at }, i) => {
+          const to = lane(p, r.b), o = on ? 1 : 0.15, bold = focus === j;
+          if (at > t0 && now > t0) L.push({ k: `q${j}-${i}`, t: "line", x: from, y: Y(t0), x2: from, y2: Y(Math.min(now, at)), c: "is-limb", w: small ? 1.8 : 2.4, g: 0, o, start: [from, Y(t0)], ...grow });
+          if (now >= at + HOP) {
+            const stop = i === r.looks.length - 1, y2 = Y(at + HOP);
+            L.push({ k: `b${j}-${i}`, t: "line", x: from, y: Y(at), x2: to, y2, c: "is-c1", w: bold ? 3.2 : 2.2, g: 0, o, start: [from, Y(at)], ...grow });
+            total += stop ? upTo[p] : sums[p];
+            // One block shows what it has added up so far.
+            if (bold) sofar.push({ k: `s${j}-${i}`, t: "cell", x: to, y: y2, w: small ? 22 : 28, h: small ? 13 : 16, r: 5, s: String(total), f: small ? 10.5 : 11.5, c: stop ? "is-ok is-f" : "is-c1 is-f", g: 0.06, z: 0.6, ...later });
+            else L.push({ k: `d${j}-${i}`, t: "dot", x: to, y: y2, r: small ? (stop ? 3.2 : 2) : stop ? 4.4 : 2.8, c: stop ? "is-ok is-thick" : "is-c1 is-f", g: 0, z: 0.2, o, ...later });
+          }
+          from = to;
+        });
+        picks.push({ k: `h${j}`, t: "area", x: x - G.p / 2, y: G.place - 14, w: G.p, h: G.foot - G.place + 14, r: 4, c: "is-soft is-pick", o: 0.01, say: `the block of tile ${j}` });
+        picks.push({ k: `c${j}`, t: "area", x: x - G.p / 2, y: G.num - 8, w: G.p, h: G.th + 18, r: 4, c: "is-soft is-pick", o: 0.01, say: slow === j ? `tile ${j}, its block is slow` : `tile ${j}: make its block slow` });
+      });
+      board.draw([...L, ...sofar, ...picks], instant);
+      last = f;
+      const done = R.runs.filter((r) => r.done <= now), looked = done.filter((r) => r.j), other = chained ? runs.back : runs.chain;
+      show([[small ? "places" : "places for each block", looked.length ? fixed(sum(looked.map((r) => r.looks.length)) / looked.length, 1) : "\u2013"], [small ? "waited" : "blocks that waited", R.runs.filter((r) => r.looks.some((q) => q.at > q.from && q.from < now)).length], [small ? "end" : "time until the end", R.end], [chained ? "look-back" : small ? "chained" : "chained scan", other.end]]);
+      ui.setCaption(caption(R, now, end));
+    }
+    function key(L, put, c, s, i, x, y) {
+      const line = i === 1 || i === 2;
+      L.push(line ? { k: `k${i}`, t: "line", x, y, x2: x + 14, y2: y, c, w: 2.4, g: 0 } : { k: `k${i}`, t: "cell", x: x + 7, y, w: 14, h: 9, r: 3, c: `${c} is-f bd-flat`, g: 0 });
+      put(`kt${i}`, x + 19, y, s, { f: 11.5 });
+    }
+    function caption(R, now, end) {
+      const chained = view === "chain", name = (j) => `The block of tile ${j}`;
+      if (tip != null) return slow === tip ? `The block of tile ${tip} is slow. With a click, it becomes as fast as the others.` : `With a click, the block of tile ${tip} becomes slow.`;
+      if (over != null) {
+        const r = R.runs[over], stop = r.looks[r.looks.length - 1];
+        if (now < r.start) return `Tile ${over} doesn't have a block yet.`;
+        if (now < r.got) return `${name(over)} is still loading its values.`;
+        if (now < r.done) return `${name(over)} knows the sum of its own tile, which is ${sums[over]}. ${chained ? `Now it needs the complete sum of tile ${over - 1}.` : "Now it needs the sum of everything before it."}`;
+        if (!r.looks.length) return `Nothing comes before tile 0, so its block can write the complete sum at once. It's ${upTo[0]}.`;
+        const list = [sums[over], ...r.looks.map(({ p }) => (p === stop.p ? upTo[p] : sums[p]))], wait = r.wait ? ` It had to wait for ${plural(r.wait, "unit")} of time.` : "";
+        return `${name(over)} adds ${nb(`${list.join(" + ")} = ${upTo[over]}`)}. The last of these numbers is the complete sum of tile ${stop.p}.${wait}`;
+      }
+      if (now < 0) return "Each tile has a few values and a place for a sum. When a block starts, it takes the number of its tile from the counter.";
+      if (end) return chained ? `The blocks were done one after the other. All together, they waited for **${R.wait} units** of time, and with the look-back it's ${runs.back.wait}.` : `A block looked at ${fixed(R.back, 1)} places on average, and all blocks together waited for **${R.wait} units** of time. On our real GPU, with 40 million values, it was 8.6 places.`;
+      const s = slow != null && R.runs.some((r) => r.looks.some((q) => q.p === slow && q.at > q.from)) ? R.runs[slow] : null;
+      if (s && now >= s.start && now < s.got && R.runs.some((r) => r.got <= now && r.done > now && r.j > slow)) return chained ? `The block of tile ${slow} is slow, and everybody behind it waits. None of these blocks can add anything yet.` : `The block of tile ${slow} is slow. The blocks behind it have already added up everything back to this tile, and now they wait for its sum.`;
+      if (s && now >= s.got && now <= s.got + 8) return chained ? `Now the complete sum of tile ${slow} is there, and it goes from block to block.` : `As soon as the sum of tile ${slow} is there, all blocks that waited for it go on at the same time.`;
+      const first = Math.min(...R.runs.slice(1).map((r) => r.got)), firstEnd = Math.min(...R.runs.map((r) => r.end));
+      if (now < first) return "Eight blocks run at the same time, and each of them loads one tile. Some of them are faster than others.";
+      if (chained) return now < firstEnd + 3 ? "In the chained scan, a block waits until the place directly before its own has the sum of everything up to there. This is the thick frame." : "The complete sum goes from block to block. When a block is done, a new one takes the next tile.";
+      return now < first + 3 ? "A block that has added up its tile writes this sum into its place, with a thin frame. This doesn't need any other block." : now < firstEnd + 3 ? "Then it goes back from place to place and adds the sums that it finds. It stops at a thick frame, because this is the sum of everything up to there." : "Now the block writes its own complete sum, with a thick frame, and then its results. After this, a new block takes the next tile.";
+    }
+    compute();
+    player = film(fig, scenes(), 1000, draw);
+    const T = tools(ui), again = () => { compute(); over = tip = null; replay(player, scenes()); };
+    const lazy = T.button("One slow block", () => { slow = slow == null ? 3 : null; mark(); again(); });
+    const mark = () => lazy.setAttribute("aria-pressed", String(slow != null));
+    mark();
+    T.button("Other times", () => { seed++; again(); });
+    board.pick((k) => { const m = /^([hc])(\d+)$/.exec(k); if (!m) return; tip = null; if (m[1] === "h") return point(+m[2]); slow = slow === +m[2] ? null : +m[2]; mark(); again(); });
+    board.hover((k, moved) => { const m = /^([hc])(\d+)$/.exec(k); if (moved === false || !m) return; if (m[1] === "h") { tip = null; point(+m[2]); } else { over = null; tip = +m[2]; draw(last, true); } });
+    function point(j) { over = j; player.touched = true; player.pause(); draw(last, true); }
+    board.svg.addEventListener("pointerleave", () => { if (over != null || tip != null) { over = tip = null; draw(last, true); } });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------ compaction */
+  /* A filter. The numbers below the limit go to the beginning of the output, and the scan of the ones and zeros gives their places. */
+  register("compaction", (fig) => {
+    const N = 24, TILE = 8, HUES = [5, 1, 3], r1 = rng(17037), values = range(N, () => Math.floor(100 * r1()));
+    let view = "three", limit = 40, over = null, player = null, last = null, slider = null;
+    const ui = frame(fig, { title: "Which place does each value get?", tabs: [["three", "Three kernels"], ["one", "One pass"]], tab: view, onTab: (v) => { view = v; over = null; replay(player, films[v]); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 484 : 412, board = new Board(ui, W, H), show = facts(ui.stage);
+    const G = small ? { x: 4, p: 17.6, top: 22, foot: 122, val: 139, flag: 176, base: 262, sum: 274, out: 440, shared: 200, place: 270, w: 15.6, f: 11 } : { x: 66, p: 32.4, top: 12, foot: 122, val: 140, flag: 174, base: 268, sum: 281, out: 376, shared: 200, place: 264, w: 28, f: 13 };
+    const X = (i) => G.x + G.p * (i + 0.5), rise = (G.foot - G.top) / 100, level = () => G.foot - rise * limit;
+    function draw(f, instant) {
+      const stays = values.map((v) => v < limit), before = []; let n = 0;
+      for (const s of stays) { before.push(n); if (s) n++; }
+      const one = 62 / Math.max(10, before[N - 1]);      // the height of a step of the staircase
+      const three = f.view === "three", { step } = f, L = [], put = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: 12, ...m }), lit = (i) => over == null || over === i, soft = (i) => (lit(i) ? 1 : 0.3), tone = (i) => ({ v: i / (N - 1) });
+      const label = (k, y, s, sy = y - 17) => put(k, small ? G.x + 2 : 8, small ? sy : y, s, { c: "is-strong", f: small ? 11.5 : 12.5 });
+      // The values as columns, and the limit as a line across them.
+      if (!small) label("a-t", G.val, "values");
+      L.push({ k: "floor", t: "line", x: G.x, y: G.foot, x2: G.x + N * G.p, y2: G.foot, c: "is-axis" });
+      values.forEach((v, i) => {
+        const h = Math.max(1.5, rise * v), look = stays[i] ? tone(i) : { c: "is-slot" };
+        L.push({ k: `b${i}`, t: "cell", x: X(i), y: G.foot - h / 2, w: G.w, h, r: Math.min(3, h / 2), ...look, c: `${stays[i] ? "" : "is-c7 "}bd-flat`, g: 0, o: stays[i] ? soft(i) : 0.45 * soft(i) });
+        L.push({ k: `v${i}`, t: "cell", x: X(i), y: G.val, w: G.w, h: small ? 20 : 24, r: 4, s: String(v), f: G.f, ...look, g: stays[i] ? 0.06 : 0, z: stays[i] ? 0.3 : 0, o: soft(i) });
+      });
+      const y = level();
+      L.push({ k: "limit", t: "line", x: G.x, y, x2: G.x + N * G.p, y2: y, c: "is-cur", w: 2, g: 0.15 });
+      if (three) {
+        if (step >= 1) { label("f-t", G.flag, "stays?", G.flag - 16); stays.forEach((s, i) => L.push({ k: `f${i}`, t: "cell", x: X(i), y: G.flag, w: G.w, h: small ? 18 : 22, r: 4, s: s ? "1" : "0", f: small ? 11.5 : 13, ...(s ? { ...tone(i) } : { c: "is-slot" }), g: 0, o: soft(i), delay: instant || step > 1 ? 0 : 0.012 * i })); }
+        if (step >= 2) {
+          label("s-t", G.sum, small ? "exclusive scan" : "scan", G.base - 60);
+          before.forEach((s, i) => { const h = one * s; if (s) L.push({ k: `s${i}`, t: "cell", x: X(i), y: G.base - h / 2, w: G.p - 1, h, r: Math.min(2, h / 2), ...(stays[i] ? tone(i) : { c: "is-c7" }), c: `${stays[i] ? "" : "is-c7 "}bd-flat`, g: 0, o: stays[i] ? 0.85 * soft(i) : 0.4 * soft(i), start: [X(i), G.base, G.p - 1, 0.5], delay: instant || step > 2 ? 0 : 0.012 * i }); put(`n${i}`, X(i), G.sum, String(s), { a: "middle", c: stays[i] ? "is-num" : "is-tick", f: small ? 10.5 : 12.5, o: soft(i) }); });
+        }
+      } else tilesOf(f, L, put, label, { stays, before, n, soft, tone, instant });
+      // The output.
+      const out = three ? step >= 3 : step >= 4;
+      label("o-t", G.out, "output", G.out + 25);
+      range(N, (j) => L.push({ k: `p${j}`, t: "cell", x: X(j), y: G.out, w: G.w, h: small ? 22 : 26, r: 4, c: "is-slot" }));
+      if (out && three) stays.forEach((s, i) => { if (s) L.push({ k: `l${i}`, t: "line", x: X(i), y: G.sum + 8, x2: X(before[i]), y2: G.out - 14, q: [X(i) + 0.1 * (X(before[i]) - X(i)), G.sum + 0.62 * (G.out - G.sum)], ...tone(i), w: over === i ? 2.8 : 1.5, g: 0, o: over == null ? 0.7 : over === i ? 1 : 0.15, start: [X(i), G.sum + 8], time: 0.5 }); });
+      if (out) stays.forEach((s, i) => { if (s) L.push({ k: `o${i}`, t: "cell", x: X(before[i]), y: G.out, w: G.w, h: small ? 22 : 26, r: 4, s: String(values[i]), f: G.f, ...tone(i), g: 0.08, z: 0.4, o: soft(i), ...(three ? { start: [X(i), G.val], time: 0.9, delay: instant ? 0 : 0.2, ease: "io" } : { start: [X(TILE * Math.floor(i / TILE) + before[i] - before[TILE * Math.floor(i / TILE)]), G.shared], time: 0.8, delay: instant ? 0 : [0.35, 0, 0.6][Math.floor(i / TILE)], ease: "io" }) }); });
+      // The places where the reader points at a value, and the handle of the limit.
+      values.forEach((v, i) => L.push({ k: `h${i}`, t: "area", x: X(i) - G.p / 2, y: G.foot, w: G.p, h: G.val - G.foot + 14, r: 3, c: "is-soft is-pick", o: 0.01, say: `the value ${v}` }));
+      L.push({ k: "knob", t: "cell", x: small ? W - 22 : 34, y: Math.min(y, G.foot - 5), w: small ? 34 : 44, h: small ? 20 : 24, r: 8, s: String(limit), f: small ? 12 : 13.5, c: "is-cur is-f", g: 0.15, z: 0.7 });
+      L.push({ k: "grab", t: "area", x: small ? 0 : 10, y: y - 12, w: small ? W : W - 14, h: 24, r: 4, c: "is-soft is-grab", o: 0.01, say: `the limit ${limit}` });
+      board.draw(L, instant);
+      last = f;
+      const total = `${before[N - 1]} + ${+stays[N - 1]} = ${n}`;
+      show([["limit", limit], ["values that stay", (three ? step >= 2 : step >= 3) ? (three ? nb(total) : n) : "?"], ["kernels", three ? 3 : 1]]);
+      ui.setCaption(words(f, { stays, before, n, total }));
+    }
+    /* One pass: the tiles, what their blocks do in the shared memory, and the place of each tile for its number. */
+    function tilesOf({ step }, L, put, label, { stays, before, soft, tone, instant }) {
+      if (small) label("m-t", G.shared, "shared", G.shared - 24); else { label("m-t", G.shared - 8, "shared"); label("m-t2", G.shared + 8, "memory"); }
+      if (step >= 2) label("c-t", G.place, small ? "the places of the tiles" : "place", G.place - 27);
+      range(N / TILE, (t) => {
+        const x0 = X(TILE * t) - G.p / 2 + 2, w = TILE * G.p - 4, c = `is-c${HUES[t]}`, first = before[TILE * t], count = stays.slice(TILE * t, TILE * t + TILE).filter(Boolean).length, mid = x0 + (small ? 87 : 176), half = small ? 21 : 28, side = x0 + (small ? 5 : 12), full = step >= 3;
+        L.push({ k: `t${t}`, t: "area", x: x0, y: G.foot + 2, w, h: G.val - G.foot + 14, r: 6, c: `${c} is-line` });
+        L.push({ k: `m${t}`, t: "area", x: x0, y: G.shared - (small ? 15 : 18), w, h: small ? 30 : 36, r: 7, c: "is-c2" });
+        put(`tt${t}`, x0 + w - 3, G.shared - (small ? 24 : 28), `tile ${t}`, { a: "end", c, f: small ? 11 : 12 });
+        range(TILE, (q) => L.push({ k: `e${t}-${q}`, t: "cell", x: X(TILE * t + q), y: G.shared, w: G.w, h: small ? 20 : 24, r: 4, c: "is-slot" }));
+        if (step >= 1) range(TILE, (q) => { const i = TILE * t + q; if (stays[i]) L.push({ k: `g${i}`, t: "cell", x: X(TILE * t + before[i] - first), y: G.shared, w: G.w, h: small ? 20 : 24, r: 4, s: String(values[i]), f: G.f, ...tone(i), g: 0.05, z: 0.3, o: soft(i) * (step >= 4 ? 0.55 : 1), start: [X(i), G.val], time: 0.8, delay: instant || step > 1 ? 0 : [0.25, 0, 0.45][t], ease: "io" }); });
+        if (step >= 2) {
+          L.push({ k: `c${t}`, t: "cell", x: mid, y: G.place, w: 2 * half, h: small ? 24 : 28, r: 6, s: String(full ? first + count : count), f: full ? 15 : 13, c: full ? "is-ok is-thick" : "is-c1", g: full ? 0.1 : 0, z: 0.4, start: [mid, G.shared], time: 0.4, delay: instant || step > 2 ? 0 : [0.2, 0, 0.35][t] });
+          put(`ct${t}`, side, G.place, full ? nb(`${first} before`) : "in this tile", { c: full ? "is-strong" : "", f: small ? 11 : 12.5 });
+        }
+        if (full) {
+          // The complete number of the tile before is the place where the packet of this tile begins.
+          if (t) L.push({ k: `r${t}`, t: "line", x: mid - TILE * G.p + half + 3, y: G.place, x2: side - 4, y2: G.place, head: small ? 6 : 8, c: "is-c1 is-bold", g: 0, start: [mid - TILE * G.p + half + 3, G.place], time: 0.5, delay: instant || step > 3 ? 0 : 0.2 * t });
+          if (count) L.push({ k: `k${t}`, t: "area", x: X(first) - G.p / 2 + 1, y: G.out - (small ? 14 : 17), w: count * G.p - 2, h: small ? 28 : 34, r: 6, c, o: 1 });
+          if (count && step >= 4) L.push({ k: `kl${t}`, t: "line", x: side + 26, y: G.place + 12, x2: X(first + (count - 1) / 2), y2: G.out - (small ? 16 : 19), q: [side + 26, G.place + 0.62 * (G.out - G.place)], c: `${c} is-bold`, head: 8, g: 0, start: [side + 26, G.place + 12], time: 0.6 });
+        }
+      });
+    }
+    function words({ view: v, step }, { stays, before, n, total }) {
+      if (over != null) {
+        if (!stays[over]) return `The value ${values[over]} isn't below the limit, so it gets a 0 and isn't copied.`;
+        return `The value ${values[over]} stays. ${before[over] === 1 ? "One value" : before[over] ? `${before[over]} values` : "No value"} before it ${before[over] > 1 ? "stay" : "stays"}${before[over] ? " too" : ""}, so it goes to place ${before[over]} of the output.`;
+      }
+      if (v === "three") return [`We want to copy the values below ${limit}, and they should stay in the same order.`, "The first kernel writes a 1 for each value that stays, and a 0 for all others.", "The second kernel is an exclusive scan of these ones and zeros. So we know for each value how many of the values before it stay.", n ? `This is its place in the output, and the third kernel copies it there. The last sum and the last flag give the number of values: **${nb(total)}**.` : `No value is below ${limit}, so the third kernel doesn't copy anything. The last sum and the last flag give ${nb(total)}.`][step];
+      const counts = [0, 1, 2].map((t) => before[TILE * t]);
+      return ["The same values in three tiles of 8. There's one block for each tile.", "Each block loads its tile. It moves the values that stay to the beginning of its tile in the shared memory, so they're next to each other.", "Then it counts them, and writes this number into the place of its tile.", `With the look-back, each block finds out how many values stay before its tile. Here these are ${counts[0]}, ${counts[1]} and ${counts[2]}.`, n ? "All values of a tile go to the output together, and they're still next to each other. So the memory of the GPU is used well." : "With this limit, there's nothing to copy."][step];
+    }
+    const films = { three: range(4, (step) => ({ view: "three", step, hold: step === 3 ? 2 : 1.2 })), one: range(5, (step) => ({ view: "one", step, hold: step === 4 ? 2 : 1.2 })) };
+    player = film(fig, films.three, 2200, draw);
+    // The film goes to its end when the limit changes, so that the reader sees what becomes of the output.
+    function set(v) { v = clamp(Math.round(v), 0, 100); if (v === limit && last.step === films[view].length - 1) return; limit = v; over = null; slider.set(limit); swap(player, films[view]); }
+    slider = tools(ui).slider("Limit", { min: 0, max: 100, value: limit }, set);
+    board.pick((k) => { if (/^h\d+$/.test(k)) point(+k.slice(1)); });
+    board.hover((k, moved) => { if (moved !== false && /^h\d+$/.test(k)) point(+k.slice(1)); });
+    function point(i) { over = i; player.touched = true; player.pause(); draw(last, true); }
+    board.svg.addEventListener("pointerleave", () => { if (over != null) { over = null; draw(last, true); } });
+    board.drag((k, x, y, phase) => { if (phase === "start") { player.touched = true; player.pause(); } else set((G.foot - y) / rise); });
+    if (reduced.matches) player.go(films.three.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------ bracket-depth */
+  /* The depth of each character of a text. A pair of brackets is one layer of a hill, so the height of a character is the number
+     of the pairs that it's in. The heights come from the scan, and a stack finds the partners, which only the picture needs. */
+  register("bracket-depth", (fig) => {
+    const MAX = 40, EXAMPLES = [["Fine", "f(a[i], g(b[j]), c)"], ["One ) too many", "f(a[i])), g(b[j], c)"], ["One ( never closed", "f(a[i], g(b[j], c)"]];
+    let text = EXAMPLES[0][1], over = null, player = null, last = null, field = null;
+    const ui = frame(fig, { title: "Each pair of brackets is one layer" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 424 : 392, board = new Board(ui, W, H), show = facts(ui.stage);
+    const G = small ? { x: 24, end: 394, p: 26, foot: 316, tall: 26, f: 13.5, high: 58, num: 354, deep: 398 } : { x: 74, end: 814, p: 40, foot: 306, tall: 32, f: 17, high: 62, num: 340, deep: 372 };
+    function analyse() {
+      const steps = [...text].map((c) => ("([".includes(c) ? 1 : ")]".includes(c) ? -1 : 0)), open = [], pairs = [], lone = [], high = [], nest = [], after = [];
+      let h = 0;
+      steps.forEach((d, i) => {
+        h += d; after.push(h); high.push(d < 0 ? h + 1 : h);
+        if (d > 0) open.push(i);
+        nest.push(open.length);
+        if (d < 0) { if (open.length) pairs.push([open.pop(), i]); else lone.push(i); }
+      });
+      return { steps, after, high, nest, pairs, lone, open, end: h, low: Math.min(0, ...after), top: Math.max(1, ...high), fine: !lone.length && !open.length };
+    }
+    const scenes = () => { const a = analyse(); return range(4, (step) => ({ step, a, hold: [1.1, 1.2, 1.7, 2.2][step] })); };
+
+    function draw(f, instant) {
+      const { step, a } = f, n = text.length, L = [], put = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: 12, ...m });
+      const p = Math.min(G.p, (G.end - G.x) / Math.max(1, n)), x0 = (G.x + G.end - n * p) / 2, X = (i) => x0 + p * (i + 0.5), unit = Math.min(G.high, (G.foot - G.tall - 14) / (a.top - a.low)), Y = (h) => G.foot + unit * (a.low - h);
+      const next = last && last.step === step - 1 && last.a === a && !instant, run = (i) => (next && step === 2 ? (1.5 * i) / Math.max(12, n) : 0), v = (d) => clamp((d - 1) / Math.max(4, ...a.nest.map((q) => q - 1)), 0, 1), right = x0 + n * p, tail = right + (small ? 12 : 18);
+      const finish = a.end ? "is-bad" : a.fine ? "is-ok" : "";
+      const inside = (i, j) => over == null || (over >= i && over <= j), bright = (i) => over == null || over === i || a.pairs.some(([q, r]) => (q === over && r === i) || (r === over && q === i));
+      // The heights as thin lines, with their numbers.
+      const every = unit >= 15 ? 1 : 5;
+      for (let h = a.low; h <= a.top; h++) if (h === 0 || h % every === 0) {
+        const c = h ? "is-hair is-grid" : "is-axis", far = G.end + (small ? 14 : 20), cut = step >= 2 && h === a.end, on = tail + (small ? 13 : 16) + 8.5 * num(a.end).length;      // a gap for the number at the end of the line
+        L.push({ k: `g${h}`, t: "line", x: G.x, y: Y(h), x2: cut ? Math.min(tail, far) : far, y2: Y(h), c });
+        if (cut && on < far) L.push({ k: `gr${h}`, t: "line", x: on, y: Y(h), x2: far, y2: Y(h), c });
+        put(`gt${h}`, G.x - (small ? 6 : 10), Y(h), num(h), { a: "end", c: h < 0 ? "is-bad" : "is-tick", f: 11.5 });
+      }
+      put("deep-t", small ? 6 : 10, small ? 10 : Y(a.top) - 24, "depth", { c: "is-strong", f: 12.5 });
+      // The layers. A bracket without a partner has a red one, which goes on to the end of the text.
+      if (step >= 3) {
+        const layer = (k, i, j, h, m, lit) => L.push({ k, t: "cell", x: (X(i) + j) / 2 - p / 4, y: Y(h) + unit / 2, w: j - X(i) + p / 2 - 3, h: Math.max(1, unit - 3), r: Math.min(8, unit / 4), g: 0, z: 0, o: lit ? 0.5 : 0.14, start: [(X(i) + j) / 2 - p / 4, Y(h) + unit, j - X(i) + p / 2 - 3, 1], time: 0.5, delay: next ? 0.14 * Math.max(0, h - 1) : 0, ...m });
+        a.lone.forEach((i, q) => { if (i < n - 1) L.push({ k: `q${i}`, t: "area", x: X(i) + p / 2, y: Y(-q), w: right - X(i) - p / 2, h: unit, r: 4, c: "is-bad", o: over == null || over >= i ? 0.7 : 0.25 }); });
+        a.pairs.forEach(([i, j]) => layer(`p${i}`, i, X(j) + p / 2, a.high[i], { v: v(a.nest[i]), c: "bd-flat" }, inside(i, j)));
+        a.open.forEach((i) => layer(`p${i}`, i, right, a.high[i], { c: "is-bad bd-flat" }, inside(i, n)));
+      }
+      // The line of the scan. It goes up on the left of an opening bracket and down on the right of a closing one.
+      if (step >= 2) {
+        const seg = (k, x, y, x2, y2, bad, i) => L.push({ k, t: "line", x, y, x2, y2, c: bad ? "is-bad" : "is-cur", w: small ? 2.4 : 3, g: 0.12, start: [x, y], time: 0.12, ease: "lin", delay: run(i) });
+        a.steps.forEach((d, i) => {
+          const h = a.high[i], l = X(i) - p / 2, r = X(i) + p / 2;
+          if (d > 0) seg(`u${i}`, l, Y(h - 1), l, Y(h), h - 1 < 0, i);
+          seg(`s${i}`, l, Y(h), r, Y(h), h < 0, i);
+          if (d < 0) seg(`d${i}`, r, Y(h), r, Y(h - 1), h - 1 < 0, i + 0.6);
+        });
+        seg("tail", right, Y(a.end), tail, Y(a.end), a.end < 0, n);
+        L.push({ k: "end", t: "dot", x: tail, y: Y(a.end), r: small ? 5 : 6, c: finish, g: 0.2, delay: run(n + 1) });
+        put("end-t", tail + (small ? 8 : 11), Y(a.end), num(a.end), { c: finish, f: small ? 12 : 13.5, delay: run(n + 1) });
+      }
+      // The characters stand on the line, and their numbers are below the picture.
+      const zig = p < 19.4 ? 6 : 0, digit = small ? 11.5 : clamp(0.64 * p, 11.5, 14);      // two rows of numbers if there is no room for one
+      put("num-t", small ? 6 : 10, small ? G.num - 16 - zig : G.num, "number", { c: "is-strong", f: 12.5 });
+      if (step >= 3 && a.fine) put("d-t", small ? 6 : 10, small ? G.deep - 16 - zig : G.deep, "depth", { c: "is-strong", f: 12.5, delay: next ? 0.5 : 0 });
+      a.steps.forEach((d, i) => {
+        const h = step >= 2 ? a.high[i] : 0, bad = step >= 2 && (a.lone.includes(i) || a.open.includes(i)), layered = step >= 2 && a.nest[i] > 0, dy = i % 2 ? zig : -zig, wide = p - clamp(p / 7, 1, 5), o = bright(i) ? 1 : 0.35;
+        L.push({ k: `c${i}`, t: "cell", x: X(i), y: Y(h) - G.tall / 2 - 3, w: wide, h: G.tall, r: Math.min(5, wide / 3), s: text[i] === " " ? "" : text[i], f: Math.min(G.f, p * 1.05), ...(bad ? { c: "is-bad is-f is-mono" } : layered ? { v: v(a.nest[i]), c: "is-mono" } : { c: `is-mono${d ? " is-cur" : " is-soft"}` }), g: 0.05, z: 0.4, o, time: 0.4, delay: run(i) });
+        if (step >= 1) put(`n${i}`, X(i), G.num + dy, num(d), { a: "middle", c: d ? "is-num" : "is-tick", f: digit, o, delay: next && step === 1 ? 0.015 * i : 0 });
+        if (step >= 3 && a.fine) put(`e${i}`, X(i), G.deep + dy, String(a.high[i]), { a: "middle", c: "is-num", f: digit, o, delay: next ? 0.5 + 0.015 * i : 0 });
+      });
+      if (step >= 2) a.steps.forEach((d, i) => L.push({ k: `h${i}`, t: "area", x: X(i) - p / 2, y: 20, w: p, h: G.num - 8, r: 3, c: "is-soft is-pick", o: 0.01, say: `character ${i}: ${text[i] === " " ? "space" : text[i]}` }));
+      board.draw(L, instant);
+      last = f;
+      show([["characters", n], ["sum at the end", step >= 2 ? num(a.end) : "?", step >= 2 ? finish : ""], ["brackets match", step >= 3 ? (a.fine ? "yes" : "no") : "?", step >= 3 ? (a.fine ? "is-ok" : "is-bad") : ""]]);
+      ui.setCaption(words(f));
+    }
+    function words({ step, a }) {
+      if (over != null && over < text.length) {
+        const who = text[over] === " " ? "This space" : `The character ${quoted(text[over])}`, d = a.high[over], own = a.steps[over];
+        if (a.lone.includes(over)) return `${who} closes a pair that was never opened. After it, the sum is ${num(a.after[over])}.`;
+        if (a.open.includes(over)) return `${who} is never closed, so its layer goes on to the end of the text.`;
+        if (!a.fine) return `The sum of all numbers up to this character is ${num(a.after[over])}.`;
+        if (own) return `${who} belongs to its own pair. There ${d === 1 ? "are no other pairs" : d === 2 ? "is one more pair" : `are ${d - 1} more pairs`} around it, so its depth is ${d}.`;
+        return `${who} ${d === 0 ? "isn't in any brackets" : d === 1 ? "is in one pair of brackets" : `is in ${d} pairs of brackets`}, so its depth is ${d}.`;
+      }
+      if (!text.length) return "The text is empty, so there's nothing to add up.";
+      if (step === 0) return "For each character of this text, we want to know how many pairs of brackets it's in.";
+      if (step === 1) return `An opening bracket gets the number 1, a closing bracket gets ${num(-1)}, and all other characters get 0.`;
+      if (step === 2) return "The scan gives us the sum of the numbers up to each place. The line goes up at an opening bracket, and down after a closing one.";
+      const lone = a.lone.length, open = a.open.length;
+      if (lone) return `The line goes below 0, because ${lone === 1 ? "a closing bracket has" : `${lone} closing brackets have`} no partner.${open ? ` Also, ${open === 1 ? "an opening bracket is" : `${open} opening brackets are`} never closed.${a.end ? "" : " So the sum at the end is 0, but the brackets still don't match."}` : ""}`;
+      if (open) return `At the end, the sum is ${a.end} and not 0, because ${open === 1 ? "one bracket is never closed. Its layer goes" : `${open} brackets are never closed. Their layers go`} on to the end of the text.`;
+      return a.pairs.length ? `Each pair of brackets is one layer of the hill. The depth of a character is the number of layers below it, and here it's at most ${a.top}.` : "There are no brackets in this text, so the depth is 0 everywhere.";
+    }
+    player = film(fig, scenes(), 2300, draw);
+    const T = tools(ui), change = (s) => { text = s; over = null; swap(player, scenes()); };
+    field = T.text("Text", { value: text, max: MAX, width: small ? 17 : 15.5, clean: (s) => plain(s).slice(0, MAX) }, change);
+    EXAMPLES.forEach(([name, s]) => T.button(name, () => { field.set(s); change(s); }));
+    board.pick((k) => point(k));
+    board.hover((k, moved) => { if (moved !== false) point(k); });
+    function point(k) { const m = /^h(\d+)$/.exec(k); if (!m) return; over = +m[1]; player.touched = true; player.pause(); draw(last, true); }
+    board.svg.addEventListener("pointerleave", () => { if (over != null) { over = null; draw(last, true); } });
+    if (reduced.matches) player.go(3, true); else player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------ state-functions */
+  /* A character is a function from states to states. In each round, a lane puts the function of another lane in front of its own,
+     and the two become one. A line has the colour of the state where it begins. */
+  register("state-functions", (fig) => {
+    const MAX = 16, NAMES = ["outside", "inside", "after a backslash"], KINDS = ["is-c5", "is-c3", "is-c1"], ALL = 17;      // of the 27 functions, only 17 can occur
+    const of = (c) => (c === '"' ? [1, 0, 1] : c === "\\" ? [0, 2, 1] : [0, 1, 1]), then = (f, g) => f.map((s) => g[s]);
+    let text = '{"a\\"b": 1}', over = null, player = null, last = null;
+    const ui = frame(fig, { title: "Two functions become one" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 440 : 420, board = new Board(ui, W, H), show = facts(ui.stage);
+    const G = small ? { x: 6, end: 424, p: 38, char: 17, ch: 24, f: 14, top: 51, gap: 5, pad: 5, row: 20, dot: 2.3, line: 1.7, arc: 24, state: 124, panel: 158, name: 178, big: 226, step: 72, A: 112, C: 318, r: 8, w: 3.4 }
+      : { x: 92, end: 852, p: 68, char: 22, ch: 28, f: 16, top: 66, gap: 11, pad: 9, row: 25, dot: 3, line: 2.2, arc: 30, state: 153, panel: 186, name: 208, big: 252, step: 60, A: 270, C: 666, r: 10, w: 4.4 };
+    // All rounds of the scan, and the number of different functions up to each round.
+    function scan() {
+      const n = text.length, rows = [[...text].map(of)], seen = new Set();
+      for (let d = 1; d < n; d *= 2) { const r = rows[rows.length - 1]; rows.push(r.map((g, i) => (i >= d ? then(r[i - d], g) : g))); }
+      const kinds = rows.map((r) => { r.forEach((f) => seen.add(f.join(""))); return seen.size; }), states = rows[rows.length - 1].map((f) => f[0]);
+      const quote = text.lastIndexOf('"'), escaped = range(n, (i) => i).filter((i) => i && text[i] === '"' && states[i - 1] === 2).pop();
+      return { n, rows, kinds, states, rounds: rows.length - 1, escaped, main: quote > 0 ? quote : n - 1 };
+    }
+    const scenes = () => { const a = scan(); return [{ a, q: 0, part: "one", hold: 1.7 }, ...range(a.rounds, (j) => [{ a, q: j + 1, part: "two", hold: j ? 1.2 : 1.7 }, { a, q: j + 1, part: "one", hold: j ? 1.1 : 1.5 }]).flat(), { a, q: a.rounds, part: "end", hold: 2.4 }]; };
+    const low = (i, q) => Math.max(0, i - 2 ** q + 1), glyph = (c) => (c === " " ? "\u2423" : c), read = (i, j) => [...text.slice(i, j + 1)].map(glyph).join("");
+
+    /* The lines of one box, for the small ones and for the large one. A line from a state s has two halves. While the functions f
+       and g stand next to each other, the halves meet at the state between them, and then they become one straight line. */
+    function lines(L, K, { A, C, Y, w, spread = 0 }, { f, g, h: whole, two, o = 1, only = null, round }) {
+      const B = (A + C) / 2, at = (list, s) => { const same = [0, 1, 2].filter((t) => list[t] === list[s]); return Y(list[s]) + spread * (same.indexOf(s) - (same.length - 1) / 2); };
+      const add = (k, x, y, x2, y2, s, m) => L.push({ k: `${K}${round}-${k}${s}`, t: "line", x, y, x2, y2, c: KINDS[s], w, g: 0, o, time: 0.7, ease: "io", ...m });
+      if (two) [0, 1, 2].filter((m) => !f.includes(m)).forEach((m) => add("g", B, Y(m), C, Y(g[m]), m, { c: "is-limb", o: 0.4 * o }));
+      for (const s of [2, 1, 0]) {
+        const y = Y(s), e = at(whole, s), mid = two ? at(f, s) : (y + e) / 2, m = only != null && s !== only ? { o: 0.16 * o } : only === s ? { w: 1.5 * w, g: 0.2 } : {};
+        add("a", A, y, B, mid, s, m); add("b", B, mid, C, e, s, m);
+      }
+    }
+    /* The same lines for the next round, which are still at the places where they come from. Nobody sees them yet. The lines of f
+       are in the box of the other lane. In the large box, they unfold from its left side. */
+    function wait(L, K, { A, C, Y, w }, from, { f, g, round }) {
+      const add = (k, x, x2, y, y2, s) => L.push({ k: `${K}${round}-${k}${s}`, t: "line", x, y, x2, y2, c: KINDS[s], w, g: 0, o: 0.001 });
+      [0, 1, 2].filter((m) => !f.includes(m)).forEach((m) => add("g", A, C, Y(m), Y(g[m]), m));
+      for (const s of [2, 1, 0]) { add("a", A + from, from ? C + from : A + 1, Y(s), Y(f[s]), s); add("b", A, C, Y(f[s]), Y(g[f[s]]), s); }
+    }
+    const chosen = ({ a, q, part }) => (over != null && over < a.n ? over : part === "end" ? a.escaped ?? a.main : q && a.main < 2 ** (q - 1) ? a.n - 1 : a.main);
+
+    function draw(f, instant) {
+      const { a, q, part } = f, { n, rows } = a, L = [], put = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: 12, ...m }), end = part === "end", d = q ? 2 ** (q - 1) : 0, sel = chosen(f);
+      const p = Math.min(G.p, (G.end - G.x) / Math.max(1, n)), x0 = (G.x + G.end - n * p) / 2, X = (i) => x0 + p * (i + 0.5), half = (p - G.gap) / 2, Y = (s) => G.top + G.row * s, tall = 2 * G.row + (small ? 18 : 24), foot = G.top + 2 * G.row + (small ? 9 : 12);
+      const two = (i) => part === "two" && i >= d, born = (i) => Math.min(q, i ? Math.floor(Math.log2(i)) + 1 : 0), own = (i) => rows[part === "two" ? q - 1 : q][i], busy = (i) => part !== "two" || i >= d;
+      if (!small) { put("text-t", x0 - 82, G.char, "text", { c: "is-strong", f: 12.5 }); ["outside", "inside", "after \\"].forEach((s, i) => put(`st${i}`, x0 - 82, Y(i), s, { c: KINDS[i], f: 12 })); }
+      // The characters, with a frame around the ones that belong to the function of the chosen lane.
+      if (n) {
+        const box = (k, i, j) => L.push({ k, t: "area", x: X(i) - p / 2 + 2, y: G.char - G.ch / 2 - 4, w: (j - i + 1) * p - 4, h: G.ch + 8, r: 7, c: "is-cur" });
+        if (two(sel)) { box("fr-f", low(sel - d, q - 1), sel - d); box("fr-g", low(sel, q - 1), sel); } else box("fr-g", low(sel, q), sel);
+      }
+      [...text].forEach((c, i) => {
+        const s = a.states[i], x = X(i);
+        L.push({ k: `c${i}`, t: "cell", x, y: G.char, w: Math.min(p - (small ? 5 : 14), 40), h: G.ch, r: 5, s: glyph(c), f: G.f, c: `is-mono ${end && s ? `${KINDS[s]} is-f` : "is-soft"}`, g: end && s ? 0.2 : 0, z: 0.4 });
+        L.push({ k: `b${i}`, t: "area", x: x - half, y: G.top - (small ? 9 : 12), w: 2 * half, h: tall, r: 7, c: i === sel ? "is-cur" : "", o: busy(i) ? 1 : 0.5 });
+        const geo = { A: x - half + G.pad, C: x + half - G.pad, Y, w: G.line }, dim = busy(i) ? 1 : 0.45;
+        lines(L, `l${i}-`, geo, two(i) ? { f: own(i - d), g: own(i), h: then(own(i - d), own(i)), two: true, round: q } : { h: own(i), round: born(i), o: dim, only: end ? 0 : null });
+        if (part === "one" && q < a.rounds && i >= 2 ** q) wait(L, `l${i}-`, geo, -p * 2 ** q, { f: own(i - 2 ** q), g: own(i), round: q + 1 });
+        [0, 1, 2].forEach((t) => {
+          const lit = end && s === t;
+          L.push({ k: `x${i}-${t}`, t: "dot", x: geo.A, y: Y(t), r: G.dot, c: `${KINDS[t]} bd-flat`, g: 0, o: end && t ? 0.25 : dim });
+          L.push({ k: `y${i}-${t}`, t: "dot", x: geo.C, y: Y(t), r: lit ? 1.7 * G.dot : G.dot, c: `${KINDS[t]} bd-flat${lit ? " is-f" : ""}`, g: lit ? 0.2 : 0, o: end && !lit ? 0.25 : dim });
+          if (two(i)) L.push({ k: `m${i}-${t}`, t: "dot", x, y: Y(t), r: 0.8 * G.dot, c: `${KINDS[t]} bd-flat`, g: 0 });
+        });
+        if (two(i)) L.push({ k: `a${q}-${i}`, t: "line", x: X(i - d) + (small ? 2 : 5), y: foot + 4, x2: x - (small ? 2 : 5), y2: foot + 5, q: [(X(i - d) + x) / 2, foot + 4 + 2 * [0, 0.42, 0.6, 0.8, 1][q] * G.arc], head: small ? 5 : 7, c: "is-cur", w: i === sel ? 2.6 : 1.4, o: i === sel ? 1 : 0.6, g: 0, start: [X(i - d) + 4, foot + 4], time: 0.4 });
+        if (end) put(`s${i}`, x, G.state, String(s), { a: "middle", c: `is-num ${KINDS[s]}`, f: small ? 13 : 15 });
+      });
+      if (end && n) put("s-t", small ? x0 + 2 : x0 - 82, small ? G.state - 14 : G.state, small ? "" : "state", { c: "is-strong", f: 12.5 });
+      else if (part === "two") put("dist", small ? 8 : x0 - 82, small ? G.panel - 12 : foot + 14, `distance ${d}`, { c: "is-strong", f: 12.5 });
+      // The box of the chosen lane, large enough for the names of the states.
+      if (n) {
+        const { A, C } = G, B = (A + C) / 2, Yb = (s) => G.big + G.step * s, geo = { A, C, Y: Yb, w: G.w, spread: small ? 5 : 6.5 }, both = two(sel);
+        L.push({ k: "panel", t: "area", x: small ? 6 : 92, y: G.panel, w: small ? W - 12 : 752, h: H - G.panel - 4, r: 10, c: "is-cur is-soft" });
+        lines(L, "p-", geo, both ? { f: own(sel - d), g: own(sel), h: then(own(sel - d), own(sel)), two: true, round: q } : { h: own(sel), round: born(sel), only: end ? 0 : null });
+        if (part === "one" && q < a.rounds && sel >= 2 ** q) wait(L, "p-", geo, 0, { f: own(sel - 2 ** q), g: own(sel), round: q + 1 });
+        NAMES.forEach((name, t) => {
+          const lit = end && a.states[sel] === t, label = small && t === 2 ? "after \\" : name;
+          L.push({ k: `pa${t}`, t: "dot", x: A, y: Yb(t), r: G.r, c: KINDS[t], g: 0.08, o: end && t ? 0.3 : 1 });
+          L.push({ k: `pc${t}`, t: "dot", x: C, y: Yb(t), r: lit ? 1.35 * G.r : G.r, c: `${KINDS[t]}${lit ? " is-f" : ""}`, g: lit ? 0.25 : 0.08, o: end && !lit ? 0.3 : 1 });
+          if (both) L.push({ k: `pb${t}`, t: "dot", x: B, y: Yb(t), r: 0.8 * G.r, c: KINDS[t], g: 0.05 });
+          put(`na${t}`, A - (small ? 16 : 20), Yb(t), label, { a: "end", c: end && t ? "" : "is-strong", f: small ? 12 : 13, o: end && t ? 0.5 : 1 });
+          put(`nc${t}`, C + (small ? 16 : 20), Yb(t), label, { c: end && !lit ? "" : "is-strong", f: small ? 12 : 13, o: end && !lit ? 0.5 : 1 });
+        });
+        const title = (k, x, i, r) => put(k, x, G.name, `lane ${i}: ${read(low(i, r), i)}`, { a: "middle", c: "is-code", f: small ? 11.5 : 13 });
+        if (both) { title("tf", (A + B) / 2 - (small ? 14 : 0), sel - d, q - 1); title("tg", (B + C) / 2 + (small ? 14 : 0), sel, q - 1); } else title("tg", B, sel, part === "two" ? q - 1 : q);
+      }
+      range(n, (i) => L.push({ k: `h${i}`, t: "area", x: X(i) - p / 2, y: 2, w: p, h: foot, r: 3, c: "is-soft is-pick", o: 0.01, say: `lane ${i}: ${text[i] === " " ? "space" : text[i]}` }));
+      board.draw(L, instant);
+      last = f;
+      show([["round", `${q} of ${a.rounds}`], ["distance", part === "two" || (q && !end) ? d : "\u2013"], [small ? "functions" : "different functions so far", `${a.kinds[part === "two" ? q - 1 : q]} of ${ALL}`]]);
+      ui.setCaption(words(f, sel));
+    }
+    function words({ a, q, part }, sel) {
+      if (!a.n) return "The text is empty.";
+      const d = 2 ** (q - 1), f = a.rows[q][sel], TO = ["outside", "inside", "the state after a backslash"], text1 = (i, j) => quoted(text.slice(i, j + 1)), point = over != null;
+      if (part === "end") {
+        if (point) return `After the text ${text1(0, sel)}, ${["we're outside of a string", "we're inside of a string", "the last character is a backslash in a string"][a.states[sel]]}.`;
+        return `We begin outside, so only this line is left. It leads to the state after the character. ${a.states.some(Boolean) ? `The string lights up${a.escaped != null ? ", with its escaped quote" : ""}.` : "Here, no character is in a string."}`;
+      }
+      if (part === "two") {
+        if (sel < d) return `There's no lane ${sel} \u2212 ${d}, so lane ${sel} keeps its function. It already belongs to the whole text up to there.`;
+        if (point) return `Lane ${sel} takes the function of lane ${sel - d}, and puts it in front of its own. So first comes ${text1(low(sel - d, q - 1), sel - d)}, and then ${text1(low(sel, q - 1), sel)}.`;
+        return q === 1 ? "Each lane takes the function of the lane before it, and puts it in front of its own. We don't know the state yet, so we follow the lines from all three states." : `Now the distance is ${d}, and lane ${sel} puts the function of lane ${sel - d} in front of its own.`;
+      }
+      if (!q) return point ? `The character ${quoted(text[sel])} leads from outside to ${TO[f[0]]}, from inside to ${TO[f[1]]}, and after a backslash to ${TO[f[2]]}.` : `Each character is a function. It tells us for each of the three states where we go from there. The large box shows the one of lane ${sel}.`;
+      const count = sel - low(sel, q) + 1, whole = low(sel, q) === 0;
+      if (point) return `The function of lane ${sel} belongs to the text ${text1(low(sel, q), sel)} now${whole ? ", and this is everything up to there" : ""}.`;
+      return q === 1 ? "We don't need the state in the middle any more. So the two functions become one, which does the same as both characters together." : `The two functions become one again. In lane ${sel}, it now belongs to ${count} characters${whole ? ", which is the whole text up to there" : ""}.`;
+    }
+    player = film(fig, scenes(), 1900, draw);
+    tools(ui).text("Text", { value: text, max: MAX, width: 13, clean: (s) => plain(s).slice(0, MAX) }, (s) => { text = s; over = null; swap(player, scenes()); });
+    board.pick((k) => point(k));
+    board.hover((k, moved) => { if (moved !== false) point(k); });
+    function point(k) { const m = /^h(\d+)$/.exec(k); if (!m) return; over = +m[1]; player.touched = true; player.pause(); draw(last, true); }
     board.svg.addEventListener("pointerleave", () => { if (over != null) { over = null; draw(last, true); } });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
