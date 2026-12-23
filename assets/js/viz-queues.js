@@ -201,7 +201,7 @@ self._first = 0  §take` },
       board.draw(L, instant);
       program.show(f.code[0] || "index");
       program.set(...f.code.slice(1));
-      show([[t("size", "koko"), s.size], [t("places", "paikkoja"), grown ? `${n} → ${N}` : n], [t("elements copied", "kopioituja alkioita"), s.copied]]);
+      show([[t("size", "koko"), s.size], [t("places", "paikkoja"), grown ? `${n} → ${N}` : n], [t("elements copied", "kopioituja alkioita"), s.copied + (p === "copy" ? s.size : 0)]]);
       ui.setCaption(chosen && own != null ? find(s, index)() : typeof f.cap === "function" ? f.cap() : f.cap);
       names(s);
     }

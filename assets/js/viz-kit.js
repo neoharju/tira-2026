@@ -32,6 +32,7 @@
        x, y, w, h, r       the middle and the size. An area starts at its left top corner. A "tri" is a triangle with its
                            tip at the top, which stands for a whole subtree.
        x2, y2, q: [x, y]   the end of a line, and the control point of a curve
+       w: 12               the width of a line, if it isn't the one of its class. It grows and shrinks smoothly.
        head: 9             an arrow head of this length at the end of a line or a path
        d                   the data of a path
        c: "is-cur"         classes for the colours (viz.css, section "board")
@@ -153,7 +154,7 @@
     dress(o, d) {
       const kind = `bd-${o.t}`, cls = `${kind} ${d.c || ""}${d.v == null ? "" : d.v > 0.66 ? " is-v is-pale" : " is-v"}`.trim();
       if (o.cls !== cls) { o.el.setAttribute("class", cls); o.cls = cls; }
-      const shape = o.shape || o.el, style = d.v != null ? `--tone:${ramp(d.v)}` : d.tone ? `--tone:${d.tone}` : "";
+      const shape = o.shape || o.el, style = (d.v != null ? `--tone:${ramp(d.v)}` : d.tone ? `--tone:${d.tone}` : "") + (o.t === "line" && d.w != null ? `;stroke-width:${r2(d.w)}px` : "");
       if ((o.style || "") !== style) { if (style) shape.setAttribute("style", style); else shape.removeAttribute("style"); o.style = style; }
       const op = d.o == null ? 1 : d.o;
       if ((o.op == null ? 1 : o.op) !== op) { if (op === 1) o.el.removeAttribute("opacity"); else o.el.setAttribute("opacity", op); o.op = op; }
@@ -487,6 +488,7 @@
      list there, too: a line that gets a new colour later is above the old one. */
   class Lines {
     constructor(board, kinds, { fade = 0.03, light = 1, order = false } = {}) {
+      if (kinds.length > 32) throw new RangeError("Lines: at most 32 kinds of lines");  // the size of the arrays in gpu-worker.js
       Object.assign(this, { board, kinds, fade, light, order, now: null, timed: false });
       this.stage = board.layer(this);
       this.id = board.layers.length;
