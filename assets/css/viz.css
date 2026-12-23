@@ -447,31 +447,11 @@ html.dark .vz-node.wall .vz-shape { fill: #2c3146; stroke: #2c3146; }
 .vz-dot { fill: var(--vz-cur); }
 .vz-cross { stroke: var(--vz-bad); stroke-width: 3.2; stroke-linecap: round; }
 
-/* chart (complexity) */
-.vz-axis { stroke: var(--border-strong); stroke-width: 1; }
-.vz-gridline { stroke: var(--border-soft); stroke-width: 1; }
-.vz-tick { fill: var(--fg-faint); font: 500 10.5px var(--vz-mono); }
-.vz-curve { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: opacity .25s, stroke-width .25s; }
-.vz-curve.is-faded { opacity: .18; }
+/* the names of the colours below a board */
 .bd-legend { display: flex; flex-wrap: wrap; gap: .15rem 1.1rem; padding: .1rem 1.1rem .5rem; color: var(--fg-soft); font-size: .84rem; }
 .bd-legend i { display: inline-block; width: .62em; height: .62em; margin-right: .5em; border-radius: 50%; background: var(--tone); }
 .bd-legend .is-c0 { --tone: var(--vz-c0); } .bd-legend .is-c1 { --tone: var(--vz-c1); } .bd-legend .is-c2 { --tone: var(--vz-c2); }
 .bd-legend .is-c3 { --tone: var(--vz-c3); } .bd-legend .is-c5 { --tone: var(--vz-c5); } .bd-legend .is-c6 { --tone: var(--vz-c6); }
-.vz-legend { display: flex; flex-wrap: wrap; gap: .35rem; padding: .2rem 1rem 0; }
-.vz-legend button {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  padding: .22rem .6rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-elev);
-  color: var(--fg-soft);
-  font: 600 .76rem var(--vz-mono);
-  cursor: pointer;
-}
-.vz-legend button[aria-pressed="false"] { opacity: .45; }
-.vz-legend i { width: 10px; height: 10px; border-radius: 50%; }
 
 /* chess board */
 .vz-cell-light { fill: var(--bg-elev); }
@@ -524,7 +504,7 @@ html.dark .vz-node.wall .vz-shape { fill: #2c3146; stroke: #2c3146; }
   .vz-node.is-mono .vz-label { font-size: 16px; }
   .vz-node.is-small .vz-label { font-size: 13px; }
   .vz-node.is-italic .vz-label { font-size: 19px; }
-  .vz-sub, .vz-tick { font-size: 14px; }
+  .vz-sub { font-size: 14px; }
   .vz-text { font-size: 15px; }
   .vz-text.big, .vz-text.label-x { font-size: 18px; }
 }
