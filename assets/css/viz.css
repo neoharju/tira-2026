@@ -260,8 +260,6 @@ html.dark .viz {
 .viz-panel { min-width: 0; }
 .viz-main > .viz-panel { padding: .6rem 1.4rem 0; }
 .viz-panel-name { display: block; margin-bottom: .2rem; color: var(--fg-faint); font-size: .76rem; font-weight: 560; }
-.viz-panel-head { display: flex; justify-content: space-between; gap: .8rem; padding: 0 0 .3rem; color: var(--fg-faint); font-size: .76rem; font-weight: 560; }
-.viz-panel-head > :first-child { color: var(--fg-mute); }
 .viz pre.viz-code { margin: 0; padding: 0; overflow-x: auto; font: .8rem/1.7 var(--vz-mono); color: var(--tk-fg); counter-reset: ln; scrollbar-width: thin; }
 .viz-lines { position: relative; display: inline-block; min-width: 100%; vertical-align: top; }
 .viz-mark { position: absolute; inset: 0 0 auto 0; height: calc(var(--len, 1) * 1lh); border-radius: 7px; background: linear-gradient(90deg, var(--vz-cur-soft), color-mix(in srgb, var(--vz-cur) 4%, transparent)); box-shadow: inset 2px 0 0 var(--vz-cur); opacity: 0; transform: translateY(calc(var(--at, 0) * 1lh)); transition: transform .38s var(--ease), height .38s var(--ease), opacity .25s; pointer-events: none; }
@@ -432,7 +430,6 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 .vz-text.faint { fill: var(--fg-faint); }
 .vz-rect { fill: var(--vz-node); stroke: var(--vz-node-stroke); stroke-width: 1.4; transition: fill .3s, stroke .3s; }
 .vz-line-mark { stroke: var(--vz-edge); stroke-width: 1.6; fill: none; transition: stroke .3s, opacity .3s; }
-.vz-dot { fill: var(--vz-cur); }
 .vz-cross { stroke: var(--vz-bad); stroke-width: 3.2; stroke-linecap: round; }
 
 /* the names of the colours below a board */
@@ -450,22 +447,8 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
   .viz { box-shadow: none; break-inside: avoid; }
   .viz-main { padding-bottom: .9rem; }
   .viz-caption { min-height: 0 !important; }
+  .has-versions > .is-away { display: none; }      /* on paper, the longest version doesn't have to keep its place */
 }
-
-/* matrices and edge lists inside panels */
-.vz-matrix { width: 100%; border-collapse: collapse; font: .78rem/1.3 var(--vz-mono); font-variant-numeric: tabular-nums; }
-.vz-matrix th, .vz-matrix td { padding: .38rem .3rem; border: 0; border-bottom: 1px solid var(--border-soft); text-align: center; background: none; }
-.vz-matrix th { color: var(--fg-faint); font-weight: 600; font-size: .7rem; }
-.vz-matrix:not(.vz-edgelist) { font-size: .9rem; }
-.vz-matrix:not(.vz-edgelist) th { font-size: .78rem; }
-.vz-matrix td { color: var(--fg); font-weight: 600; transition: background .3s, color .3s; }
-.vz-matrix td.is-k { background: var(--vz-done-soft); }
-.vz-matrix td.is-hl { background: var(--vz-cur); color: var(--vz-on); border-radius: 6px; animation: vz-flash .9s ease; }
-.vz-edgelist td, .vz-edgelist th { text-align: left; padding-left: .7rem; }
-.vz-edgelist tr.is-hl td { background: var(--vz-cur-soft); }
-.vz-edgelist td.is-ok { color: var(--vz-ok); }
-.vz-edgelist td.is-no { color: var(--vz-bad); }
-.vz-edgelist tr.is-total td { border-bottom: 0; color: var(--fg-mute); font-weight: 700; }
 
 /* Narrow figures (phones): diagrams are scaled down to fit, so their text is set
    larger to stay readable. Edge labels keep their size because their boxes are
@@ -588,6 +571,64 @@ html.dark .viz { --vz-wall: #060910; --vz-wall-rim: #35425c; --vz-floor: #2c3953
 /* The low stone walls of a maze (viz-union.js). The light comes from the upper left, so they have a bright edge and a shadow. */
 .viz { --vz-stone: #76839a; --vz-stone-lit: #b9c4d4; --vz-stone-dark: #48536a; }
 html.dark .viz { --vz-stone: #38435c; --vz-stone-lit: #7686a6; --vz-stone-dark: #060a12; }
+/* Pipes of glass with water in them (viz-flow.js). The light in the water runs in the direction of the flow. */
+.viz { --vz-water: #4a8cf0; --vz-water-lit: #a5cbff; --vz-glass: rgb(203 214 229 / .62); --vz-glass-wall: #97a8c0; --vz-lane: #d3dce8; --vz-side-a: #8fb8f4; --vz-side-b: #dadfe7; --vz-limb: #a3b0c2; --vz-on-limb: #fff; }
+html.dark .viz { --vz-water: #2a6cd4; --vz-water-lit: #7dd3fc; --vz-glass: rgb(2 6 16 / .52); --vz-glass-wall: #52648a; --vz-lane: rgb(104 130 184 / .3); --vz-side-a: #1f4f96; --vz-side-b: #242d40; --vz-limb: #56657f; --vz-on-limb: #e6edf7; }
+.bd-line.is-wall { stroke: var(--vz-glass-wall); }
+.bd-line.is-glass { stroke: var(--vz-glass); }
+.bd-line.is-water { stroke: var(--vz-water); }
+.bd-line.is-lane { stroke: var(--vz-lane); }
+.bd-line.is-cutline { stroke: var(--vz-c3); }
+.bd-line.is-column { stroke: color-mix(in srgb, var(--vz-line) 60%, transparent); stroke-width: 1; }
+.bd-line.is-lit { stroke: color-mix(in srgb, var(--vz-cur) 72%, var(--fig)); stroke-width: 2.1; }
+.bd-line.is-behind { stroke: color-mix(in srgb, var(--vz-edge) 38%, transparent); stroke-width: 1.4; }
+.bd-line.is-limb { stroke: var(--vz-limb); }
+.bd-line.is-limb.is-thin { stroke: color-mix(in srgb, var(--vz-limb) 62%, var(--fig)); }
+.is-limb > .bd-r { fill: var(--vz-limb); stroke: none; }
+.is-limb > .bd-t { fill: var(--vz-on-limb); }
+.is-wheel > .bd-r, .is-wheel:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-cur) > .bd-r { fill: transparent; stroke: var(--tone, var(--vz-limb)); stroke-width: 2.6; }
+.bd-line.is-touch { stroke: transparent; }
+.bd-line.is-ink { stroke: color-mix(in srgb, var(--fg) 82%, transparent); }
+.is-ink > .bd-r { fill: color-mix(in srgb, var(--fg) 82%, var(--fig)); stroke: none; }
+.bd-line.is-band { stroke: color-mix(in srgb, var(--vz-c1) 62%, var(--fig)); }
+/* A picture made of beads, and the outline of an object in it (cut-out). The picture is dark in both themes. */
+.viz { --vz-outline: #ffd23f; }
+.bd-path.is-outline { stroke: var(--vz-outline); stroke-width: 2.8; }
+.bd-path.is-casing { stroke: rgb(4 8 18 / .62); stroke-width: 6; }
+.bd-path.is-stroke { stroke-width: 11; }
+.bd-path.is-stroke.is-object { stroke: rgb(255 255 255 / .6); }
+.bd-path.is-stroke.is-ground { stroke: rgb(84 122 255 / .8); stroke-dasharray: 9 9; }
+.bd-path.is-slim.is-outline { stroke-width: 2; }
+.bd-path.is-slim.is-casing { stroke-width: 4.2; }
+.bd-path.is-slim.is-stroke { stroke-width: 7; }
+.bd-path.is-slim.is-stroke.is-ground { stroke-dasharray: 6 6; }
+.is-pen-ring > .bd-r { fill: rgb(255 255 255 / .2); stroke: #fff; stroke-width: 2; }
+.bd-area.is-pen { fill: transparent; stroke: #070c17; stroke-width: 6; }
+.bd-area.is-pen.is-slim { stroke-width: 3.6; }
+.bd-area.is-glass-place { fill: none; stroke: #fff; stroke-width: 1.6; }
+.is-glass-plate > .bd-r { fill: #0a1122; stroke: rgb(255 255 255 / .72); stroke-width: 1.6; }
+.bd-line.is-room { stroke: #4d7db0; }
+.bd-line.is-room.is-cut { stroke: var(--vz-outline); }
+.is-room-plate > .bd-r { fill: #0a1122; stroke: none; }
+.is-room-plate > .bd-t { fill: #dbe8fb; }
+.is-room-plate.is-cut > .bd-t { fill: var(--vz-outline); }
+.is-pixel > .bd-r { stroke: rgb(255 255 255 / .55); stroke-width: 1; }
+.bd-area.is-grab.is-pen, .bd.is-held .bd-area.is-grab.is-pen { cursor: crosshair; }
+.is-clear > .bd-r { fill: transparent; stroke: none; }
+.is-shell > .bd-r { fill: color-mix(in srgb, var(--vz-limb) 13%, transparent); stroke: color-mix(in srgb, var(--vz-limb) 60%, transparent); stroke-width: 1.2; }
+.bd-line.is-counted { stroke: color-mix(in srgb, var(--vz-c3) 62%, var(--fig)); }
+.bd-line.is-back { stroke: color-mix(in srgb, var(--vz-water) 78%, var(--fig)); }
+.bd-line.is-stream { stroke: color-mix(in srgb, var(--vz-water-lit) 72%, transparent); stroke-linecap: butt; stroke-dasharray: 26 58; animation: bd-stream 2.8s linear infinite; }
+.bd-line.is-stream.is-s1 { stroke-dasharray: 17 45; animation: bd-stream-1 2.07s linear infinite; }
+.bd-line.is-stream.is-s2 { stroke-dasharray: 34 71; animation: bd-stream-2 3.5s linear infinite; }
+@keyframes bd-stream { to { stroke-dashoffset: -84; } }
+@keyframes bd-stream-1 { to { stroke-dashoffset: -62; } }
+@keyframes bd-stream-2 { to { stroke-dashoffset: -105; } }
+.bd-line.is-arrow { stroke: color-mix(in srgb, var(--fg) 52%, transparent); stroke-width: 1.8; }
+.bd-line.is-sign { stroke: var(--fg-faint); stroke-width: 2; pointer-events: none; }
+.bd-line.is-sign.is-on { stroke: var(--vz-on); }
+.is-puddle > .bd-r { fill: color-mix(in srgb, var(--vz-water) 34%, transparent); stroke: var(--vz-water); stroke-width: 1.2; }
+@media (prefers-reduced-motion: reduce) { .bd-line.is-stream { animation: none; } }
 /* A street in the evening (viz-queues.js): a dark house, the new one, and the one that is in the way. */
 .viz { --vz-window: #64748b; }
 html.dark .viz { --vz-window: #1f2a3f; }
@@ -611,6 +652,20 @@ html.dark .viz { --vz-window: #1f2a3f; }
 .map-sign:is(.is-cur, .is-bad) { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 24%, var(--vz-node)); }
 .map-sign:is(.is-cur, .is-bad)::before { background: var(--tone); }
 .map-sign.is-f:is(.is-cur, .is-bad) { z-index: 1; background: var(--tone); color: var(--vz-on); }
+/* A picture of its own on a board (mandelbrot-lanes and pair-forces). Its box lies exactly on the drawing, and --w and --h
+   are the size of the board. The canvas shows the picture, and the boxes above it take the pointer. */
+.bd-own { position: absolute; inset: 0 0 auto; max-width: calc(1.35px * var(--w)); aspect-ratio: var(--w) / var(--h); margin-inline: auto; pointer-events: none; }
+.viz:fullscreen .bd-own { max-width: calc(68vh * var(--w) / var(--h)); }
+.bd-own > * { position: absolute; }
+.bd-own > canvas { inset: 0; width: 100%; height: 100%; }
+.own-hit { border-radius: 9px; pointer-events: auto; cursor: grab; touch-action: pan-y; }
+.own-hit.is-held { cursor: grabbing; }
+.own-hit.is-near { cursor: pointer; }
+.own-zoom { display: grid; gap: 5px; margin: 0 9px 9px 0; pointer-events: auto; }
+.own-button { width: 30px; height: 30px; padding: 0; border: 1px solid rgb(255 255 255 / .28); border-radius: 9px; background: rgb(10 14 36 / .72); color: #fff; font: 600 18px/1 var(--font-sans); cursor: pointer; transition: background-color .15s; }
+.own-button:hover { background: rgb(40 52 96 / .9); }
+.own-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media print { .own-zoom { display: none; } .bd-own > canvas { mix-blend-mode: multiply; } }   /* on paper, a canvas has a white ground */
 .is-town > .bd-r { fill: var(--fg-soft); stroke: var(--fig); stroke-width: 1.5; }
 .bd-click { cursor: pointer; }
 .bd-paper { position: absolute; inset: 0; pointer-events: none; }

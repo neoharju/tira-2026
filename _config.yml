@@ -109,7 +109,7 @@ defaults:
       path: ""
     values:
       layout: "default"
-      viz: [graphs, trees, arrays]
+      viz: [lists, loops, hashing, sorting, classes, recursion, search, choices, tables, queues, balance, directed, weights, union, flow]
   # The Finnish pages: the folder fi, and the chapters of the first version.
   - scope:
       path: "fi"
