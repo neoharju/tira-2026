@@ -5,10 +5,11 @@
   "use strict";
   const V = window.TiraViz;
   if (!V || !V.kit) return;
-  const { reduced } = V;
-  const { Board, Lines, Points, Pool, Program, inPython, t, tools, facts, crown, graph, film, replay, swap, comma, plural, num, range } = V.kit;
+  const { Board, Lines, Points, Pool, Program, inPython, t, tools, facts, crown, graph, film, replay, swap, comma, plural, num, nb, range } = V.kit;
 
   const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${t("and", "ja")} ${xs[xs.length - 1]}`);
+  // The mouse shows a part when it moves there. A mouse that rests, or that only crosses the stage during the film, changes nothing.
+  const pointed = (board, player, fn) => board.hover((key, moved = true) => { if (moved && (!player.playing || !player.i)) fn(key); });
 
   /* A tree is the list of the parents, where each parent comes before its children, and a name for each node. The example
      is the tree of the chapter, in the order in which `traverse` visits the nodes. */
@@ -119,7 +120,7 @@
     const words = tools(ui).toggle("", [["root", t("root", "juuri")], ["children", t("children", "lapset")], ["leaves", t("leaves", "lehdet")], ["subtree", t("subtree", "alipuu")], ["depth", t("depth", "syvyys")], ["height", t("height", "korkeus")]], "", (key) => { player.touched = true; player.pause(); player.go(STEPS.findIndex((q) => q.word === key)); });
     const player = film(fig, STEPS, 1000, draw);
     const point = (key) => { player.touched = true; player.pause(); draw({ v: +key.slice(1), own: true }, false); };
-    board.hover(point);
+    pointed(board, player, point);
     board.pick(point);
     player.playWhenVisible();
   });
@@ -724,7 +725,7 @@ def subtree_sizes(parent):
     }
     show();
     const point = (key) => { const [b, row] = key.slice(1).split("-").map(Number), at = TWO[b][row], c = reach(at, 4).length; player.touched = true; player.pause(); drawTwo({ see: [b, row], cap: t(`The queen in row ${at[0]} and column ${at[1]} can reach **${c} squares**, and there's no other queen on them.`, `Rivin ${at[0]} ja sarakkeen ${at[1]} kuningatar uhkaa **${c} ruutua**, eikä niissä ole toista kuningatarta.`) }, false); };
-    board.hover((key) => { if (key[0] === "p") point(key); });
+    pointed(board, player, (key) => { if (key[0] === "p") point(key); });
     board.pick((key) => {
       if (key[0] === "p") { point(key); return; }
       if (key[0] === "s") mine = ALL.get(n)[+key.slice(1)].map((column, row) => [row, column]);
@@ -846,7 +847,7 @@ for col in range(n):
       wayTo(B, id).slice(1).forEach((j, i) => { if (end) return; const [x1, y1] = inTree(B[B[j].parent].columns, n), [x2, y2] = inTree(B[j].columns, n); L.push({ k: `w${i}`, t: "line", x: x1, y: y1, x2, y2, c: `${win ? "is-ok" : "is-cur"} is-bold`, g: 0.3 }); });
       if (!end) { const [a, c] = inTree(b.columns, n); L.push({ k: "now", t: "dot", x: a, y: c, r: 5, c: `${win ? "is-ok" : "is-cur"} is-f`, g: 0.3 }); }
       board.draw(L, instant);
-      list([[t("boards", "ruudukoita"), comma(id + 1)], [t("ways with one queen in each row", "tapoja, joissa joka rivillä on kuningatar"), comma(n ** n)], [t("solutions", "ratkaisuja"), solved(B, id, n), "is-ok"]]);
+      list([[t("boards", "ruudukoita"), comma(id + 1)], [phone ? t("ways", "tapoja") : t("ways with one queen in each row", "tapoja, joissa joka rivillä on kuningatar"), comma(n ** n)], [t("solutions", "ratkaisuja"), solved(B, id, n), "is-ok"]]);
     }
 
     function draw(f, instant) {
@@ -872,8 +873,8 @@ for col in range(n):
     const EXAMPLES = ["2 * (3 + 4) - 10 / 5", "10 - 4 - 3", "2 * 3 + 4", "2 * (3 + 4)"];
     const ui = V.frame(fig, { title: t("How does a formula become a tree?", "Miten lausekkeesta tulee puu?") });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = phone ? 366 : 410, MOST = phone ? 13 : 15, [LOW, CHAR, GAP, TALL, FONT] = phone ? [27, 9.6, 4, 36, 17] : [44, 12.5, 8, 44, 22], ROW = phone ? 30 : 36, TOP = phone ? 98 : 118;
-    const board = new Board(ui, W, H, { min: phone ? 340 : 640 }), pool = new Pool(board, ["var(--vz-c5)"], { width: phone ? 46 : 64 });
-    let player = null, P = null;      // P is the formula that is on the stage
+    const board = new Board(ui, W, H, { min: phone ? 340 : 640 }), pool = new Pool(board, ["var(--vz-c5)"], { width: phone ? 54 : 78 });
+    let player = null, P = null, fits = true;      // P is the formula on the stage. The text in the field can be too long for it.
 
     /* The parser of the chapter, with one method for each of its three rules. It also notes each step. If something is
        missing in the text, it puts a question mark there and goes on, so the reader sees the gap in the tree too. */
@@ -915,15 +916,17 @@ for col in range(n):
         return this.keep({ v, s: this.T[v].s, parts: [], range: [v, v], value: parseFloat(this.T[v].s) });
       }
       join(left, rest) {
-        const v = this.read("operator"), tree = left.parts.length > 0;
-        this.steps[this.steps.length - 1].tree = tree;
+        const v = this.read("operator");
+        if (left.parts.length) this.steps[this.steps.length - 1].left = left.outer || left.range;
         const right = rest(), a = left.value, b = right.value, s = this.T[v].s, end = (q, i) => (q.outer || q.range)[i];
         this.steps.push({ type: "build", at: v });
         return this.keep({ v, s, parts: [left.v, right.v], range: [end(left, 0), end(right, 1)], value: s === "+" ? a + b : s === "-" ? a - b : s === "*" ? a * b : s === "/" ? a / b : NaN });
       }
       keep(node) { this.nodes.set(node.v, node); return node; }
     }
-    const show = (x) => (Number.isNaN(x) ? "nan" : Math.abs(x) === Infinity ? (x > 0 ? "inf" : "−inf") : num(+x.toFixed(3)).replace(".", t(".", ",")));
+    // A value with at most three decimals. A very large one is written like 3.3e9.
+    const show = (x) => (Number.isNaN(x) ? "nan" : Math.abs(x) === Infinity ? (x > 0 ? "inf" : "−inf") : Math.abs(x) >= 1e7 ? x.toExponential(1).replace("+", "").replace("-", "−").replace(".", t(".", ",")) : num(+x.toFixed(3)).replace(".", t(".", ",")));
+    const exact = (x) => !Number.isFinite(x) || (Math.abs(x) < 1e7 && Math.abs(x - +x.toFixed(3)) < 1e-9);
     const width = (s) => Math.max(LOW, CHAR * s.length + (phone ? 10 : 18));
 
     function plant(text) {
@@ -931,7 +934,7 @@ for col in range(n):
       R.next();
       const { T, nodes } = R, depth = new Map([[root, 0]]), up = new Map();
       (function go(v) { nodes.get(v).parts.forEach((u) => { depth.set(u, depth.get(v) + 1); up.set(u, v); go(u); }); })(root);
-      const sizes = T.map((q) => width(q.s)), total = sizes.reduce((a, b) => a + b + GAP, -GAP), k = Math.min(phone ? 1.1 : 1.2, (W - 24) / total), tall = Math.max(...depth.values()), gap = Math.min(phone ? 78 : 92, (H - TOP - 34) / Math.max(1, tall)), r = Math.min(phone ? 17 : 23, 0.4 * gap);
+      const sizes = T.map((q) => width(q.s)), total = sizes.reduce((a, b) => a + b + GAP, -GAP), k = Math.min(phone ? 1.1 : 1.2, (W - 24) / total), tall = Math.max(...depth.values()), gap = Math.min(phone ? 78 : 92, (H - TOP - (phone ? 34 : 46)) / Math.max(1, tall)), r = Math.min(phone ? 17 : 23, 0.4 * gap);
       let x = (W - k * total) / 2;
       const X = sizes.map((w) => { const mid = x + (k * w) / 2; x += k * (w + GAP); return mid; });
       const order = [];
@@ -939,31 +942,31 @@ for col in range(n):
       return { R, T, root, nodes, depth, up, k, r, X, sizes: sizes.map((w) => k * w), order, wrong: R.wrong, place: (v) => [X[v], TOP + gap * depth.get(v)] };
     }
     const part = ([a, b]) => { const out = P.T.slice(a, b + 1).map((q) => q.s); return out.join(" ").replace(/\( /g, "(").replace(/ \)/g, ")"); };
-    const sentence = (v) => { const { s, parts, value } = P.nodes.get(v), [a, b] = parts.map((u) => show(P.nodes.get(u).value)); return `${a} ${s} ${b} = **${show(value)}**`; };
+    const sentence = (v) => { const { s, parts, value } = P.nodes.get(v), [a, b] = parts.map((u) => show(P.nodes.get(u).value)); return nb(`${a} ${s === "-" ? "−" : s} ${b[0] === "−" ? `(${b})` : b} ${exact(value) ? "=" : "≈"} **${show(value)}**`); };
 
     // The steps of the film: the parser reads the text, and then the values go up.
     function run() {
       const { R, T, nodes, order, root, wrong } = P, F = [], have = new Set(), waits = [], values = new Set(), told = new Set();
       const once = (key, cap) => { if (told.has(key)) return null; told.add(key); return cap; };
-      const step = (cap, more) => F.push({ have: new Set(have), waits: waits.slice(), values: new Set(values), cap: cap || t("Each finished part becomes a part of the tree.", "Jokaisesta valmiista osasta tulee puun osa."), hold: cap ? 3.2 : 1.1, ...more });
-      for (const { type, at, tree } of R.steps) {
-        const s = T[at].s;
+      const step = (cap, more) => F.push({ have: new Set(have), waits: waits.slice(), values: new Set(values), cap: cap || t("The program reads on, and the tree grows **from the bottom to the top**.", "Ohjelma lukee eteenpäin, ja puu kasvaa **alhaalta ylöspäin**."), hold: cap ? 3.2 : 1.1, ...more });
+      R.steps.forEach(({ type, at, left }, i) => {
+        const s = T[at].s, next = R.steps[i + 1];
         if (type === "operator") waits.push(at);
         if (type === "number") have.add(at);
         if (type === "build") { waits.splice(waits.indexOf(at), 1); have.add(at); }
         step(type === "number" ? once("number", t("The program reads the formula from left to right. A number becomes a **leaf** of the tree.", "Ohjelma lukee lausekkeen vasemmalta oikealle. Luvusta tulee puun **lehti**."))
-          : type === "open" ? once("open", t("After an opening parenthesis, the same rules begin again for the part inside.", "Alkavan sulkeen jälkeen samat säännöt alkavat alusta sulkeiden sisällä."))
-            : type === "close" ? once("close", t("The closing parenthesis ends this part, so the operator before it has both of its sides.", "Loppuva sulje päättää tämän osan, joten sitä edeltävä operaattori on saanut molemmat puolensa."))
+          : type === "open" ? once("open", t("The part inside the parentheses is a formula of its own, and the program reads it in the same way.", "Sulkeiden sisällä on oma lausekkeensa, ja ohjelma lukee sen samalla tavalla."))
+            : type === "close" ? once("close", next && next.type === "build" ? t(`The part inside the parentheses is complete, so now the \`${T[next.at].s}\` has both of its sides.`, `Sulkeiden sisällä oleva osa on valmis, joten nyt operaattorilla \`${T[next.at].s}\` on molemmat puolensa.`) : t("The part inside the parentheses is complete.", "Sulkeiden sisällä oleva osa on valmis."))
               : type === "build" ? once("build", t(`Now both sides of the \`${s}\` are complete, so it becomes a node with two children.`, `Nyt operaattorin \`${s}\` molemmat puolet ovat valmiit, joten siitä tulee solmu, jolla on kaksi lasta.`))
-                : tree ? once("tree", t(`The tree so far becomes the **left side** of the \`${s}\`.`, `Tähänastisesta puusta tulee operaattorin \`${s}\` **vasen puoli**.`)) : once("wait", t("An operator has to **wait** until the part on its right side is complete.", "Operaattori joutuu **odottamaan**, kunnes sen oikea puoli on valmis.")), { now: type === "build" ? null : at, fresh: at });
-      }
+                : left ? once("left", t(`The part \`${part(left)}\` is complete, and it becomes the **left side** of the \`${s}\`.`, `Osa \`${part(left)}\` on valmis, ja siitä tulee operaattorin \`${s}\` **vasen puoli**.`)) : once("wait", t("An operator has to **wait** until the part on its right side is complete.", "Operaattori joutuu **odottamaan**, kunnes sen oikea puoli on valmis.")), { now: type === "build" ? null : at, fresh: at });
+      });
       if (wrong) { step(trouble(wrong), { end: true, hold: 5 }); return F; }
       order.forEach((v, i) => {
         values.add(v);
-        step(v === root ? t(`At the root, ${sentence(v)} is the value of the whole formula.`, `Juuressa ${sentence(v)} on koko lausekkeen arvo.`) : i ? t(`The next node has the value ${sentence(v)}.`, `Seuraavan solmun arvo on ${sentence(v)}.`) : t(`The value of a node depends only on its two children. Here it's ${sentence(v)}.`, `Solmun arvo riippuu vain sen kahdesta lapsesta. Tässä se on ${sentence(v)}.`), { calc: v, hold: i && v !== root ? 2.4 : 3.2 });
+        step(v === root ? t(`The root has the value of the whole formula: ${sentence(v)}.`, `Juurella on koko lausekkeen arvo: ${sentence(v)}.`) : i ? t(`The next node has the value ${sentence(v)}.`, `Seuraavan solmun arvo on ${sentence(v)}.`) : t(`The value of a node depends only on its two children. Here it's ${sentence(v)}.`, `Solmun arvo riippuu vain sen kahdesta lapsesta. Tässä se on ${sentence(v)}.`), { calc: v, hold: i && v !== root ? 2.4 : 3.2 });
       });
       const last = F[F.length - 1];
-      F.push({ ...last, calc: null, end: true, hold: 5, cap: Math.abs(nodes.get(root).value) < Infinity ? t(`The value of the formula is **${show(nodes.get(root).value)}**. If you point at a node, you see the part of the text that belongs to it.`, `Lausekkeen arvo on **${show(nodes.get(root).value)}**. Kun osoitat solmua, näet siihen kuuluvan osan tekstistä.`)
+      F.push({ ...last, now: null, fresh: null, calc: null, end: true, hold: 5, cap: Math.abs(nodes.get(root).value) < Infinity ? t(`The value of the formula is **${show(nodes.get(root).value)}**. If you point at a node, you see the part of the text that belongs to it.`, `Lausekkeen arvo on **${show(nodes.get(root).value)}**. Kun osoitat solmua, näet siihen kuuluvan osan tekstistä.`)
         : t("Here something is divided by 0. In C++, this gives `inf` or `nan`, and in Python it's an error.", "Tässä jaetaan nollalla. C++:ssa tulos on `inf` tai `nan`, ja Pythonissa tästä tulee virhe.") });
       return F;
     }
@@ -976,63 +979,67 @@ for col in range(n):
       return t(`This isn't a number: \`${before}\`.`, `Tämä ei ole luku: \`${before}\`.`);
     }
 
+    // The letter * is small and stands high in its line, so it's a larger text of its own in the middle of the shape.
+    const star = (q) => (q.s !== "*" ? [q] : [{ ...q, s: "" }, { k: `${q.k}s`, t: "text", x: q.x, y: q.y + 0.4 * q.f, s: "*", f: 1.75 * q.f, c: /is-f/.test(q.c) ? "is-on-fill" : "is-strong", o: q.o, z: q.z, ...(q.start ? { start: [q.start[0], q.start[1] + 0.4 * q.f] } : {}) }]);
+
     function draw(f, instant) {
       const L = [], { have, waits, values, now, fresh, calc, end, own } = f, { T, X, sizes, nodes, up, root, r, k, place } = P, wait = (x) => (instant ? 0 : x), all = end || own != null, leafH = Math.min(TALL, 2 * r), lit = own != null ? nodes.get(own).range : calc != null ? nodes.get(calc).range : null;
       // The text.
       T.forEach((q, i) => {
         const inside = lit && i >= lit[0] && i <= lit[1], read = have.has(i) || (now != null && i < now) || now == null, paren = q.kind === "(" || q.kind === ")";
         const c = q.bad ? "is-bad" : i === now ? "is-cur is-f" : waits.includes(i) ? "is-c0" : inside ? (own != null ? "is-cur" : "is-c1") : "";
-        L.push({ k: `t${i}`, t: "cell", x: X[i], y: ROW, w: sizes[i], h: k * TALL, r: 9, s: q.s === "-" ? "−" : q.s, f: k * FONT, c, g: i === now ? 0.25 : q.bad ? 0.1 : 0, z: i === now ? 1 : 0.4, o: c || all || calc != null ? (paren && !c ? 0.6 : lit && !inside ? 0.45 : 1) : read ? 0.4 : 1 });
+        L.push(...star({ k: `t${i}`, t: "cell", x: X[i], y: ROW, w: sizes[i], h: k * TALL, r: 9, s: q.s === "-" ? "−" : q.s, f: k * FONT, c, g: i === now ? 0.25 : q.bad ? 0.1 : 0, z: i === now ? 1 : 0.4, o: c || all || calc != null ? (paren && !c ? 0.6 : lit && !inside ? 0.45 : 1) : read ? 0.4 : 1 }));
       });
       // The tree.
       const low = (v) => (nodes.get(v).parts.length ? r : leafH / 2);
       pool.set(own == null ? [] : (function go(v) { return nodes.get(v).parts.flatMap((u) => [[...place(v), ...place(u), 0, P.depth.get(v), P.depth.get(u)], ...go(u)]); })(own).concat([[...place(own), ...place(own), 0, 0, 0]]));
       if (own != null) { board.clock(P.depth.get(own)); board.clock(20, instant ? 0 : 1.2); }
       for (const v of have) nodes.get(v).parts.forEach((u) => {
-        const [x, y] = place(v), [x2, y2] = place(u), d = Math.hypot(x2 - x, y2 - y), up1 = low(u) + 2, hot = v === calc || (own != null && v !== own && false);
+        const [x, y] = place(v), [x2, y2] = place(u), d = Math.hypot(x2 - x, y2 - y), up1 = low(u) + 2, hot = v === calc;
         const a = { x: x + ((x2 - x) * (r + 1)) / d, y: y + ((y2 - y) * (r + 1)) / d }, b = nodes.get(u).parts.length ? { x2: x2 - ((x2 - x) * up1) / d, y2: y2 - ((y2 - y) * up1) / d } : { x2: x2 - (Math.sign(x2 - x) * Math.min(sizes[u] / 2 - 6, Math.abs(((x2 - x) / (y2 - y)) * up1))), y2: y2 - up1 };
         L.push({ k: `e${u}`, t: "line", ...a, ...b, c: hot ? "is-c1 is-bold" : "is-c7", o: hot ? 1 : 0.75, g: hot ? 0.2 : 0, ...(v === fresh ? { start: [x, y], delay: wait(0.3), time: 0.35 } : {}) });
       });
       for (const v of have) {
         const q = nodes.get(v), [x, y] = place(v), op = q.parts.length > 0, bad = T[v].bad, c = bad ? "is-bad" : v === calc ? "is-cur is-f" : v === own ? "is-cur is-f" : op ? "is-c0" : "", drop = v === fresh ? { start: op ? [X[v], ROW] : [X[v], ROW, sizes[v], k * TALL] } : {}, common = { k: `n${v}`, x, y, s: q.s === "-" ? "−" : q.s, c: `is-pick ${c}`, g: v === calc || v === own ? 0.25 : 0, z: 0.8, say: part(q.range), ...drop };
-        L.push(op ? { ...common, t: "dot", r, f: 1.15 * r } : { ...common, t: "cell", w: Math.max(sizes[v], 2 * r), h: leafH, r: 9, f: Math.min(k * FONT, 0.95 * r) });
+        L.push(...(op ? star({ ...common, t: "dot", r, f: 1.15 * r }) : [{ ...common, t: "cell", w: Math.max(sizes[v], 2 * r), h: leafH, r: 9, f: Math.min(k * FONT, 0.95 * r) }]));
       }
       // The values of the operators. In the present step, the values of the children go up to their parent.
       const fz = Math.max(12.5, Math.min(17, 0.75 * r)), box = (s) => Math.max(1.5 * fz + 6, 0.62 * fz * s.length + 13);
       for (const v of values) {
         const s = show(nodes.get(v).value), [x, y] = place(v), p = up.get(v), side = p != null && place(p)[0] > x ? -1 : 1, w = box(s);
-        L.push({ k: `v${v}`, t: "cell", x: x + side * (0.62 * r + w / 2), y: y - 0.95 * r, w, h: 1.62 * fz, r: 8, s, f: fz, c: `${v === root ? "is-ok" : "is-c1"} is-f`, g: v === root && end ? 0.25 : 0.06, z: 1.5, ...(v === calc ? { start: [x, y], delay: wait(0.65) } : {}) });
+        L.push({ k: `v${v}`, t: "cell", x: x + side * (0.62 * r + w / 2), y: y - 0.95 * r, w, h: 1.62 * fz, r: 8, s, f: fz, c: `${!Number.isFinite(nodes.get(v).value) ? "is-bad" : v === root ? "is-ok" : "is-c1"} is-f`, g: v === root && end ? 0.25 : 0.06, z: 1.5, ...(v === calc ? { start: [x, y], delay: wait(0.65) } : {}) });
       }
       if (calc != null) nodes.get(calc).parts.forEach((u) => {
-        const s = show(nodes.get(u).value), [x, y] = place(calc), [x2, y2] = place(u), d = Math.hypot(x2 - x, y2 - y), far = Math.min(0.5 * d, r + 0.75 * fz + 8), w = box(s);
-        L.push({ k: `b${u}`, t: "cell", x: x + ((x2 - x) * far) / d, y: y + ((y2 - y) * far) / d, w, h: 1.5 * fz, r: 0.75 * fz, s, f: 0.94 * fz, c: "is-c1 is-f", g: 0.2, z: 1.6, start: [x2, y2], time: 0.6, ease: "io" });
+        const s = show(nodes.get(u).value), [x, y] = place(calc), [x2, y2] = place(u), d = Math.hypot(x2 - x, y2 - y), ux = (x2 - x) / d, uy = (y2 - y) / d, w = box(s), far = Math.min(0.5 * d, r + 6 + Math.abs(ux) * (w / 2) + Math.abs(uy) * 0.75 * fz);
+        L.push({ k: `b${u}`, t: "cell", x: x + ux * far, y: y + uy * far, w, h: 1.5 * fz, r: 0.75 * fz, s, f: 0.94 * fz, c: "is-c1 is-f", g: 0.2, z: 1.6, start: [x2, y2], time: 0.6, ease: "io" });
       });
       board.draw(L, instant);
       ui.setCaption(f.cap);
     }
 
     function point(v) {
-      const q = P.nodes.get(v), last = player.frames[player.frames.length - 1], bad = P.wrong;
+      const q = P.nodes.get(v), last = player.frames[player.frames.length - 1], bad = P.wrong, leaf = !q.parts.length;
       player.touched = true;
       player.pause();
-      draw({ ...last, calc: null, own: v, cap: q.parts.length ? (bad ? t(`This subtree stands for the part \`${part(q.range)}\`.`, `Tämä alipuu vastaa osaa \`${part(q.range)}\`.`) : t(`This subtree stands for the part \`${part(q.range)}\`, and its value is **${show(q.value)}**.`, `Tämä alipuu vastaa osaa \`${part(q.range)}\`, ja sen arvo on **${show(q.value)}**.`)) : t("Each number is a **leaf**, because it has no parts of its own.", "Jokainen luku on **lehti**, koska sillä ei ole omia osia.") }, false);
+      draw({ ...last, calc: null, own: v, cap: leaf && P.T[v].bad ? (q.s === "?" ? t("Here a number is missing.", "Tästä puuttuu luku.") : t(`This isn't a number: \`${q.s}\`.`, `Tämä ei ole luku: \`${q.s}\`.`)) : leaf ? t("Each number is a **leaf**, because it has no parts of its own.", "Jokainen luku on **lehti**, koska sillä ei ole omia osia.") : v === P.root && !bad ? t(`The root stands for the whole formula, and its value is **${show(q.value)}**.`, `Juuri vastaa koko lauseketta, ja sen arvo on **${show(q.value)}**.`) : bad ? t(`This subtree stands for the part \`${part(q.range)}\`.`, `Tämä alipuu vastaa osaa \`${part(q.range)}\`.`) : t(`This subtree stands for the part \`${part(q.range)}\`, and its value is **${show(q.value)}**.`, `Tämä alipuu vastaa osaa \`${part(q.range)}\`, ja sen arvo on **${show(q.value)}**.`) }, false);
     }
 
     P = plant(EXAMPLES[0]);
-    const first = () => { const F = run(), last = F[F.length - 1]; return [{ ...last, paper: true, hold: 4.6, cap: t(`Each number is a leaf, and each operator is a node with its two sides as children. The value of the formula is **${show(P.nodes.get(P.root).value)}**.`, `Jokainen luku on lehti, ja jokainen operaattori on solmu, jonka lapset ovat sen kaksi puolta. Lausekkeen arvo on **${show(P.nodes.get(P.root).value)}**.`) }, ...F]; };
+    const first = () => { const F = run(), last = F[F.length - 1]; return [{ ...last, paper: true, hold: 4.6, cap: t(`The numbers are the leaves of the tree, and the root has the value of the whole formula: **${show(P.nodes.get(P.root).value)}**.`, `Luvut ovat puun lehdet, ja juurella on koko lausekkeen arvo: **${show(P.nodes.get(P.root).value)}**.`) }, ...F]; };
     player = film(fig, first(), 1000, draw);
     const X = tools(ui), clean = (v) => v.replace(/[×·]/g, "*").replace(/[÷:]/g, "/").replace(/[−–]/g, "-").replace(/,/g, ".").replace(/[^\d.+\-*/() ]/g, "");
-    const field = X.text(t("Formula", "Lauseke"), { value: EXAMPLES[0], max: 32, width: phone ? 13 : 15, clean }, (text) => {
+    const field = X.text(t("Formula", "Lauseke"), { value: EXAMPLES[0], max: 32, width: phone ? 14.5 : 15, clean }, (text) => {
       examples.set(EXAMPLES.includes(text) ? text : "");
       const many = (text.match(/[\d.]+|[-+*/()]/g) || []);
-      if (many.length > MOST || many.some((q) => q.length > 6)) { player.touched = true; player.pause(); ui.setCaption(many.length > MOST ? t(`The figure has room for ${MOST} numbers, operators and parentheses.`, `Kuvaan mahtuu ${MOST} lukua, operaattoria ja suljetta.`) : t("This number is too long for the figure.", "Tämä luku on liian pitkä kuvaan.")); return; }
+      fits = many.length <= MOST && many.every((q) => q.length < 7);
+      if (!fits) { player.touched = true; player.pause(); ui.setCaption(many.length > MOST ? t(`The figure has room for ${MOST} numbers, operators and parentheses.`, `Kuvaan mahtuu ${MOST} lukua, operaattoria ja suljetta.`) : t("This number is too long for the figure.", "Tämä luku on liian pitkä kuvaan.")); return; }
       P = plant(text);
       swap(player, run());
     });
-    const examples = X.toggle("", EXAMPLES.map((q) => [q, q]), EXAMPLES[0], (text) => { field.set(text); P = plant(text); replay(player, run()); });
-    const own = (key) => { if (key[0] === "n") point(+key.slice(1)); };
-    board.hover(own);
-    board.pick(own);
+    const examples = X.toggle("", EXAMPLES.map((q) => [q, q]), EXAMPLES[0], (text) => { field.set(text); fits = true; P = plant(text); replay(player, run()); });
+    field.input.addEventListener("keydown", (e) => { if (e.key === "Enter" && fits) replay(player, run()); });
+    pointed(board, player, (key) => point(+key.slice(1)));
+    board.pick((key) => point(+key.slice(1)));
     player.playWhenVisible();
   });
 })();

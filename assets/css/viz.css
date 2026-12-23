@@ -250,6 +250,7 @@ html.dark .viz {
   box-shadow: inset 0 0 0 1px var(--fig-line);
 }
 .viz-input:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (pointer: coarse) { .viz-input { height: 38px; font-size: 16px; } }      /* with a smaller text, an iPhone zooms in when the reader touches the field */
 .viz-tools .viz-label { color: var(--fg-mute); font-size: .8rem; font-weight: 560; }
 .viz-tools .viz-sep { width: 1px; height: 18px; background: var(--fig-line); margin: 0 .1rem; }
 .viz-btn.is-primary { background: var(--vz-cur); color: var(--on-accent); }
@@ -447,17 +448,6 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 .bd-legend i { display: inline-block; width: .62em; height: .62em; margin-right: .5em; border-radius: 50%; background: var(--tone); }
 .bd-legend .is-c0 { --tone: var(--vz-c0); } .bd-legend .is-c1 { --tone: var(--vz-c1); } .bd-legend .is-c2 { --tone: var(--vz-c2); }
 .bd-legend .is-c3 { --tone: var(--vz-c3); } .bd-legend .is-c5 { --tone: var(--vz-c5); } .bd-legend .is-c6 { --tone: var(--vz-c6); }
-
-/* chess board */
-.vz-cell-light { fill: var(--bg-elev); }
-.vz-cell-dark { fill: var(--bg-mute); }
-.vz-cell-attack { fill: var(--vz-bad-soft); }
-.vz-cell-hit { fill: color-mix(in srgb, var(--vz-bad) 30%, transparent); }
-.vz-queen { fill: var(--vz-done); font: 600 22px var(--font-sans); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.vz-queen.bad { fill: var(--vz-bad); }
-.vz-board-frame { fill: none; stroke: var(--border-strong); stroke-width: 1.2; }
-.vz-board-hit { cursor: pointer; fill: transparent; }
-.vz-board-hit:hover { fill: var(--vz-cur-soft); }
 
 @media (prefers-reduced-motion: reduce) {
   .vz-enter, .vz-exit, .vz-pop .vz-shape, .vz-elabel.is-bump { animation: none !important; }

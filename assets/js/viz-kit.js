@@ -302,11 +302,14 @@
       this.svg.addEventListener("click", (e) => { const q = e.target.closest("[data-key]"); if (q && q.classList.contains("is-pick")) fn(q.dataset.key, e); });
     }
 
-    // Calls fn(key) when the mouse comes to a shape with is-pick, or when the arrow keys choose it.
+    /* Calls fn(key) when the mouse comes to a shape with is-pick, or when the arrow keys choose it. If the mouse rests, and
+       the shape comes to it because the page scrolls or the figure changes, this is fn(key, false). */
     hover(fn) {
+      let x = null, y = null;
       this.onHover = fn;
       this.keys();
-      this.svg.addEventListener("pointerover", (e) => { const q = e.pointerType === "mouse" && e.target.closest("[data-key]"); if (q && q.classList.contains("is-pick")) fn(q.dataset.key); });
+      addEventListener("pointermove", (e) => { x = e.clientX; y = e.clientY; }, { passive: true });
+      this.svg.addEventListener("pointerover", (e) => { const q = e.pointerType === "mouse" && e.target.closest("[data-key]"); if (q && q.classList.contains("is-pick")) fn(q.dataset.key, x != null && (e.clientX !== x || e.clientY !== y)); });
     }
 
     /* The keyboard. Tab comes to the drawing, an arrow key goes to the next shape in its direction, and Enter does

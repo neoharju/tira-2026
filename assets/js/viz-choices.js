@@ -251,7 +251,7 @@ def heaviest_load(weights, limit):
       L.push({ k: "lw", t: "text", x: side, y: floor - 16, a: "end", s: "weights", f: 14, c: "is-code" }, { k: "floor", t: "line", x: X(3) - 36, y: floor + 1, x2: X(0) + 36, y2: floor + 1, c: "is-axis" });
       L.push({ k: "lm", t: "text", x: side, y: by, a: "end", s: "mask", f: 14, c: "is-code" });
       // On the right: the lift, and a small tower for each number that has been tried. All of them have the same scale.
-      const ground = small ? 572 : 344, z = small ? 1.16 : 1.18, cx = small ? 46 : 494, bw = 52, top = ground - z * 215 - 14, line = ground - z * LIMIT;
+      const ground = small ? 572 : 344, z = small ? 1.16 : 1.18, cx = small ? 46 : 494, bw = 52, top = ground - z * 215 - 22, line = ground - z * LIMIT;
       const bx = (m) => (small ? 96 : 552) + (small ? 20.2 : 17.4) * (m + 0.5), tw = small ? 15 : 13;
       L.push({ k: "cabin", t: "area", x: cx - 33, y: top, w: 66, h: ground - top + 3, r: 8, c: heavy ? "is-bad" : "is-line" });
       if (!small) L.push({ k: "rope", t: "line", x: cx, y: 8, x2: cx, y2: top, c: "is-axis" });
@@ -283,7 +283,8 @@ def heaviest_load(weights, limit):
           L.push({ k: `t${m}-${i}`, t: "cell", x: bx(m), y: y + h / 2, w: tw, h: h - 1.5, r: 3, c: `${KIND[i]} is-f`, o: over ? 0.4 : best || f.p === "start" ? 1 : 0.85, start: [cx, y + h / 2, bw, h], time: 0.5, ease: "io", delay: fresh && !instant ? 0.4 : 0, g: 0, z: best ? 0.6 : 0.25 });
         }
         if (over) L.push({ k: `c${m}`, t: "text", x: bx(m), y: y - 9, s: "×", f: 16, c: "is-bad", delay: fresh && !instant ? 0.8 : 0 });
-        L.push({ k: `h${m}`, t: "area", x: bx(m) - 9, y: top, w: 18, h: ground + 22 - top, r: 5, c: `is-pick ${m === mask ? "is-cur" : "is-line is-soft"}`, say: `the number ${m} with the weight ${s1}` });
+        const head = s1 < 100 ? line + 7 : top;          // a low tower leaves room for the word "limit"
+        L.push({ k: `h${m}`, t: "area", x: bx(m) - 9, y: head, w: 18, h: ground + 22 - head, r: 5, c: `is-pick ${m === mask ? "is-cur" : "is-line is-soft"}`, say: `the number ${m} with the weight ${s1}` });
       }
       for (let m = 0; m < ALL; m++) L.push({ k: `n${m}`, t: "text", x: bx(m), y: ground + 14, s: String(m), f: small ? 11.5 : 11, c: m === mask ? "is-strong is-cur" : f.tried.includes(m) ? "is-strong" : "" });
       const winner = f.p !== "start" && f.best && f.tried.find((m) => sum(m) === f.best);
@@ -424,7 +425,7 @@ def count_sequences(missing, depth):
       cloth.set({ ends: E, kind: K, from: A, to: Z });
     }
     // Where a call leaves the triangle: a short red line.
-    const stub = (q, far = Math.min(0.45, 34 / R.u)) => { const k = n - q.missing, down = q.depth < 0, x = R.X(k - 1), y = R.Y(q.depth + (down ? 1 : -1)); return [x, y, x + far * R.u, y + (down ? 1 : -1) * far * R.up]; };
+    const STUB = small ? 20 : 34, stub = (q, far = Math.min(0.45, STUB / R.u)) => { const k = n - q.missing, down = q.depth < 0, x = R.X(k - 1), y = R.Y(q.depth + (down ? 1 : -1)); return [x, y, x + far * R.u, y + (down ? 1 : -1) * far * R.up]; };
     // The places of the results: small mountains next to the triangle, with their text if there's room for it.
     function gallery() {
       const count = R.valid.length, cols = small ? { 2: 1, 4: 2, 6: 2, 8: 3, 10: 7, 12: 12 }[n] : { 2: 1, 4: 1, 6: 1, 8: 2, 10: 6, 12: 11 }[n], rows = Math.ceil(count / cols), [x, y, w, h] = small ? [12, 306, 396, 206] : [570, 34, 264, 322];
@@ -433,13 +434,13 @@ def count_sequences(missing, depth):
       return { text, unit, rise, cw, ch, of: (i) => [x + (i % cols) * cw + 6, top + Math.floor(i / cols) * ch + ch - 6] };
     }
     function steps() {
-      const { calls, valid } = R, all = calls.length;
-      if (R.large) return [...range(SWEEP, (i) => ({ p: "sweep", u: i, calls: Math.max(1, Math.round((all * i) / SWEEP)), hold: 0.5 })), { p: "end", u: SWEEP, calls: all }];
+      const { calls, valid } = R, all = calls.length, example = { p: "example", text: `(${"()".repeat(n / 2 - 1)})`, u: 0, calls: 0, hold: 3.2 };
+      if (R.large) return [example, ...range(SWEEP, (i) => ({ p: "sweep", u: i, calls: Math.max(1, Math.round((all * i) / SWEEP)), hold: 0.5 })), { p: "end", u: SWEEP, calls: all }];
       const seen = {};
-      return [...calls.map((c, i) => {
+      return [example, ...calls.map((c, i) => {
         const why = c.kind === "no" ? (c.depth < 0 ? "low" : "high") : c.kind === "yes" ? "yes" : i < 1 ? "start" : i <= n / 2 ? "up" : "other", first = !seen[why];
         seen[why] = 1;
-        return { p: "call", i, c, why, u: i, calls: i + 1, hold: !i ? 3 : first ? 2.6 : i <= n / 2 ? 0.7 : 0.45 };
+        return { p: "call", i, c, why, u: i, calls: i + 1, hold: first ? 2.6 : i <= n / 2 ? 0.7 : 0.45 };
       }), { p: "end", u: all, calls: all }];
     }
 
@@ -455,11 +456,11 @@ def count_sequences(missing, depth):
       L.push({ k: "nx", t: "text", x: small ? X(n) + 8 : X0 - 17, y: small ? foot + 18 : foot, a: "end", s: "missing", f: 13, c: "is-code" }, { k: "ny", t: "text", x: small ? 6 : left, y: top - 22, a: small ? "start" : "end", s: "depth", f: 13, c: "is-code" });
       if (all) { same(L, instant); return; }
 
-      const moment = (i) => (large ? (SWEEP * (valid[i].at + 1)) / calls.length : valid[i].at + 0.8);
+      const moment = (i) => (large ? 1 + (SWEEP * (valid[i].at + 1)) / calls.length : valid[i].at + 1.8);      // the clock begins with 0
       if (cloths !== "search") {
-        const stubs = [...R.points.values()].filter((q) => q.kind === "no").map((q) => [...stub(q), large ? (SWEEP * (q.first + 1)) / calls.length : q.first + 1.2]);
+        const stubs = [...R.points.values()].filter((q) => q.kind === "no").map((q) => [...stub(q), large ? 1 + (SWEEP * (q.first + 1)) / calls.length : q.first + 2.2]);
         cloths = "search";
-        board.clock(-1);
+        board.clock(0);
         weave(valid.map((v) => v.text), moment, stubs);
         if (large) {
           const E = [], K = [], A = [], Z = [];
@@ -467,12 +468,12 @@ def count_sequences(missing, depth):
           icons.set({ ends: E, kind: K, from: A, to: Z });
         } else icons.set({ ends: [] });
       }
-      board.clock(end ? f.u + 3 : large ? f.u : f.i + 0.9, instant ? 0 : end ? 1.2 : large ? 0.5 : 0.45);
+      board.clock(end ? f.u + 4 : f.p === "example" ? 0 : large ? f.u + 1 : f.i + 1.9, instant ? 0 : end ? 1.2 : large ? 0.5 : 0.45);
       // The path of this call, and its characters above it.
-      const text = own >= 0 ? valid[own].text : call ? call.text : "", d = heights(text), good = own >= 0 || (call && call.kind === "yes"), bad = call && call.kind === "no" && own < 0, tile = Math.min(30, u - 5);
+      const text = own >= 0 ? valid[own].text : call ? call.text : f.text || "", d = heights(text), good = own >= 0 || f.p === "example" || (call && call.kind === "yes"), bad = call && call.kind === "no" && own < 0, tile = Math.min(30, u - 5);
       for (let k = 0; k < n; k++) L.push({ k: `c${k}`, t: "area", x: X(k) + u / 2 - tile / 2, y: 14, w: tile, h: 30, r: 7 });
       [...text].forEach((ch, k) => {
-        const last = bad && k === text.length - 1, c = last ? "is-bad" : good ? "is-ok" : "is-cur", far = last ? Math.min(0.45, 34 / u) : 1;
+        const last = bad && k === text.length - 1, c = last ? "is-bad" : good ? "is-ok" : "is-cur", far = last ? Math.min(0.45, STUB / u) : 1;
         L.push({ k: `s${k}`, t: "line", x: X(k), y: Y(d[k]), x2: X(k) + far * u, y2: Y(d[k]) + far * (Y(d[k + 1]) - Y(d[k])), c: `${c} is-wide`, g: 0.2, start: [X(k), Y(d[k])], time: 0.25, ease: "io" });
         L.push({ k: `t${k}${ch}`, t: "cell", x: X(k) + u / 2, y: 29, w: tile, h: 30, r: 7, s: ch, f: tile > 24 ? 18 : 15, c, g: 0.03, z: 0.4, start: [X(k) + u / 2, Y((d[k] + d[k + 1]) / 2)], time: 0.25, ease: "io" });
       });
@@ -488,7 +489,7 @@ def count_sequences(missing, depth):
         if (G.text && !here) L.push({ k: `w${i}`, t: "text", x: x + n * G.unit + 10, y: y - (n / 4) * G.rise, a: "start", s: v.text, f: n < 8 ? 17 : 13, c: `is-code is-strong ${on ? "is-ok" : ""}`, start: [X(n / 2) - 40, 29], time: 0.6, ease: "io" });
       });
       board.draw(L, instant);
-      program.set(...(call ? { go: ["go"], no: ["no"], yes: ["yes"] }[call.kind] : end ? ["end"] : ["go"]));
+      program.set(...(call ? { go: ["go"], no: ["no"], yes: ["yes"] }[call.kind] : end ? ["end"] : f.p === "example" ? [] : ["go"]));
       show([["all sequences", comma(2 ** n)], ["valid", done, end ? "is-ok" : ""], ["calls", comma(f.calls)]]);
       ui.setCaption(say(f, call));
     }
@@ -497,7 +498,8 @@ def count_sequences(missing, depth):
       if (own >= 0) return `The sequence \`${R.valid[own].text}\` is **valid**. Its path never goes below the ground, and at the end it's back there.`;
       if (f.p === "end") return `There ${many === 1 ? "is **1 valid sequence**" : `are **${many} valid sequences**`}, and the program needed ${comma(R.calls.length)} calls to find ${many === 1 ? "it" : "them"}. You can point at a small path to see it in the triangle.`;
       if (f.p === "sweep") return `At the red lines the program stops, because a path can't come back to the ground from there. So it never builds most of the ${comma(2 ** n)} sequences.`;
-      if (f.why === "start") return `Each \`(\` is a step up, and each \`)\` is a step down. We look for the paths that are back on the ground after ${n} characters.`;
+      if (f.p === "example") return `Each \`(\` is a step up, and each \`)\` is a step down. This path is back on the ground after ${n} characters, so the sequence is **valid**.`;
+      if (f.why === "start") return `The program looks for all paths like this one. At the beginning, all ${n} characters are missing.`;
       if (f.why === "high" && !call.missing) return `There are no characters left, but the depth is still ${call.depth}. So this sequence **isn't valid**, and the call returns 0.`;
       if (f.why === "high") return `The depth is ${call.depth}, but only ${call.missing === 1 ? "1 character is" : `${call.missing} characters are`} missing. So we **can't close** all the parentheses any more, and the call returns 0.`;
       if (f.why === "low") return "The depth is **negative**, because we've closed a parenthesis that wasn't open. The call returns 0.";
@@ -512,7 +514,7 @@ def count_sequences(missing, depth):
         const fresh = cloths;
         cloths = key;
         icons.set({ ends: [] });
-        board.clock(-1);
+        board.clock(0);
         weave(G.from, () => 1, []);
         board.clock(3, instant || !fresh ? 0 : 0.9);
       }
@@ -728,7 +730,7 @@ def greedy_coins(coins, x):
       const rest = RESTS[now];
       ui.setCaption(f.p === "first" ? `These coins have the sum ${x}. We replace some of them with **fewer coins** that have the same sum, as long as we can.`
         : f.p === "rest" ? `No exchange is possible any more. ${rest.length ? `Besides the fives, only ${rest.length > 1 ? `the coins ${rest.join(" and ")} are` : `a ${rest[0]} is`} left, with the sum ${now}.` : "There are only fives."}`
-          : f.p === "done" ? "A best solution can't have an exchange. So it has as many fives as possible, and there's only one way for the rest. These are the coins of the **greedy algorithm**."
+          : f.p === "done" ? "In a best solution, no exchange is possible. So the coins besides the fives have a sum below 5, and there's only one way for each of these sums. These are the coins of the **greedy algorithm**."
             : ["Two coins with the value 1 can be replaced with a **2**.", "Three coins with the value 2 can be replaced with a **5 and a 1**.", "Two coins with the value 2 and one with the value 1 can be replaced with a **5**."][f.rule]);
     }
     // Any coins with the sum x, but not the best ones.
@@ -752,7 +754,7 @@ def greedy_coins(coins, x):
   /* ---------------------- three rules for choosing events, and why one of them always works */
   register("events", (fig) => {
     const small = narrow(fig), W = small ? 420 : 840, HOURS = 12, MOST = 9, X0 = small ? 58 : 122, X1 = small ? 390 : 746, HOUR = (X1 - X0) / HOURS, X = (h) => X0 + HOUR * h;
-    const SIZE = { rules: small ? 422 : 366, why: small ? 352 : 326 };
+    const SIZE = { rules: small ? 422 : 366, why: small ? 306 : 326 };
     const EXAMPLES = { 1: [[1, 9], [2, 4], [3, 5], [4, 7], [6, 8], [7, 10]], 2: [[1, 5], [4, 6], [5, 9]], 3: [[0, 10], [1, 3], [4, 6], [7, 9]] };
     const RULES = {
       short: { name: "shortest first", head: "length", key: (e) => e.end - e.start, top: "the shortest event" },
@@ -815,10 +817,10 @@ def greedy_coins(coins, x):
     }
 
     const hours = (L, top, bottom, y, dark = []) => { for (let h = 0; h <= HOURS; h++) L.push({ k: `g${h}`, t: "line", x: X(h), y: top, x2: X(h), y2: bottom, c: "is-hair is-grid" }, { k: `t${h}`, t: "text", x: X(h), y, s: String(h), f: 12, c: dark.includes(h) ? "is-strong is-cur" : "is-tick" }); };
-    const bar = (k, e, y, h, more = {}) => ({ k, t: "cell", x: (X(e.start) + X(e.end)) / 2, y, w: HOUR * (e.end - e.start) - 3, h, r: Math.min(8, h / 2.6), s: h > 13 ? name(e) : "", f: Math.max(10.5, Math.min(h > 22 ? 14 : 12.5, (HOUR * (e.end - e.start) - 6) / (0.6 * name(e).length))), g: 0, z: 0.2, time: 0.5, ease: "io", ...more });
+    const bar = (k, e, y, h, more = {}) => ({ k, t: "cell", x: (X(e.start) + X(e.end)) / 2, y, w: HOUR * (e.end - e.start) - 3, h, r: Math.min(8, h / 2.6), s: h > 13 && 5.6 * name(e).length < HOUR * (e.end - e.start) - 4 ? name(e) : "", f: Math.max(10.5, Math.min(h > 22 ? 14 : 12.5, (HOUR * (e.end - e.start) - 6) / (0.6 * name(e).length))), g: 0, z: 0.2, time: 0.5, ease: "io", ...more });
 
     function draw(f, instant) {
-      if (tab === "why") { reason(f, instant); return; }
+      if (f.ours) { reason(f, instant); return; }
       const L = [], R = RULES[rule], n = events.length, LIST = small ? 216 : 212, TOP = 28, pitch = Math.min(36, LIST / n), h = Math.min(26, pitch - 5), y0 = TOP + (LIST - pitch * n) / 2;
       const rows = order || (f.p === "start" ? events : sorted(events, R.key)), at = new Map(rows.map((e, i) => [e.id, y0 + pitch * (i + 0.5)])), taken = new Set(f.taken.map((e) => e.id)), out = new Set(f.out.map((e) => e.id));
       hours(L, TOP - 4, TOP + LIST + 4, TOP + LIST + 17);
@@ -876,16 +878,19 @@ def greedy_coins(coins, x):
     }
     function reason(f, instant) {
       const L = [], list = sorted(pair, RULES.end.key), TOP = 14, pitch = small ? 15 : 16.5, y = new Map(list.map((e, i) => [e.id, TOP + pitch * (i + 0.5)]));
-      const YA = small ? 232 : 222, YB = small ? 306 : 280, mine = new Set(f.ours.map((e) => e.id)), now = f.p === "mark" || f.p === "swap", theirs = new Set(f.theirs.map((e) => e.id));
+      const YA = small ? 200 : 222, YB = small ? 254 : 280, mine = new Set(f.ours.map((e) => e.id)), now = f.p === "mark" || f.p === "swap", theirs = new Set(f.theirs.map((e) => e.id));
       hours(L, TOP - 4, YB + 22, YB + 35, now ? [f.e.end] : []);
       for (const e of list) {
         const lit = now && f.e === e, gone = now && e.start < f.free, c = mine.has(e.id) ? "is-ok is-f" : theirs.has(e.id) ? "is-c0 is-f" : "";
         L.push(bar(`e${e.id}`, e, y.get(e.id), pitch - 4.5, { c, g: lit ? 0.3 : 0, z: lit ? 0.6 : 0.1, o: gone ? 0.25 : 1, s: "" }));
       }
-      const label = (k, yy, text, num) => { if (small) L.push({ k, t: "text", x: X0, y: yy - 28, a: "start", s: text, f: 14, c: "is-strong" }, { k: `${k}n`, t: "text", x: X1, y: yy - 28, a: "end", s: num, f: 14, c: "is-strong" }); else L.push({ k, t: "text", x: X0 - 12, y: yy, a: "end", s: text, f: 14, c: "is-strong" }, { k: `${k}n`, t: "text", x: X1 + 14, y: yy, a: "start", s: num, f: 14, c: "is-strong" }); };
+      const label = (k, yy, text, n) => {
+        if (small) text.split(" ").forEach((word, j) => L.push({ k: `${k}${j}`, t: "text", x: X0 - 8, y: yy - 8 + 16 * j, a: "end", s: word, f: 12.5, c: "is-strong" })); else L.push({ k, t: "text", x: X0 - 12, y: yy, a: "end", s: text, f: 14, c: "is-strong" });
+        L.push({ k: `${k}n`, t: "text", x: X1 + (small ? 11 : 14), y: yy, a: "start", s: small ? String(n) : plural(n, "event"), f: 14, c: "is-strong" });
+      };
       if (!small) L.push({ k: "le", t: "text", x: X0 - 12, y: TOP + pitch / 2, a: "end", s: "all events", f: 14 });
-      label("la", YA, "best solution", plural(f.row.length, "event"));
-      label("lb", YB, "ends first", plural(f.ours.length, "event"));
+      label("la", YA, "best solution", f.row.length);
+      label("lb", YB, "ends first", f.ours.length);
       for (const [k, yy] of [["ta", YA], ["tb", YB]]) L.push({ k, t: "area", x: X0 - 4, y: yy - 20, w: X1 - X0 + 8, h: 40, r: 10 });
       // The place that becomes free, because the new event ends earlier.
       if (f.p === "swap" && f.old.end > f.e.end) L.push({ k: "gap", t: "area", x: X(f.e.end) + 1, y: YA - 16, w: HOUR * (f.old.end - f.e.end) - 2, h: 32, r: 6, c: "is-ok is-line" });
@@ -896,7 +901,7 @@ def greedy_coins(coins, x):
       show([["replaced", f.done], ["events in the upper row", f.row.length, f.p === "same" ? "is-ok" : ""]]);
       ui.setCaption(f.p === "two" ? "The upper row is **any solution** with as many events as possible. We change it step by step into the solution of the rule “ends first”."
         : f.p === "mark" ? `${f.i ? `Of the events that begin at ${f.free} or later, ${name(f.e)} ends first.` : `Of all events, ${name(f.e)} ends first.`} So it doesn't end later than ${name(f.old)}.`
-          : f.p === "swap" ? `We replace ${name(f.old)} with ${name(f.e)}. ${f.i + 1 < f.row.length ? "The next event still fits, and" : "And"} the number of events stays the same.`
+          : f.p === "swap" ? `We replace ${name(f.old)} with ${name(f.e)}${f.i + 1 < f.row.length ? ". The next event still fits" : ""}, and the number of events stays the same.`
             : `Now both rows are the same, and the number of events has never changed. So the rule “ends first” finds **as many events as any best solution**.`);
     }
 
@@ -933,6 +938,279 @@ def greedy_coins(coins, x):
       replay(player, exchange());
     });
     other.hidden = true;
+    player.playWhenVisible();
+  });
+
+  /* --------------------------------------- a sudoku: which square comes next, and what the masks say */
+  register("sudoku", (fig) => {
+    // The sudoku of the chapter, and ten more that were made in the way of the last exercise. Each of them has exactly one solution.
+    const BOARDS = [
+      ".7.8.....4.8..2..316....9...2..63......2.4......17..9...7....516..4..2.8.....1.3.", "..8..9..32....7.9.........4...1....8.3..5....6..3.....7..5..26.....7.14..62......",
+      "..95.......2.6.7......4......73.8..29..2...3.1....54...8.4..16......1....7..2...9", "1....3....7..9..3....62......6....9..37...65..9.2.......5.6.4.33.8..12.5......8..",
+      "7.....4.......1.....5.....66....53.81...9..65.5.3...7...376...28.6.4...34.......9", "..6....5.71..2..8...........65.8..1.4....67.....4..........312.52...4.788.1..2.46",
+      ".4..1.....2.5..6.3....39..8..9..2.....2.....76..8..9.....74...2......5.425.9.....", "3...978...1....3...674..............1.9..5..2.4..7..3......42..6....2.8.7..53...1",
+      "8.9....47.45.8......6..32.......469.....6....3....2..4.9..7....5.36.8.......5...3", "........9..1.73...56.........6..24.......85...32...6......9...4.8.2.7.1.2.7.3...6",
+      "..3.9...2..13.2.7........49.7...8..66......8....7.....4.....5...8...9.1..5...64.7"];
+    const small = narrow(fig), W = small ? 420 : 840, PITCH = 40, OX = small ? 25 : 16, OY = 12, X = (i) => OX + PITCH * ((i % 9) + 0.5) + 5 * Math.floor((i % 9) / 3), Y = (i) => OY + PITCH * (Math.floor(i / 9) + 0.5) + 5 * Math.floor(i / 27);
+    const row = (i) => Math.floor(i / 9), column = (i) => i % 9, box = (i) => Math.floor(i / 27) * 3 + Math.floor((i % 9) / 3), SPACE = "\u00a0", TONES = 14, COLS = 380;
+    const ui = frame(fig, {
+      title: "Which square should we fill next?",
+      tabs: [["search", "The search"], ["masks", "The masks"]], tab: "search",
+      onTab(key) {
+        const on = key === "search";
+        tab = key;
+        which.el.hidden = !on;
+        clear.hidden = on;
+        if (on) { chart(); replay(player, search()); } else { for (const q of [columns, ghost, curve0]) q.set({ ends: [], kind: [] }); swap(player, [{ p: "masks" }]); }
+      },
+    });
+    const board = new Board(ui, W, small ? 612 : 394, { min: small ? 0 : 600 }), show = facts(ui.stage);
+    let tab = "search", rule = "few", number = 0, text = BOARDS[0], runs = null, player = null, chosen = 0, mine = Array(81).fill(0), clash = null;
+
+    /* The board with its masks, as in the class of the chapter: the bit d of a mask is 1 if the digit d is already there. */
+    function state(all, own) {
+      const digit = [...all].map((c, i) => (c === "." ? (own ? own[i] : 0) : +c)), rows = Array(9).fill(0), columns = Array(9).fill(0), boxes = Array(9).fill(0);
+      const flip = (i, d) => { rows[row(i)] ^= 1 << d; columns[column(i)] ^= 1 << d; boxes[box(i)] ^= 1 << d; };
+      digit.forEach((d, i) => { if (d) flip(i, d); });
+      return { digit, flip, rows, columns, boxes, options: (i) => ~(rows[row(i)] | columns[column(i)] | boxes[box(i)]) & 0b1111111110 };
+    }
+    const popcount = (mask) => { let n = 0; for (let m = mask; m; m &= m - 1) n += 1; return n; }, digits = (mask) => range(9, (i) => i + 1).filter((d) => (mask >> d) & 1);
+
+    // The function `solve` of the chapter. each(written, path) sees the board after each digit; the path has the squares in their order.
+    function solve(way, each) {
+      const S = state(text), path = [];
+      let written = 0;
+      const go = () => {
+        let best = -1, fewest = 10;
+        for (let i = 0; i < 81; i++) {
+          if (S.digit[i]) continue;
+          const n = popcount(S.options(i));
+          if (n < fewest) { best = i; fewest = n; }
+          if (way === "first") break;
+        }
+        if (fewest === 10) return true;
+        const possible = S.options(best);
+        for (let d = 1; d <= 9; d++) {
+          if (!((possible >> d) & 1)) continue;
+          S.digit[best] = d;
+          S.flip(best, d);
+          written += 1;
+          path.push([best, d, possible]);
+          if (each) each(written, path, S);
+          if (go()) return true;
+          path.pop();
+          S.digit[best] = 0;
+          S.flip(best, d);
+        }
+        return false;
+      };
+      go();
+      return written;
+    }
+    const stuck = (S) => S.digit.some((d, i) => !d && !S.options(i));
+
+    /* Both rules run to the end. We keep the lowest and the highest number of filled squares for each part of the time,
+       and the boards that the film shows. */
+    function measure() {
+      const empty = [...text].filter((c) => c === ".").length;
+      runs = { empty, most: 1 };
+      for (const way of ["few", "first"]) {
+        const total = solve(way), low = [], high = [], frames = [], want = new Set(range(Math.min(total, 14), (i) => i + 1)), many = Math.min(total, way === "few" ? 190 : 150);
+        for (let j = 0; j <= many; j++) want.add(Math.max(1, Math.round((j * total) / many)));
+        let dead = 0;
+        solve(way, (k, path, S) => {
+          const c = Math.min(COLS - 1, Math.floor(((k - 1) * COLS) / total)), n = path.length;
+          runs.most = Math.max(runs.most, popcount(path[n - 1][2]));
+          low[c] = Math.min(low[c] ?? n, n);
+          high[c] = Math.max(high[c] ?? n, n);
+          const first = !dead && (k <= 14 || want.has(k)) && stuck(S);
+          if (first) dead = k;
+          if (want.has(k)) frames.push({ k, path: path.slice(), dead: first });
+        });
+        runs[way] = { total, low, high, frames };
+      }
+    }
+    const tones = range(TONES, (i) => ramp(i / (TONES - 1))), tone = (level) => Math.min(TONES - 1, Math.floor((level * TONES) / runs.empty));
+
+    // Two drawings beside the board: the choices that led to it, and the number of filled squares over the time.
+    const PX = small ? 30 : 440, PW = small ? 362 : 386, DOTS = small ? [418, 64] : [34, 84], LINE = small ? [518, 64] : [176, 164];
+    const wide = small ? 4.4 : 4.8, columns = new Lines(board, [...tones.map((c) => [c, wide]), ["color-mix(in srgb, var(--vz-bad) 62%, var(--fig))", wide], ["color-mix(in srgb, var(--vz-c7) 45%, var(--fig))", wide]]);
+    const ghost = new Lines(board, [["color-mix(in srgb, var(--vz-c7) 26%, var(--fig))", 1.4]]), curve0 = new Lines(board, tones.map((c) => [c, 1.7]), { fade: 0.5, light: 0.7 });
+    const atTime = (k) => PX + (PW * k) / runs[rule].total, atLevel = (n) => LINE[0] + LINE[1] * (1 - n / runs.empty);
+    function chart() {
+      const { total, low, high } = runs[rule], ends = [], kind = [], from = [], to = [], few = total < COLS;
+      let last = 0;
+      for (let c = 0; c < COLS; c++) {
+        if (low[c] == null) continue;
+        const k = few ? Math.floor((c * total) / COLS) + 1 : ((c + 1) * total) / COLS, a = few ? last : Math.min(low[c], last), b = few ? high[c] : Math.max(high[c], last);
+        // A long line gets the colour of each height that it goes through.
+        const parts = few ? [[atTime(k - 1), a, atTime(k), b]] : [[atTime(k), a, atTime(k), b]];
+        for (const [x, p, x2, q] of parts) {
+          const n = Math.max(1, Math.ceil(Math.abs(q - p) / 5));
+          for (let j = 0; j < n; j++) {
+            const u = j / n, v = (j + 1) / n, l0 = p + (q - p) * u, l1 = p + (q - p) * v;
+            ends.push(x + (x2 - x) * u, atLevel(l0), x + (x2 - x) * v, atLevel(l1));
+            kind.push(tone((l0 + l1) / 2));
+            from.push((100 * (k - 1 + (few ? u : 0))) / total);
+            to.push((100 * (k - 1 + (few ? v : 1))) / total);
+          }
+        }
+        last = few ? high[c] : low[c] === high[c] ? high[c] : (low[c] + high[c]) / 2;
+      }
+      ghost.set({ ends: ends.slice(), kind: kind.map(() => 0) });       // the whole way, in a pale colour
+      curve0.set({ ends, kind, from, to });
+    }
+
+    function search() {
+      const { total, frames } = runs[rule], F = [{ p: "start", k: 0, path: [], hold: 34 }];
+      let told = false;
+      for (const f of frames) {
+        const [i, d, possible] = f.path[f.path.length - 1];
+        if (f.k <= 2) F.push({ p: "choose", k: f.k - 1, path: f.path.slice(0, -1), i, possible, first: f.k === 1, hold: f.k === 1 ? 32 : 14 });
+        const stop = f.dead && !told;
+        if (stop) told = true;
+        F.push({ p: f.k <= 2 ? "write" : stop ? "dead" : "run", k: f.k, path: f.path, i, d, hold: stop ? 36 : f.k <= 2 ? (f.k === 1 ? 28 : 12) : f.k <= 8 ? 5 : f.k <= 14 ? 3 : 1 });
+      }
+      F.push({ p: "end", k: total, path: frames[frames.length - 1].path });
+      return F;
+    }
+
+    const small3 = (mask, r) => range(3, (j) => (((mask >> (3 * r + j + 1)) & 1) ? String(3 * r + j + 1) : SPACE)).join(SPACE);
+    // The small digits of an empty square: the ones that are still possible.
+    function marks(L, i, mask, strong = false) {
+      for (let r = 0; r < 3; r++) { const s = small3(mask, r); if (s.trim()) L.push({ k: `q${i}-${r}`, t: "text", x: X(i), y: Y(i) + 11 * (r - 1), s, f: 10.5, c: `is-code${strong ? " is-strong" : ""}` }); }
+    }
+    function boxes(L) { for (let b = 0; b < 9; b++) { const i = Math.floor(b / 3) * 27 + (b % 3) * 3; L.push({ k: `b${b}`, t: "area", x: X(i) - 21, y: Y(i) - 21, w: 3 * PITCH + 2, h: 3 * PITCH + 2, r: 10 }); } }
+
+    function draw(f, instant) {
+      if (f.p === "masks") { masks(instant); return; }
+      const L = [], S = state(text), E = runs.empty, { total } = runs[rule], n = f.path.length, at = new Map(f.path.map(([i, d], level) => [i, [d, level]]));
+      f.path.forEach(([i, d]) => { S.digit[i] = d; S.flip(i, d); });
+      boxes(L);
+      for (let i = 0; i < 81; i++) {
+        const own = at.get(i), cell = { k: `s${i}`, t: "cell", x: X(i), y: Y(i), w: 37, h: 37, r: 7, g: 0, z: 0.15 };
+        if (text[i] !== ".") L.push({ ...cell, s: text[i], f: 20, c: "" });
+        else if (own) L.push({ ...cell, s: String(own[0]), f: 20, v: own[1] / (E - 1), g: f.p !== "end" && own[1] === n - 1 ? 0.3 : 0, z: 0.35 });
+        else {
+          const mask = S.options(i), here = f.p === "choose" && f.i === i;
+          L.push({ ...cell, c: here ? "is-cur is-thick" : mask ? "is-slot" : "is-bad is-thick", g: here ? 0.3 : mask ? 0 : 0.2 });
+          marks(L, i, mask, here);
+        }
+      }
+      // The choices on the way to this board. Each column has the digits that were possible in its square.
+      const ends = [], kind = [], up = DOTS[1] / runs.most;
+      f.path.forEach(([, d, possible], level) => digits(possible).forEach((q, j) => {
+        const x = PX + (PW * (level + 0.5)) / E, y = DOTS[0] + DOTS[1] - up * j - wide / 2;
+        ends.push(x, y, x, y - up + wide + 2);
+        kind.push(q === d ? tone(level) : q < d ? TONES : TONES + 1);
+      }));
+      columns.set({ ends, kind });
+      const base = DOTS[0] + DOTS[1] + 3, low = LINE[0] + LINE[1];
+      L.push({ k: "t1", t: "text", x: PX - (small ? 5 : 0), y: DOTS[0] - 14, a: "start", s: "possible digits at each choice", f: 13, c: "is-strong" }, { k: "a1", t: "line", x: PX, y: base, x2: PX + PW, y2: base, c: "is-axis" });
+      let edge = PX + PW;
+      for (const [name, c] of [["not tried", "is-c7"], ["tried", "is-bad"]]) {
+        const len = 6.5 * name.length;
+        L.push({ k: `n${name}`, t: "text", x: edge, y: DOTS[0] - 14, a: "end", s: name, f: 12 }, { k: `i${name}`, t: "line", x: edge - len - 7, y: DOTS[0] - 18.5, x2: edge - len - 7, y2: DOTS[0] - 9.5, c: `${c} is-wide`, g: 0 });
+        edge -= len + 26;
+      }
+      L.push({ k: "t2", t: "text", x: PX - (small ? 5 : 0), y: LINE[0] - 14, a: "start", s: "filled squares", f: 13, c: "is-strong" }, { k: "a2", t: "line", x: PX, y: low, x2: PX + PW, y2: low, c: "is-axis" }, { k: "a3", t: "line", x: PX, y: LINE[0], x2: PX + PW, y2: LINE[0], c: "is-hair is-grid" });
+      L.push({ k: "y0", t: "text", x: PX - 7, y: low, a: "end", s: "0", f: 11, c: "is-tick" }, { k: "y1", t: "text", x: PX - 7, y: LINE[0], a: "end", s: String(E), f: 11, c: "is-tick" }, { k: "x1", t: "text", x: PX + PW, y: low + 14, a: "end", s: `${comma(total)} digits written`, f: 12 });
+      if (f.k) L.push({ k: "head", t: "dot", x: atTime(f.k), y: atLevel(n), r: 5, c: "is-cur is-f", g: 0.3, z: 0.5, time: 0.12, ease: "lin", start: [PX, low] });
+      board.draw(L, instant);
+      board.clock((100 * f.k) / total + (f.p === "end" ? 3 : 0), instant ? 0 : 0.12);
+      show([["digits written", comma(f.k)], ["taken back", comma(f.k - n)], ["with the other rule", comma(runs[rule === "few" ? "first" : "few"].total)]]);
+      ui.setCaption(tell(f));
+    }
+    const listed = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : String(list[0]));
+    function tell(f) {
+      const few = rule === "few", n = f.possible ? popcount(f.possible) : 0, other = comma(runs[few ? "first" : "few"].total);
+      if (f.p === "start") return `${81 - runs.empty} digits are given. The small digits show which ones are **still possible** in each empty square.`;
+      if (f.p === "choose") return few ? (n === 1 ? "The program chooses the square with the fewest possible digits. Here there's only **one**, so it has nothing to guess." : `Now no square has fewer than **${n}** possible digits, so the program has to try them.`) : `The program chooses the first empty square, from left to right and from top to bottom. Here **${n === 1 ? "one digit is" : `${n} digits are`}** possible.`;
+      if (f.p === "write") return `It writes ${popcount(f.path[f.path.length - 1][2]) > 1 ? "the smallest one," : "the digit"} ${f.d}, so this digit isn't possible any more in the same row, column and box.`;
+      if (f.p === "dead") return few ? "The red square has **no possible digit** left, so one of the digits is wrong. The program takes the last one back, and tries another." : "The red square has **no possible digit** left. But the program only sees this when it comes to this square, so until then it tries digits that can't work.";
+      if (f.p === "run") return "The colours show the order in which the squares were filled. The program goes on like this, and takes digits back when they don't lead to a solution.";
+      return few ? `The sudoku is solved, and the program has written **${comma(f.k)} digits**. If it takes the first empty square each time, it writes ${other}.` : `The sudoku is solved, but the program has written **${comma(f.k)} digits**. If it takes the square with the fewest possible digits, ${other} are enough.`;
+    }
+
+    /* The three masks of one square. The reader can write digits, and the ones that aren't possible show why. */
+    const TINT = ["is-c0", "is-c1", "is-c3"], BX = small ? 132 : 540, BY = small ? 412 : 62, BIT = small ? 28 : 31, DOWN = small ? 34 : 50, bx = (b) => BX + (9 - b) * BIT;
+    function masks(instant) {
+      const L = [], S = state(text, mine), i = chosen, given = text[i] !== ".", own = given ? 0 : mine[i], done = S.digit.every((d) => d), of = [row, column, box], X9 = 9 * PITCH + 10;
+      if (own) S.flip(i, own);                     // the masks without the digit of this square
+      const three = [S.rows[row(i)], S.columns[column(i)], S.boxes[box(i)]], all = three[0] | three[1] | three[2], can = given ? 0 : ~all & 0b1111111110;
+      boxes(L);
+      L.push({ k: "h0", t: "area", x: OX - 1, y: Y(i) - 21, w: X9 + 2, h: 42, r: 10, c: "is-c0" }, { k: "h1", t: "area", x: X(i) - 21, y: OY - 1, w: 42, h: X9 + 2, r: 10, c: "is-c1" });
+      const b0 = Math.floor(box(i) / 3) * 27 + (box(i) % 3) * 3;
+      L.push({ k: "h2", t: "area", x: X(b0) - 22, y: Y(b0) - 22, w: 3 * PITCH + 4, h: 3 * PITCH + 4, r: 11, c: "is-c3" });
+      for (let j = 0; j < 81; j++) {
+        const on = j === i, d = S.digit[j], mask = d ? 0 : S.options(j), hit = clash && clash.where.includes(j);
+        L.push({ k: `s${j}`, t: "cell", x: X(j), y: Y(j), w: 37, h: 37, r: 7, s: d ? String(d) : "", f: 20, c: `is-pick ${hit ? "is-bad is-f" : on ? "is-cur is-thick" : text[j] !== "." ? "" : d ? "is-c5" : mask ? "is-slot" : "is-bad"}`, g: hit || on ? 0.3 : 0, z: 0.2, say: `row ${row(j) + 1}, column ${column(j) + 1}: ${d || "empty"}` });
+        if (!d) marks(L, j, j === i ? can : mask, on);
+      }
+      const labels = ["row", "column", "box"], side = BX - (small ? 24 : 28), y = (r) => BY + 34 + DOWN * r;
+      L.push({ k: "hd", t: "text", x: side, y: BY, a: "end", s: "digit", f: 14 });
+      for (let b = 0; b < 10; b++) L.push({ k: `hd${b}`, t: "text", x: bx(b), y: BY, s: String(b), f: 13.5, c: b ? "is-num" : "is-tick" });
+      labels.forEach((name, r) => {
+        L.push({ k: `l${r}`, t: "text", x: side, y: y(r), a: "end", s: name, f: 14, c: `is-strong ${TINT[r]}` });
+        for (let b = 0; b < 10; b++) {
+          const one = (three[r] >> b) & 1, from = one && range(81).find((j) => S.digit[j] === b && of[r](j) === of[r](i) && j !== i), hit = clash && clash.d === b && one;
+          L.push({ k: one ? `m${i}-${r}-${b}` : `z${r}-${b}`, t: "cell", x: bx(b), y: y(r), w: BIT - 5, h: small ? 25 : 30, r: 6, s: one ? "1" : "0", f: 14, c: one ? `${hit ? "is-bad" : TINT[r]} is-f` : "is-slot", g: hit ? 0.3 : 0, z: one ? 0.4 : 0, ...(one && from >= 0 ? { start: [X(from), Y(from), 37, 37], time: 0.5, ease: "io" } : {}) });
+        }
+      });
+      // All three together, and the digits that are in none of them.
+      L.push({ k: "sum", t: "line", x: bx(9) - BIT / 2, y: y(2.5), x2: bx(0) + BIT / 2, y2: y(2.5), c: "is-axis" }, { k: "l3", t: "text", x: side, y: y(3), a: "end", s: "together", f: 14, c: "is-strong" }, { k: "l4", t: "text", x: side, y: y(4), a: "end", s: "possible", f: 14, c: "is-strong is-ok" });
+      for (let b = 0; b < 10; b++) {
+        const one = (all >> b) & 1, ok = (can >> b) & 1;
+        L.push({ k: `o${b}`, t: "cell", x: bx(b), y: y(3), w: BIT - 5, h: small ? 25 : 30, r: 6, s: String(one), f: 14, c: one ? "is-c7 is-f" : "is-slot", z: one ? 0.4 : 0, g: 0 });
+        if (b) L.push({ k: `p${b}`, t: "cell", x: bx(b), y: y(4), w: BIT - 5, h: small ? 27 : 32, r: 6, s: ok ? String(b) : "", f: 17, c: `is-pick ${own === b ? "is-cur is-f" : ok ? "is-ok is-f" : "is-slot"}`, z: ok ? 0.5 : 0, g: ok ? 0.12 : 0, say: `${b}: ${own === b ? "written" : ok ? "possible" : "not possible"}` });
+      }
+      board.draw(L, instant);
+      const list = digits(can), left = S.digit.filter((d) => !d).length;
+      show([["possible here", given ? "–" : list.length, !given && !list.length ? "is-bad" : ""], ["empty squares", left, left ? "" : "is-ok"]]);
+      ui.setCaption(clash ? `There's already a **${clash.d}** in ${listed(clash.why.map((w) => `this ${w}`))}, so it isn't possible here.`
+        : done ? "The sudoku is **solved**. Each digit appears once in each row, in each column and in each box."
+          : given ? "This digit is given. You can choose an empty square."
+            : own ? `You have written **${own}**. If you click it again on the right, it's taken back.`.replace("on the right", small ? "in the last row" : "on the right")
+              : list.length ? `The digits that are in none of the three masks are possible in this square: **${listed(list)}**. You can click one of them, or type it.` : "No digit is possible in this square, so at least one of your digits is **wrong**.");
+    }
+    function choose(i) { chosen = i; clash = null; masks(false); }
+    function write(d) {
+      const S = state(text, mine), i = chosen;
+      clash = null;
+      if (text[i] !== ".") { masks(false); return; }
+      if (mine[i]) { S.flip(i, mine[i]); }
+      if (!d || mine[i] === d) mine[i] = 0;
+      else if ((S.options(i) >> d) & 1) mine[i] = d;
+      else {
+        const same = [[row, "row"], [column, "column"], [box, "box"]].filter(([of]) => range(81).some((j) => j !== i && S.digit[j] === d && of(j) === of(i)));
+        clash = { d, why: same.map((q) => q[1]), where: range(81).filter((j) => j !== i && S.digit[j] === d && same.some(([of]) => of(j) === of(i))) };
+      }
+      masks(false);
+    }
+    board.pick((key) => { if (tab !== "masks") return; if (key[0] === "s") choose(+key.slice(1)); else if (key[0] === "p") write(+key.slice(1)); });
+    board.hover((key) => { if (tab === "masks" && board.chosen && key[0] === "s") choose(+key.slice(1)); });
+    fig.addEventListener("keydown", (e) => {
+      if (tab !== "masks" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const d = e.key >= "0" && e.key <= "9" && e.key.length === 1 ? +e.key : e.key === "Backspace" || e.key === "Delete" ? 0 : -1;
+      if (d >= 0) { e.preventDefault(); write(d); }
+    });
+
+    function start(i) {
+      number = i;
+      text = BOARDS[i];
+      mine = Array(81).fill(0);
+      clash = null;
+      chosen = [...text].indexOf(".");
+      measure();
+    }
+    start(0);
+    chart();
+    player = film(fig, search(), 95, draw);
+    const tool = tools(ui);
+    const which = tool.toggle("Next square", [["few", "fewest digits"], ["first", "first empty"]], "few", (k) => { rule = k; chart(); replay(player, search()); });
+    tool.button("New sudoku", () => { start((number + 1) % BOARDS.length); if (tab === "search") { chart(); replay(player, search()); } else masks(false); });
+    const clear = tool.button("Clear my digits", () => { mine = Array(81).fill(0); clash = null; masks(false); });
+    clear.hidden = true;
     player.playWhenVisible();
   });
 })();

@@ -5,7 +5,6 @@
   "use strict";
   const V = window.TiraViz;
   if (!V || !V.kit) return;
-  const { reduced } = V;
   const { Board, Program, inPython, t, tools, facts, chart, curve, crown, swap, replay, story, rng, comma, plural, nb, range } = V.kit;
 
   /* ------------------------------------------------------------------------ super-stack
