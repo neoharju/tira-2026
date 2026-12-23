@@ -6,7 +6,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { reduced } = V;
-  const { Board, Points, Program, t, tools, facts, story, bracket, comma, plural, range, onView } = V.kit;
+  const { Board, Points, Program, t, tools, facts, story, bracket, comma, fixed, plural, range, onView } = V.kit;
 
   const nb = (text) => text.replace(/ /g, "\u00a0");      // a formula stays on one line
 
@@ -176,15 +176,15 @@ def count_even(numbers):
       CLASSES.forEach(([, c], i) => L.push({ k: `d${i}`, t: "dot", x: X(n), y: Y(times[i]), r: 6, c: `${c} is-f`, g: 0.25, z: 0.4 }));
       L.push({ k: "n", t: "cell", x: Math.max(CX + 50, Math.min(CX + CW - 50, X(n))), y: CY - 20, w: 142, h: 26, r: 13, s: `n = ${comma(n)}`, f: 13.5, c: "is-cur is-f is-grab", g: 0.1, z: 0.5 });
       L.push({ k: "ct", t: "text", x: LX, y: CY - 20, s: t("time since the start", "aikaa kulunut"), a: "start", f: 13 });
-      L.push(going ? { k: `clock${run}`, t: "text", x: LX + LW, y: CY - 20, s: `${V.lang === "fi" ? Math.max(1, Math.round(limit)) : limit.toFixed(1)} s`, a: "end", f: 16, c: "is-num", from: 0, time: limit } : { k: "clock", t: "text", x: LX + LW, y: CY - 20, s: t("0.0 s", "0 s"), a: "end", f: 16, c: "is-num" });
+      L.push({ k: going ? `clock${run}` : "clock", t: "text", x: LX + LW, y: CY - 20, s: `${fixed(going ? limit : 0, 1)} s`, a: "end", f: 16, c: "is-num", ...(going ? { from: 0, time: limit } : {}) });
       CLASSES.forEach(([name, c], i) => {
         const y = CY + 20 + 64 * i, by = y + 24, sec = times[i], share = Math.min(1, limit / sec), w = LW * share;
         L.push({ k: `l${i}`, t: "text", x: LX, y, s: name, a: "start", f: 16, c }, { k: `t${i}`, t: "text", x: LX + LW, y, s: howLong(sec), a: "end", f: 17, c: "is-strong" }, { k: `tr${i}`, t: "area", x: LX, y: by - 9, w: LW, h: 18, r: 6, c });
         if (!going) return;
         if (w > 0.4) L.push({ k: `b${run}-${i}`, t: "cell", x: LX + w / 2, y: by, w, h: 18, r: Math.min(6, w / 2), c: `${c} is-f`, start: [LX, by, 0, 18], time: Math.max(0.14, Math.min(sec, limit)), ease: "lin", g: 0.1, z: 0.25 });
-        // The part that is done so far. In English it counts up (the renderer cannot count with a decimal comma).
+        // The part that is done so far.
         if (share < 1e-4) L.push({ k: `s${run}-${i}`, t: "text", x: LX + 9, y: by, a: "start", s: t("less than 0.01 %", "alle 0,01 %"), f: 11.5, delay: 0.6 });
-        else if (share < 1) L.push({ k: `s${run}-${i}`, t: "text", x: LX + w + 9, y: by, a: "start", f: 11.5, ...(V.lang === "fi" ? { s: `${Number((100 * share).toPrecision(2)).toLocaleString("fi-FI")} %`, delay: limit } : { s: `${(100 * share).toFixed(2)} %`, from: 0, start: [LX + 9, by], time: limit }) });
+        else if (share < 1) L.push({ k: `s${run}-${i}`, t: "text", x: LX + w + 9, y: by, a: "start", f: 11.5, s: `${fixed(100 * share, 2)} %`, from: 0, start: [LX + 9, by], time: limit });
       });
       board.draw(L, instant);
       if (going) board.follow(LX + LW / 2, instant);
@@ -260,7 +260,7 @@ def count_even(numbers):
       const { k } = f, n = 2 ** k, cell = S / n, gap = [0, 8, 6, 4, 2.6][k] || 0, L = [];
       const counts = { left: 4 ** k, right: 3 ** k }, was = { left: 4 ** last, right: 3 ** last };
       for (const [side, x0, name] of [["left", LX, t("School method", "Koulussa opittu tapa")], ["right", RX, t("Karatsuba's method", "Karatsuban menetelmä")]]) {
-        const many = counts[side], count = was[side] !== many && (V.lang === "en" || many < 1000);
+        const many = counts[side], count = was[side] !== many;
         L.push({ k: `${side}-name`, t: "text", x: x0, y: 16, s: name, a: "start", f: 14, c: "is-strong" }, { k: `${side}-many`, t: "text", x: x0 + S, y: 16, s: plural(many, t("product", "tulo"), t("products", "tuloa")), a: "end", f: 15, c: "is-num", ...(count ? { from: was[side], time: 0.9, ease: "out" } : {}) });
         L.push({ k: `${side}-box`, t: "area", x: x0 - 5, y: Y - 5, w: S + 10, h: S + 10, r: 10 });
         if (side === "right" && k) L.push({ k: "empty", t: "area", x: x0 + 4, y: Y + S / 2 + 4, w: S / 2 - 8, h: S / 2 - 8, r: 9, c: "is-line is-dash" });
@@ -435,7 +435,7 @@ def count_even(numbers):
     const show = facts(ui.stage);
     const ZOOM = [[36, 90, 10, 30], [72, 300, 20, 100], [144, 500, 40, 100]];        // elements and moves on the axes, and the distances of their numbers
     const RULES = {
-      double: { c: "is-c2", more: (r) => 2 * r, first: 1, name: "×2" }, half: { c: "is-c1", more: (r) => Math.max(r + 1, Math.floor(1.5 * r)), first: 1, name: t("×1.5", "×1,5") }, ten: { c: "is-c0", more: (r) => r + 10, first: 10, name: "+10" },
+      double: { c: "is-c2", more: (r) => 2 * r, first: 1, name: "×2" }, half: { c: "is-c1", more: (r) => Math.max(r + 1, Math.floor(1.5 * r)), first: 1, name: `×${fixed(1.5, 1)}` }, ten: { c: "is-c0", more: (r) => r + 10, first: 10, name: "+10" },
     };
     let rule = "double", player = null;
     const known = new Set();
@@ -477,7 +477,7 @@ def count_even(numbers):
     const upTo = (f, max) => { const jumps = f.jumps.filter(([at]) => at < max), last = jumps[jumps.length - 1]; return { n: Math.min(f.n, max), jumps, moves: last ? last[0] + last[1] : 0 }; };
 
     function caption(f, i) {
-      const F = FILMS[rule], nth = f.jumps.length, rate = (f.moves / f.n).toFixed(1).replace(".", t(".", ","));
+      const F = FILMS[rule], nth = f.jumps.length, rate = fixed(f.moves / f.n, 1);
       const more = { double: t("twice as many places", "kaksi kertaa niin monta paikkaa"), half: t("one and a half times as many places", "puolitoista kertaa niin monta paikkaa"), ten: t("10 more places", "10 paikkaa enemmän") }[rule];
       if (f.what === "start") return t(`The list is still empty. Each time it's full, it moves to a new piece of memory with ${more}.`, `Lista on vielä tyhjä. Aina kun se on täynnä, se siirretään uudelle muistialueelle, jossa on ${more}.`);
       if (f.what === "end") return t(`For ${f.n} elements, there were ${f.moves} moves, which is ${rate} for each element. `, `Kun alkioita on ${f.n}, siirtoja on tehty ${f.moves} eli ${rate} jokaista alkiota kohti. `) + {
@@ -518,7 +518,7 @@ def count_even(numbers):
       const old = move ? f.n : i ? player.frames[i - 1].n : 0;
       range(f.n, (j) => L.push({ k: `e${j}`, t: "cell", x: X(j + 0.5), y: BAND[band], w: pitch * 0.8, h: 24, r: Math.min(5, pitch * 0.25), c: `${c} is-f`, g: move ? 0.12 : 0.03, z: move ? 0.6 : 0.2, ...(move ? { time: 0.5, ease: "io", delay: (0.45 * j) / f.n } : j >= old ? { start: [X(j + 0.5), BAND[band] - 30], delay: 0.03 * (j - old) } : {}) }));
       // How many moves there were for each element so far.
-      const rate = f.n ? (f.moves / f.n).toFixed(1).replace(".", t(".", ",")) : t("0.0", "0,0"), right = fig.clientWidth < 560 ? Math.min(CX + CW, Math.max(CX + 420, X(f.n) + 190)) : CX + CW;
+      const rate = fixed(f.n ? f.moves / f.n : 0, 1), right = fig.clientWidth < 560 ? Math.min(CX + CW, Math.max(CX + 420, X(f.n) + 190)) : CX + CW;
       L.push({ k: "rate", t: "text", x: right, y: 13, s: rate, a: "end", f: 24, c: `is-num ${c}` }, { k: "ratet", t: "text", x: right - 52, y: 13, s: t("moves for each element", "siirtoja alkiota kohti"), a: "end", f: 13 });
       board.draw(L, instant);
       board.follow(X(f.n), instant);
@@ -546,33 +546,36 @@ def count_even(numbers):
   V.register("value-reference", (fig) => {
     const ui = V.frame(fig, { title: t("Does the function get its own list?", "Saako funktio oman listan?"), split: true });
     const board = new Board(ui, 820, 284, { min: 556 }), X = (j) => 295 + 66 * j, Y = [96, 226], PLACES = 6, A = [1, 2, 3, 4];
-    const CODE = {
-      value: { cpp: `
+    const program = new Program(ui, {
+      cpp: {
+        value: `
 void add_zero_1(std::vector<int> numbers) {  §call
     numbers.push_back(0);  §add
-}`, python: `
-def add_zero_1(numbers):
-    numbers = numbers.copy()  §call
-    numbers.append(0)  §add` },
-      ref: { cpp: `
+}`,
+        ref: `
 void add_zero_2(std::vector<int>& numbers) {  §call
     numbers.push_back(0);  §add
-}`, python: `
-def add_zero_2(numbers):  §call
-    numbers.append(0)  §add` },
-      const: { cpp: `
+}`,
+        const: `
 void add_zero_3(const std::vector<int>& numbers) {  §call
     numbers.push_back(0);  §add
-}`, python: `
+}`,
+      },
+      python: {
+        value: `
+def add_zero_1(numbers):
+    numbers = numbers.copy()  §call
+    numbers.append(0)  §add`,
+        ref: `
+def add_zero_2(numbers):  §call
+    numbers.append(0)  §add`,
+        const: `
 # Python has no const. A function can
-# change every list that it gets.` },
-    };
+# change every list that it gets.`,
+      },
+    });
+    program.el.classList.add("is-wide");
     const VIEWS = V.lang === "fi" ? ["value", "ref"] : ["value", "ref", "const"], CALL = { value: "add_zero_1(a)", ref: "add_zero_2(a)", const: "add_zero_3(a)" };
-    const programs = Object.fromEntries(VIEWS.map((view) => [view, new Program(ui, CODE[view])]));
-    [...ui.head.querySelectorAll(".code-switch")].slice(1).forEach((el) => el.remove());      // one switch for the three programs
-    for (const { el } of Object.values(programs)) el.classList.add("is-wide");
-    const refused = programs.const && programs.const.parts[0].panel.lines[1];                 // the line that the compiler does not accept
-    if (refused) refused.innerHTML = refused.innerHTML.replace(/^(\s*)(.*)$/, "$1<s style=\"text-decoration-color:var(--vz-bad);text-decoration-thickness:2px\">$2</s>");
 
     const n = A.length, FILMS = {
       value: [
@@ -631,9 +634,8 @@ void add_zero_3(const std::vector<int>& numbers) {  §call
       L.push({ k: "copied", t: "text", x: right, y: 13, s: copied, a: "end", f: 24, c: `is-num${copied ? " is-done" : what === "start" ? "" : " is-ok"}`, ...(own && what === "call" ? { from: 0, time: 1.3 } : {}) }, { k: "copiedt", t: "text", x: right - 24, y: 13, s: t("elements copied", "kopioituja alkioita"), a: "end", f: 13 });
       board.draw(L, instant);
       board.follow(312, instant);
-      for (const [key, program] of Object.entries(programs)) program.el.hidden = key !== view;
-      programs[view].set(what === "call" ? "call" : what === "add" ? "add" : []);
-      if (refused) refused.querySelector("s").style.textDecorationLine = view === "const" && what === "add" ? "line-through" : "none";
+      program.show(view);
+      program.set(what === "call" || what === "add" ? what : [], { off: view === "const" && what === "add" ? ["add"] : [] });
       const inPython = view === "const" && document.documentElement.dataset.code === "python";
       ui.setCaption(inPython && what === "start" ? "Python has no `const`, so this version only exists in C++. The list `a` has 4 elements, and we give it to the function." : cap);
     }

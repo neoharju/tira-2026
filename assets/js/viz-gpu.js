@@ -83,7 +83,7 @@
     try { worker = new Worker(script.dataset.worker); } catch (e) { fail(e.message); return; }
     worker.onerror = (e) => fail(e.message || "the worker did not start");
     worker.onmessage = ({ data: m }) => {
-      if (m.type === "ready") { ready = true; for (const s of stages.values()) s.schedule(true); }
+      if (m.type === "ready") { ready = true; for (const s of stages.values()) s.schedule(); }
       else if (m.type === "drawn") { const s = stages.get(m.id); if (s) s.el.classList.add("is-gpu"); }  // the first picture is there: hide the SVG
       else if (m.type === "note") console.warn("TiraGPU:", m.message);
       else if (m.type === "error") fail(m.message);
@@ -399,10 +399,11 @@
     measure() {
       const w = this.el.clientWidth, h = this.el.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
       if (w === this.w && h === this.h && dpr === this.dpr) return;
+      const wide = w !== this.w || dpr !== this.dpr;  // if only the height changes, nothing moves, and the animations go on
       this.w = w; this.h = h; this.dpr = dpr;
       send({ type: "resize", id: this.id, w, h, dpr });
       if (this.onresize) this.onresize();
-      this.schedule(true);
+      this.schedule(wide);
     }
     point(e, on) {
       this.last = { x: e.clientX, y: e.clientY, on };

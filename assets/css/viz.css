@@ -273,6 +273,11 @@ html.dark .viz {
 /* the same program in C++ and in Python: the page shows one of them (site.js, viz-kit.js) */
 .viz-program > .is-python, html[data-code="python"] .viz-program > .is-cpp { display: none; }
 html[data-code="python"] .viz-program > .is-python { display: block; }
+.has-versions { display: grid; }                  /* the versions of a program lie on each other: the highest one gives the height */
+.has-versions > * { grid-area: 1 / 1; min-width: 0; }
+.has-versions > .is-away { visibility: hidden; }
+.viz-code .is-off > .ln-x { background: linear-gradient(var(--vz-bad), var(--vz-bad)) 0 56% / 100% 2px no-repeat; animation: vz-cross .5s var(--ease); }   /* a line that isn't possible */
+@keyframes vz-cross { from { background-size: 0 2px; } }
 .viz-head .code-switch { background: var(--fig-soft); box-shadow: none; border-radius: 999px; }
 .viz-head .code-switch button { padding: .24rem .7rem; border-radius: 999px; }
 .viz-code .t-b { color: var(--tk-builtin); }
@@ -310,6 +315,7 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   .viz-mark, .viz-track > i.viz-done::before, .viz-track > i.viz-knob { transition: none; }
+  .viz-code .is-off > .ln-x { animation: none; }
 }
 
 /* ---------- SVG scene ---------- */
@@ -432,18 +438,10 @@ html.dark .vz-node.wall .vz-shape { fill: #2c3146; stroke: #2c3146; }
 .vz-text.faint { fill: var(--fg-faint); }
 .vz-text.label-x { font-style: italic; font-family: "Times New Roman", serif; font-size: 15px; fill: var(--vz-cur); font-weight: 600; }
 .vz-rect { fill: var(--vz-node); stroke: var(--vz-node-stroke); stroke-width: 1.4; transition: fill .3s, stroke .3s; }
-.vz-rect.cur { fill: var(--vz-cur-soft); stroke: var(--vz-cur); stroke-width: 2.2; }
-.vz-rect.done { fill: var(--vz-done-soft); stroke: var(--vz-done); }
-.vz-rect.ok { fill: var(--vz-ok-soft); stroke: var(--vz-ok); }
-.vz-rect.bad { fill: var(--vz-bad-soft); stroke: var(--vz-bad); }
 .vz-rect.soft { fill: var(--bg-soft); stroke: var(--border); }
-.vz-rect.none { fill: transparent; stroke: transparent; }
-.vz-rect.zone { fill: var(--vz-cur-soft); stroke: none; }
 .vz-line-mark { stroke: var(--vz-edge); stroke-width: 1.6; fill: none; transition: stroke .3s, opacity .3s; }
 .vz-line-mark.cur { stroke: var(--vz-cur); stroke-width: 2.4; }
 .vz-line-mark.done { stroke: var(--vz-done); stroke-width: 2.4; }
-.vz-line-mark.dash { stroke-dasharray: 5 4; }
-.vz-line-mark.bad { stroke: var(--vz-bad); stroke-width: 2.6; }
 .vz-dot { fill: var(--vz-cur); }
 .vz-cross { stroke: var(--vz-bad); stroke-width: 3.2; stroke-linecap: round; }
 
@@ -469,6 +467,7 @@ html.dark .vz-node.wall .vz-shape { fill: #2c3146; stroke: #2c3146; }
 }
 @media print {
   .viz-bar, .viz-tools, .viz-tabs { display: none !important; }
+  .viz-code .is-off > .ln-x { background: none; text-decoration: line-through 2px var(--vz-bad); }
   .viz { box-shadow: none; break-inside: avoid; }
   .viz-main { padding-bottom: .9rem; }
   .viz-caption { min-height: 0 !important; }

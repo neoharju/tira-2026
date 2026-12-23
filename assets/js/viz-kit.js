@@ -6,8 +6,10 @@
             it, the board does it.
    Points   a cloud of many thousand points in a part of a board
    Lines    thousands of straight lines that stay where they are: the streets of a map
-   Program  the same program in C++ and in Python, with one switch for the whole site
+   Program  the same program in C++ and in Python, with one switch for the whole site. It can have several versions,
+            light the lines that run now, and cross out a line that isn't possible.
    t        a text in the language of the page: t("in English", "suomeksi")
+   comma, fixed, plural   numbers in the format of the page: comma(16384), fixed(2.84, 1), plural(3, "step")
    tools    buttons, switches and sliders below a figure
 
    A shape of a board:
@@ -21,7 +23,8 @@
        s, f, a, sub        a text, its size, its anchor, and a small text below a cell
        o                   the opacity
        delay, time, ease   seconds to wait, and seconds for a move with an exact duration
-       from                a number in the text counts up from here (with `time`)
+       from                a number in the text counts up from here (with `time`). The number has the format of the page:
+                         16,384.5 in English, and 16 384,5 in Finnish (comma() and fixed() write it like this)
        start: [x, y]       a new shape begins here and moves to its place; a line grows from here
        start: [x, y, w, h] the same for a cell or an area that begins with another size (a column that grows)
        hop                 the shape rises this far on its way, as if a hand moves it
@@ -53,6 +56,20 @@
   };
   let boards = 0;
 
+  /* The first number in a text, in the format of the page. `a` and `b` are the text before and after it, `to` is its
+     value, and d the number of its decimals. The worker of the renderer reads and writes only the English format, so on
+     a Finnish page the board counts by itself if the number has a comma or a space (`plain` is false). */
+  const FI = V.lang === "fi", LOCALE = FI ? "fi-FI" : "en-US";      // 1,000,000.5 in English and 1 000 000,5 in Finnish
+  const NUMBER = FI ? /[-\u2212]?\d+(?:[\u00a0\u202f]\d{3}(?!\d))*(?:,\d+)?/ : /-?\d[\d,]*(?:\.\d+)?/;
+  function numberIn(text) {
+    const m = NUMBER.exec(text);
+    if (!m) return null;
+    const group = FI ? /[\u00a0\u202f]/.test(m[0]) : m[0].includes(","), plain = FI ? m[0].replace(/[\u00a0\u202f]/g, "").replace("\u2212", "-").replace(",", ".") : m[0].replace(/,/g, "");
+    return { a: text.slice(0, m.index), b: text.slice(m.index + m[0].length), to: +plain, d: (plain.split(".")[1] || "").length, group, plain: !FI || plain === m[0] };
+  }
+  const fixed = (x, d = 0, group = true) => x.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: group });
+  const say = (q, x) => q.a + fixed(x, q.d, q.group) + q.b;
+
   /* --------------------------------------------------------------- board */
   class Board {
     constructor(ui, w, height, { min = 0, grow = 1.35, cls = "" } = {}) {
@@ -69,6 +86,7 @@
       this.items = new Map();
       this.seq = 0;
       this.raf = 0;
+      this.timer = 0;        // for the numbers that the worker can't count
       this.shapes = [];
       this.layers = [];      // the clouds and the meshes of lines
       this.time = 0;         // the clock of the layers
@@ -159,12 +177,12 @@
       else if (o.t === "area") { o.el.setAttribute("x", r2(p.x)); o.el.setAttribute("y", r2(p.y)); o.el.setAttribute("width", r2(Math.max(0, p.w))); o.el.setAttribute("height", r2(Math.max(0, p.h))); }
       else if (o.t === "line") o.el.setAttribute("d", p.qx == null ? `M${r2(p.x)} ${r2(p.y)}L${r2(p.x2)} ${r2(p.y2)}` : `M${r2(p.x)} ${r2(p.y)}Q${r2(p.qx)} ${r2(p.qy)} ${r2(p.x2)} ${r2(p.y2)}`);
     }
-    timing(o, d, seq) {
+    timing(o, d, seq, from) {
       const q = o.el.dataset;
       q.seq = seq;
       const [a, b, w, hh] = d.start || [], dw = w == null ? 0 : w - (d.w || 0), dh = hh == null ? 0 : hh - (d.h || 0), mid = d.t === "area" ? 0.5 : 0;   // the renderer counts from the middle
       const fly = d.start && [a - (d.x || 0) + dw * mid, b - (d.y || 0) + dh * mid, dw, dh].map(r2).join(" ");
-      for (const [k, v] of [["delay", d.delay], ["time", d.time], ["ease", d.ease], ["from", d.from], ["fly", fly], ["hop", d.hop], ["g", d.g], ["z", d.z]]) { if (v == null || v === 0 && k === "delay") { if (q[k] != null) delete q[k]; } else q[k] = v; }
+      for (const [k, v] of [["delay", d.delay], ["time", d.time], ["ease", d.ease], ["from", from], ["fly", fly], ["hop", d.hop], ["g", d.g], ["z", d.z]]) { if (v == null || v === 0 && k === "delay") { if (q[k] != null) delete q[k]; } else q[k] = v; }
     }
     // Draws the list. `instant`: without a move.
     draw(list, instant = false) {
@@ -184,8 +202,14 @@
         if (this.svg.children[at + 1] !== o.el) this.svg.insertBefore(o.el, this.svg.children[at + 1] || null);   // + 1: the first child is <defs>
         at++;
         const goal = { x: d.x || 0, y: d.y || 0, w: d.w || 0, h: d.h || 0, x2: d.x2, y2: d.y2, qx: d.q ? d.q[0] : null, qy: d.q ? d.q[1] : null };
-        this.timing(o, d, seq);
-        if (still || (fresh && !d.delay && d.from == null && !d.start)) { this.dress(o, d); this.place(o, goal); o.move = null; o.el.style.visibility = ""; continue; }
+        const num = stage && FI && d.from != null && numberIn(String(d.s)), own = num && !num.plain;
+        this.timing(o, d, seq, own ? null : d.from);
+        o.count = null;
+        if (still || (fresh && !d.delay && d.from == null && !d.start)) {
+          this.dress(o, d); this.place(o, goal); o.move = null; o.el.style.visibility = "";
+          if (own && !instant && !reduced.matches) this.count(o, d, num, now);
+          continue;
+        }
         if (fresh) { const [a, b, w = goal.w, hh = goal.h] = d.start || []; this.dress(o, d); this.place(o, !d.start ? goal : d.t === "line" ? { ...goal, x: a, y: b, x2: a, y2: b, qx: d.q && a, qy: d.q && b } : { ...goal, x: a, y: b, w, h: hh }); if (d.delay) o.el.style.visibility = "hidden"; }
         o.move = { d, to: goal, start: now + (d.delay || 0) * 1000, dur: (d.time || 0.48) * 1000, ease: EASE[d.time ? d.ease || "lin" : "io"], from: null };
         moves = true;
@@ -195,6 +219,26 @@
       else if (moves && !this.raf) this.raf = requestAnimationFrame((t) => this.step(t));
       if (this.chosen != null) this.mark();
     }
+    /* A number on a Finnish page: only its text changes here, at most 25 times each second. The renderer sees the new
+       text and draws it, and all moves are still the work of the worker. */
+    count(o, d, num, now) {
+      const dur = 1000 * (d.time || 0.48), steps = Math.abs(num.to - d.from) * 10 ** num.d;
+      o.count = { num, from: d.from, text: String(d.s), start: now + 1000 * (d.delay || 0), dur, ease: EASE[d.ease || "lin"], pace: Math.max(40, Math.min(250, dur / Math.max(1, steps))) };
+      this.write(o.label || o.el, say(num, d.from));
+      if (!this.timer) this.timer = setTimeout(() => this.tick(), 40);
+    }
+    tick() {
+      const now = performance.now();
+      let next = 0;
+      for (const o of this.items.values()) {
+        const c = o.count;
+        if (!c) continue;
+        const u = Math.max(0, Math.min(1, (now - c.start) / c.dur));
+        this.write(o.label || o.el, u < 1 ? say(c.num, c.from + (c.num.to - c.from) * c.ease(u)) : c.text);
+        if (u < 1) next = Math.min(next || 250, c.pace); else o.count = null;
+      }
+      this.timer = next ? setTimeout(() => this.tick(), next) : 0;
+    }
     step(now) {   // only without the GPU renderer
       this.raf = 0;
       let busy = false;
@@ -203,12 +247,12 @@
         if (!m) continue;
         busy = true;
         if (now < m.start) continue;
-        if (!m.from) { this.dress(o, m.d); o.el.style.visibility = ""; m.from = { ...o.at }; const n = m.d.from != null && /-?\d[\d,]*(\.\d+)?/.exec(m.d.s); m.num = n && { to: +n[0].replace(/,/g, ""), d: (n[0].split(".")[1] || "").length, at: n }; }
+        if (!m.from) { this.dress(o, m.d); o.el.style.visibility = ""; m.from = { ...o.at }; m.num = m.d.from != null && numberIn(String(m.d.s)); }
         const u = Math.min(1, (now - m.start) / m.dur), k = m.ease(u), p = {};
         for (const q of PLACE) p[q] = m.to[q] == null || m.from[q] == null ? m.to[q] : m.from[q] + (m.to[q] - m.from[q]) * k;
         if (m.d.hop && u < 1 && Math.abs(m.to.x - m.from.x) + Math.abs(m.to.y - m.from.y) > 4) p.y -= m.d.hop * 4 * k * (1 - k);
         this.place(o, p);
-        if (m.num) this.write(o.label || o.el, u < 1 ? m.d.s.replace(m.num.at[0], (m.d.from + (m.num.to - m.d.from) * k).toFixed(m.num.d)) : m.d.s);
+        if (m.num) this.write(o.label || o.el, u < 1 ? say(m.num, m.d.from + (m.num.to - m.d.from) * k) : m.d.s);
         if (u >= 1) o.move = null;
       }
       if (busy) this.raf = requestAnimationFrame((t) => this.step(t));
@@ -542,27 +586,33 @@
 
   /* The code next to a figure of Parts I and II, in C++ and in Python. A mark at the end of a line gives the line a name
      (`x += 1  §add`, or two names: `§add,loop`), and set("add", "loop") lights the lines with these names in both
-     languages. The reader chooses the language in the head of the figure, and the whole site follows (site.js).
-     A Finnish page has only Python, because the Finnish chapters have it too. */
+     languages. set("add", { off: "add" }) also crosses out this line, for code that isn't possible.
+     The reader chooses the language in the head of the figure, and the whole site follows (site.js).
+     A Finnish page has only Python, because the Finnish chapters have it too.
+     A figure can have several versions of its code, with the same names in both languages:
+       new Program(ui, { cpp: { copy: "…", reference: "…" }, python: { copy: "…", reference: "…" } })
+     It shows the first one until show("reference"). The panel is as high as the longest version, so nothing jumps. */
   class Program {
     constructor(ui, { cpp, python }) {
       const both = V.lang === "en" && cpp && python;
       this.el = h("div", { class: `viz-panel is-code${both ? " viz-program" : ""}` });
       this.parts = [];
       this.names = [];
-      for (const [lang, text] of [["cpp", V.lang === "en" || !python ? cpp : null], ["python", V.lang === "fi" || !cpp || both ? python : null]]) {
-        if (!text) continue;
-        const at = new Map(), code = text.replace(/^\n|\n\s*$/g, "").split("\n").map((line, i) => {
-          const m = /^(.*?)\s*§([\w,-]+)\s*$/.exec(line);
-          if (!m) return line;
-          for (const n of m[2].split(",")) at.set(n, [...(at.get(n) || []), i + 1]);
-          return m[1];
-        });
-        const panel = new V.CodePanel(this.el, code.join("\n"), lang === "cpp" ? "c++" : "python");
-        panel.el.classList.add(`is-${lang}`);
-        if (panel.el.classList.contains("is-wide")) this.el.classList.add("is-wide");
-        this.parts.push({ panel, at });
+      for (const [lang, code] of [["cpp", V.lang === "en" || !python ? cpp : null], ["python", V.lang === "fi" || !cpp || both ? python : null]]) {
+        for (const [version, text] of Object.entries(typeof code === "string" ? { "": code } : code || {})) {
+          const at = new Map(), lines = text.replace(/^\n|\n\s*$/g, "").split("\n").map((line, i) => {
+            const m = /^(.*?)\s*§([\w,-]+)\s*$/.exec(line);
+            if (!m) return line;
+            for (const n of m[2].split(",")) at.set(n, [...(at.get(n) || []), i + 1]);
+            return m[1];
+          });
+          const panel = new V.CodePanel(this.el, lines.join("\n"), lang === "cpp" ? "c++" : "python");
+          panel.el.classList.add(`is-${lang}`);
+          if (panel.el.classList.contains("is-wide")) this.el.classList.add("is-wide");
+          this.parts.push({ panel, at, version });
+        }
       }
+      if (new Set(this.parts.map((q) => q.version)).size > 1) { this.el.classList.add("has-versions"); this.show(this.parts[0].version); }
       ui.side.appendChild(this.el);
       if (!both) return;
       const now = document.documentElement.dataset.code || "cpp";
@@ -571,10 +621,21 @@
       ui.head.insertBefore(buttons, ui.head.querySelector(".viz-full"));
       document.addEventListener("tira:code", () => this.set(...this.names));   // a hidden panel cannot scroll to its line
     }
+    show(version) { for (const q of this.parts) q.panel.el.classList.toggle("is-away", q.version !== version); }
     set(...names) {
       this.names = names;
-      for (const { panel, at } of this.parts) panel.set(names.flat().flatMap((n) => at.get(n) || []));
+      const on = names.flat().filter((n) => typeof n === "string"), off = names.flat().flatMap((n) => (n && n.off) || []);
+      for (const { panel, at } of this.parts) {
+        const lines = (list) => list.flatMap((n) => at.get(n) || []), out = lines(off);
+        panel.set(lines(on));
+        panel.lines.forEach((el, i) => cross(el, out.includes(i + 1)));
+      }
     }
+  }
+  // Crosses out a line of code, or takes the stroke away. It begins after the indentation.
+  function cross(el, on) {
+    if (on && !el.querySelector(".ln-x")) el.innerHTML = el.innerHTML.replace(/^(\s*)(.*)$/s, '$1<span class="ln-x">$2</span>');
+    el.classList.toggle("is-off", on);
   }
   const t = (en, fi) => (V.lang === "en" ? en : fi);
 
@@ -592,10 +653,9 @@
     io.observe(fig);
   }
 
-  const LOCALE = V.lang === "fi" ? "fi-FI" : "en-US";      // 1,000,000 in English and 1 000 000 in Finnish
   const plural = (n, one, many = `${one}s`) => `${typeof n === "number" ? n.toLocaleString(LOCALE) : n} ${n === 1 ? one : many}`;
   const comma = (n) => Math.round(n).toLocaleString(LOCALE);
   const range = (n, f = (i) => i) => Array.from({ length: n }, (_, i) => f(i));
 
-  V.kit = { Board, Points, Lines, Program, t, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, story, plural, comma, range };
+  V.kit = { Board, Points, Lines, Program, t, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, story, plural, comma, fixed, range };
 })();
