@@ -28,8 +28,9 @@
    Pool     soft colour around a part of a graph, which runs along the edges like a liquid
 
    A shape of a board:
-     { k, t: "cell" | "dot" | "text" | "line" | "path" | "area",
-       x, y, w, h, r       the middle and the size. An area starts at its left top corner.
+     { k, t: "cell" | "dot" | "tri" | "text" | "line" | "path" | "area",
+       x, y, w, h, r       the middle and the size. An area starts at its left top corner. A "tri" is a triangle with its
+                           tip at the top, which stands for a whole subtree.
        x2, y2, q: [x, y]   the end of a line, and the control point of a curve
        head: 9             an arrow head of this length at the end of a line or a path
        d                   the data of a path
@@ -141,9 +142,10 @@
     }
     size(w, height) { this.w = w; this.h = height; this.svg.setAttribute("viewBox", `0 0 ${w} ${height}`); }
     make(t, k) {
-      const el = t === "cell" || t === "dot" ? s("g", { "data-key": k }) : s(t === "text" ? "text" : t === "area" ? "rect" : "path", { "data-key": k });
+      const el = t === "cell" || t === "dot" || t === "tri" ? s("g", { "data-key": k }) : s(t === "text" ? "text" : t === "area" ? "rect" : "path", { "data-key": k });
       const o = { t, el, at: null, text: null, cls: null };
       if (t === "cell" || t === "dot") o.shape = s(t === "cell" ? "rect" : "circle", { class: "bd-r" }, el);
+      if (t === "tri") o.shape = s("path", { class: "bd-r vz-shape", d: "" }, el);      // the renderer knows triangles by this class
       return o;
     }
     dress(o, d) {
@@ -153,10 +155,10 @@
       if ((o.style || "") !== style) { if (style) shape.setAttribute("style", style); else shape.removeAttribute("style"); o.style = style; }
       const op = d.o == null ? 1 : d.o;
       if ((o.op == null ? 1 : o.op) !== op) { if (op === 1) o.el.removeAttribute("opacity"); else o.el.setAttribute("opacity", op); o.op = op; }
-      if (o.t === "cell" || o.t === "dot") {
+      if (o.t === "cell" || o.t === "dot" || o.t === "tri") {
         o.label = this.label(o, o.label, d.s, "bd-t", d.f, 0);
         o.under = this.label(o, o.under, d.sub, "bd-sub", 0, 1);
-        if (o.t === "cell") shape.setAttribute("rx", d.r == null ? 6 : d.r); else shape.setAttribute("r", d.r || 8);
+        if (o.t === "cell") shape.setAttribute("rx", d.r == null ? 6 : d.r); else if (o.t === "dot") shape.setAttribute("r", d.r || 8);
         o.subAt = d.subAt || "below";
         o.r = d.r;
       } else if (o.t === "text") {
@@ -188,6 +190,12 @@
       } else if (o.t === "dot") {
         o.el.setAttribute("transform", `translate(${r2(p.x)} ${r2(p.y)})`);
         if (o.under) o.under.setAttribute("y", r2((o.r || 8) + 9) * (o.subAt === "above" ? -1 : 1));
+      } else if (o.t === "tri") {
+        const a = r2(p.w / 2), b = r2(p.h / 2);
+        o.el.setAttribute("transform", `translate(${r2(p.x)} ${r2(p.y)})`);
+        o.shape.setAttribute("d", `M0 ${-b}L${a} ${b}L${-a} ${b}Z`);
+        if (o.label) o.label.setAttribute("y", r2(p.h * 0.17));      // the middle of a triangle is below the middle of its box
+        if (o.under) o.under.setAttribute("y", r2(b + 9));
       } else if (o.t === "text") { o.el.setAttribute("x", r2(p.x)); o.el.setAttribute("y", r2(p.y)); }
       else if (o.t === "area") { o.el.setAttribute("x", r2(p.x)); o.el.setAttribute("y", r2(p.y)); o.el.setAttribute("width", r2(Math.max(0, p.w))); o.el.setAttribute("height", r2(Math.max(0, p.h))); }
       else if (o.t === "line") o.el.setAttribute("d", p.qx == null ? `M${r2(p.x)} ${r2(p.y)}L${r2(p.x2)} ${r2(p.y2)}` : `M${r2(p.x)} ${r2(p.y)}Q${r2(p.qx)} ${r2(p.qy)} ${r2(p.x2)} ${r2(p.y2)}`);
@@ -314,7 +322,8 @@
 
     /* The keyboard. Tab comes to the drawing, an arrow key goes to the next shape in its direction, and Enter does
        what a click does. Enter also takes a shape with is-grab: then the arrow keys move it, and Enter puts it down.
-       Each board with pick() or drag() has this. */
+       A screen reader says the text of the shape, or `say`, when it is chosen, and also each time when it changes while
+       the shape moves. Each board with pick() or drag() has this. */
     keys() {
       if (this.ring) return;
       const w = this.wrap;
@@ -334,16 +343,17 @@
     usable() { return this.shapes.filter((d) => d && d.k != null && d.o !== 0 && /\bis-(pick|grab)\b/.test(d.c || "")); }
     bounds(d) {
       if (d.t === "area") return [d.x, d.y, d.w, d.h];
-      if (d.t === "cell") return [d.x - d.w / 2, d.y - d.h / 2, d.w, d.h];
+      if (d.t === "cell" || d.t === "tri") return [d.x - d.w / 2, d.y - d.h / 2, d.w, d.h];
       if (d.t === "line") return [Math.min(d.x, d.x2), Math.min(d.y, d.y2), Math.abs(d.x2 - d.x), Math.abs(d.y2 - d.y)];
       const r = d.r || (d.t === "text" ? 14 : 8);
       return [(d.x || 0) - r, (d.y || 0) - r, 2 * r, 2 * r];
     }
     middle(d) { const [x, y, w, hh] = this.bounds(d); return [x + w / 2, y + hh / 2]; }
+    spoken(d) { return d.say || [d.s, d.sub].filter((t) => t != null && t !== "").join(", ") || T.part; }
     choose(d, list) {
       this.chosen = String(d.k);
       this.last = this.middle(d);
-      this.voice.textContent = `${d.say || [d.s, d.sub].filter((t) => t != null && t !== "").join(", ") || T.part} (${list.indexOf(d) + 1} ${T.of} ${list.length})`;
+      this.voice.textContent = `${this.spoken(d)} (${list.indexOf(d) + 1} ${T.of} ${list.length})`;
       this.mark(true);
       if (this.onHover) this.onHover(this.chosen);
     }
@@ -378,6 +388,8 @@
         const far = e.shiftKey ? 40 : 8, [x, y] = this.held;
         this.held = [Math.max(0, Math.min(this.w, x + way[0] * far)), Math.max(0, Math.min(this.h, y + way[1] * far))];
         this.onDrag(this.chosen, ...this.held, "move");
+        const d = this.shapes.find((q) => q && String(q.k) === this.chosen);
+        if (d) this.voice.textContent = this.spoken(d);
         return;
       }
       const now = list.find((d) => String(d.k) === this.chosen), near = (rate) => { let best = null, least = Infinity; for (const d of list) { const c = rate(...this.middle(d), d); if (c < least) { least = c; best = d; } } return best; };

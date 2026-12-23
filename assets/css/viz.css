@@ -597,6 +597,23 @@ html.dark .viz { --vz-wall: #060910; --vz-wall-rim: #35425c; --vz-floor: #2c3953
 .bd-paper.is-under { z-index: -1; }
 .viz-stage.is-gpu .bd-paper { display: none; }
 .bd-facts { padding-top: .5rem; }
+/* Two pictures next to each other (seam in viz-tables.js). --part is the width that is left of them, and --cut is 1 if the
+   second one doesn't fit completely, so that it fades out at the edge. */
+.pic-box { container-type: inline-size; margin-inline: -.6rem; }
+.pic-row { --most: 640px; display: flex; gap: 22px; max-width: 900px; margin-inline: auto; padding: .7rem .95rem 0; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 90px), rgb(0 0 0 / calc(1 - var(--cut, 0)))); mask-image: linear-gradient(to right, #000 calc(100% - 90px), rgb(0 0 0 / calc(1 - var(--cut, 0)))); }
+.viz:fullscreen .pic-row { --most: 105vh; max-width: none; }
+.pic { position: relative; flex: none; width: calc(min(var(--most), 77%) * var(--part, 1)); }
+.pic-frame { position: relative; overflow: hidden; border-radius: 10px; background: #1a1636; box-shadow: 0 0 0 1px rgb(255 255 255 / .1), 0 5px 14px rgb(5 8 25 / .25); }
+.pic-frame canvas { display: block; width: calc(100% / var(--part, 1)); height: auto; aspect-ratio: 16 / 9; }
+.pic-frame.is-squeezed canvas { width: 100%; aspect-ratio: calc(16 / 9 * var(--part, 1)); }
+.pic-name { padding: .5rem 0 .1rem; color: var(--fg-mute); font-size: .82rem; text-align: center; white-space: nowrap; }
+.pic-grip { position: absolute; inset: 0 -14px 1.9rem auto; width: 28px; cursor: ew-resize; touch-action: none; }
+.pic-grip::after { content: ""; position: absolute; left: 11px; top: calc(50% - 24px); width: 6px; height: 48px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgb(15 23 42 / .18), 0 1px 6px rgb(0 0 0 / .45); transition: height .2s, top .2s; }
+.pic-grip:hover::after { top: calc(50% - 32px); height: 64px; }
+@container (max-width: 540px) {
+  .pic-row { flex-direction: column; gap: .6rem; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .pic { width: calc(100% * var(--part, 1)); }
+}
 
 /* ------------------------------------------------------------ GPU renderer
    gpu-worker.js draws the figure into .viz-gpu. The SVG (or the grid of cells)
@@ -613,6 +630,7 @@ html.dark .viz { --vz-wall: #060910; --vz-wall-rim: #35425c; --vz-floor: #2c3953
   .viz-gpu { display: none; }
   .bd-wrap svg { min-width: 0 !important; }
   .viz-stage.is-gpu .bd-paper { display: block; }
+  .pic-grip { display: none; }
   .viz-stage.is-gpu svg:not(.icon), .viz-stage.is-gpu :is(.sd-grid, .st-cells, .viz-cells) { opacity: 1; }
 }
 /* The numbers below a figure, and the names of its tools. */
