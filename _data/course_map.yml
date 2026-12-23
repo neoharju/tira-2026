@@ -240,3 +240,16 @@ week43:
     38: compare-and-swap
     41: more work for lanes that are done
     42: the scan with look-back
+week44:
+  short: large graphs
+  needs:
+    8: the breadth-first search
+    14: the shortest paths
+    15: union-find
+    18: a graph in rows
+    20: the hierarchy of a road network
+    22: push and pull
+    38: compare-and-swap
+    41: the time of a warp
+    42: the scan and the filter
+    43: random loads

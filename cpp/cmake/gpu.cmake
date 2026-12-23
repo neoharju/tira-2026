@@ -62,7 +62,9 @@ function(tira_gpu_week week)
     set(test $<TARGET_FILE:w${week}_test> "--test-case=task${task}*")
     if(TIRA_GPU_CHECK)
       set(check ${TIRA_COMPUTE_SANITIZER} --error-exitcode 1)
-      add_test(NAME w${week}.task${task} COMMAND ${check} --tool memcheck ${test})
+      # "explicit" reports each call of CUDA that fails. By default, the tool also reports remarks of the driver, and
+      # there's one about each pool of cuda::make_pinned_buffer, although the call works.
+      add_test(NAME w${week}.task${task} COMMAND ${check} --tool memcheck --report-api-errors explicit ${test})
       add_test(NAME w${week}.task${task}.races COMMAND ${check} --tool racecheck ${test})
     else()
       add_test(NAME w${week}.task${task} COMMAND ${test})

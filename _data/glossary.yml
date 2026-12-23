@@ -289,6 +289,10 @@
   fi: "aste"
   text: "The number of neighbours of a node."
   week: 8
+- en: "delta-stepping"
+  fi: ""
+  text: "An algorithm for shortest paths that takes all nodes with a distance in the same range together. The width of a range is the number delta."
+  week: 44
 - en: "depth"
   fi: "syvyys"
   text: "The number of edges between a node and the root of its tree."
@@ -393,6 +397,10 @@
   fi: "pirstoutuminen"
   text: "There's enough free memory, but in pieces that are too small to be used."
   week: 39
+- en: "frontier"
+  fi: ""
+  text: "The nodes that a search has just reached, and whose neighbours it looks at in the next step."
+  week: 44
 - en: "function"
   fi: "funktio"
   text: "A piece of code with a name. It gets some values, and it gives back a result."
@@ -773,6 +781,14 @@
   fi: "profilointiohjelma"
   text: "A program such as `perf` that shows where our program spends its time."
   week: 17
+- en: "pull"
+  fi: ""
+  text: "A step on a graph in which each node reads from its neighbours and only writes to itself. The opposite is a push."
+  week: 22
+- en: "push"
+  fi: ""
+  text: "A step on a graph in which each node writes to its neighbours. The opposite is a pull."
+  week: 22
 - en: "quantization"
   fi: "kvantisointi"
   text: "We store numbers with fewer bits, and accept that they become a little less exact."

@@ -112,7 +112,7 @@ def chunks(code):
         m = re.match(r"(?:template\s*<[^{;]*?>\s*(?:requires[^{;]*?)?)?(?:struct|class|enum class|enum|union)\s+([\w:]+(?:<[^{;]*>)?)", code)
         if m:
             result.append((c, True, m.group(1))); continue
-        m = re.match(r"using\s+(\w+)\s*=", code)
+        m = re.match(r"using\s+(\w+)\s*=", code) or re.match(r"using\s+[\w:]+::(\w+)\s*;", code)
         if m or code.startswith("using namespace"):
             result.append((c, True, m.group(1) if m else code)); continue
         if code.startswith(("constexpr ", "inline constexpr", "static_assert")):

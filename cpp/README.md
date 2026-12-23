@@ -2,7 +2,7 @@
 
 This file is written in ASD-STE100 Simplified Technical English (Issue 9).
 
-This folder has the starting code for the tasks of weeks 1–43. It has one file
+This folder has the starting code for the tasks of weeks 1–44. It has one file
 and some tests for each task. From week 17 on, it also has benchmarks with the
 speed goals. The course material gives the descriptions of the tasks. Week 40
 is different: it has complete systems in place of tasks (see "Notes for weeks
@@ -184,6 +184,11 @@ Weeks 41–48 have two presets. Each of them builds only these weeks:
 | `gpu-debug` | When you write code. The library does a check of each index, and each test runs in `compute-sanitizer` two times. `w41.task1` finds wrong addresses, and `w41.task1.races` finds threads of a block that use shared memory without a barrier. |
 | `gpu` | When you measure, and for the tests at full speed. |
 
+The tests start `compute-sanitizer` with `--report-api-errors explicit`. If you
+start it without this option, it can also show a message of the driver about
+`cuMemPoolSetAccess` for each pool of pinned memory. This message is not an
+error in your program.
+
 Tell CMake where `nvcc` is with the variable `CUDACXX`. This is not necessary
 if `nvcc` is in your `PATH` or in `/usr/local/cuda`:
 
@@ -319,6 +324,7 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 42 | 1 | `week42/task1_sectors.cpp` (it runs on the host) |
 | 42 | 2–8 | `week42/task2_transpose.cu` … `week42/task8_depth.cu`, and `week42/task_helpers.hpp` for functions that several tasks use |
 | 43 | 1–8 | `week43/task1_histograms.cu` … `week43/task8_groups.cu`, and `week43/task_helpers.hpp` for functions that several tasks use |
+| 44 | 1–8 | `week44/task1_pagerank.cu` … `week44/task8_components.cu`, and `week44/task_helpers.hpp` for functions that several tasks use |
 
 `tasks.hpp` in the folder of each week tells what each function must do. Some
 weeks also have a header with code that the tasks use, for example
@@ -361,6 +367,8 @@ own copies.
 * **Week 41:** generated images, groups of numbers, and bodies.
 * **Week 42:** generated numbers, a matrix, and texts with brackets.
 * **Week 43:** generated keys, and pairs of a key and a value.
+* **Week 44:** a generated social network and a generated road network. The host
+  makes them before each benchmark, and this takes some seconds.
 
 ## Notes for weeks 33 and 34
 
