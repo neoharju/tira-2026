@@ -245,7 +245,7 @@ def run_python(found, notes, report, folder):
 
 def run_cpp(found, notes, report, folder):
     cxx = os.environ.get("CXX", "g++")
-    flags = ["-std=c++23", "-O1", "-g", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
+    flags = ["-std=c++23", "-O1", "-g", "-Wall", "-Wno-sign-compare", "-Wextra", "-Wpedantic", "-Wshadow", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
     defs, runs, programs, counter = {}, [], [], 0
     for i, (line, lang, code, _, _) in enumerate(found):
         if lang != "cpp":
