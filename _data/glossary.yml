@@ -37,6 +37,10 @@
   fi: "taulukko"
   text: "Elements of the same size, stored one after another in memory."
   week: 2
+- en: "associative"
+  fi: "liitännäinen"
+  text: "An operation is associative if it doesn't matter where we put the brackets when we use it several times. Then we can use it for a reduction or a scan."
+  week: 42
 - en: "atomic operation"
   fi: "atominen operaatio"
   text: "An operation that another thread sees either before it has happened or after it, but never in the middle."
@@ -65,6 +69,10 @@
   fi: "siirtonopeus"
   text: "How many bytes we can move in a second, for example from the main memory to the CPU."
   week: 33
+- en: "bank conflict"
+  fi: ""
+  text: "Several lanes need different values from the same bank of the shared memory of a GPU, and they get them one after the other."
+  week: 42
 - en: "barrier"
   fi: ""
   text: "A place in the code where a thread waits until all threads of its group have arrived there."
@@ -189,6 +197,10 @@
   fi: "luokkainvariantti"
   text: "A rule that is true for an object before and after each call of a method."
   week: 6
+- en: "coalescing"
+  fi: ""
+  text: "A GPU puts the loads of the 32 lanes of a warp together, and loads each sector only once."
+  week: 42
 - en: "collision"
   fi: "törmäys"
   text: "Two keys get the same place in a hash table."
@@ -357,6 +369,10 @@
   fi: ""
   text: "Two threads write to different variables that are in the same cache line, so the line has to go back and forth between their cores."
   week: 17
+- en: "filter"
+  fi: "suodatus"
+  text: "An algorithm that copies the values which satisfy a condition, and leaves out all others."
+  week: 42
 - en: "flow"
   fi: "virtaus"
   text: "What we send from the source to the sink through the edges of a graph."
@@ -565,6 +581,10 @@
   fi: ""
   text: "A router looks for the longest prefix in its table with which an address begins."
   week: 29
+- en: "look-back"
+  fi: ""
+  text: "In a scan on a GPU, a block of threads goes back over the sums of earlier tiles, until it finds one that is complete."
+  week: 42
 - en: "lower bound (of a problem)"
   fi: "alaraja"
   text: "A proof that no algorithm can solve the problem faster than this."
@@ -789,6 +809,10 @@
   fi: "punamusta puu"
   text: "A balanced search tree whose rule is a little weaker than the one of an AVL tree. A `std::set` and a `std::map` are usually such trees."
   week: 12
+- en: "reduction"
+  fi: "reduktio"
+  text: "An algorithm that turns many values into one, such as their sum or the smallest of them."
+  week: 42
 - en: "reference"
   fi: "viittaus"
   text: "A second name for a value. A function takes a large object by reference, so that it doesn't have to be copied."
@@ -825,6 +849,14 @@
   fi: ""
   text: "An option of the compiler that adds checks to a program. For example, the program then stops at the first wrong access to memory."
   week: 17
+- en: "scan"
+  fi: ""
+  text: "Another name for a prefix sum. In an inclusive scan, each place gets the sum of all values up to its own one. In an exclusive scan, its own value isn't part of the sum."
+  week: 42
+- en: "sector"
+  fi: "sektori"
+  text: "A piece of 32 bytes in the memory of a GPU. The GPU can only load whole sectors."
+  week: 42
 - en: "seed"
   fi: "siemenluku"
   text: "The number with which the random numbers of a program begin. With the same seed, we get the same numbers again."
@@ -909,6 +941,10 @@
   fi: "tila"
   text: "Everything that we have to know at one moment of a search. Each possible state is a node of a graph."
   week: 14
+- en: "state machine"
+  fi: "tilakone"
+  text: "A program that always is in one of a few states, and each character of the input tells it which state comes next."
+  week: 42
 - en: "stream"
   fi: ""
   text: "A queue of work for a GPU. The host puts copies and kernels into it, and they're done one after the other."

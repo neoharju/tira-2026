@@ -4,7 +4,7 @@ layout: base
 {%- include ui.html -%}
 {% include page-header.html %}
 <article class="prose{% if page.two_languages %} is-two{% endif %}" data-url="{{ page.url }}">
-{%- comment -%} An option such as -march=native stays on one line (the class nb is in main.css). {%- endcomment -%}
-{{ content | replace: '<code class="language-plaintext highlighter-rouge">-', '<code class="language-plaintext highlighter-rouge nb">-' }}
+{%- comment -%} An option such as -march=native, and the name gpu-debug, stay on one line (the class nb is in main.css). {%- endcomment -%}
+{{ content | replace: '<code class="language-plaintext highlighter-rouge">-', '<code class="language-plaintext highlighter-rouge nb">-' | replace: '<code class="language-plaintext highlighter-rouge">gpu-debug<', '<code class="language-plaintext highlighter-rouge nb">gpu-debug<' }}
 </article>
 {% include pager.html %}

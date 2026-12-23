@@ -219,3 +219,13 @@ week41:
     34: the masks for lanes
     36: the morsels
     38: the locks
+week42:
+  short: scans
+  needs:
+    3: the prefix sums and the largest sum
+    4: the hash value of a text
+    33: the transpose in blocks
+    34: the filter with compress
+    37: the strings of JSON
+    38: acquire and release
+    41: warps, blocks and shared memory

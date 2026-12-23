@@ -227,9 +227,9 @@ class Report:
 HEADERS = """algorithm array bitset cassert charconv chrono cmath compare concepts cstdint cstdio cstdlib deque expected flat_map flat_set
 forward_list format functional generator initializer_list iostream iterator limits list map memory mdspan numbers numeric optional print queue random ranges
 set span stack stdexcept string string_view tuple type_traits unordered_map unordered_set utility variant vector""".split()
-CUDA_HEADERS = """cuda/algorithm cuda/atomic cuda/buffer cuda/devices cuda/launch cuda/std/algorithm cuda/std/array cuda/std/bit
-cuda/std/cmath cuda/std/cstdint cuda/std/functional cuda/std/limits cuda/std/numeric cuda/std/span cuda/std/type_traits cuda/std/utility
-cuda/stream cuda/warp""".split()
+CUDA_HEADERS = """cub/device/device_reduce.cuh cub/device/device_scan.cuh cuda/algorithm cuda/atomic cuda/buffer cuda/devices cuda/execution
+cuda/iterator cuda/launch cuda/std/algorithm cuda/std/array cuda/std/bit cuda/std/cmath cuda/std/cstdint cuda/std/execution cuda/std/functional
+cuda/std/limits cuda/std/numeric cuda/std/span cuda/std/type_traits cuda/std/utility cuda/stream cuda/warp""".split()
 
 
 def expected_of(all_blocks, i, lang, python):
