@@ -928,6 +928,8 @@ html[data-code="python"] .is-two .in-py { display: revert; }
 .highlight .m, .highlight .mi, .highlight .mf, .highlight .mh, .highlight .mo, .highlight .mb, .highlight .il { color: var(--tk-number); }
 .highlight .c, .highlight .c1, .highlight .cm, .highlight .cs, .highlight .ch, .highlight .cd, .highlight .cpf { color: var(--tk-comment); font-style: italic; }
 .highlight .cp { color: var(--tk-keyword); }
+/* public: and private: in a class (in JSON and YAML, .nl is a key) */
+.language-cpp .highlight .nl { color: var(--tk-keyword); font-weight: 650; }
 .highlight .o, .highlight .ow + .w { color: var(--tk-operator); }
 .highlight .p { color: var(--tk-punct); }
 .highlight .na, .highlight .nt, .highlight .nd { color: var(--tk-attr); }

@@ -24,6 +24,11 @@ A Liquid comment before a block changes how it is used. It is not in the page.
     {% comment %}code: any-output{% endcomment %} run it, but do not compare the output
     {% comment %}code: reset{% endcomment %}      forget all earlier definitions
     {% comment %}code: continue{% endcomment %}   C++: go on with the variables of the block before
+    {% comment %}code: later{% endcomment %}      use this pair after the next pair, which has what it needs
+    {% comment %}code: in Stack{% endcomment %}   the functions are methods of this class, and take the place of
+                                               its methods with the same names
+    {% comment %}code: stops{% endcomment %}      this must stop with an error, and the next block has the message
+    {% comment %}code: c++26{% endcomment %}      C++: compile it with -std=c++26 -fcontracts, and then forget it
 
 A block with {{ needs {% raw %} on the line before it and {% endraw %} on the
 line after it (or after the block in the other language).
@@ -41,7 +46,7 @@ import textwrap
 from pathlib import Path
 
 FENCE = re.compile(r"^(\s*)```(\S*)\s*$")
-NOTE = re.compile(r"{%-?\s*comment\s*-?%}\s*code:\s*([\w -]+?)\s*{%-?\s*endcomment\s*-?%}")
+NOTE = re.compile(r"{%-?\s*comment\s*-?%}\s*code:\s*([\w +-]+?)\s*{%-?\s*endcomment\s*-?%}")
 CONTROL = {"for", "if", "while", "do", "switch", "return", "auto", "const", "try", "delete", "throw", "goto"}
 TYPES = ("struct ", "class ", "enum ", "union ")
 
@@ -142,6 +147,45 @@ def close(a, b):
     return all(x == y or (y.endswith("...") and x.startswith(y[:-3])) for x, y in zip(a, b))
 
 
+def with_methods(cls, code):
+    """The class with the functions of a block as its methods."""
+    lines = cls.rstrip("\n").split("\n")
+    for text, is_function, name in chunks(code):
+        new = textwrap.indent(text, "    ").split("\n")
+        start = next((k for k, x in enumerate(lines) if re.match(r"    [^\s/].*[\s&*]" + re.escape(name) + r"\(", x) and not x.endswith(";")), None)
+        if not is_function:
+            raise ValueError("a block with the note `in` can only have functions")
+        if start is None:
+            at = next((k for k, x in enumerate(lines) if x.startswith("private:")), len(lines) - 1)
+            lines[at:at] = new + [""]
+        else:
+            end = start if lines[start].endswith("}") else next(k for k in range(start, len(lines)) if lines[k].startswith("    }"))
+            lines[start:end + 1] = new
+    return "\n".join(lines) + "\n\n"
+
+
+def in_class(notes):
+    """The class that a note names: {% comment %}code: in Stack{% endcomment %}."""
+    return next((n[3:].strip() for n in notes if n.startswith("in ")), None)
+
+
+def in_order(found, notes):
+    """The numbers of the blocks in the order in which they run. A pair with the note `later` comes after the next pair."""
+    order, waiting = [], []
+    for i, b in enumerate(found):
+        if b[1] not in ("cpp", "python"):
+            continue
+        if "later" in notes[i]:
+            waiting.append(i)
+            continue
+        order.append(i)
+        last_of_pair = not (i + 1 < len(found) and found[i + 1][4] and found[i + 1][1] in ("cpp", "python") and found[i + 1][1] != b[1])
+        if last_of_pair:
+            order += waiting
+            waiting = []
+    return order + waiting
+
+
 class Report:
     def __init__(self, name, verbose):
         self.name, self.verbose, self.good, self.bad = name, verbose, 0, 0
@@ -215,7 +259,8 @@ def main():
 
 def run_python(found, notes, report, folder):
     parts, ask = ["import io, sys, contextlib\n__name__ = '__chapter__'\n_all = {}\n"], []
-    for i, (line, lang, code, _, _) in enumerate(found):
+    for i in in_order(found, notes):
+        line, lang, code, _, _ = found[i]
         if lang != "python" or any(n in ("skip", "skip-python") for n in notes[i]):
             continue
         if re.search(r"^\s*\.\.\.\s*$", code, re.M):
@@ -223,7 +268,9 @@ def run_python(found, notes, report, folder):
         name = folder / f"python_{line}.py"
         name.write_text(code + "\n")
         run = "compile" not in notes[i]
-        parts.append(f"_out = io.StringIO()\ntry:\n    with contextlib.redirect_stdout(_out):\n        _c = compile(open({str(name)!r}).read(), {str(name)!r}, 'exec')\n        {'exec(_c, _all)' if run else 'pass'}\n"
+        cls = in_class(notes[i])
+        call = "exec(_c, _all)" if not cls else f"_new = {{}}; exec(_c, _all, _new); [setattr(_all[{cls!r}], k, v) for k, v in _new.items()]"
+        parts.append(f"_out = io.StringIO()\ntry:\n    with contextlib.redirect_stdout(_out):\n        _c = compile(open({str(name)!r}).read(), {str(name)!r}, 'exec')\n        {call if run else 'pass'}\n"
                      f"except Exception as e:\n    print(type(e).__name__ + ': ' + str(e), file=_out)\nprint('\\x01{line}')\nprint(_out.getvalue(), end='')\n")
         ask.append((i, line, run))
     if not ask:
@@ -247,7 +294,8 @@ def run_cpp(found, notes, report, folder):
     cxx = os.environ.get("CXX", "g++")
     flags = ["-std=c++23", "-O1", "-g", "-Wall", "-Wno-sign-compare", "-Wextra", "-Wpedantic", "-Wshadow", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
     defs, runs, programs, counter = {}, [], [], 0
-    for i, (line, lang, code, _, _) in enumerate(found):
+    for i in in_order(found, notes):
+        line, lang, code, _, _ = found[i]
         if lang != "cpp":
             continue
         if "reset" in notes[i]:
@@ -256,6 +304,22 @@ def run_cpp(found, notes, report, folder):
             continue
         if re.search(r"\bint main\(", code):
             programs.append((i, line, code))
+            continue
+        if "stops" in notes[i] or "c++26" in notes[i]:  # a program of its own, with the definitions of this moment
+            now, pieces = dict(defs), chunks(code)
+            cls = in_class(notes[i])
+            if cls:
+                now[cls], pieces = with_methods(now[cls], code), []
+            for t, d, n in pieces:
+                if d:
+                    now[n] = t + "\n\n"
+            body = "\n".join(t for t, d, _ in pieces if not d)
+            programs.append((i, line, "".join("#include <%s>\n" % h for h in HEADERS) + "\n" + "".join(now.values()) + f"int main() {{\n{body}\n}}\n"))
+            continue
+        if in_class(notes[i]):
+            cls = in_class(notes[i])
+            defs[cls] = with_methods(defs[cls], code)
+            runs.append((i, line, dict(defs), "", False))
             continue
         pieces = chunks(code)
         new = [(t, n) for t, d, n in pieces if d and not t.startswith("#include")]
@@ -312,13 +376,17 @@ def run_cpp(found, notes, report, folder):
     for i, line, code in programs:
         name = folder / f"program_{line}"
         name.with_suffix(".cpp").write_text(code + "\n")
-        r = subprocess.run([cxx, *flags, "-o", str(name), str(name) + ".cpp"], capture_output=True, text=True)
+        more = ["-std=c++26", "-fcontracts"] if "c++26" in notes[i] else []
+        r = subprocess.run([cxx, *flags, *more, "-o", str(name), str(name) + ".cpp"], capture_output=True, text=True)
         if r.returncode or r.stderr.strip():
             report.fail(line, "cpp", "the compiler says:\n" + textwrap.indent(r.stderr[:3000], "    "))
         if r.returncode or "compile" in notes[i]:
             continue
         r = subprocess.run([str(name)], capture_output=True, text=True, timeout=120, env=env)
         want = expected_of(found, i, "cpp", False) if "any-output" not in notes[i] else None
+        if "stops" in notes[i] and not r.returncode:
+            report.fail(line, "cpp", "this should stop with an error, but it does not")
+            continue
         report.compare(line, "cpp", r.stdout + (r.stderr if r.returncode else ""), want)
 
 
