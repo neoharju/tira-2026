@@ -14,7 +14,8 @@ program reads the fenced blocks of a chapter in order.
 
 What is compared: a comment at the end of a line that prints something
 (`std::println("{}", x);  // 5`, `print(x) # 5`). If there are no such comments,
-it is the next block without a language, unless this is an error message.
+it is the next block without a language, unless this is an error message. Such
+a block can be for one language: write {: .in-cpp } or {: .in-py } below it.
 
 A Liquid comment before a block changes how it is used. It is not in the page.
 
@@ -61,7 +62,9 @@ def blocks(text):
         while i < len(lines) and not FENCE.match(lines[i]):
             body.append(lines[i])
             i += 1
-        out.append((start, m.group(2).split("?")[0], textwrap.dedent("\n".join(body)), notes, not gap))
+        # An output block can be for one language only: {: .in-cpp } or {: .in-py } on the next line.
+        only = re.match(r"{:.*\.in-(cpp|py)\b", lines[i + 1]) if i + 1 < len(lines) and not m.group(2) else None
+        out.append((start, m.group(2).split("?")[0] or (f"only-{only.group(1)}" if only else ""), textwrap.dedent("\n".join(body)), notes, not gap))
         notes, gap, i = [], False, i + 1
     return out
 
@@ -169,7 +172,9 @@ def expected_of(all_blocks, i, lang, python):
     j = i + 1
     while j < len(all_blocks) and all_blocks[j][4] and all_blocks[j][1] in ("cpp", "python") and all_blocks[j][1] != lang:
         j += 1
-    if want is None and j < len(all_blocks) and all_blocks[j][1] in ("", "text") and not re.search(r"\b(error|ERROR):|Assertion", all_blocks[j][2]):
+    while j < len(all_blocks) and all_blocks[j][1] == ("only-cpp" if python else "only-py"):
+        j += 1  # the output of the other language
+    if want is None and j < len(all_blocks) and all_blocks[j][1] in ("", "text", "only-py" if python else "only-cpp") and not re.search(r"\b(error|ERROR):|Assertion", all_blocks[j][2]):
         return all_blocks[j][2]  # the next block has the output, also if some text stands between them
     return "\n".join(want) if want is not None else None
 
@@ -253,8 +258,14 @@ def run_cpp(found, notes, report, folder):
             continue
         pieces = chunks(code)
         new = [(t, n) for t, d, n in pieces if d and not t.startswith("#include")]
+        # A newer definition takes the place of the older one, so the functions that call it still find it.
+        # If the block also has new names, it goes to the end, because it probably needs them.
+        fresh = any(n not in defs for _, n in new)
         for _, n in new:
-            defs.pop(n, None)
+            if fresh:
+                defs.pop(n, None)
+            elif n in defs:
+                defs[n] = ""
         for t, n in new:
             defs[n] = defs.get(n, "") + t + "\n\n"
         statements = "\n".join(t for t, d, _ in pieces if not d)
