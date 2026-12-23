@@ -338,7 +338,7 @@ def run_cpp(found, notes, report, folder):
         statements = "\n".join(t for t, d, _ in pieces if not d)
         counter += 1
         if "keep" in notes[i]:
-            kept += statements + "\n"
+            kept += "\n".join(l for l in statements.split("\n") if not re.match(r"\s*std::print(ln)?\(", l)) + "\n"  # printed only once
         elif kept and statements.strip():
             statements = kept + "{\n" + statements + "\n}"
         if "continue" in notes[i] and runs:
