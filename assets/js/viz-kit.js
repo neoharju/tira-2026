@@ -515,6 +515,22 @@
     return [{ k: `${k}-m`, t: "line", x: x1, y, x2, y2: y, c }, { k: `${k}-a`, t: "line", x: x1, y, x2: x1, y2: y + d, c }, { k: `${k}-b`, t: "line", x: x2, y, x2, y2: y + d, c }, text && { k: `${k}-t`, t: "text", x: (x1 + x2) / 2, y: y - 2 * d, s: text, c, f }].filter(Boolean);
   }
 
+  /* A film that the reader can continue. `add` cuts off the steps after the present one, puts new steps there and plays
+     them, so the line of the player is also the way back. A step can have its own length in milliseconds (`ms`). */
+  function story(fig, frames, draw, interval = 1500) {
+    let soft = false;
+    const player = new V.Player(fig, { frames, interval, apply(f, i, instant) { this.interval = f.ms || interval; draw(f, instant && !soft); } });
+    player.add = (more) => {
+      player.touched = true;
+      const old = player.frames.slice(0, player.i + 1).slice(-60);
+      player.i = old.length - 1;
+      soft = true; player.setFrames([...old, ...more], true); soft = false;
+      player.go(old.length);
+      if (more.length > 1) player.play();
+    };
+    return player;
+  }
+
   // A line of numbers below a drawing.
   function facts(parent) {
     const box = h("div", { class: "en-stats bd-facts" });
@@ -533,5 +549,5 @@
   const comma = (n) => Math.round(n).toLocaleString("en-US");
   const range = (n, f = (i) => i) => Array.from({ length: n }, (_, i) => f(i));
 
-  V.kit = { Board, Points, Lines, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, plural, comma, range };
+  V.kit = { Board, Points, Lines, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, story, plural, comma, range };
 })();
