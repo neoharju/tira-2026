@@ -911,7 +911,7 @@ html.dark .copy-btn.is-copied { color: #86efac; }
 .language-console .gp { color: #7cb4ff; font-weight: 600; user-select: none; }
 .language-console .go { color: var(--term-fg); }
 .language-console .highlight .k, .language-console .highlight .kd, .language-console .highlight .ow { color: #7cb4ff; }
-.language-console .highlight .nb, .language-console .highlight .bp { color: #5ad7b0; }
+.language-console .highlight :is(.nb, .bp, .nt, .na, .nd) { color: #5ad7b0; }
 .language-console .highlight .s, .language-console .highlight .s1, .language-console .highlight .s2, .language-console .highlight .dl { color: #f3b251; }
 .language-console .highlight .mi, .language-console .highlight .m { color: #f3b251; }
 .language-console .highlight .o, .language-console .highlight .p { color: #a3abc6; }
@@ -979,8 +979,9 @@ html.dark .copy-btn.is-copied { color: #86efac; }
 .prose table:not(:has(thead)):not(.viz *) td { text-align: center; }
 .prose table:not(:has(thead)):not(.viz *) td:first-child { text-align: left; }
 
-/* {: .grid-head } – first row of a header-less table is the header */
-.prose table.grid-head tr:first-child td { background: var(--bg-soft); font-weight: 650; color: var(--fg); }
+/* {: .grid-head } – the first column has the names of the rows. In a table without a
+   header, the first row is the header. */
+.prose table.grid-head:not(:has(thead)) tr:first-child td { background: var(--bg-soft); font-weight: 650; color: var(--fg); }
 .prose table.grid-head td:first-child { font-weight: 650; }
 
 /* {: .memory } – memory cells: first row are addresses */
@@ -1292,7 +1293,36 @@ html.dark .tour-stage {
 .chapter-sections { font-size: .8rem; line-height: 1.5; color: var(--fg-mute); }
 
 .home-prose { margin-top: 1rem; }
+.home-prose > :not(.viz) { max-width: 47rem; }
+.prose.home-prose > .viz { --bleed: 0px; }
 .home-prose h2:first-child { margin-top: 1.5rem; }
+
+/* ---------- Glossary ------------------------------------------------------ */
+.glossary-search { position: sticky; top: calc(var(--topbar-h) + .75rem); z-index: 5; display: flex; align-items: center; gap: .9rem; margin: 1.6rem 0 1rem; }
+.glossary-search input {
+  flex: 1;
+  min-width: 0;
+  padding: .7rem 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: var(--fg);
+  font: inherit;
+  font-size: 1rem;
+  box-shadow: var(--shadow-sm);
+}
+.glossary-search input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.glossary-count { padding: .35rem .7rem; border-radius: 999px; background: var(--bg); color: var(--fg-mute); font-size: .88rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prose .glossary { margin: 0; }
+.glossary > div { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: .2rem 1.6rem; padding: .8rem 0; border-top: 1px solid var(--border-soft); }
+.glossary > div[hidden] { display: none; }
+.glossary dt { margin: 0; font-weight: 650; }
+.glossary dt span { display: block; font-weight: 450; color: var(--fg-mute); }
+.glossary dd { margin: 0; color: var(--fg-soft); }
+.glossary dd a { font-size: .88rem; white-space: nowrap; }
+html:not(.js) .glossary-search { display: none; }
+@media (max-width: 640px) { .glossary > div { grid-template-columns: minmax(0, 1fr); } }
+@media print { .glossary-search { display: none; } .glossary > div { break-inside: avoid; } }
 
 /* ---------- Pager & footer ------------------------------------------------- */
 .pager {
@@ -1356,6 +1386,7 @@ html.dark .logo-light, html:not(.dark) .logo-dark { display: none; }
 }
 .not-found h1 { margin: .5rem 0 .75rem; font-size: 2rem; letter-spacing: -.03em; }
 .not-found p { color: var(--fg-soft); max-width: 34rem; }
+.not-found .not-found-other { margin-top: 2.6rem; padding-top: 1.3rem; border-top: 1px solid var(--border-soft); color: var(--fg-mute); }
 
 /* ---------- Search dialog -------------------------------------------------- */
 .search {

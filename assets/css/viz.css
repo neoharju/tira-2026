@@ -446,6 +446,10 @@ html.dark .vz-node.wall .vz-shape { fill: #2c3146; stroke: #2c3146; }
 .vz-tick { fill: var(--fg-faint); font: 500 10.5px var(--vz-mono); }
 .vz-curve { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: opacity .25s, stroke-width .25s; }
 .vz-curve.is-faded { opacity: .18; }
+.bd-legend { display: flex; flex-wrap: wrap; gap: .15rem 1.1rem; padding: .1rem 1.1rem .5rem; color: var(--fg-soft); font-size: .84rem; }
+.bd-legend i { display: inline-block; width: .62em; height: .62em; margin-right: .5em; border-radius: 50%; background: var(--tone); }
+.bd-legend .is-c0 { --tone: var(--vz-c0); } .bd-legend .is-c1 { --tone: var(--vz-c1); } .bd-legend .is-c2 { --tone: var(--vz-c2); }
+.bd-legend .is-c3 { --tone: var(--vz-c3); } .bd-legend .is-c5 { --tone: var(--vz-c5); } .bd-legend .is-c6 { --tone: var(--vz-c6); }
 .vz-legend { display: flex; flex-wrap: wrap; gap: .35rem; padding: .2rem 1rem 0; }
 .vz-legend button {
   display: inline-flex;
@@ -588,6 +592,8 @@ html:not(.dark) .is-f:is(.is-c0, .is-c2, .is-c3) > .bd-t, html:not(.dark) .is-v.
 .bd-line.is-road:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-ok, .is-bad, .is-v) { stroke: color-mix(in srgb, var(--tone) 46%, var(--fig)); }
 .bd-line.is-axis, .bd-path.is-axis { stroke: var(--border-strong); stroke-width: 1; }
 .bd-line.is-grid, .bd-path.is-grid { stroke: var(--vz-grid); }
+.bd .bd-text.is-on-fill { fill: var(--vz-on); font-weight: 720; }        /* a text of its own on a filled cell */
+html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
 .is-pick { cursor: pointer; }
 .is-pick > .bd-r, .is-grab > .bd-r, .bd-area:is(.is-pick, .is-grab) { pointer-events: all; }   /* also a shape without a colour can be clicked */
 .is-grab { cursor: grab; touch-action: none; }

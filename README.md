@@ -12,6 +12,9 @@ changes. The fork is not for commercial use.
 Parts III, IV and V continue the algorithms course. They use C++ as the main
 language, and they teach performance optimization. `PLAN.md` gives the plan.
 
+The site has two front pages: `/` is in English and `/fi/` is in Finnish. The
+button `FI` or `EN` in the top bar opens the page in the other language.
+
 The site is at <https://neoharju.github.io/tira-2026>.
 
 Jekyll builds the site with the `github-pages` gem. Thus the build is the same
@@ -64,28 +67,56 @@ domain, set `baseurl` to `""`.
 
 ## How to write material
 
-The chapters of Part I are in `_material_1`, and the chapters of Part II are
-in `_material_2`. The front matter of a chapter lists its sections. The
-navigation and the search show them:
+Each part of the course has a folder with one file for each chapter:
+
+| Folder | Contents | Language |
+| --- | --- | --- |
+| `_osa_1`, `_osa_2` | Parts I–II with Python: the original course | Finnish |
+| `_material_3`, `_material_4`, `_material_5` | Parts III–V | English |
+
+The front matter of a chapter lists its sections. The navigation and the
+search show them:
 
 ```yaml
 ---
-title: 8. Verkkoalgoritmit
-slug: osa8
+title: 18. Dijkstra at Scale
+slug: week18
 sections:
-  - Verkot ohjelmoinnissa
-  - Syvyyshaku
+  - Road networks as graphs
+  - Compressed sparse row
 ---
 ```
 
-The other pages are Markdown files in the root directory. The navigation does
-not show pages with `hide: true`.
+`_config.yml` gives the name, the description and the language (`lang`) of
+each part. The front page shows a part as soon as its folder has chapters.
 
-Parts I–II are in Finnish. Parts III–V (`_material_3`–`_material_5`) are in
-English. The `lang` value in the front matter gives the language of a page.
-`_config.yml` sets `lang` for each part under `defaults`. The language selects
-the interface strings: `_data/ui.yml`, and the tables at the top of
-`assets/js/site.js` and `assets/js/viz-core.js`.
+The other pages are Markdown files: the English pages are in `pages/`, and the
+Finnish pages are in `fi/`. Each page has its address in `permalink`. The
+navigation shows a page if its front matter has a number `nav`, and the number
+gives the position. `nav_title` is a shorter title for the navigation. `other`
+is the address of the same page in the other language.
+
+`_config.yml` sets `lang` for the folders under `defaults`. The language
+selects the interface strings: `_data/ui.yml`, and the tables at the top of
+`assets/js/site.js`, `assets/js/viz-core.js` and `assets/js/home.js`. The
+default quotation marks are Finnish. An English page must have this line after
+its front matter:
+
+```liquid
+{::options smart_quotes="lsquo,rsquo,ldquo,rdquo" /}
+```
+
+These files give the data of some pages:
+
+| File | Page |
+| --- | --- |
+| `_data/schedule.yml` | `/schedule/`: the dates of the course. If it has no dates, the page tells this. |
+| `_data/glossary.yml` | `/glossary/`: the words in English and Finnish. Each word has the week of its chapter. |
+| `_data/course_map.yml` | the map of the chapters on the front page: what each chapter uses from earlier weeks |
+
+When you change a chapter or the map, run `python3 _scripts/course-map.py`. It
+compares the map with the text of the chapters, and it shows each week that
+the map names and the text does not.
 
 The icon of a chapter on the front page is `#c-<slug>` from
 `_includes/icons.html`. For a new chapter, set `glyph:` to one of the icons
@@ -106,7 +137,7 @@ These are the format conventions (kramdown, GFM input):
 | Note box | a `{: .note-title }` paragraph and `<div class="note" markdown="1">…</div>` |
 | Task with points | a note box with the title `Task N: name (1 point)`. The box is closed at the start, and its title opens it (`site.js`). |
 | Table of a memory layout | `{: .memory }` on the line before the table |
-| Table with a header in the first row | `{: .grid-head }` on the line before the table |
+| Table with the names of its rows in the first column | `{: .grid-head }` on the line before the table. If the table has no header, its first row becomes the header. |
 | Table with cells that can wrap, so that it fits a narrow page | `{: .fit }` on the line before the table. (Without it, a table is as wide as its longest lines, and it scrolls.) |
 
 ### Interactive figures
@@ -147,9 +178,10 @@ scripts of its part. The `viz` front matter in `_config.yml` names these
 scripts:
 
 * Parts I–II: `graphs`, `trees` and `arrays`;
-* Part III: `hardware`, `paths`, `speedups`, `web` and `vector` (English
-  captions);
-* Part IV: `storage`, `indexes` and `engines`.
+* Part III: `hardware`, `paths`, `speedups`, `web` and `vector`;
+* Part IV: `memory`, `pages`, `indexes`, `lsm` and `mvcc`;
+* Part V: `perf`, `simd`, `sort`, `query`, `parse`, `atomic`, `heap` and
+  `service`.
 
 The code panels show Python with colours. If the title of a panel is `c++`,
 they show C++.
@@ -158,9 +190,19 @@ The figures replay the code of the course, with the same edge sequence and
 the same loops. Thus the states that they show agree with the outputs in the
 material. When an example in the text changes, change its figure too.
 
-`assets/js/viz-core.js` has the shared parts: an SVG scene with animated
-transitions, the step player (←/→, space, Home/End), and the panels for the
-code, the output and the variables.
+These files have the shared parts of the figures:
+
+* `assets/js/viz-core.js`: the frame of a figure, the step player (←/→, space,
+  Home/End), and the panels for the code, the output and the variables;
+* `assets/js/viz-kit.js`: the `Board`, on which a figure draws cells, lines,
+  texts and curves, and the controls, charts and point clouds;
+* `assets/js/viz-gpu.js` and `assets/js/gpu-worker.js`: the renderer. One
+  worker draws all figures of a page with WebGL 2. The SVG of the board stays
+  in the page: it finds clicks, it is the picture on paper, and the page shows
+  it if the browser has no WebGL 2.
+
+The picture at the top of the front page is separate: `assets/js/home.js` has
+its controls, and `assets/js/home-worker.js` does the algorithms and draws.
 
 ## Features for the reader
 
@@ -186,11 +228,14 @@ code, the output and the variables.
 | --- | --- |
 | `_layouts/` | `base` (the frame of a page), `default` (a chapter or a page), `home`, `collection` (all chapters of a part on one page), `404` |
 | `_includes/` | top bar, navigation, page header, pager, footer, search dialog, icon sprite, `viz.html` |
+| `_data/` | interface strings, dates, glossary, map of the chapters, hashes of the assets |
+| `pages/`, `fi/` | the English and the Finnish pages |
 | `_scripts/asset-data.py` | makes `_data/assets.yml`: the script of each figure, and the hashes of the assets |
+| `_scripts/course-map.py` | compares the map of the chapters with their texts |
 | `assets/css/main.css` | the theme: colours, typography, layout, code, tables, zen mode, print |
 | `assets/css/viz.css` | the interactive figures |
 | `assets/js/boot.js` | sets the theme and zen mode before the browser shows the page |
-| `assets/js/site.js` | navigation, table of contents, search, code blocks, KaTeX |
+| `assets/js/site.js` | navigation, table of contents, search, code blocks, KaTeX, search field of the glossary |
 | `zz-search.json` | the search index (`/search.json`). Its name makes Jekyll build it after the pages. |
 
 In production builds (`JEKYLL_ENV=production`, as on GitHub Pages), each page

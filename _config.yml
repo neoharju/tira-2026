@@ -26,7 +26,7 @@ permalink: /:title/
 # The parts of the course. The navigation, the front page and the map of the
 # chapters show the parts with the language of the page (`lang`), as soon as
 # their folder (_material_3 …) has chapters. `scene` is the picture of the part
-# on the front page (assets/js/viz-home.js).
+# on the front page (assets/js/home-worker.js).
 collections:
   material_3:
     output: true

@@ -716,6 +716,27 @@
   }
 
   /* ------------------------------------------------------------- Wiring */
+  /* ---------- A field that filters a list (the glossary) ---------- */
+  function initFilter() {
+    const plain = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");     // "jarjestaminen" finds "järjestäminen", too
+    document.querySelectorAll("input[data-filter]").forEach((input) => {
+      const list = document.querySelector(input.dataset.filter), out = input.parentNode.querySelector("[aria-live]");
+      if (!list) return;
+      const none = list.nextElementSibling, items = [...list.children].map((el) => [el, plain(el.textContent), plain(el.querySelector("dt").textContent)]);
+      const all = out.textContent;
+      input.addEventListener("input", () => {
+        const words = plain(input.value).split(/\s+/).filter(Boolean);
+        // If a word of the list itself fits, the explanations aren't searched: "tree" then gives the trees, and not every text with a tree in it.
+        const inName = items.some(([, , name]) => words.every((w) => name.includes(w)));
+        let n = 0;
+        for (const [el, text, name] of items) { const on = words.every((w) => (inName ? name : text).includes(w)); el.hidden = !on; if (on) n++; }
+        out.textContent = words.length ? input.dataset.count.replace("%n", n) : all;
+        if (none && none.matches(".glossary-none")) none.hidden = n > 0;
+      });
+      input.addEventListener("keydown", (e) => { if (e.key === "Escape" && input.value) { input.value = ""; input.dispatchEvent(new Event("input")); e.stopPropagation(); } });
+    });
+  }
+
   function init() {
     $$("[data-theme-toggle]").forEach((b) => b.addEventListener("click", toggleTheme));
     $$("[data-zen-toggle]").forEach((b) => {
@@ -738,6 +759,7 @@
     initTasks();
     initFigureFolds();
     buildToc();
+    initFilter();
     initSearch();
 
     const prose = $$(".main .prose");

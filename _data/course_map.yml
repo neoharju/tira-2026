@@ -1,0 +1,117 @@
+# The map of the chapters on the front page (_includes/course-map.html).
+# `short` is the name of a chapter in its cell. `needs` has the earlier chapters
+# that a chapter uses, and what it uses of them: the text goes in the place of
+# the dots in "Week 19 uses … of week 18". Almost all chapters use week 17, so it
+# is not in the lists. `python3 _scripts/course-map.py` compares the lists with
+# the texts of the chapters.
+week17: { short: CPU }
+week18: { short: heaps }
+week19:
+  short: A*
+  needs:
+    18: the graphs and the heaps
+week20:
+  short: hierarchies
+  needs:
+    18: the graphs, the heaps and the version numbers
+    19: the search from both ends
+week21:
+  short: text search
+  needs:
+    18: the layout of the graphs
+week22:
+  short: PageRank
+  needs:
+    18: the version numbers
+    19: the reverse graph
+week23:
+  short: vectors
+  needs:
+    21: the heap with the best results
+week24:
+  short: HNSW
+  needs:
+    18: the version numbers
+    21: the ranking of texts
+    23: the distances between vectors
+week25: { short: memory }
+week26:
+  short: B+ trees
+  needs:
+    25: the static tree
+week27: { short: buffer pool }
+week28:
+  short: hash tables
+  needs:
+    25: the loads that overlap
+    27: the shards
+week29:
+  short: tries
+  needs:
+    26: the B+ tree
+    28: the comparison of 16 bytes at once
+week30:
+  short: places
+  needs:
+    26: the bulk load
+    28: the bit masks
+week31:
+  short: LSM trees
+  needs:
+    25: the loads that overlap
+    26: the B+ tree
+week32:
+  short: MVCC
+  needs:
+    26: the B+ tree and its tests
+    27: the buffer pool
+    31: the snapshots
+week33:
+  short: measuring
+  needs:
+    23: the chains of additions
+    25: the caches and the TLB
+week34:
+  short: SIMD
+  needs:
+    33: the costs of instructions and branches
+week35:
+  short: sorting
+  needs:
+    25: the search without branches
+    33: the wrong guesses of the CPU
+    34: the compress instruction
+week36:
+  short: queries
+  needs:
+    28: the Swiss table
+    34: the columns and the compress instruction
+    35: the bins of the radix sort
+week37:
+  short: parsers
+  needs:
+    21: the varints and Stream VByte
+    31: the multiplication without carries
+    34: the tables in registers
+    36: the morsels
+week38:
+  short: lock-free
+  needs:
+    32: the latches and the check of histories
+    36: the morsels
+week39:
+  short: allocators
+  needs:
+    25: the pages and the TLB
+    27: the buffer pool
+    31: the log and its group commit
+    38: the ring buffers
+week40:
+  short: capstone
+  needs:
+    20: the route planner
+    24: the vector search
+    31: the LSM store
+    33: the open loop
+    36: the query engine
+    39: the batches
