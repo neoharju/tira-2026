@@ -31,12 +31,18 @@ A Liquid comment before a block changes how it is used. It is not in the page.
                                                `private:` say where they go
     {% comment %}code: stops{% endcomment %}      this must stop with an error, and the next block has the message
     {% comment %}code: c++26{% endcomment %}      C++: compile it with -std=c++26 -fcontracts, and then forget it
+    {% comment %}code: use week41/lanes.hpp{% endcomment %}   C++: this block and all later ones can use this header of cpp/,
+                                               and its namespace (w41)
 
 A block with {{ needs {% raw %} on the line before it and {% endraw %} on the
 line after it (or after the block in the other language).
 
 The compiler is $CXX, or g++ (GCC 16). It uses the options of the `debug`
 preset, thus AddressSanitizer and UndefinedBehaviorSanitizer check each example.
+
+The chapters of Part VI have code for the GPU. There, the compiler is $CUDACXX,
+or nvcc (CUDA 13.5), and $CXX is the compiler for the host. The computer needs
+a GPU to run the examples.
 """
 import argparse
 import os
@@ -48,7 +54,7 @@ import textwrap
 from pathlib import Path
 
 FENCE = re.compile(r"^(\s*)```(\S*)\s*$")
-NOTE = re.compile(r"{%-?\s*comment\s*-?%}\s*code:\s*([\w +-]+?)\s*{%-?\s*endcomment\s*-?%}")
+NOTE = re.compile(r"{%-?\s*comment\s*-?%}\s*code:\s*([\w +./-]+?)\s*{%-?\s*endcomment\s*-?%}")
 CONTROL = {"for", "if", "while", "do", "switch", "return", "auto", "const", "try", "delete", "throw", "goto"}
 STRING = re.compile(r'"(\\.|[^"\\])*"|\'(\\.|[^\'\\])\'')
 
@@ -221,6 +227,9 @@ class Report:
 HEADERS = """algorithm array bitset cassert charconv chrono cmath compare concepts cstdint cstdio cstdlib deque expected flat_map flat_set
 forward_list format functional generator initializer_list iostream iterator limits list map memory mdspan numbers numeric optional print queue random ranges
 set span stack stdexcept string string_view tuple type_traits unordered_map unordered_set utility variant vector""".split()
+CUDA_HEADERS = """cuda/algorithm cuda/atomic cuda/buffer cuda/devices cuda/launch cuda/std/algorithm cuda/std/array cuda/std/bit
+cuda/std/cmath cuda/std/cstdint cuda/std/functional cuda/std/limits cuda/std/numeric cuda/std/span cuda/std/type_traits cuda/std/utility
+cuda/stream cuda/warp""".split()
 
 
 def expected_of(all_blocks, i, lang, python):
@@ -304,8 +313,11 @@ def run_python(found, notes, report, folder):
 
 
 def run_cpp(found, notes, report, folder):
-    cxx = os.environ.get("CXX", "g++")
-    flags = ["-std=c++23", "-O1", "-g", "-Wall", "-Wno-sign-compare", "-Wextra", "-Wpedantic", "-Wshadow", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
+    gpu = "/_material_6/" in str(Path(report.name).resolve())
+    cxx, suffix, headers = (os.environ.get("CUDACXX", "nvcc"), ".cu", HEADERS + CUDA_HEADERS) if gpu else (os.environ.get("CXX", "g++"), ".cpp", HEADERS)
+    flags = ["-std=c++23", "-ccbin", os.environ.get("CXX", "g++"), "-arch=native", "-O1", "-g", "-lineinfo"] if gpu else ["-std=c++23", "-O1", "-g", "-Wall", "-Wno-sign-compare", "-Wextra", "-Wpedantic", "-Wshadow", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
+    unused = [] if gpu else ["-Wno-unused-variable", "-Wno-unused-but-set-variable"]
+    include = "".join("#include <%s>\n" % h for h in headers)
     defs, runs, programs, counter, kept = {}, [], [], 0, ""
     for i in in_order(found, notes):
         line, lang, code, _, _ = found[i]
@@ -313,6 +325,11 @@ def run_cpp(found, notes, report, folder):
             continue
         if "reset" in notes[i]:
             defs, kept = {}, ""
+        for n in notes[i]:
+            m = re.fullmatch(r"use (week(\d+)/[\w.]+)", n)
+            if m:
+                flags += [] if "-Icpp" in flags else ["-Icpp", "-Icpp/common"]
+                include += f'#include "{m.group(1)}"\nusing namespace w{m.group(2)};\n'
         if any(n in ("skip", "skip-cpp") for n in notes[i]) or re.search(r"^\s*(\.\.\.|// \.\.\.)\s*$", code, re.M):
             continue
         if re.search(r"\bint main\(", code):
@@ -327,7 +344,7 @@ def run_cpp(found, notes, report, folder):
                 if d:
                     now[n] = t + "\n\n"
             body = "\n".join(t for t, d, _ in pieces if not d)
-            programs.append((i, line, "".join("#include <%s>\n" % h for h in HEADERS) + "\n" + "".join(now.values()) + f"int main() {{\n{body}\n}}\n"))
+            programs.append((i, line, include + "\n" + "".join(now.values()) + f"int main() {{\n{body}\n}}\n"))
             continue
         if in_class(notes[i]):
             cls = in_class(notes[i])
@@ -366,7 +383,7 @@ def run_cpp(found, notes, report, folder):
             statements = runs[-1][3] + '\nstd::fputs("\\x02", stdout);\n' + statements
         run = bool(statements.strip()) and "compile" not in notes[i]
         runs.append((i, line, dict(defs), statements, run))
-    out = ["#include <%s>\n" % h for h in HEADERS]
+    out = [include]
     # Only the newest state of the definitions and the blocks with statements need the compiler.
     for k, (i, line, d, statements, run) in enumerate(runs):
         last = k == len(runs) - 1
@@ -384,9 +401,9 @@ def run_cpp(found, notes, report, folder):
             out.append(f'    std::fputs("\\x01" "{line}\\n", stdout); block_{line}::run(); std::fflush(stdout);\n')
             ask.append((i, line))
     out.append("}\n")
-    (folder / "all.cpp").write_text("".join(out))
+    (folder / f"all{suffix}").write_text("".join(out))
     env = dict(os.environ, UBSAN_OPTIONS="print_stacktrace=1")
-    r = subprocess.run([cxx, *flags, "-Wno-unused-variable", "-Wno-unused-but-set-variable", "-o", str(folder / "all"), str(folder / "all.cpp")], capture_output=True, text=True)
+    r = subprocess.run([cxx, *flags, *unused, "-o", str(folder / "all"), str(folder / f"all{suffix}")], capture_output=True, text=True)
     if r.returncode or r.stderr.strip():
         report.fail(0, "cpp", "the compiler says:\n" + textwrap.indent(r.stderr[:6000], "    "))
     if not r.returncode and ask:
@@ -402,9 +419,9 @@ def run_cpp(found, notes, report, folder):
                 report.compare(line, "cpp", got[line].split("\x02")[-1], want)
     for i, line, code in programs:
         name = folder / f"program_{line}"
-        name.with_suffix(".cpp").write_text(code + "\n")
+        name.with_suffix(suffix).write_text(code + "\n")
         more = ["-std=c++26", "-fcontracts"] if "c++26" in notes[i] else []
-        r = subprocess.run([cxx, *flags, *more, "-o", str(name), str(name) + ".cpp"], capture_output=True, text=True)
+        r = subprocess.run([cxx, *flags, *more, "-o", str(name), str(name) + suffix], capture_output=True, text=True)
         if r.returncode or r.stderr.strip():
             report.fail(line, "cpp", "the compiler says:\n" + textwrap.indent(r.stderr[:3000], "    "))
         if r.returncode or "compile" in notes[i]:

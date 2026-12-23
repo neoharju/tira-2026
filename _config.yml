@@ -73,6 +73,15 @@ collections:
     name: Performance Engineering
     about: We measure where the time goes, and then we use the whole machine, with its vector instructions, all of its cores and a fast SSD.
     scene: queue
+  material_6:
+    output: true
+    permalink: /:title/
+    lang: en
+    nav_title: Part VI
+    nav_subtitle: Weeks 41–48
+    name: GPU Programs
+    about: We take the algorithms of the earlier parts to a processor that runs tens of thousands of threads at the same time.
+    scene: threads
   # The first version of Parts I–II, in Finnish and with Python.
   osa_1:
     output: true
@@ -142,6 +151,11 @@ defaults:
       type: material_5
     values:
       viz: [perf, simd, sort, query, parse, atomic, heap, service]
+  - scope:
+      path: ""
+      type: material_6
+    values:
+      viz: [lanes]
 
 # Files that are part of the repository but not of the website. In Jekyll 3
 # this list replaces the default one, so the defaults are repeated here.

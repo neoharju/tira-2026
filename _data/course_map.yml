@@ -212,3 +212,10 @@ week40:
     33: the open loop
     36: the query engine
     39: the batches
+week41:
+  short: GPUs
+  needs:
+    25: Little's law and the caches
+    34: the masks for lanes
+    36: the morsels
+    38: the locks

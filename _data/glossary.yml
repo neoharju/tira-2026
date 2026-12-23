@@ -65,6 +65,10 @@
   fi: "siirtonopeus"
   text: "How many bytes we can move in a second, for example from the main memory to the CPU."
   week: 33
+- en: "barrier"
+  fi: ""
+  text: "A place in the code where a thread waits until all threads of its group have arrived there."
+  week: 41
 - en: "baseline"
   fi: "vertailukohta"
   text: "A simple version of a program, with which we compare our own."
@@ -101,6 +105,10 @@
   fi: "bittikartta"
   text: "An array of bits, for example with one bit for each document."
   week: 21
+- en: "block (of threads)"
+  fi: ""
+  text: "A group of up to 1,024 threads on a GPU that run on the same SM and can work together."
+  week: 41
 - en: "Bloom filter"
   fi: "Bloom-suodatin"
   text: "A small array of bits that tells us that a key is certainly not in a set, or that it may be there."
@@ -281,6 +289,10 @@
   fi: "destruktori"
   text: "The function of a class that runs when an object disappears. It gives the memory of the object back."
   week: 6
+- en: "device"
+  fi: "laite"
+  text: "In a program with CUDA, the GPU and its memory. The CPU is called the host."
+  week: 41
 - en: "dictionary"
   fi: "sanakirja"
   text: "A data structure that stores a value for each key. In C++ it's called a *map*, for example `std::unordered_map`."
@@ -301,6 +313,10 @@
   fi: "etäisyys"
   text: "The length of the shortest path between two nodes."
   week: 8
+- en: "divergence"
+  fi: ""
+  text: "The lanes of a warp want to go different ways, so the warp has to execute both of them one after the other."
+  week: 41
 - en: "dynamic array"
   fi: "dynaaminen taulukko"
   text: "An array that moves to a larger place when it's full, so it can grow. A `std::vector` works in this way."
@@ -369,6 +385,10 @@
   fi: "roskienkeruu"
   text: "We find the data that nobody can reach any more, such as old versions of a row, and free its memory."
   week: 32
+- en: "GPU"
+  fi: "grafiikkasuoritin"
+  text: "A processor that was made for images. It runs tens of thousands of threads at the same time."
+  week: 41
 - en: "graph"
   fi: "verkko"
   text: "Nodes, and edges between them."
@@ -413,6 +433,10 @@
   fi: "heuristiikka"
   text: "An estimate that guides a search, for example the straight-line distance to the goal."
   week: 19
+- en: "host"
+  fi: "isäntä"
+  text: "In a program with CUDA, the CPU and its memory. The GPU is called the device."
+  week: 41
 - en: "indegree"
   fi: "tuloaste"
   text: "The number of edges that lead to a node."
@@ -465,6 +489,10 @@
   fi: "liitos"
   text: "We put the rows of two tables together when they have the same key."
   week: 36
+- en: "kernel (of a GPU)"
+  fi: ""
+  text: "A function that the host starts on the GPU, and that many threads execute at the same time."
+  week: 41
 - en: "key"
   fi: "avain"
   text: "The value by which we find an element or put it in order."
@@ -617,6 +645,10 @@
   fi: "olio"
   text: "A value whose type is a class."
   week: 6
+- en: "occupancy"
+  fi: ""
+  text: "How many of the places for warps in an SM are in use."
+  week: 41
 - en: "offline algorithm"
   fi: "offline-algoritmi"
   text: "An algorithm that needs its whole input before it gives the first answer."
@@ -673,6 +705,10 @@
   fi: "prosenttipiste"
   text: "The 99th percentile (p99) of some times is the time that 99 % of them don't exceed."
   week: 33
+- en: "pinned memory"
+  fi: ""
+  text: "Memory of the host whose pages the operating system can't move, so that the GPU can read and write it directly."
+  week: 41
 - en: "pivot"
   fi: "jakoalkio"
   text: "The element with which quicksort divides a list into smaller and larger elements."
@@ -797,6 +833,10 @@
   fi: "joukko"
   text: "A data structure that tells us whether a value is in it, such as `std::unordered_set`."
   week: 4
+- en: "shared memory (of a GPU)"
+  fi: ""
+  text: "A small and fast memory in each SM. All threads of a block can use it."
+  week: 41
 - en: "shortest path"
   fi: "lyhin polku"
   text: "The path with the fewest edges, or the one with the smallest sum of weights if the edges have weights."
@@ -817,6 +857,10 @@
   fi: "liukuva ikkuna"
   text: "A range that moves through a list step by step."
   week: 3
+- en: "SM (streaming multiprocessor)"
+  fi: ""
+  text: "The part of a GPU that is similar to a core. It has its own arithmetic units, registers and L1 cache."
+  week: 41
 - en: "snapshot"
   fi: "tilannevedos"
   text: "A transaction sees the database as it was at one moment, even if others change it."
@@ -865,6 +909,10 @@
   fi: "tila"
   text: "Everything that we have to know at one moment of a search. Each possible state is a node of a graph."
   week: 14
+- en: "stream"
+  fi: ""
+  text: "A queue of work for a GPU. The host puts copies and kernels into it, and they're done one after the other."
+  week: 41
 - en: "strongly connected component"
   fi: "vahvasti yhtenäinen komponentti"
   text: "A largest possible part of a directed graph where there's a path from each node to every other."
@@ -961,6 +1009,10 @@
   fi: "virtuaalimuisti"
   text: "Every program has addresses of its own, and the CPU translates them into places in the real memory."
   week: 25
+- en: "warp"
+  fi: ""
+  text: "A group of 32 threads on a GPU that execute the same instruction at the same time."
+  week: 41
 - en: "weight"
   fi: "paino"
   text: "A number that belongs to an edge, such as its length or its price."
