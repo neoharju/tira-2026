@@ -23,6 +23,7 @@ A Liquid comment before a block changes how it is used. It is not in the page.
     {% comment %}code: compile{% endcomment %}    compile it, but do not run it
     {% comment %}code: any-output{% endcomment %} run it, but do not compare the output
     {% comment %}code: reset{% endcomment %}      forget all earlier definitions
+    {% comment %}code: continue{% endcomment %}   C++: go on with the variables of the block before
 
 A block with {{ needs {% raw %} on the line before it and {% endraw %} on the
 line after it (or after the block in the other language).
@@ -270,6 +271,8 @@ def run_cpp(found, notes, report, folder):
             defs[n] = defs.get(n, "") + t + "\n\n"
         statements = "\n".join(t for t, d, _ in pieces if not d)
         counter += 1
+        if "continue" in notes[i] and runs:
+            statements = runs[-1][3] + '\nstd::fputs("\\x02", stdout);\n' + statements
         run = bool(statements.strip()) and "compile" not in notes[i]
         runs.append((i, line, dict(defs), statements, run))
     out = ["#include <%s>\n" % h for h in HEADERS]
@@ -305,7 +308,7 @@ def run_cpp(found, notes, report, folder):
             if line not in got:
                 report.fail(line, "cpp", "did not run")
             else:
-                report.compare(line, "cpp", got[line], want)
+                report.compare(line, "cpp", got[line].split("\x02")[-1], want)
     for i, line, code in programs:
         name = folder / f"program_{line}"
         name.with_suffix(".cpp").write_text(code + "\n")
