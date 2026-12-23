@@ -245,9 +245,10 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
 
     # A note stands before the first block of a pair, and it is for both.
-    notes = []
+    notes, second = [], False
     for i, b in enumerate(found):
-        notes.append(b[3] or (notes[-1] if i and b[4] and found[i - 1][1] in ("cpp", "python") and b[1] in ("cpp", "python") else []))
+        second = bool(i and b[4] and not second and {b[1], found[i - 1][1]} == {"cpp", "python"})
+        notes.append(notes[-1] if second and not b[3] else b[3])
 
     if args.only != "cpp":
         run_python(found, notes, report, folder)
