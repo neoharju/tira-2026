@@ -8,13 +8,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)  # for clangd and clang-tidy
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -g -DNDEBUG")  # -g lets perf and gdb show source lines
 
-add_compile_options(-Wall -Wextra -Wpedantic -Wshadow)
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wall$<SEMICOLON>-Wextra$<SEMICOLON>-Wpedantic$<SEMICOLON>-Wshadow>)
 option(TIRA_WERROR "Make warnings into errors (the CI uses this)" OFF)
 if(TIRA_WERROR)
-  add_compile_options(-Werror)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror>)
 endif()
 
 option(TIRA_REQUIRE_ALL "Stop if this computer cannot build weeks 17-40 (the CI uses this)" OFF)
+option(TIRA_GPU "Build weeks 41-48 instead of weeks 1-40 (the presets gpu and gpu-debug; needs CUDA)" OFF)
+option(TIRA_GPU_CHECK "Run the tests of weeks 41-48 in compute-sanitizer (the gpu-debug preset)" OFF)
 
 set(TIRA_SANITIZE "" CACHE STRING "Sanitizers to build with, for example address;undefined or thread")
 option(TIRA_FUZZ "Build the libFuzzer targets (with Clang; the fuzz preset)" OFF)
@@ -68,6 +70,12 @@ endif()
 
 enable_testing()
 
+# ---------------------------------------------------------------- Part VI
+if(TIRA_GPU)
+  include(cmake/gpu.cmake)
+  return()
+endif()
+
 # ---------------------------------------------------------------- Parts I and II
 #
 # Weeks 1-16 use only the standard library, so they build on any computer with
@@ -106,7 +114,7 @@ if(NOT "thread" IN_LIST TIRA_SANITIZE)
   endif()
 endif()
 
-# ---------------------------------------------------------------- Parts III-VI
+# ---------------------------------------------------------------- Parts III-V
 #
 # From week 17 on, all code may use AVX2, FMA and BMI2 (x86-64-v3, Intel
 # Haswell and AMD Zen or newer) and OpenMP. Functions that use AVX-512 say so
