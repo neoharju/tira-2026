@@ -30,7 +30,7 @@ chapter is unfolded, and the other parts are closed.
         {%- if current and p.sections %}
         <ul class="nav-sections">
           {%- for s in p.sections %}
-          {%- assign t = s.title | default: s %}{% assign a = s.anchor | default: t | slugify %}
+          {%- assign t = s.title | default: s %}{% assign a = s.anchor | default: t | remove: "'" | slugify %}
           <li><a href="#{{ a }}" data-anchor="{{ a }}">{{ t | remove: "\" }}</a></li>
           {%- endfor %}
         </ul>
