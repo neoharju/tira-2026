@@ -221,7 +221,7 @@
       if (t < 3) list.push({ k: "gap", t: "line", x: X, y: a, x2: X, y2: b, c: "is-dash is-c7" }, { k: "p1", t: "dot", x: X, y: b, r: 5.5, c: "is-c0 is-f", g: 0.2 });
       list.push({ k: "p0", t: "dot", x: X, y: a, r: 7.5, c: "is-c5 is-f", g: 0.3, z: 0.6 });
       [[num(rate(v, c)), 34, `in a ${v.name}`, "is-c5", 84], [num(rate(NODES[3], c)), 22, "in a Node256", "is-c0", 146]].forEach(([s, f, what, tone, y], i) => { if (!i || t < 3) list.push({ k: `v${i}`, t: "text", x: W - 6, y, s, a: "end", c: `is-num ${tone}`, f }, { k: `w${i}`, t: "text", x: W - 6, y: y + 12 + f / 2.4, s: what, a: "end" }); });
-      list.push({ k: "grab", t: "area", x: TX.X(2) - 14, y: 54, w: 384, h: 280, c: "is-line is-soft is-grab", say: `${c} children` });
+      list.push({ k: "grab", t: "area", x: TX.X(2) - 14, y: 54, w: 384, h: 280, c: "is-line is-soft is-grab is-across", say: `${c} children` });
       [["is-c7", "header"], ["is-c3", "key bytes or index"], ["is-c5", "pointers"]].forEach(([tone, s], i) => list.push({ k: `l${i}`, t: "dot", x: DX + [2, 74, 214][i], y: H - 12, r: 3.6, c: `${tone} is-f`, g: 0, o: 0.75 }, { k: `lt${i}`, t: "text", x: DX + [11, 83, 223][i], y: H - 12, s, a: "start", f: 11.5 }));
       board.draw(list, instant);
       show([["children", c, "is-cur"], ["the node", `${v.name}, ${comma(v.bytes)} bytes`], ["empty places for children", v.room - c]]);
@@ -775,7 +775,7 @@
       if (pair >= 0) list.push({ k: "pair", t: "area", x: col(2 * pair + 1) - 25, y: ROW.key - 27, w: BW + 50, h: 54, r: 12, c: "is-cur is-line", g: 0.3 });
 
       // On the map, each pair of bits from the top chooses a quadrant of the quadrant before.
-      list.push({ k: "map", t: "area", x: MX - 3, y: MY - 3, w: SIDE + 6, h: SIDE + 6, r: 8, c: "is-c7 is-line is-grab", say: `the map, the point is at ${px}, ${py}` });
+      list.push({ k: "map", t: "area", x: MX - 3, y: MY - 3, w: SIDE + 6, h: SIDE + 6, r: 8, c: "is-c7 is-line is-grab is-across", say: `the map, the point is at ${px}, ${py}` });
       for (let l = 3; l >= level; l--) {
         const size = 2 ** l, x0 = (px >> l) << l, y0 = (py >> l) << l, ux = (px >> (l + 1)) << (l + 1), uy = (py >> (l + 1)) << (l + 1);
         list.push({ k: `f${l}`, t: "area", x: MX + C * x0, y: MY + C * (N - y0 - size), w: C * size, h: C * size, r: Math.min(6, 3 + l), c: `is-cur ${l === pair ? "" : "is-line"}`, start: [MX + C * ux, MY + C * (N - uy - 2 * size), 2 * C * size, 2 * C * size], g: l === pair ? 0.3 : 0 });
@@ -904,7 +904,7 @@
           named.filter(Boolean).forEach((q, i) => { const s = 1 + 26 / Math.max(20, q.d * g.step), w = name(q.d).length > 1 ? 40 : 24; list.push({ k: `${g.id}d${i}`, t: "cell", x: g.cx + hx + (q.x - hx) * s, y: CY + hy + (q.y - hy) * s, w, h: 20, r: 6, s: name(q.d), f: 13, c: `is-mono ${q.d > k + 0.01 ? "is-bad is-f" : "is-c7 is-f"}`, g: 0 }); });
         }
         list.push({ k: `${g.id}n`, t: "text", x: g.cx, y: 9, s: g.name, c: "is-strong", f: 15 }, { k: `${g.id}s`, t: "text", x: g.cx, y: H - 26, s: `${g.rule} = ${plural(g.size(k), "cell")}`, c: "is-num is-cur", f: 15 }, { k: `${g.id}q`, t: "text", x: g.cx, y: H - 7, s: k ? `${(100 * g.round[k]).toFixed(0)} % of the area is in the circle` : "the cell of the point", f: 12.5 });
-        list.push({ k: `${g.id}map`, t: "area", x: box[0], y: box[1], w: box[2], h: box[3], c: "is-line is-soft is-grab", say: `the point on the ${g.name}` }, { k: `${g.id}p`, t: "dot", x: g.cx + p[0], y: CY + p[1], r: 7, c: "is-cur is-f is-grab", g: 0.35, z: 0.8 });
+        list.push({ k: `${g.id}map`, t: "area", x: box[0], y: box[1], w: box[2], h: box[3], c: "is-line is-soft is-grab is-across", say: `the point on the ${g.name}` }, { k: `${g.id}p`, t: "dot", x: g.cx + p[0], y: CY + p[1], r: 7, c: "is-cur is-f is-grab", g: 0.35, z: 0.8 });
       });
       board.draw(list, instant);
       dots.set({ x: X, y: Y, c }, { time: 0.45, instant });
@@ -1156,7 +1156,7 @@
 
     function draw(f, i, instant) {
       const list = [], hot = instant || soft, qx = X(q[0]), qy = Y(q[1]), color = new Array(N).fill(0), here = (t) => { const [x, y, w, h] = t.l < 0 ? [X(points[t.i][0]) - 3, Y(points[t.i][1]) - 3, 6, 6] : rect(levels[t.l][t.i].box); return [x + w / 2, y + h / 2, w, h]; };
-      list.push({ k: "map", t: "area", x: 0.5, y: 0.5, w: W - 1, h: MAP, r: 8, c: "is-c7 is-line is-grab", say: near ? "the query point" : "the query box" });
+      list.push({ k: "map", t: "area", x: 0.5, y: 0.5, w: W - 1, h: MAP, r: 8, c: "is-c7 is-line is-grab is-across", say: near ? "the query point" : "the query box" });
       if (near) {
         const now = places(f.queue), before = i ? places(player.frames[i - 1].queue).at : null, from = f.take && before && before.get(key(f.take)), r = U * f.front;
         for (const t of f.read) { const [x, y, w, h] = rect(levels[t.l][t.i].box), fresh = t === f.take; list.push({ k: `r${key(t)}`, t: "area", x, y, w, h, r: 3, c: "is-cur", o: t.l === top ? 0.25 : fresh ? 1 : 0.7, start: fresh && from ? [from[0] - 7, from[1] - 7, 14, 14] : null, g: fresh && t.l === LEAF ? 0.25 : 0 }); }

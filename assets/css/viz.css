@@ -499,7 +499,7 @@ html.dark .viz {
   --vz-c6: #f17ac0; --vz-c7: #a3b0c2;
   --vz-r0: #4f9cf9; --vz-r1: #9b8cf2; --vz-r2: #f17ac0; --vz-r3: #f2814f; --vz-r4: #f7c548;
 }
-.bd-wrap { position: relative; isolation: isolate; overflow-x: auto; overscroll-behavior-x: contain; }
+.bd-wrap { position: relative; isolation: isolate; overflow: auto hidden; overscroll-behavior-x: contain; }   /* if it could scroll by a single pixel, the page would stop there */
 .bd { display: block; width: 100%; height: auto; margin: 0 auto; overflow: visible; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .bd .is-c0 { --tone: var(--vz-c0); } .bd .is-c1 { --tone: var(--vz-c1); } .bd .is-c2 { --tone: var(--vz-c2); } .bd .is-c3 { --tone: var(--vz-c3); }
 .bd .is-c4 { --tone: var(--vz-c4); } .bd .is-c5 { --tone: var(--vz-c5); } .bd .is-c6 { --tone: var(--vz-c6); } .bd .is-c7 { --tone: var(--vz-c7); }
@@ -549,7 +549,8 @@ html:not(.dark) .is-f:is(.is-c0, .is-c2, .is-c3) > .bd-t, html:not(.dark) .is-v.
 html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
 .is-pick { cursor: pointer; }
 .is-pick > .bd-r, .is-grab > .bd-r, .bd-area:is(.is-pick, .is-grab) { pointer-events: all; }   /* also a shape without a colour can be clicked */
-.is-grab { cursor: grab; touch-action: none; }
+.is-grab { display: block; cursor: grab; touch-action: none; }   /* a finger moves the shape and doesn't scroll the page. For an inline shape, the browser ignores touch-action. */
+.is-grab.is-across { touch-action: pan-y; }      /* a large shape: from side to side, a finger moves it, and up and down it scrolls the page */
 .bd.is-held, .bd.is-held .is-grab { cursor: grabbing; }
 .bd-wrap:focus { outline: none; }
 .bd-wrap:focus-visible { border-radius: 12px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vz-cur) 60%, transparent); }
