@@ -49,6 +49,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -n "$week" ] && [ -n "$submission" ] && [ -n "$out" ] || usage
+[[ "$week" =~ ^[0-9]+$ ]] && week=$(printf '%02d' "$((10#$week))")  # the folder of week 1 is week01
 [[ "$week" =~ ^[0-9]+$ ]] && [ -d "$template/week$week" ] || { echo "no week $week in $template" >&2; exit 2; }
 command -v bwrap > /dev/null || { echo "bubblewrap (bwrap) is needed" >&2; exit 2; }
 if [ "$(id -u)" = 0 ]; then
@@ -211,21 +212,35 @@ run() {
     return 0
 }
 
-targets=(--target "w${week}_test" --target "w${week}_bench")
+# Weeks 1-16 have no threads and no speed goals: only the tests, in the debug and the release build. The release
+# build has the full speed, thus its time limits (in the CMake file of the week) show if an algorithm is too slow.
+basics=false
+[ "$((10#$week))" -le 16 ] && basics=true
+
+targets=(--target "w${week}_test")
+[ -f "$template/week$week/bench.cpp" ] && targets+=(--target "w${week}_bench")
 [ "$week" = 40 ] && targets=(--target w40_tests --target w40_bench)  # also the tests of the week that the engine comes from
 run configure-debug "$cmake" --preset debug -DCMAKE_CXX_COMPILER="$gcc"
 run build-debug "$cmake" --build --preset debug -j "$threads" "${targets[@]}"
 run tests-debug "$ctest" --preset debug -R "^w$week\." --timeout "$step_timeout"
-run configure-tsan "$cmake" --preset tsan -DCMAKE_CXX_COMPILER="$clang"
-run build-tsan "$cmake" --build --preset tsan -j "$threads" "${targets[@]}"
-run tests-tsan "$ctest" --preset tsan -R "^w$week\." --timeout "$step_timeout"
+if ! $basics; then
+    run configure-tsan "$cmake" --preset tsan -DCMAKE_CXX_COMPILER="$clang"
+    run build-tsan "$cmake" --build --preset tsan -j "$threads" "${targets[@]}"
+    run tests-tsan "$ctest" --preset tsan -R "^w$week\." --timeout "$step_timeout"
+fi
 run configure-release "$cmake" --preset release -DCMAKE_CXX_COMPILER="$gcc"
 run build-release "$cmake" --build --preset release -j "$threads" "${targets[@]}"
+$basics && run tests-release "$ctest" --preset release -R "^w$week\." --timeout "$step_timeout"
 
 # The benchmark program does all tasks in one process. If the code of one task stops this process, the
 # other tasks have no result, and this is not their fault. Thus each task without a line runs again, alone.
 bench="./build/release/week$week/w${week}_bench"
-bench_tasks=$(grep -oE '\{"task[0-9]+"' "$template/week$week/bench.cpp" | tr -d '{"' | sort -u -V | tr '\n' ' ') || true
+bench_tasks=""
+if [ -f "$template/week$week/bench.cpp" ]; then
+    bench_tasks=$(grep -oE '\{"task[0-9]+"' "$template/week$week/bench.cpp" | tr -d '{"' | sort -u -V | tr '\n' ' ') || true
+else
+    runs=0
+fi
 for r in $(seq 1 "$runs"); do
     run "bench-$r" env TIRA_SEED=random "$bench"
     for t in $bench_tasks; do
@@ -252,6 +267,19 @@ def ctest(name):
     return status
 
 debug, tsan = ctest("tests-debug"), ctest("tests-tsan")
+
+if int(week) <= 16:  # Parts I and II: only tests. The time limits of the release build show slow algorithms.
+    release = ctest("tests-release")
+    print(f"week {int(week)}\n")
+    print(f"{'task':<8}{'debug tests':<14}{'release tests':<16}result")
+    points = 0
+    for t in sorted(set(debug) | set(release), key=lambda t: (len(t), t)):
+        d, r = debug.get(t, "-"), release.get(t, "-")
+        points += (ok := d == "pass" and r == "pass")
+        print(f"{t:<8}{d:<14}{r:<16}{'PASS' if ok else 'FAIL'}")
+    print(f"\npoints: {points}")
+    sys.exit()
+
 speed = {}  # task -> list of run results: True (goal reached), False, or None (no goal).
 silent = {}  # task -> the number of runs that gave no result, also when the task ran alone.
 for r in range(1, runs + 1):

@@ -48,6 +48,7 @@ fi:
   source_aria: Lähdekoodi GitHubissa
   chapter: Luku
   reading_time: noin %d min
+  code_switch: Koodin kieli
   chapters_label: Luvut
   prev_chapter: Edellinen luku
   next_chapter: Seuraava luku
@@ -100,6 +101,7 @@ en:
   source_aria: Source on GitHub
   chapter: Chapter
   reading_time: about %d min
+  code_switch: Language of the code
   chapters_label: Chapters
   prev_chapter: Previous chapter
   next_chapter: Next chapter

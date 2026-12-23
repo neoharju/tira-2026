@@ -6,6 +6,8 @@
             it, the board does it.
    Points   a cloud of many thousand points in a part of a board
    Lines    thousands of straight lines that stay where they are: the streets of a map
+   Program  the same program in C++ and in Python, with one switch for the whole site
+   t        a text in the language of the page: t("in English", "suomeksi")
    tools    buttons, switches and sliders below a figure
 
    A shape of a board:
@@ -44,10 +46,10 @@
 
   const T = V.lang === "en" ? {
     board: "Drawing. The arrow keys choose a part, and Enter uses it.", part: "part", of: "of",
-    held: "You hold it. The arrow keys move it, and Enter puts it down.", down: "Put down.",
+    held: "You hold it. The arrow keys move it, and Enter puts it down.", down: "Put down.", codeLang: "Language of the code",
   } : {
     board: "Kuva. Nuolinäppäimet valitsevat osan, ja Enter käyttää sitä.", part: "osa", of: "/",
-    held: "Osa on kädessäsi. Nuolinäppäimet siirtävät sitä, ja Enter laskee sen.", down: "Laskettu.",
+    held: "Osa on kädessäsi. Nuolinäppäimet siirtävät sitä, ja Enter laskee sen.", down: "Laskettu.", codeLang: "Koodin kieli",
   };
   let boards = 0;
 
@@ -538,6 +540,44 @@
     return player;
   }
 
+  /* The code next to a figure of Parts I and II, in C++ and in Python. A mark at the end of a line gives the line a name
+     (`x += 1  §add`, or two names: `§add,loop`), and set("add", "loop") lights the lines with these names in both
+     languages. The reader chooses the language in the head of the figure, and the whole site follows (site.js).
+     A Finnish page has only Python, because the Finnish chapters have it too. */
+  class Program {
+    constructor(ui, { cpp, python }) {
+      const both = V.lang === "en" && cpp && python;
+      this.el = h("div", { class: `viz-panel is-code${both ? " viz-program" : ""}` });
+      this.parts = [];
+      this.names = [];
+      for (const [lang, text] of [["cpp", V.lang === "en" || !python ? cpp : null], ["python", V.lang === "fi" || !cpp || both ? python : null]]) {
+        if (!text) continue;
+        const at = new Map(), code = text.replace(/^\n|\n\s*$/g, "").split("\n").map((line, i) => {
+          const m = /^(.*?)\s*§([\w,-]+)\s*$/.exec(line);
+          if (!m) return line;
+          for (const n of m[2].split(",")) at.set(n, [...(at.get(n) || []), i + 1]);
+          return m[1];
+        });
+        const panel = new V.CodePanel(this.el, code.join("\n"), lang === "cpp" ? "c++" : "python");
+        panel.el.classList.add(`is-${lang}`);
+        if (panel.el.classList.contains("is-wide")) this.el.classList.add("is-wide");
+        this.parts.push({ panel, at });
+      }
+      ui.side.appendChild(this.el);
+      if (!both) return;
+      const now = document.documentElement.dataset.code || "cpp";
+      const buttons = h("span", { class: "code-switch", role: "group", "aria-label": T.codeLang },
+        ...[["cpp", "C++"], ["python", "Python"]].map(([lang, name]) => h("button", { type: "button", "data-code-lang": lang, "aria-pressed": String(lang === now), text: name })));
+      ui.head.insertBefore(buttons, ui.head.querySelector(".viz-full"));
+      document.addEventListener("tira:code", () => this.set(...this.names));   // a hidden panel cannot scroll to its line
+    }
+    set(...names) {
+      this.names = names;
+      for (const { panel, at } of this.parts) panel.set(names.flat().flatMap((n) => at.get(n) || []));
+    }
+  }
+  const t = (en, fi) => (V.lang === "en" ? en : fi);
+
   // A line of numbers below a drawing.
   function facts(parent) {
     const box = h("div", { class: "en-stats bd-facts" });
@@ -556,5 +596,5 @@
   const comma = (n) => Math.round(n).toLocaleString("en-US");
   const range = (n, f = (i) => i) => Array.from({ length: n }, (_, i) => f(i));
 
-  V.kit = { Board, Points, Lines, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, story, plural, comma, range };
+  V.kit = { Board, Points, Lines, Program, t, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, story, plural, comma, range };
 })();

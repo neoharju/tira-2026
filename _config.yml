@@ -28,6 +28,24 @@ permalink: /:title/
 # their folder (_material_3 …) has chapters. `scene` is the picture of the part
 # on the front page (assets/js/home-worker.js).
 collections:
+  material_1:
+    output: true
+    permalink: /:title/
+    lang: en
+    nav_title: Part I
+    nav_subtitle: Weeks 1–8
+    name: Foundations
+    about: We learn C++ together with the first algorithms and data structures, from lists and hash tables to trees and graphs.
+    scene: sort
+  material_2:
+    output: true
+    permalink: /:title/
+    lang: en
+    nav_title: Part II
+    nav_subtitle: Weeks 9–16
+    name: Algorithm Design
+    about: We look at the ideas behind good algorithms, with search, dynamic programming, search trees, shortest paths and flows.
+    scene: tree
   material_3:
     output: true
     permalink: /:title/
@@ -98,6 +116,17 @@ defaults:
       type: osa_2
     values:
       lang: fi
+  # Parts I and II have their code in C++ and in Python (the switch is in site.js and main.css).
+  - scope:
+      path: ""
+      type: material_1
+    values:
+      two_languages: true
+  - scope:
+      path: ""
+      type: material_2
+    values:
+      two_languages: true
   - scope:
       path: ""
       type: material_3

@@ -18,14 +18,14 @@
   const T = root.lang === "en" ? {
     readDone: "Finished", timeLeft: (n) => `about ${n} min left`, anchor: "Link to this section",
     terminal: "terminal", output: "output", copy: "Copy", copied: "Copied", copyFailed: "Failed",
-    copyAria: "Copy the code to the clipboard", loading: "Loading the index…", noResults: "No results for",
+    copyAria: "Copy the code to the clipboard", codeSwitch: "Language of the code", loading: "Loading the index…", noResults: "No results for",
     chapter: "Chapter", page: "Page", results: (n) => (n === 1 ? "1 result" : `${n} results`),
     showFigure: "Show the figure", hideFigure: "Hide the figure",
     menuOpen: "Open menu", menuClose: "Close menu",
   } : {
     readDone: "Luettu", timeLeft: (n) => `noin ${n} min jäljellä`, anchor: "Linkki tähän kohtaan",
     terminal: "terminaali", output: "tuloste", copy: "Kopioi", copied: "Kopioitu", copyFailed: "Ei onnistunut",
-    copyAria: "Kopioi koodi leikepöydälle", loading: "Ladataan hakemistoa…", noResults: "Ei tuloksia haulle",
+    copyAria: "Kopioi koodi leikepöydälle", codeSwitch: "Koodin kieli", loading: "Ladataan hakemistoa…", noResults: "Ei tuloksia haulle",
     chapter: "Luku", page: "Sivu", results: (n) => (n === 1 ? "1 tulos" : `${n} tulosta`),
     showFigure: "Näytä kuva", hideFigure: "Piilota kuva",
     menuOpen: "Avaa valikko", menuClose: "Sulje valikko",
@@ -154,6 +154,7 @@
       if (event.data === "theme") applyTheme();
       if (event.data === "zen") setZen(store.get("tira-zen") === "1", false);
       if (event.data === "size") setSize(store.get("tira-font-size") || "normal", false);
+      if (event.data === "code") { root.dataset.code = store.get("tira-code") === "python" ? "python" : "cpp"; showCodeLang(); }
     };
   }
 
@@ -337,10 +338,56 @@
     cpp: "c++", "c++": "c++", js: "javascript", javascript: "javascript", java: "java",
   };
 
+  /* ------------------------------------------- C++ or Python (Parts I and II)
+     A button with data-code-lang chooses the language for the whole site. The button stays where it is on the
+     screen, although all the blocks above it change their heights. */
+  function showCodeLang() {
+    const lang = root.dataset.code;
+    $$("[data-code-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.codeLang === lang)));
+    document.dispatchEvent(new CustomEvent("tira:code", { detail: { lang } }));
+  }
+
+  function setCodeLang(lang, near) {
+    if (root.dataset.code === lang) return;
+    const top = near && near.getBoundingClientRect().top;
+    root.dataset.code = lang;
+    store.set("tira-code", lang === "python" ? lang : null);
+    showCodeLang();
+    if (near) window.scrollBy({ top: near.getBoundingClientRect().top - top, behavior: "instant" });
+    if (channel) channel.postMessage("code");
+  }
+
+  function initCodeLang() {
+    showCodeLang();
+    document.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-code-lang]");
+      if (button) setCodeLang(button.dataset.codeLang, button);
+    });
+  }
+
+  function codeSwitch() {
+    const group = document.createElement("span");
+    group.className = "code-switch";
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", T.codeSwitch);
+    for (const [lang, name] of [["cpp", "C++"], ["python", "Python"]]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.codeLang = lang;
+      b.textContent = name;
+      b.setAttribute("aria-pressed", String(root.dataset.code === lang));
+      group.appendChild(b);
+    }
+    return group;
+  }
+
   function enhanceCode() {
     const blocks = $$(".main .prose div.highlighter-rouge, .main .prose figure.highlight")
       .filter((b) => !b.closest(".code-block"));
     for (const block of blocks) {
+      if (block.closest(".code-block")) continue;   // the Python half of a pair
+      const other = block.matches(".is-two .language-cpp") && block.nextElementSibling;
+      const python = other && other.matches(".language-python") ? other : null;
       let lang = "";
       const cls = Array.from(block.classList).find((c) => c.startsWith("language-"));
       if (cls) lang = cls.slice(9);
@@ -352,7 +399,8 @@
       const terminal = lang === "console" || lang === "plaintext" || lang === "text";
 
       const wrap = document.createElement("div");
-      wrap.className = `code-block${terminal ? " is-terminal" : ""}`;
+      wrap.className = `code-block${terminal ? " is-terminal" : ""}${python ? " is-pair" : ""}`;
+      for (const only of ["in-cpp", "in-py"]) if (block.classList.contains(only)) wrap.classList.add(only);
       const head = document.createElement("div");
       head.className = "code-head";
 
@@ -365,7 +413,8 @@
         head.appendChild(t);
         titleEl.remove();
       }
-      if (lang) {
+      if (python) head.appendChild(codeSwitch());
+      else if (lang) {
         const l = document.createElement("span");
         l.className = "code-lang";
         l.textContent = LANG_LABELS[lang] || lang;
@@ -376,12 +425,13 @@
       btn.className = "copy-btn";
       btn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>${T.copy}</span>`;
       btn.setAttribute("aria-label", T.copyAria);
-      btn.addEventListener("click", () => copyCode(block, btn));
+      btn.addEventListener("click", () => copyCode(python && root.dataset.code === "python" ? python : block, btn));
       head.appendChild(btn);
 
       block.parentNode.insertBefore(wrap, block);
       wrap.appendChild(head);
       wrap.appendChild(block);
+      if (python) wrap.appendChild(python);
     }
   }
 
@@ -755,6 +805,7 @@
     renderMath();
     enhanceHeadings();
     enhanceCode();
+    initCodeLang();
     wrapTables();
     initTasks();
     initFigureFolds();

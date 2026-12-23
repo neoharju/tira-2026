@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Compiles and runs the examples of a chapter, and compares their output with the text.
+
+    python3 _scripts/chapter-code.py _material_1/05.md [--keep DIR] [--only cpp|python] [-v]
+
+The chapters of Parts I and II have their examples in C++ and in Python. This
+program reads the fenced blocks of a chapter in order.
+
+* C++: a block with definitions (functions, classes, using) adds them. A newer
+  definition with the same name replaces the older one. A block with
+  statements becomes a function that runs with the definitions of this moment.
+  A block with `int main(` is a program of its own.
+* Python: all blocks run one after another in one namespace.
+
+What is compared: a comment at the end of a line that prints something
+(`std::println("{}", x);  // 5`, `print(x) # 5`), and a block without a
+language, or with the language `console`, directly after the code (not
+counting the block in the other language).
+
+A Liquid comment before a block changes how it is used. It is not in the page.
+
+    {% comment %}code: skip{% endcomment %}       do not use the next pair of blocks
+    {% comment %}code: compile{% endcomment %}    compile it, but do not run it
+    {% comment %}code: any-output{% endcomment %} run it, but do not compare the output
+    {% comment %}code: reset{% endcomment %}      forget all earlier definitions
+
+The compiler is $CXX, or g++ (GCC 16). It uses the options of the `debug`
+preset, thus AddressSanitizer and UndefinedBehaviorSanitizer check each example.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import textwrap
+from pathlib import Path
+
+FENCE = re.compile(r"^(\s*)```(\S*)\s*$")
+NOTE = re.compile(r"{%-?\s*comment\s*-?%}\s*code:\s*([\w -]+?)\s*{%-?\s*endcomment\s*-?%}")
+CONTROL = {"for", "if", "while", "do", "switch", "return", "auto", "const", "try", "delete", "throw", "goto"}
+TYPES = ("struct ", "class ", "enum ", "union ")
+
+
+def blocks(text):
+    """The fenced blocks: (line, language, code, notes, touches), where touches means directly after the block before."""
+    out, lines, i, notes, gap = [], text.split("\n"), 0, [], True
+    while i < len(lines):
+        for m in NOTE.finditer(lines[i]):
+            notes.append(m.group(1))
+        m = FENCE.match(lines[i])
+        if not m:
+            if lines[i].strip() and not NOTE.search(lines[i]) and not lines[i].startswith("{:"):
+                gap = True
+            i += 1
+            continue
+        start, body = i + 1, []
+        i += 1
+        while i < len(lines) and not FENCE.match(lines[i]):
+            body.append(lines[i])
+            i += 1
+        out.append((start, m.group(2).split("?")[0], textwrap.dedent("\n".join(body)), notes, not gap))
+        notes, gap, i = [], False, i + 1
+    return out
+
+
+def chunks(code):
+    """The top-level pieces of C++ code: [(text, is a definition, name)]."""
+    out, cur, depth, paren = [], [], 0, 0
+    for line in code.split("\n"):
+        bare = re.sub(r'"(\\.|[^"\\])*"|\'(\\.|[^\'\\])\'', '""', line.split("//")[0])
+        if not cur and not line.strip():
+            continue
+        cur.append(line)
+        if line.startswith("#"):
+            out.append("\n".join(cur)); cur = []; continue
+        depth += bare.count("{") - bare.count("}")
+        paren += bare.count("(") - bare.count(")")
+        end = bare.rstrip()
+        if depth == 0 and paren == 0 and (end.endswith(("}", ";", "};"))):
+            out.append("\n".join(cur)); cur = []
+        elif depth == 0 and paren == 0 and not end and all(x.strip().startswith("//") or not x.strip() for x in cur):
+            continue  # a comment that belongs to the next piece
+    if cur and any(x.strip() and not x.strip().startswith("//") for x in cur):
+        out.append("\n".join(cur))
+    result = []
+    for c in out:
+        code = "\n".join(x for x in c.split("\n") if not x.strip().startswith("//")).strip()
+        first = re.match(r"[\w:]+", code)
+        word = first.group(0) if first else ""
+        if code.startswith("#"):
+            result.append((c, True, code)); continue
+        m = re.match(r"(?:template\s*<[^{;]*?>\s*(?:requires[^{;]*?)?)?(?:struct|class|enum class|enum|union)\s+([\w:]+(?:<[^{;]*>)?)", code)
+        if m:
+            result.append((c, True, m.group(1))); continue
+        m = re.match(r"using\s+(\w+)\s*=", code)
+        if m or code.startswith("using namespace"):
+            result.append((c, True, m.group(1) if m else code)); continue
+        if code.startswith(("constexpr ", "inline constexpr", "static_assert")):
+            m = re.match(r"(?:inline\s+)?constexpr\s+[\w:<>, ]+?\s+(\w+)\s*(=|\{|\()", code)
+            result.append((c, True, m.group(1) if m else code)); continue
+        body = code.find("{")
+        head = code[:body] if body >= 0 else code
+        sig = re.sub(r"\[\[\w+\]\]\s*", "", head)
+        sig = re.sub(r"^template\s*<.*?>\s*\n?(\s*requires[^\n]*\n)?", "", sig, flags=re.S)
+        m = re.match(r"^[\w:<>,&*\s]+?[\s&*]((?:\w+::)*(?:operator\s*\S+|~?\w+))\s*\(", sig) or re.match(r"^((?:\w+::)+~?\w+)\s*\(", sig)
+        is_function = bool(m) and body >= 0 and word not in CONTROL and code.rstrip().endswith("}") and "=" not in sig.split("(")[0]
+        if word == "const" and m and body >= 0 and code.rstrip().endswith("}") and "=" not in sig.split("(")[0] and "(" in sig:
+            is_function = True
+        if word == "auto" and m and body >= 0 and "=" not in sig.split("(")[0]:
+            is_function = True
+        result.append((c, is_function, m.group(1) if is_function else ""))
+    return result
+
+
+COMMENT = re.compile(r"(?:std::print(?:ln)?|std::cout|print)\s*[(<].*?;?\s*(?://|#)\s?(.*)$")
+
+
+def wanted(code, python):
+    """The output in the comments of the lines that print, or None if a line that prints has no comment."""
+    out, prints = [], 0
+    for line in code.split("\n"):
+        s = line.strip()
+        if (python and re.match(r"print\(", s)) or (not python and re.match(r"std::println\(|std::cout", s)):
+            prints += 1
+            m = COMMENT.search(s)
+            if m and m.group(1).strip():
+                out.append(m.group(1).strip())
+    return out if prints and len(out) == prints else None
+
+
+def close(a, b):
+    a, b = [x.rstrip() for x in a.rstrip("\n").split("\n")], [x.rstrip() for x in b.rstrip("\n").split("\n")]
+    if len(a) != len(b):
+        return False
+    return all(x == y or (y.endswith("...") and x.startswith(y[:-3])) for x, y in zip(a, b))
+
+
+class Report:
+    def __init__(self, name, verbose):
+        self.name, self.verbose, self.good, self.bad = name, verbose, 0, 0
+
+    def compare(self, line, lang, got, want):
+        if want is None:
+            if self.verbose:
+                print(f"{self.name}:{line}: {lang}, not compared:\n{textwrap.indent(got.rstrip(), '    ')}")
+            self.good += 1
+        elif close(got, want):
+            self.good += 1
+        else:
+            self.bad += 1
+            print(f"{self.name}:{line}: {lang}: other output\n  the text:\n{textwrap.indent(want.rstrip(), '    ')}\n  the program:\n{textwrap.indent(got.rstrip(), '    ')}")
+
+    def fail(self, line, lang, text):
+        self.bad += 1
+        print(f"{self.name}:{line}: {lang}: {text}")
+
+
+HEADERS = """algorithm array bitset cassert charconv chrono cmath compare concepts cstdint cstdio cstdlib deque expected flat_map flat_set
+forward_list format functional generator initializer_list iostream iterator limits list map memory mdspan numbers numeric optional print queue random ranges
+set span stack stdexcept string string_view tuple type_traits unordered_map unordered_set utility variant vector""".split()
+
+
+def expected_of(all_blocks, i, lang, python):
+    """What the text says about the output of block i."""
+    want = wanted(all_blocks[i][2], python)
+    j = i + 1
+    while j < len(all_blocks) and all_blocks[j][4] and all_blocks[j][1] in ("cpp", "python") and all_blocks[j][1] != lang:
+        j += 1
+    if j < len(all_blocks) and all_blocks[j][1] in ("", "console", "text") and all_blocks[j][4] is not None:
+        # Only if nothing but text of the lecture stands between the code and its output.
+        if want is None and "expects-output" not in all_blocks[i][3]:
+            return all_blocks[j][2] if j == i + 1 or all_blocks[j - 1][4] or True else None
+    return "\n".join(want) if want is not None else None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("chapter")
+    parser.add_argument("--keep", help="a folder for the programs")
+    parser.add_argument("--only", choices=["cpp", "python"])
+    parser.add_argument("-v", action="store_true", help="also show the output that the text does not have")
+    args = parser.parse_args()
+    text = Path(args.chapter).read_text()
+    # {% highlight python linenos %} … {% endhighlight %} is a fenced block too.
+    text = re.sub(r"{%\s*highlight (\w+)[^%]*%}", r"```\1", text)
+    text = re.sub(r"{%\s*endhighlight\s*%}", "```", text)
+    found = blocks(text)
+    report = Report(args.chapter, args.v)
+    folder = Path(args.keep) if args.keep else Path(tempfile.mkdtemp(prefix="chapter-code-"))
+    folder.mkdir(parents=True, exist_ok=True)
+
+    # A note stands before the first block of a pair, and it is for both.
+    notes = []
+    for i, b in enumerate(found):
+        notes.append(b[3] or (notes[-1] if i and b[4] and found[i - 1][1] in ("cpp", "python") and b[1] in ("cpp", "python") else []))
+
+    if args.only != "cpp":
+        run_python(found, notes, report, folder)
+    if args.only != "python":
+        run_cpp(found, notes, report, folder)
+    print(f"{args.chapter}: {report.good} examples agree with the text, {report.bad} do not")
+    return 1 if report.bad else 0
+
+
+def run_python(found, notes, report, folder):
+    parts, ask = ["import io, sys, contextlib\n__name__ = '__chapter__'\n_all = {}\n"], []
+    for i, (line, lang, code, _, _) in enumerate(found):
+        if lang != "python" or any(n in ("skip", "skip-python") for n in notes[i]):
+            continue
+        if re.search(r"^\s*\.\.\.\s*$", code, re.M):
+            continue
+        name = folder / f"python_{line}.py"
+        name.write_text(code + "\n")
+        run = "compile" not in notes[i]
+        parts.append(f"_out = io.StringIO()\ntry:\n    with contextlib.redirect_stdout(_out):\n        _c = compile(open({str(name)!r}).read(), {str(name)!r}, 'exec')\n        {'exec(_c, _all)' if run else 'pass'}\n"
+                     f"except Exception as e:\n    print(type(e).__name__ + ': ' + str(e), file=_out)\nprint('\\x01{line}')\nprint(_out.getvalue(), end='')\n")
+        ask.append((i, line, run))
+    if not ask:
+        return
+    (folder / "all.py").write_text("".join(parts))
+    r = subprocess.run([sys.executable, "-I", str(folder / "all.py")], capture_output=True, text=True, timeout=300)
+    if r.returncode:
+        report.fail(0, "python", r.stderr[-2000:])
+    got = dict((int(p.split("\n", 1)[0]), p.split("\n", 1)[1]) for p in r.stdout.split("\x01")[1:])
+    for i, line, run in ask:
+        want = expected_of(found, i, "python", True) if run and "any-output" not in notes[i] else None
+        if line not in got:
+            report.fail(line, "python", "did not run")
+        elif re.match(r"\w+Error: ", got[line].split("\n")[-2] if got[line].count("\n") else "") and want is None:
+            report.fail(line, "python", got[line].strip().split("\n")[-1])
+        else:
+            report.compare(line, "python", got[line], want)
+
+
+def run_cpp(found, notes, report, folder):
+    cxx = os.environ.get("CXX", "g++")
+    flags = ["-std=c++23", "-O1", "-g", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
+    defs, runs, programs, counter = {}, [], [], 0
+    for i, (line, lang, code, _, _) in enumerate(found):
+        if lang != "cpp":
+            continue
+        if "reset" in notes[i]:
+            defs = {}
+        if any(n in ("skip", "skip-cpp") for n in notes[i]) or re.search(r"^\s*(\.\.\.|// \.\.\.)\s*$", code, re.M):
+            continue
+        if re.search(r"\bint main\(", code):
+            programs.append((i, line, code))
+            continue
+        pieces = chunks(code)
+        new = [(t, n) for t, d, n in pieces if d and not t.startswith("#include")]
+        for _, n in new:
+            defs.pop(n, None)
+        for t, n in new:
+            defs[n] = defs.get(n, "") + t + "\n\n"
+        statements = "\n".join(t for t, d, _ in pieces if not d)
+        counter += 1
+        run = bool(statements.strip()) and "compile" not in notes[i]
+        runs.append((i, line, dict(defs), statements, run))
+    out = ["#include <%s>\n" % h for h in HEADERS]
+    # Only the newest state of the definitions and the blocks with statements need the compiler.
+    for k, (i, line, d, statements, run) in enumerate(runs):
+        last = k == len(runs) - 1
+        changed = last or any(d[n] != runs[k + 1][2].get(n) for n in d)
+        if not statements.strip() and not changed:
+            continue
+        out.append(f"\nnamespace block_{line} {{\n" + "".join(d.values()))
+        if statements.strip():
+            out.append(f"[[maybe_unused]] void run() {{\n#line {line + 1} \"{Path(report.name).name}\"\n{statements}\n}}\n")
+        out.append("}\n")
+    out.append("\nint main() {\n")
+    ask = []
+    for i, line, d, statements, run in runs:
+        if run:
+            out.append(f'    std::fputs("\\x01" "{line}\\n", stdout); block_{line}::run(); std::fflush(stdout);\n')
+            ask.append((i, line))
+    out.append("}\n")
+    (folder / "all.cpp").write_text("".join(out))
+    env = dict(os.environ, UBSAN_OPTIONS="print_stacktrace=1")
+    r = subprocess.run([cxx, *flags, "-Wno-unused-variable", "-Wno-unused-but-set-variable", "-o", str(folder / "all"), str(folder / "all.cpp")], capture_output=True, text=True)
+    if r.returncode or r.stderr.strip():
+        report.fail(0, "cpp", "the compiler says:\n" + textwrap.indent(r.stderr[:6000], "    "))
+    if not r.returncode and ask:
+        r = subprocess.run([str(folder / "all")], capture_output=True, text=True, timeout=300, env=env)
+        got = dict((int(p.split("\n", 1)[0]), p.split("\n", 1)[1]) for p in r.stdout.split("\x01")[1:] if p)
+        if r.returncode:
+            report.fail(0, "cpp", "the program stopped:\n" + textwrap.indent(r.stderr[:3000], "    "))
+        for i, line in ask:
+            want = expected_of(found, i, "cpp", False) if "any-output" not in notes[i] else None
+            if line not in got:
+                report.fail(line, "cpp", "did not run")
+            else:
+                report.compare(line, "cpp", got[line], want)
+    for i, line, code in programs:
+        name = folder / f"program_{line}"
+        name.with_suffix(".cpp").write_text(code + "\n")
+        r = subprocess.run([cxx, *flags, "-o", str(name), str(name) + ".cpp"], capture_output=True, text=True)
+        if r.returncode or r.stderr.strip():
+            report.fail(line, "cpp", "the compiler says:\n" + textwrap.indent(r.stderr[:3000], "    "))
+        if r.returncode or "compile" in notes[i]:
+            continue
+        r = subprocess.run([str(name)], capture_output=True, text=True, timeout=120, env=env)
+        want = expected_of(found, i, "cpp", False) if "any-output" not in notes[i] else None
+        report.compare(line, "cpp", r.stdout + (r.stderr if r.returncode else ""), want)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

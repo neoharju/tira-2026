@@ -859,6 +859,30 @@ html.dark .prose img.diagram, html.dark .prose p > img[src*="/img/"] {
 .copy-btn.is-copied { color: #15803d; opacity: 1; }
 html.dark .copy-btn.is-copied { color: #86efac; }
 
+/* Parts I and II have their code in C++ and in Python: a C++ block and the Python block after it are a pair, and
+   the page shows one of them. boot.js sets data-code before the first paint, and site.js joins a pair into one block. */
+.is-two .language-cpp + .language-python, .is-two .in-py { display: none; }
+html[data-code="python"] .is-two :is(.language-cpp:has(+ .language-python), .in-cpp) { display: none; }
+html[data-code="python"] .is-two .language-cpp + .language-python { display: block; }
+html[data-code="python"] .is-two .in-py { display: revert; }
+.code-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--border); }
+.code-switch button {
+  padding: .16rem .62rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-mute);
+  font: 600 .74rem/1.4 var(--font-mono);
+  letter-spacing: .01em;
+  cursor: pointer;
+  transition: color .2s, background .2s, box-shadow .2s;
+}
+.code-switch button:hover { color: var(--fg); }
+.code-switch button[aria-pressed="true"] { background: var(--bg-elev); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 0 0 1px var(--border); }
+.page-eyebrow .code-switch { margin-left: auto; }
+.code-head .code-switch { margin-left: -.55rem; background: transparent; box-shadow: none; padding: 0; }
+.code-title + .code-switch { margin-left: 0; }
+
 /* "Algoritmi 1" style titles before code blocks (fallback without JS) */
 .prose p.code-title {
   display: inline-block;
@@ -1645,7 +1669,7 @@ html:not(.js) [data-open-search], html:not(.js) [data-zen-toggle], html:not(.js)
 /* ---------- Print ---------------------------------------------------------- */
 @media print {
   *, *::before, *::after { transition: none !important; animation: none !important; }
-  .topbar, .sidebar, .toc, .scrim, .zen-pill, .read-progress, .pager, .footer-edit, .copy-btn, .skip-link, .search, .tour, .hero-actions { display: none !important; }
+  .topbar, .sidebar, .toc, .scrim, .zen-pill, .read-progress, .pager, .footer-edit, .copy-btn, .skip-link, .search, .tour, .hero-actions, .page-eyebrow .code-switch, .viz-head .code-switch, .code-switch button[aria-pressed="false"] { display: none !important; }
   html, body { background: #fff !important; color: #000 !important; }
   .shell { display: block; }
   .main { padding: 0; }

@@ -8,18 +8,29 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)  # for clangd and clang-tidy
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -g -DNDEBUG")  # -g lets perf and gdb show source lines
 
-# All code may use AVX2, FMA and BMI2 (x86-64-v3, Intel Haswell and AMD Zen
-# or newer). Functions that use AVX-512 say so with [[gnu::target("avx512f")]].
-add_compile_options(-march=x86-64-v3 -Wall -Wextra -Wpedantic -Wshadow)
+add_compile_options(-Wall -Wextra -Wpedantic -Wshadow)
 option(TIRA_WERROR "Make warnings into errors (the CI uses this)" OFF)
 if(TIRA_WERROR)
   add_compile_options(-Werror)
 endif()
 
+option(TIRA_REQUIRE_ALL "Stop if this computer cannot build weeks 17-40 (the CI uses this)" OFF)
+
 set(TIRA_SANITIZE "" CACHE STRING "Sanitizers to build with, for example address;undefined or thread")
 option(TIRA_FUZZ "Build the libFuzzer targets (with Clang; the fuzz preset)" OFF)
 if(TIRA_SANITIZE)
   list(JOIN TIRA_SANITIZE "," sanitizers)
+  # GCC on a Mac has no sanitizers. The build works without them, but then nothing finds the memory errors.
+  include(CheckCXXSourceCompiles)
+  set(CMAKE_REQUIRED_FLAGS -fsanitize=${sanitizers})
+  check_cxx_source_compiles("extern \"C\" int LLVMFuzzerTestOneInput(const unsigned char*, decltype(sizeof(0))) { return 0; } int main() { return 0; }" TIRA_HAS_SANITIZERS)
+  unset(CMAKE_REQUIRED_FLAGS)
+  if(NOT TIRA_HAS_SANITIZERS)
+    message(WARNING "This compiler cannot build with -fsanitize=${sanitizers}, so the tests will not find memory errors. The grader will. See cpp/README.md.")
+    set(TIRA_SANITIZE "")
+  endif()
+endif()
+if(TIRA_SANITIZE)
   add_compile_options(-fsanitize=${sanitizers} -fno-omit-frame-pointer)
   add_link_options(-fsanitize=${sanitizers})
   if("undefined" IN_LIST TIRA_SANITIZE)
@@ -34,9 +45,6 @@ if(TIRA_SANITIZE)
     add_compile_options(-Wno-pass-failed)
   endif()
 endif()
-
-find_package(OpenMP REQUIRED)
-find_package(Threads REQUIRED)
 
 # doctest: an installed copy if there is one, otherwise the single header.
 find_package(doctest 2.4 QUIET)
@@ -57,6 +65,51 @@ if(NOT doctest_FOUND)
   add_library(doctest::doctest ALIAS doctest)
 endif()
 
+enable_testing()
+
+# ---------------------------------------------------------------- Parts I and II
+#
+# Weeks 1-16 use only the standard library, so they build on any computer with
+# GCC 15 or newer. The tests print containers, and this needs the formatting of
+# ranges. The code has no threads: the tsan preset, which uses Clang and perhaps
+# an older standard library, leaves these weeks out.
+if(NOT "thread" IN_LIST TIRA_SANITIZE)
+  include(CheckCXXSourceCompiles)
+  set(CMAKE_REQUIRED_FLAGS -std=c++23)
+  check_cxx_source_compiles("#include <print>\n#include <vector>\nint main() { std::println(\"{}\", std::vector{1, 2, 3}); }" TIRA_HAS_CXX23_LIBRARY)
+  unset(CMAKE_REQUIRED_FLAGS)
+  if(TIRA_HAS_CXX23_LIBRARY)
+    add_library(basics INTERFACE)
+    target_include_directories(basics INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common)
+    add_subdirectory(play)
+    foreach(week 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16)
+      if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/week${week})
+        add_subdirectory(week${week})
+      endif()
+    endforeach()
+  else()
+    message(WARNING "Weeks 1-16 are not built, because the standard library of ${CMAKE_CXX_COMPILER} is too old. They need GCC 15 or newer: see cpp/README.md.")
+  endif()
+endif()
+
+# ---------------------------------------------------------------- Parts III-VI
+#
+# From week 17 on, all code may use AVX2, FMA and BMI2 (x86-64-v3, Intel
+# Haswell and AMD Zen or newer) and OpenMP. Functions that use AVX-512 say so
+# with [[gnu::target("avx512f")]].
+include(CheckCXXCompilerFlag)
+check_cxx_compiler_flag(-march=x86-64-v3 TIRA_HAS_X86_64_V3)
+find_package(OpenMP)
+find_package(Threads)
+if(NOT (TIRA_HAS_X86_64_V3 AND OpenMP_CXX_FOUND AND Threads_FOUND))
+  if(TIRA_REQUIRE_ALL)
+    message(FATAL_ERROR "Weeks 17-40 need an x86-64 CPU and OpenMP.")
+  endif()
+  message(STATUS "Only weeks 1-16 are built: from week 17 on, the code needs an x86-64 CPU and OpenMP.")
+  return()
+endif()
+add_compile_options(-march=x86-64-v3)
+
 add_library(common INTERFACE)
 target_include_directories(common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common)
 target_link_libraries(common INTERFACE OpenMP::OpenMP_CXX Threads::Threads)
@@ -68,7 +121,6 @@ else()
   set(TIRA_NO_VECTORIZE -fno-tree-vectorize)
 endif()
 
-enable_testing()
 add_subdirectory(week17)
 add_subdirectory(week18)
 add_subdirectory(week19)

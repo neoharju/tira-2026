@@ -120,6 +120,8 @@ html.dark .viz {
 @container viz (max-width: 560px) {
   .viz-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .viz-tabs { grid-row: 2; grid-column: 1 / -1; justify-self: start; border-radius: 17px; }
+  .viz-head .code-switch { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+  .viz-tabs ~ .code-switch { grid-row: 3; }
 }
 
 /* The stage and the text have no boxes: the stage runs from edge to edge, and its floor
@@ -268,6 +270,11 @@ html.dark .viz {
 .viz-code .ln.is-more { border-radius: 7px; background: var(--vz-cur-soft); box-shadow: inset 2px 0 0 var(--vz-cur); }
 .viz-code .ln.is-hl::before { color: var(--vz-cur); opacity: 1; }
 .viz-code .t-k { color: var(--tk-keyword); }
+/* the same program in C++ and in Python: the page shows one of them (site.js, viz-kit.js) */
+.viz-program > .is-python, html[data-code="python"] .viz-program > .is-cpp { display: none; }
+html[data-code="python"] .viz-program > .is-python { display: block; }
+.viz-head .code-switch { background: var(--fig-soft); box-shadow: none; border-radius: 999px; }
+.viz-head .code-switch button { padding: .24rem .7rem; border-radius: 999px; }
 .viz-code .t-b { color: var(--tk-builtin); }
 .viz-code .t-n { color: var(--tk-number); }
 .viz-code .t-s { color: var(--tk-string); }
