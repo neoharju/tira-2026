@@ -649,6 +649,12 @@
   }
 
   /* -------------------------------------------------------------- Player */
+  // On paper, a figure shows its last step, unless the reader has chosen another one. These listeners are the first
+  // ones of the page, so the figures can draw the same step for the paper after them.
+  const players = new Set();
+  window.addEventListener("beforeprint", () => players.forEach((p) => p.toPaper()));
+  window.addEventListener("afterprint", () => players.forEach((p) => p.fromPaper()));
+
   class Player {
     constructor(fig, { frames, apply, interval = 1150, autoplay = false, loop = false }) {
       this.fig = fig;
@@ -694,6 +700,7 @@
       fig.addEventListener("keydown", this.onKey);
       this.onTouch = () => { this.touched = true; this.pause(); };   // the reader uses the drawing with the keyboard
       fig.addEventListener("viz-touch", this.onTouch);
+      players.add(this);
       this.autoplay = autoplay;
       this.setFrames(frames);
     }
@@ -773,6 +780,21 @@
       io.observe(this.fig);
     }
 
+    toPaper() {
+      if (this.touched || this.frames.length < 2) return;
+      this.kept = [this.i, this.playing];
+      this.pause();
+      this.go(this.frames.length - 1, true);
+    }
+
+    fromPaper() {
+      if (!this.kept) return;
+      const [i, playing] = this.kept;
+      this.kept = null;
+      this.go(i, true);
+      if (playing) this.play();
+    }
+
     // After destroy() the player never plays again, even if playWhenVisible()
     // was waiting for the figure to scroll into view.
     destroy() {
@@ -780,6 +802,7 @@
       this.pause();
       this.fig.removeEventListener("keydown", this.onKey);
       this.fig.removeEventListener("viz-touch", this.onTouch);
+      players.delete(this);
       this.bar.remove();
     }
   }

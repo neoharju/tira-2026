@@ -1652,6 +1652,7 @@ html:not(.js) [data-open-search], html:not(.js) [data-zen-toggle], html:not(.js)
 
 /* ---------- Print ---------------------------------------------------------- */
 @media print {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
   .topbar, .sidebar, .toc, .scrim, .zen-pill, .read-progress, .pager, .footer-edit, .copy-btn, .skip-link, .search, .hero-art, .hero-glow { display: none !important; }
   html, body { background: #fff !important; color: #000 !important; }
   .shell { display: block; }

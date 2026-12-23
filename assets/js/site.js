@@ -52,6 +52,10 @@
 
   darkQuery.addEventListener("change", applyTheme);
 
+  // On paper, the page always has the light theme.
+  window.addEventListener("beforeprint", () => root.classList.remove("dark"), true);
+  window.addEventListener("afterprint", applyTheme);
+
   /* ------------------------------------------------------------- Zen mode */
   let zenUiTimer = 0;
 

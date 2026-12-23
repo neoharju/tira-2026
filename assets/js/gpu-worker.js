@@ -279,9 +279,43 @@ void main() {
   }
   o = vec4(srgb(uBloomK > 0. ? shoulder(c) : min(c, 1.)), 1.);     // the light theme has no light above white
 }`;
+/* A mesh: thousands of straight lines that stay where they are, such as the streets of a map. They live in
+   buffers of the GPU, so a picture costs one call. A line can have two moments. Then it grows from its first
+   end to its second end while the clock of the figure goes from one to the other, and its tip is hot. */
+const MESH_KINDS = 32;
+const MESH_VS = `${HEAD}${COMMON}
+layout(location=0) in vec4 aEnds; layout(location=1) in vec3 aLook;    // the kind, and the two moments
+uniform vec4 uFrame, uColor[${MESH_KINDS}]; uniform float uWidth[${MESH_KINDS}], uClock, uFade, uMode;
+out vec2 vL; flat out vec4 vCol; flat out vec3 vCap;    // half length, radius, heat
+void main() {
+  int kind = int(aLook.x + .5);
+  float t0 = aLook.y, t1 = aLook.z;
+  bool timed = t0 >= 0.;
+  float grown = !timed ? 1. : t1 > t0 ? sat((uClock - t0) / (t1 - t0)) : step(t0, uClock);
+  float heat = timed && grown > 0. ? exp(-max(uClock - t1, 0.) / uFade) : 0.;
+  if (grown <= 0. || (uMode > 1.5 && heat < .03)) { gl_Position = vec4(2., 2., 0., 1.); return; }
+  vec2 A = uFrame.xy + aEnds.xy * uFrame.zw, B = uFrame.xy + mix(aEnds.xy, aEnds.zw, grown) * uFrame.zw, d = B - A;
+  float len = length(d), r = max(uWidth[kind] * uFrame.z * .5 * (1. + .9 * heat), .5 / uDpr), pad = 1. / uDpr;
+  vec2 dir = len > .01 ? d / len : vec2(1., 0.);
+  if (uMode > 1.5) { r = 11.; pad = 0.; }
+  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.;
+  vL = vec2(q.x * (len * .5 + r + pad), q.y * (r + pad));
+  vCap = vec3(len * .5, r, heat); vCol = uColor[kind];
+  gl_Position = toClip((A + B) * .5 + dir * vL.x + vec2(-dir.y, dir.x) * vL.y);
+}`;
+const MESH_FS = `${HEAD}${COMMON}
+in vec2 vL; flat in vec4 vCol; flat in vec3 vCap; uniform float uMode; out vec4 o;
+void main() {
+  float d = length(vec2(max(abs(vL.x) - vCap.x, 0.), vL.y));
+  if (uMode > 1.5) { float f = sat(1. - d / vCap.y); o = vec4(vCol.rgb * f * f * vCap.z * .2, 0.); return; }
+  float a = sat(.5 - (d - vCap.y) * uDpr) * vCol.a;
+  if (a <= 0.) discard;
+  o = vec4(mix(vCol.rgb, vec3(1.), uDark * .45 * vCap.z) * (1. + uDark * 1.1 * vCap.z), 1.) * a;
+}`;
 /* Point clouds: the positions live on the GPU. A new target first writes the
    present positions into a buffer with transform feedback, so a step can start
-   in the middle of another one. */
+   in the middle of another one. A cloud with moments does not move: each point
+   gets its new colour and size when the clock of the figure comes to its moment. */
 const POINT_MOVE = `
 layout(location=0) in vec2 aFrom; layout(location=1) in vec2 aTo; layout(location=2) in vec4 aData;  // colour index, size, delay, seed
 uniform float uT, uArc; uniform vec4 uFrame;   // the plot: left, top, width, height
@@ -295,15 +329,18 @@ vec2 at(float u) {
 /* A point is a small ball. While it flies it is a streak from its place a moment
    ago to its place now, as in a photo with a long exposure. */
 const POINT_VS = `${HEAD}${COMMON}${POINT_MOVE}
-layout(location=3) in vec2 aQuad;
-uniform sampler2D uPalette; uniform float uPointScale, uLit, uBefore, uMode; uniform int uSkip;
+layout(location=3) in vec2 aQuad; layout(location=4) in vec2 aWas;    // the colour and the size before its moment
+uniform sampler2D uPalette; uniform float uPointScale, uLit, uBefore, uMode, uTimed, uClock, uFade; uniform int uSkip;
 flat out vec4 vCol; flat out vec3 vCap; out vec2 vL;    // speed, half length and radius of the streak
 void main() {
-  vec4 col = texelFetch(uPalette, ivec2(int(aData.x + .5), 0), 0);
+  float since = uClock - aData.z; bool on = uTimed < .5 || since >= 0.;
+  float size = on ? aData.y : aWas.y, heat = uTimed > .5 && on ? exp(-since / uFade) : 0.;
+  if (size <= 0.) { gl_Position = vec4(2., 2., 0., 1.); return; }
+  vec4 col = texelFetch(uPalette, ivec2(int((on ? aData.x : aWas.x) + .5), 0), 0);
   vec2 A = uFrame.xy + at(uBefore) * uFrame.zw, B = uFrame.xy + at(uT) * uFrame.zw, d = B - A;
-  float len = length(d), speed = min(len / 26., 1.);
+  float len = length(d), speed = max(min(len / 26., 1.), heat);
   vec2 dir = len > .02 ? d / len : vec2(1., 0.);
-  float r = max(aData.y * uPointScale * .5, .35), pad = 1. / uDpr;
+  float r = max(size * uPointScale * .5 * (1. + .8 * heat), .35), pad = 1. / uDpr;
   if (uMode > 1.5) {                                     // the light: only a part of the points, but each gives more
     if (gl_InstanceID % uSkip != 0 || speed + uLit < .01) { gl_Position = vec4(2., 2., 0., 1.); return; }
     r = 9. + 3. * r; pad = 0.;
@@ -367,7 +404,7 @@ function setup() {
   prog = {
     shape: compile(SHAPE_VS, SHAPE_FS), link: compile(LINK_VS, LINK_FS), poly: compile(POLY_VS, POLY_FS), text: compile(TEXT_VS, TEXT_FS),
     floor: compile(FULL_VS, FLOOR_FS), down: compile(FULL_VS, DOWN_FS), up: compile(FULL_VS, UP_FS), out: compile(FULL_VS, OUT_FS),
-    point: compile(POINT_VS, POINT_FS), bake: compile(BAKE_VS, BAKE_FS, ["vOut"]),
+    point: compile(POINT_VS, POINT_FS), bake: compile(BAKE_VS, BAKE_FS, ["vOut"]), mesh: compile(MESH_VS, MESH_FS),
   };
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -389,7 +426,7 @@ function setup() {
   gl.bindVertexArray(null);
   targets = null;
   atlas = new Atlas();
-  for (const f of figures.values()) { f.cloud && f.cloud.upload(); f.dirty = true; }
+  for (const f of figures.values()) { f.cloud && f.cloud.upload(); for (const q of f.meshes.values()) q.upload(); f.dirty = true; }
 }
 
 function texture(w, h, internal, format, type, filter) {
@@ -616,14 +653,14 @@ function triangulate(p) {
 class Cloud {
   constructor(spec) { this.t = 1; this.dur = 1.4; this.lit = this.glow = 0; this.apply(spec); }
   apply(spec) {
-    if (spec.data) { this.data = spec.data; this.n = spec.data.length / 4; this.pos = spec.to; this.from = null; }
-    Object.assign(this, { frame: spec.frame || this.frame, palette: spec.palette || this.palette, scale: spec.scale || this.scale || 1, arc: spec.arc == null ? this.arc || 0 : spec.arc });
+    if (spec.data) { this.data = spec.data; this.n = spec.data.length / 4; this.pos = spec.to; this.from = null; this.was = spec.was || null; }
+    Object.assign(this, { frame: spec.frame || this.frame, palette: spec.palette || this.palette, scale: spec.scale || this.scale || 1, arc: spec.arc == null ? this.arc || 0 : spec.arc, under: spec.under == null ? this.under : spec.under });
     if (gl) this.upload();
   }
   upload() {
     this.free();
     const make = (d) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_COPY); return b; };
-    this.b = { from: make(this.pos), to: make(this.pos), data: make(this.data), bake: make(new Float32Array(2 * this.n)) };
+    this.b = { from: make(this.pos), to: make(this.pos), data: make(this.data), bake: make(new Float32Array(2 * this.n)), was: make(this.was || new Float32Array(2 * this.n)) };
     this.tf = gl.createTransformFeedback();
     this.vao = gl.createVertexArray();
     this.vaoBake = gl.createVertexArray();
@@ -635,7 +672,9 @@ class Cloud {
     for (const [vao, div] of [[this.vao, 1], [this.vaoBake, 0]]) {
       gl.bindVertexArray(vao);
       [["from", 2], ["to", 2], ["data", 4]].forEach(([k, n], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, this.b[k]); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(i, div); });
-      if (div) { gl.bindBuffer(gl.ARRAY_BUFFER, buffers.quad); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0); }
+      if (!div) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.quad); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.b.was); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(4, 1);
     }
     gl.bindVertexArray(null);
   }
@@ -647,7 +686,7 @@ class Cloud {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
-  move(to, data, dur, instant) {
+  move(to, data, dur, instant, was) {
     // Write the present positions into `bake`, and make them the start of the new step.
     if (this.b && !instant && this.t < 1) {
       gl.useProgram(prog.bake.p);
@@ -670,8 +709,10 @@ class Cloud {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.b.to);
     gl.bufferData(gl.ARRAY_BUFFER, to, gl.DYNAMIC_COPY);
     if (data) { this.data = data; gl.bindBuffer(gl.ARRAY_BUFFER, this.b.data); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_COPY); }
+    this.was = was || null;
+    if (was) { gl.bindBuffer(gl.ARRAY_BUFFER, this.b.was); gl.bufferData(gl.ARRAY_BUFFER, was, gl.DYNAMIC_COPY); }
     this.bind();
-    this.t = instant ? 2 : 0;
+    this.t = instant || was ? 2 : 0;
     this.dur = dur || 1.4;
   }
   free() {
@@ -682,6 +723,21 @@ class Cloud {
   }
 }
 
+/* ------------------------------------------------------------------ meshes */
+class Mesh {
+  constructor(m) { this.set(m); }
+  set(m) { Object.assign(this, { ends: m.ends, look: m.look, n: m.ends.length / 4, timed: !!m.timed, fade: m.fade }); this.colors(m.kinds); if (m.frame) this.frame = m.frame; if (gl) this.upload(); }
+  colors(kinds) { this.color = new Float32Array(4 * MESH_KINDS); this.width = new Float32Array(MESH_KINDS); kinds.forEach(([c, w], i) => { this.color.set(c, 4 * i); this.width[i] = w; }); }
+  upload() {
+    this.free();
+    this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
+    this.b = [[this.ends, 4], [this.look, 3]].map(([d, k], i) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(i, 1); return b; });
+    gl.bindVertexArray(null);
+  }
+  free() { if (!this.b) return; this.b.forEach((b) => gl.deleteBuffer(b)); gl.deleteVertexArray(this.vao); this.b = null; }
+}
+
 /* ----------------------------------------------------------------- figures */
 class Figure {
   constructor(m) {
@@ -689,6 +745,8 @@ class Figure {
     this.canvas = m.canvas;
     this.cx = m.canvas.getContext("2d", { alpha: false });
     this.items = new Map();
+    this.meshes = new Map();
+    this.clock = this.goal = this.rate = 0;    // the time of the meshes and of a cloud with moments
     this.visible = false;
     this.dirty = true;
     this.busyUntil = 0;
@@ -734,6 +792,11 @@ class Figure {
     if (this.ripples.length) busy = true;
     const p = this.pointer, f = 1 - Math.exp(-dt * 9);
     for (const [a, b] of [["x", "tx"], ["y", "ty"], ["on", "to"]]) { const d = p[b] - p[a]; if (Math.abs(d) > (a === "on" ? 0.004 : 0.2)) { p[a] += d * f; busy = true; } else p[a] = p[b]; }
+    if (this.clock !== this.goal) {
+      const left = this.goal - this.clock, way = this.rate * dt;
+      this.clock = way >= Math.abs(left) ? this.goal : this.clock + Math.sign(left) * way;
+      busy = true;
+    }
     const cl = this.cloud;
     if (cl) {
       if (cl.t < 1 + 0.03 / cl.dur) { cl.t += dt / cl.dur; busy = true; }          // a moment more: the last streak becomes a point
@@ -867,9 +930,19 @@ function drawCloud(fig, now, mode) {
   gl.uniform1f(p.u.uPointScale, c.scale); gl.uniform1f(p.u.uLit, c.glow);
   gl.uniform1f(p.u.uBefore, reduced ? c.t : Math.max(0, c.t - 0.03 / c.dur));
   gl.uniform1i(p.u.uSkip, Math.max(1, Math.round(c.n / 2500)));
+  gl.uniform1f(p.u.uTimed, c.was ? 1 : 0); gl.uniform1f(p.u.uClock, fig.clock); gl.uniform1f(p.u.uFade, 0.03);
   bindTex(3, c.pal, p.u.uPalette);
   gl.bindVertexArray(c.vao);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n);
+}
+
+function drawMesh(q, fig, now, mode) {
+  const p = prog.mesh;
+  common(p, fig, now, mode);
+  gl.uniform4fv(p.u.uFrame, q.frame); gl.uniform4fv(p.u.uColor, q.color); gl.uniform1fv(p.u.uWidth, q.width);
+  gl.uniform1f(p.u.uClock, fig.clock); gl.uniform1f(p.u.uFade, q.fade);
+  gl.bindVertexArray(q.vao);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.n);
 }
 
 function draw(fig, now) {
@@ -897,6 +970,7 @@ function draw(fig, now) {
   if (data.nL) { gl.blendEquation(gl.MAX); common(prog.link, fig, now, 2); drawLinks(0, data.nL); gl.blendEquation(gl.FUNC_ADD); }
   if (data.nS) { common(prog.shape, fig, now, 2); drawShapes(0, data.nS); }
   if (fig.cloud) drawCloud(fig, now, 2);
+  for (const q of fig.meshes.values()) if (q.timed) drawMesh(q, fig, now, 2);
   gl.disable(gl.BLEND);
   const filter = (pr, from, fw, fh, to, tw, th, threshold) => {
     into(to, tw, th);
@@ -927,12 +1001,14 @@ function draw(fig, now) {
   full();
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0);
+  if (fig.cloud && fig.cloud.under) drawCloud(fig, now, 0);
   for (const r of data.runs) {
     if (r.kind === "shape") { common(prog.shape, fig, now, 0); drawShapes(r.first, r.count); }
     else if (r.kind === "link") { common(prog.link, fig, now, 0); drawLinks(r.first, r.count); }
     else if (r.kind === "poly") { common(prog.poly, fig, now); gl.bindVertexArray(vaos.poly); gl.drawArrays(gl.TRIANGLES, r.first, r.count); }
   }
-  if (fig.cloud) drawCloud(fig, now, 0);
+  if (fig.cloud && !fig.cloud.under) drawCloud(fig, now, 0);
   gl.disable(gl.BLEND);
 
   // 4. bloom
@@ -957,7 +1033,7 @@ function draw(fig, now) {
   // The text is the last step: no glow over the letters.
   if (data.nT) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); common(prog.text, fig, now); bindTex(0, atlas.tex, prog.text.u.uAtlas); drawText(0, data.nT); gl.disable(gl.BLEND); }
   fig.cx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
-  if (!fig.shown && fig.items.size + (fig.cloud ? 1 : 0) > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
+  if (!fig.shown && fig.items.size + fig.meshes.size + (fig.cloud ? 1 : 0) > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
 }
 
 function frame(ms) {
@@ -1013,15 +1089,19 @@ self.onmessage = async ({ data: m }) => {
         post({ type: "ready", halfFloat });
         break;
       case "add": figures.set(m.id, new Figure(m)); break;
-      case "remove": if (fig) { fig.cloud && fig.cloud.free(); figures.delete(m.id); } break;
+      case "remove": if (fig) { fig.cloud && fig.cloud.free(); for (const q of fig.meshes.values()) q.free(); figures.delete(m.id); } break;
       case "resize": if (fig) fig.resize(m); break;
       case "items": if (fig) fig.update(m.items, m.instant); break;
       case "grid": if (fig) { fig.grid = m.value; fig.dirty = true; } break;
       case "cloud": if (fig) { if (fig.cloud) fig.cloud.free(); fig.cloud = new Cloud(m); fig.dirty = true; } break;
       case "cloud-frame": if (fig && fig.cloud) { fig.cloud.frame = m.frame; if (m.scale) fig.cloud.scale = m.scale; fig.dirty = true; } break;
-      case "cloud-move": if (fig && fig.cloud) { fig.cloud.move(m.to, m.data, m.duration, m.instant || reduced); if (m.lit != null) fig.cloud.lit = m.lit; fig.dirty = true; } break;
+      case "cloud-move": if (fig && fig.cloud) { fig.cloud.move(m.to, m.data, m.duration, m.instant || reduced, m.was); if (m.lit != null) fig.cloud.lit = m.lit; fig.dirty = true; } break;
       case "cloud-clear": if (fig && fig.cloud) { fig.cloud.free(); fig.cloud = null; fig.dirty = true; } break;
       case "cloud-colors": if (fig && fig.cloud) { fig.cloud.colors(m.palette); fig.dirty = true; } break;
+      case "mesh": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.set(m); else fig.meshes.set(m.layer, new Mesh(m)); fig.dirty = true; } break;
+      case "mesh-frame": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.frame = m.frame; fig.dirty = true; } break;
+      case "mesh-colors": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.colors(m.kinds); fig.dirty = true; } break;
+      case "clock": if (fig) { fig.goal = m.to; if (m.time > 0 && !reduced) fig.rate = Math.abs(m.to - fig.clock) / m.time; else fig.clock = m.to; fig.dirty = true; } break;
       case "pointer": if (fig) { const p = fig.pointer; if (m.on && p.on < 0.02) { p.x = m.x; p.y = m.y; } p.tx = m.x; p.ty = m.y; p.to = m.on && !reduced ? 1 : 0; } break;
       case "visible": if (fig) { fig.visible = m.on; fig.dirty = true; } break;
       case "theme": theme = m.theme; for (const f of figures.values()) f.dirty = true; break;

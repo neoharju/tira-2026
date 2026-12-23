@@ -157,6 +157,7 @@ html.dark .viz {
   line-height: 1.6;
   text-wrap: pretty;
 }
+.viz-main:not(.is-split):is(:last-child, :has(+ .viz-bar[hidden])) .viz-caption { padding-bottom: 1.1rem; }   /* nothing comes below it */
 .viz-caption code { padding: .08em .36em; border-radius: 6px; background: var(--fig-soft); font-family: var(--vz-mono); font-size: .87em; }
 .viz-caption strong { color: var(--fg); font-weight: 650; }
 
@@ -1610,7 +1611,7 @@ html.dark .viz {
   --vz-c6: #f17ac0; --vz-c7: #a3b0c2;
   --vz-r0: #4f9cf9; --vz-r1: #9b8cf2; --vz-r2: #f17ac0; --vz-r3: #f2814f; --vz-r4: #f7c548;
 }
-.bd-wrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
+.bd-wrap { position: relative; isolation: isolate; overflow-x: auto; overscroll-behavior-x: contain; }
 .bd { display: block; width: 100%; height: auto; margin: 0 auto; overflow: visible; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .bd .is-c0 { --tone: var(--vz-c0); } .bd .is-c1 { --tone: var(--vz-c1); } .bd .is-c2 { --tone: var(--vz-c2); } .bd .is-c3 { --tone: var(--vz-c3); }
 .bd .is-c4 { --tone: var(--vz-c4); } .bd .is-c5 { --tone: var(--vz-c5); } .bd .is-c6 { --tone: var(--vz-c6); } .bd .is-c7 { --tone: var(--vz-c7); }
@@ -1623,6 +1624,7 @@ html.dark .viz {
 .is-bare > .bd-r { fill: none; stroke: none; }
 .is-thin > .bd-r { stroke-width: 0; }
 .is-thick > .bd-r { stroke-width: 2.8; }
+.bd .is-ring > .bd-r { fill: none; stroke-width: 2.6; }
 .bd-t { fill: var(--vz-node-text); font: 650 12.5px var(--font-sans); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .is-mono > .bd-t { font-family: var(--vz-mono); font-size: 12px; }
 .is-f > .bd-t, .is-v > .bd-t { fill: var(--vz-on); font-weight: 720; }
@@ -1641,6 +1643,8 @@ html.dark .viz {
 .bd-line.is-bold, .bd-path.is-bold { stroke-width: 2.6; }
 .bd-line.is-wide, .bd-path.is-wide { stroke-width: 4; }
 .bd-line.is-dash, .bd-path.is-dash { stroke-dasharray: 5 4; }
+.bd-line.is-road { stroke: color-mix(in srgb, var(--vz-edge) 34%, var(--fig)); stroke-width: 9; }      /* a wide band below other lines */
+.bd-line.is-road:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-ok, .is-bad, .is-v) { stroke: color-mix(in srgb, var(--tone) 46%, var(--fig)); }
 .bd-line.is-axis, .bd-path.is-axis { stroke: var(--border-strong); stroke-width: 1; }
 .bd-line.is-grid, .bd-path.is-grid { stroke: var(--vz-grid); }
 .is-pick { cursor: pointer; }
@@ -1662,6 +1666,7 @@ html.dark .viz {
 .bd-click { cursor: pointer; }
 .bd-paper { position: absolute; inset: 0; pointer-events: none; }
 .bd-paper .bd-sample { display: block; width: 100%; margin: 0 auto; fill: none; stroke-linecap: round; }
+.bd-paper.is-under { z-index: -1; }
 .viz-stage.is-gpu .bd-paper { display: none; }
 .bd-facts { padding-top: .5rem; }
 
@@ -1678,6 +1683,7 @@ html.dark .viz {
 .viz-stage.is-gpu svg:not(.icon) *, .viz-stage.is-gpu :is(.sd-grid, .st-cells, .viz-cells) * { transition: none !important; animation: none !important; }
 @media print {
   .viz-gpu { display: none; }
+  .bd-wrap svg { min-width: 0 !important; }
   .viz-stage.is-gpu .bd-paper { display: block; }
   .viz-stage.is-gpu svg:not(.icon), .viz-stage.is-gpu :is(.sd-grid, .st-cells, .viz-cells) { opacity: 1; }
 }

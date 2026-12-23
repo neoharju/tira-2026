@@ -463,6 +463,7 @@
     }
     cloud(spec) { const t = [spec.to.buffer, spec.data.buffer]; send({ type: "cloud", id: this.id, ...spec }, t); }
     move(spec) { const t = [spec.to.buffer]; if (spec.data) t.push(spec.data.buffer); send({ type: "cloud-move", id: this.id, ...spec }, t); }
+    mesh(spec) { send({ type: "mesh", id: this.id, ...spec }, [spec.ends.buffer, spec.look.buffer]); }
     tell(m) { send({ id: this.id, ...m }); }
     fallBack() { this.stop(); this.canvas.remove(); this.el.classList.remove("is-gpu"); if (this.onfallback) this.onfallback(); }
     stop() { this.ro.disconnect(); this.mo.disconnect(); this.io.disconnect(); }
