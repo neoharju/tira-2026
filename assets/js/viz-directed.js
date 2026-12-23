@@ -1048,16 +1048,16 @@ def count_paths(self, x, y):
       const L = [], way = f.p === "way", coin = (e) => edges[e][1] - edges[e][0], on = new Set(f.path || []);
       L.push(...G.edges((e, a, b) => { const now = f.p === "sum" && b === f.sum; return { c: `${KIND[coin(e)]} ${now ? "is-bold" : ""}`, o: way ? 0.2 : f.p === "start" || b <= f.sum ? now ? 1 : 0.62 : 0.3, head: GAP < 40 ? 7 : 10 }; }));
       if (f.p === "sum") f.from.forEach((c) => {        // the numbers come along the arcs, and they stop in front of the node
-        const a = f.sum - c, u = HIGH[c] ? 0.72 : 0.5, y = HIGH[c] ? MID - 4 * HIGH[c] * u * (1 - u) : GAP < 80 ? MID - 14 : MID;
+        const a = f.sum - c, u = !HIGH[c] ? 0.5 : GAP > 70 ? 0.72 : c === 3 ? 0.62 : 0.66, y = HIGH[c] ? MID - 4 * HIGH[c] * u * (1 - u) : GAP < 80 ? MID + 20 : MID;
         L.push({ k: `c${f.sum}-${c}`, t: "cell", x: X0 + GAP * (a + c * u), y, w: Math.max(22, 13 + 8 * String(f.ways[a]).length), h: 19, r: 9.5, s: String(f.ways[a]), f: 12.5, c: `${KIND[c]} is-f`, g: 0.2, z: 0.9, start: [X0 + GAP * a, MID], hop: 4 * HIGH[c] * u * u / 4, time: 0.6, ease: "io" });
       });
       if (way) L.push(...G.way(`w${f.i}-`, f.path, (i) => ({ c: `${KIND[f.coins[i]]} is-bold is-flow`, head: GAP < 40 ? 7 : 10, time: 0.22, delay: instant ? 0 : 0.2 * i })));
       L.push(...G.nodes((v) => ({ c: f.p === "sum" && v === f.sum ? "is-cur is-f" : way && on.has(v) ? "is-cur" : f.p === "start" && !v ? "is-cur is-f" : "", o: way && !on.has(v) ? 0.5 : 1, g: v === f.sum && !way ? 0.25 : 0 })));
       // The number of ways below each sum.
-      L.push({ k: "wn", t: "text", x: X0 - R - (small ? 6 : 12), y: CELL, s: t("ways", "tapoja"), a: "end", f: 13 });
+      L.push({ k: "wn", t: "text", x: X0 - (small ? 27 : 34), y: CELL, s: t("ways", "tapoja"), a: "end", f: 13 });
       f.ways.forEach((n, v) => { if (v > f.sum && !way) return; L.push({ k: `w${v}`, t: "cell", x: X0 + GAP * v, y: CELL, w: Math.min(small ? 38 : 44, GAP - 4), h: small ? 28 : 32, r: 7, s: String(n), f: GAP < 40 ? 12 : small ? 15 : 17, c: `is-mono ${v === f.sum ? (way ? "is-ok is-f" : "is-cur") : "is-done"}`, g: 0, z: 0.4, delay: f.p === "sum" && v === f.sum && !instant ? 0.55 : 0 }); });
       // The coins of this path. Each of them falls when the light has gone along its edge.
-      L.push({ k: "cn", t: "text", x: X0 - R - (small ? 6 : 12), y: ROW, s: t("coins", "kolikot"), a: "end", f: 13 });
+      L.push({ k: "cn", t: "text", x: X0 - (small ? 27 : 34), y: ROW, s: t("coins", "kolikot"), a: "end", f: 13 });
       if (way) f.coins.forEach((c, i) => L.push({ k: `q${f.i}-${i}`, t: "dot", x: X0 + (small ? 26 : 38) * i, y: ROW, r: small ? 12 : 16, s: String(c), f: small ? 13 : 16, c: `${KIND[c]} is-f`, g: 0.06, z: 0.6, start: [X0 + GAP * f.path[i + 1], MID + R], time: 0.35, ease: "in", delay: instant ? 0 : 0.2 * i + 0.14 }));
       else COINS.forEach((c, i) => L.push({ k: `kind${c}`, t: "dot", x: X0 + (small ? 26 : 38) * i, y: ROW, r: small ? 12 : 16, s: String(c), f: small ? 13 : 16, c: KIND[c], g: 0, z: 0.5 }));
       board.draw(L, instant);
@@ -1454,7 +1454,7 @@ def components(graph):
         L.push({ k: `wall${a}-${b}`, t: "line", x: X - s * uy, y: Y + s * ux, x2: X + s * uy, y2: Y - s * ux, c: "is-bad is-wide", start: [X, Y, X, Y], g: 0.15, time: 0.3, delay: instant || f.p !== "closed" ? 0 : 0.5 });
       }
       L.push(...G.nodes((v) => { const c = f.comp[v], here = part === 2 && f.pos >= 0 && f.order[f.pos] === v && !done; return { c: part === 1 ? (v === top ? "is-cur is-f" : f.stack.includes(v) ? "is-cur" : f.order.includes(v) ? "is-done" : "") : c < 0 ? "" : `${KINDS[c]} ${here && f.p !== "skip" ? "is-f" : ""}`, g: part === 1 ? (f.stack.includes(v) ? 0.22 : 0) : here ? 0.2 : 0, delay: instant ? 0 : f.p === "enter" && v === top && f.stack.length > 1 || f.p === "find" && f.found.some(([, u]) => u === v) ? 0.3 : 0 }; }));
-      if (!FI && part === 2) AT.forEach((q, v) => { if (f.comp[v] >= 0) L.push(badge(`b${v}`, q, R, f.comp[v], { c: KINDS[f.comp[v]], delay: instant ? 0 : f.p === "find" ? 0.35 : 0 })); });
+      if (!FI && part === 2) AT.forEach((q, v) => { if (f.comp[v] >= 0) L.push(badge(`b${v}`, q, R, f.comp[v], { ...(v === 6 ? { x: q[0] + 0.82 * R } : {}), c: KINDS[f.comp[v]], delay: instant ? 0 : f.p === "find" ? 0.35 : 0 })); });
       L.push({ k: `name${turn === 1 ? 2 : 1}`, t: "text", x: W - 8, y: 13, s: FI ? (turn === 1 ? "self.reverse" : "self.graph") : turn === 1 ? "backwards" : "graph", a: "end", f: small ? 13 : 14, c: "is-code" });
 
       // The list. After the first part, it turns round as well.
@@ -1626,5 +1626,274 @@ def components(graph):
     player = film(fig, run(), 760, draw);
     inPython(() => draw(player.frames[player.i], true));
     player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------ the names on a map */
+  // The lines of a small map: contour lines, a river and a lake. All places are from 0 to 1.
+  function country(W, H) {
+    const hills = [[0.13, 0.22, 0.17, 1], [0.9, 0.3, 0.15, 0.85], [0.74, 0.92, 0.17, 0.9], [0.2, 0.86, 0.17, 0.95], [0.4, 0.06, 0.12, 0.5], [0.52, 0.8, 0.1, 0.3], [0.34, 0.5, 0.09, 0.16], [0.86, 0.62, 0.09, 0.2]], size = Math.min(W, H);
+    const river = [[0.7, 5 / H], [0.715, 0.1], [0.69, 0.22], [0.7, 0.33], [0.62, 0.43], [0.52, 0.53], [0.46, 0.64], [0.465, 0.78], [0.44, 0.9], [0.455, 1 - 5 / H]], lake = [[0.5, 0.52, 0.56, 0.49, 0.15], [0.56, 0.49, 0.62, 0.45, 0.115]];
+    const high = (x, y) => hills.reduce((s, [a, b, r, z]) => s + z * Math.exp(-((x - a * W) ** 2 + (y - b * H) ** 2) / (2 * (r * (W + H) / 2) ** 2)), 0);
+    const thin = [], thick = [], water = [], STEP = 7, LEVEL = 0.13;
+    for (let y = 0; y < H; y += STEP) for (let x = 0; x < W; x += STEP) {      // the lines of the same height, cell by cell
+      const X = Math.min(W, x + STEP), Y = Math.min(H, y + STEP), P = [[x, y], [X, y], [X, Y], [x, Y]], z = P.map((p) => high(...p));
+      for (let l = 1; l * LEVEL < 1.3; l++) {
+        const at = l * LEVEL, cut = [];
+        range(4, (i) => { const j = (i + 1) % 4; if (z[i] < at !== z[j] < at) { const u = (at - z[i]) / (z[j] - z[i]); cut.push(P[i][0] + (P[j][0] - P[i][0]) * u, P[i][1] + (P[j][1] - P[i][1]) * u); } });
+        for (let i = 0; i + 3 < cut.length; i += 4) (l % 4 ? thin : thick).push(cut.slice(i, i + 4));
+      }
+    }
+    const spline = (p) => p.slice(1).flatMap((_, i) => range(8, (j) => { const [a, b, c, d] = [p[Math.max(0, i - 1)], p[i], p[i + 1], p[Math.min(p.length - 1, i + 2)]], at = (u) => [0, 1].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u ** 3)); return [...at(j / 8), ...at((j + 1) / 8)]; }));
+    for (const [x, y, x2, y2] of spline(river)) water.push([x * W, y * H, x2 * W, y2 * H, 6]);
+    for (const [x, y, x2, y2, w] of lake) water.push([x * W, y * H, x2 * W, y2 * H, Math.round(w * size)]);
+    return { thin, thick, water, wet: (x, y) => water.some(([x1, y1, x2, y2, w]) => { const dx = x2 - x1, dy = y2 - y1, u = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - x1 - u * dx, y - y1 - u * dy) < w / 2 + 9; }) };
+  }
+
+  /* Each name stands on the left or on the right side of its village (0 and 1, as in the chapter), and two names must not
+     touch each other. If one side of a name covers one side of another name, the first choice forces the second name to
+     its other side. So the choices are the nodes of a directed graph, and the program finds its components. */
+  const TREES = "Maple Alder Linden Birch Cedar Rowan Hazel Elm Willow Oak Ash Pine Beech Larch Aspen Holly Spruce Poplar Juniper Walnut Olive Laurel Acacia Yew Cherry Plum".split(" ");
+  register("map-labels", (fig) => {
+    const small = narrow(fig), W = small ? 420 : 640, H = small ? 460 : 400, TALL = small ? 20 : 21, GAP = 8, DOT = 5, wide = (s) => Math.round((small ? 6.9 : 7.5) * s.length + (small ? 10 : 12));
+    const PLACES = small ? [[339, 35], [85, 377], [81, 211], [325, 419], [83, 80], [160, 67], [270, 436], [228, 175], [177, 382], [334, 298], [223, 369], [284, 316], [231, 333], [169, 192], [313, 159], [258, 48], [170, 352], [80, 340]]
+      : [[160, 206], [88, 369], [153, 58], [248, 76], [526, 206], [104, 197], [567, 87], [66, 39], [258, 343], [549, 333], [190, 240], [383, 316], [346, 78], [325, 324], [134, 225], [409, 98], [483, 330], [491, 84]];
+    const ui = frame(fig, { title: "Can we read all names?", tabs: [["map", "The map"], ["graph", "The graph"]], tab: "map", onTab: (v) => { view = v; open(); } });
+    const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
+
+    // The land lies below everything else, and the signs above it. They are elements of the page, so that they can turn in space.
+    const land = country(W, H), widths = [...new Set(land.water.map((q) => q[4]))], ink = (share) => `color-mix(in srgb, var(--fg) ${share}%, transparent)`, blue = (share) => `color-mix(in srgb, var(--vz-cur) ${share}%, var(--fig))`;
+    const ground = new Lines(board, [[ink(8), 0.9], [ink(14), 1.1], ...widths.map((w) => [blue(42), w + 2]), ...widths.map((w) => [blue(17), w])], { light: 0 });
+    const LAND = { ends: [...land.thin, ...land.thick, ...land.water.map((q) => q.slice(0, 4)), ...land.water.map((q) => q.slice(0, 4))].flat(), kind: [...land.thin.map(() => 0), ...land.thick.map(() => 1), ...land.water.map((q) => 2 + widths.indexOf(q[4])), ...land.water.map((q) => 2 + widths.length + widths.indexOf(q[4]))] };
+    ground.set(LAND);
+    const layer = document.createElement("div"), sheet = document.createElement("div");
+    layer.className = "map-signs";
+    layer.style.cssText = `--w:${W};--h:${H};--tall:${TALL};--f:${small ? 12.5 : 13}`;
+    layer.setAttribute("aria-hidden", "true");
+    layer.appendChild(sheet);
+    board.wrap.appendChild(layer);
+
+    let towns = [], arrows = [], marked = new Set(), first = -1, no = false, turnedOver = null, run = 0, seed = 1, still = false, view = "map";
+    const calm = () => still || reduced.matches;
+    const wait = (s) => new Promise((done) => setTimeout(done, 1000 * s));
+    const box = (v, side) => { const { x, n } = towns[v]; return side ? [x - DOT, x + GAP + n] : [x - GAP - n, x + DOT]; };
+    const hit = (a, side, b, other) => { if (Math.abs(towns[a].y - towns[b].y) >= TALL) return false; const [p, q] = box(a, side), [r, s] = box(b, other); return p < s && r < q; };
+    const pairs = () => { const L = []; towns.forEach((p, a) => towns.forEach((q, b) => { if (a < b && hit(a, p.side, b, q.side)) L.push([a, b]); })); return L; };
+
+    function plant(name, x, y, side = 1) {
+      const signs = [0, 1].map((k) => { const el = document.createElement("div"); el.textContent = name; sheet.appendChild(el); el.dataset.side = k; return el; });
+      const p = { name, x, y, side, n: wide(name), signs };
+      towns.push(p);
+      move(p);
+      return p;
+    }
+    function move(p) { for (const el of p.signs) el.style.cssText = `--x:${p.x.toFixed(1)};--y:${p.y.toFixed(1)};--n:${p.n}`; }
+    // The sign turns over like the page of a book: its old side rises up to the middle, and its new side comes down.
+    function flip(v, side) {
+      const p = towns[v], [old, now] = [p.signs[p.side], p.signs[side]], up = p.side ? -90 : 90;
+      if (p.side === side) return;
+      p.side = side;
+      if (calm()) return;
+      const turn = (deg) => ({ transform: `perspective(${small ? 280 : 330}px) rotateY(${deg}deg)`, visibility: "visible", zIndex: 5 });
+      old.animate([turn(0), turn(up)], { duration: 230, easing: "cubic-bezier(.5,0,.9,.6)" });
+      now.animate([{ visibility: "hidden" }, { visibility: "hidden" }], { duration: 230 });
+      now.animate([turn(-up), turn(0)], { duration: 330, delay: 230, easing: "cubic-bezier(.1,.5,.3,1)" });
+    }
+    function draw(instant) {
+      if (view !== "map") return [];
+      const bad = pairs(), red = new Set(bad.flat()), L = [];
+      towns.forEach((p, v) => p.signs.forEach((el, k) => { el.className = `map-sign ${k ? "is-right" : "is-left"} ${k === p.side ? "" : "is-away"} ${red.has(v) || (no && v === first) ? "is-bad" : marked.has(v) && !no ? "is-cur" : ""} ${v === first ? "is-f" : ""}`; }));
+      L.push({ k: "frame", t: "area", x: 0.5, y: 0.5, w: W - 1, h: H - 1, r: 10, c: "is-line" });
+      // An arrow is above its two villages. If there's another one on the way back, that one is below them.
+      arrows.forEach(([a, b, bad2], i) => {
+        const p = towns[a], q = towns[b], d = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / d, uy = (q.y - p.y) / d, low = ux < 0 && arrows.some(([p2, q2]) => p2 === b && q2 === a), bend = Math.min(26, 0.3 * d) * (ux < 0 && !low ? -1 : 1), qx = (p.x + q.x) / 2 + uy * bend * 1.6, qy = (p.y + q.y) / 2 - ux * bend * 1.6, l1 = Math.hypot(qx - p.x, qy - p.y), l2 = Math.hypot(q.x - qx, q.y - qy);
+        L.push({ k: `a${run}-${i}`, t: "line", x: p.x + (9 * (qx - p.x)) / l1, y: p.y + (9 * (qy - p.y)) / l1, x2: q.x - (11 * (q.x - qx)) / l2, y2: q.y - (11 * (q.y - qy)) / l2, q: [qx, qy], head: 10, c: `${bad2 ? "is-bad" : "is-cur"} is-bold is-flow`, start: [p.x, p.y], time: 0.4, ease: "io", g: 0.2 });
+      });
+      towns.forEach((p, v) => L.push({ k: `d${v}`, t: "dot", x: p.x, y: p.y, r: 4.6, c: `is-f ${red.has(v) ? "is-bad" : marked.has(v) ? (no ? "is-bad" : "is-cur") : "is-town"}`, g: marked.has(v) ? 0.25 : 0, z: 0.3 }));
+      towns.forEach((p, v) => { const [l, r] = box(v, p.side); L.push({ k: `s${v}`, t: "cell", x: (l + r) / 2, y: p.y, w: r - l, h: TALL, c: "is-pick is-bare", g: 0, z: 0, say: `${p.name}, name on the ${p.side ? "right" : "left"}${red.has(v) ? ", overlaps" : ""}` }); });
+      towns.forEach((p, v) => L.push({ k: `v${v}`, t: "dot", x: p.x, y: p.y, r: 12, c: "is-grab is-bare", g: 0, z: 0, say: `village ${p.name}, ${Math.round(p.x)}, ${Math.round(p.y)}` }));
+      board.draw(L, instant);
+      const left = towns.filter((p) => !p.side).length;
+      show([["names", towns.length], ["overlaps", bad.length, bad.length ? "is-bad" : "is-ok"], ["on the left", left], ["on the right", towns.length - left], ["turned over", turnedOver ?? "–"]]);
+      return bad;
+    }
+
+    /* The graph of the choices. The nodes 0 to n - 1 are the sides on which the names are now, and node v + n is the other
+       side of the name v. With this order, the rule of the chapter leaves a name where it is if nothing forces it. */
+    function choices() {
+      const n = towns.length, next = range(2 * n, () => []), side = (c) => (c < n ? towns[c].side : 1 - towns[c - n].side);
+      for (let a = 0; a < 2 * n; a++) for (let b = 0; b < 2 * n; b++) if (a % n !== b % n && hit(a % n, side(a), b % n, side(b))) next[a].push((b + n) % (2 * n));
+      return { n, next, side, other: (c) => (c + n) % (2 * n), C: components(next) };
+    }
+    // The shortest path from one choice to another one, or null.
+    function way(next, a, b) {
+      const from = new Map([[a, -1]]), path = [b];
+      for (const v of from.keys()) for (const u of next[v]) if (!from.has(u)) from.set(u, v);
+      if (!from.has(b)) return null;
+      while (path[0] !== a) path.unshift(from.get(path[0]));
+      return path;
+    }
+    const sideName = (s) => (s ? "right" : "left"), naming = (vs) => list(vs.map((v) => towns[v].name));
+
+    // Turns over names one after the other. A step is [village, the pairs of villages on the way to it].
+    async function turn(steps, after) {
+      const own = run;
+      turnedOver = 0;
+      for (const [v, links] of steps) {
+        if (links.length) { arrows = [...arrows, ...links.map(([a, b]) => [a, b, false])]; if (!calm()) { draw(false); await wait(0.34); if (own !== run) return; } }
+        marked.add(v);
+        flip(v, 1 - towns[v].side);
+        turnedOver++;
+        if (!calm()) { draw(false); await wait(0.42); if (own !== run) return; }
+      }
+      after();
+    }
+    // Chooses the sides of all names again.
+    function settle(more) {
+      stopAll();
+      const G = choices(), { n, C } = G, comp = C.comp, stuck = range(n).filter((v) => comp[v] === comp[v + n]);
+      if (stuck.length) { dead(G, stuck); return; }
+      const wrong = range(n).filter((v) => comp[v] < comp[v + n]).sort((a, b) => comp[a + n] - comp[b + n]), steps = [], done = new Set();
+      const go = (v, links) => { done.add(v); steps.push([v, links]); for (const u of wrong) if (!done.has(u) && hit(v, 1 - towns[v].side, u, towns[u].side)) go(u, [[v, u]]); };
+      for (const v of wrong) if (!done.has(v)) go(v, []);
+      turn(steps, async () => { const own = run; if (!calm() && steps.length) { await wait(0.6); if (own !== run) return; } arrows = []; marked.clear(); draw(false); ui.setCaption(more(steps.map((q) => q[0]))); });
+    }
+    // Two paths, from one side of a name to the other side and back.
+    function dead(G, stuck) {
+      const loops = stuck.map((v) => { const p = way(G.next, v, v + G.n), q = way(G.next, v + G.n, v); return { v, p, q, long: p.length + q.length }; }), { v, p, q } = loops.reduce((a, b) => (b.long < a.long ? b : a));
+      const path = [...p, ...q.slice(1)].map((c) => c % G.n);
+      arrows = path.slice(1).map((b, i) => [path[i], b, true]);
+      marked = new Set(path);
+      first = v;
+      no = true;
+      draw(false);
+      ui.setCaption(`There's no solution now. A path leads from “${towns[v].name} on the ${sideName(towns[v].side)}” to “${towns[v].name} on the ${sideName(1 - towns[v].side)}” and back again, so **neither side is possible**.`);
+    }
+    // The reader has clicked a name. It goes to its other side, and the path shows what this forces.
+    async function force(v) {
+      stopAll();
+      const { n, next, side } = choices(), start = v + n, circle = way(next, start, v), own = run, name1 = towns[v].name, goal = sideName(1 - towns[v].side);
+      first = v;
+      if (!circle) {
+        const from = new Map([[start, -1]]);
+        for (const c of from.keys()) for (const u of next[c]) if (!from.has(u)) from.set(u, c);
+        const back = (c) => { const up = from.get(c); return up < 0 ? [] : [...(up < n ? back(up) : []), [up % n, c % n]]; }, steps = [...from.keys()].filter((c) => c >= n).map((c) => [c - n, back(c)]);
+        turn(steps, () => { draw(false); const others = steps.slice(1).map((q) => q[0]); ui.setCaption(others.length ? `${name1} is on the ${goal} now. This forced ${plural(others.length, "other name")} to turn over: ${naming(others)}.` : `${name1} is on the ${goal} now, and no other name had to turn over.`); });
+        return;
+      }
+      // The path comes back to the name, but to its other side. Everything on it turns over, and then back again.
+      const before = towns.map((p) => p.side), path = circle.map((c) => c % n);
+      turnedOver = 0;
+      if (!calm()) for (let i = 0; i < path.length - 1; i++) {
+        if (i) { arrows = [...arrows, [path[i - 1], path[i], true]]; draw(false); await wait(0.36); if (own !== run) return; }
+        marked.add(path[i]);
+        flip(path[i], side(circle[i]));
+        draw(false);
+        await wait(0.45);
+        if (own !== run) return;
+      }
+      arrows = path.slice(1).map((b, i) => [path[i], b, true]);
+      marked = new Set(path);
+      no = true;
+      draw(false);
+      ui.setCaption(`${name1} can't be on the ${goal}. A path leads from there to “${name1} on the ${sideName(before[v])}”, over ${naming([...new Set(path.slice(1, -1))])}, so the choice of one side would force the other one.`);
+      if (!calm()) { await wait(1.3); if (own !== run) return; }
+      before.forEach((s, u) => flip(u, s));
+      draw(false);
+    }
+    function stopAll() { run++; arrows = []; marked = new Set(); first = -1; no = false; }
+    function reset() {
+      stopAll();
+      for (const p of towns) p.signs.forEach((el) => el.remove());
+      towns = [];
+      turnedOver = null;
+      more.disabled = false;
+      PLACES.forEach(([x, y], i) => plant(TREES[i], x, y));
+      draw(true);
+      ui.setCaption("All names are on the right side of their villages, and some of them cover each other.");
+    }
+    const solved = (turned) => (turned.length ? `${plural(turned.length, "name has", "names have")} turned over, and none of the names overlap now. When you click a name, it goes to its other side, and this can force others to do the same.` : "None of the names overlap, so everything can stay as it is.");
+    function choose() { settle(solved); }
+    const point = (c) => { if (player.i < 2) player.go(4); node = c; drawChoices(player.frames[player.i], false); };
+    board.pick((key) => { const v = +key.slice(1); if (view === "map") force(v); else { player.pause(); point(v === node ? -1 : v); } });
+    board.hover((key, moved = true) => { if (view === "graph" && moved && key[0] === "n" && player.i > 1 && +key.slice(1) !== node) { player.pause(); point(+key.slice(1)); } });
+    let held = null;
+    board.drag((key, x, y, phase) => {
+      const p = towns[+key.slice(1)];
+      if (!p) return;
+      if (phase === "start") { stopAll(); held = [p.x - x, p.y - y]; }
+      p.x = Math.max(p.n + GAP + 4, Math.min(W - p.n - GAP - 4, x + held[0]));
+      p.y = Math.max(TALL / 2 + 3, Math.min(H - TALL / 2 - 3, y + held[1]));
+      move(p);
+      const bad = draw(true);
+      if (phase === "end") settle((turned) => (turned.length ? `${plural(turned.length, "name has", "names have")} turned over, so that none of them overlap.` : "No name had to turn over."));
+      else ui.setCaption(bad.length ? `${plural(bad.length, "pair")} of names overlap${bad.length === 1 ? "s" : ""} here.` : "None of the names overlap here.");
+    });
+    const T = tools(ui);
+    T.button("Choose the sides", choose);
+    const more = T.button("Add a village", (b) => {
+      const name1 = TREES[towns.length], n = wide(name1), rand = rng(100 + seed++);
+      let best = null, most = -1;
+      for (let i = 0; i < 60 && !(best && i > 14); i++) { const x = n + 14 + (W - 2 * n - 28) * rand(), y = 16 + (H - 32) * rand(), d = Math.min(...towns.map((p) => Math.hypot(p.x - x, 1.6 * (p.y - y)))); if (!land.wet(x, y) && d > most) { most = d; best = [Math.round(x), Math.round(y)]; } }
+      stopAll();
+      const p = plant(name1, ...best);
+      if (!calm()) p.signs[1].animate([{ transform: "translateY(-26px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2,.7,.3,1)" });
+      b.disabled = towns.length === TREES.length;
+      settle((turned) => `The new village is called ${name1}. ${turned.length ? `${plural(turned.length, "name has", "names have")} turned over to make room for it.` : "No name had to turn over."}`);
+    });
+    T.button("Again", () => reset());
+
+    /* The graph of the nine villages in the chapter. A row of the map stands above the part of the graph that belongs to it:
+       `Maple*` is the name on the left side, and `*Maple` the one on the right side. */
+    const NINE = [["Maple", 11, 0], ["Alder", 19, 0], ["Linden", 21, 0], ["Birch", 5, 1], ["Cedar", 10, 1], ["Rowan", 19, 1], ["Hazel", 15, 2], ["Elm", 23, 2], ["Willow", 25, 2]], CW = small ? 10 : 11.4, LANE = 140, TOP = 5;
+    const columns = ([word, x], side) => (side ? [x, x + word.length + 1] : [x - word.length - 1, x]), overlap = (a, i, b, j) => { const [p, q] = columns(NINE[a], i), [r, l] = columns(NINE[b], j); return NINE[a][2] === NINE[b][2] && p <= l && r <= q; };
+    const rules = [];
+    range(9, (a) => range(9, (b) => [0, 1].forEach((i) => [0, 1].forEach((j) => { if (a !== b && overlap(a, i, b, j)) rules.push([2 * a + i, 2 * b + 1 - j]); }))));
+    const PART = components(range(18, (c) => rules.filter((e) => e[0] === c).map((e) => e[1]))), chosen = (c) => PART.comp[c] > PART.comp[c ^ 1], word = (c) => (c % 2 ? `*${NINE[c >> 1][0]}` : `${NINE[c >> 1][0]}*`);
+    /* Each component has a column, and the later ones are further to the right. If a column has two nodes, the upper one is in
+       the row of its neighbour in the next column. An edge over two columns is an arc above or below the others. */
+    const LOOK = [[[1], [3, 4], [5, 2], [0]], [[10], [8, 7], [6, 9], [11]], [[13], [15, 16], [17, 14], [12]]], COL = small ? [48, 156, 264, 372] : [86, 242, 398, 554], BOX = small ? [68, 25] : [84, 26], spot = [];
+    LOOK.forEach((lane, y) => lane.forEach((group, x) => group.forEach((c, i) => { spot[c] = [COL[x], TOP + LANE * y + 84 + (group.length < 2 ? 0 : i ? 30 : -30)]; })));
+    const N = graph({ at: spot, box: BOX, f: small ? 13 : 14.5, name: word, directed: true, edges: rules.map(([a, b]) => { const far = spot[b][0] - spot[a][0]; return [a, b, null, !far ? 9 : far < 1.5 * (COL[1] - COL[0]) ? 0 : a === LOOK[a < 6 ? 0 : 2][0][0] ? -35 : 35]; }) });
+    // The rows of the map as in the text: a name that is written later covers the letters below it.
+    const written = (sides) => NINE.map(([, , r], v) => { const [from] = columns(NINE[v], sides[v]), own = [...word(2 * v + sides[v])].map((z, i) => (NINE.some((q, u) => u > v && q[2] === r && (([p, l]) => from + i >= p && from + i < l + (sides[u] ? 0 : 1))(columns(q, sides[u]))) ? " " : z)); return { from: from + (sides[v] ? 0 : 1), text: own.join("").trimEnd() }; });
+    let node = -1, player = null;
+    function drawChoices(f, instant) {
+      if (view !== "graph") return;
+      const L = [], X = (W - 32 * CW) / 2, y = (r) => TOP + LANE * r + 13, late = f.p === "choice", reach = node < 0 ? null : steps({ at: spot, next: N.next }, node), bad = reach && reach[node ^ 1] >= 0 ? way(N.next, node, node ^ 1) : null, on = (c) => (bad ? bad.includes(c) : reach ? reach[c] >= 0 : false);
+      const sides = NINE.map((_, v) => (late && chosen(2 * v) ? 0 : 1));
+      written(sides).forEach(({ from, text }, v) => { const r = NINE[v][2]; L.push({ k: `m${v}`, t: "text", x: X + CW * from, y: y(r), a: "start", s: text, f: CW / 0.6, c: `is-code ${late && !sides[v] ? "is-cur" : "is-strong"}`, time: 0.7, ease: "io", delay: instant || !late ? 0 : 0.35 * r + 0.05 * v }); });
+      if (f.p !== "map") {
+        if (f.p !== "nodes") L.push(...N.edges((e, a, b) => ({ o: reach ? 0.3 : late && !chosen(a) ? 0.4 : 1, ...(f.p === "edges" ? { start: [...spot[a]], time: 0.7, delay: instant ? 0 : 0.03 * e } : {}), c: late && !reach && chosen(a) && chosen(b) ? "is-ok" : "" })));
+        if (bad) L.push(...N.way(`w${node}-`, bad, (i) => ({ c: "is-bad is-bold is-flow", delay: instant ? 0 : 0.35 * i, g: 0.2 })));
+        else if (reach) L.push(...N.way(`w${node}-`, rules.filter(([a]) => reach[a] >= 0), (i, a) => ({ c: "is-cur is-bold is-flow", delay: instant ? 0 : 0.35 * reach[a], g: 0.2 })));
+        L.push(...N.nodes((c) => ({ c: `is-mono is-pick ${on(c) ? (bad ? "is-bad" : "is-cur") : late && chosen(c) ? "is-ok" : ""} ${c === node ? "is-f" : ""}`, o: (reach && !on(c)) || (late && !chosen(c) && !on(c)) ? 0.55 : 1, ...(f.p === "nodes" ? { start: [X + CW * NINE[c >> 1][1], y(NINE[c >> 1][2]), 20, 20], time: 0.7, delay: instant ? 0 : 0.04 * c } : {}), say: `${NINE[c >> 1][0]} on the ${sideName(c % 2)}` })));
+        // Each component has one number, between its two nodes or at the corner of its only one.
+        if (f.p === "parts" || late) LOOK.flat().forEach((group) => { const [c, d] = group, [x, y0] = spot[c], lit = group.some(on); L.push(badge(`p${PART.comp[c]}`, spot[c], 0, PART.comp[c], { x: d == null ? x - BOX[0] / 2 + 1 : x - (small ? 26 : 33), y: d == null ? y0 - BOX[1] / 2 - 2 : (y0 + spot[d][1]) / 2, w: 22, c: lit ? (bad ? "is-bad" : "is-cur") : late && chosen(c) ? "is-ok" : "is-done", o: (reach && !lit) || (late && !chosen(c) && !lit) ? 0.55 : 1 })); });
+      }
+      board.draw(L, instant);
+      show([["nodes", 18], ["edges", rules.length], ["components", f.p === "parts" || late ? PART.count : "–"]]);
+      ui.setCaption(bad ? `A path leads from ${word(node)} to ${word(node ^ 1)}: ${bad.map(word).join(" → ")}. So ${NINE[node >> 1][0]} **can't be on the ${sideName(node % 2)}**.`
+        : reach ? `${word(node)} forces ${reach.some((d) => d > 0) ? list(range(18).filter((c) => reach[c] > 0).map(word)) : "nothing else"}. There's no path to ${word(node ^ 1)}, so this side is possible.`
+        : { map: "This is the map from the text with all names on the right side. In *Maple, the name is on the right side of its point, and in Maple* it's on the left side.", nodes: "Each village has two nodes, one for each side.", edges: "*Maple and Alder* would cover each other. So *Maple forces *Alder, and Alder* forces Maple*. Each such pair gives us two edges.",
+          parts: "The nodes stand in the order of their components. The small numbers come from the function components, and an edge never leads to a smaller number.", choice: "For each village, the program chooses the side whose **component comes later**. Here these are the two columns on the right, and no edge leads out of them." }[f.p]);
+    }
+    const STORY = ["map", "nodes", "edges", "parts", "choice"].map((p, i) => ({ p, hold: [1.3, 1, 1.6, 1.7, 1][i] }));
+    function open() {
+      stopAll();
+      node = -1;
+      layer.hidden = view !== "map";
+      T.box.hidden = view !== "map";
+      player.bar.hidden = view === "map";
+      board.draw([], true);
+      board.size(W, view === "map" ? H : TOP + 3 * LANE + 2);
+      ground.set(view === "map" ? LAND : { ends: [], kind: [] });
+      if (view === "map") { player.pause(); reset(); } else replay(player, STORY);
+    }
+    player = film(fig, STORY, 2400, drawChoices);
+    player.touched = true;
+    player.bar.hidden = true;
+    reset();
+    V.onPaper(() => { if (view === "map" && pairs().length) { still = true; choose(); still = false; } });
+    onView(fig, async () => { const own = run; await wait(1.4); if (own === run && view === "map" && !reduced.matches) choose(); });
   });
 })();

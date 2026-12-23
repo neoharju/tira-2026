@@ -598,6 +598,27 @@ html.dark .viz { --vz-window: #1f2a3f; }
 .is-wall.is-new > .bd-r { stroke: var(--vz-cur); stroke-width: 2.4; }
 .is-wall.is-hit > .bd-r { stroke: var(--vz-ok); stroke-width: 2.4; }
 .bd-area.is-floor { fill: var(--vz-floor); stroke: none; }
+/* The names on a map (viz-directed.js) stand on the left or on the right side of their villages and turn over like the
+   page of a book. They are elements of the page above the drawing, and --u is the size of one of its units. */
+.map-signs { position: absolute; inset: 0; container-type: inline-size; pointer-events: none; }
+.map-signs > div { --u: calc(min(100cqw, var(--w) * 1.35px) / var(--w)); position: absolute; top: 0; left: calc(50% - var(--w) / 2 * var(--u)); }
+.viz:fullscreen .map-signs > div { --u: min(100cqw / var(--w), 68vh / var(--h)); }
+.map-sign { position: absolute; top: calc((var(--y) - var(--tall) / 2) * var(--u)); display: grid; place-items: center; width: calc(var(--n) * var(--u)); height: calc(var(--tall) * var(--u)); border: 1px solid var(--vz-node-stroke); border-radius: calc(5 * var(--u)); background: var(--vz-node); color: var(--vz-node-text); font: 650 calc(var(--f) * var(--u)) / 1 var(--font-sans); white-space: nowrap; box-shadow: 0 1px 3px rgba(2, 6, 23, .16); transition: background-color .25s, border-color .25s, color .25s; }
+.map-sign::before { content: ""; position: absolute; top: calc(50% - .75px); width: calc(3.4 * var(--u)); height: 1.5px; background: var(--vz-node-stroke); }
+.map-sign.is-right { left: calc((var(--x) + 8) * var(--u)); transform-origin: calc(-8 * var(--u)) 50%; }
+.map-sign.is-right::before { right: 100%; }
+.map-sign.is-left { left: calc((var(--x) - 8 - var(--n)) * var(--u)); transform-origin: calc(100% + 8 * var(--u)) 50%; }
+.map-sign.is-left::before { left: 100%; }
+.map-sign.is-away { visibility: hidden; }
+.map-sign.is-cur { --tone: var(--vz-cur); }
+.map-sign.is-bad { --tone: var(--vz-bad); }
+.map-sign:is(.is-cur, .is-bad) { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 24%, var(--vz-node)); }
+.map-sign:is(.is-cur, .is-bad)::before { background: var(--tone); }
+.map-sign.is-f:is(.is-cur, .is-bad) { z-index: 1; background: var(--tone); color: var(--vz-on); }
+.is-town > .bd-r { fill: var(--fg-soft); stroke: var(--fig); stroke-width: 1.5; }
+.is-name > .bd-r { fill: var(--fig); stroke: none; }
+.is-name > .bd-t { fill: var(--fg-soft); }
+.is-name.is-cur > .bd-t { fill: var(--vz-cur); }
 .bd-click { cursor: pointer; }
 .bd-paper { position: absolute; inset: 0; pointer-events: none; }
 .bd-paper .bd-sample { display: block; width: 100%; margin: 0 auto; fill: none; stroke-linecap: round; }

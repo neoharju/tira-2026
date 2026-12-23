@@ -349,7 +349,7 @@ candidates.append(i)  §push`,
       if (!stack.length && !end) L.push({ k: "none", t: "text", x: sx, y: SY(0), s: t("empty", "tyhjä"), f: 13 });
 
       // The columns that the reader can drag or point at.
-      H.forEach((h, j) => L.push({ k: `z${j}`, t: "area", x: X(j) - pitch / 2, y: 0, w: pitch, h: GROUND, r: 0, c: `is-pick is-line is-soft ${few ? "is-grab" : ""}`, say: t(`house ${j} with the height ${h}`, `talo ${j}, korkeus ${h}`) }));
+      H.forEach((h, j) => L.push({ k: `z${j}`, t: "area", x: X(j) - pitch / 2, y: 0, w: pitch, h: GROUND, r: 0, grip: [X(j), GROUND - h * G.unit], c: `is-pick is-line is-soft ${few ? "is-grab" : ""}`, say: t(`house ${j} with the height ${h}`, `talo ${j}, korkeus ${h}`) }));
       board.draw(L, instant);
       program.set(...f.code);
       show([[t("added to the stack", "lisätty pinoon"), f.added], [t("removed", "poistettu"), f.removed]]);
@@ -489,8 +489,8 @@ while 2 * k + 1 < n:  §more
         if (l >= n) { step({ good: true, code: ["down", "more"], ms: slow ? 3400 : 1500, cap: t(`The ${x.v} has no children here, so it's in the **right place**.`, `Alkiolla ${x.v} ei ole tässä lapsia, joten se on **oikealla paikalla**.`) }); break; }
         const two = l + 1 < n, child = two && els[l + 1].v < els[l].v ? l + 1 : l, a = els[l].v, b = two && els[l + 1].v, w = els[child].v;
         if (slow) step({ kids: two ? [l, l + 1] : [l], child, ms: steps ? 2400 : 3400, cap: !two ? t(`The ${x.v} has only one child here, the ${a}.`, `Alkiolla ${x.v} on tässä vain yksi lapsi, joka on ${a}.`) : a === b ? t(`Both children of the ${x.v} are ${a}, so we take the left one.`, `Alkion ${x.v} molemmat lapset ovat ${a}, joten valitaan vasen.`) : t(`The ${x.v} has the children ${a} and ${b}. The **smaller one** is the ${w}.`, `Alkion ${x.v} lapset ovat ${a} ja ${b}. Niistä **pienempi** on ${w}.`) });
-        if (x.v <= w) { step({ vs: child, good: true, code: ["down", "stop"], ms: slow ? 3400 : 1500, cap: x.v === w ? t(`The smaller child is a ${w} too, so the element from the end is in the **right place**.`, `Myös pienempi lapsi on ${w}, joten listan lopusta siirretty alkio on **oikealla paikalla**.`) : t(`The ${w} isn't smaller than the ${x.v}, so the ${x.v} is in the **right place**.`, `Alkio ${w} ei ole pienempi kuin ${x.v}, joten ${x.v} on **oikealla paikalla**.`) }); break; }
-        step({ vs: child, ms: slow ? 2200 : 1300, code: slow ? ["down", "swap"] : ["down", "child", "swap"], cap: slow ? t(`The ${w} is smaller than the ${x.v}, so the two **change places**.`, `Alkio ${w} on pienempi kuin ${x.v}, joten alkiot **vaihdetaan keskenään**.`) : t(`The smaller child is the ${w}, and it's smaller than the ${x.v}. So the two **change places**.`, `Pienempi lapsi on ${w}, ja se on pienempi kuin ${x.v}. Siksi alkiot **vaihdetaan keskenään**.`) });
+        if (x.v <= w) { step({ vs: child, good: true, code: ["down", "stop"], ms: slow ? 3400 : 1500, cap: x.v === w && !two ? t("The child isn't smaller, so the element from the end is in the **right place**.", "Lapsi ei ole pienempi, joten listan lopusta siirretty alkio on **oikealla paikalla**.") : x.v === w ? t(`The smaller child is a ${w} too, so the element from the end is in the **right place**.`, `Myös pienempi lapsi on ${w}, joten listan lopusta siirretty alkio on **oikealla paikalla**.`) : t(`The ${w} isn't smaller than the ${x.v}, so the ${x.v} is in the **right place**.`, `Alkio ${w} ei ole pienempi kuin ${x.v}, joten ${x.v} on **oikealla paikalla**.`) }); break; }
+        step({ vs: child, ms: slow ? 2200 : 1300, code: slow ? ["down", "swap"] : ["down", "child", "swap"], cap: slow ? t(`The ${w} is smaller than the ${x.v}, so the two **change places**.`, `Alkio ${w} on pienempi kuin ${x.v}, joten alkiot **vaihdetaan keskenään**.`) : t(`The ${two ? "smaller" : "only"} child is the ${w}, and it's smaller than the ${x.v}. So the two **change places**.`, `${two ? "Pienempi" : "Ainoa"} lapsi on ${w}, ja se on pienempi kuin ${x.v}. Siksi alkiot **vaihdetaan keskenään**.`) });
         els = swapped(els, k, child); steps++;
         const from = k; k = child;
         step({ swap: [from, child], code: ["down", "swap"], ms: slow ? 1500 : 900 });
@@ -1008,7 +1008,7 @@ if i >= k - 1:  §result
       if (phone) L.push({ k: "name-c", t: "text", x: ww > 90 ? wx + 9 : wx + ww + 8, y: CY - S.chip / 2 - 14, a: "start", s: deque ? "candidates" : "heap", f: 12, c: "is-code" }, { k: "name-r", t: "text", x: S.x0 - 2, y: RY, a: "start", s: "result", f: 12, c: "is-code" });
       else [["n", "numbers", S.base - S.unit / 2], ["c", deque ? "candidates" : "heap", CY], ["r", "result", RY]].forEach(([key, s, y]) => L.push({ k: `name-${key}`, t: "text", x: S.x0 - 16, y, a: "end", s, f: 13.5, c: "is-code" }));
 
-      xs.forEach((x, j) => L.push({ k: `z${j}`, t: "area", x: X(j) - S.pitch / 2, y: 0, w: S.pitch, h: S.base + 24, r: 0, c: "is-pick is-line is-soft is-grab", say: t(`the number ${x} at the position ${j}`, `luku ${x} paikassa ${j}`) }));
+      xs.forEach((x, j) => L.push({ k: `z${j}`, t: "area", x: X(j) - S.pitch / 2, y: 0, w: S.pitch, h: S.base + 24, r: 0, grip: [X(j), S.base - x * S.unit], c: "is-pick is-line is-soft is-grab", say: t(`the number ${x} at the position ${j}`, `luku ${x} paikassa ${j}`) }));
       veil.set({ ends: [], kind: [] });
       curve.set({ ends: [], kind: [] });
       board.draw(L, instant);
@@ -1071,6 +1071,233 @@ if i >= k - 1:  §result
       SETS.few = SETS.few.map((q, z) => (z === j ? v : q));
       swap(player, make(around(j)));
     });
+    see();
+    player.playWhenVisible();
+  });
+
+  /* ---------------------------------------------------------------------------- median
+     Two heaps lie on their sides, top to top, like a sand clock that has fallen over. From the left to the right the
+     numbers get larger, so the place where the tops touch is the median. Below them is the same story in time: the
+     numbers as points, and the lines of the median and of the average. In the second view, the colour of a point says in
+     which heap it is, so the line of the median is the border between the two colours. */
+  V.register("median", (fig) => {
+    const TITLE = { few: t("Where do the two halves touch?", "Missä puolikkaat koskettavat toisiaan?"), many: t("How long does a request take?", "Kuinka kauan pyyntö kestää?") };
+    let view = "few";
+    const ui = V.frame(fig, { title: TITLE.few, split: true, tabs: [["few", t("Seven numbers", "Seitsemän lukua")], ["many", t("2,000 requests", "2 000 pyyntöä")]], tab: view, onTab(key) { view = key; see(); replay(player, view === "few" ? opening() : flood()); } });
+    const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = { few: phone ? 366 : 404, many: phone ? 362 : 410 };
+    const board = new Board(ui, W, H.few, { min: phone ? 340 : 640 });
+    const LOWER = () => (inPython() ? "_lower" : "lower_"), UPPER = () => (inPython() ? "_upper" : "upper_");
+    const program = new Program(ui, {
+      cpp: `
+void add(int x) {
+    if (lower_.empty() || x <= lower_.top()) {  §low
+        lower_.push(x);  §low
+    } else {  §high
+        upper_.push(x);  §high
+    }
+    if (lower_.size() > upper_.size() + 1) {  §right
+        upper_.push(lower_.top());  §right
+        lower_.pop();  §right
+    } else if (upper_.size() > lower_.size()) {  §left
+        lower_.push(upper_.top());  §left
+        upper_.pop();  §left
+    }
+}`,
+      python: `
+def add(self, x):
+    if not self._lower or x <= -self._lower[0]:  §low
+        heapq.heappush(self._lower, -x)  §low
+    else:  §high
+        heapq.heappush(self._upper, x)  §high
+    if len(self._lower) > len(self._upper) + 1:  §right
+        heapq.heappush(self._upper, -heapq.heappop(self._lower))  §right
+    elif len(self._upper) > len(self._lower):  §left
+        heapq.heappush(self._lower, -heapq.heappop(self._upper))  §left`,
+    });
+    const NUMBERS = [20, 31, 18, 25, 60000, 22, 19], NEXT = [17, 5000, 28, 12, 900, 24, 35], EMPTY = { xs: [], lower: [], upper: [], meds: [] }, MOST = phone ? 12 : 14, LOW = 1, HIGH = 1e5;
+    const some = (x) => (x < 1000 ? fixed(x, Number.isInteger(x) ? 0 : 1) : comma(x)), means = (xs) => { let sum = 0; return xs.map((x, j) => (sum += x) / (j + 1)); }, last = (xs) => xs[xs.length - 1];
+    let player = null, own = null, controls = null, told = new Set();
+    const once = (key, cap) => (told.has(key) ? null : told.add(key) && cap);
+
+    /* The method `add` of the chapter. A step shows the two heaps in the middle of it, and `after` is the state at the
+       end. In a heap, `above(a, b)` says whether the number a belongs closer to the top than b. */
+    function adding(s, v, slow) {
+      const F = [], id = s.xs.length, xs = [...s.xs, v], half = { lower: [...s.lower], upper: [...s.upper] }, above = { lower: (a, b) => xs[a] > xs[b], upper: (a, b) => xs[a] < xs[b] };
+      const step = (more) => F.push({ xs, lower: [...half.lower], upper: [...half.upper], meds: s.meds, mover: id, ...more });
+      const tip = s.lower.length ? xs[s.lower[0]] : null, side = tip == null || v <= tip ? "lower" : "upper", code = [side === "lower" ? "low" : "high"];
+      const change = (h, a, b) => { [h[a], h[b]] = [h[b], h[a]]; return [h[a], h[b]]; };
+      const rise = (q, k) => { const h = half[q]; if (k > 0 && above[q](h[k], h[up(k)])) { const pair = change(h, k, up(k)); return [up(k), pair]; } return null; };
+      const sink = (q, k) => { const h = half[q], l = 2 * k + 1; if (l >= h.length) return null; const c = l + 1 < h.length && above[q](h[l + 1], h[l]) ? l + 1 : l; return above[q](h[c], h[k]) ? [c, change(h, k, c)] : null; };
+      step({ wait: true, sign: tip == null ? null : `${some(v)} ${v < tip ? "<" : v > tip ? ">" : "="} ${some(tip)}`, code, ms: slow ? 3200 : 1700, cap: tip == null ? t("The two heaps lie on their sides, with their tops in the middle. The first number goes into the **lower half**.", "Keot ovat kyljellään, ja niiden huiput ovat keskellä. Ensimmäinen luku lisätään **alempaan puolikkaaseen**.")
+        : side === "lower" ? t(`The ${some(v)} isn't larger than the ${some(tip)} at the top of the lower half, so it belongs to the **lower half**.`, `Luku ${some(v)} ei ole suurempi kuin alemman puolikkaan huipulla oleva ${some(tip)}, joten se kuuluu **alempaan puolikkaaseen**.`)
+        : t(`The ${some(v)} is larger than the ${some(tip)} at the top of the lower half, so it belongs to the **upper half**.`, `Luku ${some(v)} on suurempi kuin alemman puolikkaan huipulla oleva ${some(tip)}, joten se kuuluu **ylempään puolikkaaseen**.`) });
+      half[side].push(id);
+      step({ code, ms: slow ? 1100 : 800 });
+      for (let k = half[side].length - 1, up1; (up1 = rise(side, k)); ) { k = up1[0]; step({ pairs: [up1[1]], code, ms: told.has(side) ? 1100 : 3000, cap: once(side, side === "lower" ? t(`The lower half is a heap with its **largest** number at the top, so the ${some(xs[up1[1][0]])} and the ${some(xs[up1[1][1]])} change places.`, `Alempi puolikas on keko, jonka huipulla on **suurin** luku. Siksi luvut ${some(xs[up1[1][0]])} ja ${some(xs[up1[1][1]])} vaihtavat paikkaa.`)
+        : t(`The upper half is a heap with its **smallest** number at the top, so the ${some(xs[up1[1][0]])} and the ${some(xs[up1[1][1]])} change places.`, `Ylempi puolikas on keko, jonka huipulla on **pienin** luku. Siksi luvut ${some(xs[up1[1][0]])} ja ${some(xs[up1[1][1]])} vaihtavat paikkaa.`)) }); }
+      const from = half.lower.length > half.upper.length + 1 ? "lower" : half.upper.length > half.lower.length ? "upper" : null;
+      if (from) {
+        const to = from === "lower" ? "upper" : "lower", h = half[from], jump = h[0], end = h.pop(), way = [from === "lower" ? "right" : "left"];
+        step({ mover: null, ready: jump, code: way, ms: slow ? 3000 : 1700, lower: [...s.lower], upper: [...s.upper], ...(from === "lower" ? { lower: [...h, end] } : { upper: [...h, end] }), cap: from === "upper" ? t("Now the upper half has more numbers than the lower half. So its top number has to **move to the other side**.", "Nyt ylemmässä puolikkaassa on enemmän lukuja kuin alemmassa. Siksi sen huipulla oleva luku **siirretään toiselle puolelle**.") : t("Now the lower half has two numbers more than the upper half. So its top number has to **move to the other side**.", "Nyt alemmassa puolikkaassa on kaksi lukua enemmän kuin ylemmässä. Siksi sen huipulla oleva luku **siirretään toiselle puolelle**.") });
+        if (h.length) h[0] = end;
+        half[to].push(jump);
+        step({ mover: null, jump, code: way, ms: 1300 });
+        for (let a = 0, b = half[to].length - 1, down = 1, high = 1; down || high; ) {
+          down = down && h.length ? sink(from, a) : null; high = high && rise(to, b);
+          if (down) a = down[0]; if (high) b = high[0];
+          if (down || high) step({ mover: null, pairs: [down, high].filter(Boolean).map((q) => q[1]), code: way, ms: 900 });
+        }
+      }
+      const meds = [...s.meds, xs[half.lower[0]]], mean = means(xs), m = last(meds), old = s.meds.length ? last(s.meds) : m, avg = last(mean), leap = id && avg > 3 * mean[id - 1] && m <= 2 * old;
+      step({ mover: null, meds, done: true, code: [], ms: leap ? 4800 : slow ? 3000 : 2000, cap: once("median", t(`The median is always at the top of the lower half. Now it's **${some(m)}**.`, `Mediaani on aina alemman puolikkaan huipulla. Nyt se on **${some(m)}**.`))
+        || (leap ? (m === old ? t(`The average jumps to **${some(avg)}**, but the median is still **${some(m)}**.`, `Keskiarvo hyppää arvoon **${some(avg)}**, mutta mediaani on edelleen **${some(m)}**.`) : t(`The average jumps to **${some(avg)}**, but the median only goes from ${some(old)} to **${some(m)}**.`, `Keskiarvo hyppää arvoon **${some(avg)}**, mutta mediaani muuttuu vain luvusta ${some(old)} lukuun **${some(m)}**.`)) : t(`Now the median is **${some(m)}**, and the average is ${some(avg)}.`, `Nyt mediaani on **${some(m)}** ja keskiarvo ${some(avg)}.`)) });
+      const after = { xs, lower: half.lower, upper: half.upper, meds };
+      return F.map((f) => ({ ...f, after }));
+    }
+    const all = (xs) => { const was = told; told = new Set(); const s = xs.reduce((q, v) => last(adding(q, v)).after, EMPTY); told = was; return s; };
+    // The finished picture of a state.
+    function full(s, more) {
+      const m = last(s.meds), avg = last(means(s.xs)), most = Math.max(...s.xs);
+      return { ...s, after: s, done: true, full: true, code: [], ms: 5600, cap: avg > 2 * m && most > 10 * m ? t(`The ${some(most)} pulls the average up to **${some(avg)}**. The median is where the two halves touch, and it's only **${some(m)}**.`, `Luku ${some(most)} nostaa keskiarvon arvoon **${some(avg)}**. Mediaani on siinä, missä puolikkaat koskettavat toisiaan, ja se on vain **${some(m)}**.`)
+        : t(`The median is where the two halves touch. It's **${some(m)}**, and the average is **${some(avg)}**.`, `Mediaani on siinä, missä puolikkaat koskettavat toisiaan. Se on **${some(m)}**, ja keskiarvo on **${some(avg)}**.`), ...more };
+    }
+    const spoken = (F) => { let cap = ""; return F.map((f) => ({ ...f, cap: (cap = f.cap || cap) })); };
+    // The whole story of a list of numbers, with the finished picture before and after it.
+    function opening(xs = NUMBERS) {
+      told = new Set();
+      const F = [full(all(xs), { paper: true })];
+      let s = EMPTY;
+      xs.forEach((v, j) => { const more = adding(s, v, j < 2); F.push(...more); s = last(more).after; });
+      F.push(full(s, xs !== NUMBERS ? { ms: 5000 } : { ms: 5000, cap: t("The median hasn't changed much. You can add more numbers, or drag one of the points up or down.", "Mediaani ei ole juuri muuttunut. Voit lisätä lukuja tai vetää pisteitä ylös ja alas.") }));
+      return spoken(F);
+    }
+
+    const G = phone ? { C: 215, CY: 94, root: 26, dx: 62, base: 184, slope: 0.46, gap: 8, w: 47, h: 22, f: 11.5 } : { C: 430, CY: 116, root: 38, dx: 110, base: 306, slope: 0.34, gap: 8, w: 68, h: 28, f: 14.5 };
+    const place = (side, k) => { const L = level(k), d = G.root + G.dx * L, j = k - firstOf(L), far = G.slope * (d - G.w / 2 - G.gap) - G.h / 2 - 2; return [Math.max(G.w / 2 + 2, G.C + (side === "lower" ? -d : d)), G.CY + (L ? -far + (2 * far * j) / (2 ** L - 1) : 0)]; };
+    // The two parts of the sand clock. Their lines move, and their light changes at once.
+    const glass = (cy, a, b, slope, gap) => [["lower", -1, a, "is-c1"], ["upper", 1, b, "is-c0"]].flatMap(([key, d, len, c]) => { const x = G.C + d * gap, x2 = x + d * len, h = slope * len; return [{ k: `gf-${key}${Math.round(len)}`, t: "path", d: `M${x} ${cy}L${x2} ${cy - h}V${cy + h}Z`, c: `is-fill ${c}` }, { k: `g1-${key}`, t: "line", x, y: cy, x2, y2: cy - h, c, o: 0.6 }, { k: `g2-${key}`, t: "line", x, y: cy, x2, y2: cy + h, c, o: 0.6 }, { k: `g3-${key}`, t: "line", x: x2, y: cy - h, x2, y2: cy + h, c, o: 0.6 }]; });
+
+    const Q = phone ? { x: 54, y: 216, w: 270, h: 112, f: 11.5 } : { x: 92, y: 248, w: 582, h: 122, f: 13 };
+    function few(f, instant) {
+      const { xs, lower, upper, meds, mover, wait, ready, jump, pairs } = f, L = [], n = xs.length, m = last(meds), moved = new Map();
+      (pairs || []).forEach(([a, b]) => { moved.set(a, -1); moved.set(b, 1); });
+      L.push(...glass(G.CY, G.base - G.gap, G.base - G.gap, G.slope, G.gap));
+      for (const [key, h] of [["lower", lower], ["upper", upper]]) h.forEach((id, k) => { if (k && !(wait && id === mover)) { const [x, y] = place(key, up(k)), [x2, y2] = place(key, k), d = key === "lower" ? -1 : 1; L.push({ k: `e-${key}${k}`, t: "line", x: x + (d * G.w) / 2, y, x2: x2 - (d * G.w) / 2, y2, c: key === "lower" ? "is-c1" : "is-c0", o: 0.7 }); } });
+      const names = phone ? [G.C - G.base, "start", G.CY + 97, 12.5] : [G.C - G.base - 16, "end", G.CY - 88, 14.5];
+      L.push({ k: "n-lower", t: "text", x: names[0], y: names[2], a: names[1], s: LOWER(), f: names[3], c: "is-code is-c1" }, { k: "n-upper", t: "text", x: W - names[0], y: names[2], a: phone ? "end" : "start", s: UPPER(), f: names[3], c: "is-code is-c0" });
+
+      // The numbers. The top of the lower half is the median.
+      const node = (id, x, y, c, more) => L.push({ k: `n${id}`, t: "cell", x, y, w: G.w, h: G.h, r: G.h / 2, s: some(xs[id]), f: G.f, c, g: 0, z: 0.4, ...more });
+      for (const [key, h] of [["lower", lower], ["upper", upper]]) h.forEach((id, k) => {
+        const [x, y] = place(key, k), tip = key === "lower" && !k && f.done, hot = id === mover || id === ready || id === jump, lit = own != null && f.full && own === id;
+        node(id, x, y, tip ? "is-ok is-f" : hot || lit ? "is-cur is-f" : key === "lower" ? "is-c1" : "is-c0", { g: tip ? 0.3 : hot || lit ? 0.22 : 0, z: hot || tip ? 0.8 : 0.4, start: [G.C, -20], ...(id === jump ? { hop: phone ? 34 : 46, time: 0.8, ease: "io", z: 2 } : moved.has(id) ? { hop: moved.get(id) * (phone ? 16 : 22), time: 0.6, ease: "io" } : id === mover ? { time: 0.7, ease: "io" } : { time: 0.6, ease: "io" }) });
+      });
+      if (wait) {
+        const y = phone ? 16 : 20;
+        node(mover, G.C, y, "is-cur is-f", { g: 0.28, z: 1, start: [G.C, -24], time: 0.6, ease: "io" });
+        if (f.sign) { const w = (phone ? 7.4 : 8.4) * f.sign.length + 14, [x2, y2] = place("lower", 0); L.push({ k: "look", t: "line", x: G.C - 6, y: y + G.h / 2 + 2, x2: x2 + 6, y2: y2 - G.h / 2 - 3, c: "is-cur is-bold", start: [G.C - 6, y + G.h / 2 + 2], delay: 0.35 }, { k: "sign", t: "cell", x: G.C + G.w / 2 + w / 2 + 8, y, w, h: phone ? 22 : 25, r: 12, s: f.sign, f: phone ? 12 : 14, c: "is-mono is-cur", g: 0.06, z: 0.9, delay: 0.35 }); }
+      }
+      if (f.done && m != null) L.push({ k: "word", t: "text", x: place("lower", 0)[0] + (phone ? 14 : 0), y: G.CY - G.h / 2 - (phone ? 20 : 18), s: t("median", "mediaani"), f: phone ? 12.5 : 14, c: "is-strong is-ok" });
+
+      // The same numbers in time.
+      const pitch = Q.w / Math.max(7, n), X = (j) => Q.x + pitch * (j + 0.5), ch = chart({ k: "few", x: Q.x, y: Q.y, w: pitch * (n - 0.5) + 9, h: Q.h, xs: [0, 1], ys: [LOW, HIGH], logy: true, yt: phone ? [1, 100, 1e4] : [1, 10, 100, 1000, 1e4, 1e5], yf: comma }), Y = (v) => ch.Y(Math.max(LOW, Math.min(HIGH, v))), mean = means(xs), k = meds.length;
+      L.push(...ch.shapes);
+      const wide = (v) => some(v).length * (phone ? 6.9 : 7.8), stagger = xs.some((v, j) => j && (wide(v) + wide(xs[j - 1])) / 2 + 5 > pitch);
+      for (let j = 1; j < k; j++) {
+        L.push({ k: `a${j}`, t: "line", x: X(j - 1), y: Y(mean[j - 1]), x2: X(j), y2: Y(mean[j]), c: "is-bad", g: 0.04, start: [X(j - 1), Y(mean[j - 1])], time: 0.5, ease: "io" });
+        L.push({ k: `m${j}`, t: "line", x: X(j - 1), y: Y(meds[j - 1]), x2: X(j), y2: Y(meds[j]), c: "is-ok is-bold", g: 0.12, start: [X(j - 1), Y(meds[j - 1])], time: 0.5, ease: "io" });
+      }
+      xs.forEach((v, j) => {
+        const lit = own === j && f.full, c = lower.includes(j) ? "is-c1" : upper.includes(j) ? "is-c0" : "is-cur";
+        L.push({ k: `p${j}`, t: "dot", x: X(j), y: Y(v), r: phone ? 4.6 : 5.6, c: `${j === mover || lit ? "is-cur" : c} is-f`, g: j === mover || lit ? 0.25 : 0.05, z: 0.7, start: [X(j), Q.y - 24] });
+        L.push({ k: `x${j}`, t: "text", x: X(j), y: Q.y + Q.h + 15 + (stagger && j % 2 ? 13 : 0), s: some(v), f: Q.f, c: `is-num${lit || j === mover ? " is-cur" : ""}` });
+        if (lit) L.push({ k: "at", t: "line", x: X(j), y: Q.y, x2: X(j), y2: Q.y + Q.h, c: "is-hair is-cur", o: 0.7 }, { k: "at-m", t: "dot", x: X(j), y: Y(meds[j]), r: 5, c: "is-ok is-f", g: 0.2, z: 0.9 }, { k: "at-a", t: "dot", x: X(j), y: Y(mean[j]), r: 5, c: "is-bad is-f", g: 0.2, z: 0.9 });
+      });
+      if (k) {
+        // The names of the two lines have the order of their values, and they never touch each other.
+        const x = X(k - 1) + 15, far = phone ? 15 : 17, ym = Y(meds[k - 1]), ya = mean[k - 1] < meds[k - 1] ? Math.max(Y(mean[k - 1]), ym + far) : Math.min(Y(mean[k - 1]), ym - far), up = Math.max(0, Math.max(ym, ya) - (Q.y + Q.h - 7)), seen = k < n ? 0 : 1;
+        if (k === 1) L.push({ k: "a0", t: "dot", x: X(0), y: ym, r: phone ? 4.6 : 5.6, c: "is-ok is-f", g: 0.2, z: 0.8 });
+        L.push({ k: "l-m", t: "text", x, y: ym - up, a: "start", s: t(`median ${some(meds[k - 1])}`, `mediaani ${some(meds[k - 1])}`), f: Q.f + 0.5, c: "is-strong is-ok", o: seen });
+        if (k > 1) L.push({ k: "l-a", t: "text", x, y: ya - up, a: "start", s: t(`average ${some(mean[k - 1])}`, `keskiarvo ${some(mean[k - 1])}`), f: Q.f + 0.5, c: "is-bad", o: seen });
+      }
+      xs.forEach((v, j) => L.push({ k: `z${j}`, t: "area", x: X(j) - pitch / 2, y: Q.y - 8, w: pitch, h: Q.h + 26, r: 0, grip: [X(j), Y(v)], c: "is-pick is-line is-soft is-grab", say: t(`number ${j + 1}, ${some(v)}`, `luku ${j + 1}, ${some(v)}`) }));
+      if (cloud.n) cloud.clear();
+      border.set({ ends: [], kind: [] });
+      board.draw(L, instant);
+      program.set(...(f.code || []));
+      ui.setCaption(own != null && f.full ? (own ? t(`After ${own + 1} numbers, the median was **${some(meds[own])}** and the average **${some(mean[own])}**.`, `Kun lukuja oli ${own + 1}, mediaani oli **${some(meds[own])}** ja keskiarvo **${some(mean[own])}**.`) : t(`The first number was ${some(xs[0])}, so the median and the average were **${some(xs[0])}** too.`, `Ensimmäinen luku oli ${some(xs[0])}, joten myös mediaani ja keskiarvo olivat **${some(xs[0])}**.`)) : f.cap);
+      if (controls) controls(f.after);
+    }
+
+    /* The second view. The class is the same, but the lower half can have another share of the numbers. */
+    const N = 2000, R = phone ? { x: 50, y: 112, w: 272, h: 212, cy: 50, long: 150, slope: 0.2 } : { x: 76, y: 116, w: 640, h: 252, cy: 52, long: 270, slope: 0.15 }, luck = rng(29), dice = range(N, () => [luck(), Math.max(10.5, 26 * Math.exp(0.86 * (luck() + luck() + luck() - 1.5))), 300 * 10 ** (1.4 * luck())]);
+    range(N).sort((a, b) => dice[a][0] - dice[b][0]).forEach((j, rank) => { dice[j][0] = rank / N; });      // now exactly 2 % are below 0.02
+    let share = 0.5, slow = 2;
+    const cloud = new Points(board, [R.x, R.y, R.w, R.h], { palette: ["var(--vz-c1)", "var(--vz-c0)"], size: phone ? 2.1 : 3, arc: 0, under: true }), border = new Lines(board, [["var(--vz-bad)", phone ? 1.8 : 2.2], ["var(--vz-ok)", phone ? 2.6 : 3.2]]);
+    const FAST = 10, TOP = 1e4, time = (v) => nb(v < 1000 ? `${fixed(v)} ms` : `${fixed(v / 1000, 1)} s`), y1 = (v) => 1 - Math.log(v / FAST) / Math.log(TOP / FAST);
+    function flood() {
+      const xs = dice.map(([a, quick, long]) => (100 * a < slow ? long : quick)), half = { lower: [], upper: [] }, inUpper = new Uint8Array(N), value = new Float64Array(N), mean = means(xs), F = [], marks = [], stride = 40;
+      const above = { lower: (a, b) => xs[a] > xs[b], upper: (a, b) => xs[a] < xs[b] };
+      const push = (q, id) => { const h = half[q]; h.push(id); inUpper[id] = +(q === "upper"); for (let k = h.length - 1; k > 0 && above[q](h[k], h[up(k)]); k = up(k)) [h[k], h[up(k)]] = [h[up(k)], h[k]]; };
+      const pop = (q) => { const h = half[q], first = h[0], end = h.pop(); if (h.length) { h[0] = end; for (let k = 0, l; (l = 2 * k + 1) < h.length; ) { const c = l + 1 < h.length && above[q](h[l + 1], h[l]) ? l + 1 : l; if (!above[q](h[c], h[k])) break; [h[k], h[c]] = [h[c], h[k]]; k = c; } } return first; };
+      for (let j = 0; j < N; j++) {
+        push(!half.lower.length || xs[j] <= xs[half.lower[0]] ? "lower" : "upper", j);
+        const want = Math.ceil(share * (j + 1) - 1e-9);      // with one half, this is the rule of the class
+        while (half.lower.length > want) push("upper", pop("lower"));
+        while (half.lower.length < want) push("lower", pop("upper"));
+        value[j] = xs[half.lower[0]];
+        if ((j + 1) % stride === 0) marks.push({ m: j + 1, up: inUpper.slice(), sizes: [half.lower.length, half.upper.length] });
+      }
+      const end = { many: true, xs, value, mean, ...last(marks), full: true }, v = time(value[N - 1]), avg = time(mean[N - 1]);
+      const far = mean[N - 1] > 1.5 * value[N - 1], words = share === 0.5 ? t(`Half of the requests took at most **${v}**, ${far ? "but" : "and"} the average is **${avg}**.`, `Puolet pyynnöistä kesti enintään **${v}**, ${far ? "mutta" : "ja"} keskiarvo on **${avg}**.`) : t(`99 % of the requests took at most **${v}**. The average is **${avg}**.`, `99 % pyynnöistä kesti enintään **${v}**. Keskiarvo on **${avg}**.`);
+      F.push({ ...end, paper: true, ms: 6000, cap: slow ? t(`These 2,000 times are made up, and ${slow} % of the requests are very slow. ${words}`, `Nämä 2 000 aikaa ovat keksittyjä, ja ${slow} % pyynnöistä on hyvin hitaita. ${words}`) : t(`These 2,000 times are made up, and none of the requests is very slow. ${words}`, `Nämä 2 000 aikaa ovat keksittyjä, eikä mikään pyynnöistä ole hyvin hidas. ${words}`) });
+      marks.forEach((q, i) => F.push({ many: true, xs, value, mean, ...q, ms: i ? 110 : 700, cap: t("Each new time goes into one of the two heaps. The green line is always the border between them.", "Jokainen uusi aika lisätään toiseen keoista. Vihreä viiva on aina niiden raja.") }));
+      F.push({ ...end, ms: 5000, cap: words });
+      return F;
+    }
+    function many(f, instant) {
+      const { xs, value, mean, m, up: high, sizes } = f, L = [], ch = chart({ k: "many", x: R.x, y: R.y, w: R.w, h: R.h, xs: [0, N], ys: [FAST, TOP], logy: true, xt: phone ? [0, 1000, 2000] : [0, 500, 1000, 1500, 2000], yt: [10, 100, 1000, 1e4], xf: comma, yf: (v) => time(v).replace(/[.,]0/, ""), xname: t("requests", "pyyntöjä") }), { X, Y } = ch;
+      L.push(...ch.shapes);
+      const long = (n) => R.long * Math.sqrt(n / N) + 4, [a, b] = sizes.map(long);
+      L.push(...glass(R.cy, a, b, R.slope, 2));
+      const f1 = phone ? 12 : 14.5, f2 = phone ? 14 : 18, gap = phone ? 10 : 16;
+      L.push({ k: "s-lower", t: "text", x: G.C - a - gap, y: R.cy - (phone ? 8 : 10), a: "end", s: LOWER(), f: f1, c: "is-code is-c1" }, { k: "c-lower", t: "text", x: G.C - a - gap, y: R.cy + (phone ? 9 : 12), a: "end", s: comma(sizes[0]), f: f2, c: "is-num" });
+      L.push({ k: "s-upper", t: "text", x: G.C + b + gap, y: R.cy - (phone ? 8 : 10), a: "start", s: UPPER(), f: f1, c: "is-code is-c0" }, { k: "c-upper", t: "text", x: G.C + b + gap, y: R.cy + (phone ? 9 : 12), a: "start", s: comma(sizes[1]), f: f2, c: "is-num" });
+      const ends = [], kind = [], from = [], to = [], jump = 10;
+      [mean, value].forEach((series, q) => { for (let j = jump; j <= N; j += jump) { const i = j - jump; ends.push(X(i), Y(series[Math.max(0, i - 1)]), X(j), Y(series[j - 1])); kind.push(q); from.push(i / N); to.push(j / N); } });
+      border.set({ ends, kind, from, to });
+      board.clock(f.full ? 1.1 : m / N, instant ? 0 : f.ms / 1000);
+      cloud.set({ x: xs.map((_, j) => (j + 0.5) / N), y: xs.map((v, j) => (j < m ? y1(v) : -0.12)), c: Array.from(high), size: xs.map((_, j) => +(j < m)) }, { time: f.full ? 0.9 : 0.45, instant });
+      const v = value[m - 1], avg = mean[m - 1], x = R.x + R.w + (phone ? 8 : 14), far = phone ? 16 : 20, yv = Y(v), ya = Y(avg), apart = Math.abs(ya - yv) >= far * 2 ? 0 : (far * 2 - Math.abs(ya - yv)) / 2, d = ya < yv ? 1 : -1;
+      L.push({ k: "tv", t: "text", x, y: yv + d * apart - far / 2.4, a: "start", s: share === 0.5 ? t("median", "mediaani") : "99 %", f: f1, c: "is-strong is-ok" }, { k: "tv2", t: "text", x, y: yv + d * apart + far / 2.2, a: "start", s: time(v), f: phone ? 14 : 16.5, c: "is-num is-ok" });
+      L.push({ k: "ta", t: "text", x, y: ya - d * apart - far / 2.4, a: "start", s: t("average", "keskiarvo"), f: f1, c: "is-bad" }, { k: "ta2", t: "text", x, y: ya - d * apart + far / 2.2, a: "start", s: time(avg), f: phone ? 14 : 16.5, c: "is-num is-bad" });
+      board.draw(L, instant);
+      program.set();
+      ui.setCaption(f.cap);
+    }
+
+    const go = (f, instant) => { own = null; (f.many ? many : few)(f, instant); };
+    player = story(fig, opening(), go, 1500);
+    inPython(() => (view === "few" ? few : many)(player.frames[player.i], false));      // the names of the two heaps
+    const T = tools(ui), now = () => player.frames[player.i].after;
+    const field = T.text(t("Number", "Luku"), { value: "40", max: 5, width: 5, clean: (v) => v.replace(/\D/g, "") }, () => controls(now()));
+    const add = T.button(t("Add", "Lisää"), () => { const v = +field.input.value, s = now(); field.set(String(NEXT[s.xs.length % NEXT.length])); player.add(spoken([...adding(s, v), full(all([...s.xs, v]))])); }, "is-primary");
+    const again = T.button(t("The first numbers", "Ensimmäiset luvut"), () => swap(player, opening()));
+    field.input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !add.disabled) add.click(); });
+    controls = (s) => { add.disabled = !s || s.xs.length >= MOST || !+field.input.value; };
+    const part = T.toggle(t("Below the line", "Viivan alla"), [["0.5", "50 %"], ["0.99", "99 %"]], "0.5", (key) => { share = +key; swap(player, flood()); });
+    const pace = T.slider(t("Slow requests", "Hitaita pyyntöjä"), { min: 0, max: 60, value: slow, format: (v) => `${v} %` }, (v) => { slow = v; swap(player, flood()); });
+    const see = () => { const small = view === "few"; ui.head.querySelector(".viz-title").textContent = TITLE[view]; board.size(W, H[view]); ui.side.style.display = small ? "" : "none"; for (const q of [field.el, add, again]) q.hidden = !small; for (const q of [part.el, pace.el]) q.hidden = small; };
+    const look = (key) => { const f = player.frames[player.i]; if (key[0] === "z" && f.full && !f.many) { own = +key.slice(1); few(f, false); } };
+    pointed(board, player, look);
+    board.pick(look);
+    board.drag((key, x, y, phase) => {
+      if (phase === "start") { if (player.playing) player.pause(); return; }
+      const f = player.frames[player.i], j = +key.slice(1), s = f.after, u = Math.max(0, Math.min(1, (Q.y + Q.h - y) / Q.h)), raw = LOW * (HIGH / LOW) ** u, unit = 10 ** Math.max(0, Math.floor(Math.log10(raw)) - 1), v = Math.max(LOW, Math.min(99000, Math.round(raw / unit) * unit));
+      if (f.many || !s || s.xs[j] == null || (f.full && (v === s.xs[j] || Math.abs(Q.h * (u - Math.log(s.xs[j] / LOW) / Math.log(HIGH / LOW))) < 0.6))) return;
+      swap(player, opening(s.xs.map((q, i) => (i === j ? v : q))));
+    });
+    controls(now());
     see();
     player.playWhenVisible();
   });
