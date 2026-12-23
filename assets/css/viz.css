@@ -1644,6 +1644,7 @@ html.dark .viz {
 .bd-line.is-axis, .bd-path.is-axis { stroke: var(--border-strong); stroke-width: 1; }
 .bd-line.is-grid, .bd-path.is-grid { stroke: var(--vz-grid); }
 .is-pick { cursor: pointer; }
+.is-pick > .bd-r, .is-grab > .bd-r, .bd-area:is(.is-pick, .is-grab) { pointer-events: all; }   /* also a shape without a colour can be clicked */
 .is-grab { cursor: grab; touch-action: none; }
 .bd.is-held, .bd.is-held .is-grab { cursor: grabbing; }
 .bd-path.is-fill { fill: color-mix(in srgb, var(--tone) 16%, transparent); stroke: none; }

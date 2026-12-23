@@ -496,7 +496,7 @@ class Item {
     this.c = copy(spec);
     if (flies) {                                       // it begins at another place; a line grows from its first point
       const c = this.c;
-      if (spec.t === "link") { c.x1 = c.cx = c.x2 = spec.x1 + spec.fx; c.y1 = c.cy = c.y2 = spec.y1 + spec.fy; } else { c.x += spec.fx; c.y += spec.fy; }
+      if (spec.t === "link") { c.x1 = c.cx = c.x2 = spec.x1 + spec.fx; c.y1 = c.cy = c.y2 = spec.y1 + spec.fy; } else { c.x += spec.fx; c.y += spec.fy; if (isBox(spec.t)) { c.w += spec.fw || 0; c.h += spec.fh || 0; } }
     } else if (isBox(spec.t) && enter) { this.c.w *= 0.72; this.c.h *= 0.72; }
     this.run = enter && spec.time && (flies || spec.from != null) ? { t: 0, a: { ...this.c } } : null;
     this.way = this.far();
