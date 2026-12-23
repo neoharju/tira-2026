@@ -482,10 +482,12 @@
   /* --------------------------------------------------------------- lines */
   /* Straight lines in the units of the board, below its shapes. `kinds` has a colour and a width for each kind of
      line, for example [["var(--vz-line)", 1], …]. A line can have two moments, `from` and `to`: then it grows from its
-     first end to its second end while the clock of the board (board.clock) goes from one to the other. */
+     first end to its second end while the clock of the board (board.clock) goes from one to the other.
+     On paper and without the renderer, all lines of one kind are one path. With `order`, they keep the order of the
+     list there, too: a line that gets a new colour later is above the old one. */
   class Lines {
-    constructor(board, kinds, { fade = 0.03, light = 1 } = {}) {
-      Object.assign(this, { board, kinds, fade, light, now: null, timed: false });
+    constructor(board, kinds, { fade = 0.03, light = 1, order = false } = {}) {
+      Object.assign(this, { board, kinds, fade, light, order, now: null, timed: false });
       this.stage = board.layer(this);
       this.id = board.layers.length;
       this.paths = s("g", { class: "bd-sample" });
@@ -506,15 +508,16 @@
     }
     sample(force) {
       if (!this.now || (this.stage && !force)) return;
-      const { ends, kind, from, to } = this.now, d = this.kinds.map(() => []), clock = this.board.time;
+      const { ends, kind, from, to } = this.now, d = this.order ? [] : this.kinds.map((q, k) => [k, []]), clock = this.board.time;
+      const list = (k) => { if (this.order && (!d.length || d[d.length - 1][0] !== k)) d.push([k, []]); return d[this.order ? d.length - 1 : k][1]; };
       for (let i = 0; 4 * i < ends.length; i++) {
         const u = !from ? 1 : to[i] > from[i] ? Math.min(1, (clock - from[i]) / (to[i] - from[i])) : clock >= from[i] ? 1 : 0;
         if (u <= 0) continue;
         const x = ends[4 * i], y = ends[4 * i + 1];
-        d[kind ? kind[i] : 0].push(`M${x.toFixed(1)} ${y.toFixed(1)}L${(x + (ends[4 * i + 2] - x) * u).toFixed(1)} ${(y + (ends[4 * i + 3] - y) * u).toFixed(1)}`);
+        list(kind ? kind[i] : 0).push(`M${x.toFixed(1)} ${y.toFixed(1)}L${(x + (ends[4 * i + 2] - x) * u).toFixed(1)} ${(y + (ends[4 * i + 3] - y) * u).toFixed(1)}`);
       }
       this.paths.textContent = "";
-      d.forEach((list, i) => { if (list.length) s("path", { d: list.join(""), style: `stroke:${this.kinds[i][0]};stroke-width:${this.kinds[i][1]}` }, this.paths); });
+      d.forEach(([k, q]) => { if (q.length) s("path", { d: q.join(""), style: `stroke:${this.kinds[k][0]};stroke-width:${this.kinds[k][1]}` }, this.paths); });
       if (!this.paths.isConnected) this.board.paper(this.paths, true);
     }
   }

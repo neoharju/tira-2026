@@ -585,6 +585,9 @@ html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
 html.dark .viz { --vz-wall: #060910; --vz-wall-rim: #35425c; --vz-floor: #2c3953; --vz-floor-dim: #182135; }
 .is-wall > .bd-r { fill: var(--vz-wall); stroke: var(--vz-wall-rim); stroke-width: 1; }
 .is-wall > .bd-t { fill: #94a3b8; font-weight: 600; }
+/* The low stone walls of a maze (viz-union.js). The light comes from the upper left, so they have a bright edge and a shadow. */
+.viz { --vz-stone: #76839a; --vz-stone-lit: #b9c4d4; --vz-stone-dark: #48536a; }
+html.dark .viz { --vz-stone: #38435c; --vz-stone-lit: #7686a6; --vz-stone-dark: #060a12; }
 /* A street in the evening (viz-queues.js): a dark house, the new one, and the one that is in the way. */
 .viz { --vz-window: #64748b; }
 html.dark .viz { --vz-window: #1f2a3f; }
