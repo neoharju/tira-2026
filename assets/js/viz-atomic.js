@@ -252,7 +252,7 @@
       if (now.who === "C" && now.ok) { const i = s.head - 1, [x, y] = spot(i, R - 48); list.push({ k: `v${i}`, t: "cell", x, y, w: size - 12, h: size - 12, r: size / 4, s: cap > 16 ? "" : i + 1, f: 11, c: `is-f ${TONE.C}`, o: 0, ...glide }); }
       const [tx, ty] = spot(s.tail, R + size / 2 + 18), [hx, hy] = spot(s.head, R - size / 2 - 17);
       list.push({ k: "tail", t: "cell", x: tx, y: ty, w: 40, h: 22, r: 11, s: "tail", f: 12, c: `is-f ${TONE.P}`, g: 0.3, z: 0.9, ...glide }, { k: "head", t: "cell", x: hx, y: hy, w: 42, h: 22, r: 11, s: "head", f: 12, c: `is-f ${TONE.C}`, g: 0.3, z: 0.9, ...glide });
-      list.push({ k: "full", t: "text", x: CX, y: CY - 8, s: `${s.tail - s.head} of ${cap}`, c: "is-num", f: 15 }, { k: "full2", t: "text", x: CX, y: CY + 11, s: "slots are full", f: 12 });
+      list.push({ k: "full", t: "text", x: CX, y: CY - 8, s: `${s.tail - s.head} of ${cap}`, c: "is-num", f: 15 }, { k: "full2", t: "text", x: CX, y: CY + 11, s: "are full", f: 12 });
       // The two cores and the two cache lines.
       for (const c of ["P", "C"]) list.push({ k: `core${c}`, t: "area", x: HOME[c] - 108, y: 24, w: 216, h: 208, r: 18, c: now.who === c ? TONE[c] : "is-soft", ...glide }, { k: `cn${c}`, t: "text", x: HOME[c], y: 46, s: `core of the ${c === "P" ? "producer" : "consumer"}`, c: `is-strong ${TONE[c]}`, f: 13 });
       const lines = { P: [["tail", s.tail], ["seen head", s.seenHead]], C: [["head", s.head], ["seen tail", s.seenTail]] };
