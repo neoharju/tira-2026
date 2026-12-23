@@ -660,39 +660,50 @@
   /* A graph for a board. `at` has the place [x, y] of each node, and an edge is [a, b], or [a, b, weight], or
      [a, b, weight, bend], where the middle of the line moves to the right by `bend`. If a directed graph has an edge
      in both directions, both are bent by themselves. The order of the edges is the order of the neighbours.
+     With `curved`, all lines are curves, also the straight ones, so that they can bend when the nodes move into a row.
        G.next[v]               the neighbours of v
        G.find(a, b)            the number of the edge from a to b, or -1
        G.line(a, b)            the line between two nodes without the parts inside the circles, and its middle (`mid`)
      These give lists of shapes, in the order in which they lie above each other:
-       G.edges(look)           the thin lines of all edges
+       G.edges(look, turn)     the thin lines of all edges. While `turn` goes from 0 to 1, each edge turns round about its
+                               middle, and at 1 it has the opposite direction.
+       G.drift(look)           a few small points on each edge that move slowly in its direction. They aren't there on
+                               paper and without motion.
        G.way(k, nodes, more)   bright lines along a path [0, 3, 4], or along the pairs [[0, 3], [0, 2]]. A new one grows from
                                its first node to its second one. With is-cur or is-flow, light runs along it.
        G.weights(look)         the weight at the middle of each edge
        G.nodes(look)           the nodes
      look(v), look(e, a, b) and more(i, a, b) say what is different about one of them, as classes or with everything that a
-     shape can have: "is-done", or { c: "is-cur is-f", g: 0.3 }. If the nodes get other places, make a new graph with the
+     shape can have: "is-done", or { c: "is-cur is-f", g: 0.3 }. With `false`, this one is left out. If the nodes get other places, make a new graph with the
      same edges and draw it: the keys are the same, so the nodes and the lines move there. */
-  function graph({ at, edges, r = 20, f = 16, name = String, directed = false, key = "" }) {
-    const next = at.map(() => []), index = new Map(), of = (q) => (typeof q === "string" ? { c: q } : q || {});
+  function graph({ at, edges, r = 20, f = 16, name = String, directed = false, curved = false, key = "" }) {
+    const next = at.map(() => []), index = new Map(), of = (q) => (typeof q === "string" ? { c: q } : q || {}), some = (q, make) => (q === false ? null : make(of(q)));
     edges.forEach(([a, b], e) => { next[a].push(b); index.set(`${a},${b}`, e); if (!directed) { next[b].push(a); index.set(`${b},${a}`, e); } });
     const find = (a, b) => index.get(`${a},${b}`) ?? -1;
-    function line(a, b) {
+    function line(a, b, short = 0) {
       const e = find(a, b), own = e < 0 ? 0 : edges[e][3] ?? (directed && find(b, a) >= 0 ? 13 : 0), bend = e >= 0 && edges[e][0] !== a ? -own : own;
       const [x1, y1] = at[a], [x2, y2] = at[b], d = Math.hypot(x2 - x1, y2 - y1) || 1, nx = ((y1 - y2) / d) * bend, ny = ((x2 - x1) / d) * bend, qx = (x1 + x2) / 2 + 2 * nx, qy = (y1 + y2) / 2 + 2 * ny;
       const cut = (x, y, far) => { const l = Math.hypot(qx - x, qy - y) || 1; return [x + ((qx - x) / l) * far, y + ((qy - y) / l) * far]; };
-      const p = cut(x1, y1, r + 1), q = cut(x2, y2, r + (directed ? 5 : 1));
-      return { x: p[0], y: p[1], x2: q[0], y2: q[1], ...(bend ? { q: [qx, qy] } : {}), mid: [(x1 + x2) / 2 + nx, (y1 + y2) / 2 + ny] };
+      const p = cut(x1, y1, r + 1), q = cut(x2, y2, r + (directed ? 5 : 1) + short);
+      return { x: p[0], y: p[1], x2: q[0], y2: q[1], ...(bend || curved ? { q: [qx, qy] } : {}), mid: [(x1 + x2) / 2 + nx, (y1 + y2) / 2 + ny] };
+    }
+    // The same line after a part of half a turn around the point between the two nodes. On the way it's shorter, so it doesn't hit other shapes.
+    function turned(a, b, turn) {
+      const l = line(a, b), x = (at[a][0] + at[b][0]) / 2, y = (at[a][1] + at[b][1]) / 2, z = 1 - 0.35 * Math.sin(Math.PI * turn), c = z * Math.cos(Math.PI * turn), s = z * Math.sin(Math.PI * turn), go = (p, q) => [x + (p - x) * c - (q - y) * s, y + (p - x) * s + (q - y) * c];
+      const [p, q] = [go(l.x, l.y), go(l.x2, l.y2)];
+      return { x: p[0], y: p[1], x2: q[0], y2: q[1], ...(l.q ? { q: go(...l.q) } : {}) };
     }
     const shape = (k, a, b, more) => { const { mid, ...l } = line(a, b); return { k: key + k, t: "line", ...l, head: directed ? 10 : 0, g: 0, ...more }; };
     return {
       at, next, find, line,
-      edges: (look = () => "") => edges.map(([a, b], e) => shape(`e${e}`, a, b, of(look(e, a, b)))),
+      edges: (look = () => "", turn = 0) => edges.map(([a, b], e) => some(look(e, a, b), (q) => shape(`e${e}`, a, b, turn ? { ...turned(a, b, turn), ...q } : q))),
+      drift: (look = () => "") => edges.map(([a, b], e) => some(look(e, a, b), (q) => { const { mid, ...l } = line(a, b, 10); return { k: `${key}d${e}`, t: "line", ...l, ...q, c: `is-drift is-flow ${q.c || ""}` }; })),
       way: (k, nodes, more = "") => (Array.isArray(nodes[0]) ? nodes : nodes.slice(1).map((b, i) => [nodes[i], b])).map(([a, b], i) => {
         const l = line(a, b);
         return shape(`${k}${a}-${b}`, a, b, { c: "is-cur is-bold", g: 0.2, start: [l.x, l.y], time: 0.4, ease: "io", ...of(typeof more === "function" ? more(i, a, b) : more) });
       }),
-      weights: (look = () => "") => edges.map(([a, b, w], e) => { const [x, y] = line(a, b).mid; return w == null ? null : { k: `${key}w${e}`, t: "cell", x, y, w: 27, h: 21, r: 6, s: String(w), f: 13, g: 0, z: 0.2, ...of(look(e, a, b)) }; }),
-      nodes: (look = () => "") => at.map(([x, y], v) => ({ k: `${key}n${v}`, t: "dot", x, y, r, s: name(v), f, g: 0, z: 0.4, ...of(look(v)) })),
+      weights: (look = () => "") => edges.map(([a, b, w], e) => some(w == null ? false : look(e, a, b), (q) => { const [x, y] = line(a, b).mid; return { k: `${key}w${e}`, t: "cell", x, y, w: 27, h: 21, r: 6, s: String(w), f: 13, g: 0, z: 0.2, ...q }; })),
+      nodes: (look = () => "") => at.map(([x, y], v) => some(look(v), (q) => ({ k: `${key}n${v}`, t: "dot", x, y, r, s: name(v), f, g: 0, z: 0.4, ...q }))),
     };
   }
   /* Soft colour around a part of a graph, below the shapes of the board. set() gets its lines [x, y, x2, y2, colour, from, to],

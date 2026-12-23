@@ -159,7 +159,7 @@ html.dark .viz {
   line-height: 1.6;
   text-wrap: pretty;
 }
-.viz-main:not(.is-split):is(:last-child, :has(+ .viz-bar[hidden])) .viz-caption { padding-bottom: 1.1rem; }   /* nothing comes below it */
+.viz-main:not(.is-split):is(:last-child, :has(+ .viz-bar[hidden]), :has(+ .viz-tools[hidden] + .viz-bar[hidden])) .viz-caption { padding-bottom: 1.1rem; }   /* nothing comes below it */
 .viz-caption code { padding: .08em .36em; border-radius: 6px; background: var(--fig-soft); font-family: var(--vz-mono); font-size: .87em; }
 .viz-caption strong { color: var(--fg); font-weight: 650; }
 
@@ -436,10 +436,7 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 .vz-text.faint { fill: var(--fg-faint); }
 .vz-text.label-x { font-style: italic; font-family: "Times New Roman", serif; font-size: 15px; fill: var(--vz-cur); font-weight: 600; }
 .vz-rect { fill: var(--vz-node); stroke: var(--vz-node-stroke); stroke-width: 1.4; transition: fill .3s, stroke .3s; }
-.vz-rect.soft { fill: var(--bg-soft); stroke: var(--border); }
 .vz-line-mark { stroke: var(--vz-edge); stroke-width: 1.6; fill: none; transition: stroke .3s, opacity .3s; }
-.vz-line-mark.cur { stroke: var(--vz-cur); stroke-width: 2.4; }
-.vz-line-mark.done { stroke: var(--vz-done); stroke-width: 2.4; }
 .vz-dot { fill: var(--vz-cur); }
 .vz-cross { stroke: var(--vz-bad); stroke-width: 3.2; stroke-linecap: round; }
 
@@ -512,7 +509,7 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 .viz-tools .ix-ctl.is-wrap { flex-wrap: wrap; }
 .viz-tools .ix-ctl.is-text { max-width: 100%; }
 .viz-tools .ix-ctl.is-text > .viz-input { min-width: 0; max-width: 100%; flex: 0 1 auto; }
-.viz-tools > [hidden] { display: none; }
+.viz-tools[hidden], .viz-tools > [hidden] { display: none; }
 .viz-tools .viz-btn.is-call { font-family: var(--vz-mono); font-size: .76rem; }      /* the text of the button is a call: push(7) */
 
 /* ============ board (viz-kit.js): the shapes of the figures from week 35 on ============
@@ -566,6 +563,11 @@ html:not(.dark) .is-f:is(.is-c0, .is-c2, .is-c3) > .bd-t, html:not(.dark) .is-v.
 .bd-line.is-road { stroke: color-mix(in srgb, var(--vz-edge) 34%, var(--fig)); stroke-width: 9; }      /* a wide band below other lines */
 .bd-line.is-road:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-ok, .is-bad, .is-v) { stroke: color-mix(in srgb, var(--tone) 46%, var(--fig)); }
 .bd-line.is-axis, .bd-path.is-axis { stroke: var(--border-strong); stroke-width: 1; }
+/* Small points that move slowly along an edge of a directed graph, in its direction. */
+.bd-line.is-drift { stroke: color-mix(in srgb, var(--vz-cur) 62%, transparent); stroke-width: 2.4; stroke-linecap: butt; stroke-dasharray: 2.4 29.6; animation: bd-drift 1.07s linear infinite; }
+@keyframes bd-drift { to { stroke-dashoffset: -32; } }
+@media (prefers-reduced-motion: reduce) { .bd-line.is-drift { display: none; } }
+@media print { .bd-line.is-drift { display: none; } }
 .bd-line.is-grid, .bd-path.is-grid { stroke: var(--vz-grid); }
 .bd .bd-text.is-on-fill { fill: var(--vz-on); font-weight: 720; }        /* a text of its own on a filled cell */
 html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
@@ -590,6 +592,11 @@ html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
 html.dark .viz { --vz-wall: #060910; --vz-wall-rim: #35425c; --vz-floor: #2c3953; --vz-floor-dim: #182135; }
 .is-wall > .bd-r { fill: var(--vz-wall); stroke: var(--vz-wall-rim); stroke-width: 1; }
 .is-wall > .bd-t { fill: #94a3b8; font-weight: 600; }
+/* A street in the evening (viz-queues.js): a dark house, the new one, and the one that is in the way. */
+.viz { --vz-window: #64748b; }
+html.dark .viz { --vz-window: #1f2a3f; }
+.is-wall.is-new > .bd-r { stroke: var(--vz-cur); stroke-width: 2.4; }
+.is-wall.is-hit > .bd-r { stroke: var(--vz-ok); stroke-width: 2.4; }
 .bd-area.is-floor { fill: var(--vz-floor); stroke: none; }
 .bd-click { cursor: pointer; }
 .bd-paper { position: absolute; inset: 0; pointer-events: none; }

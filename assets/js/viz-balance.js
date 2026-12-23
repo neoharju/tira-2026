@@ -6,7 +6,7 @@
   "use strict";
   const V = window.TiraViz;
   if (!V || !V.kit) return;
-  const { register, frame, reduced } = V;
+  const { register, frame } = V;
   const { Board, Lines, Points, Program, t, inPython, tools, facts, film, story, swap, replay, pointer, range, rng, shuffle, ramp, plural, comma, fixed, num } = V.kit;
 
   const FI = V.lang === "fi";
@@ -769,7 +769,7 @@ def rotate_right(node):
     function draw(f, instant) {
       const L = [], { root, was, loose, names } = f, now = plan(root), old = was ? plan(was) : null, links = loose || now.links, all = [...now.at.values()], order = all.map(({ q }) => q.id).sort((a, b) => COLUMN[a] - COLUMN[b]);
       const tall = (q) => q.tri * DY + (small ? 26 : 36), wide = (id) => (id === "B" && mode === "rotation" ? 1.35 : 1) * (small ? 44 : 78), mid = (q, d) => Y(d) + (q.tri * DY) / 2;
-      const top = (q, d, x) => (q.tri != null ? [X(q.id), Y(d) - tall(q) / 2 + (q.tri * DY) / 2] : [X(q.id), Y(d)]);
+      const top = (q, d) => (q.tri != null ? [X(q.id), Y(d) - tall(q) / 2 + (q.tri * DY) / 2] : [X(q.id), Y(d)]);
       for (let d = 0; d <= LEVELS; d++) L.push({ k: `g${d}`, t: "line", x: small ? 18 : 62, y: Y(d), x2: W - (small ? 4 : 62), y2: Y(d), c: "is-hair is-grid" }, { k: `d${d}`, t: "text", x: small ? 9 : 48, y: Y(d), s: String(d), c: "is-tick" });
       for (const { q, d } of all) L.push({ k: `h${q.id}`, t: "line", x: X(q.id), y: q.tri != null ? mid(q, d) + tall(q) / 2 + 2 : Y(d) + R + 2, x2: X(q.id), y2: ROW - (small ? 15 : 19), c: "is-hair", o: 0.7 });
       // The places before the rotation.
@@ -1491,7 +1491,7 @@ def merge(a, b):
         const [x, y] = at.get(up.i), [x2, y2] = at.get(i), both = on.has(i) && on.has(up.i), cross = p === "cut" && both && f.left.has(i) !== f.left.has(up.i), fresh = old && old.get(i) !== up.i;
         L.push({ k: `l${i}`, t: "line", ...between(x, y, x2, y2, R), c: fresh ? "is-ok is-bold" : cross ? "is-bad is-bold is-dash" : hot && both && p === "cut" ? "is-cur is-bold" : "", g: fresh ? 0.12 : 0, time: 0.7, ease: "io" });
       }
-      for (const { q, i, depth } of all) {
+      for (const { i, depth } of all) {
         const [x, y] = at.get(i), s = TEXT[i] === " " ? SPACE : TEXT[i];
         L.push({ k: `n${i}`, t: "dot", x, y, r: R, s, f: small ? 13.5 : 17, c: `${WORD(i)} ${on.has(i) ? "is-f" : ""}`, g: f.at === i && hot ? 0.28 : 0, z: 0.4, o: p === "grow" && depth > upto + 1 ? 0.55 : 1, time: 0.7, ease: "io" });
         L.push({ k: `c${i}`, t: "cell", x, y: ROW, w: Math.min(small ? 24 : 38, STEP - 3), h: small ? 26 : 34, r: small ? 6 : 8, s, f: small ? 13.5 : 17, c: WORD(i), g: 0, z: 0.3, time: 0.7, ease: "io" });
