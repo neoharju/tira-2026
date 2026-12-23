@@ -331,7 +331,8 @@
       const fresh = [];
       if (now && !still && !zoom && f.t > now.t) for (let p = 0; p < runs.length; p++) { const b = blockIn(p, f.t); if (b >= 0 && b !== blockIn(p, now.t) && fresh.length < MOST) fresh.push([p, b]); }
       if (!dots.stage) {      // without the renderer: only the points that are on the stage
-        const keep = f.level === 1 ? range(N) : range(N).filter((i) => P.x[i] > -0.01 && P.x[i] < 1.01 && P.y[i] > 0 && P.y[i] < 1);
+        // On the last level, the lanes are cells.
+        const keep = f.level === 1 ? range(N) : f.level === 4 ? [] : range(N).filter((i) => P.x[i] > -0.01 && P.x[i] < 1.01 && P.y[i] > 0 && P.y[i] < 1);
         dots.size = SIZE[f.level];
         dots.set({ x: keep.map((i) => P.x[i]), y: keep.map((i) => P.y[i]), c: keep.map((i) => state.c[i]), size: keep.map((i) => state.size[i]) });
       } else if (still || zoom || !before) {
@@ -479,6 +480,7 @@
     });
     board.hover((k, moved) => { const m = /^sm(\d+)$/.exec(k); if (moved === false || now.level > 1 || !m || over === +m[1]) return; over = +m[1]; shapes(now, camera(now), true); });
     fig.addEventListener("keydown", (e) => { if (e.key === "Escape" && now.level > 1) { e.preventDefault(); go(now.level - 1); } });
+    V.onPaper(() => { if (now.level === 4 && dots.now) dots.now = { ...dots.now, size: new Float32Array(N) }; });      // the points would cover the numbers of the lanes
     player.playWhenVisible();
   });
 
@@ -822,7 +824,7 @@ void main() {
   }
 
   register("mandelbrot-lanes", (fig) => {
-    const PLACES = { border: { x: -0.74706, y: 0.09581, w: 0.00288 }, far: { x: 0.27, y: 0, w: 0.01 }, all: { x: -0.72, y: 0, w: 3.7 } }, SHAPES = { 32: [32, 1], 16: [16, 2], 8: [8, 4] };
+    const PLACES = { border: { x: -0.74706, y: 0.09581, w: 0.00288 }, far: { x: 0.27, y: 0, w: 0.01 }, all: { x: -0.72, y: 0, w: 3.7 } }, SPOTS = { border: [0.155, 0.55], far: [0.155, 0.55], all: [0.4927, 0.546] }, SHAPES = { 32: [32, 1], 16: [16, 2], 8: [8, 4] };
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 512 : 352, ui = frame(fig, { title: "A warp waits for its slowest pixel" }), board = new Board(ui, W, H), show = facts(ui.stage), { h } = V;
     const P = small ? [10, 6, 410, 230.6] : [12, 8, 544, 306], Z = small ? [10, 262, 196, 110.25] : [584, 28, 264, 148.5], B = small ? [222, 262, 198, 196] : [584, 212, 264, 100], CLOSE = [64, 36];
     const canvas = h("canvas", { "aria-hidden": "true" }), hit = h("div", { class: "own-hit" }), near = h("div", { class: "own-hit is-near" }), zoom = h("div", { class: "own-zoom" }), own = h("div", { class: "bd-own" }, canvas, hit, near, zoom), g = canvas.getContext("2d");
@@ -832,7 +834,7 @@ void main() {
     zoom.style.right = `${(100 * (W - P[0] - P[2])) / W}%`; zoom.style.bottom = `${(100 * (H - P[1] - P[3])) / H}%`;
     board.wrap.append(own);
 
-    let shape = "32", cam = { ...PLACES.border }, at = [0.155, 0.55], where = "border", mode = 0, wish = 0, trip = null, data = null, share = null, dirty = 1, job = null, running = false, touched = false, close = null, moved = false, region = null;
+    let shape = "32", cam = { ...PLACES.border }, at = SPOTS.border, where = "border", mode = 0, wish = 0, trip = null, data = null, share = null, dirty = 1, job = null, running = false, touched = false, close = null, moved = false, region = null;
     const bars = new Float32Array(32), goal = new Float32Array(32), lens = document.createElement("canvas"), tiny = new ImageData(...CLOSE), rough = document.createElement("canvas"), photo = document.createElement("canvas");
     let taken = "", shot = 0;       // the photo keeps the picture of the GPU, until something changes
     [lens.width, lens.height] = CLOSE;
@@ -930,7 +932,7 @@ void main() {
         T("l0", bx, by + bt + 13, "0", { f: 11 }), T("l1", bx + bw, by + bt + 13, "31", { a: "end", f: 11 }), T("l", bx + bw / 2, by + bt + 13, "lane", { a: "middle", f: 11 }), ...(small ? [T("p", zx, zy + zt + 42, fixed(L.share, 2), { f: 27, c: "is-num is-strong" }), T("q", zx, zy + zt + 66, "of the lane steps of the", {}), T("q2", zx, zy + zt + 82, "bright warp are useful", {})] : []));
       board.draw(list, true);
       show([...(small ? [["pixels", data ? `${comma(data.w)} \u00d7 ${comma(data.h)}` : "\u2013"]] : [["busy lanes in this warp", L ? fixed(L.share, 2) : "\u2013"]]), [small ? "busy lanes" : "in the whole image", share != null && !trip ? fixed(share, 2) : "\u2013"], ...(data && !small ? [["pixels", `${comma(data.w)} \u00d7 ${comma(data.h)}`]] : [])]);
-      const text = trip ? "Each pixel of this flight is computed by your own GPU. The black points are the Mandelbrot set, and they reach the limit of 2,000 steps."
+      const text = trip ? (wish ? "Each pixel of this flight is computed by your own GPU. The brighter a pixel is, the longer its lane waits." : "Each pixel of this flight is computed by your own GPU. The black points are the Mandelbrot set, and they reach the limit of 2,000 steps.")
         : !data ? "The steps of all pixels are counted." : wish ? "The brighter a pixel is, the longer its lane waits for the slowest pixel of the warp. A dark pixel means that the lane is busy all the time."
         : where === "far" ? "Outside the set, pixels next to each other need almost the same number of steps. So nearly all lanes are busy until their warp is done."
         : where === "all" ? "Inside the set, all pixels need 2,000 steps, and far outside, they need only a few. The lanes only wait near the border."
@@ -994,7 +996,8 @@ void main() {
       trip = { to, way, begin: performance.now(), time: time || clamp(560 * Math.abs(S), 420, 5200) };
       words(); wake();
     }
-    const fly = (key, time) => { where = key; touched = true; travel(PLACES[key], time); };
+    // Each region begins with its own warp. In the whole set, it lies where the image of the chapter is.
+    const fly = (key, time) => { where = key; touched = true; at = SPOTS[key]; travel(PLACES[key], time); };
 
     /* --- the reader */
     const free = () => { where = ""; touched = true; if (trip) { trip = null; } region.set(null); };
@@ -1198,7 +1201,8 @@ void main() {
       // The SM and its parts.
       const [sx, sy, sw, sh] = G.sm;
       L.push({ k: "sm", t: "area", x: sx, y: sy, w: sw, h: sh, r: 14, c: limit(1) ? "is-c0 is-line" : "" });
-      T("sm-t", sx + 14, sy + 16, `SM (${S.name})`, { c: "is-strong", f: 13 }); T("sm-n", sx + sw - 14, sy + 16, `${n} ${n === 1 ? "block" : "blocks"}, ${comma(n * K.threads)} threads`, { a: "end", f: 12, c: limit(1) ? "is-num" : "" });
+      const ty = sy + (small ? 12.5 : 16);
+      T("sm-t", sx + (small ? 9 : 14), ty, `SM (${S.name})`, { c: "is-strong", f: small ? 12 : 13 }); T("sm-n", sx + sw - (small ? 9 : 14), ty, `${n} ${n === 1 ? "block" : "blocks"}, ${comma(n * K.threads)} threads`, { a: "end", f: 12, c: limit(1) ? "is-num" : "" });
       for (let p = 0; p < 4; p++) {
         const x = px(p);
         L.push({ k: `part${p}`, t: "area", x: x - 5, y: G.top - 22, w: G.boxW, h: G.tall + (small ? 58 : 48), r: 8 });
@@ -1285,8 +1289,8 @@ void main() {
         if (!str) { if (!small) T("begin", P.code, P.y[0], "before the kernel writes", { f: 12 }); return; }
         const here = level.includes(i), off = i === 2 && !on, y = small ? P.y[i] - 23 : P.y[i];
         if (!small) L.push({ k: `lb${i}`, t: "area", x: P.code - 10, y: y - 14, w: 252, h: 28, r: 7, c: here && !off ? "is-cur" : "is-soft", o: off ? 0.35 : 1 });
-        T(`line${i}`, P.code, y, str, { c: `is-code ${here && !off ? "is-strong" : ""}`, f: P.f, o: off ? 0.38 : 1 });
-        if (i === 2) { if (on) L.push({ k: "gate", t: "line", x: edge[0], y: P.y[2] + (small ? 17 : 22), x2: edge[1], y2: P.y[2] + (small ? 17 : 22), c: passed ? "is-ok is-dash" : "is-c0 is-wide", g: waiting ? 0.5 : 0.1, o: passed ? 0.7 : 1 }); if (off && !small) T("off", P.code + 134, y, "(missing)", { f: 11.5, o: 0.7 }); }
+        T(`line${i}`, P.code, y, str, { c: `is-code ${here && !off ? "is-strong" : ""}`, f: P.f, o: off ? 0.72 : 1 });
+        if (i === 2) { if (on) L.push({ k: "gate", t: "line", x: edge[0], y: P.y[2] + (small ? 17 : 22), x2: edge[1], y2: P.y[2] + (small ? 17 : 22), c: passed ? "is-ok is-dash" : "is-c0 is-wide", g: waiting ? 0.5 : 0.1, o: passed ? 0.7 : 1 }); if (off) T("off", P.code + (small ? 116 : 136), y, "(missing)", { f: small ? 11 : 11.5, o: 0.9 }); }
         else L.push({ k: `lv${i}`, t: "line", x: edge[0], y: P.y[i] + (small ? 17 : 22), x2: edge[1], y2: P.y[i] + (small ? 17 : 22), c: "is-hair is-grid" });
       });
       // The arrays: copy is in the shared memory of the block, out in the memory of the GPU.
@@ -1446,7 +1450,7 @@ void main() {
         list.push(T("n", X, Y, `what pulls body ${comma(chosen.i)}`, { c: "is-strong", f: 13 }), ...[...chosen.list.map((q) => [pc(q[1]), name(q)]), [pc(rest), "all other bodies"]].flatMap(([a, b], i) => [T(`s${i}`, X + 42, Y + 21 + 17 * i, a, { a: "end", c: "is-num" }), T(`b${i}`, X + 50, Y + 21 + 17 * i, b, {})]));
       } else list.push({ k: "d", t: "line", x: X, y: Y - 7, x2: X + 14, y2: Y + 7, c: "is-strong is-bold" }, T("d1", X + 24, Y, "a body and itself", {}), ...(small ? ["Each pair is there twice,", "once on each side of", "this line."] : ["Each pair is there twice, once on", "each side of this line."]).map((s, i) => T(`e${i}`, X, Y + 24 + 17 * i, s, {})));
       board.draw(list, true);
-      show([["bodies", comma(n)], ["pairs in a step", comma(n * n)], ...(still || n !== bodies ? [["step", comma(stats && n === bodies ? stats.step : step)]] : [[small ? "pairs in a second" : "pairs in a second on your GPU", stats && stats.rate ? big(n * n * stats.rate) : "\u2013"]])]);
+      show([["bodies", comma(n)], ["pairs in a step", comma(n * n)], ...(still || n !== bodies ? [["step", comma(stats && n === bodies ? stats.step : step)]] : [[small || !(stats && stats.rate) ? "pairs in a second" : `pairs in a second, with ${Math.round(stats.rate)} steps`, stats && stats.rate ? big(n * n * stats.rate) : "\u2013"]])]);
       const text = chosen ? `The lines go to the bodies that pull body ${comma(chosen.i)} the most. Each of the others only adds a little to the sum.` : `Each body is a thread. In each step, it adds up the pull of all ${comma(n)} bodies, and all threads read the same column at the same time.`;
       if (text !== said) ui.setCaption((said = text));
     }
@@ -1602,7 +1606,7 @@ void main() {
       const { s } = f, turn = Math.floor((s - 1) / 3), end = s === 25, part = s && !end ? (s - 1) % 3 : -1, lane = s && !end ? ORDER[turn] : -1, done = ORDER.slice(0, end ? N : Math.max(0, turn)), at = range(N, (l) => (done.includes(l) ? 4 : l === lane && part > 0 ? part + 1 : 0)), rest = N - done.length - (lane >= 0 ? 1 : 0);
       const pc = end ? [] : [...(rest || part <= 0 ? [{ row: 0, on: part <= 0 }] : []), ...(part > 0 ? [{ row: part + 1, on: true, lock: true }] : [])];
       warp({ at, on: range(N, (l) => (end ? false : part <= 0 ? !done.includes(l) : l === lane)), pc, lock: part === 0 || part === 1 ? 1 : 0, counter: end ? N : Math.max(0, turn) + (part > 0 ? 1 : 0), holder: lane, result: part === 0 ? range(N, (l) => (done.includes(l) ? "" : l === lane ? 0 : 1)) : null, turn: Math.max(0, turn) }, instant);
-      show([["program counters", "one for each lane"], ["lanes in the loop", rest + (part === 0 ? 1 : 0)], ["counter", end ? N : Math.max(0, turn) + (part > 0 ? 1 : 0)]]);
+      show([["program counters", N], ["lanes in the loop", rest + (part === 0 ? 1 : 0)], ["counter", end ? N : Math.max(0, turn) + (part > 0 ? 1 : 0)]]);
       ui.setCaption(end ? "All lanes are done, and the counter is 8. But it was slow, because only one lane did something useful at a time." : !s ? "Now each lane has its own program counter. Lanes at the same line still work together, but the lanes of a warp can be at different lines."
         : turn === 0 ? ["Again, lane 3 gets the lock, and the other seven lanes stay in the loop.", "The hardware lets each lane go on at some time. So it stops the loop for a while, and lane 3 increases the counter.", "Then lane 3 opens the lock."][part]
         : turn === 1 && part === 0 ? "The loop goes on. The lock is open, so another lane gets it, this time lane 0." : turn < N - 1 ? "One lane after the other gets the lock, increases the counter and opens the lock again." : "At the end, there's only one lane left.");
