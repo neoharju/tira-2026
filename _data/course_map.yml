@@ -229,3 +229,14 @@ week42:
     37: the strings of JSON
     38: acquire and release
     41: warps, blocks and shared memory
+week43:
+  short: sorts, tables
+  needs:
+    5: the merge
+    17: a histogram for each thread
+    28: open addressing and cuckoo hashing
+    35: the radix sort
+    36: the groups
+    38: compare-and-swap
+    41: more work for lanes that are done
+    42: the scan with look-back

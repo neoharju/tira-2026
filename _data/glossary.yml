@@ -141,6 +141,10 @@
   fi: "raaka voima"
   text: "A method that goes through all possible solutions."
   week: 3
+- en: "bucket"
+  fi: "lokero"
+  text: "A small group of neighbouring slots of a hash table. A search loads the whole group at once and compares the key with all of its slots."
+  week: 43
 - en: "buffer pool"
   fi: "tietokantapuskuri"
   text: "The part of a database that keeps pages of the disk in memory."
@@ -625,6 +629,10 @@
   fi: "yhdistäminen"
   text: "We make one sorted list from two sorted lists. In a B+ tree, we make one page from two that are almost empty."
   week: 5
+- en: "merge path"
+  fi: ""
+  text: "The path that a merge takes through the grid of two sorted arrays. Its crossing with a diagonal tells a thread where its part of the merge begins."
+  week: 43
 - en: "merge sort"
   fi: "lomitusjärjestäminen"
   text: "A sort that divides the list into two halves, sorts both of them and merges them."
@@ -789,6 +797,10 @@
   fi: ""
   text: "An object gets its memory in the constructor, and gives it back in the destructor. It can also be a file or a lock."
   week: 6
+- en: "random access"
+  fi: ""
+  text: "A load or a store at a place that has nothing to do with the one before it. The memory of a GPU can do far fewer of these in a second than its bandwidth suggests."
+  week: 43
 - en: "range query"
   fi: "välikysely"
   text: "We ask for all keys between two values."
@@ -853,6 +865,10 @@
   fi: ""
   text: "Another name for a prefix sum. In an inclusive scan, each place gets the sum of all values up to its own one. In an exclusive scan, its own value isn't part of the sum."
   week: 42
+- en: "scatter"
+  fi: ""
+  text: "A step of an algorithm in which each value is written to a place that was calculated for it."
+  week: 43
 - en: "sector"
   fi: "sektori"
   text: "A piece of 32 bytes in the memory of a GPU. The GPU can only load whole sectors."

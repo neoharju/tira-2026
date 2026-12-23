@@ -2,7 +2,7 @@
 
 This file is written in ASD-STE100 Simplified Technical English (Issue 9).
 
-This folder has the starting code for the tasks of weeks 1–42. It has one file
+This folder has the starting code for the tasks of weeks 1–43. It has one file
 and some tests for each task. From week 17 on, it also has benchmarks with the
 speed goals. The course material gives the descriptions of the tasks. Week 40
 is different: it has complete systems in place of tasks (see "Notes for weeks
@@ -318,6 +318,7 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 41 | 3, 5 | `week41/task3_busy.cpp`, `week41/task5_blocks.cpp` (they run on the host) |
 | 42 | 1 | `week42/task1_sectors.cpp` (it runs on the host) |
 | 42 | 2–8 | `week42/task2_transpose.cu` … `week42/task8_depth.cu`, and `week42/task_helpers.hpp` for functions that several tasks use |
+| 43 | 1–8 | `week43/task1_histograms.cu` … `week43/task8_groups.cu`, and `week43/task_helpers.hpp` for functions that several tasks use |
 
 `tasks.hpp` in the folder of each week tells what each function must do. Some
 weeks also have a header with code that the tasks use, for example
@@ -359,6 +360,7 @@ own copies.
 * **Week 40:** each system makes its own data and its own requests.
 * **Week 41:** generated images, groups of numbers, and bodies.
 * **Week 42:** generated numbers, a matrix, and texts with brackets.
+* **Week 43:** generated keys, and pairs of a key and a value.
 
 ## Notes for weeks 33 and 34
 
