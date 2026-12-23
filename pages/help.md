@@ -12,7 +12,7 @@ nav: 8
 
 ## Where to ask
 
-The original course has a [Discord server](https://study.cs.helsinki.fi/discord/join/tira), where you can talk to other students and to the teachers. There are no channels for Parts III to VI yet, but you can already ask about Parts I and II.
+The original course has a [Discord server](https://study.cs.helsinki.fi/discord/join/tira), where you can talk to other students and to the teachers. There are no channels for the C++ version and for the later parts yet, but you can already ask about the algorithms of Parts I and II.
 
 ## How to ask
 
@@ -27,11 +27,15 @@ Please don't show your solution in a public channel. If you can't ask your quest
 
 ## Common problems
 
-**The compiler doesn't find `<print>` or `<simd>`.** You're using the compiler of your system, and it's too old. Install GCC 16 as described in the [README]({{ repo }}/cpp#equipment), and tell CMake about it. If the build folder already exists, CMake remembers the old compiler, so you have to add `--fresh`:
+**The compiler doesn't find `<print>` or `<simd>`, or it can't print a vector.** You're using the compiler of your system, and it's too old. Install GCC 16 as described in the [README]({{ repo }}/cpp#equipment), and tell CMake about it. If the build folder already exists, CMake remembers the old compiler, so you have to add `--fresh`:
 
 ```console
 $ cmake --preset release --fresh -DCMAKE_CXX_COMPILER=$HOME/gcc16/bin/g++
 ```
+
+**A test stops after 10 seconds.** This happens in weeks 1 to 16 if your algorithm is too slow for the largest input. The last line of the output tells you which input this was. If the small tests pass, your idea is probably right, and you should count the steps that your code takes for a list of this size. It can also be a loop that never ends.
+
+**The test says `Assertion '__n < this->size()' failed`.** Your code has used an index that isn't in the list. The compiler only looks for this in the `debug` build. In the `release` build, the program would go on with a wrong value, or it would crash somewhere else.
 
 **The program stops with "Illegal instruction".** Your processor doesn't have one of the instructions in the program. Most of the time this is AVX-512, and then you can test your code with Intel's [emulator]({{ '/course-machine/#avx-512' | relative_url }}). If it happens in all tasks, your processor doesn't have AVX2.
 

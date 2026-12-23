@@ -1,18 +1,106 @@
 # The map of the chapters on the front page (_includes/course-map.html).
 # `short` is the name of a chapter in its cell. `needs` has the earlier chapters
 # that a chapter uses, and what it uses of them: the text goes in the place of
-# the dots in "Week 19 uses … of week 18". Almost all chapters use week 17, so it
-# is not in the lists. `python3 _scripts/course-map.py` compares the lists with
-# the texts of the chapters.
-week17: { short: CPU }
-week18: { short: heaps }
+# the dots in "Week 19 uses … of week 18". Almost all chapters from week 18 on use
+# week 17, so it is not in the lists. `python3 _scripts/course-map.py` compares the
+# lists with the texts of the chapters.
+week1: { short: first steps }
+week2:
+  short: lists
+  needs:
+    1: the time complexity
+week3:
+  short: one loop
+  needs:
+    1: the time complexity
+week4:
+  short: hashing
+  needs:
+    2: the list that grows
+    3: the prefix sums
+week5:
+  short: sorting
+  needs:
+    2: the positions in a list
+week6:
+  short: classes
+  needs:
+    2: the linked list
+    4: the maps
+week7:
+  short: trees
+  needs:
+    5: the recursion of merge sort
+    6: the stack
+week8:
+  short: graphs
+  needs:
+    4: the maps
+    7: the recursion and the call stack
+week9:
+  short: choices
+  needs:
+    3: the tests with random inputs
+    7: the search through a tree of decisions
+week10:
+  short: subproblems
+  needs:
+    7: the recursion and the call stack
+    8: the way back along a shortest path
+    9: the coins and the masks
+week11:
+  short: "deque, heap"
+  needs:
+    3: the sliding window
+    5: the idea of heapsort
+    6: the stack and the classes
+week12:
+  short: search trees
+  needs:
+    4: the sets
+    5: the binary search
+    6: the objects with addresses
+week13:
+  short: directions
+  needs:
+    8: the class for graphs and the searches
+    10: the counting of coin sequences
+week14:
+  short: distances
+  needs:
+    8: breadth-first search
+    11: the heap
+    13: the directed graphs
+week15:
+  short: components
+  needs:
+    7: the trees
+    8: the components of a graph
+    9: the exchange argument
+    14: the class for graphs with weights
+week16:
+  short: flows
+  needs:
+    8: the two searches
+week17:
+  short: CPU
+  needs:
+    2: undefined behaviour
+    3: the prefix sums
+week18:
+  short: heaps
+  needs:
+    11: the heap
+    14: Dijkstra's algorithm
 week19:
   short: A*
   needs:
+    14: the condition of Dijkstra's algorithm
     18: the graphs and the heaps
 week20:
   short: hierarchies
   needs:
+    14: the loop of Floyd and Warshall
     18: the graphs, the heaps and the version numbers
     19: the search from both ends
 week21:
@@ -34,15 +122,23 @@ week24:
     18: the version numbers
     21: the ranking of texts
     23: the distances between vectors
-week25: { short: memory }
+week25:
+  short: memory
+  needs:
+    5: the binary search
 week26:
   short: B+ trees
   needs:
+    12: the balanced search trees
     25: the static tree
-week27: { short: buffer pool }
+week27:
+  short: buffer pool
+  needs:
+    6: the cache with LRU
 week28:
   short: hash tables
   needs:
+    4: the hash functions and the collisions
     25: the loads that overlap
     27: the shards
 week29:
@@ -78,6 +174,7 @@ week34:
 week35:
   short: sorting
   needs:
+    5: quicksort and its worst case
     25: the search without branches
     33: the wrong guesses of the CPU
     34: the compress instruction

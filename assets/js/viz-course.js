@@ -77,7 +77,8 @@
       else {
         link.href = w.url; link.textContent = `Open week ${n}`;
         const uses = list.map((k) => `${w.needs[k]} of week ${k}`);
-        const first = n === TOOLS ? `**Week ${n}** introduces the tools, and it shows how a CPU works.` : uses.length ? `**Week ${n}** uses ${uses.length > 1 && uses.some((u) => / and /.test(u)) ? `${uses.slice(0, -1).join(", ")}, and ${uses[uses.length - 1]}` : and(uses)}.` : `**Week ${n}** ${n > TOOLS ? "only needs the tools and the model of the CPU from week 17" : "doesn't need an earlier chapter"}.`;
+        const all = uses.length > 1 && uses.some((u) => / and /.test(u)) ? `${uses.slice(0, -1).join(", ")}, and ${uses[uses.length - 1]}` : and(uses);
+        const first = n === TOOLS ? `**Week ${n}** introduces the tools, and it shows how a CPU works.${all ? ` It uses ${all}.` : ""}` : all ? `**Week ${n}** uses ${all}.` : `**Week ${n}** ${n > TOOLS ? "only needs the tools and the model of the CPU from week 17" : "doesn't need an earlier chapter"}.`;
         ui.setCaption(`${first}${n === TOOLS ? " Almost all later chapters use this." : later.length ? ` ${later.length > 1 ? "Weeks" : "Week"} ${and(later)} ${later.length > 1 ? "use" : "uses"} it later.` : ""}`);
       }
       draw(false);

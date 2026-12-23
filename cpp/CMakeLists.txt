@@ -20,7 +20,8 @@ set(TIRA_SANITIZE "" CACHE STRING "Sanitizers to build with, for example address
 option(TIRA_FUZZ "Build the libFuzzer targets (with Clang; the fuzz preset)" OFF)
 if(TIRA_SANITIZE)
   list(JOIN TIRA_SANITIZE "," sanitizers)
-  # GCC on a Mac has no sanitizers. The build works without them, but then nothing finds the memory errors.
+  # Not every compiler has the sanitizers (GCC on a Mac, for example, depends on the version). The build
+  # works without them, but then nothing finds the memory errors.
   include(CheckCXXSourceCompiles)
   set(CMAKE_REQUIRED_FLAGS -fsanitize=${sanitizers})
   check_cxx_source_compiles("extern \"C\" int LLVMFuzzerTestOneInput(const unsigned char*, decltype(sizeof(0))) { return 0; } int main() { return 0; }" TIRA_HAS_SANITIZERS)

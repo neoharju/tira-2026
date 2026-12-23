@@ -10,11 +10,19 @@ nav: 5
 
 # Computers
 
-You can do Parts I and II on any computer. From Part III on, we use the vector instructions of x86-64 processors, so it matters which processor you have.
+Parts I and II only need a C++ compiler that's new enough, so you can do them on almost any computer. From Part III on, we use the vector instructions of x86-64 processors, so it matters which processor you have.
 
-## Your own computer
+## The compiler
 
-You need a processor with AVX2. Intel's Core and Xeon processors have it since 2013, and AMD's processors since 2017. On Linux, you can ask for it like this:
+Our programs are written in C++23, and we print whole lists with `std::println`. For this you need GCC 15 or newer. We use GCC 16, and it's best if you use it too, because then you see the same messages as in the chapters. It's newer than the compiler that comes with your system, but you can install it into your home folder without changing anything else. The [README]({{ repo }}/cpp#equipment) has the commands for this and for the other tools.
+
+On Windows, you can install [WSL 2](https://learn.microsoft.com/en-us/windows/wsl/install), which runs Linux next to your other programs.
+
+On a Mac, you can install GCC with [Homebrew](https://formulae.brew.sh/formula/gcc). When you configure the preset `debug`, CMake tries out whether this compiler has the sanitizers, which stop a program at the first memory error. If they don't work on your Mac, you'll see a warning, and the tests are built without them. Then it can take longer to find the reason when a program behaves in a strange way, but the grader always uses the sanitizers.
+
+## The processor
+
+From Part III on, you need a processor with AVX2. Intel's Core and Xeon processors have it since 2013, and AMD's processors since 2017. On Linux, you can ask for it like this:
 
 ```console
 $ grep -o -m 1 avx2 /proc/cpuinfo
@@ -23,9 +31,7 @@ avx2
 
 If the command prints nothing, your processor doesn't have AVX2.
 
-You also need Linux. On Windows you can install [WSL 2](https://learn.microsoft.com/en-us/windows/wsl/install), which runs Linux next to your other programs. Almost everything works there. However, `perf` often can't count cycles and instructions in it, or in any other virtual machine. ([Week 33]({{ '/week33/' | relative_url }}) explains what you can measure without them.)
-
-The compiler is GCC 16. It's newer than the one that comes with your system, but you can install it into your home folder without changing anything else. The [README]({{ repo }}/cpp#equipment) has the commands for this and for the other tools.
+You also need Linux. Almost everything works in WSL 2 as well. However, `perf` often can't count cycles and instructions in it, or in any other virtual machine. ([Week 33]({{ '/week33/' | relative_url }}) explains what you can measure without them.)
 
 ## AVX-512
 
@@ -33,7 +39,7 @@ Seven tasks use AVX-512, which most laptops don't have: task 5 of week 18, task 
 
 ## If you have a Mac or another ARM computer
 
-The processors in Macs with Apple silicon don't have AVX2, because they aren't x86-64 processors at all, and Intel's emulator doesn't run on them either. For this case we plan a development server: a computer with Linux where you can log in with `ssh`, compile your code, and use gdb and `perf`. It isn't running yet. Until then, a small virtual machine from any cloud provider is enough to write and test your code, as long as it has an x86-64 processor.
+You can do Parts I and II on such a computer. But the processors in Macs with Apple silicon don't have AVX2, because they aren't x86-64 processors at all, and Intel's emulator doesn't run on them either. For the later parts, we plan a development server: a computer with Linux where you can log in with `ssh`, compile your code, and use gdb and `perf`. It isn't running yet. Until then, a small virtual machine from any cloud provider is enough to write and test your code, as long as it has an x86-64 processor.
 
 ## The course machine
 

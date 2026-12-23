@@ -1664,6 +1664,11 @@ html.zen .viz-fold[aria-expanded="true"] .icon { transform: rotate(-90deg); }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
 
+/* ---------- A graph drawn as plain SVG, as on paper (the model exams) ------- */
+.plain-graph { margin: 1.6rem 0; }
+.plain-graph svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; color: var(--text); }
+.plain-nodes circle { fill: var(--bg); }
+
 /* ---------- Without JavaScript ------------------------------------------- */
 html:not(.js) [data-open-search], html:not(.js) [data-zen-toggle], html:not(.js) [data-theme-toggle], html:not(.js) .nav-toggle, html:not(.js) .tour { display: none !important; }
 @media (max-width: 1023px) {

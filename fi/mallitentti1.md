@@ -1,6 +1,7 @@
 ---
 title: Mallitentti (I-osa)
 permalink: /mallitentti1/
+other: /model-exam-1/
 hide: true
 ---
 

@@ -43,4 +43,4 @@ You don't have to wait for this if you'd like to study on your own. The chapters
 | [{{ c.nav_title }}]({{ c.docs.first.url | relative_url }}) | {{ c.nav_subtitle | remove: "Weeks " }} | {{ c.name }} |
 {%- endif %}{% endfor %}
 
-{% assign first_part = site.documents | where: "slug", "week1" %}{% if first_part.size == 0 %}Parts I and II are in [Finnish]({{ '/fi/' | relative_url }}) at the moment. {% endif %}The map on the [front page]({{ '/#in-which-order' | relative_url }}) shows which chapters build on which.
+The map on the [front page]({{ '/#in-which-order' | relative_url }}) shows which chapters build on which.

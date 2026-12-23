@@ -33,15 +33,15 @@ You need both for a grade. If you have 62 points but only solve the first three 
 
 The exam takes two hours. You write it on campus with pen and paper, and you can't use a computer, a phone or notes. Please bring something to write with, and either your student card or an identity card (a driving licence is fine).
 
-There are five problems. In Parts III to VI, this is what they look like:
+There are five problems. In Part I, you write three short programs and a longer one, and the last problem is a proof. In Part II, you show what an algorithm does with a given graph, and why a simple idea doesn't always work, and the last problem is a proof again. The best way to see what this means is to try the two model exams, for [Part I]({{ '/model-exam-1/' | relative_url }}) and for [Part II]({{ '/model-exam-2/' | relative_url }}). They also have the answers.
+
+In Parts III to VI, the problems look like this:
 
 1. You write a short function in C++. We don't mind a missing semicolon, as long as the function does the right thing.
 2. You go through an algorithm step by step. For example, you draw a B+ tree after one of its pages has been split.
 3. You explain a piece of code that uses SIMD or threads. What's in this mask? Where is the data race? Instead of code, it can also be the output of `perf stat` for two versions of a function, and then you explain why they're different.
 4. You write a longer program.
 5. You prove or calculate something, for example why A\* finds a shortest path, or how many false positives a Bloom filter gives us.
-
-For Parts I and II, you can look at two model exams: [Part I]({{ '/mallitentti1/' | relative_url }}) and [Part II]({{ '/mallitentti2/' | relative_url }}). They're in Finnish, and their code is in Python.
 
 ## Explaining your code
 
