@@ -32,7 +32,12 @@ It shows a summary. It writes the summary and the output of each step to the
    the environment, files, `/proc` or the state of the benchmark, inline
    assembly, and code that runs before `main()`. This code is not an error by
    itself.
-4. In the sandbox, on the cores of `--cpus`, with a time limit for each step:
+4. In weeks 1–16, the grader builds and runs the tests in the sandbox, first
+   in the `debug` preset and then in the `release` preset. A task passes if its
+   tests pass in the two presets. These weeks have no `tsan` tests and no
+   benchmark, thus steps 5 to 8 are only for the later weeks. The time limit of
+   10 seconds for each task shows if an algorithm is too slow.
+5. In the sandbox, on the cores of `--cpus`, with a time limit for each step:
    1. It builds and runs the tests of the week in the `debug` preset (GCC 16,
       AddressSanitizer and UndefinedBehaviorSanitizer).
    2. It builds and runs the tests in the `tsan` preset (ThreadSanitizer).
@@ -40,13 +45,13 @@ It shows a summary. It writes the summary and the output of each step to the
       times with `TIRA_SEED=random`. If the program stops before a task has a
       result, the grader runs this task again, alone. A task that has no
       result then did not reach its goal, and the summary tells it.
-5. A task passes if its tests pass in the two presets and if more than half of
+6. A task passes if its tests pass in the two presets and if more than half of
    the runs reach its speed goal.
-6. Week 40 has one goal for a complete system. A service has 8 threads, and
+7. Week 40 has one goal for a complete system. A service has 8 threads, and
    the client needs a core of its own, thus give at least 9 cores (`--cpus`).
    The script gives at most 4 of the 8 points: 3 for the goal and 1 for the
    tests. A person reads the profile and the report for the other 4.
-7. Week 39 measures a disk. Set `TIRA_SCRATCH` to a folder on an SSD with
+8. Week 39 measures a disk. Set `TIRA_SCRATCH` to a folder on an SSD with
    1.5 GB of free space. The grader makes a new folder in it for each
    submission, and it removes this folder at the end.
 

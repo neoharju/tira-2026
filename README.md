@@ -9,11 +9,15 @@ original material is at <https://tira.mooc.fi/kevat-2026/>. Antti Laaksonen
 This repository is a private fork. Antti Laaksonen gave permission for the
 changes. The fork is not for commercial use.
 
-Parts III, IV and V continue the algorithms course. They use C++ as the main
-language, and they teach performance optimization. `PLAN.md` gives the plan.
+The English course has six parts. Parts I and II have the topics of the
+original course, but the text, the examples and the tasks are new, and the code
+is in C++23. A switch shows each example in Python. Parts III to VI continue
+the course, and they teach performance optimization. Part VI is not complete.
+`PLAN.md` gives the plan.
 
-The site has two front pages: `/` is in English and `/fi/` is in Finnish. The
-button `FI` or `EN` in the top bar opens the page in the other language.
+The original course is also here, in Finnish and with Python. The site has two
+front pages: `/` is in English and `/fi/` is in Finnish. The button `FI` or
+`EN` in the top bar opens the page in the other language.
 
 The site is at <https://neoharju.github.io/tira-2026>.
 
@@ -71,8 +75,9 @@ Each part of the course has a folder with one file for each chapter:
 
 | Folder | Contents | Language |
 | --- | --- | --- |
+| `_material_1`, `_material_2` | Parts I–II with C++ and Python | English |
+| `_material_3`, `_material_4`, `_material_5` | Parts III–V with C++ | English |
 | `_osa_1`, `_osa_2` | Parts I–II with Python: the original course | Finnish |
-| `_material_3`, `_material_4`, `_material_5` | Parts III–V | English |
 
 The front matter of a chapter lists its sections. The navigation and the
 search show them:
@@ -122,10 +127,10 @@ The icon of a chapter on the front page is `#c-<slug>` from
 `_includes/icons.html`. For a new chapter, set `glyph:` to one of the icons
 that exist, for example `glyph: osa14`.
 
-`PLAN.md` gives the plan of Parts III–VI: the topics, the tasks, the tools and
-the infrastructure. The tasks of Parts III–V are C++ code in `cpp/`: starting
-code, tests and benchmarks (see `cpp/README.md`). The `cpp/` folder is not a
-part of the website.
+`PLAN.md` gives the topics, the tasks, the tools and the infrastructure of the
+course. The tasks are C++ code in `cpp/`: starting code, tests and, from week
+17 on, benchmarks (see `cpp/README.md`). The `cpp/` folder is not a part of the
+website.
 
 These are the format conventions (kramdown, GFM input):
 
@@ -139,6 +144,32 @@ These are the format conventions (kramdown, GFM input):
 | Table of a memory layout | `{: .memory }` on the line before the table |
 | Table with the names of its rows in the first column | `{: .grid-head }` on the line before the table. If the table has no header, its first row becomes the header. |
 | Table with cells that can wrap, so that it fits a narrow page | `{: .fit }` on the line before the table. (Without it, a table is as wide as its longest lines, and it scrolls.) |
+
+### C++ and Python in one chapter
+
+The chapters of Parts I and II show each example in the two languages. Write a
+fence with `cpp`, and write the fence with `python` directly after it. The page
+puts the two into one box with a switch. The reader selects the language one
+time, and the page keeps it for all chapters.
+
+If a part of the text is for only one language, use one of these formats:
+
+| Item | Format |
+| --- | --- |
+| Words in code | `` `push_back`{: .in-cpp }`append`{: .in-py } `` |
+| A part of a sentence | `<span class="in-cpp">…</span>` or `<span class="in-py">…</span>` |
+| A paragraph or a table | `{: .in-cpp }` or `{: .in-py }` on the line before it |
+| Output of a program | `{: .in-cpp }` or `{: .in-py }` on the line after the fence |
+
+When you change an example, run this command. It compiles and runs all examples
+of a chapter in the two languages, and it compares the outputs with the text:
+
+```bash
+CXX=$HOME/gcc16/bin/g++ python3 _scripts/chapter-code.py _material_1/05.md
+```
+
+The start of the script tells which notes a block can have, for example for a
+program that must stop with an error.
 
 ### Interactive figures
 
@@ -177,14 +208,18 @@ If a figure is not in `_data/assets.yml`, the page loads all the figure
 scripts of its part. The `viz` front matter in `_config.yml` names these
 scripts:
 
-* Parts I–II: `graphs`, `trees` and `arrays`;
+* Parts I–II: `lists`, `loops`, `hashing`, `sorting`, `classes`, `recursion`,
+  `search`, `choices`, `tables`, `queues`, `balance`, `directed`, `weights`,
+  `union` and `flow` (one script for one or two chapters; the Finnish chapters
+  use the same scripts);
 * Part III: `hardware`, `paths`, `speedups`, `web` and `vector`;
 * Part IV: `memory`, `pages`, `indexes`, `lsm` and `mvcc`;
 * Part V: `perf`, `simd`, `sort`, `query`, `parse`, `atomic`, `heap` and
   `service`.
 
-The code panels show Python with colours. If the title of a panel is `c++`,
-they show C++.
+The code panels show C++ or Python with colours. The figures of Parts I and II
+have the program in the two languages, and the switch of the page selects one
+of them. The Finnish pages show only Python.
 
 The figures replay the code of the course, with the same edge sequence and
 the same loops. Thus the states that they show agree with the outputs in the
@@ -206,6 +241,7 @@ its controls, and `assets/js/home-worker.js` does the algorithms and draws.
 
 ## Features for the reader
 
+* A switch between C++ and Python above each example of Parts I and II.
 * A light theme and a dark theme. The theme follows the system setting until
   the reader selects one. The colours are those of the
   [intro-to-ai](https://github.com/neoharju/intro-to-ai) site: slate greys and
@@ -231,6 +267,7 @@ its controls, and `assets/js/home-worker.js` does the algorithms and draws.
 | `_data/` | interface strings, dates, glossary, map of the chapters, hashes of the assets |
 | `pages/`, `fi/` | the English and the Finnish pages |
 | `_scripts/asset-data.py` | makes `_data/assets.yml`: the script of each figure, and the hashes of the assets |
+| `_scripts/chapter-code.py` | compiles and runs the examples of Parts I and II, and compares the outputs with the text |
 | `_scripts/course-map.py` | compares the map of the chapters with their texts |
 | `assets/css/main.css` | the theme: colours, typography, layout, code, tables, zen mode, print |
 | `assets/css/viz.css` | the interactive figures |

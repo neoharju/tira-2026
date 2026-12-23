@@ -1,16 +1,34 @@
-# Code for Parts III–V
+# Code for the tasks
 
 This file is written in ASD-STE100 Simplified Technical English (Issue 9).
 
-This folder has the starting code for the tasks of weeks 17–40. It has one
-file for each task, tests for each task, and benchmarks with the speed goals.
-The course material gives the descriptions of the tasks. Week 40 is different:
-it has complete systems in place of tasks (see "Notes for weeks 35–40").
+This folder has the starting code for the tasks of weeks 1–40. It has one file
+and some tests for each task. From week 17 on, it also has benchmarks with the
+speed goals. The course material gives the descriptions of the tasks. Week 40
+is different: it has complete systems in place of tasks (see "Notes for weeks
+35–40").
 
 ## Equipment
 
+For weeks 1–16, you need only these two programs:
+
+* GCC 15 or newer. The tests and the examples of the chapters print complete
+  lists with `std::println`, and older versions cannot do this. It is best to
+  use GCC 16, because the messages in the chapters come from it.
+* CMake 3.25 or newer.
+
+They work on Linux, in WSL 2 on Windows, and on a Mac. On a Mac, you can
+install them with Homebrew (`brew install gcc cmake`). Then the name of the
+compiler contains its version, for example `g++-16`. The name `g++` is Apple's
+Clang there, and it does not work for the course. If your compiler has no
+AddressSanitizer, CMake shows a warning, and the tests do not find memory
+errors. The grader always uses AddressSanitizer.
+
+For weeks 17–40, you need this equipment:
+
 * Linux (or WSL 2 on Windows) on an x86-64 computer with AVX2: Intel Haswell
-  (2013), AMD Zen (2017) or newer.
+  (2013), AMD Zen (2017) or newer. On a computer with a different CPU, CMake
+  builds only weeks 1–16.
 * GCC 16, CMake 3.25 or newer, and gdb. GCC 14 and GCC 15 also compile the
   code. But the speed goals come from GCC 16, and other compilers give other
   speedups (week 18 has an example). Measure with GCC 16. Tasks 7 and 8 of
@@ -58,10 +76,10 @@ There are four build presets:
 
 | Preset | Use |
 | --- | --- |
-| `debug` | When you write code. AddressSanitizer and UndefinedBehaviorSanitizer stop the program at the first memory error or undefined behaviour. |
-| `tsan` | For parallel code. ThreadSanitizer shows data races. This preset uses Clang. |
+| `debug` | When you write code (all weeks). AddressSanitizer and UndefinedBehaviorSanitizer stop the program at the first memory error or undefined behaviour. |
+| `tsan` | For parallel code (from week 17). ThreadSanitizer shows data races. This preset uses Clang. |
 | `fuzz` | For fuzz tests with libFuzzer (from week 26), with AddressSanitizer and UndefinedBehaviorSanitizer. This preset uses Clang. |
-| `release` | When you measure. Full optimization, and debug information for `perf` and gdb. |
+| `release` | When you measure (all weeks). Full optimization, and debug information for `perf` and gdb. |
 
 ```bash
 cmake --preset debug -DCMAKE_CXX_COMPILER=$HOME/gcc16/bin/g++
@@ -75,7 +93,14 @@ cmake --build --preset debug
 ctest --preset debug
 ```
 
-The same three commands work with `release`. The `tsan` and `fuzz` presets
+The second command builds all weeks, and this can take some minutes. To build
+the tests of only one week, give the target `wNN_test`:
+
+```bash
+cmake --build --preset debug --target w01_test
+```
+
+The same commands work with `release`. The `tsan` and `fuzz` presets
 always use Clang. Thus configure them without `-DCMAKE_CXX_COMPILER`.
 
 Without that option, `debug` and `release` use your default C++ compiler.
@@ -87,13 +112,25 @@ command.
 To run the tests of one task, use:
 
 ```bash
-ctest --preset debug -R w17.task3
+ctest --preset debug -R w01.task3
 ```
 
 Or run the test program. It shows more detail:
 
 ```bash
-./build/debug/week17/w17_test -tc="task3*"
+./build/debug/week01/w01_test -tc="task3*"
+```
+
+In weeks 1–16, the tests of a task have a time limit of 10 seconds. The test
+prints a line before the largest input of the task. If this line is the last
+line of the output, your algorithm is too slow.
+
+The file `play/play.cpp` is for your own experiments, and for the examples in
+the chapters of Parts I and II. It includes the full standard library that
+these chapters use:
+
+```bash
+cmake --build --preset debug --target play && ./build/debug/play/play
 ```
 
 Week 26 has a fuzz target. To fuzz it for a minute, use the commands below.
@@ -115,7 +152,8 @@ mkdir -p corpus && ./build/fuzz/week26/w26_fuzz -max_total_time=60 corpus
 
 ## Speed goals
 
-The benchmarks compare your code with a simple baseline. They show the speedup
+Weeks 1–16 have no speed goals. From week 17 on, the benchmarks compare your
+code with a simple baseline. They show the speedup
 and the goal:
 
 ```bash
@@ -160,6 +198,10 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 
 | Week | Task | File |
 | --- | --- | --- |
+| 1–16 | 1–8 | `week01/task1_count_odd.cpp` … `week16/task8_mine.cpp` (one file for each task) |
+| 6 | 1–8 | `week06/task1_undo.hpp` … `week06/task8_history.hpp` (classes) |
+| 11 | 5, 6, 8 | `week11/task5_emergency_room.hpp`, `task6_top_list.hpp`, `task8_limiter.hpp` (classes) |
+| 12 | 1, 2, 7 | `week12/task1_exchange.hpp`, `task2_download.hpp`, `task7_ranking.hpp` (classes) |
 | 17 | 1 | `week17/task1_moving_average.cpp` |
 | 17 | 2–8 | `week17/task2_blend_plane.cpp` … `week17/task8_prefix_sum.cpp` |
 | 18 | 1, 2, 3, 7 | `week18/task1_build_csr.cpp`, `task2_dijkstra.cpp`, `task3_shortest_path.cpp`, `task7_distances.cpp` (tasks 2 and 3 also use `dijkstra.hpp`) |
@@ -206,12 +248,17 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 39 | 4, 5, 7 | `week39/task4_fragmentation.cpp`, `week39/task5_direct.cpp`, `week39/task7_reader.cpp` |
 | 40 | 1–4 | the folder `week40/systems`, which your teacher gives you |
 
-`tasks.hpp` in the folder of each week tells what each function must do. Do
-not change the tests, the baselines or the benchmarks. The grader uses its
+`tasks.hpp` in the folder of each week tells what each function must do. Some
+weeks also have a header with code that the tasks use, for example
+`week08/graph.hpp`, `week15/union_find.hpp` or `week16/flow.hpp`. Do not change
+these headers, the tests, the baselines or the benchmarks. The grader uses its
 own copies.
 
 ## Data
 
+* **Weeks 1–16:** small examples, random inputs that become larger with each
+  round, and one large input for each task. The seeds do not change, thus the
+  inputs are the same in each run.
 * **Weeks 18 and 19:** the DIMACS road network of New York, if you download it
   with `tools/download_dimacs.sh`. If not, a generated road network of the
   same size.
