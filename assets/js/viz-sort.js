@@ -28,7 +28,7 @@
     };
     const SLOW = 100, N = 120, W = 700, X0 = 8, BW = (W - 2 * X0) / N, LANE = 74, TOP = 14, BAR = 40;
     let kind = "random", timer = 0;
-    const ui = frame(fig, { title: "Four sorts, one million integers, one core" });
+    const ui = frame(fig, { title: "Four ways to sort a million integers" });
     const board = new Board(ui, W, TOP + 4 * LANE, { min: 560 });
     const T = tools(ui);
     T.button("Start the race", () => race(), "is-primary");
@@ -47,7 +47,7 @@
       clearTimeout(timer);
       const { a } = data();
       board.draw([...names((i) => ({ k: `t${i}`, t: "text", x: W - X0, y: TOP + i * LANE + 9, s: "ready", a: "end", c: "is-tick" })), ...SORTS.flatMap((_, lane) => a.map((v, i) => bar(lane, i, v)))]);
-      ui.setCaption(`**${INPUT[kind][0]}** input: the height and the colour of a bar are the size of a value. Each lane has a million numbers in reality. The race runs one hundred times slower than our laptop.`);
+      ui.setCaption("The height and the colour of a bar show the size of a value. Each lane stands for a million numbers, and the race is 100 times slower than it was on our laptop.");
     }
     function race() {
       clearTimeout(timer);
@@ -60,24 +60,24 @@
         ...SORTS.flatMap((_, lane) => sorted.map((v, i) => bar(lane, i, v, { delay: (T1(lane) * (i + 0.5)) / N }))),
         ...SORTS.map((_, lane) => track(lane, W - X0, { time: T1(lane) })),
       ]);
-      ui.setCaption("The race is on …");
+      ui.setCaption("The line under a lane shows how far its sort is.");
       const end = reduced.matches ? 0 : Math.max(...ms.map((_, i) => T1(i))) * 1000 + 300;
       timer = setTimeout(() => ui.setCaption(says(ms, order)), end);
     }
     function says(ms, order) {
       const best = order[0], f = (ms[order[3]] / ms[best]).toFixed(1), name = (i) => `\`${SORTS[i][0].replace("quicksort", "quick_sort").replace("radix sort", "radix_sort")}\``;
       const why = {
-        random: "Each comparison of random numbers is a coin toss, and the first two lanes pay for the wrong guesses. The last two do not guess.",
-        sorted: "Here every guess is right, so the comparisons are almost free, and the two standard sorts are fast again.",
-        reversed: "A pattern that never changes is easy for the branch predictor. `std::sort` wins.",
-        equal: "The quicksort sees that nothing is smaller than its pivot and stops. The radix sort finds out that each digit has only one value, and skips the passes.",
-        few: "Four different values: after four partitions there is nothing left to do.",
-        organ: "This input goes up and then down. A merge sort likes it, and `std::sort` does not: its middle value is a bad pivot. The radix sort pays because its write positions collide in the cache.",
-        runs: "The input is a row of sorted pieces. A merge sort only has to merge them.",
-        almost: "Only a few values are in the wrong place. All four sorts are fast, and the oldest one is not the slowest.",
-        killer: "This input was made against a quicksort that takes the middle of three values. `std::sort` gives up and changes to heapsort. Our quicksort takes 16 values, and does not notice the attack.",
+        random: "The CPU can't guess how two random numbers compare, so the first two sorts lose most of their time with wrong guesses. The other two don't have to guess.",
+        sorted: "On sorted input every guess is right. So a comparison takes almost no time, and the two standard sorts are fast too.",
+        reversed: "The guesses are right here too, because the comparisons have the same result again and again.",
+        equal: "No value is smaller than the pivot, so the quicksort is finished after one partition. In the radix sort, all keys have the same digits, so it can skip the passes.",
+        few: "There are only four different values, so the quicksort is finished after a few partitions.",
+        organ: "The values go up and then down, so a merge sort only has to merge two runs. `std::sort` takes the median of three values from the start, the middle and the end, which is a bad pivot here. The radix sort is slower too, and we'll see the reason later in this chapter.",
+        runs: "The input consists of sorted runs with only 1,000 different values. So two of the four digits are always zero, and the radix sort can skip two passes. `std::stable_sort` only has to merge the runs.",
+        almost: "Only a few values are in the wrong place. Most of the guesses are right, and all four sorts are fast.",
+        killer: "This input was made to give bad pivots to a quicksort that takes the median of three values. When the recursion of `std::sort` gets too deep, it changes to heapsort. Our quicksort takes the median of 16 values, and its pivots are still good.",
       }[kind];
-      return `${name(best)} wins with **${ms[best].toFixed(1)} ms**, ${f} times faster than the last lane. ${why}`;
+      return `${name(best)} is the fastest with **${ms[best].toFixed(1)} ms**, and the slowest sort takes ${f} times as long. ${why}`;
     }
     lineUp();
     onView(fig, () => { if (!reduced.matches) timer = setTimeout(race, 700); }, 0.6);
@@ -144,14 +144,14 @@
       states[at].forEach((id, w) => list.push({ k: `bead${id}`, t: "dot", x: X(at), y: Y(w), r: 10.2, v: tone(input[id]), s: input[id], f: 10, z: 0.5, g: 0.3 }));
       board.draw(list, instant);
       let cap;
-      if (!at) cap = view === "lanes" ? "The wires 0 to 7 are the lanes of one AVX2 register, and the wires 8 to 15 are the lanes of another one. The eight bridges of a step never share a wire, so they are a few instructions." : "Sixteen values enter on the left. Two beads meet at each bridge, and the larger one leaves at the big end. Blue areas sort upwards, orange areas sort downwards.";
+      if (!at) cap = view === "lanes" ? "The wires 0 to 7 are the lanes of one AVX2 register, and the wires 8 to 15 are the lanes of another one. The eight bridges of a step never share a wire, so a few instructions are enough for all of them." : "16 values enter on the left. Two of them meet at each bridge, and the larger one goes on at the end with the big dot. The blue areas sort upwards, and the orange ones downwards.";
       else {
         const st = STEPS[at - 1], swaps = st.filter(([a]) => states[at - 1][a] !== states[at][a]).length, half = st[0][1] - st[0][0], size = AREA.find(([a, b]) => at > a && at <= b)[3];
-        const moved = swaps ? `${plural(swaps, "pair")} of 8 change places (orange).` : "No pair has to change its places.";
-        if (at === STEPS.length) cap = `Done: ${STEPS.length} steps, ${STEPS.length * 8} comparisons, and the same bridges for every input. There was nothing to guess.`;
-        else if (view === "lanes") cap = half === 8 ? `Step ${at}: each lane of a has its partner in the same lane of b. One \`min\` and one \`max\`, and **no shuffle at all**.` : `Step ${at}: the partner of a lane is ${plural(half, "lane")} away in its own register. **One shuffle** brings the partners together, then \`min\`, \`max\` and a blend. ${half === 4 ? "This shuffle crosses the middle of the register, so it takes 3 cycles." : "It stays in its half of the register: 1 cycle."}`;
-        else if (half === size / 2 && size > 2) cap = `Step ${at}: each group of ${size} goes up and then down. Compare the two halves, ${plural(half, "wire")} apart: now everything in one half is smaller than everything in the other. ${moved}`;
-        else cap = `Step ${at}: ${size === 2 ? "sort the pairs, one up and the next one down" : `the same inside each half, with partners ${plural(half, "wire")} apart`}. ${moved}`;
+        const moved = swaps ? `${swaps} of the 8 pairs ${swaps === 1 ? "changes" : "change"} places (orange).` : "No pair has to change places.";
+        if (at === STEPS.length) cap = `After ${STEPS.length} steps with ${STEPS.length * 8} comparisons, the values are sorted. The bridges are the same for every input, so the CPU never has to guess.`;
+        else if (view === "lanes") cap = half === 8 ? `Step ${at}: the partner of each lane is in the same lane of the other register. So we only need one \`min\` and one \`max\`, and **no shuffle**.` : `Step ${at}: the partner of a lane is ${plural(half, "lane")} away in the same register. **One shuffle** brings the partners together, and then we need \`min\`, \`max\` and a blend. ${half === 4 ? "This shuffle crosses the middle of the register, so it takes 3 cycles." : "This shuffle doesn't cross the middle of the register, so it takes only 1 cycle."}`;
+        else if (half === size / 2 && size > 2) cap = `Step ${at}: ${size === N ? "now all 16 values go up and then down. We compare the two halves" : `each group of ${size} goes up and then down. We compare its two halves`}, and after this everything in one half is smaller than everything in the other one. ${moved}`;
+        else cap = `Step ${at}: ${size === 2 ? "we sort the pairs, one of them up and the next one down" : `we do the same inside each half, where the partners are ${plural(half, "wire")} apart`}. ${moved}`;
       }
       ui.setCaption(cap);
     }
@@ -168,7 +168,7 @@
   register("sort-cloud", (fig, { mode }) => {
     const quick = mode === "quick", N = 1 << 15, TOP = 65536;
     const W = 700, H = quick ? 356 : 372, BOX = [20, quick ? 26 : 42, 660, 304];
-    const ui = frame(fig, { title: quick ? "A quicksort: 32,768 points find their places" : "A radix sort: 32,768 points find their places" });
+    const ui = frame(fig, { title: quick ? "A quicksort with 32,768 points" : "A radix sort with 32,768 points" });
     const board = new Board(ui, W, H);
     const PAL = quick ? ["var(--vz-c5)", "var(--vz-c0)", "var(--vz-ok)", "var(--vz-c1)", "var(--vz-c7)"] : range(16, (d) => V.kit.ramp(d / 15));
     const cloud = new Points(board, BOX, { palette: PAL, size: 2.1, arc: quick ? 0.12 : 0.3 });
@@ -189,7 +189,7 @@
       const names = ["lowest", "second", "third", "highest"];
       for (let p = 0; p < 4; p++) {
         const c = Uint8Array.from(key, (v) => digit(v, p)), x = at(order);
-        frames.push({ x, c, bins: null, pass: p, cap: p ? `Now the colour is the **${names[p]} digit**. The points have not moved: ${p < 3 ? "the colours are still mixed" : "but look at the lines. Each of them has one colour"}.` : "An array of random keys: the place of a point is its place in the array, and its height is its value. A key has 4 digits of 4 bits, and the colour is the **lowest digit**." });
+        frames.push({ x, c, bins: null, pass: p, cap: p ? `Now the colour shows the **${names[p]} digit**. ${p < 3 ? "The points are still in the same places, and their colours are mixed." : "All points of a line have the same colour."}` : "Each point is a key. From left to right we see its place in the array, and its height is the value. A key has 4 digits of 4 bits, and the colour shows the **lowest digit**." });
         const next = new Uint32Array(N), start = new Uint32Array(17);
         for (const id of order) start[digit(key[id], p) + 1]++;
         for (let d = 0; d < 16; d++) start[d + 1] += start[d];
@@ -199,10 +199,10 @@
         order.forEach((id, i) => { delay[id] = i / N; });
         order = next;
         frames.push({ x: at(order), c, delay, bins, pass: p + 1, cap: [
-          "**Pass 1.** Each point flew to the bin of its lowest digit, and the colours are in order. But the picture still looks like noise: the lowest digit says almost nothing about the value.",
-          "**Pass 2.** The points are sorted by their two lowest digits. Do you see it? No? Neither do I.",
-          "**Pass 3.** Sixteen faint lines appear, one above the other. Inside each line, everything is already in the right order.",
-          "**Pass 4.** The highest digit puts the sixteen lines behind each other, and they join into one. No key was ever compared with another key.",
+          "After **pass 1**, the points are sorted by their lowest digit, so the colours are in order. The heights still look random, because the lowest digit says almost nothing about the value.",
+          "After **pass 2**, the points are sorted by their two lowest digits, but we can't see this in the picture yet.",
+          "After **pass 3**, there are sixteen faint lines above each other. The points of a line have the same highest digit, and they're already in the right order.",
+          "**Pass 4** puts the sixteen lines one behind the other, and the array is sorted. We never compared two keys with each other.",
         ][p] });
       }
       return frames;
@@ -212,7 +212,7 @@
       let order = Uint32Array.from({ length: N }, (_, i) => i), blocks = [[0, N]], c = new Uint8Array(N).fill(4), sorted = 0;
       const at = (o) => { const x = new Float32Array(N); o.forEach((id, i) => { x[id] = (i + 0.5) / N; }); return x; };
       const boxes = () => blocks.filter(([a, b]) => b - a > N / 90).map(([a, b]) => { let lo = Infinity, hi = -Infinity; for (let i = a; i < b; i++) { const v = key[order[i]]; if (v < lo) lo = v; if (v > hi) hi = v; } return [a, b, lo, hi]; });
-      frames.push({ x: at(order), c: c.slice(), boxes: boxes(), depth: 0, sorted: 0, open: 1, cap: "The same kind of picture for a quicksort. The array is one block of random values." });
+      frames.push({ x: at(order), c: c.slice(), boxes: boxes(), depth: 0, sorted: 0, open: 1, cap: "This is the same kind of picture for a quicksort. At the start, the array is one block of random values." });
       for (let depth = 1; blocks.length; depth++) {
         const next = order.slice(), rest = [];
         const heap = depth > LIMIT;
@@ -231,11 +231,11 @@
         order = next;
         blocks = rest;
         const now = Math.round((100 * sorted) / N);
-        const cap = heap ? `The recursion is deeper than 2 log₂ n = ${LIMIT} levels: something is wrong. **Introsort** stops here and gives the rest to heapsort (violet). That is slow, but never quadratic.`
-          : bad ? (depth === 1 ? "A bad pivot: only 6 % of the values are smaller. The partition did all of its work, and almost nothing changed." : `Level ${depth}: each partition reads its whole block and cuts off a thin slice. ${now ? `${now} % of the values are done.` : "Nothing is done yet."}`)
-          : depth === 1 ? "**One partition.** All values below the pivot (blue) are on the left, and all others (orange) on the right. No value will ever cross this border again."
-          : !blocks.length ? "Every block had 16 values or fewer at the end, and the **network** sorted it. All points are on the diagonal."
-          : `Level ${depth}: each block splits again${now ? `. The network has sorted the blocks with 16 values or fewer (green): ${now} %` : ", and the stairs get finer"}.`;
+        const cap = heap ? `The recursion is deeper than 2 log₂ n = ${LIMIT} levels, so the pivots are bad. **Introsort** stops here and sorts the rest with heapsort (violet). This is slower than a good quicksort, but it's never quadratic.`
+          : bad ? (depth === 1 ? "This is a bad pivot, because only 6 % of the values are smaller. The partition has read the whole array, and the block on the right is almost as large as before." : `Level ${depth}: each partition reads its whole block, but it cuts off only a thin slice. ${now ? `${now} % of the values are sorted.` : "Nothing is sorted yet."}`)
+          : depth === 1 ? "After **one partition**, all values below the pivot are on the left (blue), and all the others are on the right (orange). From now on, no value crosses this border."
+          : !blocks.length ? "All points are on the diagonal, so the array is sorted. In the end every block had at most 16 values, and the **network** sorted it."
+          : `Level ${depth}: each block splits again${now ? `. The network has sorted the blocks with at most 16 values (green), and these are ${now === 100 ? "almost all of the values" : `${now} % of all values`}` : ", and the steps of the staircase get smaller"}.`;
         frames.push({ x: at(order), c: c.slice(), boxes: boxes(), depth, sorted: now, open: blocks.length, cap });
       }
       return frames;
@@ -308,9 +308,9 @@
       const [, ms, cls] = MODE[kind];
       show([["write positions that fit", BINS - waits, waits ? "is-bad" : "is-ok"], ["lines loaded for 1000 items, in this model", missed[kind], missed[kind] > 400 ? "is-bad" : "is-ok"], ["measured, 4 million items", `${ms} ms`, cls]]);
       ui.setCaption({
-        equal: "All bins have the same size, so their write positions are exactly 128 KB apart, and the middle bits of their addresses are the same. All 256 lines belong to **one set**, and it has room for 8. The other 63 sets stay empty. Measured: **95 ms**.",
-        random: "The bins of random keys have slightly different sizes. That is enough: the positions spread over all sets, about 4 in each. Measured: **26 ms**, for the same number of instructions.",
-        buffer: "One small buffer for each bin, and the 256 buffers are neighbours in memory. Neighbours go to different sets: exactly 4 lines in each. The bins themselves are touched only when a buffer is full. Measured: **42 ms** in place of 98.",
+        equal: "All bins have the same size, so the places where we write are exactly 128 KB apart, and the middle bits of their addresses are the same. All 256 lines belong to **one set**, which has room for only 8. The other 63 sets stay empty. This took **95 ms**.",
+        random: "The bins of random keys have slightly different sizes, so the places are spread over all of the sets, with about 4 in each. This took **26 ms**, for the same number of instructions.",
+        buffer: "Each bin has a small buffer, and the 256 buffers are neighbours in memory. Neighbours belong to different sets, so there are exactly 4 lines in each. We only write to a bin when its buffer is full. This took **42 ms**, compared with 98 ms without the buffers.",
       }[kind]);
     }
     tools(ui).toggle("Bins", Object.entries(MODE).map(([k, v]) => [k, v[0]]), kind, (k) => { kind = k; draw(false); });
@@ -323,7 +323,7 @@
     const W = 700, H = 372, CW = 34, X0 = (W - N * CW) / 2 + CW / 2, YI = 48, YO = 318, TX = 268, TY = 116, TW = 62, TH = 40;
     const rand = rng(17);
     let digits, frames;
-    const ui = frame(fig, { title: "Three threads, one digit, and no lock" });
+    const ui = frame(fig, { title: "Three threads sort by one digit" });
     const board = new Board(ui, W, H, { min: 600 });
     const inX = (i) => X0 + i * CW + (Math.floor(i / EACH) - 1) * 10;
     function make() {
@@ -336,16 +336,16 @@
       first.push(N);
       const run = range(P, () => new Array(D).fill(0)), next = start.map((r) => [...r]), place = new Array(N).fill(-1);
       const snap = (o) => ({ counts: run.map((r) => [...r]), next: next.map((r) => [...r]), place: [...place], first, ...o });
-      frames = [snap({ phase: "in", cap: "The array is divided into three parts, one for each thread. A cell shows the digit of an item, and its colour is the thread that holds it." })];
+      frames = [snap({ phase: "in", cap: "The array is split into three parts, one for each thread. The number in a cell is the digit of an item, and the colour shows its thread." })];
       for (let k = 0; k < EACH; k++) {
         for (let u = 0; u < P; u++) run[u][digits[u * EACH + k]]++;
-        frames.push(snap({ phase: "count", at: k, cap: k ? `All three threads count at the same time, each in its own row of the table.` : "**Count.** Each thread reads its first item and adds 1 to the counter of that digit, in its own row. Nobody waits for anybody." }));
+        frames.push(snap({ phase: "count", at: k, cap: k ? `All three threads count at the same time, each in its own row of the table.` : "First, the threads **count** their digits. Each of them reads its first item and adds 1 to the counter of this digit. Each thread has its own row in the table, so nobody has to wait." }));
       }
-      for (let b = 0; b < D; b++) frames.push(snap({ phase: "sum", at: b, cap: b === 0 ? `**Prefix sum.** We go through the table bin by bin, and inside a bin thread by thread. A cell now says where its thread starts: thread 0 puts its zeros at place 0, and thread 1 starts right behind them, at place ${start[1][0]}.` : `Bin ${b}: the sum goes on from the last cell of the column before. All ${b - 1}s come before all ${b}s.` }));
+      for (let b = 0; b < D; b++) frames.push(snap({ phase: "sum", at: b, cap: b === 0 ? `Next, we compute a **prefix sum** over the table, bin by bin, and inside a bin thread by thread. Now a cell says where its thread starts to write. Thread 0 writes its zeros from place 0 on, and thread 1 writes its zeros behind them, from place ${start[1][0]} on.` : `For bin ${b}, the sum goes on from the last cell of the column before it, so all ${b - 1}s come before all ${b}s.` }));
       for (let k = 0; k < EACH; k++) {
         const from = [];
         for (let u = 0; u < P; u++) { const i = u * EACH + k, d = digits[i]; place[i] = next[u][d]++; from.push(place[i]); }
-        frames.push(snap({ phase: "move", at: k, cap: k === EACH - 1 ? `**Done.** ${N} items went to ${N} different places. In each bin, the items of thread 0 come first, then thread 1, then thread 2: the sort is stable.` : `**Move.** Each thread knows the place of its next item without asking: this time ${from[0]}, ${from[1]} and ${from[2]}. No two threads ever write to the same place.` }));
+        frames.push(snap({ phase: "move", at: k, cap: k === EACH - 1 ? `All ${N} items are in the output. In each bin, the items of thread 0 come first, then those of thread 1, and then those of thread 2, so the sort is stable.` : `Now the threads **move** their items at the same time. Each of them reads the next place from its own cells, which gives ${from[0]}, ${from[1]} and ${from[2]} this time. No two threads ever write to the same place.` }));
       }
     }
     function draw(f, _, instant) {
@@ -400,7 +400,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
     const W = 700, H = 330, CW = 50, X0 = 176, OW = 27, OX = (W - OUT * OW) / 2 + OW / 2, YV = 30, YB = 70, YT = 116, YW = 164, YO = 246;
     const rand = rng(8);
     let v, frames, old;
-    const ui = frame(fig, { title: "Eight values in one step, and a table with 256 answers", split: true });
+    const ui = frame(fig, { title: "A partition of 8 values with a table", split: true });
     const board = new Board(ui, W, H, { min: 600 });
     const code = new CodePanel(ui.side, CODE, "c++");
     function make() {
@@ -410,14 +410,14 @@ right -= 8 - std::popcount(unsigned(mask));`;
       const order = [...range(8).filter((i) => bit[i]), ...range(8).filter((i) => !bit[i])];
       const L = DONE_L, R = OUT - DONE_R, base = { bit, mask, small, order, L, R };
       frames = [
-        { ...base, at: 0, line: [1], cap: `A register with 8 values. The pivot is ${PIVOT}: **small** values are blue, and the others are orange. In the output, ${DONE_L} small and ${DONE_R} large values are already in their final places, and ${R - L} places are free.` },
-        { ...base, at: 1, line: [2], cap: "One compare gives an answer for each lane: is the value smaller than the pivot?" },
+        { ...base, at: 0, line: [1], cap: `We have a register with 8 values. The pivot is ${PIVOT}, so the **small** values are blue and the others are orange. In the output, ${DONE_L} small and ${DONE_R} large values are already in their final places, and ${R - L} places are free.` },
+        { ...base, at: 1, line: [2], cap: "One comparison tells us for each lane whether its value is smaller than the pivot." },
         { ...base, at: 2, line: [3], cap: `\`movemask\` makes one number from the 8 answers. Lane 0 is the lowest bit, so here the number is **${mask}**. There are only 256 such numbers.` },
-        { ...base, at: 3, line: [4], cap: `Row ${mask} of the table has the answer that we worked out before the program started: first the lanes ${order.slice(0, small).join(", ")}, then the lanes ${order.slice(small).join(", ")}.` },
-        { ...base, at: 4, line: [4], cap: "One permute moves all 8 lanes. The small values are on the left, and the large ones on the right." },
-        { ...base, at: 5, line: [5], cap: `The first store, at the left end of the free places. The ${small} small values are exactly where they belong. The others are rubbish (faint), and a later store will write over them.` },
-        { ...base, at: 6, line: [6], cap: `The second store writes the same register at the right end. Now the ${8 - small} large values are in their final places, and the small ones are rubbish.` },
-        { ...base, at: 7, line: [7, 8], L: L + small, R: R - (8 - small), cap: `The left end moves on by ${small}, and the right end moves back by ${8 - small}. Only 8 free places are left. Another round would write **over** good values, so the loop stops at 16 and does the rest one by one.` },
+        { ...base, at: 3, line: [4], cap: `Row ${mask} of the table was computed in advance. It says that the lanes ${order.slice(0, small).join(", ")} come first, and then the lanes ${order.slice(small).join(", ")}.` },
+        { ...base, at: 4, line: [4], cap: "One permute moves all 8 lanes. Now the small values are on the left, and the large ones are on the right." },
+        { ...base, at: 5, line: [5], cap: `The first store writes the register at the left end of the free places. The ${small} small values are now in their final places. The others (faint) are rubbish, and a later store will write over them.` },
+        { ...base, at: 6, line: [6], cap: `The second store writes the same register at the right end. Here the ${8 - small} large values are in their final places, and the small ones are rubbish.` },
+        { ...base, at: 7, line: [7, 8], L: L + small, R: R - (8 - small), cap: `The left end moves by ${small}, and the right end by ${8 - small}. Now only 8 places are free. The two stores of another round would overlap and write **over good values**, so we stop when fewer than 16 values are left, and do the rest one by one.` },
       ];
     }
     function draw(f, _, instant) {
@@ -457,7 +457,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
     const N = 48, PIVOT = 50, W = 700, BW = 12.7, X0 = (W - N * BW) / 2, BASE = 306, TOP = 132, MAX = 92, H = 352;
     const rand = rng(2017);
     let v, frames;
-    const ui = frame(fig, { title: "Take 16 values out, and there is room for everything" });
+    const ui = frame(fig, { title: "A partition without a second array" });
     const board = new Board(ui, W, H, { min: 560 });
     const X = (i) => X0 + (i + 0.5) * BW, REG = { first: X0 + 4, last: W - X0 - 4 - 8 * BW, work: W / 2 - 4 * BW };
     const size = (x) => 8 + (MAX - 8) * (x / 100);
@@ -467,10 +467,10 @@ right -= 8 - std::popcount(unsigned(mask));`;
       let rl = 0, rr = N, wl = 0, wr = N;
       const snap = (o) => frames.push({ at: at.map((q) => ({ ...q })), rl, rr, wl, wr, ...o });
       frames = [];
-      snap({ cap: `48 values. The small ones (blue) are below the pivot line, and the large ones (orange) are above it. We want all the blue bars on the left, **without a second array**.` });
+      snap({ cap: `We have 48 values. The small ones (blue) end below the line of the pivot, and the large ones (orange) go above it. We want to have all of the blue bars on the left, **without a second array**.` });
       for (let k = 0; k < 8; k++) { at[k] = { in: "first", i: k }; at[N - 8 + k] = { in: "last", i: k }; }
       rl = 8; rr = N - 8;
-      snap({ cap: "Take the first 8 and the last 8 values into two registers. Now there are 16 free places: 8 on the left and 8 on the right." });
+      snap({ cap: "We load the first 8 and the last 8 values into two registers. This gives us 16 free places, 8 on the left and 8 on the right." });
       let round = 0;
       while (rr - rl >= 8) {
         round++;
@@ -478,19 +478,19 @@ right -= 8 - std::popcount(unsigned(mask));`;
         const who = range(8, (k) => at.findIndex((q) => q.in === "array" && q.i === from + k));
         if (left) rl += 8; else rr -= 8;
         who.forEach((id, k) => { at[id] = { in: "work", i: k }; });
-        snap({ side: left ? "left" : "right", from, cap: `Round ${round}: ${fl} free places on the left and ${fr} on the right, so we load 8 values from the **${left ? "left" : "right"}**${fl === fr ? " (they are equal, so the side does not matter)" : ", the side with less"}. Now both sides have at least 8.` });
+        snap({ side: left ? "left" : "right", from, cap: `Round ${round}: there ${fl === 1 ? "is" : "are"} ${plural(fl, "free place")} on the left and ${fr} on the right${fl === fr ? `. We load 8 values from the **left**, but the other side would also be right` : `, so we load 8 values from the **${left ? "left" : "right"}**, where there are fewer`}. Now both sides have at least 8.` });
         const order = [...who.filter((id) => v[id] < PIVOT), ...who.filter((id) => v[id] >= PIVOT)], small = order.filter((id) => v[id] < PIVOT).length;
         order.forEach((id, k) => { at[id] = { in: "work", i: k }; });
-        snap({ cap: `The table puts the ${small} small values to the left and the ${8 - small} large ones to the right.` });
+        snap({ cap: small === 0 || small === 8 ? `All 8 values are ${small ? "small" : "large"}, so they can stay in their lanes.` : `The table moves the ${plural(small, "small value")} to the left and the ${plural(8 - small, "large value")} to the right.` });
         order.forEach((id, k) => { at[id] = { in: "array", i: k < small ? wl + k : wr - 8 + k }; });
         wl += small; wr -= 8 - small;
-        snap({ cap: `Two stores, one at each end. ${rl - wl} + ${wr - rr} = ${rl - wl + wr - rr} places are free again, as before the round.` });
+        snap({ cap: `We store the register at both ends. Now ${rl - wl} + ${wr - rr} = ${rl - wl + wr - rr} places are free, as many as before the round.` });
       }
       const rest = range(N).filter((id) => at[id].in !== "array"), order = [...rest.filter((id) => v[id] < PIVOT), ...rest.filter((id) => v[id] >= PIVOT)];
       order.forEach((id, k) => { at[id] = { in: "array", i: wl + k }; });
       const cut = wl + order.filter((id) => v[id] < PIVOT).length;
       wl = rl = cut; wr = rr = cut;
-      snap({ end: cut, cap: `The last 16 values are the ones that we took out at the start. They go into the last 16 places, and the partition is complete: ${cut} small values, then ${N - cut} large ones.` });
+      snap({ end: cut, cap: `The 16 values that we took out at the start go into the last 16 free places. Now the partition is complete, with ${cut} small values and ${N - cut} large ones.` });
     }
     function draw(f, i, instant) {
       const list = [];
@@ -525,7 +525,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
     const N = 1 << 14, BINS = 16;
     const W = 700, BOX = [20, 16, 660, 236], CY = 286;
     let threads = 4, per = 16;
-    const ui = frame(fig, { title: "A parallel samplesort: 16,384 values, 16 bins" });
+    const ui = frame(fig, { title: "A parallel samplesort with 16 bins" });
     const board = new Board(ui, W, 420, { min: 520 });
     const cloud = new Points(board, BOX, { palette: [...range(BINS, (b) => V.kit.ramp(b / (BINS - 1))), "var(--vz-c7)", "var(--fg)"], size: 2.4, arc: 0.2 });
     const show = facts(ui.stage);
@@ -581,12 +581,12 @@ right -= 8 - std::popcount(unsigned(mask));`;
       const ratio = big / (N / BINS);
       show([["values in the sample", comma(per * BINS)], ["the largest bin", `${ratio.toFixed(2)} × the mean`, ratio > 1.6 ? "is-bad" : "is-ok"], ["threads wait", `${Math.round(100 * M.idle)} % of the time`, M.idle > 0.12 ? "is-bad" : ""]]);
       ui.setCaption([
-        "An array of values that are not spread evenly: there are many small ones. Which borders cut them into 16 parts of the same size? We do not know, so we ask the data.",
-        `**The sample.** ${comma(per * BINS)} values from all over the array (white). It is cheap to sort so few.`,
-        `**The splitters.** Every ${per === 1 ? "value of the sorted sample" : `${per}th value of the sorted sample`} becomes a border. The borders are close together where there are many values.`,
-        `**Search.** ${threads === 1 ? "The thread finds" : `The ${threads} threads find`} the bin of each value, with a search in a tree and no branches. The colour is the bin.`,
-        "**Move.** Counters and a prefix sum, as in the parallel radix sort. No value will ever leave its block again.",
-        `**Sort.** A thread that is free takes the next bin. ${ratio > 1.6 ? `One bin is ${ratio.toFixed(1)} times larger than the mean, because the sample was too small.` : "The bins have slightly different sizes, but the threads finish at almost the same time."}`,
+        `An array with ${comma(N)} values, and there are more small ones than large ones. We want to cut them into 16 bins of about the same size, but we don't know yet where the borders have to be.`,
+        `We take a **sample** of ${comma(per * BINS)} values from all over the array (white). There are so few of them that we can sort them quickly.`,
+        `Every ${per === 1 ? "" : `${per}${per === 2 || per === 32 ? "nd" : "th"} `}value of the sorted sample becomes a border, which is called a **splitter**. The splitters are close together where there are many values.`,
+        `${threads === 1 ? "The thread looks for the bin of each value. It searches" : `The ${threads} threads look for the bin of each value. They search`} in a tree of splitters, without branches. The colour shows the bin.`,
+        `Then ${threads === 1 ? "the thread moves" : "the threads move"} the values into the bins, with counters and a prefix sum, as in the parallel radix sort. From now on, every value stays in its bin.`,
+        `Finally, ${threads === 1 ? "the thread sorts one bin after another" : "each thread sorts a bin and then takes the next one"}. ${ratio > 1.6 ? `One bin is ${ratio.toFixed(1)} times as large as the mean, because the sample was too small.` : M.idle > 0.12 ? `There are only ${BINS} bins, so some of the threads have to wait at the end.` : threads === 1 ? "The bins have slightly different sizes." : "The bins have slightly different sizes, but the threads finish at almost the same time."}`,
       ][at]);
     }
     make();
@@ -602,7 +602,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
     const K = 8, LEN = 5, W = 700, H = 424, LY = 278;
     const rand = rng(256);
     let runs, frames;
-    const ui = frame(fig, { title: "A tournament that remembers its losers" });
+    const ui = frame(fig, { title: "A loser tree with 8 runs" });
     const board = new Board(ui, W, H, { min: 560 });
     const show = facts(ui.stage);
     const LX = (r) => 62 + r * 82.3;
@@ -616,14 +616,14 @@ right -= 8 - std::popcount(unsigned(mask));`;
       let champion = play(1), mine = 0, heap = 0;
       frames = [];
       const snap = (o) => frames.push({ tree: [...tree], pos: [...pos], champion, out: [...out], mine, heap, ...o });
-      snap({ cap: "Eight sorted runs, and the tournament of their first values has been played. Each node remembers the **loser** of its match. The winner of all matches stands at the top, and it is the smallest value." });
+      snap({ cap: "There are eight sorted runs, and their first values have played a tournament. Each node holds the **loser** of its match. The winner of all matches is at the top, and it's the smallest value." });
       for (let n = 0; n < 17; n++) {
         const r = champion, slow = n < 3;
         out.push([r, pos[r]]);
         pos[r]++;
         const path = []; for (let q = (K + r) >> 1; q >= 1; q >>= 1) path.push(q);
         const next = val(r) === Infinity ? "the value ∞, because this run is empty" : `the value ${val(r)}`;
-        if (slow) snap({ champion: -1, moving: [r, K + r], path, cap: `The champion goes to the output. Its run sends ${next}. Only the matches on **one path** can change, and the opponents are already waiting there.` });
+        if (slow) snap({ champion: -1, moving: [r, K + r], path, cap: `The winner goes to the output, and its run sends ${next}. Only the matches on **one path** can have a new result, and the opponents are already there.` });
         let cur = r;
         path.forEach((q, i) => {
           const other = tree[q];
@@ -631,10 +631,10 @@ right -= 8 - std::popcount(unsigned(mask));`;
           const lost = val(other) < val(cur);
           if (lost) { tree[q] = cur; cur = other; }
           const show1 = (x) => (val(x) === Infinity ? "∞" : val(x));
-          if (slow && i < path.length - 1) snap({ champion: -1, moving: [cur, q], path, on: q, cap: lost ? `${show1(tree[q])} plays against ${show1(cur)} and **loses**: it stays here, and ${show1(cur)} goes on.` : `${show1(cur)} plays against ${show1(other)} and wins, so it goes on.` });
+          if (slow && i < path.length - 1) snap({ champion: -1, moving: [cur, q], path, on: q, cap: lost ? `${show1(tree[q])} loses against ${show1(cur)}. So ${show1(tree[q])} stays here, and ${show1(cur)} goes on.` : `${show1(cur)} wins against ${show1(other)}, so it goes on, and ${show1(other)} stays here.` });
         });
         champion = cur;
-        snap({ path, cap: slow ? `The new champion is ${val(champion)}. It took **3 comparisons**, one for each level. All other nodes did not even notice.` : `${out.length} values, 3 comparisons for each. A heap compares a sinking value with two children on each level.` });
+        snap({ path, cap: slow ? `The new winner is ${val(champion)}. We needed **3 comparisons** for this, one on each level, and the other nodes are the same as before.` : `${out.length} values are in the output, and each of them took 3 comparisons. A heap needs about 6, because it also has to compare the two children on each level.` });
       }
     }
     function draw(f, _, instant) {
