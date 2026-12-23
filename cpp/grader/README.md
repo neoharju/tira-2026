@@ -37,13 +37,18 @@ It shows a summary. It writes the summary and the output of each step to the
       AddressSanitizer and UndefinedBehaviorSanitizer).
    2. It builds and runs the tests in the `tsan` preset (ThreadSanitizer).
    3. It builds the `release` preset, and it runs the benchmark `--runs`
-      times with `TIRA_SEED=random`.
+      times with `TIRA_SEED=random`. If the program stops before a task has a
+      result, the grader runs this task again, alone. A task that has no
+      result then did not reach its goal, and the summary tells it.
 5. A task passes if its tests pass in the two presets and if more than half of
    the runs reach its speed goal.
 6. Week 40 has one goal for a complete system. A service has 8 threads, and
    the client needs a core of its own, thus give at least 9 cores (`--cpus`).
    The script gives at most 4 of the 8 points: 3 for the goal and 1 for the
    tests. A person reads the profile and the report for the other 4.
+7. Week 39 measures a disk. Set `TIRA_SCRATCH` to a folder on an SSD with
+   1.5 GB of free space. The grader makes a new folder in it for each
+   submission, and it removes this folder at the end.
 
 ## The sandbox
 
@@ -55,8 +60,9 @@ Each build and each run occurs in a
   sandbox cannot see other processes.
 * The system (`/usr`, `/etc`, the compilers) is **read-only**. `/home` and all
   other folders that the sandbox does not mount do not exist in it.
-* The code can write only to the temporary copy of the template and to a
-  private `/tmp`. The data sets (`TIRA_DATA`) are read-only.
+* The code can write only to the temporary copy of the template, to a private
+  `/tmp`, and in week 39 to its folder on the SSD. The data sets
+  (`TIRA_DATA`) are read-only.
 * The code has no capabilities, it is in a new session (no access to the
   terminal), it is the user `nobody`, and the sandbox stops when the grader
   stops.
@@ -79,6 +85,8 @@ useless.
 
 * GCC 16 (`TIRA_GCC`), Clang with the OpenMP runtime of LLVM (`TIRA_CLANG`),
   CMake, bubblewrap, `taskset` (util-linux) and Python 3.
+* For week 39: a kernel that lets a program use io_uring
+  (`kernel.io_uring_disabled=0`), and an SSD.
 * The sandbox does not download doctest. The grader downloads `doctest.h` one
   time, does a check of its SHA-256, keeps it in `TIRA_CACHE`, and copies it
   into the build folders.

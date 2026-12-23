@@ -29,7 +29,8 @@ Options:
   --timeout S      the time limit of each step, in seconds (default 1800)
 Environment: TIRA_GCC (GCC 16), TIRA_CLANG, TIRA_DATA (the data folder, read-only),
 TIRA_CACHE (the grader keeps doctest.h here), TIRA_MEMORY (for example 24G: a memory
-limit with systemd-run, if it is available).
+limit with systemd-run, if it is available), TIRA_SCRATCH (necessary for week 39: a
+folder on an SSD with 1.5 GB of free space).
 EOF
     exit 2
 }
@@ -99,9 +100,14 @@ if [ "$week" = 40 ]; then
     [ -d "$src/systems" ] || { echo "week 40: no folder systems in $src" >&2; exit 2; }
     [ -f "$template/week40/systems/CMakeLists.txt" ] || { echo "week 40: put the starting systems into $template/week40/systems" >&2; exit 2; }
 fi
+if [ "$week" = 39 ]; then  # The /tmp of the sandbox is in memory, but this week measures a disk.
+    [ -d "${TIRA_SCRATCH:-}" ] || { echo "week 39: set TIRA_SCRATCH to a folder on an SSD" >&2; exit 2; }
+    case "$(stat -f -c %T "$TIRA_SCRATCH")" in tmpfs | ramfs) echo "week 39: $TIRA_SCRATCH is in memory" >&2; exit 2 ;; esac
+fi
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/tira-grade.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d "${TMPDIR:-/tmp}/tira-grade.XXXXXX") scratch=""
+trap 'rm -rf "$work" ${scratch:+"$scratch"}' EXIT
+[ "$week" = 39 ] && scratch=$(mktemp -d "$TIRA_SCRATCH/tira-grade.XXXXXX")
 tar -C "$template" --exclude=./build --exclude=./data --exclude=./grader -cf - . | tar -C "$work" -xf -
 
 if [ "$week" = 40 ]; then
@@ -185,6 +191,9 @@ done
 # OpenMP binds this thread to one core, and then all workers of the service share it.
 [ "$week" = 40 ] && sandbox_args+=(--unsetenv OMP_PROC_BIND --unsetenv OMP_PLACES)
 
+# A new folder on the disk, only for this submission.
+[ -n "$scratch" ] && sandbox_args+=(--bind "$scratch" /scratch --setenv TIRA_SCRATCH /scratch)
+
 limit=()
 if [ -n "$memory" ] && command -v systemd-run > /dev/null; then
     limit=(systemd-run --user --scope --quiet -p "MemoryMax=$memory" -p MemorySwapMax=0)
@@ -212,15 +221,23 @@ run build-tsan "$cmake" --build --preset tsan -j "$threads" "${targets[@]}"
 run tests-tsan "$ctest" --preset tsan -R "^w$week\." --timeout "$step_timeout"
 run configure-release "$cmake" --preset release -DCMAKE_CXX_COMPILER="$gcc"
 run build-release "$cmake" --build --preset release -j "$threads" "${targets[@]}"
+
+# The benchmark program does all tasks in one process. If the code of one task stops this process, the
+# other tasks have no result, and this is not their fault. Thus each task without a line runs again, alone.
+bench="./build/release/week$week/w${week}_bench"
+bench_tasks=$(grep -oE '\{"task[0-9]+"' "$template/week$week/bench.cpp" | tr -d '{"' | sort -u -V | tr '\n' ' ') || true
 for r in $(seq 1 "$runs"); do
-    run "bench-$r" env TIRA_SEED=random "./build/release/week$week/w${week}_bench"
+    run "bench-$r" env TIRA_SEED=random "$bench"
+    for t in $bench_tasks; do
+        grep -qE "^$t\b" "$out/bench-$r.txt" || run "bench-$r-$t" env TIRA_SEED=random "$bench" "$t"
+    done
 done
 
 # ---------------------------------------------------------------- Summary
 
-python3 - "$out" "$week" "$runs" <<'EOF' > "$out/summary.txt"
+python3 - "$out" "$week" "$runs" "$bench_tasks" <<'EOF' > "$out/summary.txt"
 import re, sys
-out, week, runs = sys.argv[1], sys.argv[2], int(sys.argv[3])
+out, week, runs, bench_tasks = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4].split()
 
 def read(name):
     try:
@@ -236,9 +253,11 @@ def ctest(name):
 
 debug, tsan = ctest("tests-debug"), ctest("tests-tsan")
 speed = {}  # task -> list of run results: True (goal reached), False, or None (no goal).
+silent = {}  # task -> the number of runs that gave no result, also when the task ran alone.
 for r in range(1, runs + 1):
     seen = {}
-    for line in read(f"bench-{r}").splitlines():
+    text = "\n".join([read(f"bench-{r}")] + [read(f"bench-{r}-{t}") for t in bench_tasks])
+    for line in text.splitlines():
         m = re.match(r"(task\d+)\b", line)
         if not m:
             continue
@@ -251,6 +270,9 @@ for r in range(1, runs + 1):
             ok = False
         if ok is not None or t not in seen:
             seen[t] = ok if seen.get(t, True) is not False else False
+    for t in bench_tasks:
+        if t not in seen:
+            seen[t], silent[t] = False, silent.get(t, 0) + 1
     for t, ok in seen.items():
         speed.setdefault(t, []).append(ok)
 
@@ -286,6 +308,8 @@ for t in tasks:
     points += ok and t.startswith("task")
     print(f"{t:<8}{d:<14}{s:<14}{g:<16}{'PASS' if ok else 'FAIL'}")
 print(f"\npoints: {points}")
+for t, n in silent.items():
+    print(f"{t}: the benchmark stopped without a result in {n} of {runs} runs (a crash, or the time limit)")
 EOF
 
 {
