@@ -229,14 +229,15 @@
       this.stage.move({ to, data, duration: time, instant, lit });
     }
     clear() { if (this.stage) this.stage.tell({ type: "cloud-clear" }); this.n = 0; this.now = null; this.paths.textContent = ""; }
-    // For paper, and without the GPU renderer: some thousand of the points, as paths.
+    // For paper, and without the GPU renderer: some thousand of the points, as paths in a drawing of the same size.
+    // Each of them is larger, so together they cover the same area.
     sample(force) {
       if (!this.now || (this.stage && !force)) return;
-      const { x, y, c, size } = this.now, step = Math.max(1, Math.ceil(x.length / 3000)), d = this.palette.map(() => []), [bx, by, bw, bh] = this.box;
+      const { x, y, c, size } = this.now, step = Math.max(1, Math.ceil(x.length / 8000)), d = this.palette.map(() => []), [bx, by, bw, bh] = this.box;
       for (let i = 0; i < x.length; i += step) d[c[i]].push(`M${(bx + x[i] * bw).toFixed(1)} ${(by + y[i] * bh).toFixed(1)}h.01`);
       this.paths.textContent = "";
-      d.forEach((list, i) => { if (list.length) s("path", { d: list.join(""), style: `stroke:${this.palette[i]};stroke-width:${this.size * (size ? 1.4 : 1.2)}` }, this.paths); });
-      if (!this.paths.isConnected) this.board.wrap.appendChild(h("div", { class: "bd-paper" }, s("svg", { viewBox: this.board.svg.getAttribute("viewBox"), class: "bd-sample" }))).firstChild.appendChild(this.paths);
+      d.forEach((list, i) => { if (list.length) s("path", { d: list.join(""), style: `stroke:${this.palette[i]};stroke-width:${r2(this.size * (size ? 1.4 : 1.2) * Math.min(2.2, Math.sqrt(step)))}` }, this.paths); });
+      if (!this.paths.isConnected) this.board.wrap.appendChild(h("div", { class: "bd-paper" }, s("svg", { viewBox: this.board.svg.getAttribute("viewBox"), class: "bd-sample", style: this.board.svg.style.cssText }))).firstChild.appendChild(this.paths);
     }
   }
 

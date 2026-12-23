@@ -1610,7 +1610,7 @@ html.dark .viz {
   --vz-c6: #f17ac0; --vz-c7: #a3b0c2;
   --vz-r0: #4f9cf9; --vz-r1: #9b8cf2; --vz-r2: #f17ac0; --vz-r3: #f2814f; --vz-r4: #f7c548;
 }
-.bd-wrap { overflow-x: auto; overscroll-behavior-x: contain; }
+.bd-wrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
 .bd { display: block; width: 100%; height: auto; margin: 0 auto; overflow: visible; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .bd .is-c0 { --tone: var(--vz-c0); } .bd .is-c1 { --tone: var(--vz-c1); } .bd .is-c2 { --tone: var(--vz-c2); } .bd .is-c3 { --tone: var(--vz-c3); }
 .bd .is-c4 { --tone: var(--vz-c4); } .bd .is-c5 { --tone: var(--vz-c5); } .bd .is-c6 { --tone: var(--vz-c6); } .bd .is-c7 { --tone: var(--vz-c7); }
