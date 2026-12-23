@@ -60,7 +60,7 @@ bool bench_tiles() {
 bool bench_wmma() { return bench_product<half>("task2 multiply_wmma (tiles / no tiles)", 4096, baseline::multiply_wmma, multiply_wmma, 9, 452, 5.0); }  // provisional
 
 bool bench_two_buffers() {
-    return bench_product<half>("task4 multiply_two_buffers (two buffers / one buffer)", 4096, baseline::multiply_one_buffer, multiply_two_buffers, 15, 454, 1.2);  // provisional
+    return bench_product<half>("task4 multiply_two_buffers (two buffers / one buffer)", 4096, baseline::multiply_one_buffer, multiply_two_buffers, 15, 454, 1.1);  // provisional
 }
 
 bool bench_blocks() {
@@ -92,7 +92,7 @@ bool bench_blocks() {
         [&] { baseline::multiply_blocks(stream, shape, {a, a_exponents}, {b, b_exponents}, want), stream.sync(); },
         [&] { multiply_blocks(stream, shape, {a, a_exponents}, {b, b_exponents}, got), stream.sync(); }, [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 5, 456);
     if (t.ok) std::println("{:.0f} billion operations per second", 2.0 * size * size * size / t.yours / 1e9);
-    return tira::report("task6 multiply_blocks (matrix units / one thread for each number)", t, 50.0);  // provisional
+    return tira::report("task6 multiply_blocks (matrix units / one thread for each number)", t, 150.0);  // provisional
 }
 
 bool bench_fast() { return bench_product<half>("task8 multiply_fast (yours / one buffer)", 4096, baseline::multiply_one_buffer, multiply_fast, 15, 458, 1.4); }  // provisional

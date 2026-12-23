@@ -253,3 +253,11 @@ week44:
     41: the time of a warp
     42: the scan and the filter
     43: random loads
+week45:
+  short: products of matrices
+  needs:
+    23: half precision
+    24: numbers with 8 bits
+    33: the roofline
+    41: registers and blocks
+    42: tiles in the shared memory

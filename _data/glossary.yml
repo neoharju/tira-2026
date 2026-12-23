@@ -89,6 +89,10 @@
   fi: "suorituskykytesti"
   text: "A program that measures how fast some code is."
   week: 17
+- en: "BF16"
+  fi: ""
+  text: "A floating-point number with 16 bits. It is the upper half of a float, so it has the same range, but it is less precise."
+  week: 45
 - en: "binary heap"
   fi: "binäärikeko"
   text: "A heap where each node has at most two children. It's stored in an array."
@@ -201,6 +205,10 @@
   fi: "luokkainvariantti"
   text: "A rule that is true for an object before and after each call of a method."
   week: 6
+- en: "cluster of blocks"
+  fi: ""
+  text: "Some blocks on neighbouring SMs that can read each other's shared memory. This needs a GPU with the compute capability 9.0 or newer."
+  week: 45
 - en: "coalescing"
   fi: ""
   text: "A GPU puts the loads of the 32 lanes of a warp together, and loads each sector only once."
@@ -221,6 +229,10 @@
   fi: "komponentti"
   text: "A largest possible part of a graph where there's a path between any two nodes."
   week: 8
+- en: "composition"
+  fi: ""
+  text: "Two functions, one after the other. The composition of two layouts is a layout again."
+  week: 45
 - en: "compression"
   fi: "pakkaus"
   text: "We store the same data in fewer bytes."
@@ -337,6 +349,10 @@
   fi: ""
   text: "The lanes of a warp want to go different ways, so the warp has to execute both of them one after the other."
   week: 41
+- en: "double buffering"
+  fi: ""
+  text: "We have two buffers and use them in turns. One of them is filled while we still work with the other one."
+  week: 45
 - en: "dynamic array"
   fi: "dynaaminen taulukko"
   text: "An array that moves to a larger place when it's full, so it can grow. A `std::vector` works in this way."
@@ -393,6 +409,18 @@
   fi: "Ford–Fulkersonin algoritmi"
   text: "It finds a maximum flow. As long as there's a path with room, it sends more flow along this path."
   week: 16
+- en: "FP16"
+  fi: ""
+  text: "A floating-point number with 16 bits: one for the sign, 5 for the exponent and 10 for the fraction. In CUDA, its type is called half."
+  week: 45
+- en: "FP8"
+  fi: ""
+  text: "A floating-point number with 8 bits. There are two formats, E4M3 and E5M2, and their names give the bits of the exponent and of the fraction."
+  week: 45
+- en: "fragment"
+  fi: ""
+  text: "The part of a small matrix that one lane has in its registers. The matrix unit collects the fragments of all 32 lanes."
+  week: 45
 - en: "fragmentation"
   fi: "pirstoutuminen"
   text: "There's enough free memory, but in pieces that are too small to be used."
@@ -553,6 +581,10 @@
   fi: "viive"
   text: "The time from the start of an operation until its result is ready."
   week: 17
+- en: "layout"
+  fi: ""
+  text: "A function from an index to a place in the memory. We write it with its sizes and steps: (3,4):(4,1) is a matrix with 3 rows and 4 columns that is stored row by row."
+  week: 45
 - en: "lazy deletion"
   fi: ""
   text: "We don't look for an element that has to go. We wait until it comes to the top of the heap, and throw it away then."
@@ -617,6 +649,10 @@
   fi: "paritus"
   text: "A set of edges where no two edges share a node."
   week: 16
+- en: "matrix unit"
+  fi: ""
+  text: "A part of an SM that multiplies two small matrices with one instruction. NVIDIA calls it the tensor core."
+  week: 45
 - en: "maximum flow"
   fi: "maksimivirtaus"
   text: "The largest flow that we can send from the source to the sink."
@@ -661,6 +697,14 @@
   fi: "moodi"
   text: "The most common value in a list."
   week: 4
+- en: "mode of a layout"
+  fi: ""
+  text: "One size of a layout, together with its step."
+  week: 45
+- en: "multicast"
+  fi: ""
+  text: "One load from the memory of the GPU that writes the same numbers into the shared memory of several blocks."
+  week: 45
 - en: "nearest neighbour"
   fi: "lähin naapuri"
   text: "The place or the vector with the smallest distance to our query."
@@ -877,6 +921,10 @@
   fi: ""
   text: "An option of the compiler that adds checks to a program. For example, the program then stops at the first wrong access to memory."
   week: 17
+- en: "scale"
+  fi: ""
+  text: "A factor that many numbers have in common. We store a small integer for each number, and it stands for the integer times the scale."
+  week: 45
 - en: "scan"
   fi: ""
   text: "Another name for a prefix sum. In an inclusive scan, each place gets the sum of all values up to its own one. In an exclusive scan, its own value isn't part of the sum."
@@ -1017,6 +1065,10 @@
   fi: "malli"
   text: "A function or a class for many types. The compiler makes a version of it for each type that we use."
   week: 6
+- en: "Tensor Memory Accelerator (TMA)"
+  fi: ""
+  text: "A unit in newer GPUs that copies whole tiles between the memory of the GPU and the shared memory."
+  week: 45
 - en: "thread"
   fi: "säie"
   text: "A part of a program that runs at the same time as the other parts, and uses the same memory."
@@ -1089,6 +1141,10 @@
   fi: "painotettu verkko"
   text: "A graph whose edges have weights."
   week: 14
+- en: "WMMA"
+  fi: ""
+  text: "A small library in CUDA for the matrix units. All lanes of a warp call its functions together."
+  week: 45
 - en: "work stealing"
   fi: ""
   text: "A thread that has nothing to do takes a task from another thread."

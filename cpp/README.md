@@ -2,7 +2,7 @@
 
 This file is written in ASD-STE100 Simplified Technical English (Issue 9).
 
-This folder has the starting code for the tasks of weeks 1–44. It has one file
+This folder has the starting code for the tasks of weeks 1–45. It has one file
 and some tests for each task. From week 17 on, it also has benchmarks with the
 speed goals. The course material gives the descriptions of the tasks. Week 40
 is different: it has complete systems in place of tasks (see "Notes for weeks
@@ -75,8 +75,7 @@ For weeks 41–48, you need this equipment in addition to GCC 16:
 
 * A GPU from NVIDIA with compute capability 7.5 or newer (Turing, 2018). This
   [list](https://developer.nvidia.com/cuda-gpus) gives the compute capability
-  of each GPU. The tests for BF16 need 8.0, and the tests for FP8 need 8.9.
-  They skip themselves on an older GPU.
+  of each GPU. All tests operate on 7.5.
 * The NVIDIA driver, version 580 or newer. In WSL 2, install only the driver
   for Windows.
 * CUDA 13.5 or newer. Older versions do not accept GCC 16 and C++23.
@@ -325,6 +324,8 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 42 | 2–8 | `week42/task2_transpose.cu` … `week42/task8_depth.cu`, and `week42/task_helpers.hpp` for functions that several tasks use |
 | 43 | 1–8 | `week43/task1_histograms.cu` … `week43/task8_groups.cu`, and `week43/task_helpers.hpp` for functions that several tasks use |
 | 44 | 1–8 | `week44/task1_pagerank.cu` … `week44/task8_components.cu`, and `week44/task_helpers.hpp` for functions that several tasks use |
+| 45 | 1–4, 6, 8 | `week45/task1_tiles.cu` … `week45/task4_two_buffers.cu`, `week45/task6_blocks.cu`, `week45/task8_fastest.cu`, and `week45/task_helpers.hpp` for functions that several tasks use |
+| 45 | 5, 7 | `week45/task5_fp8.hpp`, `week45/task7_layout.hpp` (functions for the host, the GPU and the compiler) |
 
 `tasks.hpp` in the folder of each week tells what each function must do. Some
 weeks also have a header with code that the tasks use, for example

@@ -715,10 +715,10 @@ one chapter, a bonus section, figures and 8 tasks of 1 point.
 
 ### The GPU
 
-* All tasks operate on compute capability 7.5 (Turing) or newer, except the
-  tasks that use a data type of the tensor cores that an older GPU does not
-  have: BF16 (8.0) and FP8 (8.9). These tests skip themselves on an older
-  GPU, and they say so.
+* All tasks operate on compute capability 7.5 (Turing) or newer. The tasks of
+  week 45 use FP16 and 8-bit integers in the tensor cores. The FP8 task is a
+  conversion in software. Thus no task needs a data type that an older GPU
+  does not have.
 * Text and bonus sections can use newer hardware: asynchronous copies in
   hardware (8.0), clusters and the Tensor Memory Accelerator (9.0).
 * The GPU nodes of the course must have compute capability 8.9 or newer. With
