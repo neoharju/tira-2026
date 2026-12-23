@@ -113,7 +113,8 @@ std::vector<Group> group_by(std::span<const std::uint64_t> keys, std::span<const
         std::size_t n = 0;
         for (std::size_t i = 0; i < len; ++i) {
             sel[n] = static_cast<std::uint16_t>(i);
-            n += (f[start + i] >= lo) & (f[start + i] < hi);
+            const std::int32_t v = f[start + i];
+            n += (v >= lo) & (v < hi);
         }
         for (std::size_t j = 0; j < n; ++j) batch_keys[j] = keys[start + sel[j]];
         table.find_or_insert(std::span(batch_keys, n), std::span(ids, n));

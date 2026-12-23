@@ -147,14 +147,16 @@ std::int64_t column_at_a_time(const Sales& t, const Query& q) {
     std::size_t k = 0;
     for (std::size_t i = 0; i < n; ++i) {
         sel[k] = static_cast<std::uint32_t>(i);
-        k += (t.day[i] >= q.day_lo) & (t.day[i] < q.day_hi);
+        const std::int32_t day = t.day[i];
+        k += (day >= q.day_lo) & (day < q.day_hi);
     }
     const auto refine = [&](const std::vector<std::int32_t>& col, std::int32_t lo, std::int32_t hi) {
         std::size_t m = 0;
         for (std::size_t j = 0; j < k; ++j) {
             const std::uint32_t row = sel[j];
             sel[m] = row;
-            m += (col[row] >= lo) & (col[row] < hi);
+            const std::int32_t v = col[row];
+            m += (v >= lo) & (v < hi);
         }
         k = m;
     };

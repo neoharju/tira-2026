@@ -19,7 +19,11 @@ It shows a summary. It writes the summary and the output of each step to the
    * the files `task*`, but not `tasks.hpp`;
    * the other files that the tasks tell students to change: `heap4.hpp`,
      `workspace.hpp` and `dijkstra.hpp` in week 18, `astar.hpp` in week 19,
-     `witness.hpp` and `query.hpp` in week 20, and `lpm.hpp` in week 29.
+     `witness.hpp` and `query.hpp` in week 20, and `lpm.hpp` in week 29;
+   * in week 40, the code in the folder `systems` (`store`, `search`,
+     `routes`, `sales` and `solutions`, also new files) and `my-system.txt`.
+     The template needs the starting systems in `week40/systems`. They are not
+     in the public repository.
 
    The tests, the benchmarks, the baselines, the input generators, the CMake
    files and `common/` are always the copies of the grader. The summary lists
@@ -36,6 +40,10 @@ It shows a summary. It writes the summary and the output of each step to the
       times with `TIRA_SEED=random`.
 5. A task passes if its tests pass in the two presets and if more than half of
    the runs reach its speed goal.
+6. Week 40 has one goal for a complete system. A service has 8 threads, and
+   the client needs a core of its own, thus give at least 9 cores (`--cpus`).
+   The script gives at most 4 of the 8 points: 3 for the goal and 1 for the
+   tests. A person reads the profile and the report for the other 4.
 
 ## The sandbox
 

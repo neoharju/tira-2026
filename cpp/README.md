@@ -2,9 +2,10 @@
 
 This file is written in ASD-STE100 Simplified Technical English (Issue 9).
 
-This folder has the starting code for the tasks of weeks 17–34. It has one
+This folder has the starting code for the tasks of weeks 17–40. It has one
 file for each task, tests for each task, and benchmarks with the speed goals.
-The course material gives the descriptions of the tasks.
+The course material gives the descriptions of the tasks. Week 40 is different:
+it has complete systems in place of tasks (see "Notes for weeks 35–40").
 
 ## Equipment
 
@@ -19,7 +20,8 @@ The course material gives the descriptions of the tasks.
 * For the `tsan` and `fuzz` presets: Clang with the OpenMP runtime of LLVM and
   its sanitizer libraries. These libraries include libFuzzer.
 * For AVX-512 code (week 18 task 5, week 25 task 5, week 26 task 7, week 34
-  tasks 3 and 4) on a computer without AVX-512:
+  tasks 3 and 4, week 35 task 5, week 36 task 2) on a computer without
+  AVX-512:
   [Intel SDE](https://www.intel.com/content/www/us/en/developer/articles/tool/software-development-emulator.html).
   It runs a program as if the CPU has AVX-512. It is slow, thus use it only
   for tests.
@@ -124,9 +126,12 @@ Without an argument, a benchmark program does all tasks of the week. The
 goals come from GCC 16 on an Intel Xeon (Emerald Rapids) with 4 cores and
 AVX-512. The goals of weeks 33 and 34 come from two calibrations, on 4 cores
 of a Xeon of the Granite Rapids generation and of the Emerald Rapids
-generation: each goal is the lower one of the two. The parallel tasks use as many threads as OpenMP (`OMP_NUM_THREADS`;
-the default is one thread for each hardware thread). Stop other programs
-before you measure.
+generation: each goal is the lower one of the two. The goals of weeks 35 and
+36 come from 4 cores of an Intel Core i7-10875H, which has no AVX-512. The
+goals of weeks 37 to 40 are not calibrated yet, and a comment `// provisional`
+marks them in the code. The parallel tasks use as many threads as OpenMP
+(`OMP_NUM_THREADS`; the default is one thread for each hardware thread). Stop
+other programs before you measure.
 
 Each round of a goal has **new inputs**, and the benchmark does a check of
 your result in each round. Thus a program cannot keep the result of an
@@ -157,7 +162,7 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | --- | --- | --- |
 | 17 | 1 | `week17/task1_moving_average.cpp` |
 | 17 | 2–8 | `week17/task2_blend_plane.cpp` … `week17/task8_prefix_sum.cpp` |
-| 18 | 1, 2, 3, 7 | `week18/task1_build_csr.cpp`, `task2_dijkstra.cpp`, `task3_shortest_path.cpp`, `task7_distances.cpp` |
+| 18 | 1, 2, 3, 7 | `week18/task1_build_csr.cpp`, `task2_dijkstra.cpp`, `task3_shortest_path.cpp`, `task7_distances.cpp` (tasks 2 and 3 also use `dijkstra.hpp`) |
 | 18 | 4 | `week18/heap4.hpp` |
 | 18 | 5, 6 | `week18/task5_min_child_avx512.cpp`, `week18/task6_min_child_avx2.cpp` |
 | 18 | 8 | `week18/workspace.hpp` |
@@ -191,6 +196,14 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 33 | 2–8 | `week33/task2_latency.cpp` … `week33/task8_poly.cpp` |
 | 34 | 1–6 | `week34/task1_popcount.cpp` … `week34/task6_columns.cpp` |
 | 34 | 7, 8 | `week34/task7_min_max.cpp`, `week34/task8_query_simd.cpp` (C++26, with `<simd>`) |
+| 35 | 1–8 | `week35/task1_radix.cpp` … `week35/task8_merge.cpp` |
+| 36 | 1–3, 5–8 | `week36/task1_select.cpp` … `week36/task3_nulls.cpp`, `week36/task5_perfect.cpp` … `week36/task8_morsels.cpp` |
+| 36 | 4 | `week36/task4_groups.hpp` (a class) |
+| 37 | 1, 3–8 | `week37/task1_csv.cpp`, `week37/task3_json.cpp` … `week37/task8_table.cpp` |
+| 37 | 2 | `week37/task2_strings.hpp` |
+| 39 | 1–3, 6, 8 | `week39/task1_arena.hpp` … `week39/task3_thread_cache.hpp`, `week39/task6_log.hpp`, `week39/task8_pool.hpp` (classes) |
+| 39 | 4, 5, 7 | `week39/task4_fragmentation.cpp`, `week39/task5_direct.cpp`, `week39/task7_reader.cpp` |
+| 40 | 1–4 | the folder `week40/systems`, which your teacher gives you |
 
 `tasks.hpp` in the folder of each week tells what each function must do. Do
 not change the tests, the baselines or the benchmarks. The grader uses its
@@ -218,6 +231,12 @@ own copies.
   all tasks use threads. Thus run all of its tests in the `tsan` preset too.
 * **Weeks 33 and 34:** generated numbers, text, orders and programs for an
   interpreter.
+* **Weeks 35–37:** generated keys, tables, CSV and JSON files, and numbers.
+* **Week 39:** generated traces of allocations, and files that the benchmark
+  writes itself. Set the variable `TIRA_SCRATCH` to a folder that exists, on an
+  SSD with 1.5 GB of free space. `/tmp` is often in memory, and then you
+  measure no disk.
+* **Week 40:** each system makes its own data and its own requests.
 
 ## Notes for weeks 33 and 34
 
@@ -234,5 +253,32 @@ own copies.
   counters.
 * Tasks 7 and 8 of week 34 are compiled as C++26. Do not use intrinsics in
   them.
+
+## Notes for weeks 35–40
+
+* Week 39 uses `O_DIRECT` and io_uring. Many containers and some servers do
+  not let a program use io_uring. Then the tests and the benchmark tell you so,
+  and you can use a virtual machine or a computer of your own.
+* Week 40 has no task files, but four complete systems. You get them from your
+  teacher as the folder `week40/systems`. Without it, CMake builds only the
+  worked example of the chapter. Write the name of your system into
+  `week40/systems/my-system.txt`, and measure it as a service:
+
+```bash
+./build/release/week40/w40_bench
+```
+
+```bash
+./build/release/week40/w40_sweep store
+```
+
+```bash
+./build/release/week40/w40_bench store --rate 20000 --use --profile wall
+```
+
+  The first command tells you if the system reaches its goal. The second one
+  measures the latency at each rate. The third one runs the system at a fixed
+  rate, and it shows which resource is busy and where the threads wait.
+  `ctest --preset debug -R w40` runs all tests of the week.
 
 Keep your solutions private. Do not put them in a public repository.
