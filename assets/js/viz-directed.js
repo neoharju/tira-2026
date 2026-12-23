@@ -356,7 +356,7 @@ def cycle_length(next, start):
         if (room) L.push({ k: "word", t: "text", x: cx, y: cy + 25, s: counting ? "length" : `step${gap === 1 ? "" : "s"} behind`, f: 13, c: counting ? "is-code" : "" });
       }
       // The walkers. Their names are outside of the circle, or on the left side of the path.
-      const label = (v, up) => { const [x, y] = at[v]; if (!inside(v) || !big) return [x - r - 9, y + up, "end"]; const a = angle(v), c = Math.cos(a), s = Math.sin(a), d = big + r + 9; return [cx + d * c, cy + (d + 5) * s + (Math.abs(c) > 0.9 ? up : 0), c > 0.35 ? "start" : c < -0.35 ? "end" : "middle"]; };
+      const label = (v, up) => { const [x, y] = at[v]; if (!inside(v) || !big) return [x - r - 9, y + up, "end"]; const a = angle(v), c = Math.cos(a), s = Math.sin(a), d = big + r + 9; return [cx + d * c, cy + (d + 5 + Math.abs(up)) * s + up, c > 0.35 ? "start" : c < -0.35 ? "end" : "middle"]; };
       // If both are on the same node, there's a ring of the first one around the second one.
       const same = !counting && f.slow === f.fast, walker = (k, v, c, text, up = 0, more = 1.5) => {
         const [x, y] = at[v], [a, b, anchor] = label(v, up);
@@ -445,12 +445,20 @@ def cycle_length(next, start):
       tell();
     }
     function touch() { if (player) { player.touched = true; player.pause(); } }
-    function choose(next, seconds = 0.6) { touch(); order = next; row = true; fly(seconds); }
+    // An order of the reader is shown at the last step, and the film itself stays as it is.
+    let own = null, pace = 1.1;
+    function choose(next, seconds = 0.6) {
+      if (!player) { order = next; fly(seconds); return; }
+      own = next;
+      pace = seconds;
+      swap(player, steps);
+      own = null;
+    }
 
     board.drag((key, x, y, phase) => {
       if (key === "here") { if (phase === "move") near(x, y); return; }
       if (phase === "start") { touch(); held = +key.slice(1); hand = [...pos[held]]; grip = [hand[0] - x, hand[1] - y]; }
-      if (phase === "end") { held = -1; fly(0.25); return; }
+      if (phase === "end") { held = -1; choose(order, 0.25); return; }
       const X = (z) => Math.max(X0 - 26, Math.min(X0 + 5 * GAP + 26, z)), Y = (z) => Math.max(MID - 34, Math.min(MID + 34, z));
       hand = [X(x + grip[0]), Y(y + grip[1])];
       pos[held] = [...hand];
@@ -474,7 +482,7 @@ def cycle_length(next, start):
       return;
     }
     const steps = [{ row: false, order: range(6), hold: 1.4 }, ...(FI ? [] : [{ row: true, order: range(6), hold: 1.7 }]), { row: true, order: GOOD[0] }];
-    player = film(fig, steps, 2200, (f, instant) => { row = f.row; order = f.order; held = -1; fly(1.1, instant); });
+    player = film(fig, steps, 2200, (f, instant) => { row = f.row; order = own || f.order; held = -1; fly(own ? pace : 1.1, instant); });
     T.button(t("Next topological order", "Seuraava topologinen järjestys"), () => choose(row && !backward(order).length ? GOOD[+(order[1] === GOOD[0][1])] : GOOD[0], 0.7));
     T.button(t("All 720 orders", "Kaikki 720 järjestystä"), (b) => {
       all = !all;
@@ -650,14 +658,15 @@ def topological_order(graph):
     function open() {
       const many = view === "many";
       ui.side.style.display = many ? "none" : "";
-      ui.head.querySelector(".code-switch").style.display = many ? "none" : "";
+      const languages = ui.head.querySelector(".code-switch");      // the Finnish pages have only Python
+      if (languages) languages.style.display = many ? "none" : "";
       T.box.hidden = !many;
       if (many) build();
       replay(player, many ? steps2() : steps1());
     }
     player = film(fig, steps1(), 900, (f, instant) => (f.round == null ? draw : drawMany)(f, instant));
     const T = tools(ui);
-    T.slider("Workers", { min: 1, max: 8, value: 4 }, (v) => { workers = v; swap(player, steps2()); });
+    T.slider("Workers", { min: 1, max: 8, value: 4 }, (v) => { workers = v; if (view === "many") swap(player, steps2()); });
     T.button("Another graph", () => { seed++; open(); });
     T.box.hidden = true;
     inPython(() => { if (view !== "many") draw(player.frames[player.i], true); });
@@ -896,19 +905,19 @@ for node in topological_order(graph):  §flow
       return { k: `c${a}-${b}`, t: "cell", x: at[a][0] + (at[b][0] - at[a][0]) * u, y: MID - 4 * bend * u * (1 - u), w: small ? 25 : 29, h: small ? 18 : 20, r: 10, s: view === "longest" ? String(x) : `+${x}`, f: small ? 12 : 13, c: "is-cur is-f", g: 0.2, z: 0.9, start: [...at[a]], hop: 4 * bend * u * u / 4, time: 0.6, ease: "io" };
     }
     function draw(f, instant) {
-      const L = [], long = view === "longest", lit = f.p === "all" ? f.all.flatMap((p) => p.slice(1).map((b, i) => [p[i], b])) : (f.path || []).slice(1).map((b, i) => [f.path[i], b]), on = new Set(lit.flat()), done = f.p !== "start" && f.p !== "flow", complete = (v) => done || (f.p === "flow" && PLACE[v] <= PLACE[f.node]);
+      const L = [], long = view === "longest", lit = f.p === "all" ? f.all.flatMap((p) => p.slice(1).map((b, i) => [p[i], b])) : (f.path || []).slice(1).map((b, i) => [f.path[i], b]), on = new Set(lit.flat()), done = f.p !== "start" && f.p !== "flow", good = long || f.n[end] ? "is-ok" : "is-bad", complete = (v) => done || (f.p === "flow" && PLACE[v] <= PLACE[f.node]);
       const unique = [...new Set(lit.map(String))].map((q) => q.split(",").map(Number));
       L.push(...G.edges((e, a, b) => (long && f.win[b] === a && !(f.p === "long" && lit.length) ? { c: "is-ok is-bold" } : { o: done ? 0.55 : 1 })), ...G.drift(() => (done ? false : { o: 0.8 })));
       if (f.flow) L.push(...G.way(`f${f.node}-`, f.flow.map((q) => q.slice(0, 2)), { time: 0.6 }));
       L.push(...G.way(f.p === "path" ? `p${f.i}-` : "p", unique, (i, a) => ({ c: f.p === "path" ? "is-c0 is-bold is-flow" : "is-ok is-bold is-flow", time: 0.3, delay: instant ? 0 : f.p === "all" ? 0 : 0.28 * f.path.indexOf(a) })));
-      L.push(...G.nodes((v) => ({ c: `is-pick ${v === first ? "is-cur is-f" : v === f.node ? "is-cur is-f" : f.p === "path" && on.has(v) ? "is-c0" : done && (on.has(v) || v === end) ? "is-ok" : ""}`, o: first >= 0 && PLACE[v] < PLACE[first] ? 0.45 : 1, g: v === f.node || v === first ? 0.28 : 0, say: `node ${v}, ${long ? "longest path" : "paths"} ${f.n[v]}` })));
+      L.push(...G.nodes((v) => ({ c: `is-pick ${v === first ? "is-cur is-f" : v === f.node ? "is-cur is-f" : f.p === "path" && on.has(v) ? "is-c0" : done && (on.has(v) || v === end) ? good : ""}`, o: first >= 0 && PLACE[v] < PLACE[first] ? 0.45 : 1, g: v === f.node || v === first ? 0.28 : 0, say: `node ${v}, ${long ? "longest path" : "paths"} ${f.n[v]}` })));
       if (f.flow) L.push(...f.flow.map(chip));
       // The numbers. A number is complete when the loop comes to its node.
       L.push({ k: "pn", t: "text", x: X0 - R - 10, y: CELL, s: view, a: "end", f: small ? 12.5 : 14, c: "is-code" });
-      range(6, (v) => { const fresh = f.flow && f.flow.some((q) => q[1] === v); L.push({ k: `p${v}`, t: "cell", x: at[v][0], y: CELL, w: small ? 40 : 46, h: small ? 32 : 36, r: 8, s: String(f.n[v]), f: small ? 16 : 18, c: `is-mono ${v === f.node ? "is-cur" : done && v === end ? "is-ok is-f" : complete(v) ? "is-done" : ""}`, o: f.n[v] || complete(v) ? 1 : 0.55, g: 0, z: 0.4, delay: fresh && !instant ? 0.55 : 0 }); });
+      range(6, (v) => { const fresh = f.flow && f.flow.some((q) => q[1] === v); L.push({ k: `p${v}`, t: "cell", x: at[v][0], y: CELL, w: small ? 40 : 46, h: small ? 32 : 36, r: 8, s: String(f.n[v]), f: small ? 16 : 18, c: `is-mono ${v === f.node ? "is-cur" : done && v === end ? `${good} is-f` : complete(v) ? "is-done" : ""}`, o: f.n[v] || complete(v) ? 1 : 0.55, g: 0, z: 0.4, delay: fresh && !instant ? 0.55 : 0 }); });
       board.draw(L, instant);
       program.set(f.p === "start" ? "start" : f.p === "flow" ? "flow" : "end");
-      show(long ? [["longest path to node " + end, plural(f.n[end], "edge"), done ? "is-ok" : ""], ["edges", edges.length]] : [["start", start], ["end", end], ["paths", done ? f.n[end] : "–", done ? "is-ok" : ""]]);
+      show(long ? [["longest path to node " + end, plural(f.n[end], "edge"), done ? "is-ok" : ""], ["edges", edges.length]] : [["start", start], ["end", end], ["paths", done ? f.n[end] : "–", done ? good : ""]]);
       ui.setCaption(say(f, long, done));
     }
     function say(f, long) {
@@ -926,16 +935,17 @@ for node in topological_order(graph):  §flow
       const F = steps1();
       if (reduced.matches) { swap(player, F); return; }
       swap(player, F, Math.min(base, F.length - 1));
-      player.play();
+      if (base < F.length - 1) player.play();
     }
     player = film(fig, steps1(), 900, draw);
     board.pick((key) => {
       const v = +key.slice(1);
-      if (use === "show") { end = v; again(); } else if (use === "start") { start = v; open(); } else if (first < 0 || PLACE[v] <= PLACE[first]) { player.touched = true; player.pause(); first = v === first ? -1 : v; draw(player.frames[player.i], true); } else {
+      if (use === "show") { end = v; again(); } else if (use === "start") { start = v; if (!allPaths(G.next, v, end).length) end = 5; open(); } else if (first < 0 || PLACE[v] <= PLACE[first]) { player.touched = true; player.pause(); first = v === first ? -1 : v; draw(player.frames[player.i], true); } else {
         const e = edges.findIndex(([a, b]) => a === first && b === v);
         if (e >= 0) edges.splice(e, 1); else edges.push([first, v]);
         first = -1;
         asked = false;
+        end = v;
         again();
       }
     });
@@ -1073,7 +1083,7 @@ def count_paths(self, x, y):
         : t(`The last coin of the sum ${f.sum} can be ${kinds.length === 2 ? "1 or 3" : "1, 3 or 4"}, so there are ${sum.join(" + ")} = **${f.ways[f.sum]}** ways.`, `Summan ${f.sum} viimeinen kolikko voi olla ${kinds.length === 2 ? "1 tai 3" : "1, 3 tai 4"}, joten tapoja on ${sum.join(" + ")} = **${f.ways[f.sum]}**.`);
     }
     player = film(fig, steps1(), 900, draw);
-    tools(ui).slider(t("Sum", "Summa"), { min: 1, max: 12, value: 6 }, (v) => { target = v; swap(player, steps1()); });
+    tools(ui).slider(t("Sum", "Summa"), { min: 1, max: small ? 10 : 12, value: 6 }, (v) => { target = v; swap(player, steps1()); });
     player.playWhenVisible();
   });
 
@@ -1145,7 +1155,7 @@ def count_paths(self, x, y):
   register("scc", (fig, { mode }) => {
     const small = narrow(fig), W = small ? 420 : 640, H = small ? 262 : 312, R = small ? 20 : 24, BIG = small ? 35 : 43, AT = small ? sevenAt(56, 58, 296, 146) : sevenAt(104, 70, 420, 172), LETTERS = ["B", "A", "D", "C"];
     const TITLE = { graph: "Mihin solmusta pääsee?", components: "Vahvasti yhtenäiset komponentit", condense: "Komponentit solmuina" };
-    const ui = frame(fig, { title: FI ? TITLE[mode] || TITLE.condense : "Where can we go and come back?", tabs: FI ? null : [["small", "Seven nodes"], ["web", "The web in 1999"]], tab: "small", onTab: (v) => { web = v === "web"; open(); } });
+    const ui = frame(fig, { title: FI ? TITLE[mode] || TITLE.condense : "Where can we go and come back?", tabs: FI || mode ? null : [["small", "Seven nodes"], ["web", "The web in 1999"]], tab: "small", onTab: (v) => { web = v === "web"; open(); } });
     const board = new Board(ui, W, H, { min: 0 });
     if (mode === "graph") {
       const G = graph({ at: AT, edges: SEVEN, r: R, f: small ? 17 : 19, directed: true, name });
@@ -1158,14 +1168,28 @@ def count_paths(self, x, y):
       return;
     }
     const pool = new Pool(board, TONES, { width: 2 * BIG }), show = facts(ui.stage);
-    let web = false, edges = [], C = null, colour = [], s = 0, first = -1, added = null, player = null, f = null, stop = () => {}, cloud = null;
+    let web = false, edges = [], C = null, colour = [], s = 0, first = -1, added = null, bends = [], player = null, f = null, stop = () => {}, cloud = null;
 
     // The colour of a component is the one of the first component that is a part of it.
-    const START = components(graph({ at: AT, edges: SEVEN, directed: true }).next);
+    const G0 = graph({ at: AT, edges: SEVEN, directed: true }), START = components(G0.next);
     function find(list) {
       edges = list;
       C = components(range(7, (v) => edges.filter((e) => e[0] === v).map((e) => e[1])));
       colour = C.groups.map((g) => Math.min(...g.map((v) => START.comp[v])));
+      const M = C.groups.map((g) => middle(AT, g));
+      bends = edges.map(([a, b], e) => [aside(AT, a, b, R, edges.slice(0, e).some((q) => q[0] === b && q[1] === a) ? -1 : 1), aside(C.comp.map((c) => M[c]), a, b, BIG, 1)]);
+    }
+    // A new edge can have a node in its way. Then its line has to bend, and it goes round this node on the outer side.
+    function aside(at, a, b, r, side) {
+      const [x1, y1] = at[a], [x2, y2] = at[b], d = Math.hypot(x2 - x1, y2 - y1);
+      let bend = 0;
+      if (d) for (const [x, y] of at) {
+        const u = ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / d ** 2, off = ((x - x1) * (y1 - y2) + (y - y1) * (x2 - x1)) / d;
+        if (u < 0.1 || u > 0.9 || Math.abs(off) > r + 5) continue;
+        const way = Math.abs(off) > 1 ? -Math.sign(off) : side * (y1 < H / 2 ? -1 : 1) * Math.sign(x2 - x1);
+        bend = (off + way * (r + 13)) / (4 * u * (1 - u));
+      }
+      return bend;
     }
     const rowAt = () => { const gap = small ? 94 : 158; return range(C.count, (c) => [W / 2 + (c - (C.count - 1) / 2) * gap, H / 2 + (small ? 24 : 30)]); };
     const label = (c) => (FI ? LETTERS[c] : C.groups[c].join(", "));
@@ -1173,11 +1197,14 @@ def count_paths(self, x, y):
     function draw(instant) {
       const L = [], one = Math.min(1, s), row = Math.max(0, s - 1), M = C.groups.map((g) => middle(AT, g)), Q = rowAt(), mix = (p, q, u) => p.map((z, i) => z + (q[i] - z) * u);
       const at = AT.map((p, v) => (s <= 1 ? mix(p, M[C.comp[v]], one) : mix(M[C.comp[v]], Q[C.comp[v]], row))), inner = ([a, b]) => C.comp[a] === C.comp[b], fade = Math.max(0, 1 - 1.5 * one);
-      const G = graph({ at, edges: s <= 1 ? edges : arcs(edges.filter((e) => !inner(e)), at, small ? 94 : 158, row, small ? 18 : 24), r: R + (BIG - R) * one, f: small ? 17 : 19, directed: true, curved: s > 1, name });
+      const G = graph({ at, edges: s <= 1 ? edges.map(([a, b], e) => { const bend = bends[e][0] * (1 - one) + bends[e][1] * one; return bend ? [a, b, null, bend] : [a, b]; }) : arcs(edges.filter((e) => !inner(e)), at, small ? 94 : 158, row, small ? 18 : 24), r: R + (BIG - R) * one, f: small ? 17 : 19, directed: true, curved: s > 1, name });
       L.push(...G.edges((e, a, b) => (inner([a, b]) ? (fade ? { o: fade } : false) : "")), ...G.drift((e, a, b) => (inner([a, b]) && (f.lit || s) ? false : "")));
       if (f.lit && fade) L.push(...G.way("w", edges.filter(inner), (i, a) => ({ c: `${KINDS[colour[C.comp[a]]]} is-bold is-flow`, o: fade, g: 0.1, ...(instant ? { start: null, time: 0 } : { time: 0.5 }) })));
       if (one < 0.9) L.push(...G.nodes((v) => ({ r: R, c: `is-pick ${v === first ? "is-cur is-f" : f.lit && (f.pool || C.groups[C.comp[v]].length > 1) ? KINDS[colour[C.comp[v]]] : ""}`, o: Math.min(1, (0.95 - one) / 0.35), g: v === first ? 0.3 : 0, say: `${t("node", "solmu")} ${name(v)}` })));
-      if (one > 0.6) C.groups.forEach((g, c) => { const [x, y] = at[g[0]]; L.push({ k: `big${c}`, t: "dot", x, y, r: BIG - 1, s: g.length > 4 ? "" : label(c), f: FI ? (small ? 20 : 24) : small ? 14 : 17, c: KINDS[colour[c]], o: (one - 0.6) / 0.4, g: 0.1, z: 0.5 }); if (g.length > 4) [g.slice(0, 4), g.slice(4)].forEach((q, i) => L.push({ k: `long${c}-${i}`, t: "text", x, y: y - 9 + 19 * i, s: `${q.join(", ")}${i ? "" : ","}`, f: small ? 13 : 15, c: "is-strong", o: (one - 0.6) / 0.4 })); if (FI) L.push({ k: `set${c}`, t: "text", x, y: y + BIG + 14, s: `{${g.map(name).join(", ")}}`, f: 13.5, o: (one - 0.6) / 0.4 }); });
+      if (one > 0.6) C.groups.forEach((g, c) => { const [x, y] = at[g[0]]; L.push({ k: `big${c}`, t: "dot", x, y, r: BIG - 1, s: g.length > 4 ? "" : label(c), f: FI ? (small ? 20 : 24) : small ? 14 : 17, c: KINDS[colour[c]], o: (one - 0.6) / 0.4, g: 0.1, z: 0.5 }); if (g.length > 4) [g.slice(0, 4), g.slice(4)].forEach((q, i) => L.push({ k: `long${c}-${i}`, t: "text", x, y: y - 9 + 19 * i, s: `${q.join(", ")}${i ? "" : ","}`, f: small ? 13 : 15, c: "is-strong", o: (one - 0.6) / 0.4 })); 
+        // Below A there are two edges, so its nodes stand above it until the row begins.
+        if (FI) { const s1 = `{${g.map(name).join(", ")}}`, o = (one - 0.6) / 0.4, up = c === 1; L.push({ k: `set${c}`, t: "text", x, y: y + BIG + 14, s: s1, f: 13.5, o: up ? o * Math.max(0, 2 * row - 1) : o }); if (up && row < 0.5) L.push({ k: `top${c}`, t: "text", x, y: y - BIG - 12, s: s1, f: 13.5, o: o * (1 - 2 * row) }); }
+      });
       if (FI && f.pool && one < 0.5) C.groups.forEach((g, c) => { const x = small ? [385, 115, 174, 56][c] : [566, 188, 272, 104][c], y = small ? [58, 12, 251, 251][c] : [80, 15, 299, 299][c]; L.push({ k: `let${c}`, t: "text", x, y, s: LETTERS[c], f: small ? 17 : 20, c: `is-strong ${KINDS[colour[c]]}`, o: 1 - 2 * one }); });
       board.draw(L, instant);
       return at;
@@ -1483,7 +1510,7 @@ def components(graph):
         if (!turning) return t("Without turning round the edges, the search also goes from one component into the others. So **all nodes get the same number**.", "Kun kaaria ei käännetä, haku pääsee komponentista toiseen. Siksi **kaikki solmut** tulevat samaan komponenttiin.");
         if (!c) return t(`The search has found the nodes ${who}. The edges ${list(into.map(arrow))} lead into this component now, so **there's no way out of it**.`, `Haku löysi solmut ${who}. Kaaret ${list(into.map(arrow))} johtavat nyt tähän komponenttiin, joten **siitä ei pääse muualle**.`);
         const ends = [...new Set(out.map((e) => e[1]))].sort((a, b) => a - b), two = out.length > 1;
-        return t(`${more ? `The nodes ${who} are the next component.` : `Node ${who} is a component of its own.`} ${two ? "Edges lead" : "One edge leads"} from there to the node${ends.length > 1 ? "s" : ""} ${list(ends.map(name))}, but ${ends.length > 1 ? "these have" : "this one has"} a component already.`, `${more ? `Solmut ${who} muodostavat seuraavan komponentin.` : `Solmu ${who} on yksinään komponentti.`} ${two ? "Siitä lähtee kaaria" : "Siitä lähtee kaari"} ${ends.length > 1 ? "solmuihin" : "solmuun"} ${list(ends.map(name))}, mutta ${ends.length > 1 ? "niissä" : "siinä"} on jo käyty.`);
+        return t(`${more ? `The nodes ${who} are the next component.` : `Node ${who} is a component of its own.`} ${two ? "Edges lead" : "One edge leads"} from there to ${ends.length > 1 ? "the nodes" : "node"} ${list(ends.map(name))}, but ${ends.length > 1 ? "these have" : "this one has"} a component already.`, `${more ? `Solmut ${who} muodostavat seuraavan komponentin.` : `Solmu ${who} on yksinään komponentti.`} ${two ? "Siitä lähtee kaaria" : "Siitä lähtee kaari"} ${ends.length > 1 ? "solmuihin" : "solmuun"} ${list(ends.map(name))}, mutta ${ends.length > 1 ? "niissä" : "siinä"} on jo käyty.`);
       }
       return turning ? t("The list has the number of the component for each node. Each of the two searches has looked at every edge only once.", "Verkossa on neljä vahvasti yhtenäistä komponenttia. Kumpikin haku käy läpi jokaisen kaaren vain kerran.") : t("The result is wrong, because the graph has four strongly connected components.", "Tulos on väärä, koska verkossa on neljä vahvasti yhtenäistä komponenttia.");
     }
@@ -1621,7 +1648,7 @@ def components(graph):
       swap(player, F, reduced.matches ? F.length - 1 : at);
       if (!reduced.matches) player.play();
     });
-    const fresh = T.button("Another graph", () => { seed += 7; net = null; replay(player, runMany()); });
+    const fresh = T.button("Another graph", () => { if (!many) return; seed += 7; net = null; replay(player, runMany()); });
     fresh.hidden = true;
     player = film(fig, run(), 760, draw);
     inPython(() => draw(player.frames[player.i], true));
@@ -1835,10 +1862,10 @@ def components(graph):
       let best = null, most = -1;
       for (let i = 0; i < 60 && !(best && i > 14); i++) { const x = n + 14 + (W - 2 * n - 28) * rand(), y = 16 + (H - 32) * rand(), d = Math.min(...towns.map((p) => Math.hypot(p.x - x, 1.6 * (p.y - y)))); if (!land.wet(x, y) && d > most) { most = d; best = [Math.round(x), Math.round(y)]; } }
       stopAll();
-      const p = plant(name1, ...best);
+      const messy = pairs().length > 0, p = plant(name1, ...best);
       if (!calm()) p.signs[1].animate([{ transform: "translateY(-26px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2,.7,.3,1)" });
       b.disabled = towns.length === TREES.length;
-      settle((turned) => `The new village is called ${name1}. ${turned.length ? `${plural(turned.length, "name has", "names have")} turned over to make room for it.` : "No name had to turn over."}`);
+      settle((turned) => `The new village is called ${name1}. ${turned.length ? `${plural(turned.length, "name has", "names have")} turned over${messy ? ", and none of the names overlap now" : " to make room for it"}.` : "No name had to turn over."}`);
     });
     T.button("Again", () => reset());
 

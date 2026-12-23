@@ -337,8 +337,6 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
   transition: fill .35s;
 }
 .vz-node.is-mono .vz-label { font-family: var(--vz-mono); font-size: 13px; font-weight: 600; }
-.vz-node.is-small .vz-label { font-size: 11px; }
-.vz-node.is-italic .vz-label { font-style: italic; font-family: "Times New Roman", serif; font-size: 16px; font-weight: 500; }
 .vz-sub {
   fill: var(--fg-mute);
   font: 600 11px var(--vz-mono);
@@ -361,8 +359,6 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 .vz-node.solid .vz-shape { fill: var(--vz-done); stroke: var(--vz-done); }
 .vz-node.solid .vz-label { fill: var(--vz-on); }
 .vz-node.ok .vz-shape { fill: var(--vz-ok-fill); stroke: var(--vz-ok); stroke-width: 2.4; }
-.vz-node.okf .vz-shape { fill: var(--vz-ok); stroke: var(--vz-ok); }
-.vz-node.okf .vz-label { fill: var(--vz-on); }
 .vz-node.bad .vz-shape { fill: var(--vz-bad-fill); stroke: var(--vz-bad); stroke-width: 2.4; }
 .vz-node.hl .vz-shape { stroke: var(--vz-done); stroke-width: 3; }
 .vz-node.ring .vz-shape { stroke-width: 3.2; stroke: var(--vz-done); }
@@ -434,7 +430,6 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 .vz-text.ok { fill: var(--vz-ok); }
 .vz-text.bad { fill: var(--vz-bad); }
 .vz-text.faint { fill: var(--fg-faint); }
-.vz-text.label-x { font-style: italic; font-family: "Times New Roman", serif; font-size: 15px; fill: var(--vz-cur); font-weight: 600; }
 .vz-rect { fill: var(--vz-node); stroke: var(--vz-node-stroke); stroke-width: 1.4; transition: fill .3s, stroke .3s; }
 .vz-line-mark { stroke: var(--vz-edge); stroke-width: 1.6; fill: none; transition: stroke .3s, opacity .3s; }
 .vz-dot { fill: var(--vz-cur); }
@@ -485,11 +480,9 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
   .viz-bar { padding-inline: .9rem .8rem; }
   .vz-node .vz-label { font-size: 17px; }
   .vz-node.is-mono .vz-label { font-size: 16px; }
-  .vz-node.is-small .vz-label { font-size: 13px; }
-  .vz-node.is-italic .vz-label { font-size: 19px; }
   .vz-sub { font-size: 14px; }
   .vz-text { font-size: 15px; }
-  .vz-text.big, .vz-text.label-x { font-size: 18px; }
+  .vz-text.big { font-size: 18px; }
 }
 
 .viz-stage.is-plain { padding: .4rem 1.4rem 1rem; }
@@ -509,7 +502,7 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 .viz-tools .ix-ctl.is-wrap { flex-wrap: wrap; }
 .viz-tools .ix-ctl.is-text { max-width: 100%; }
 .viz-tools .ix-ctl.is-text > .viz-input { min-width: 0; max-width: 100%; flex: 0 1 auto; }
-.viz-tools[hidden], .viz-tools > [hidden] { display: none; }
+.viz-tools[hidden], .viz-tools [hidden] { display: none; }
 .viz-tools .viz-btn.is-call { font-family: var(--vz-mono); font-size: .76rem; }      /* the text of the button is a call: push(7) */
 
 /* ============ board (viz-kit.js): the shapes of the figures from week 35 on ============
@@ -616,9 +609,6 @@ html.dark .viz { --vz-window: #1f2a3f; }
 .map-sign:is(.is-cur, .is-bad)::before { background: var(--tone); }
 .map-sign.is-f:is(.is-cur, .is-bad) { z-index: 1; background: var(--tone); color: var(--vz-on); }
 .is-town > .bd-r { fill: var(--fg-soft); stroke: var(--fig); stroke-width: 1.5; }
-.is-name > .bd-r { fill: var(--fig); stroke: none; }
-.is-name > .bd-t { fill: var(--fg-soft); }
-.is-name.is-cur > .bd-t { fill: var(--vz-cur); }
 .bd-click { cursor: pointer; }
 .bd-paper { position: absolute; inset: 0; pointer-events: none; }
 .bd-paper .bd-sample { display: block; width: 100%; margin: 0 auto; fill: none; stroke-linecap: round; }
