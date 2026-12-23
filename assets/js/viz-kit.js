@@ -371,17 +371,24 @@
       this.stage.move({ layer: this.id, to, data, was: old, duration: time, instant, lit });
     }
     clear() { if (this.stage) this.stage.tell({ type: "cloud-clear", layer: this.id }); this.n = 0; this.now = null; this.paths.textContent = ""; }
-    // For paper, and without the GPU renderer: some thousand of the points, as paths in a drawing of the same size.
-    // Each of them is larger, so together they cover the same area.
+    /* For paper, and without the GPU renderer: the points as paths in a drawing of the same size, one path for each
+       colour and size. A large cloud shows only about 8,000 of its points, spread evenly. They are larger, so together
+       they cover the same area. */
     sample(force) {
       if (!this.now || (this.stage && !force)) return;
-      const { x, y, c, size, at, was } = this.now, step = Math.max(1, Math.ceil(x.length / 8000)), d = this.palette.map(() => []), [bx, by, bw, bh] = this.box;
-      for (let i = 0; i < x.length; i += step) {
-        const on = !at || this.board.time >= at[i], here = on ? { c, size } : was;
-        if (here && (!here.size || here.size[i] > 0)) d[here.c[i]].push(`M${(bx + x[i] * bw).toFixed(1)} ${(by + y[i] * bh).toFixed(1)}h.01`);
+      const { x, y, c, size, at, was } = this.now, n = x.length, share = n > 12000 ? 8000 / n : 1, grow = 1.2 * Math.min(2.2, 1 / Math.sqrt(share)), d = new Map(), [bx, by, bw, bh] = this.box;
+      for (let i = 0; i < n; i++) {
+        if (share < 1 && ((i * 2654435761) >>> 0) / 4294967296 >= share) continue;
+        const here = !at || this.board.time >= at[i] ? { c, size } : was;
+        if (!here) continue;
+        const big = here.size ? Math.round(8 * here.size[i]) : 8;
+        if (big <= 0) continue;
+        const id = 4096 * here.c[i] + Math.min(4095, big);
+        if (!d.has(id)) d.set(id, []);
+        d.get(id).push(`M${(bx + x[i] * bw).toFixed(1)} ${(by + y[i] * bh).toFixed(1)}h.01`);
       }
       this.paths.textContent = "";
-      d.forEach((list, i) => { if (list.length) s("path", { d: list.join(""), style: `stroke:${this.palette[i]};stroke-width:${r2(this.size * (size ? 1.4 : 1.2) * Math.min(2.2, Math.sqrt(step)))}` }, this.paths); });
+      for (const [id, list] of [...d].sort((p, q) => p[0] - q[0])) s("path", { d: list.join(""), style: `stroke:${this.palette[Math.floor(id / 4096)]};stroke-width:${r2(this.size * ((id % 4096) / 8) * grow)}` }, this.paths);
       if (!this.paths.isConnected) this.board.paper(this.paths, this.under || this.ground, this.ground);
     }
   }
