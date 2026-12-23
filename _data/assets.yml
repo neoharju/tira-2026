@@ -3,6 +3,7 @@ hash:
   /assets/css/main.css: 411f0c3303
   /assets/css/viz.css: fb33742432
   /assets/js/boot.js: 6cf79a7692
+  /assets/js/galaxy-worker.js: 529fd7c7d0
   /assets/js/gpu-worker.js: 48e88fd698
   /assets/js/home-worker.js: 355ad06940
   /assets/js/home.js: ca66ec811d
@@ -21,6 +22,7 @@ hash:
   /assets/js/viz-heap.js: 74eb224faa
   /assets/js/viz-indexes.js: 396817df9a
   /assets/js/viz-kit.js: c2b221b78d
+  /assets/js/viz-lanes.js: 6976496e68
   /assets/js/viz-lists.js: b3d2c5ec27
   /assets/js/viz-loops.js: 2a7841b301
   /assets/js/viz-lsm.js: fb62c8be64
@@ -33,6 +35,7 @@ hash:
   /assets/js/viz-query.js: 7c64327f90
   /assets/js/viz-queues.js: fa0342dc5f
   /assets/js/viz-recursion.js: 81b9d3812c
+  /assets/js/viz-scan.js: d0401f1cf4
   /assets/js/viz-search.js: d237b228e4
   /assets/js/viz-service.js: 8d3da2b09e
   /assets/js/viz-simd.js: d3051e1a0e
@@ -58,6 +61,7 @@ viz:
   astar-steps: speedups
   avl: balance
   backwards: union
+  banks: scan
   beam-search: vector
   bellman-ford: weights
   bench-noise: perf
@@ -68,6 +72,7 @@ viz:
   bit-unpack: parse
   bitonic-network: sort
   blink-tree: mvcc
+  block-barrier: lanes
   bloom-fpr: lsm
   bm25-curve: web
   bplus-ops: memory
@@ -123,6 +128,7 @@ viz:
   first-touch: memory
   first-updater: mvcc
   flat-tree: recursion
+  float-order: scan
   flow: flow
   flow-slow: flow
   floyd-warshall: weights
@@ -132,6 +138,9 @@ viz:
   fuzz-loop: memory
   gap-buffer: lists
   gather-dict: simd
+  gpu-launch: lanes
+  gpu-levels: lanes
+  gpu-lock: lanes
   graph: search
   graph-bfs: search
   graph-dfs: search
@@ -143,6 +152,7 @@ viz:
   hash-flooding: pages
   hash-ring: pages
   hash-table: hashing
+  hash-tree: scan
   heap: queues
   heap8-simd: paths
   heapify: queues
@@ -164,8 +174,11 @@ viz:
   kmeans: vector
   kosaraju: directed
   kruskal: union
+  lane-branch: lanes
+  lane-refill: lanes
   largest-sum: loops
   latch-crabbing: mvcc
+  launch-queue: lanes
   levels: flow
   linked-list: lists
   linked-stack: classes
@@ -180,6 +193,7 @@ viz:
   lsm-tree: lsm
   lz4-decode: parse
   malloc-heap: heap
+  mandelbrot-lanes: lanes
   map-labels: directed
   mask-compress: simd
   masks: choices
@@ -207,6 +221,7 @@ viz:
   open-loop: perf
   page-cache: heap
   page-shards: service
+  pair-forces: lanes
   parentheses: choices
   parse-race: parse
   partition-inplace: sort
@@ -236,6 +251,7 @@ viz:
   random-surfer: web
   recall-qps: vector
   record-layout: simd
+  reduce-levels: scan
   reduced-costs: speedups
   relabel: union
   residual: flow
@@ -250,6 +266,7 @@ viz:
   running-mode: classes
   samplesort-threads: sort
   sbbf-lanes: lsm
+  scan-steps: scan
   scc: directed
   seam: tables
   search-layouts: memory
@@ -271,6 +288,7 @@ viz:
   sliding-puzzle: search
   sliding-window: loops
   slotted-page: pages
+  sm-fit: lanes
   sort-cloud: sort
   sort-race: sort
   sort-tree: sorting
@@ -295,11 +313,13 @@ viz:
   table-lookup: lsm
   tail-fanout: service
   thread-caches: heap
+  thread-place: lanes
   thread-scaling: memory
   topdown-slots: perf
   topo: directed
   toposort: directed
   transpose-blocks: perf
+  transpose-tile: scan
   transpose8: perf
   treap: balance
   tree: recursion
@@ -321,6 +341,9 @@ viz:
   versioned: paths
   wal-recovery: lsm
   walkers: directed
+  warp-loads: scan
+  warp-scan: scan
+  warp-switch: lanes
   weighted: weights
   window-minima: queues
   write-skew: mvcc
