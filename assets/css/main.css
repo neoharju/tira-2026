@@ -773,6 +773,7 @@ html.dark .prose img.diagram, html.dark .prose p > img[src*="/img/"] {
   box-decoration-break: clone;
 }
 .prose a code { color: inherit; }
+@media (min-width: 40rem) { .prose code.nb { white-space: nowrap; } }  /* no break after the hyphen of an option */
 
 /* Math */
 .prose .katex { font-size: 1.06em; }

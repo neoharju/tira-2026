@@ -4,6 +4,7 @@ layout: base
 {%- include ui.html -%}
 {% include page-header.html %}
 <article class="prose{% if page.two_languages %} is-two{% endif %}" data-url="{{ page.url }}">
-{{ content }}
+{%- comment -%} An option such as -march=native stays on one line (the class nb is in main.css). {%- endcomment -%}
+{{ content | replace: '<code class="language-plaintext highlighter-rouge">-', '<code class="language-plaintext highlighter-rouge nb">-' }}
 </article>
 {% include pager.html %}
