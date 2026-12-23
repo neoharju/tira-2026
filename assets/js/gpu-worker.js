@@ -426,7 +426,7 @@ function setup() {
   gl.bindVertexArray(null);
   targets = null;
   atlas = new Atlas();
-  for (const f of figures.values()) { f.cloud && f.cloud.upload(); for (const q of f.meshes.values()) q.upload(); f.dirty = true; }
+  for (const f of figures.values()) { for (const q of f.clouds.values()) q.upload(); for (const q of f.meshes.values()) q.upload(); f.dirty = true; }
 }
 
 function texture(w, h, internal, format, type, filter) {
@@ -654,7 +654,7 @@ class Cloud {
   constructor(spec) { this.t = 1; this.dur = 1.4; this.lit = this.glow = 0; this.apply(spec); }
   apply(spec) {
     if (spec.data) { this.data = spec.data; this.n = spec.data.length / 4; this.pos = spec.to; this.from = null; this.was = spec.was || null; }
-    Object.assign(this, { frame: spec.frame || this.frame, palette: spec.palette || this.palette, scale: spec.scale || this.scale || 1, arc: spec.arc == null ? this.arc || 0 : spec.arc, under: spec.under == null ? this.under : spec.under });
+    Object.assign(this, { frame: spec.frame || this.frame, palette: spec.palette || this.palette, scale: spec.scale || this.scale || 1, arc: spec.arc == null ? this.arc || 0 : spec.arc, under: spec.under == null ? this.under : spec.under, ground: spec.ground == null ? this.ground : spec.ground });
     if (gl) this.upload();
   }
   upload() {
@@ -746,7 +746,8 @@ class Figure {
     this.cx = m.canvas.getContext("2d", { alpha: false });
     this.items = new Map();
     this.meshes = new Map();
-    this.clock = this.goal = this.rate = 0;    // the time of the meshes and of a cloud with moments
+    this.clouds = new Map();
+    this.clock = this.goal = this.rate = 0;    // the time of the meshes and of the clouds with moments
     this.visible = false;
     this.dirty = true;
     this.busyUntil = 0;
@@ -797,8 +798,7 @@ class Figure {
       this.clock = way >= Math.abs(left) ? this.goal : this.clock + Math.sign(left) * way;
       busy = true;
     }
-    const cl = this.cloud;
-    if (cl) {
+    for (const cl of this.clouds.values()) {
       if (cl.t < 1 + 0.03 / cl.dur) { cl.t += dt / cl.dur; busy = true; }          // a moment more: the last streak becomes a point
       if (Math.abs(cl.lit - cl.glow) > 0.004) { cl.glow += (cl.lit - cl.glow) * (1 - Math.exp(-dt * 4)); busy = true; } else cl.glow = cl.lit;
     }
@@ -923,8 +923,8 @@ function drawText(first, count) {
   for (let i = 0; i < 4; i++) gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 64, first * 64 + i * 16);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
 }
-function drawCloud(fig, now, mode) {
-  const c = fig.cloud, p = prog.point;
+function drawCloud(c, fig, now, mode) {
+  const p = prog.point;
   common(p, fig, now, mode);
   gl.uniform1f(p.u.uT, c.t); gl.uniform1f(p.u.uArc, c.arc); gl.uniform4fv(p.u.uFrame, c.frame);
   gl.uniform1f(p.u.uPointScale, c.scale); gl.uniform1f(p.u.uLit, c.glow);
@@ -969,7 +969,7 @@ function draw(fig, now) {
   // Links first, and the strongest light counts: the short pieces of a curve must not add up.
   if (data.nL) { gl.blendEquation(gl.MAX); common(prog.link, fig, now, 2); drawLinks(0, data.nL); gl.blendEquation(gl.FUNC_ADD); }
   if (data.nS) { common(prog.shape, fig, now, 2); drawShapes(0, data.nS); }
-  if (fig.cloud) drawCloud(fig, now, 2);
+  for (const c of fig.clouds.values()) if (!c.ground) drawCloud(c, fig, now, 2);
   for (const q of fig.meshes.values()) if (q.timed) drawMesh(q, fig, now, 2);
   gl.disable(gl.BLEND);
   const filter = (pr, from, fw, fh, to, tw, th, threshold) => {
@@ -1001,14 +1001,16 @@ function draw(fig, now) {
   full();
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  // From the ground up: clouds on the ground, lines, clouds under the shapes, the shapes, and the other clouds.
+  for (const c of fig.clouds.values()) if (c.ground) drawCloud(c, fig, now, 0);
   for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0);
-  if (fig.cloud && fig.cloud.under) drawCloud(fig, now, 0);
+  for (const c of fig.clouds.values()) if (c.under && !c.ground) drawCloud(c, fig, now, 0);
   for (const r of data.runs) {
     if (r.kind === "shape") { common(prog.shape, fig, now, 0); drawShapes(r.first, r.count); }
     else if (r.kind === "link") { common(prog.link, fig, now, 0); drawLinks(r.first, r.count); }
     else if (r.kind === "poly") { common(prog.poly, fig, now); gl.bindVertexArray(vaos.poly); gl.drawArrays(gl.TRIANGLES, r.first, r.count); }
   }
-  if (fig.cloud && !fig.cloud.under) drawCloud(fig, now, 0);
+  for (const c of fig.clouds.values()) if (!c.under && !c.ground) drawCloud(c, fig, now, 0);
   gl.disable(gl.BLEND);
 
   // 4. bloom
@@ -1033,7 +1035,7 @@ function draw(fig, now) {
   // The text is the last step: no glow over the letters.
   if (data.nT) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); common(prog.text, fig, now); bindTex(0, atlas.tex, prog.text.u.uAtlas); drawText(0, data.nT); gl.disable(gl.BLEND); }
   fig.cx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
-  if (!fig.shown && fig.items.size + fig.meshes.size + (fig.cloud ? 1 : 0) > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
+  if (!fig.shown && fig.items.size + fig.meshes.size + fig.clouds.size > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
 }
 
 function frame(ms) {
@@ -1068,7 +1070,7 @@ function loop() {
 
 /* ---------------------------------------------------------------- messages */
 self.onmessage = async ({ data: m }) => {
-  const fig = m.id != null ? figures.get(m.id) : null;
+  const fig = m.id != null ? figures.get(m.id) : null, cloud = fig && fig.clouds.get(m.layer || 0);
   try {
     switch (m.type) {
       case "init":
@@ -1089,15 +1091,15 @@ self.onmessage = async ({ data: m }) => {
         post({ type: "ready", halfFloat });
         break;
       case "add": figures.set(m.id, new Figure(m)); break;
-      case "remove": if (fig) { fig.cloud && fig.cloud.free(); for (const q of fig.meshes.values()) q.free(); figures.delete(m.id); } break;
+      case "remove": if (fig) { for (const q of fig.clouds.values()) q.free(); for (const q of fig.meshes.values()) q.free(); figures.delete(m.id); } break;
       case "resize": if (fig) fig.resize(m); break;
       case "items": if (fig) fig.update(m.items, m.instant); break;
       case "grid": if (fig) { fig.grid = m.value; fig.dirty = true; } break;
-      case "cloud": if (fig) { if (fig.cloud) fig.cloud.free(); fig.cloud = new Cloud(m); fig.dirty = true; } break;
-      case "cloud-frame": if (fig && fig.cloud) { fig.cloud.frame = m.frame; if (m.scale) fig.cloud.scale = m.scale; fig.dirty = true; } break;
-      case "cloud-move": if (fig && fig.cloud) { fig.cloud.move(m.to, m.data, m.duration, m.instant || reduced, m.was); if (m.lit != null) fig.cloud.lit = m.lit; fig.dirty = true; } break;
-      case "cloud-clear": if (fig && fig.cloud) { fig.cloud.free(); fig.cloud = null; fig.dirty = true; } break;
-      case "cloud-colors": if (fig && fig.cloud) { fig.cloud.colors(m.palette); fig.dirty = true; } break;
+      case "cloud": if (fig) { if (cloud) cloud.free(); fig.clouds.set(m.layer || 0, new Cloud(m)); fig.dirty = true; } break;
+      case "cloud-frame": if (cloud) { cloud.frame = m.frame; if (m.scale) cloud.scale = m.scale; fig.dirty = true; } break;
+      case "cloud-move": if (cloud) { cloud.move(m.to, m.data, m.duration, m.instant || reduced, m.was); if (m.lit != null) cloud.lit = m.lit; fig.dirty = true; } break;
+      case "cloud-clear": if (cloud) { cloud.free(); fig.clouds.delete(m.layer || 0); fig.dirty = true; } break;
+      case "cloud-colors": if (cloud) { cloud.colors(m.palette); fig.dirty = true; } break;
       case "mesh": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.set(m); else fig.meshes.set(m.layer, new Mesh(m)); fig.dirty = true; } break;
       case "mesh-frame": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.frame = m.frame; fig.dirty = true; } break;
       case "mesh-colors": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.colors(m.kinds); fig.dirty = true; } break;

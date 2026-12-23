@@ -35,6 +35,10 @@
   const PLACE = ["x", "y", "w", "h", "x2", "y2", "qx", "qy"];
   const r2 = (v) => Math.round(v * 100) / 100;
 
+  // The clouds and the lines of all boards. For paper, each of them needs a drawing without the renderer.
+  const allLayers = new Set();
+  V.onPaper(() => allLayers.forEach((q) => { if (q.board.wrap.isConnected) q.sample(true); else allLayers.delete(q); }), true);
+
   // A colour for a value from 0 to 1: blue, violet, pink, orange, yellow.
   const ramp = (v) => { const u = Math.min(3.9999, Math.max(0, v) * 4), i = Math.floor(u); return `color-mix(in srgb, var(--vz-r${i + 1}) ${r2((u - i) * 100)}%, var(--vz-r${i}))`; };
 
@@ -77,7 +81,7 @@
         stage.onfallback = () => this.layers.forEach((l) => { l.stage = null; l.sample(); });
         this.wrap.addEventListener("scroll", stage.onresize, { passive: true });      // a narrow screen can move the board sideways
       }
-      window.addEventListener("beforeprint", () => q.sample(true));
+      allLayers.add(q);
       return stage;
     }
     // Moves the clock to a moment. Lines and points with moments change when the clock passes by.
@@ -87,10 +91,10 @@
       if (stage) stage.tell({ type: "clock", to, time: seconds }); else for (const l of this.layers) if (l.timed) l.sample();
     }
     // A drawing for paper, and for a browser without the renderer. It has the size of the board.
-    paper(paths, under) {
+    paper(paths, under, ground) {
       const box = h("div", { class: `bd-paper${under ? " is-under" : ""}` }, s("svg", { viewBox: this.svg.getAttribute("viewBox"), class: "bd-sample", style: this.svg.style.cssText }));
       box.firstChild.appendChild(paths);
-      if (under) this.svg.before(box); else this.wrap.appendChild(box);
+      if (ground) this.wrap.prepend(box); else if (under) this.svg.before(box); else this.wrap.appendChild(box);
     }
     // Colours of the style sheet as numbers for the renderer.
     resolve(list) {
@@ -327,17 +331,18 @@
   /* -------------------------------------------------------------- points */
   /* A cloud in the box [x, y, w, h] of a board. Each point has a place from 0 to 1 in
      the box (y goes down), the number of a colour, a size and a delay. With `under`,
-     the shapes of the board are above the points. */
+     the shapes of the board are above the points, and with `ground` also the lines. */
   class Points {
-    constructor(board, box, { palette, size = 2.4, arc = 0.25, under = false }) {
-      Object.assign(this, { board, box, palette, size, arc, under, n: 0 });
+    constructor(board, box, { palette, size = 2.4, arc = 0.25, under = false, ground = false }) {
+      Object.assign(this, { board, box, palette, size, arc, under, ground, n: 0 });
       this.stage = board.layer(this);
+      this.id = board.layers.length;
       this.paths = s("g", { class: "bd-sample" });
     }
-    frame() { if (this.stage && this.n) this.stage.tell({ type: "cloud-frame", frame: this.board.px(this.box), scale: this.scale() }); }
+    frame() { if (this.stage && this.n) this.stage.tell({ type: "cloud-frame", layer: this.id, frame: this.board.px(this.box), scale: this.scale() }); }
     scale() { return this.board.px([0, 0, 1, 1])[2]; }
     repaint() { this.colors(this.palette); }
-    colors(palette) { this.palette = palette; if (this.stage) this.stage.tell({ type: "cloud-colors", palette: this.board.resolve(palette) }); else this.sample(); }
+    colors(palette) { this.palette = palette; if (this.stage) this.stage.tell({ type: "cloud-colors", layer: this.id, palette: this.board.resolve(palette) }); else this.sample(); }
     /* x, y, c: arrays with one number for each point. size, delay: arrays, or nothing.
        With `at`, a point does not move: it gets this colour and size when the clock of the board comes to its moment.
        Before that it has the colour and the size of `was` (arrays), or it is not there. */
@@ -353,10 +358,10 @@
       }
       const old = at ? new Float32Array(2 * n) : null;
       if (at && was) for (let i = 0; i < n; i++) { old[2 * i] = was.c[i]; old[2 * i + 1] = (was.size ? was.size[i] : 1) * this.size; }
-      if (n !== this.n) { this.n = n; this.stage.cloud({ to, data, was: old, under: this.under, frame: this.board.px(this.box), palette: this.board.resolve(this.palette), scale: this.scale(), arc: this.arc }); return; }
-      this.stage.move({ to, data, was: old, duration: time, instant, lit });
+      if (n !== this.n) { this.n = n; this.stage.cloud({ layer: this.id, to, data, was: old, under: this.under, ground: this.ground, frame: this.board.px(this.box), palette: this.board.resolve(this.palette), scale: this.scale(), arc: this.arc }); return; }
+      this.stage.move({ layer: this.id, to, data, was: old, duration: time, instant, lit });
     }
-    clear() { if (this.stage) this.stage.tell({ type: "cloud-clear" }); this.n = 0; this.now = null; this.paths.textContent = ""; }
+    clear() { if (this.stage) this.stage.tell({ type: "cloud-clear", layer: this.id }); this.n = 0; this.now = null; this.paths.textContent = ""; }
     // For paper, and without the GPU renderer: some thousand of the points, as paths in a drawing of the same size.
     // Each of them is larger, so together they cover the same area.
     sample(force) {
@@ -368,7 +373,7 @@
       }
       this.paths.textContent = "";
       d.forEach((list, i) => { if (list.length) s("path", { d: list.join(""), style: `stroke:${this.palette[i]};stroke-width:${r2(this.size * (size ? 1.4 : 1.2) * Math.min(2.2, Math.sqrt(step)))}` }, this.paths); });
-      if (!this.paths.isConnected) this.board.paper(this.paths, this.under);
+      if (!this.paths.isConnected) this.board.paper(this.paths, this.under || this.ground, this.ground);
     }
   }
 

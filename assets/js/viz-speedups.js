@@ -371,7 +371,7 @@
     const MW = four ? 300 : 424, k = MW / C.W, MH = C.H * k, top = four ? 4 : 34;
     const boxes = keys.map((_, i) => (four ? [i % 2 ? W / 2 + 7 : W / 2 - 7 - MW, top + (i >> 1) * (MH + 14), k] : [i ? W - MW : 0, top, k]));
     const board = new Board(ui, W, Math.round(top + (four ? 2 * MH + 14 : MH) + 4), { min: 640, grow: 1.12 });
-    if (!ready) window.addEventListener("beforeprint", () => { if (ready) return; hierarchyNow(C); ready = true; run(); finish(); });      // before the listeners of the lines
+    if (!ready) V.onPaper(() => { if (ready) return; hierarchyNow(C); ready = true; run(); finish(); });
     const roads = new Lines(board, GROUND), wave = new Lines(board, TRACE, { fade: 0.022 });
     roads.set(ground(C, boxes));
     let runs = [], N = 1;

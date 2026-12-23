@@ -649,10 +649,13 @@
   }
 
   /* -------------------------------------------------------------- Player */
-  // On paper, a figure shows its last step, unless the reader has chosen another one. These listeners are the first
-  // ones of the page, so the figures can draw the same step for the paper after them.
-  const players = new Set();
-  window.addEventListener("beforeprint", () => players.forEach((p) => p.toPaper()));
+  // Before printing, we make the figures that the reader hasn't scrolled to yet. Then each of them shows its last step,
+  // unless the reader has chosen another one. After that come the functions of onPaper(): first those of the figures,
+  // which can still change something, and then the ones that draw the result for paper.
+  const players = new Set(), papers = [[], []];
+  let figures = [];
+  const onPaper = (fn, last = false) => papers[last ? 1 : 0].push(fn);
+  window.addEventListener("beforeprint", () => { figures.forEach(mount); players.forEach((p) => p.toPaper()); for (const list of papers) for (const fn of list) fn(); });
   window.addEventListener("afterprint", () => players.forEach((p) => p.fromPaper()));
 
   class Player {
@@ -747,7 +750,7 @@
           if (this.loop) this.go(0); else { this.pause(); return; }
         } else this.go(this.i + 1);
         this.schedule();
-      }, this.interval / this.speeds[this.speedIdx]);
+      }, (this.interval * (this.frames[this.i].hold || 1)) / this.speeds[this.speedIdx]);    // `hold`: this step stays longer than the others
     }
 
     play() {
@@ -882,7 +885,7 @@
   }
 
   function start() {
-    const figs = Array.from(document.querySelectorAll("figure[data-viz]"));
+    const figs = figures = Array.from(document.querySelectorAll("figure[data-viz]"));
     if (!figs.length) return;
     if (!("IntersectionObserver" in window)) { figs.forEach(mount); return; }
     const io = new IntersectionObserver((entries) => {
@@ -894,7 +897,6 @@
       }
     }, { rootMargin: "600px 0px" });
     figs.forEach((f) => io.observe(f));
-    window.addEventListener("beforeprint", () => figs.forEach(mount));
     // Deep links into a page should not jump when figures above get mounted.
     if (location.hash) {
       const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
@@ -903,7 +905,7 @@
     }
   }
 
-  window.TiraViz = { register: (name, fn) => { registry[name] = fn; }, lang, h, s, esc, rich, fmt, icon, Scene, Player, CodePanel, OutputPanel, VarsPanel, frame, reduced, registry, mount };
+  window.TiraViz = { register: (name, fn) => { registry[name] = fn; }, lang, h, s, esc, rich, fmt, icon, Scene, Player, CodePanel, OutputPanel, VarsPanel, frame, reduced, registry, mount, onPaper };
 
   if (document.readyState === "complete") start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });
