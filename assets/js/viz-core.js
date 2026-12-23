@@ -787,7 +787,8 @@
       if (this.touched || this.frames.length < 2) return;
       this.kept = [this.i, this.playing];
       this.pause();
-      this.go(this.frames.length - 1, true);
+      const best = this.frames.findIndex((f) => f && f.paper);      // a frame may say that it's the one for paper
+      this.go(best < 0 ? this.frames.length - 1 : best, true);
     }
 
     fromPaper() {

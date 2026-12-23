@@ -112,7 +112,7 @@
       return o;
     }
     dress(o, d) {
-      const kind = `bd-${o.t}`, cls = `${kind} ${d.c || ""}${d.v != null ? " is-v" : ""}`.trim();
+      const kind = `bd-${o.t}`, cls = `${kind} ${d.c || ""}${d.v == null ? "" : d.v > 0.66 ? " is-v is-pale" : " is-v"}`.trim();
       if (o.cls !== cls) { o.el.setAttribute("class", cls); o.cls = cls; }
       const shape = o.shape || o.el, style = d.v != null ? `--tone:${ramp(d.v)}` : d.tone ? `--tone:${d.tone}` : "";
       if ((o.style || "") !== style) { if (style) shape.setAttribute("style", style); else shape.removeAttribute("style"); o.style = style; }
