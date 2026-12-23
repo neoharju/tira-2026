@@ -24,6 +24,7 @@ A Liquid comment before a block changes how it is used. It is not in the page.
     {% comment %}code: any-output{% endcomment %} run it, but do not compare the output
     {% comment %}code: reset{% endcomment %}      forget all earlier definitions
     {% comment %}code: continue{% endcomment %}   C++: go on with the variables of the block before
+    {% comment %}code: keep{% endcomment %}       C++: all later blocks can use the variables of this block
     {% comment %}code: later{% endcomment %}      use this pair after the next pair, which has what it needs
     {% comment %}code: in Stack{% endcomment %}   the functions are methods of this class, and take the place of
                                                its methods with the same names
@@ -294,13 +295,13 @@ def run_python(found, notes, report, folder):
 def run_cpp(found, notes, report, folder):
     cxx = os.environ.get("CXX", "g++")
     flags = ["-std=c++23", "-O1", "-g", "-Wall", "-Wno-sign-compare", "-Wextra", "-Wpedantic", "-Wshadow", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
-    defs, runs, programs, counter = {}, [], [], 0
+    defs, runs, programs, counter, kept = {}, [], [], 0, ""
     for i in in_order(found, notes):
         line, lang, code, _, _ = found[i]
         if lang != "cpp":
             continue
         if "reset" in notes[i]:
-            defs = {}
+            defs, kept = {}, ""
         if any(n in ("skip", "skip-cpp") for n in notes[i]) or re.search(r"^\s*(\.\.\.|// \.\.\.)\s*$", code, re.M):
             continue
         if re.search(r"\bint main\(", code):
@@ -336,6 +337,10 @@ def run_cpp(found, notes, report, folder):
             defs[n] = defs.get(n, "") + t + "\n\n"
         statements = "\n".join(t for t, d, _ in pieces if not d)
         counter += 1
+        if "keep" in notes[i]:
+            kept += statements + "\n"
+        elif kept and statements.strip():
+            statements = kept + "{\n" + statements + "\n}"
         if "continue" in notes[i] and runs:
             statements = runs[-1][3] + '\nstd::fputs("\\x02", stdout);\n' + statements
         run = bool(statements.strip()) and "compile" not in notes[i]
