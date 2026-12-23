@@ -1304,6 +1304,8 @@ html.dark .ix-digit { stroke: #0e1018; }
 /* a slider with its name and value, or a toggle with its name (viz-indexes.js): one group in the toolbar */
 .viz-tools .ix-ctl { display: inline-flex; align-items: center; gap: .45rem; min-width: 0; }
 .viz-tools .ix-ctl.is-wrap { flex-wrap: wrap; }
+.viz-tools .ix-ctl.is-text { max-width: 100%; }
+.viz-tools .ix-ctl.is-text > .viz-input { min-width: 0; max-width: 100%; flex: 0 1 auto; }
 
 /* ============ Part IV, chapters 31–32 (viz-lsm.js, viz-mvcc.js): LSM trees, concurrency control and MVCC ============ */
 

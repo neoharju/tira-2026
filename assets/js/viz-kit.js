@@ -273,6 +273,14 @@
         show();
         return { input, set: (v) => { input.value = v; show(); } };
       },
+      // A line of text that the reader can change. `clean` can repair what was typed.
+      text(name, { value, max = 64, width = 12, clean = (v) => v }, fn) {
+        const input = h("input", { type: "text", class: "viz-input", value, maxlength: max, spellcheck: "false", autocomplete: "off", autocapitalize: "off", "aria-label": name, style: `width:${width}rem` });
+        input.addEventListener("input", () => { const v = clean(input.value); if (v !== input.value) input.value = v; fn(v); });
+        input.addEventListener("keydown", (e) => e.stopPropagation());   // the arrow keys move in the text, not in a player
+        box.append(h("span", { class: "ix-ctl is-text" }, h("span", { class: "viz-label", text: name }), input));
+        return { input, set: (v) => { input.value = v; } };
+      },
       space() { box.appendChild(h("span", { class: "viz-sep" })); },
     };
     return T;
