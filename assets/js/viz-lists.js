@@ -6,18 +6,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { reduced } = V;
-  const { Board, Points, Program, t, tools, facts, story, bracket, comma, fixed, plural, range, onView } = V.kit;
-
-  const nb = (text) => text.replace(/ /g, "\u00a0");      // a formula stays on one line
-
-  // Shows a new film at step i. The shapes that both films have move to their new places.
-  function swap(player, frames, i) {
-    player.touched = true;
-    player.soft = true;
-    player.i = Math.min(i, frames.length - 1);
-    player.setFrames(frames, true);
-    player.soft = false;
-  }
+  const { Board, Points, Program, t, tools, facts, swap, story, bracket, comma, fixed, plural, nb, range, onView } = V.kit;
 
   /* ------------------------------------------------------------------------ count-steps
      The lines of the function are the rows, and the numbers of the list are the columns. Each run of a line puts one

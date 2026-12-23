@@ -237,7 +237,7 @@ html.dark .viz {
 
 /* Buttons, switches and sliders of a figure */
 .viz-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.1rem; padding: .8rem 1.4rem 0; }
-.viz-tools:last-child { padding-bottom: 1.2rem; }
+.viz-tools:is(:last-child, :has(+ .viz-bar[hidden])) { padding-bottom: 1.2rem; }
 .viz-input {
   width: 4.6rem;
   height: 32px;
@@ -371,9 +371,6 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 .vz-node.ghost .vz-shape { fill: transparent; stroke-dasharray: 4 3; }
 .vz-node.ghost .vz-label { fill: var(--fg-faint); }
 .vz-node.plain .vz-shape { fill: transparent; stroke: transparent; }
-.vz-node.wall .vz-shape { fill: #232736; stroke: #232736; }
-html.dark .vz-node.wall .vz-shape { fill: #2c3146; stroke: #2c3146; }
-.vz-node.floor .vz-shape { fill: var(--vz-node); stroke: var(--border); stroke-width: 1; }
 .vz-node.tri .vz-shape { fill: var(--bg-soft); }
 .vz-node.c0 .vz-shape { fill: color-mix(in srgb, var(--vz-c0) 18%, var(--vz-node)); stroke: var(--vz-c0); stroke-width: 2.4; }
 .vz-node.c1 .vz-shape { fill: color-mix(in srgb, var(--vz-c1) 18%, var(--vz-node)); stroke: var(--vz-c1); stroke-width: 2.4; }
@@ -525,6 +522,8 @@ html.dark .vz-node.wall .vz-shape { fill: #2c3146; stroke: #2c3146; }
 .viz-tools .ix-ctl.is-wrap { flex-wrap: wrap; }
 .viz-tools .ix-ctl.is-text { max-width: 100%; }
 .viz-tools .ix-ctl.is-text > .viz-input { min-width: 0; max-width: 100%; flex: 0 1 auto; }
+.viz-tools > [hidden] { display: none; }
+.viz-tools .viz-btn.is-call { font-family: var(--vz-mono); font-size: .76rem; }      /* the text of the button is a call: push(7) */
 
 /* ============ board (viz-kit.js): the shapes of the figures from week 35 on ============
    A shape has one tone (its colour) and maybe one state. is-c0 … is-c7: eight kinds of
@@ -596,6 +595,12 @@ html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
 .bd-area.bd-solid { fill: var(--tone); stroke: none; }
 .bd-area.is-dash { stroke-dasharray: 5 4; }
 .bd-area.is-soft { stroke: none; }
+/* A maze (viz-search.js): the walls are dark and the floor is light in both themes. */
+.viz { --vz-wall: #3b475c; --vz-wall-rim: #1d2738; --vz-floor: #ffffff; --vz-floor-dim: #cbd5e3; }
+html.dark .viz { --vz-wall: #060910; --vz-wall-rim: #35425c; --vz-floor: #2c3953; --vz-floor-dim: #182135; }
+.is-wall > .bd-r { fill: var(--vz-wall); stroke: var(--vz-wall-rim); stroke-width: 1; }
+.is-wall > .bd-t { fill: #94a3b8; font-weight: 600; }
+.bd-area.is-floor { fill: var(--vz-floor); stroke: none; }
 .bd-click { cursor: pointer; }
 .bd-paper { position: absolute; inset: 0; pointer-events: none; }
 .bd-paper .bd-sample { display: block; width: 100%; margin: 0 auto; fill: none; stroke-linecap: round; }

@@ -6,25 +6,10 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { reduced } = V;
-  const { Board, Program, t, tools, facts, chart, curve, comma, fixed, plural, ramp, range, rng, shuffle } = V.kit;
+  const { Board, Program, t, tools, facts, film, swap, replay, chart, curve, comma, fixed, plural, nb, ramp, range, rng, shuffle } = V.kit;
 
-  const nb = (text) => text.replace(/ /g, "\u00a0");      // a formula stays on one line
   const listed = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} ${t("and", "ja")} ${list[list.length - 1]}`);
 
-  // Shows a new film at step i. The shapes that both films have move to their new places.
-  function swap(player, frames, i) {
-    player.touched = true;
-    player.soft = true;
-    player.i = Math.min(i, frames.length - 1);
-    player.setFrames(frames, true);
-    player.soft = false;
-  }
-  // A new film from its beginning. Without motion, its last step is there at once.
-  function replay(player, frames) {
-    player.touched = true;
-    player.setFrames(frames);
-    if (reduced.matches) player.go(frames.length - 1, true); else player.play();
-  }
 
   /* ------------------------------------------------------------------------ restaurant
      The visits are bars over the hours, and a line goes from event to event. Below, the bars of the guests who are there
@@ -89,7 +74,7 @@ for time, type in events:  §for
       return { events: steps, parts, best, result };
     }
 
-    function film() {
+    function frames() {
       run = simulate();
       const { events, best, result } = run, F = [], seen = {};
       F.push({ what: "start", hold: 5, cap: t("Each bar is the visit of one guest. The number of guests only changes at the **ends of the bars**, when somebody arrives or leaves.", "Jokainen palkki on yhden asiakkaan vierailu. Asiakkaiden määrä muuttuu vain **palkkien päissä**, kun joku saapuu tai lähtee.") });
@@ -168,7 +153,7 @@ for time, type in events:  §for
       ui.setCaption(f.cap);
     }
 
-    player = new V.Player(fig, { frames: film(), interval: 560, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
+    player = film(fig, frames(), 560, draw);
     // A visit has a length of at least one hour. The answer changes at once, and then the line goes over the new bars.
     board.drag((key, x, y, phase) => {
       const g = +key.slice(1), first = key[0] === "A", h = Math.round((x - X0) / HOUR), [a, d] = visits[g], next = first ? [Math.max(0, Math.min(d - 1, h)), d] : [a, Math.max(a + 1, Math.min(10, h))];
@@ -176,8 +161,7 @@ for time, type in events:  §for
       if (phase === "start") player.pause();
       if (phase === "start" || next[0] !== a || next[1] !== d) {
         visits = visits.map((v, i) => (i === g ? next : v));
-        const F = film();
-        swap(player, F, F.length - 1);
+        swap(player, frames());
       }
       if (phase === "end" && !reduced.matches) again = setTimeout(() => { if (!player.playing && player.i === player.frames.length - 1) player.play(); }, 1800);
     });
@@ -219,7 +203,7 @@ for i in range(1, n):  §for
     const most = () => (list.length > 8 ? 12 : 8), larger = (items, i) => range(i, (p) => p).filter((p) => items[p].v > items[i].v);
 
     // The loop of the chapter. A long film shows the first three numbers swap by swap, and then one number in each step.
-    function film() {
+    function frames() {
       const items = list.map((v, id) => ({ v, id })), n = items.length, all = range(n).reduce((sum, i) => sum + larger(items, i).length, 0), F = [], seen = {}, short = n - 1 + all <= 22;
       let swaps = 0, still = false;       // still: the number before this one stayed where it was
       const snap = (more) => F.push({ items: [...items], swaps, all, ...more });
@@ -296,11 +280,11 @@ for i in range(1, n):  §for
       ui.setCaption(f.cap);
     }
 
-    player = new V.Player(fig, { frames: film(), interval: 620, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
+    player = film(fig, frames(), 620, draw);
     kind = tools(ui).toggle(t("List", "Lista"), [["text", t("Six numbers", "Kuusi lukua")], ["almost", t("Almost sorted", "Melkein järjestyksessä")], ["opposite", t("Opposite order", "Käänteinen järjestys")], ["random", t("Random", "Satunnainen")]], "text", (key) => {
       which = key;
       list = LISTS[key] || shuffle(range(12, (v) => v + 1), rng(seed++));
-      replay(player, film());
+      replay(player, frames());
     });
     // A column can be dragged up and down. The arcs change at once.
     board.drag((key, x, y, phase) => {
@@ -310,7 +294,7 @@ for i in range(1, n):  §for
       if (phase !== "start" && v === list[id]) return;
       if (v !== list[id]) { which = null; kind.set(null); }
       list = list.map((q, p) => (p === id ? v : q));
-      swap(player, film(), 0);
+      swap(player, frames(), 0);
     });
     player.playWhenVisible();
   });
@@ -352,7 +336,7 @@ for i in range(n):
     const W = 50, STEP = 56, GAP = 20, size = (r) => N >> r, X = (r, p) => 330 + (p - 3.5) * STEP + (Math.floor(p / size(r)) - ((1 << r) - 1) / 2) * GAP, Y = (r) => 36 + 80 * r;
     let list = [5, 1, 2, 9, 7, 5, 4, 2], order = "levels", seed = 1, player = null;
 
-    function film() {
+    function frames() {
       const at = list.map((_, id) => [0, id]), F = [], seen = {}, comps = [0, 0, 0], moves = [0, 0, 0], left = [], ready = new Set(), names = list.map((v, id) => v + "′".repeat(list.slice(0, id).filter((q) => q === v).length));
       const snap = (more) => F.push({ at: at.map((q) => [...q]), left: [...left], ready: new Set(ready), comps: [...comps], moves: [...moves], names, ...more });
       const inPart = (r, first, len) => at.map((q, id) => ({ id, r: q[0], p: q[1], v: list[id] })).filter((q) => q.r === r && q.p >= first && q.p < first + len).sort((x, y) => x.p - y.p);
@@ -432,13 +416,13 @@ for i in range(n):
       ui.setCaption(f.cap);
     }
 
-    player = new V.Player(fig, { frames: film(), interval: 620, apply: (f, i, instant) => draw(f, instant) });
+    player = film(fig, frames(), 620, draw);
     const T = tools(ui);
-    T.toggle(t("Order", "Järjestys"), [["levels", t("Level by level", "Taso kerrallaan")], ["calls", t("As in the code", "Kuten koodissa")]], "levels", (key) => { order = key; replay(player, film()); });
+    T.toggle(t("Order", "Järjestys"), [["levels", t("Level by level", "Taso kerrallaan")], ["calls", t("As in the code", "Kuten koodissa")]], "levels", (key) => { order = key; replay(player, frames()); });
     T.button(t("Other numbers", "Muut luvut"), () => {
       const random = rng(100 + seed++);
       do list = range(N, () => 1 + Math.floor(9 * random())); while (new Set(list).size !== 7);      // two of the numbers are equal
-      replay(player, film());
+      replay(player, frames());
     });
     if (reduced.matches) player.go(player.frames.length - 1, true);
     player.playWhenVisible();
@@ -517,7 +501,7 @@ while i < greater:  §while
       return { parts, levels: Math.max(...parts.map((q) => q.level)) + 1, comparisons: parts.reduce((sum, q) => sum + q.count, 0) };
     }
 
-    function film() {
+    function frames() {
       run = sort();
       const { parts, levels, comparisons } = run, [top] = parts, p = top.pivot.v, F = [], seen = {}, items = list.map((v, id) => ({ v, id })), long = n > 50;
       const LINE = t(" The line shows its height, and every element is compared with it.", " Viiva näyttää sen korkeuden, ja jokaista alkiota verrataan siihen.");
@@ -599,13 +583,13 @@ while i < greater:  §while
       ui.setCaption(f.cap);
     }
 
-    player = new V.Player(fig, { frames: film(), interval: 620, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
-    const T = tools(ui), again = () => { list = make(); mine = null; replay(player, film()); };
-    T.toggle(t("Pivot", "Jakoalkio"), [["random", t("random", "satunnainen")], ["first", t("first element", "ensimmäinen")]], "random", (key) => { rule = key; mine = null; replay(player, film()); });
+    player = film(fig, frames(), 620, draw);
+    const T = tools(ui), again = () => { list = make(); mine = null; replay(player, frames()); };
+    T.toggle(t("Pivot", "Jakoalkio"), [["random", t("random", "satunnainen")], ["first", t("first element", "ensimmäinen")]], "random", (key) => { rule = key; mine = null; replay(player, frames()); });
     T.toggle(t("List", "Lista"), [["random", t("random", "satunnainen")], ["sorted", t("sorted", "järjestetty")], ["opposite", t("opposite order", "käänteinen")], ["few", t("few different", "vain muutama eri arvo")]], "random", (key) => { kind = key; again(); });
     T.toggle(t("Elements", "Alkioita"), [[16, "16"], [200, "200"]], 16, (size) => { n = size; again(); });
     // A click on a column makes it the pivot of the first partition.
-    board.pick((key) => { mine = +key.slice(1); replay(player, film()); });
+    board.pick((key) => { mine = +key.slice(1); replay(player, frames()); });
     player.playWhenVisible();
   });
 
@@ -780,11 +764,11 @@ while i < greater:  §while
     }
 
     /* ---- both */
-    const film = () => (view === "tree" ? treeFilm() : chartFilm()), last = () => { const F = film(); swap(player, F, F.length - 1); };
-    player = new V.Player(fig, { frames: film(), interval: 900, apply(f, i, instant) { (view === "tree" ? drawTree : drawChart)(f, instant && !(player && player.soft)); } });
-    const T = tools(ui), only = () => { shuffler.style.display = view === "tree" ? "" : "none"; slider.input.parentNode.style.display = view === "tree" ? "none" : ""; };
-    T.toggle("", [["tree", t("Three cards", "Kolme korttia")], ["chart", t("Longer lists", "Pidemmät listat")]], "tree", (key) => { view = key; held = null; only(); replay(player, film()); });
-    shuffler = T.button(t("Shuffle the cards", "Sekoita kortit"), () => { const old = cards; while (same(old, cards)) cards = shuffle([1, 2, 3], rng(seed++)); replay(player, film()); }, "is-primary");
+    const frames = () => (view === "tree" ? treeFilm() : chartFilm()), last = () => swap(player, frames());
+    player = film(fig, frames(), 900, (f, instant) => (view === "tree" ? drawTree : drawChart)(f, instant));
+    const T = tools(ui), only = () => { shuffler.hidden = view !== "tree"; slider.input.parentNode.hidden = view === "tree"; };
+    T.toggle("", [["tree", t("Three cards", "Kolme korttia")], ["chart", t("Longer lists", "Pidemmät listat")]], "tree", (key) => { view = key; held = null; only(); replay(player, frames()); });
+    shuffler = T.button(t("Shuffle the cards", "Sekoita kortit"), () => { const old = cards; while (same(old, cards)) cards = shuffle([1, 2, 3], rng(seed++)); replay(player, frames()); }, "is-primary");
     const pickN = (value) => { n = 20 * Math.max(1, Math.min(50, Math.round(value / 20))); slider.set(n); if (view === "tree") return; player.touched = true; player.pause(); if (player.i < player.frames.length - 1) player.go(player.frames.length - 1); else drawChart(player.frames[player.i], false); };
     slider = T.slider(t("Length n", "Pituus n"), { min: 20, max: 1000, step: 20, value: 1000, format: comma }, pickN);
     only();
@@ -839,7 +823,7 @@ return low  §return`,
     make();
 
     // The search of the chapter. The view [from, to] is the part of the list that the picture shows. It never gets larger.
-    function film() {
+    function frames() {
       const F = [], long = n > 60, X = comma(x), seen = {};
       let low = 0, high = n, view = [0, n + 1], steps = 0;
       const zoom = () => {
@@ -925,19 +909,16 @@ return low  §return`,
     }
 
     let whole = false;
-    player = new V.Player(fig, { frames: film(), interval: 640, apply(f, i, instant) { draw(whole ? { ...f, view: [0, n + 1], was: [0, n + 1] } : f, instant && !(player && player.soft)); } });
+    player = film(fig, frames(), 640, (f, instant) => draw(whole ? { ...f, view: [0, n + 1], was: [0, n + 1] } : f, instant));
     // A new x or a new list: first the result in the whole list, and a moment later the search.
     function change() {
-      const F = film();
       clearTimeout(again);
-      whole = true; swap(player, F, F.length - 1); whole = false;
+      whole = true; swap(player, frames()); whole = false;
       if (!reduced.matches) again = setTimeout(() => { if (!player.playing && player.i === player.frames.length - 1) player.play(); }, 1400);
     }
     const setX = (v) => {
-      const max = +slider.input.max;
-      x = Math.max(0, Math.min(max, Math.round(v)));
+      x = Math.max(0, Math.min(+slider.input.max, Math.round(v)));
       slider.set(x);
-      slider.input.style.setProperty("--p", `${(100 * x) / max}%`);       // the kit still counts with the first maximum
       change();
     };
     const T = tools(ui), top = () => numbers[n - 1] + 3;
@@ -1044,7 +1025,7 @@ return low  §return`,
       return known[key];
     }
 
-    function film() {
+    function frames() {
       run = sorted(kind, counter);
       const { rows, levels, heap, insertion, count } = run, F = [], bad = kind === "bad", first = rows[1].filter((q) => q.kind === "part").map((q) => q.last - q.first);
       const end = heap ? levels + heap.count / N : levels + 1, all = end + insertion / N;        // where insertion sort begins, and the height of the whole picture
@@ -1109,10 +1090,10 @@ return low  §return`,
       ui.setCaption(f.cap);
     }
 
-    player = new V.Player(fig, { frames: film(), interval: 680, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
+    player = film(fig, frames(), 680, draw);
     const T = tools(ui);
-    T.toggle(t("List", "Lista"), [["random", t("random", "satunnainen")], ["sorted", t("sorted", "järjestetty")], ["opposite", t("opposite order", "käänteinen")], ["bad", t("bad", "huono")]], "random", (key) => { kind = key; replay(player, film()); });
-    T.toggle(t("Counter", "Laskuri"), [[true, t("on", "käytössä")], [false, t("off", "pois")]], true, (key) => { counter = key; replay(player, film()); });
+    T.toggle(t("List", "Lista"), [["random", t("random", "satunnainen")], ["sorted", t("sorted", "järjestetty")], ["opposite", t("opposite order", "käänteinen")], ["bad", t("bad", "huono")]], "random", (key) => { kind = key; replay(player, frames()); });
+    T.toggle(t("Counter", "Laskuri"), [[true, t("on", "käytössä")], [false, t("off", "pois")]], true, (key) => { counter = key; replay(player, frames()); });
     if (reduced.matches) player.go(player.frames.length - 1, true);
     player.playWhenVisible();
   });

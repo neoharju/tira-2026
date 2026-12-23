@@ -8,9 +8,24 @@
    Lines    thousands of straight lines that stay where they are: the streets of a map
    Program  the same program in C++ and in Python, with one switch for the whole site. It can have several versions,
             light the lines that run now, and cross out a line that isn't possible.
+   inPython   true if the code of the page is in Python now: inPython() ? "_first" : "first_". inPython(fn) also calls fn
+            when the reader changes the language, so that the names in a drawing can change too.
    t        a text in the language of the page: t("in English", "suomeksi")
    comma, fixed, plural   numbers in the format of the page: comma(16384), fixed(2.84, 1), plural(3, "step")
-   tools    buttons, switches and sliders below a figure
+   num, minus, nb   a small number with a real minus sign, a subtraction such as 5 − (−3), and a formula that stays on
+            one line: num(-3), minus(5, -3), nb("7 · 14 = 98")
+   tools    buttons, switches and sliders below a figure. `hidden` hides a tool in a view that doesn't need it:
+            button.hidden = true, slider.el.hidden = true
+   film     a film whose steps are in a list: film(fig, steps, 900, draw) calls draw(step, instant) for each of them
+   swap     gives such a film other steps after a change by the reader: swap(player, steps) shows the last one, and
+            swap(player, steps, 3) shows step 3. The shapes that both films have move to their new places.
+   replay   the same, but the new film plays from its beginning: replay(player, steps)
+   story    a film that goes on when the reader presses a button
+   pointer  the arrow with the name of a variable, below a cell of a list: L.push(...pointer("i", x, y, "is-cur"))
+   crown    a small crown with its middle at (x, y), which marks the best one or stands for a queen on a chessboard:
+            L.push(...crown("best", x, y, size, "is-c3"))
+   graph    round nodes and the lines between them, with or without arrow heads and weights (see "graphs" below)
+   Pool     soft colour around a part of a graph, which runs along the edges like a liquid
 
    A shape of a board:
      { k, t: "cell" | "dot" | "text" | "line" | "path" | "area",
@@ -287,6 +302,13 @@
       this.svg.addEventListener("click", (e) => { const q = e.target.closest("[data-key]"); if (q && q.classList.contains("is-pick")) fn(q.dataset.key, e); });
     }
 
+    // Calls fn(key) when the mouse comes to a shape with is-pick, or when the arrow keys choose it.
+    hover(fn) {
+      this.onHover = fn;
+      this.keys();
+      this.svg.addEventListener("pointerover", (e) => { const q = e.pointerType === "mouse" && e.target.closest("[data-key]"); if (q && q.classList.contains("is-pick")) fn(q.dataset.key); });
+    }
+
     /* The keyboard. Tab comes to the drawing, an arrow key goes to the next shape in its direction, and Enter does
        what a click does. Enter also takes a shape with is-grab: then the arrow keys move it, and Enter puts it down.
        Each board with pick() or drag() has this. */
@@ -320,6 +342,7 @@
       this.last = this.middle(d);
       this.voice.textContent = `${d.say || [d.s, d.sub].filter((t) => t != null && t !== "").join(", ") || T.part} (${list.indexOf(d) + 1} ${T.of} ${list.length})`;
       this.mark(true);
+      if (this.onHover) this.onHover(this.chosen);
     }
     // Puts the ring around the chosen shape. A board that is wider than the screen scrolls to it.
     mark(show = false) {
@@ -502,25 +525,28 @@
         });
         const set = (key) => list.forEach(([k, b]) => b.setAttribute("aria-pressed", String(k === key)));
         box.appendChild(group);
-        return { set };
+        return { set, el: group };
       },
       slider(name, { min, max, step = 1, value, format = String }, fn) {
         const out = h("span", { class: "viz-label st-val pf-val" });
         const input = h("input", { type: "range", class: "viz-range st-slider", min, max, step, value, "aria-label": name });
-        const show = () => { input.style.setProperty("--p", `${max > min ? ((input.value - min) / (max - min)) * 100 : 0}%`); out.textContent = format(+input.value); input.setAttribute("aria-valuetext", out.textContent); };
+        const show = () => { const a = +input.min, b = +input.max; input.style.setProperty("--p", `${b > a ? ((input.value - a) / (b - a)) * 100 : 0}%`); out.textContent = format(+input.value); input.setAttribute("aria-valuetext", out.textContent); };
         input.addEventListener("input", () => { show(); fn(+input.value); });
         input.addEventListener("keydown", (e) => e.stopPropagation());   // the arrow keys move the slider, not a player
-        box.append(h("span", { class: "ix-ctl" }, h("span", { class: "viz-label", text: name }), input, out));
+        new MutationObserver(show).observe(input, { attributes: true, attributeFilter: ["min", "max"] });   // a figure can change the ends
+        const el = h("span", { class: "ix-ctl" }, h("span", { class: "viz-label", text: name }), input, out);
+        box.append(el);
         show();
-        return { input, set: (v) => { input.value = v; show(); } };
+        return { input, set: (v) => { input.value = v; show(); }, el };
       },
       // A line of text that the reader can change. `clean` can repair what was typed.
       text(name, { value, max = 64, width = 12, clean = (v) => v }, fn) {
         const input = h("input", { type: "text", class: "viz-input", value, maxlength: max, spellcheck: "false", autocomplete: "off", autocapitalize: "off", "aria-label": name, style: `width:${width}rem` });
         input.addEventListener("input", () => { const v = clean(input.value); if (v !== input.value) input.value = v; fn(v); });
         input.addEventListener("keydown", (e) => e.stopPropagation());   // the arrow keys move in the text, not in a player
-        box.append(h("span", { class: "ix-ctl is-text" }, h("span", { class: "viz-label", text: name }), input));
-        return { input, set: (v) => { input.value = v; } };
+        const el = h("span", { class: "ix-ctl is-text" }, h("span", { class: "viz-label", text: name }), input);
+        box.append(el);
+        return { input, set: (v) => { input.value = v; }, el };
       },
       space() { box.appendChild(h("span", { class: "viz-sep" })); },
     };
@@ -572,7 +598,7 @@
      them, so the line of the player is also the way back. A step can have its own length in milliseconds (`ms`). */
   function story(fig, frames, draw, interval = 1500) {
     let soft = false;
-    const player = new V.Player(fig, { frames, interval, apply(f, i, instant) { this.interval = f.ms || interval; draw(f, instant && !soft); } });
+    const player = new V.Player(fig, { frames, interval, apply(f, i, instant) { this.interval = f.ms || interval; draw(f, instant && !soft && !this.soft); } });
     player.add = (more) => {
       player.touched = true;
       const old = player.frames.slice(0, player.i + 1).slice(-60);
@@ -582,6 +608,91 @@
       if (more.length > 1) player.play();
     };
     return player;
+  }
+
+  // A film whose steps come from a list. The first one is drawn at once, and the others move.
+  function film(fig, frames, interval, draw) {
+    let player = null;
+    player = new V.Player(fig, { frames, interval, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
+    return player;
+  }
+  // Shows a new film at step i. It counts as a change by the reader, so the figure doesn't begin to play by itself.
+  function swap(player, frames, i = frames.length - 1) {
+    player.touched = true;
+    player.soft = true;
+    player.i = Math.min(i, frames.length - 1);
+    player.setFrames(frames, true);
+    player.soft = false;
+  }
+  // Shows a new film from its beginning. Without motion, its last step is there at once.
+  function replay(player, frames) {
+    player.touched = true;
+    player.setFrames(frames);
+    if (reduced.matches) player.go(frames.length - 1, true); else player.play();
+  }
+  // The point of the arrow is at (x, y), and the name stands below it.
+  const pointer = (name, x, y, c, more = {}) => [{ k: `${name}-a`, t: "line", x, y: y + 20, x2: x, y2: y, head: 8, c, ...more }, { k: `${name}-n`, t: "text", x, y: y + 31, s: name, f: 14, c: `is-code ${c}`, ...more }];
+
+  // Six lines, a band and three stones. All of them move in the same way, so the crown can fly.
+  function crown(k, x, y, size, c, more = {}) {
+    const P = [[-0.46, 0.26], [-0.52, -0.24], [-0.24, 0.06], [0, -0.4], [0.24, 0.06], [0.52, -0.24], [0.46, 0.26]].map(([a, b]) => [x + a * size, y + b * size]);
+    return [...P.slice(1).map((p, i) => ({ k: `${k}l${i}`, t: "line", x: P[i][0], y: P[i][1], x2: p[0], y2: p[1], c: `is-bold ${c}`, g: 0.2, ...more })),
+      { k: `${k}b`, t: "cell", x, y: y + 0.31 * size, w: 0.94 * size, h: 0.17 * size, r: 2, c: `${c} is-f`, g: 0.2, z: 0.3, ...more },
+      ...[1, 3, 5].map((i) => ({ k: `${k}s${i}`, t: "dot", x: P[i][0], y: P[i][1] - 1, r: 0.085 * size, c: `${c} is-f`, g: 0.2, z: 0.3, ...more }))];
+  }
+
+  /* ------------------------------------------------------------ graphs */
+  /* A graph for a board. `at` has the place [x, y] of each node, and an edge is [a, b], or [a, b, weight], or
+     [a, b, weight, bend], where the middle of the line moves to the right by `bend`. If a directed graph has an edge
+     in both directions, both are bent by themselves. The order of the edges is the order of the neighbours.
+       G.next[v]               the neighbours of v
+       G.find(a, b)            the number of the edge from a to b, or -1
+       G.line(a, b)            the line between two nodes without the parts inside the circles, and its middle (`mid`)
+     These give lists of shapes, in the order in which they lie above each other:
+       G.edges(look)           the thin lines of all edges
+       G.way(k, nodes, more)   bright lines along a path [0, 3, 4], or along the pairs [[0, 3], [0, 2]]. A new one grows from
+                               its first node to its second one. With is-cur or is-flow, light runs along it.
+       G.weights(look)         the weight at the middle of each edge
+       G.nodes(look)           the nodes
+     look(v), look(e, a, b) and more(i, a, b) say what is different about one of them, as classes or with everything that a
+     shape can have: "is-done", or { c: "is-cur is-f", g: 0.3 }. If the nodes get other places, make a new graph with the
+     same edges and draw it: the keys are the same, so the nodes and the lines move there. */
+  function graph({ at, edges, r = 20, f = 16, name = String, directed = false, key = "" }) {
+    const next = at.map(() => []), index = new Map(), of = (q) => (typeof q === "string" ? { c: q } : q || {});
+    edges.forEach(([a, b], e) => { next[a].push(b); index.set(`${a},${b}`, e); if (!directed) { next[b].push(a); index.set(`${b},${a}`, e); } });
+    const find = (a, b) => index.get(`${a},${b}`) ?? -1;
+    function line(a, b) {
+      const e = find(a, b), own = e < 0 ? 0 : edges[e][3] ?? (directed && find(b, a) >= 0 ? 13 : 0), bend = e >= 0 && edges[e][0] !== a ? -own : own;
+      const [x1, y1] = at[a], [x2, y2] = at[b], d = Math.hypot(x2 - x1, y2 - y1) || 1, nx = ((y1 - y2) / d) * bend, ny = ((x2 - x1) / d) * bend, qx = (x1 + x2) / 2 + 2 * nx, qy = (y1 + y2) / 2 + 2 * ny;
+      const cut = (x, y, far) => { const l = Math.hypot(qx - x, qy - y) || 1; return [x + ((qx - x) / l) * far, y + ((qy - y) / l) * far]; };
+      const p = cut(x1, y1, r + 1), q = cut(x2, y2, r + (directed ? 5 : 1));
+      return { x: p[0], y: p[1], x2: q[0], y2: q[1], ...(bend ? { q: [qx, qy] } : {}), mid: [(x1 + x2) / 2 + nx, (y1 + y2) / 2 + ny] };
+    }
+    const shape = (k, a, b, more) => { const { mid, ...l } = line(a, b); return { k: key + k, t: "line", ...l, head: directed ? 10 : 0, g: 0, ...more }; };
+    return {
+      at, next, find, line,
+      edges: (look = () => "") => edges.map(([a, b], e) => shape(`e${e}`, a, b, of(look(e, a, b)))),
+      way: (k, nodes, more = "") => (Array.isArray(nodes[0]) ? nodes : nodes.slice(1).map((b, i) => [nodes[i], b])).map(([a, b], i) => {
+        const l = line(a, b);
+        return shape(`${k}${a}-${b}`, a, b, { c: "is-cur is-bold", g: 0.2, start: [l.x, l.y], time: 0.4, ease: "io", ...of(typeof more === "function" ? more(i, a, b) : more) });
+      }),
+      weights: (look = () => "") => edges.map(([a, b, w], e) => { const [x, y] = line(a, b).mid; return w == null ? null : { k: `${key}w${e}`, t: "cell", x, y, w: 27, h: 21, r: 6, s: String(w), f: 13, g: 0, z: 0.2, ...of(look(e, a, b)) }; }),
+      nodes: (look = () => "") => at.map(([x, y], v) => ({ k: `${key}n${v}`, t: "dot", x, y, r, s: name(v), f, g: 0, z: 0.4, ...of(look(v)) })),
+    };
+  }
+  /* Soft colour around a part of a graph, below the shapes of the board. set() gets its lines [x, y, x2, y2, colour, from, to],
+     where the colour is its number in `colours`. Each line runs from its first end to its second end while the clock of the
+     board goes from `from` to `to`, and lines of the same colour melt together. A line without a length is a drop around one node. */
+  class Pool {
+    constructor(board, colours, { width = 60, rim = 1.6, tint = 15, edge = 46 } = {}) {
+      const mix = (c, share) => `color-mix(in srgb, ${c} ${share}%, var(--fig))`;
+      this.n = colours.length;
+      this.lines = new Lines(board, [...colours.map((c) => [mix(c, edge), width]), ...colours.map((c) => [mix(c, tint), width - 2 * rim])], { light: 0 });
+    }
+    set(list) {
+      const both = (f) => [...list.map((q) => f(q, 0)), ...list.map((q) => f(q, this.n))];      // first all rims, then what is inside
+      this.lines.set({ ends: both((q) => q.slice(0, 4)).flat(), kind: both((q, more) => q[4] + more), from: both((q) => q[5] ?? 0), to: both((q) => q[6] ?? q[5] ?? 0) });
+    }
   }
 
   /* The code next to a figure of Parts I and II, in C++ and in Python. A mark at the end of a line gives the line a name
@@ -638,6 +749,8 @@
     el.classList.toggle("is-off", on);
   }
   const t = (en, fi) => (V.lang === "en" ? en : fi);
+  // Does the reader see the code in Python? With `fn`, it also runs after each change of the language.
+  const inPython = (fn) => { if (fn) document.addEventListener("tira:code", fn); return FI || document.documentElement.dataset.code === "python"; };
 
   // A line of numbers below a drawing.
   function facts(parent) {
@@ -656,6 +769,9 @@
   const plural = (n, one, many = `${one}s`) => `${typeof n === "number" ? n.toLocaleString(LOCALE) : n} ${n === 1 ? one : many}`;
   const comma = (n) => Math.round(n).toLocaleString(LOCALE);
   const range = (n, f = (i) => i) => Array.from({ length: n }, (_, i) => f(i));
+  const nb = (text) => text.replace(/ /g, "\u00a0");
+  const num = (x) => String(x).replace("-", "\u2212");
+  const minus = (a, b) => nb(`${num(a)} \u2212 ${b < 0 ? `(${num(b)})` : b}`);
 
-  V.kit = { Board, Points, Lines, Program, t, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, story, plural, comma, fixed, range };
+  V.kit = { Board, Points, Lines, Program, inPython, t, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, pointer, crown, graph, Pool, onView, film, swap, replay, story, plural, comma, fixed, num, minus, nb, range };
 })();

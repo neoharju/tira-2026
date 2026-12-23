@@ -4,28 +4,7 @@
   "use strict";
   const V = window.TiraViz;
   if (!V || !V.kit) return;
-  const { Board, Points, Program, t, tools, story, rng, ramp, comma, plural, range, onView } = V.kit;
-
-  const nb = (text) => text.replace(/ /g, "\u00a0");                       // a formula stays on one line
-  const num = (x) => String(x).replace("-", "\u2212");                     // a real minus sign
-  const minus = (a, b) => nb(`${num(a)} \u2212 ${b < 0 ? `(${num(b)})` : b}`);
-
-  // Shows a new film at step i. The shapes that both films have move to their new places.
-  function swap(player, frames, i = frames.length - 1) {
-    player.touched = true;
-    player.soft = true;
-    player.i = Math.min(i, frames.length - 1);
-    player.setFrames(frames, true);
-    player.soft = false;
-  }
-  // A film whose steps come from a list. The first one is drawn at once, and the others move.
-  function film(fig, frames, interval, draw) {
-    let player = null;
-    player = new V.Player(fig, { frames, interval, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
-    return player;
-  }
-  // The arrow with the name of a variable, below a cell of the list.
-  const pointer = (name, x, y, c, more = {}) => [{ k: `${name}-a`, t: "line", x, y: y + 20, x2: x, y2: y, head: 8, c, ...more }, { k: `${name}-n`, t: "text", x, y: y + 31, s: name, f: 14, c: `is-code ${c}`, ...more }];
+  const { Board, Points, Program, t, tools, film, swap, story, pointer, rng, ramp, comma, plural, num, minus, nb, range, onView } = V.kit;
 
   /* --------------------------------------------------------------------------- playlist
      Each song has its colour. An arc goes back to the last position of the present song, which stands in the map, and
