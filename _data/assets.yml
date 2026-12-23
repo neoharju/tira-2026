@@ -9,7 +9,7 @@ hash:
   /assets/js/site.js: 79c931b548
   /assets/js/viz-arrays.js: bceb5b3766
   /assets/js/viz-atomic.js: 2d0c2c3bcb
-  /assets/js/viz-choices.js: 82578f8def
+  /assets/js/viz-choices.js: bbe1c2110e
   /assets/js/viz-classes.js: 56eabe76ff
   /assets/js/viz-core.js: e294a9b48a
   /assets/js/viz-course.js: 13cba91e91
@@ -31,7 +31,7 @@ hash:
   /assets/js/viz-perf.js: 1a5551ba0a
   /assets/js/viz-query.js: 7c64327f90
   /assets/js/viz-recursion.js: 81b9d3812c
-  /assets/js/viz-search.js: e2b6f642b4
+  /assets/js/viz-search.js: d237b228e4
   /assets/js/viz-service.js: 8d3da2b09e
   /assets/js/viz-simd.js: d3051e1a0e
   /assets/js/viz-sort.js: abf2c48374

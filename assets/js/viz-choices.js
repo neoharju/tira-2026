@@ -4,7 +4,7 @@
   "use strict";
   const V = window.TiraViz;
   if (!V || !V.kit) return;
-  const { register, frame, reduced } = V;
+  const { register, frame } = V;
   const { Board, tools, facts, film, swap, replay, range, Lines, Points, ramp, plural, comma, Program, pointer, crown, num, bracket } = V.kit;
 
   const narrow = (fig) => fig.clientWidth < 560;
@@ -414,7 +414,7 @@ def count_sequences(missing, depth):
 
     // Many paths at the same time: each of them is a thread with its own colour and its own height, so that they don't hide each other.
     function weave(texts, moment, stubs) {
-      const { u, up } = R, E = [], K = [], A = [], Z = [], room = Math.min(0.42 * up, texts.length > 5 ? 26 : 5 * texts.length), high = (n / 2) * up, squeeze = (high - room) / high;
+      const { up } = R, E = [], K = [], A = [], Z = [], room = Math.min(0.42 * up, texts.length > 5 ? 26 : 5 * texts.length), high = (n / 2) * up, squeeze = (high - room) / high;
       const add = (x, y, x2, y2, kind, a, z) => { E.push(x, y, x2, y2); K.push(kind); A.push(a); Z.push(z); };
       for (const [x, y, x2, y2, t] of stubs) add(x, y, x2, y2, TONES, t - 0.3, t);
       texts.forEach((text, i) => {
@@ -434,7 +434,7 @@ def count_sequences(missing, depth):
       return { text, unit, rise, cw, ch, of: (i) => [x + (i % cols) * cw + 6, top + Math.floor(i / cols) * ch + ch - 6] };
     }
     function steps() {
-      const { calls, valid } = R, all = calls.length, example = { p: "example", text: `(${"()".repeat(n / 2 - 1)})`, u: 0, calls: 0, hold: 3.2 };
+      const { calls } = R, all = calls.length, example = { p: "example", text: `(${"()".repeat(n / 2 - 1)})`, u: 0, calls: 0, hold: 3.2 };
       if (R.large) return [example, ...range(SWEEP, (i) => ({ p: "sweep", u: i, calls: Math.max(1, Math.round((all * i) / SWEEP)), hold: 0.5 })), { p: "end", u: SWEEP, calls: all }];
       const seen = {};
       return [example, ...calls.map((c, i) => {
@@ -445,7 +445,7 @@ def count_sequences(missing, depth):
     }
 
     function draw(f, instant) {
-      const { u, X, Y, up, calls, valid, large } = R, L = [], end = f.p === "end", call = f.p === "call" ? f.c : null, top = Y(n / 2);
+      const { u, X, Y, calls, valid, large } = R, L = [], end = f.p === "end", call = f.p === "call" ? f.c : null, top = Y(n / 2);
       const all = tab === "same", foot = GROUND + (all ? 54 : 17), left = X0 - (all ? 31 : 17), near = all ? at : call, G = gallery(), done = valid.filter((v) => v.at < f.calls).length;
       // The triangle, with a pale line for each step that stays inside.
       L.push({ k: "area", t: "path", d: `M${X(0)} ${Y(0)}L${X(n / 2)} ${top}L${X(n)} ${Y(0)}Z`, c: "is-cur is-fill" });
@@ -509,7 +509,7 @@ def count_sequences(missing, depth):
 
     // The second view: how often is the function called with the same two numbers?
     function same(L, instant) {
-      const { u, up, X, Y, points, calls } = R, most = Math.max(...[...points.values()].map((q) => q.from.length)), r = Math.min(small ? 15 : 18, 0.43 * u), G = points.get(`${at.missing},${at.depth}`), key = `same${n},${at.missing},${at.depth}`;
+      const { u, X, Y, points, calls } = R, most = Math.max(...[...points.values()].map((q) => q.from.length)), r = Math.min(small ? 15 : 18, 0.43 * u), G = points.get(`${at.missing},${at.depth}`), key = `same${n},${at.missing},${at.depth}`;
       if (cloths !== key) {
         const fresh = cloths;
         cloths = key;
@@ -649,7 +649,7 @@ def greedy_coins(coins, x):
       f.table.forEach((list, y) => {
         if (!y) return;
         const more = greedy(y).length - list.length, on = y === x, h = 9 + 10 * more, cx = X0 + (y - 0.5) * p;
-        L.push({ k: `h${y}`, t: "area", x: cx - p / 2, y: base - 50, w: p, h: 72, r: 5, c: `is-pick ${on ? "is-cur" : "is-line is-soft"}`, say: `the sum ${y}: ${more ? `${more} too many` : "right"}` });
+        L.push({ k: `h${y}`, t: "area", x: cx - p / 2, y: base - 50, w: p, h: small ? 55 : 72, r: small ? 4 : 5, c: `is-pick ${on ? "is-cur" : "is-line is-soft"}`, say: `the sum ${y}: ${more ? `${more} too many` : "right"}` });
         L.push({ k: `s${y}`, t: "cell", x: cx, y: base - h / 2, w: p - (small ? 2 : 4), h, r: 2.5, c: more ? "is-bad is-f" : "is-ok", g: on ? 0.2 : 0, z: 0.2 });
         if (y % 5 === 0 || on || y === 1) if (on || Math.abs(y - x) > (small ? 2 : 1)) L.push({ k: `t${y}`, t: "text", x: cx, y: base + 14, s: String(y), f: 12, c: on ? "is-strong is-cur" : "" });
       });
@@ -774,7 +774,7 @@ def greedy_coins(coins, x):
       },
     });
     const board = new Board(ui, W, SIZE.rules, { min: small ? 0 : 600 }), show = facts(ui.stage);
-    let tab = "rules", rule = "short", count = 0, order = null, events = make(EXAMPLES[1]), player = null, again = 0;
+    let tab = "rules", rule = "short", count = 0, order = null, events = make(EXAMPLES[1]), player = null;
     let pair = make([[1, 3], [2, 4], [0, 5], [3, 6], [5, 7], [7, 8], [7, 9], [2, 10], [8, 11], [10, 12]]);
 
     function make(list) { return list.map(([start, end]) => ({ id: count++, start, end })); }
@@ -1007,7 +1007,8 @@ def greedy_coins(coins, x):
       go();
       return written;
     }
-    const stuck = (S) => S.digit.some((d, i) => !d && !S.options(i));
+    // Is there an empty square without a possible digit? With the rule "first empty square", at least four other empty squares have to come before it.
+    const stuck = (S, way) => { const empty = range(81).filter((i) => !S.digit[i]); return empty.findIndex((i) => !S.options(i)) >= (way === "few" ? 0 : 4); };
 
     /* Both rules run to the end. We keep the lowest and the highest number of filled squares for each part of the time,
        and the boards that the film shows. */
@@ -1017,15 +1018,16 @@ def greedy_coins(coins, x):
       for (const way of ["few", "first"]) {
         const total = solve(way), low = [], high = [], frames = [], want = new Set(range(Math.min(total, 14), (i) => i + 1)), many = Math.min(total, way === "few" ? 190 : 150);
         for (let j = 0; j <= many; j++) want.add(Math.max(1, Math.round((j * total) / many)));
-        let dead = 0;
+        let dead = null;               // the first such moment, and the number of digits that are written before the wrong one is taken back
         solve(way, (k, path, S) => {
           const c = Math.min(COLS - 1, Math.floor(((k - 1) * COLS) / total)), n = path.length;
           runs.most = Math.max(runs.most, popcount(path[n - 1][2]));
           low[c] = Math.min(low[c] ?? n, n);
           high[c] = Math.max(high[c] ?? n, n);
-          const first = !dead && (k <= 14 || want.has(k)) && stuck(S);
-          if (first) dead = k;
-          if (want.has(k)) frames.push({ k, path: path.slice(), dead: first });
+          if (dead && !dead.done && n <= dead.level) { dead.done = true; dead.lost = k - dead.k - 1; }
+          const first = !dead && stuck(S, way);
+          if (first) dead = { k, level: n, lost: 0 };
+          if (want.has(k) || first) frames.push({ k, path: path.slice(), dead: first && dead });
         });
         runs[way] = { total, low, high, frames };
       }
@@ -1067,9 +1069,10 @@ def greedy_coins(coins, x):
       for (const f of frames) {
         const [i, d, possible] = f.path[f.path.length - 1];
         if (f.k <= 2) F.push({ p: "choose", k: f.k - 1, path: f.path.slice(0, -1), i, possible, first: f.k === 1, hold: f.k === 1 ? 32 : 14 });
-        const stop = f.dead && !told;
+        const step = { k: f.k, path: f.path, i, d, dead: f.dead }, stop = f.dead && !told;
+        if (f.k <= 2) F.push({ ...step, p: "write", hold: f.k === 1 ? 28 : 12 });
+        if (stop) F.push({ ...step, p: "dead", hold: 38 }); else if (f.k > 2) F.push({ ...step, p: "run", hold: f.k <= 8 ? 5 : f.k <= 14 ? 3 : 1 });
         if (stop) told = true;
-        F.push({ p: f.k <= 2 ? "write" : stop ? "dead" : "run", k: f.k, path: f.path, i, d, hold: stop ? 36 : f.k <= 2 ? (f.k === 1 ? 28 : 12) : f.k <= 8 ? 5 : f.k <= 14 ? 3 : 1 });
       }
       F.push({ p: "end", k: total, path: frames[frames.length - 1].path });
       return F;
@@ -1127,7 +1130,7 @@ def greedy_coins(coins, x):
       if (f.p === "start") return `${81 - runs.empty} digits are given. The small digits show which ones are **still possible** in each empty square.`;
       if (f.p === "choose") return few ? (n === 1 ? "The program chooses the square with the fewest possible digits. Here there's only **one**, so it has nothing to guess." : `Now no square has fewer than **${n}** possible digits, so the program has to try them.`) : `The program chooses the first empty square, from left to right and from top to bottom. Here **${n === 1 ? "one digit is" : `${n} digits are`}** possible.`;
       if (f.p === "write") return `It writes ${popcount(f.path[f.path.length - 1][2]) > 1 ? "the smallest one," : "the digit"} ${f.d}, so this digit isn't possible any more in the same row, column and box.`;
-      if (f.p === "dead") return few ? "The red square has **no possible digit** left, so one of the digits is wrong. The program takes the last one back, and tries another." : "The red square has **no possible digit** left. But the program only sees this when it comes to this square, so until then it tries digits that can't work.";
+      if (f.p === "dead") return few ? "The red square has **no possible digit** left, so one of the digits is wrong. The program takes the last one back, and tries another." : `The last digit can't be right, because the red square has **no possible digit** left. But the program only sees this when it comes there, and it writes ${plural(f.dead.lost, "more digit")} before it takes the wrong one back.`;
       if (f.p === "run") return "The colours show the order in which the squares were filled. The program goes on like this, and takes digits back when they don't lead to a solution.";
       return few ? `The sudoku is solved, and the program has written **${comma(f.k)} digits**. If it takes the first empty square each time, it writes ${other}.` : `The sudoku is solved, but the program has written **${comma(f.k)} digits**. If it takes the square with the fewest possible digits, ${other} are enough.`;
     }

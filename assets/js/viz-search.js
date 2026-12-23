@@ -261,9 +261,9 @@ def visit(self, node):
       });
       board.draw(L, instant);
       program.set(f.p === "old" ? "old" : f.p === "new" ? "new" : f.p === "back" ? "loop" : "");
-      ui.setCaption(say(f, start));
+      ui.setCaption(say(f));
     }
-    function say(f, start) {
+    function say(f) {
       const a = name(f.node), b = name(f.from);
       if (f.p === "end") return t(`The search is back at the start, and it has found all nodes. The ${f.tree.length} edges that led to a new node form a **tree**. You can click another node to start there.`, `Haku on palannut alkuun ja löytänyt kaikki solmut. Ne ${f.tree.length} kaarta, jotka johtivat uuteen solmuun, muodostavat **puun**. Voit aloittaa haun toisesta solmusta klikkaamalla sitä.`);
       if (f.p === "old") return t(`Node ${a} has already been visited, so this call ends immediately.`, `Solmussa ${a} on jo käyty, joten tämä kutsu päättyy heti.`);
@@ -819,7 +819,7 @@ for y, x in queue:
     }
     // All lines of the large maze. The colours have moments from 0 to 100, and the way has the moments from 101 to 111.
     function paint() {
-      const { M, start, end } = now(), { order, previous, steps, far } = S, { cols, rows, floor } = M, n = order.length;
+      const { M, end } = now(), { order, previous, steps, far } = S, { cols, rows, floor } = M, n = order.length;
       let E = [], K = [], A = [], Z = [];
       const add = (a, b, kind, u, w) => { E.push(X(a), Y(a), X(b), Y(b)); K.push(kind); A.push(u); Z.push(w); }, give = (lines, timed) => { lines.set({ ends: E, kind: K, ...(timed ? { from: A, to: Z } : {}) }); E = []; K = []; A = []; Z = []; };
       for (const kind of [0, 1]) { for (let y = 0; y < rows; y++) add(y * cols, y * cols + cols - 1, kind); add(0, (rows - 1) * cols, kind); add(cols - 1, rows * cols - 1, kind); }
