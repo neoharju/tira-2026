@@ -692,6 +692,8 @@
         else if (e.key === "End") { e.preventDefault(); this.pause(); this.go(this.frames.length - 1); }
       };
       fig.addEventListener("keydown", this.onKey);
+      this.onTouch = () => { this.touched = true; this.pause(); };   // the reader uses the drawing with the keyboard
+      fig.addEventListener("viz-touch", this.onTouch);
       this.autoplay = autoplay;
       this.setFrames(frames);
     }
@@ -777,6 +779,7 @@
       this.destroyed = true;
       this.pause();
       this.fig.removeEventListener("keydown", this.onKey);
+      this.fig.removeEventListener("viz-touch", this.onTouch);
       this.bar.remove();
     }
   }

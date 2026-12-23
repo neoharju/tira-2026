@@ -22,7 +22,8 @@
        start: [x, y]       a new shape begins here and moves to its place; a line grows from here
        start: [x, y, w, h] the same for a cell or an area that begins with another size (a column that grows)
        hop                 the shape rises this far on its way, as if a hand moves it
-       g, z                the light that the shape gives, and its height above the floor } */
+       g, z                the light that the shape gives, and its height above the floor
+       say                 the name for a screen reader, if the text of the shape is not enough (only for is-pick, is-grab) } */
 (() => {
   "use strict";
   const V = window.TiraViz;
@@ -36,6 +37,13 @@
   // A colour for a value from 0 to 1: blue, violet, pink, orange, yellow.
   const ramp = (v) => { const u = Math.min(3.9999, Math.max(0, v) * 4), i = Math.floor(u); return `color-mix(in srgb, var(--vz-r${i + 1}) ${r2((u - i) * 100)}%, var(--vz-r${i}))`; };
 
+  const T = V.lang === "en" ? {
+    board: "Drawing. The arrow keys choose a part, and Enter uses it.", part: "part", of: "of",
+    held: "You hold it. The arrow keys move it, and Enter puts it down.", down: "Put down.",
+  } : {
+    board: "Kuva. Nuolinäppäimet valitsevat osan, ja Enter käyttää sitä.", part: "osa", of: "/",
+    held: "Osa on kädessäsi. Nuolinäppäimet siirtävät sitä, ja Enter laskee sen.", down: "Laskettu.",
+  };
   let boards = 0;
 
   /* --------------------------------------------------------------- board */
@@ -143,6 +151,7 @@
       for (const [k, o] of this.items) if (!seen.has(k)) { o.el.remove(); this.items.delete(k); }
       if (stage) stage.flush(instant);
       else if (moves && !this.raf) this.raf = requestAnimationFrame((t) => this.step(t));
+      if (this.chosen != null) this.mark();
     }
     step(now) {   // only without the GPU renderer
       this.raf = 0;
@@ -171,6 +180,8 @@
        A finger that starts on such a shape moves it; anywhere else it scrolls the page. */
     drag(fn) {
       let key = null;
+      this.onDrag = fn;
+      this.keys();
       this.svg.addEventListener("pointerdown", (e) => {
         const q = e.target.closest("[data-key]");
         if (!q || !q.classList.contains("is-grab") || e.button) return;
@@ -184,7 +195,95 @@
       for (const end of ["pointerup", "pointercancel"]) this.svg.addEventListener(end, (e) => { if (key == null) return; const k = key; key = null; this.svg.classList.remove("is-held"); fn(k, ...this.at(e), "end"); });
     }
     // Calls fn(key, event) when the reader clicks a shape with the class is-pick.
-    pick(fn) { this.svg.addEventListener("click", (e) => { const q = e.target.closest("[data-key]"); if (q && q.classList.contains("is-pick")) fn(q.dataset.key, e); }); }
+    pick(fn) {
+      this.onPick = fn;
+      this.keys();
+      this.svg.addEventListener("click", (e) => { const q = e.target.closest("[data-key]"); if (q && q.classList.contains("is-pick")) fn(q.dataset.key, e); });
+    }
+
+    /* The keyboard. Tab comes to the drawing, an arrow key goes to the next shape in its direction, and Enter does
+       what a click does. Enter also takes a shape with is-grab: then the arrow keys move it, and Enter puts it down.
+       Each board with pick() or drag() has this. */
+    keys() {
+      if (this.ring) return;
+      const w = this.wrap;
+      this.chosen = null;                  // the key of the shape with the ring
+      this.held = null;                    // the place of a shape that the reader holds
+      w.tabIndex = 0;
+      w.setAttribute("role", "application");
+      w.setAttribute("aria-label", T.board);
+      this.ring = h("div", { class: "bd-ring", hidden: true });
+      this.voice = h("div", { class: "bd-voice", "aria-live": "polite" });
+      w.append(this.ring, this.voice);
+      w.addEventListener("keydown", (e) => this.key(e));
+      w.addEventListener("blur", () => { this.put(); this.chosen = null; this.ring.hidden = true; });
+      // After a click, the arrow keys still belong to the player of the figure.
+      w.addEventListener("pointerdown", () => setTimeout(() => { if (document.activeElement === w) w.closest("figure").focus({ preventScroll: true }); }));
+    }
+    usable() { return this.shapes.filter((d) => d && d.k != null && d.o !== 0 && /\bis-(pick|grab)\b/.test(d.c || "")); }
+    bounds(d) {
+      if (d.t === "area") return [d.x, d.y, d.w, d.h];
+      if (d.t === "cell") return [d.x - d.w / 2, d.y - d.h / 2, d.w, d.h];
+      if (d.t === "line") return [Math.min(d.x, d.x2), Math.min(d.y, d.y2), Math.abs(d.x2 - d.x), Math.abs(d.y2 - d.y)];
+      const r = d.r || (d.t === "text" ? 14 : 8);
+      return [(d.x || 0) - r, (d.y || 0) - r, 2 * r, 2 * r];
+    }
+    middle(d) { const [x, y, w, hh] = this.bounds(d); return [x + w / 2, y + hh / 2]; }
+    choose(d, list) {
+      this.chosen = String(d.k);
+      this.last = this.middle(d);
+      this.voice.textContent = `${d.say || [d.s, d.sub].filter((t) => t != null && t !== "").join(", ") || T.part} (${list.indexOf(d) + 1} ${T.of} ${list.length})`;
+      this.mark(true);
+    }
+    // Puts the ring around the chosen shape. A board that is wider than the screen scrolls to it.
+    mark(show = false) {
+      const d = this.chosen != null && this.shapes.find((q) => q && String(q.k) === this.chosen), m = this.svg.getScreenCTM(), w = this.wrap;
+      this.ring.hidden = !d || !m;
+      if (this.ring.hidden) return;
+      const [x, y, dw, dh] = this.bounds(d), r = w.getBoundingClientRect(), z = r.width ? w.offsetWidth / r.width : 1, pad = 5;
+      const left = (m.a * x + m.e - r.left) * z + w.scrollLeft - pad, wide = m.a * dw * z + 2 * pad;
+      Object.assign(this.ring.style, { left: `${left}px`, top: `${(m.d * y + m.f - r.top) * z - pad}px`, width: `${wide}px`, height: `${m.d * dh * z + 2 * pad}px` });
+      if (!show) return;
+      if (left < w.scrollLeft) w.scrollLeft = left - 12;
+      else if (left + wide > w.scrollLeft + w.clientWidth) w.scrollLeft = left + wide - w.clientWidth + 12;
+    }
+    put() {
+      if (!this.held) return;
+      const [x, y] = this.held;
+      this.held = null;
+      this.svg.classList.remove("is-held");
+      this.onDrag(this.chosen, x, y, "end");
+      this.voice.textContent = T.down;
+    }
+    key(e) {
+      const list = this.usable(), way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], use = e.key === "Enter" || e.key === " ";
+      if (!list.length || e.ctrlKey || e.metaKey || e.altKey || (!way && !use && !(e.key === "Escape" && this.held))) return;   // the other keys belong to the player
+      e.preventDefault();
+      e.stopPropagation();
+      this.wrap.closest("figure").dispatchEvent(new Event("viz-touch"));   // a figure that plays by itself stops
+      if (this.held) {
+        if (!way) { this.put(); return; }
+        const far = e.shiftKey ? 40 : 8, [x, y] = this.held;
+        this.held = [Math.max(0, Math.min(this.w, x + way[0] * far)), Math.max(0, Math.min(this.h, y + way[1] * far))];
+        this.onDrag(this.chosen, ...this.held, "move");
+        return;
+      }
+      const now = list.find((d) => String(d.k) === this.chosen), near = (rate) => { let best = null, least = Infinity; for (const d of list) { const c = rate(...this.middle(d), d); if (c < least) { least = c; best = d; } } return best; };
+      if (!now) { this.choose(this.last ? near((x, y) => Math.hypot(x - this.last[0], y - this.last[1])) : list[0], list); return; }
+      if (way) {
+        const [x, y] = this.middle(now);
+        const next = near((a, b, d) => { const along = (a - x) * way[0] + (b - y) * way[1], off = Math.abs((a - x) * way[1]) + Math.abs((b - y) * way[0]); return d === now || along < 1 ? Infinity : along + 2.2 * off; });
+        if (next) this.choose(next, list);
+      } else if (this.onDrag && /\bis-grab\b/.test(now.c)) {
+        this.held = this.middle(now);
+        this.svg.classList.add("is-held");
+        this.voice.textContent = T.held;
+        this.onDrag(this.chosen, ...this.held, "start");
+      } else if (this.onPick) {
+        const el = this.items.get(this.chosen).el, r = el.getBoundingClientRect();
+        this.onPick(this.chosen, { target: el, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, key: e.key, shiftKey: e.shiftKey });
+      }
+    }
     // The place of a pointer event in the units of the board.
     at(e) { const m = this.svg.getScreenCTM(); return m ? [(e.clientX - m.e) / m.a, (e.clientY - m.f) / m.d] : [0, 0]; }
   }
