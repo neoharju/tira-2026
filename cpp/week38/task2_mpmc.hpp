@@ -13,10 +13,10 @@ namespace w38 {
 
 // A queue for at most `capacity` values: 2, 4, 8, ... Any number of threads can
 // call both functions at the same time. try_push returns false if the queue is
-// full, and try_pop returns nothing if it is empty. "Full" and "empty" can also
-// be the answer while another thread is in the middle of its operation on the
-// cell that we need. The values of one producer leave the queue in the order in
-// which it put them in.
+// full, and try_pop returns nothing if it is empty. No call waits for another
+// thread: if that thread is in the middle of its operation on the cell that we
+// need, "full" or "empty" is the answer too. The values of one producer leave the
+// queue in the order in which it put them in.
 template <class Env, class T>
 class MpmcQueue {
     template <class U>

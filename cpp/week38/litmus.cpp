@@ -5,6 +5,7 @@
 // In every interleaving of these four lines, at least one thread reads 1. This
 // program runs them a million times on two cores and counts. How often both threads
 // read 0 depends on the CPU, and also on what else the machine does.
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -28,10 +29,11 @@ struct Shared {
 // The time stamp counter of the CPU. All cores have the same one.
 std::uint64_t cycles() { return __rdtsc(); }
 
-// "1" is the number of the round, and "0" is any smaller number. So nobody has to set
-// the variables back between two rounds.
+// How often no thread, one thread, and both threads read 1. "1" is the number of the
+// round, and "0" is any smaller number. So nobody has to set the variables back
+// between two rounds.
 template <std::memory_order store, std::memory_order load>
-void run(const char* name) {
+std::array<std::size_t, 3> how_many_read_1() {
     Shared s;
     std::vector<char> saw[2] = {std::vector<char>(rounds + 1), std::vector<char>(rounds + 1)};
     w38::on_cores(2, [&](unsigned me) {
@@ -57,9 +59,9 @@ void run(const char* name) {
             result[round] = other.load(load) >= round;
         }
     });
-    std::size_t count[3] = {};
-    for (std::uint32_t round = 1; round <= rounds; ++round) ++count[saw[0][round] + saw[1][round]];
-    std::println("{:<34} {:>12} {:>12} {:>12}", name, count[0], count[1], count[2]);
+    std::array<std::size_t, 3> count{};
+    for (std::uint32_t round = 1; round <= rounds; ++round) ++count[static_cast<std::size_t>(saw[0][round] + saw[1][round])];
+    return count;
 }
 
 }  // namespace
@@ -70,9 +72,11 @@ int main() {
         return 1;
     }
     std::println("a million rounds on the CPUs {} and {}", w38::cores()[0], w38::cores()[1]);
-    std::println("{:<34} {:>12} {:>12} {:>12}", "how many threads read 1:", "none", "one", "both");
+    const auto row = [](const char* name, const auto& a, const auto& b, const auto& c) { std::println("{:<34} {:>12} {:>12} {:>12}", name, a, b, c); };
+    const auto counts = [&row](const char* name, const std::array<std::size_t, 3>& n) { row(name, n[0], n[1], n[2]); };
     using enum std::memory_order;
-    run<relaxed, relaxed>("relaxed");
-    run<release, acquire>("release and acquire");
-    run<seq_cst, seq_cst>("seq_cst");
+    row("how many threads read 1:", "none", "one", "both");
+    counts("relaxed", how_many_read_1<relaxed, relaxed>());
+    counts("release and acquire", how_many_read_1<release, acquire>());
+    counts("seq_cst", how_many_read_1<seq_cst, seq_cst>());
 }

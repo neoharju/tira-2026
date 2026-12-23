@@ -6,11 +6,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <fstream>
-#include <thread>
-
-#include "env.hpp"
+#include <print>
+#include <utility>
 
 namespace w38 {
 
@@ -54,6 +55,16 @@ void on_cores(unsigned threads, const std::function<void(unsigned)>& f) {
             f(i);
         });
     }
+}
+
+Watchdog::Watchdog(std::string message, std::chrono::minutes limit) {
+    thread_ = std::jthread([this, limit, message = std::move(message)](const std::stop_token& stop) {
+        std::unique_lock lock(mutex_);
+        if (wake_.wait_for(lock, stop, limit, [] { return false; }) || stop.stop_requested()) return;
+        std::println("{}", message);
+        std::fflush(nullptr);
+        std::_Exit(EXIT_FAILURE);
+    });
 }
 
 }  // namespace w38

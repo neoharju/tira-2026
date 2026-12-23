@@ -14,8 +14,8 @@ namespace w38 {
 
 // The owner, one thread, puts values in at the bottom and takes them out at the
 // bottom: the last one first. Any other thread can take a value from the top:
-// the oldest one first. The deque has no limit: its array grows. A value is at
-// most 8 bytes, for example a pointer.
+// the oldest one first. No call waits for another thread. The deque has no limit:
+// its array grows. A value is at most 8 bytes, for example a pointer.
 template <class Env, class T>
 class WorkDeque {
     template <class U>

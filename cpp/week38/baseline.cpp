@@ -109,10 +109,10 @@ bool CoupledTree::insert(Key key, Value value) {
     if (n->count == capacity) {  // the tree grows
         Node* const root = new Node(n->level + 1);
         root->children[0] = n;
-        root->latch.lock();
         split(n, root);
+        n->latch.unlock();   // so nobody ever latches a node while it holds one below it
+        root->latch.lock();  // nobody else can find this node before `top` is free
         root_ = root;
-        n->latch.unlock();
         n = root;
     }
     top.unlock();
@@ -145,7 +145,7 @@ bool CoupledTree::insert(Key key, Value value) {
 }
 
 // Moves the larger half of a full node to a new node on its right. The node and its
-// parent are latched, and the parent has room.
+// parent are latched (or nobody else can find the parent yet), and the parent has room.
 void CoupledTree::split(Node* node, Node* parent) {
     Node* const right = new Node(node->level);
     constexpr std::ptrdiff_t half = capacity / 2;

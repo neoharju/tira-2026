@@ -9,6 +9,7 @@
 // effect of the memory model (model.hpp).
 #include <algorithm>
 #include <cstdint>
+#include <format>
 #include <map>
 #include <print>
 #include <string>
@@ -34,6 +35,7 @@ void table(std::string_view name, const std::vector<programs::Program>& programs
         }
         for (const model::Need& n : model::weaken_each(p.scenario, options)) {
             std::string file = n.weaken.file.substr(n.weaken.file.find_last_of('/') + 1);
+            if (file == "programs.hpp") continue;  // the test itself
             auto& found = places[{std::move(file), n.weaken.line, n.weaken.column, n.operation,
                                   std::format("{} -> {}", model::name(n.was), model::name(n.weaken.order))}];
             if (found.first.empty() && !n.result.ok) found = {p.text, n.result.what};

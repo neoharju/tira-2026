@@ -127,8 +127,9 @@ public:
     OlcTree& operator=(const OlcTree&) = delete;
 
     // Task 6 (task6_olc.hpp). The value of the key, or nothing. Any thread, at any
-    // time. It writes to no node: other threads can read the same nodes in their
-    // own caches.
+    // time. It sees every insert that happens before the call, and perhaps one that
+    // another thread makes at the same time. It writes to no node: other threads can
+    // read the same nodes in their own caches.
     std::optional<Value> find(Key key) const;
 
     // Task 6. Appends the pairs with lo <= key <= hi to `out`, in increasing order.

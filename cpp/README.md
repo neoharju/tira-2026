@@ -201,6 +201,7 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 36 | 4 | `week36/task4_groups.hpp` (a class) |
 | 37 | 1, 3–8 | `week37/task1_csv.cpp`, `week37/task3_json.cpp` … `week37/task8_table.cpp` |
 | 37 | 2 | `week37/task2_strings.hpp` |
+| 38 | 1–8 | `week38/task1_spsc.hpp` … `week38/task8_scenarios.hpp` (templates; the tests also use them with the model checker) |
 | 39 | 1–3, 6, 8 | `week39/task1_arena.hpp` … `week39/task3_thread_cache.hpp`, `week39/task6_log.hpp`, `week39/task8_pool.hpp` (classes) |
 | 39 | 4, 5, 7 | `week39/task4_fragmentation.cpp`, `week39/task5_direct.cpp`, `week39/task7_reader.cpp` |
 | 40 | 1–4 | the folder `week40/systems`, which your teacher gives you |
@@ -232,6 +233,7 @@ own copies.
 * **Weeks 33 and 34:** generated numbers, text, orders and programs for an
   interpreter.
 * **Weeks 35–37:** generated keys, tables, CSV and JSON files, and numbers.
+* **Week 38:** generated numbers, trees of tasks, and histories.
 * **Week 39:** generated traces of allocations, and files that the benchmark
   writes itself. Set the variable `TIRA_SCRATCH` to a folder that exists, on an
   SSD with 1.5 GB of free space. `/tmp` is often in memory, and then you
@@ -255,6 +257,20 @@ own copies.
   them.
 
 ## Notes for weeks 35–40
+
+* All structures of week 38 are for more than one thread. Thus run all of its
+  tests in the `tsan` preset too. The tests with the name "every order of
+  small programs" use the model checker of the week (`week38/model.hpp`). It
+  uses one thread, and it shows you the exact order of the steps that breaks
+  your code. Thus make these tests pass first.
+* Week 38 has two more programs. `w38_litmus` runs the puzzle of the chapter on
+  two cores of your computer. `w38_orders` makes the memory orders of your
+  structures weaker, one at a time, and it tells you which of them are
+  necessary:
+
+```bash
+./build/release/week38/w38_orders
+```
 
 * Week 39 uses `O_DIRECT` and io_uring. Many containers and some servers do
   not let a program use io_uring. Then the tests and the benchmark tell you so,

@@ -224,6 +224,7 @@ struct Thread {
     bool paused = false;
     std::uint32_t asleep = nothing;  // the atomic on which it sleeps
     int idle = 0;                    // rounds of a waiting loop in which nothing was new
+    int alone = 0;                   // pauses since its last change of an atomic, if nobody may wait
     Where where;
     std::vector<Seen> watched;       // what it read since its last pause
 };
@@ -370,6 +371,7 @@ public:
         reach({Kind::store, id, true, order == Order::seq_cst}, where);
         Thread& me = tick();
         Variable& v = use(id, where);
+        if (value != v.stores.back().value) me.alone = 0;
         Store s = new_store(value, releases(order) ? me.clock : me.released);
         if (order == Order::seq_cst) s.seq_cst = step_;
         v.stores.push_back(s);
@@ -512,7 +514,13 @@ public:
             std::uint32_t& seen = v.stores.back().seen.t[now_running()];
             seen = std::min(seen, me.clock.t[now_running()]);  // a store arrives some day: after a pause, an old value is over
         }
-        if (!has_news(me)) {
+        if (options_.nobody_waits) {
+            // The other threads may have lost their cores. If this one still finds nothing
+            // new after some rounds, and has changed nothing, then it needs them. (A loop
+            // that tries a compare-exchange again needs only one more round.)
+            if (has_news(me)) me.alone = 0;
+            else if (++me.alone > 3) fail(std::format("{} waits for another thread in {}, and that one may have lost its core", thread_name(running_), location(where)), where);
+        } else if (!has_news(me)) {
             me.paused = true;
             me.where = where;
             me.next = {Kind::pause, nothing, false, false};
@@ -599,7 +607,7 @@ private:
             t.last_fence = 0;
             t.finished = t.paused = false;
             t.asleep = nothing;
-            t.idle = 0;
+            t.idle = t.alone = 0;
             t.watched.clear();
             t.next = {};
         }
@@ -920,7 +928,8 @@ private:
     // A read-modify-write goes directly after the value that it read. It carries
     // on what that store released (a "release sequence").
     void push_update(Variable& v, std::uint64_t value, Order order) {
-        const Thread& me = threads_[now_running()];
+        Thread& me = threads_[now_running()];
+        if (value != v.stores.back().value) me.alone = 0;
         Store s = new_store(value, releases(order) ? me.clock : me.released);
         s.release.join(v.stores.back().release);
         if (order == Order::seq_cst) s.seq_cst = step_;

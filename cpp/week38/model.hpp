@@ -63,6 +63,7 @@ struct Options {
     std::uint64_t random = 1'000;        // begin with so many random ones: they find most bugs quickly
     std::uint64_t seed = 1;
     int steps = 5'000;                   // an execution with more steps than this never ends
+    bool nobody_waits = false;           // a thread that waits for another one is an error: for structures without locks
     const Weaken* weaken = nullptr;
 };
 

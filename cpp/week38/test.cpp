@@ -16,15 +16,11 @@
 #include <array>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
-#include <cstdio>
-#include <cstdlib>
 #include <deque>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <numeric>
-#include <print>
+#include <optional>
 #include <random>
 #include <set>
 #include <stdexcept>
@@ -62,41 +58,18 @@ constexpr bool sanitized = false;
 constexpr bool sanitized = false;
 #endif
 
-// Stops the program if a test does not come to its end: a lost wake-up would let it
-// wait forever.
-class Watchdog {
-public:
-    explicit Watchdog(const char* what) {
-        thread_ = std::jthread([this, what](std::stop_token stop) {
-            std::unique_lock lock(mutex_);
-            if (wake_.wait_for(lock, stop, std::chrono::minutes(4), [] { return false; }) || stop.stop_requested()) return;
-            std::println(stderr, "\nthis test hangs: {}", what);
-            std::fflush(nullptr);
-            std::_Exit(EXIT_FAILURE);
-        });
-    }
-
-private:
-    std::mutex mutex_;
-    std::condition_variable_any wake_;
-    std::jthread thread_;
-};
-
 // Runs f(0), ..., f(threads - 1) at the same time.
 template <class F>
 void at_the_same_time(unsigned threads, F f) {
     std::vector<std::jthread> team;
     for (unsigned i = 0; i < threads; ++i) team.emplace_back([&f, i] { f(i); });
 }
-// For a loop that waits for another thread.
-void wait_a_little(int& rounds) {
-    if (++rounds % 64 == 0) std::this_thread::yield();
-    else Real::pause();
-}
 
 // Runs `count` random programs in the model checker.
+constexpr model::Options some_executions{.executions = 200 * much, .random = 150 * much};
+constexpr model::Options nobody_waits{.executions = 200 * much, .random = 150 * much, .nobody_waits = true};
 template <class Make>
-void check_programs(Make make, std::uint64_t count, const model::Options& options = {.executions = 200 * much, .random = 150 * much}) {
+void check_programs(Make make, std::uint64_t count, const model::Options& options = some_executions) {
     for (std::uint64_t seed = 1; seed <= count; ++seed) {
         const programs::Program p = make(seed);
         const model::Result r = model::check(p.scenario, options);
@@ -232,6 +205,42 @@ TEST_CASE("given: the model checker says what is wrong") {
     }
 }
 
+TEST_CASE("given: the model checker says who waits for another thread") {
+    struct Shared {
+        SpinLock<Model> lock;
+        Model::atomic<int> count{0};
+    };
+    // The execution in which a thread with a lock loses its core at the worst moment.
+    const auto with_a_lock = [](model::Run& run) {
+        auto& s = run.share<Shared>();
+        for (const char* name : {"A", "B"}) {
+            run.thread(name, [&s] {
+                s.lock.lock();
+                s.count.store(s.count.load(relaxed) + 1, relaxed);
+                s.lock.unlock();
+            });
+        }
+    };
+    CHECK(model::check(with_a_lock).ok);
+    const model::Result r = model::check(with_a_lock, {.nobody_waits = true});
+    CHECK(!r.ok);
+    CHECK(r.what.contains(" waits for another thread in structures.hpp:"));
+    // A thread that only tries again needs nobody.
+    const auto without_a_lock = [](model::Run& run) {
+        auto& s = run.share<Shared>();
+        for (const char* name : {"A", "B"}) {
+            run.thread(name, [&s] {
+                int old = s.count.load(relaxed);
+                while (!s.count.compare_exchange_weak(old, old + 1, relaxed)) Model::pause();
+            });
+        }
+        run.finally([&s] { model::require(s.count.load() == 2, "an increment is lost"); });
+    };
+    const model::Result good = model::check(without_a_lock, {.nobody_waits = true});
+    CHECK_MESSAGE(good.ok, good.trace);
+    CHECK(good.complete);
+}
+
 TEST_CASE("given: the model checker weakens each order") {
     const auto needs = model::weaken_each([](model::Run& run) {
         struct Shared {
@@ -349,18 +358,23 @@ void queue_with_threads(std::size_t capacity, unsigned producers, unsigned consu
     CAPTURE(capacity);
     CAPTURE(producers);
     CAPTURE(consumers);
+    const Watchdog dog("this test hangs: producers and consumers. Is a full queue never empty again?");
     Q q(capacity);
-    std::atomic<std::uint64_t> taken{0};
+    std::atomic<unsigned> producing{producers};
     std::vector<std::vector<std::uint64_t>> got(consumers);
     at_the_same_time(producers + consumers, [&](unsigned me) {
         int rounds = 0;
         if (me < producers) {
             for (std::uint64_t i = 0; i < count; ++i)
                 while (!q.try_push(me * count + i)) wait_a_little(rounds);
+            producing.fetch_sub(1, std::memory_order_release);
             return;
         }
-        while (taken.load(std::memory_order_relaxed) < producers * count) {
-            if (const auto v = q.try_pop()) got[me - producers].push_back(*v), taken.fetch_add(1, std::memory_order_relaxed);
+        auto& mine = got[me - producers];
+        while (mine.size() <= producers * count) {  // with more values than this, one came out two times
+            const bool last_look = producing.load(std::memory_order_acquire) == 0;
+            if (const auto v = q.try_pop()) mine.push_back(*v);
+            else if (last_look) return;  // nobody puts anything in any more, and the queue is empty
             else wait_a_little(rounds);
         }
     });
@@ -386,7 +400,7 @@ void queue_with_threads(std::size_t capacity, unsigned producers, unsigned consu
 TEST_CASE("task1 one thread") {
     for (std::size_t capacity : {1, 2, 4, 64}) queue_with_one_thread<SpscRing<Real, std::string>>(capacity);
 }
-TEST_CASE("task1 every order of small programs") { check_programs(programs::random_ring_program<SpscRing<Model, int>>, 40); }
+TEST_CASE("task1 every order of small programs") { check_programs(programs::random_ring_program<SpscRing<Model, int>>, 40, nobody_waits); }
 TEST_CASE("task1 a producer and a consumer") {
     for (std::size_t capacity : {1, 2, 64, 1024}) queue_with_threads<SpscRing<Real, std::uint64_t>>(capacity, 1, 1, 20'000 * much);
 }
@@ -395,6 +409,7 @@ TEST_CASE("task2 one thread") {
     for (std::size_t capacity : {2, 4, 64}) queue_with_one_thread<MpmcQueue<Real, std::string>>(capacity);
 }
 TEST_CASE("task2 every order of small programs") { check_programs(programs::random_queue_program<MpmcQueue<Model, int>>, 60); }
+TEST_CASE("task2 no thread waits for another one") { check_programs(programs::random_queue_program<MpmcQueue<Model, int>>, 10, nobody_waits); }
 TEST_CASE("task2 producers and consumers") {
     for (std::size_t capacity : {2, 64}) {
         queue_with_threads<MpmcQueue<Real, std::uint64_t>>(capacity, 1, 1, 10'000 * much);
@@ -431,6 +446,7 @@ TEST_CASE("task3 one thread") {
     }
 }
 TEST_CASE("task3 every order of small programs") { check_programs(programs::random_deque_program<WorkDeque<Model, int>>, 80); }
+TEST_CASE("task3 no thread waits for another one") { check_programs(programs::random_deque_program<WorkDeque<Model, int>>, 10, nobody_waits); }
 TEST_CASE("task3 an owner and thieves") {
     for (unsigned thieves : {1u, 3u}) {
         CAPTURE(thieves);
@@ -453,7 +469,11 @@ TEST_CASE("task3 an owner and thieves") {
                 for (auto n = random() % 4; n > 0; --n)
                     if (const auto v = d.pop()) got[0].push_back(*v);
             }
-            while (const auto v = d.pop()) got[0].push_back(*v);
+            while (got[0].size() <= static_cast<std::size_t>(count)) {  // with more values than this, one came out two times
+                const auto v = d.pop();
+                if (!v) break;
+                got[0].push_back(*v);
+            }
             done.store(true, std::memory_order_release);
         });
         std::vector<int> times(static_cast<std::size_t>(count), 0);
@@ -486,7 +506,7 @@ double cpu_seconds() {
 
 template <class S>
 void scheduler_does_all_tasks() {
-    const Watchdog dog("a scheduler with many small tasks");
+    const Watchdog dog("this test hangs: a scheduler with many small tasks");
     for (unsigned threads : {1u, 2u, 4u, 7u}) {
         CAPTURE(threads);
         S s(threads);
@@ -513,7 +533,7 @@ void scheduler_does_all_tasks() {
 // other thread must wake up in each round, whatever it was doing before.
 template <class S>
 void scheduler_wakes_a_thread() {
-    const Watchdog dog("two tasks that need two threads: does a thread sleep although there is a task?");
+    const Watchdog dog("this test hangs: two tasks that need two threads. Does a thread sleep although there is a task?");
     S s(2);
     for (std::size_t round = 0; round < 2'000 * much; ++round) {
         if (round % 100 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));  // now the other thread sleeps for sure
@@ -602,6 +622,7 @@ TEST_CASE("task5 the memory goes back") {
     CHECK_MESSAGE(Counted::alive.load() == 0, "the destructor gives the rest back");
 }
 TEST_CASE("task5 a reader holds back what it can see") {
+    const Watchdog dog("this test hangs: does retire() wait for a reader?");
     Epochs<Real> e(2, 1);
     {
         const auto guard = e.enter(1);
@@ -744,6 +765,45 @@ TEST_CASE("task6 readers and writers") {
     CHECK_MESSAGE(wrong.load() == 0, "a reader saw a wrong value, or a scan that is not in order");
     tree.validate();
     CHECK(tree.size() == keys);
+
+    // Now each writer gives larger and larger values to two keys of its own, and each time it puts
+    // a new key directly in front of one, so that they move. We know the order of the writes, as in
+    // week 32: a find must return the value of the last insert that was done before, or a later one
+    // that was called meanwhile.
+    constexpr Key hot = 4, far = 1'000'000;
+    struct alignas(cache_line) Written {
+        std::atomic<Value> called{0}, done{0};
+    };
+    std::array<Written, hot> written;
+    OlcTree<Real, 4> values;
+    for (Key k = 0; k < hot; ++k) values.insert(far * (k + 1), 0);
+    std::atomic<int> old{0};
+    writers.store(2);
+    at_the_same_time(4, [&](unsigned me) {
+        std::mt19937_64 random(me);
+        if (me < 2) {
+            for (Value v = 1; v <= 2'000 * much; ++v) {
+                const Key k = 2 * (random() % (hot / 2)) + me;
+                written[k].called.store(v, std::memory_order_release);
+                values.insert(far * (k + 1), v);
+                written[k].done.store(v, std::memory_order_release);
+                values.insert(far * k + v, 0);
+            }
+            writers.fetch_sub(1, std::memory_order_acq_rel);
+            return;
+        }
+        std::array<Value, hot> seen{};
+        while (writers.load(std::memory_order_acquire) > 0) {
+            const Key k = random() % hot;
+            const Value least = std::max(seen[k], written[k].done.load(std::memory_order_acquire));
+            const std::optional<Value> v = values.find(far * (k + 1));
+            const Value most = written[k].called.load(std::memory_order_acquire);
+            old.fetch_add(!v || *v < least || *v > most, std::memory_order_relaxed);
+            seen[k] = v.value_or(0);
+        }
+    });
+    CHECK_MESSAGE(old.load() == 0, "a find returned a value that was not the present one at any moment of the call");
+    values.validate();
 }
 
 // ---------------------------------------------------------------- Task 7: histories
@@ -798,11 +858,13 @@ struct Limited : Spec {
 template <class Spec>
 void check_long(const Spec& spec, const History<typename Spec::Operation>& history, bool expected) {
     std::uint64_t left = 5'000'000;
+    std::optional<bool> answer;
     try {
-        CHECK(is_linearizable(Limited<Spec>{spec, &left}, history) == expected);
-    } catch (const TooManySteps&) {
-        FAIL_CHECK("more than 5 million steps: does the search look at the same situation again and again?");
+        answer = is_linearizable(Limited<Spec>{spec, &left}, history);
+    } catch (const TooManySteps&) {  // no answer
     }
+    REQUIRE_MESSAGE(answer.has_value(), "more than 5 million steps: does the search look at the same situation again and again?");
+    CHECK(*answer == expected);
 }
 
 }  // namespace

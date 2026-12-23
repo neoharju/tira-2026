@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
@@ -201,60 +202,138 @@ Program four_threads_program() {
 
 // ---------------------------------------------------------------- Trees
 
-// A tree with room for 3 keys in each node. The keys 10, 20, ... are there from the
-// start, so every find and every scan must see them.
+// A tree in which only one thread writes each key, with larger and larger values. So the
+// order of the writes is known, as in week 32, and we can check each answer at once. The
+// writer says when it calls an insert and when the insert is done. A reader that knows
+// that an insert is done must see its value, or a newer one that was called meanwhile.
+//
+// (Why no clock, as for the queues? A find only loads. By the rules of C++, a load can
+// return an old value although the new one was stored earlier, if nothing told the reader
+// about it. Here `done` tells it.)
+template <class Tree>
+class WatchedTree {
+    struct Writes {
+        Model::atomic<int> called{0}, done{0};
+        bool at_run_time = false;  // false: only the first value, from before the threads
+        int first = 0;             // 0: the key is not there
+    };
+
+public:
+    // Before the threads start: `old` keys are in the tree, and the `later` ones will be written.
+    WatchedTree(const std::vector<Key>& old, const std::vector<Key>& later) {
+        for (const Key k : old) {
+            tree_.insert(k, 1);
+            writes_[k].first = 1;
+        }
+        for (const Key k : later) {
+            Writes& w = writes_[k];
+            Model::name(w.called, "called", k);
+            Model::name(w.done, "done", k);
+            w.called.store(w.first, std::memory_order_relaxed);
+            w.done.store(w.first, std::memory_order_relaxed);
+            w.at_run_time = true;
+        }
+    }
+
+    void insert(Key key, int value) {
+        Writes& w = writes_.at(key);
+        w.called.store(value, std::memory_order_release);
+        tree_.insert(key, static_cast<Value>(value));
+        w.done.store(value, std::memory_order_release);
+    }
+    void find(Key key) {
+        const int least = done(key);
+        const std::optional<Value> value = tree_.find(key);
+        model::require(value.has_value() || least == 0, "find does not see a key that is there");
+        model::require(fits(key, value.value_or(0), least), "find returns a wrong value");
+    }
+    void scan(Key lo, Key hi) {
+        std::map<Key, int> least;
+        for (const auto& [key, w] : writes_)
+            if (key >= lo && key <= hi) least[key] = done(key);
+        std::vector<std::pair<Key, Value>> out;
+        tree_.scan(lo, hi, out);
+        std::map<Key, Value> seen;
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            model::require(i == 0 || out[i - 1].first < out[i].first, "the keys of a scan are not increasing");
+            model::require(least.contains(out[i].first), "a scan returns a key outside of its range, or one that nobody inserts");
+            seen.insert(out[i]);
+        }
+        for (const auto& [key, value] : least) {
+            const auto it = seen.find(key);
+            model::require(it != seen.end() || value == 0, "a scan does not see a key that is there");
+            model::require(fits(key, it == seen.end() ? 0 : it->second, value), "a scan returns a wrong value");
+        }
+    }
+    // When all threads are done.
+    void check() {
+        tree_.validate();
+        for (const auto& [key, w] : writes_) find(key);
+    }
+
+private:
+    int done(Key key) const {
+        const Writes& w = writes_.at(key);
+        return w.at_run_time ? w.done.load(std::memory_order_acquire) : w.first;
+    }
+    bool fits(Key key, Value value, int least) const {
+        const Writes& w = writes_.at(key);
+        const int most = w.at_run_time ? w.called.load(std::memory_order_acquire) : w.first;
+        return value >= static_cast<Value>(least) && value <= static_cast<Value>(most);
+    }
+
+    Tree tree_;
+    std::map<Key, Writes> writes_;  // for each key that the program uses
+};
+
+// A tree with few keys. The keys 10, 20, ... are there from the start. The finds look for
+// them, and for keys that another thread inserts at the same time.
 template <class Tree>
 Program random_tree_program(std::uint64_t seed) {
     enum class Kind { find, scan, insert };
     struct Op {
         Kind kind;
         Key key;
+        int value;
     };
     std::mt19937_64 r(seed);
-    const Key old_keys = 2 + r() % 6;
+    std::vector<Key> old(2 + r() % 6);
+    for (std::size_t i = 0; i < old.size(); ++i) old[i] = 10 * (i + 1);
+    std::vector<Key> later;
+    std::map<Key, std::size_t> writer;  // which thread writes this key
     std::vector<std::vector<Op>> todo(2 + r() % 2);
-    std::string text = std::format("the keys 10 ... {}", 10 * old_keys);
+    int value = 1;
     for (std::size_t t = 0; t < todo.size(); ++t) {
-        text += std::format("; {}:", thread_names[t]);
         for (std::size_t i = 0, n = 1 + r() % 2; i < n; ++i) {
             const Kind kind = t == 0 ? static_cast<Kind>(r() % 2) : t == 1 ? Kind::insert : static_cast<Kind>(r() % 3);
-            const Op o{kind, kind == Kind::insert ? 1 + r() % (10 * old_keys + 5) : 10 * (1 + r() % old_keys)};
-            todo[t].push_back(o);
-            text += std::format(" {}({})", kind == Kind::find ? "find" : kind == Kind::scan ? "scan from " : "insert", o.key);
+            Key key = old[r() % old.size()];
+            if (kind == Kind::insert) {
+                while (r() % 4 > 0 || (writer.contains(key) && writer[key] != t)) key = 1 + r() % (old.back() + 5);
+                if (writer.emplace(key, t).second) later.push_back(key);
+            }
+            todo[t].push_back({kind, key, ++value});
         }
     }
-    auto scenario = [todo = std::move(todo), old_keys](model::Run& run) {
-        Tree& tree = run.share<Tree>();
-        for (Key k = 1; k <= old_keys; ++k) tree.insert(10 * k, 10 * k);
+    std::string text = std::format("the keys 10 ... {}", old.back());
+    for (std::size_t t = 0; t < todo.size(); ++t) {
+        text += std::format("; {}:", thread_names[t]);
+        for (Op& o : todo[t]) {
+            if (o.kind == Kind::find && r() % 2 == 0) o.key = later[r() % later.size()];
+            text += std::format(" {}({})", o.kind == Kind::find ? "find" : o.kind == Kind::scan ? "scan from " : "insert", o.key);
+        }
+    }
+    auto scenario = [todo = std::move(todo), old = std::move(old), later = std::move(later)](model::Run& run) {
+        auto& tree = run.share<WatchedTree<Tree>>(old, later);
         for (std::size_t t = 0; t < todo.size(); ++t) {
-            run.thread(thread_names[t], [&tree, &mine = todo[t], old_keys] {
+            run.thread(thread_names[t], [&tree, &mine = todo[t], hi = old.back()] {
                 for (const Op& o : mine) {
-                    if (o.kind == Kind::insert) {
-                        tree.insert(o.key, o.key);
-                    } else if (o.kind == Kind::find) {
-                        const auto v = tree.find(o.key);
-                        model::require(v.has_value(), "find does not see a key that was there from the start");
-                        model::require(*v == o.key, "find returns a wrong value");
-                    } else {
-                        std::vector<std::pair<Key, Value>> out;
-                        tree.scan(o.key, 10 * old_keys, out);
-                        std::size_t seen = 0;
-                        for (std::size_t i = 0; i < out.size(); ++i) {
-                            model::require(i == 0 || out[i - 1].first < out[i].first, "the keys of a scan are not increasing");
-                            model::require(out[i].first == out[i].second, "a scan returns a wrong value");
-                            model::require(out[i].first >= o.key && out[i].first <= 10 * old_keys, "a scan returns a key outside of its range");
-                            seen += out[i].first % 10 == 0;
-                        }
-                        model::require(seen >= old_keys - o.key / 10 + 1, "a scan does not see a key that was there from the start");
-                    }
+                    if (o.kind == Kind::insert) tree.insert(o.key, o.value);
+                    else if (o.kind == Kind::find) tree.find(o.key);
+                    else tree.scan(o.key, hi);
                 }
             });
         }
-        run.finally([&tree, &todo] {
-            tree.validate();
-            for (const auto& thread : todo)
-                for (const Op& o : thread) model::require(o.kind != Kind::insert || tree.find(o.key) == o.key, "an inserted key is lost");
-        });
+        run.finally([&tree] { tree.check(); });
     };
     return {std::move(scenario), std::move(text)};
 }
