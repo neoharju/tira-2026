@@ -433,7 +433,7 @@
       ui.setCaption(f.t < PAGES[0] ? `Each dot is a click, and it falls into the part of the table that has its link. ${shards ? "Now each of the 16 parts has a lock of its own." : "There's one lock for all links."} (This is a model with 16 parts. Our service has 64.)`
         : f.scan != null ? (shards ? "**The page takes one lock after another**, so only the clicks for one part have to wait, and only for about a millisecond." : "**The page has the only lock while it reads all links**, so all clicks have to wait.")
         : shards ? `The longest wait was ${f.worst} ms. A click can change a counter that the page has already read, so **the numbers on the page aren't from one moment**. The description of the service allows this.`
-        : `**The page is done, but the clicks are still late.** ${plural(f.live.filter((c) => c.done == null && c.at <= f.t).length, "click")} still wait${f.live.filter((c) => c.done == null && c.at <= f.t).length === 1 ? "s" : ""}, and the longest wait was ${f.worst} ms.`);
+        : `**The page is done, but the clicks are still late**, because many of them wait in front of the lock. The longest wait was ${f.worst} ms.`);
     }
     let player = null;
     film = simulate();

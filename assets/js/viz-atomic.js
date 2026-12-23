@@ -225,7 +225,7 @@
     const show = facts(ui.stage);
     /* Both sides at work. Each of the two indexes has its own cache line, and `at` says which core used the line last. */
     function simulate() {
-      const s = { head: 0, tail: cap / 2, seenHead: 0, seenTail: cap / 2, at: { P: "P", C: "C" }, looks: { P: 0, C: 0 }, moves: 0, ops: { P: [], C: [] }, got: 0, sent: 0, now: null }, out = [structuredClone(s)];
+      const s = { head: 0, tail: cap / 2, seenHead: 0, seenTail: cap / 2, at: { P: "P", C: "C" }, looks: { P: 0, C: 0 }, moves: 0, ops: { P: [], C: [] }, got: 0, sent: 0, now: null }, out = [{ ...structuredClone(s), hold: 7 }], told = new Set();
       const use = (line, who) => { if (s.at[line] !== who) { s.at[line] = who; s.moves++; } };
       const order = pace === "P" ? ["P", "P", "C"] : pace === "C" ? ["P", "C", "C"] : ["P", "C"];
       for (let i = 0; s.got < N && i < 400; i++) {
@@ -238,8 +238,11 @@
         const ok = push ? s.tail - s.seenHead < cap : s.head < s.seenTail;
         if (ok) { if (push) { s.tail++; s.sent++; } else { s.head++; s.got++; } }
         s.ops[who].push({ look, ok });
-        s.now = { who, look, ok };
-        out.push(structuredClone(s));
+        // The first look of each side, and the first one that finds nothing, get a caption of their own and stay longer.
+        const news = !ok ? `${who} failed` : look && copies ? `${who} looked` : "", first = news && !told.has(news);
+        if (first) told.add(news);
+        s.now = { who, look, ok, first };
+        out.push({ ...structuredClone(s), ...(first ? { hold: 7 } : {}) });
       }
       return out;
     }
@@ -275,10 +278,11 @@
       const end = s.got >= N, other = pace === "C" ? "**The consumer is faster, so the ring is almost always empty.** It has to look at `tail` again for nearly every value, and the copy saves little." : pace === "P" ? "**The producer is faster, so the ring is almost always full**, and it has to look at `head` again for nearly every value." : "";
       ui.setCaption(end ? (copies ? (other || `**With the copies, 64 values need ${s.looks.P + s.looks.C} looks at the other index.** Without them, there are 128.`) : `Each operation looks at both indexes, so both cache lines have to come to its core. **That's ${s.looks.P + s.looks.C} looks for 64 values.**`)
         : !now.who ? (copies ? "Each side keeps a copy of the other index in its own cache line. An old copy is safe, because the real index can only be further on." : "In the ring of the textbook, each operation reads both indexes.")
-        : !now.ok ? `The ${now.who === "P" ? "producer looks at `head`, but the ring is really full" : "consumer looks at `tail`, but the ring is really empty"}.`
-        : now.look && copies ? (now.who === "P" ? `**According to its copy, the ring is full.** So the producer has to look at the real \`head\`, and finds that it's ${s.head} now.` : `**According to its copy, the ring is empty.** So the consumer has to look at the real \`tail\`, and finds that it's ${s.tail} now.`)
-        : copies ? `The ${now.who === "P" ? "producer still has room" : "consumer still finds values"} according to its copy, so it uses only its own cache line.`
-        : `The ${now.who === "P" ? "producer reads `head`" : "consumer reads `tail`"}, so the cache line with this index has to come to its core.`);
+        : now.first && !now.ok ? `The ${now.who === "P" ? "producer looks at `head`, but the ring is really full" : "consumer looks at `tail`, but the ring is really empty"}.`
+        : now.first ? (now.who === "P" ? `**According to its copy, the ring is full.** So the producer has to look at the real \`head\`, and finds that it's ${s.head} now.` : `**According to its copy, the ring is empty.** So the consumer has to look at the real \`tail\`, and finds that it's ${s.tail} now.`)
+        : !copies ? "Each side reads the index of the other one every time, so the cache line with this index has to come to its core."
+        : !s.looks.P && !s.looks.C ? "According to their copies, the producer still has room and the consumer still finds values. So each side uses only its own cache line."
+        : "**Each side looks at the real index only when the ring seems to be full or empty.** The rest of the time, it uses only its own cache line.");
     }
     let player = null;
     film = simulate();

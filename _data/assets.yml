@@ -6,12 +6,12 @@ hash:
   /assets/js/gpu-worker.js: 48e88fd698
   /assets/js/site.js: 3ceed2fac8
   /assets/js/viz-arrays.js: c23291e2b9
-  /assets/js/viz-atomic.js: dd40bfab71
+  /assets/js/viz-atomic.js: 2d0c2c3bcb
   /assets/js/viz-core.js: e294a9b48a
   /assets/js/viz-gpu.js: 1426ec8582
   /assets/js/viz-graphs.js: d4769d33ce
   /assets/js/viz-hardware.js: f9600c8276
-  /assets/js/viz-heap.js: b951ab84ad
+  /assets/js/viz-heap.js: 74eb224faa
   /assets/js/viz-indexes.js: 0362fa938d
   /assets/js/viz-kit.js: b720125858
   /assets/js/viz-lsm.js: fb62c8be64
@@ -22,7 +22,7 @@ hash:
   /assets/js/viz-paths.js: 05e53179fc
   /assets/js/viz-perf.js: 1a5551ba0a
   /assets/js/viz-query.js: 7c64327f90
-  /assets/js/viz-service.js: a778efd585
+  /assets/js/viz-service.js: 8d3da2b09e
   /assets/js/viz-simd.js: d3051e1a0e
   /assets/js/viz-sort.js: abf2c48374
   /assets/js/viz-speedups.js: 0887447c2a

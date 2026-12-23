@@ -638,13 +638,14 @@
       board.draw(list, instant);
       const safe = film.records.filter((r) => r.end != null && r.end <= now), done = film.syncs.filter((q) => q.end <= now), wait = safe.length ? safe.reduce((a, r) => a + r.end - r.add, 0) / safe.length : 0;
       show([["records that are safe", safe.length], ["syncs", done.length], ["records for each sync", done.length ? (safe.length / done.length).toFixed(1) : "–", mode === "group" && done.length > 2 ? "is-ok" : ""], ["average wait", safe.length ? `${wait.toFixed(1)} ms` : "–", mode === "group" || !safe.length ? "" : "is-bad"]]);
-      const first = film.syncs[0], k = done.length;
+      // The mean over all pairs of a small and a large group.
+      const k = done.length, even = film.syncs.slice(0, film.syncs.length & ~1), pairs = Math.round(even.reduce((a, q) => a + q.n, 0) / Math.max(1, even.length));
       ui.setCaption(now === 0 ? `${n === 1 ? "One thread writes" : `${n} threads write`} to the same log. A sync takes ${sync} ms. (This is a model, and you can change both numbers.)`
         : mode === "one" ? (n === 1 ? "With one thread, there's never a second record that could wait." : "**Each record has its own sync**, and the others have to wait for their turn. The thin bars show how long a record waits, and the thick ones show its own sync.")
         : n === 1 ? "With one thread, each group has only one record. So group commit doesn't help here."
         : k === 0 ? "The first leader writes only its own record. In the meantime, the other threads add theirs, and they have to wait."
         : k < 3 ? `**The second group has ${film.syncs[1] ? film.syncs[1].n : 0} records**, because so many came while the first leader was waiting for the disk.`
-        : `**Two groups take turns.** While one of them waits for its sync, the other one collects. So with ${n} threads, there are about ${(safe.length / k).toFixed(0)} records in a group, and not ${n}.`);
+        : `**Two groups take turns.** While one of them waits for its sync, the other one collects. So with ${n} threads, a sync is for about ${pairs} records on average, and not for ${n}.`);
     }
     let player = null;
     film = simulate();
