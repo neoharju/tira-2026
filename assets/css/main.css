@@ -1659,6 +1659,11 @@ html.zen .viz-fold[aria-expanded="true"] .icon { transform: rotate(-90deg); }
   .zen-pill-label span, .zen-pill-time { display: none; }
 }
 
+@media (max-width: 560px) {
+  /* On a phone, there isn't enough room for the name of the page next to all of the buttons. */
+  html.scrolled .brand, html.scrolled .lang-btn { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
@@ -1666,7 +1671,7 @@ html.zen .viz-fold[aria-expanded="true"] .icon { transform: rotate(-90deg); }
 
 /* ---------- A graph drawn as plain SVG, as on paper (the model exams) ------- */
 .plain-graph { margin: 1.6rem 0; }
-.plain-graph svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; color: var(--text); }
+.plain-graph svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; color: var(--fg); }
 .plain-nodes circle { fill: var(--bg); }
 
 /* ---------- Without JavaScript ------------------------------------------- */
