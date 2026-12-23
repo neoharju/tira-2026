@@ -81,6 +81,19 @@ if(NOT "thread" IN_LIST TIRA_SANITIZE)
   if(TIRA_HAS_CXX23_LIBRARY)
     add_library(basics INTERFACE)
     target_include_directories(basics INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common)
+    # The starting code does not use its parameters yet, and an int is good enough for the size of a list.
+    target_compile_options(basics INTERFACE -Wno-unused-parameter -Wno-sign-compare)
+
+    # A week: the files with the tasks, and the tests in test.cpp. Each task has 10 seconds.
+    function(tira_week week)
+      add_executable(w${week}_test test.cpp ../common/test_main.cpp ../common/memory.cpp ${ARGN})
+      target_link_libraries(w${week}_test PRIVATE basics doctest::doctest)
+      foreach(task RANGE 1 8)
+        add_test(NAME w${week}.task${task} COMMAND w${week}_test "--test-case=task${task}*")
+        set_tests_properties(w${week}.task${task} PROPERTIES TIMEOUT 10)
+      endforeach()
+    endfunction()
+
     add_subdirectory(play)
     foreach(week 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16)
       if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/week${week})

@@ -469,6 +469,7 @@
       if (table.classList.contains("rouge-table") || table.closest(".table-wrap, .rouge-table, .viz")) continue;
       const wrap = document.createElement("div");
       wrap.className = "table-wrap";
+      for (const only of ["in-cpp", "in-py"]) if (table.classList.contains(only)) { wrap.classList.add(only); table.classList.remove(only); }
       table.parentNode.insertBefore(wrap, table);
       wrap.appendChild(table);
     }

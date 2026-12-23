@@ -592,8 +592,9 @@
     io.observe(fig);
   }
 
-  const plural = (n, one, many = `${one}s`) => `${typeof n === "number" ? n.toLocaleString("en-US") : n} ${n === 1 ? one : many}`;
-  const comma = (n) => Math.round(n).toLocaleString("en-US");
+  const LOCALE = V.lang === "fi" ? "fi-FI" : "en-US";      // 1,000,000 in English and 1 000 000 in Finnish
+  const plural = (n, one, many = `${one}s`) => `${typeof n === "number" ? n.toLocaleString(LOCALE) : n} ${n === 1 ? one : many}`;
+  const comma = (n) => Math.round(n).toLocaleString(LOCALE);
   const range = (n, f = (i) => i) => Array.from({ length: n }, (_, i) => f(i));
 
   V.kit = { Board, Points, Lines, Program, t, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, story, plural, comma, range };

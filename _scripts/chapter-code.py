@@ -13,9 +13,8 @@ program reads the fenced blocks of a chapter in order.
 * Python: all blocks run one after another in one namespace.
 
 What is compared: a comment at the end of a line that prints something
-(`std::println("{}", x);  // 5`, `print(x) # 5`), and a block without a
-language, or with the language `console`, directly after the code (not
-counting the block in the other language).
+(`std::println("{}", x);  // 5`, `print(x) # 5`). If there are no such comments,
+it is the next block without a language, unless this is an error message.
 
 A Liquid comment before a block changes how it is used. It is not in the page.
 
@@ -23,6 +22,9 @@ A Liquid comment before a block changes how it is used. It is not in the page.
     {% comment %}code: compile{% endcomment %}    compile it, but do not run it
     {% comment %}code: any-output{% endcomment %} run it, but do not compare the output
     {% comment %}code: reset{% endcomment %}      forget all earlier definitions
+
+A block with {{ needs {% raw %} on the line before it and {% endraw %} on the
+line after it (or after the block in the other language).
 
 The compiler is $CXX, or g++ (GCC 16). It uses the options of the `debug`
 preset, thus AddressSanitizer and UndefinedBehaviorSanitizer check each example.
@@ -113,7 +115,7 @@ def chunks(code):
     return result
 
 
-COMMENT = re.compile(r"(?:std::print(?:ln)?|std::cout|print)\s*[(<].*?;?\s*(?://|#)\s?(.*)$")
+COMMENT = {False: re.compile(r".*;\s*//\s?(.*)$"), True: re.compile(r"print\(.*\)\s*#\s?(.*)$")}
 
 
 def wanted(code, python):
@@ -123,7 +125,7 @@ def wanted(code, python):
         s = line.strip()
         if (python and re.match(r"print\(", s)) or (not python and re.match(r"std::println\(|std::cout", s)):
             prints += 1
-            m = COMMENT.search(s)
+            m = COMMENT[python].match(s)
             if m and m.group(1).strip():
                 out.append(m.group(1).strip())
     return out if prints and len(out) == prints else None
@@ -167,10 +169,8 @@ def expected_of(all_blocks, i, lang, python):
     j = i + 1
     while j < len(all_blocks) and all_blocks[j][4] and all_blocks[j][1] in ("cpp", "python") and all_blocks[j][1] != lang:
         j += 1
-    if j < len(all_blocks) and all_blocks[j][1] in ("", "console", "text") and all_blocks[j][4] is not None:
-        # Only if nothing but text of the lecture stands between the code and its output.
-        if want is None and "expects-output" not in all_blocks[i][3]:
-            return all_blocks[j][2] if j == i + 1 or all_blocks[j - 1][4] or True else None
+    if want is None and j < len(all_blocks) and all_blocks[j][1] in ("", "text") and not re.search(r"\b(error|ERROR):|Assertion", all_blocks[j][2]):
+        return all_blocks[j][2]  # the next block has the output, also if some text stands between them
     return "\n".join(want) if want is not None else None
 
 
@@ -185,8 +185,12 @@ def main():
     # {% highlight python linenos %} … {% endhighlight %} is a fenced block too.
     text = re.sub(r"{%\s*highlight (\w+)[^%]*%}", r"```\1", text)
     text = re.sub(r"{%\s*endhighlight\s*%}", "```", text)
-    found = blocks(text)
     report = Report(args.chapter, args.v)
+    # Jekyll would read {{ in a block as a variable of its own.
+    for line, _, code, _, _ in blocks(re.sub(r"{%\s*raw\s*%}.*?{%\s*endraw\s*%}", lambda m: "\n" * m.group().count("\n"), text, flags=re.S)):
+        if "{{" in code or "{%" in code:
+            report.fail(line, "both", "this block has {{ or {%, so it needs {% raw %} before it and {% endraw %} after it")
+    found = blocks(re.sub(r"{%\s*(?:end)?raw\s*%}", "", text))
     folder = Path(args.keep) if args.keep else Path(tempfile.mkdtemp(prefix="chapter-code-"))
     folder.mkdir(parents=True, exist_ok=True)
 

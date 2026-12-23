@@ -1025,6 +1025,8 @@ html[data-code="python"] .is-two .in-py { display: revert; }
   font-size: .7rem;
   font-weight: 500;
 }
+.prose table.memory:not(:has(thead)):not(.viz *) td:first-child { text-align: center; }
+.prose table.memory:not(:has(thead)):not(.rouge-table, .viz *) tr:not(:first-child) td:first-child { background: none; }
 .prose table.memory tr:nth-child(2) td { color: var(--fg); font-weight: 600; }
 .prose table.memory tr:nth-child(3) td { color: var(--accent-ink); font-size: .8rem; }
 
