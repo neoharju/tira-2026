@@ -80,22 +80,37 @@ log="$out/grade.log"
 # (tests, benchmarks, baselines, generators, CMake files, common/) are the
 # copies of the grader.
 student_files() {
-    (cd "$template/week$week" && ls task* 2> /dev/null | grep -v '^tasks\.hpp$')
+    (cd "$template/week$week" && ls task* 2> /dev/null | grep -v '^tasks\.hpp$') || true  # week 40 has no task files
     case "$week" in
         18) printf '%s\n' heap4.hpp workspace.hpp dijkstra.hpp ;;
         19) printf '%s\n' astar.hpp ;;
         20) printf '%s\n' witness.hpp query.hpp ;;
         29) printf '%s\n' lpm.hpp ;;
+        # Week 40: the code in the folder `systems`, also in new files.
+        40) (cd "$src" && find systems -type f -regextype posix-extended \
+                 -regex 'systems/(my-system\.txt|(store|search|routes|sales|solutions)/[A-Za-z0-9_./-]+\.(cpp|hpp))' | sort) ;;
     esac
 }
 
 src="$submission"
 [ -d "$submission/week$week" ] && src="$submission/week$week"
 [ -d "$src" ] || { echo "no submission folder $src" >&2; exit 2; }
+if [ "$week" = 40 ]; then
+    [ -d "$src/systems" ] || { echo "week 40: no folder systems in $src" >&2; exit 2; }
+    [ -f "$template/week40/systems/CMakeLists.txt" ] || { echo "week 40: put the starting systems into $template/week40/systems" >&2; exit 2; }
+fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/tira-grade.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 tar -C "$template" --exclude=./build --exclude=./data --exclude=./grader -cf - . | tar -C "$work" -xf -
+
+if [ "$week" = 40 ]; then
+    # A student can remove and rename files. Thus a folder of the submission takes the place of the
+    # whole folder of the template.
+    for d in store search routes sales solutions; do
+        [ -d "$src/systems/$d" ] && rm -rf "$work/week40/systems/${d:?}"
+    done
+fi
 
 taken=() review=()
 while read -r f; do
@@ -103,23 +118,26 @@ while read -r f; do
     [ -e "$s" ] || continue
     if [ -L "$s" ] || [ ! -f "$s" ]; then review+=("$f: not a regular file, not used"); continue; fi
     if [ "$(stat -c %s "$s")" -gt 1048576 ]; then review+=("$f: larger than 1 MB, not used"); continue; fi
+    mkdir -p "$(dirname "$work/week$week/$f")"  # week 40 has folders
     cp "$s" "$work/week$week/$f"
     taken+=("$f")
 done < <(student_files)
 
 # List the changed files that the grader does not take. Then the student knows why.
-ignored=()
+ignored=() depth=1
+[ "$week" = 40 ] && depth=2  # also systems/CMakeLists.txt and the contracts of the systems
 while read -r f; do
     [ -f "$template/week$week/$f" ] || continue
     printf '%s\n' "${taken[@]:-}" | grep -qx "$f" && continue
     cmp -s "$src/$f" "$template/week$week/$f" || ignored+=("$f")
-done < <(cd "$src" && find . -maxdepth 1 -type f -printf '%f\n')
+done < <(cd "$src" && find . -maxdepth "$depth" -type f -printf '%P\n')
 
 # List code for a person to examine. This code can read the state of the
 # benchmark, the environment or files, or it can run before main(). It is not
 # an error by itself. The teacher decides.
 for f in "${taken[@]:-}"; do
     [ -n "$f" ] || continue
+    cmp -s "$work/week$week/$f" "$template/week$week/$f" && continue  # the student did not change it
     while IFS= read -r line; do review+=("$f:$line"); done < <(
         grep -nE '\b(getenv|secure_getenv|environ|syscall|dlopen|dlsym|ptrace|mmap|fork|vfork|execv[pe]?|system|popen|fopen|open)\s*\(|std::(i|o)?fstream|/proc/|/dev/|tira::(detail|round_seed)|TIRA_SEED|__attribute__\s*\(\(\s*(constructor|destructor)|\basm\b|__asm__|init_priority|#\s*include\s*<(fstream|filesystem|cstdio)>' \
             "$work/week$week/$f" || true)
@@ -163,6 +181,10 @@ for tool in "$gcc" "$clang" "$cmake"; do  # Mount a tool outside /usr (for examp
 done
 [ -n "$data" ] && [ -d "$data" ] && sandbox_args+=(--ro-bind "$(cd "$data" && pwd)" /grade/data)
 
+# The threads of a service get the cores of the thread that starts them. With these two variables,
+# OpenMP binds this thread to one core, and then all workers of the service share it.
+[ "$week" = 40 ] && sandbox_args+=(--unsetenv OMP_PROC_BIND --unsetenv OMP_PLACES)
+
 limit=()
 if [ -n "$memory" ] && command -v systemd-run > /dev/null; then
     limit=(systemd-run --user --scope --quiet -p "MemoryMax=$memory" -p MemorySwapMax=0)
@@ -181,6 +203,7 @@ run() {
 }
 
 targets=(--target "w${week}_test" --target "w${week}_bench")
+[ "$week" = 40 ] && targets=(--target w40_tests --target w40_bench)  # also the tests of the week that the engine comes from
 run configure-debug "$cmake" --preset debug -DCMAKE_CXX_COMPILER="$gcc"
 run build-debug "$cmake" --build --preset debug -j "$threads" "${targets[@]}"
 run tests-debug "$ctest" --preset debug -R "^w$week\." --timeout "$step_timeout"
@@ -230,6 +253,21 @@ for r in range(1, runs + 1):
             seen[t] = ok if seen.get(t, True) is not False else False
     for t, ok in seen.items():
         speed.setdefault(t, []).append(ok)
+
+if week == "40":  # The capstone: one goal with 3 points, and 1 point if all tests pass. A person gives the other 4.
+    print(f"week 40: {runs} benchmark runs with new inputs (TIRA_SEED=random)\n")
+    names = sorted(set(debug) | set(tsan))
+    print(f"{'tests':<12}{'debug':<10}tsan")
+    for t in names:
+        print(f"{t:<12}{debug.get(t, '-'):<10}{tsan.get(t, '-')}")
+    correct = bool(names) and all(debug.get(t) == "pass" and tsan.get(t) == "pass" for t in names)
+    reached = sum(x is True for x in speed.get("task2", []))
+    fast = reached * 2 > runs
+    print(f"\nthe goal is reached:  {reached}/{runs} runs  {'3 points' if correct and fast else '0 points, because a test fails' if fast else '0 points'}")
+    print(f"it stays correct:     {'1 point' if correct else '0 points'}")
+    print("the profile (2 points) and the report (2 points): a person reads them")
+    print(f"\npoints: {(3 if correct and fast else 0) + correct} of 4")
+    sys.exit()
 
 tasks = sorted(set(debug) | set(tsan) | set(speed), key=lambda t: (len(t), t))
 print(f"week {week}: {runs} benchmark runs with new inputs (TIRA_SEED=random)\n")

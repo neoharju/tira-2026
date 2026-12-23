@@ -47,6 +47,14 @@ std::map<std::string, std::uint64_t> clicks_in(const std::string& log) {
     return clicks;
 }
 
+// The clicks that must be in the log.
+std::map<std::string, std::uint64_t> clicks_of(const std::vector<LinkRequest>& requests) {
+    std::map<std::string, std::uint64_t> clicks;
+    for (const LinkRequest& r : requests)
+        if (r.question.kind == LinkQuestion::Kind::open && r.answer.found) ++clicks[r.question.code];
+    return clicks;
+}
+
 }  // namespace
 
 TEST_CASE("links: codes are unique, and look random") {
@@ -109,9 +117,7 @@ TEST_CASE("links: no click is lost under stress, and each click is in the log") 
         CHECK(count(std::span<const LinkRequest>(requests), Status::rejected) == 0);
         CHECK(check_links(requests, known) == "");
 
-        std::map<std::string, std::uint64_t> expected;
-        for (const LinkRequest& r : requests)
-            if (r.question.kind == open && r.answer.found) ++expected[r.question.code];
+        const std::map<std::string, std::uint64_t> expected = clicks_of(requests);
         const auto all_counted = [&] {
             std::vector<LinkRequest> counters(expected.size());
             for (auto r = counters.begin(); const auto& [code, n] : expected) (r++)->question = {clicks, code, {}};
@@ -125,6 +131,23 @@ TEST_CASE("links: no click is lost under stress, and each click is in the log") 
         service.reset();
         CHECK(clicks_in(o.log) == expected);
         std::filesystem::remove(o.log);
+    }
+}
+
+TEST_CASE("links: the last clicks are in the log too when the service ends") {
+    for (int v = 0; v < static_cast<int>(std::size(link_versions)); ++v) {
+        CAPTURE(v);
+        for (std::uint64_t round = 0; round < 3; ++round) {
+            const LinkOptions o = small(v);
+            std::unique_ptr<LinkService> service = link_versions[v](o);
+            std::vector<LinkRequest> requests(500);
+            std::uint64_t created = 0;
+            ask_links(std::span(requests), std::vector<std::uint64_t>(requests.size()), o, 8 + round, created);
+            send_all(*service, std::span(requests));
+            service.reset();  // at once: the last lines can still be in a buffer
+            CHECK(clicks_in(o.log) == clicks_of(requests));
+            std::filesystem::remove(o.log);
+        }
     }
 }
 

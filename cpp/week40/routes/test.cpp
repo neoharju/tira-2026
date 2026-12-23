@@ -59,16 +59,17 @@ TEST_CASE("routes: shortest paths, under stress") {
     }
 }
 
-TEST_CASE("routes: the same questions again, short ways, and a path to itself") {
+TEST_CASE("routes: the same questions again, the way back, short ways, and a path to itself") {
     const std::unique_ptr<RouteService> service = make_routes(map(), with(8));
     const w19::Graph& g = map().graph;
     std::vector<RouteRequest> requests(optimized ? 6'000 : 900);
     ask_routes(std::span(requests).first(requests.size() / 3), g.nodes(), 2);
     for (std::size_t i = requests.size() / 3; i < requests.size(); ++i) {
-        const w19::Node u = requests[i % (requests.size() / 3)].question.source;
-        if (i % 3 == 0) requests[i].question = requests[i / 3].question;       // the same question
-        if (i % 3 == 1) requests[i].question = {u, u};                         // no way at all
-        if (i % 3 == 2) requests[i].question = {u, g.target[g.offset[u]]};     // to a neighbour
+        const auto [source, target] = requests[i / 3].question;  // an older question
+        if (i % 4 == 0) requests[i].question = {source, target};
+        if (i % 4 == 1) requests[i].question = {target, source};
+        if (i % 4 == 2) requests[i].question = {source, g.target[g.offset[source]]};  // to a neighbour
+        if (i % 4 == 3) requests[i].question = {source, source};
     }
     send_all(*service, std::span(requests));
     CHECK(check_routes(requests, map(), requests.size()) == "");

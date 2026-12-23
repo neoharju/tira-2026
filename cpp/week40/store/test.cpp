@@ -1,9 +1,13 @@
 // Tests of the store. They know only the contract in store.hpp.
 #include <doctest/doctest.h>
 
+#include <atomic>
 #include <chrono>
 #include <map>
+#include <memory>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "load.hpp"
@@ -130,6 +134,54 @@ TEST_CASE("store: values of any size") {
     CHECK_FALSE(ask(*service, Kind::get, last).found);
     ask(*service, Kind::put, last, "the largest key");
     CHECK(ask(*service, Kind::get, last).value == "the largest key");
+}
+
+TEST_CASE("store: a client finds what it has just written, also after a restart") {
+    // An answer that goes out too early is wrong only for a moment. So each client asks again without a pause.
+    const StoreOptions o = small();
+    const std::unique_ptr<StoreService> service = make_store(o);
+    const auto at_once = [&](StoreQuestion question) {
+        StoreRequest r;
+        r.question = std::move(question);
+        r.planned = r.sent = now_ns();
+        service->submit(r);
+        while (!r.done()) std::this_thread::yield();
+        return r.answer;
+    };
+    std::atomic<int> lost{0};
+    std::vector<std::jthread> clients;
+    for (std::uint64_t c = 0; c < 8; ++c)
+        clients.emplace_back([&, c] {
+            for (std::uint64_t i = 1; i <= (optimized ? 10'000u : 500u); ++i) {
+                const std::uint64_t key = 8 * (i % 100) + c;  // no other client writes this key
+                const std::string value = value_of(key, i);
+                at_once({Kind::put, key, value});
+                if (i % 50 == 0) at_once({Kind::restart, 0, {}});
+                lost += at_once({Kind::get, key, {}}).value != value;
+            }
+        });
+    clients.clear();  // joins
+    CHECK(lost == 0);
+}
+
+TEST_CASE("store: large values, so that the tables change all the time") {
+    // About twenty of these writes fill a memtable. So the next one is often full while an older one is still on its way
+    // to a table, or while a compaction runs. A store that does both at the same time must not lose one of the results.
+    const StoreOptions o = small();
+    const std::unique_ptr<StoreService> service = make_store(o);
+    const std::uint64_t keys = optimized ? 1'000 : 200;
+    const auto large = [](std::uint64_t key, std::uint64_t round) { return std::to_string(round) + std::string(2'000, static_cast<char>('a' + key % 26)); };
+    for (std::uint64_t round = 1; round <= (optimized ? 30u : 6u); ++round) {
+        std::vector<StoreRequest> puts(keys), gets(keys);
+        for (std::uint64_t k = 0; k < keys; ++k) puts[k].question = {Kind::put, k, large(k, round)}, gets[k].question = {Kind::get, k, {}};
+        send_all(*service, std::span(puts), 10);
+        if (round % 3 == 0) ask(*service, Kind::restart);
+        send_all(*service, std::span(gets), 10);
+        std::size_t lost = 0;
+        for (std::uint64_t k = 0; k < keys; ++k) lost += gets[k].answer.value != large(k, round);
+        CAPTURE(round);
+        REQUIRE(lost == 0);
+    }
 }
 
 TEST_CASE("store: stress with restarts, and the tables stay compact") {

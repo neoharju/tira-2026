@@ -1,6 +1,8 @@
 // Tests of the query engine. They know only the contract in sales.hpp.
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -35,8 +37,8 @@ TEST_CASE("sales: the check finds what is wrong") {
     std::vector<SalesRequest> r(1);
     r[0].question = {100, 200, 100, 50'000};
     r[0].answer = answer_sales(table(), r[0].question);
-    r[0].reply();
     REQUIRE(r[0].answer.best.size() == 10);
+    r[0].reply();
     CHECK(check_sales(r, table()) == "");
     r[0].answer.best[4].turnover += 1;
     CHECK(check_sales(r, table()) != "");
@@ -77,6 +79,20 @@ TEST_CASE("sales: no rows, all rows, and one day") {
         CHECK(requests[2].answer.best.empty());
         CHECK(requests[12].answer.best.size() >= 1);
     }
+}
+
+TEST_CASE("sales: products with the same turnover come in the sequence of their numbers") {
+    SalesTable t = make_table(20'000, 5);  // about 8 rows for each day
+    std::ranges::fill(t.price, 1'000);
+    std::ranges::fill(t.quantity, 2);
+    const std::unique_ptr<SalesService> service = make_sales(t, with(8));
+    std::vector<SalesRequest> requests(300);
+    for (std::size_t i = 0; i < requests.size(); ++i) {
+        const auto day = static_cast<std::int32_t>(8 * i);
+        requests[i].question = {day, day + 1 + day % 7, 1'000, 1'001};
+    }
+    send_all(*service, std::span(requests));
+    CHECK(check_sales(requests, t) == "");
 }
 
 TEST_CASE("sales: a service that ends answers or rejects everybody") {

@@ -11,6 +11,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#ifdef __SANITIZE_ADDRESS__  // the preset debug
+#include <sanitizer/asan_interface.h>
+#endif
 
 namespace w40 {
 
@@ -40,26 +43,46 @@ struct alignas(64) Request {
     // The service writes `answer`, and then it calls reply(). If it cannot
     // answer, it calls reject(). It calls exactly one of the two, one time, from
     // any thread. After the call, the request belongs to the client again: the
-    // service must not read it or write it any more.
+    // service must not read it or write it any more. In the preset debug,
+    // AddressSanitizer stops a service that does it ("use-after-poison").
     void reply() { finish(Status::answered); }
     void reject() { finish(Status::rejected); }
 
     // For the client.
-    Status status() const { return status_.load(std::memory_order_acquire); }
+    Status status() const {
+        const Status s = status_.load(std::memory_order_acquire);
+        if (s != Status::waiting) open();
+        return s;
+    }
     bool done() const { return status() != Status::waiting; }
     std::uint64_t planned = 0;   // when the client wanted to send it
     std::uint64_t sent = 0;      // when submit() was called
     std::uint64_t finished = 0;  // when the service called reply() or reject()
 
+    ~Request() { open(); }
+
 private:
     void finish(Status s) {
         finished = now_ns();
+        close();
         // Release: the client that sees the new status also sees the answer.
         if (status_.exchange(s, std::memory_order_acq_rel) != Status::waiting) {
             std::fputs("a service answered the same request two times\n", stderr);
             std::abort();
         }
     }
+
+    // The question and the answer are closed for everybody from reply() until
+    // the client has seen the new status. Without AddressSanitizer, nothing happens.
+#ifdef __SANITIZE_ADDRESS__
+    void close() const { __asan_poison_memory_region(&question, bytes()); }
+    void open() const { __asan_unpoison_memory_region(&question, bytes()); }
+    std::size_t bytes() const { return static_cast<std::size_t>(reinterpret_cast<const char*>(&planned) - reinterpret_cast<const char*>(&question)); }
+#else
+    void close() const {}
+    void open() const {}
+#endif
+
     std::atomic<Status> status_{Status::waiting};
 };
 

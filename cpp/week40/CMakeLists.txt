@@ -23,6 +23,6 @@ add_custom_target(w40_tests DEPENDS w40_test)  # all test programs of this week
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/systems/CMakeLists.txt)
   add_subdirectory(systems)
 else()
-  message(STATUS "Week 40: the folder cpp/week40/systems is missing, so only the worked example is built. "
-                 "You get the folder from your teacher in week 40.")
+  message(STATUS "Week 40: only the worked example is built, because the folder cpp/week40/systems is missing: "
+                 "your teacher gives it to you in week 40.")
 endif()

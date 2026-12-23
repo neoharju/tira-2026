@@ -129,6 +129,21 @@ TEST_CASE("harness: the open loop counts the time that a request waits for the c
     CHECK(std::ranges::all_of(requests, [](const auto& r) { return r.answer == 2 * r.question; }));
 }
 
+#ifdef __SANITIZE_ADDRESS__  // the preset debug
+TEST_CASE("harness: after its reply, a service cannot read the request any more") {
+    const auto closed = [](const IntRequest& r) { return __asan_address_is_poisoned(&r.question) && __asan_address_is_poisoned(&r.answer); };
+    for (const bool answered : {true, false}) {
+        IntRequest r;
+        CHECK_FALSE(closed(r));
+        if (answered) r.reply();
+        else r.reject();
+        CHECK(closed(r));
+        CHECK(r.done());  // now the client knows it, so the request belongs to the client again
+        CHECK_FALSE(closed(r));
+    }
+}
+#endif
+
 TEST_CASE("harness: a request without an answer is lost, and nobody hides it") {
     std::vector<IntRequest*> kept;
     Twice service([&](IntRequest& r) {
@@ -212,7 +227,9 @@ TEST_CASE("harness: one run of a system: ask, send, check") {
             CHECK(r.requests > 100);
             CHECK(r.answered == r.requests);
             CHECK_NOTHROW(bench.check());
+            bench.ask(load);  // new requests: a service answers each one only one time
             CHECK(bench.send_closed(2).answered == r.requests);
+            CHECK_NOTHROW(bench.check());
         }
     }
     SUBCASE("wrong") {
@@ -221,14 +238,14 @@ TEST_CASE("harness: one run of a system: ask, send, check") {
         bench.send();
         CHECK_THROWS_WITH_AS(bench.check(), "2 * 1050 is not 2101", std::runtime_error);
     }
-    SUBCASE("too slow") {  // the check must not see a request that the service can still change
+    SUBCASE("too slow") {  // nobody may read or free a request that the service can still change
         BenchOf<Doubles> bench(Doubles{.keep = 10, .wrong = -1});
-        for (int run = 0; run < 2; ++run) {
+        for (int run = 0; run < 3; ++run) {
             bench.ask(load);
             const Result r = bench.send();
             CHECK(r.pending > 10);
             CHECK(r.lost >= r.pending);
-            CHECK_NOTHROW(bench.check());
+            if (run != 0) CHECK_NOTHROW(bench.check());  // after run 0, the next ask ends the service
         }
     }
 }

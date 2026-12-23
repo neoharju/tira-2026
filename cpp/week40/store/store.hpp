@@ -19,7 +19,7 @@ struct StoreQuestion {
         get,     // the value of `key`
         put,     // write `value`
         del,     // the key has no value any more
-        restart  // the power fails: forget the memtables, and build them again from the log
+        restart  // as after a crash: forget the memtables, and build them again from the log
     };
     Kind kind = Kind::get;
     std::uint64_t key = 0;

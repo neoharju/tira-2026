@@ -53,10 +53,11 @@ is not. If the disk were the problem, the service would now be fast. It gave …
 
 ## 5. What it costs
 
-The lines of the log arrive up to 10 ms later, and a power failure can lose those of the last 10 ms. The page with the top
-ten is up to a quarter of a second old. The workers look at an empty queue for 50 µs before they sleep, so the service uses
-…<!--?links-v5-idle-cores--> cores at a low rate, where v0 used …<!--?links-v0-idle-cores-->. The new parts have about 200
-lines, and one of them, the dispatcher, is not easy to read.
+The lines of the log arrive up to 10 ms later. If the service crashes, the lines of the last 10 ms are lost, because they
+are still in its buffer. (If the computer loses its power, v0 and v5 both lose more than that: `write` only copies the
+lines into the page cache.) The page with the top ten is up to a quarter of a second old. The workers look at an empty
+queue for 50 µs before they sleep, so the service uses …<!--?links-v5-idle-cores--> cores at a low rate, where v0 used
+…<!--?links-v0-idle-cores-->. The new parts have about 200 lines, and one of them, the dispatcher, is not easy to read.
 
 ## 6. The next bottleneck
 

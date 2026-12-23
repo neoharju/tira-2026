@@ -23,9 +23,9 @@ struct Goal {
     double p99_ms = 0;
 };
 
-// A run has three steps: ask, then send or send_closed, then check. We want to
-// see what the service does in the second step, and the other two also use the
-// cores.
+// A run has three steps: ask, then send or send_closed, then check. Each run needs
+// its own ask, because a service answers a request only one time. We want to see
+// what the service does in the second step, and the other two also use the cores.
 class Bench {
 public:
     virtual ~Bench() = default;
@@ -74,6 +74,7 @@ public:
     }
 
     void ask(const Load& load) override {
+        end_if_late();
         if (!service_) start(options_);
         load_ = load;
         arrivals_ = poisson_arrivals(load.rate, load.warmup + load.seconds, load.seed);
@@ -90,12 +91,17 @@ public:
     Result send_closed(int clients) override { return run_closed_loop(*service_, std::span<Request>(requests_), clients); }
 
     void check() override {
-        if (late_) service_.reset();  // it was too slow, and it still has requests. It rejects them and ends
-        late_ = false;
+        end_if_late();
         if (const std::string wrong = workload_.check(std::span<const Request>(requests_)); !wrong.empty()) throw std::runtime_error(wrong);
     }
 
 private:
+    // A service that was too slow still has some of the requests. It rejects them when it ends.
+    void end_if_late() {
+        if (late_) service_.reset();
+        late_ = false;
+    }
+
     W workload_;
     Options options_;
     Load load_;
