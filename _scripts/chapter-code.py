@@ -26,8 +26,9 @@ A Liquid comment before a block changes how it is used. It is not in the page.
     {% comment %}code: continue{% endcomment %}   C++: go on with the variables of the block before
     {% comment %}code: keep{% endcomment %}       C++: all later blocks can use the variables of this block
     {% comment %}code: later{% endcomment %}      use this pair after the next pair, which has what it needs
-    {% comment %}code: in Stack{% endcomment %}   the functions are methods of this class, and take the place of
-                                               its methods with the same names
+    {% comment %}code: in Stack{% endcomment %}   the functions and variables are members of this class, and take the
+                                               place of its members with the same names. The lines `public:` and
+                                               `private:` say where they go
     {% comment %}code: stops{% endcomment %}      this must stop with an error, and the next block has the message
     {% comment %}code: c++26{% endcomment %}      C++: compile it with -std=c++26 -fcontracts, and then forget it
 
@@ -150,21 +151,28 @@ def close(a, b):
 
 
 def with_methods(cls, code):
-    """The class with the functions of a block as its methods."""
+    """The class with the functions and the variables of a block as its members."""
     lines = cls.rstrip("\n").split("\n")
-    for text, is_function, name in chunks(code):
-        new = textwrap.indent(text, "    ").split("\n")
-        start = next((k for k, x in enumerate(lines) if re.match(r"    [^\s/].*[\s&*]" + re.escape(name) + r"\(", x) and not x.endswith(";")), None)
-        if not is_function:
-            raise ValueError("a block with the note `in` can only have functions")
-        if start is None:
-            types = re.findall(r"^    (?:struct|class|enum class|enum|using) (\w+)", cls, re.M)
-            below = any(re.search(rf"\b{t}\b", text.split("{")[0]) for t in types)
-            at = len(lines) - 1 if below else next((k for k, x in enumerate(lines) if x.startswith("private:")), len(lines) - 1)
-            lines[at:at] = new + [""]
-        else:
-            end = start if lines[start].endswith("}") else next(k for k in range(start, len(lines)) if lines[k].startswith("    }"))
-            lines[start:end + 1] = new
+    parts = re.split(r"^(public|private):[ \t]*$", code, flags=re.M)  # text, label, text, label, text ...
+    for label, part in zip([None, *parts[1::2]], parts[::2]):
+        for text, is_function, name in chunks(textwrap.dedent(part)):
+            new = textwrap.indent(text, "    ").split("\n")
+            if not is_function:
+                m = re.match(r"[\w:<>,&*\s]*[\s&*>](\w+)\s*(?:=[^=].*|\{.*\})?;$", STRING.sub('""', "\n".join(x.split("//")[0] for x in text.split("\n"))).strip(), re.S)
+                if not m:
+                    raise ValueError("a block with the note `in` can only have functions and variables")
+                old = next((k for k, x in enumerate(lines) if re.match(rf"    [^\s/].*[\s&*>]{m.group(1)}\s*(=|\{{|;)", x) and "(" not in x.split("//")[0]), None)
+                lines[slice(len(lines) - 1, len(lines) - 1) if old is None else slice(old, old + 1)] = new
+                continue
+            start = next((k for k, x in enumerate(lines) if re.match(r"    [^\s/].*[\s&*]" + re.escape(name) + r"\(", x) and not x.endswith(";")), None)
+            if start is None:
+                types = re.findall(r"^    (?:struct|class|enum class|enum|using) (\w+)", cls, re.M)
+                below = label == "private" or any(re.search(rf"\b{t}\b", text.split("{")[0]) for t in types)
+                at = len(lines) - 1 if below else next((k for k, x in enumerate(lines) if x.startswith("private:")), len(lines) - 1)
+                lines[at:at] = new + [""]
+            else:
+                end = start if lines[start].endswith("}") else next(k for k in range(start, len(lines)) if lines[k].startswith("    }"))
+                lines[start:end + 1] = new
     return "\n".join(lines) + "\n\n"
 
 
