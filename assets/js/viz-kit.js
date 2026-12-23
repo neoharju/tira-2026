@@ -206,7 +206,7 @@
         for (const q of PLACE) p[q] = m.to[q] == null || m.from[q] == null ? m.to[q] : m.from[q] + (m.to[q] - m.from[q]) * k;
         if (m.d.hop && u < 1 && Math.abs(m.to.x - m.from.x) + Math.abs(m.to.y - m.from.y) > 4) p.y -= m.d.hop * 4 * k * (1 - k);
         this.place(o, p);
-        if (m.num) this.write(o.el, u < 1 ? m.d.s.replace(m.num.at[0], (m.d.from + (m.num.to - m.d.from) * k).toFixed(m.num.d)) : m.d.s);
+        if (m.num) this.write(o.label || o.el, u < 1 ? m.d.s.replace(m.num.at[0], (m.d.from + (m.num.to - m.d.from) * k).toFixed(m.num.d)) : m.d.s);
         if (u >= 1) o.move = null;
       }
       if (busy) this.raf = requestAnimationFrame((t) => this.step(t));
@@ -323,6 +323,15 @@
         const el = this.items.get(this.chosen).el, r = el.getBoundingClientRect();
         this.onPick(this.chosen, { target: el, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, key: e.key, shiftKey: e.shiftKey });
       }
+    }
+    /* On a narrow screen, the board is wider than its window. This scrolls it to the place x, where something happens.
+       A reader who has moved the board in the last seconds keeps the place. */
+    follow(x, instant = false) {
+      const w = this.wrap;
+      if (this.moved == null) { this.moved = -1e5; for (const e of ["touchmove", "wheel"]) w.addEventListener(e, () => { this.moved = performance.now(); }, { passive: true }); }
+      requestAnimationFrame(() => {
+        if (w.scrollWidth > w.clientWidth + 1 && performance.now() - this.moved > 5000) w.scrollTo({ left: (x / this.w) * w.scrollWidth - w.clientWidth / 2, behavior: instant || reduced.matches ? "auto" : "smooth" });
+      });
     }
     // The place of a pointer event in the units of the board.
     at(e) { const m = this.svg.getScreenCTM(); return m ? [(e.clientX - m.e) / m.a, (e.clientY - m.f) / m.d] : [0, 0]; }

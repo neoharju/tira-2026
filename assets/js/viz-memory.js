@@ -10,11 +10,7 @@
   if (!V || !V.kit) return;
   const { register, Player, frame, reduced, onPaper } = V;
   const { Board, Points, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, onView, plural, comma, range } = V.kit;
-  // On a phone, a board is wider than the screen. This scrolls it to the place x, where something happens.
-  const follow = (board, x, instant) => requestAnimationFrame(() => {
-    const w = board.wrap;
-    if (w.scrollWidth > w.clientWidth + 1) w.scrollTo({ left: (x / board.w) * w.scrollWidth - w.clientWidth / 2, behavior: instant || reduced.matches ? "auto" : "smooth" });
-  });
+  const follow = (board, x, instant) => board.follow(x, instant);
 
   /* ============================================ how long does one load wait? */
   register("mem-latency", (fig) => {
