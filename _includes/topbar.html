@@ -3,13 +3,13 @@
     <button class="icon-btn nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="{{ ui.menu_open }}" data-nav-toggle>
       <svg class="icon"><use href="#i-menu"/></svg>
     </button>
-    <a class="brand" href="{{ '/' | relative_url }}" aria-label="{{ site.title }}, {{ ui.home_aria }}">
+    <a class="brand" href="{{ ui.home | relative_url }}" aria-label="{{ ui.site_title }}, {{ ui.home_aria }}">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="url(#g-brand)"/><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M16 9.5l-5.5 8M16 9.5l5.5 8M10.5 17.5l-2.5 5"/></g><g fill="#fff"><circle cx="16" cy="9" r="2.6"/><circle cx="10.5" cy="17.5" r="2.6"/><circle cx="21.5" cy="17.5" r="2.6"/><circle cx="8" cy="23.5" r="2.3"/></g></svg>
       </span>
       <span class="brand-text">
-        <span class="brand-title">{{ site.title }}</span>
-        <span class="brand-sub">{{ site.subtitle }}</span>
+        <span class="brand-title">{{ ui.site_title }}</span>
+        <span class="brand-sub">{{ ui.site_subtitle }}</span>
       </span>
     </a>
     <span class="topbar-page" aria-hidden="true">{{ page.title }}</span>
@@ -19,6 +19,7 @@
         <span class="search-btn-label">{{ ui.search_button }}</span>
         <kbd class="search-btn-kbd" data-kbd-mod>Ctrl K</kbd>
       </button>
+      <a class="icon-btn lang-btn" href="{{ page.other | default: ui.other_home | relative_url }}" lang="{{ ui.other }}" hreflang="{{ ui.other }}" title="{{ ui.other_title }}"{% if page.other %} aria-label="{{ ui.other_aria }}"{% else %} aria-label="{{ ui.other_home_aria }}"{% endif %}>{{ ui.other_short }}</a>
       <button class="icon-btn" type="button" data-zen-toggle aria-pressed="false" title="{{ ui.zen_title }}" aria-label="{{ ui.zen }}">
         <svg class="icon"><use href="#i-zen"/></svg>
       </button>

@@ -29,13 +29,27 @@
       "displayName": "Release: optimized, for measuring",
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "gpu",
+      "displayName": "Weeks 41-48 (CUDA): optimized, for tests and for measuring",
+      "binaryDir": "${sourceDir}/build/gpu",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "TIRA_GPU": "ON" }
+    },
+    {
+      "name": "gpu-debug",
+      "displayName": "Weeks 41-48 (CUDA): assertions, and all tests in compute-sanitizer",
+      "binaryDir": "${sourceDir}/build/gpu-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "TIRA_GPU": "ON", "TIRA_GPU_CHECK": "ON" }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
     { "name": "tsan", "configurePreset": "tsan" },
     { "name": "fuzz", "configurePreset": "fuzz" },
-    { "name": "release", "configurePreset": "release" }
+    { "name": "release", "configurePreset": "release" },
+    { "name": "gpu", "configurePreset": "gpu" },
+    { "name": "gpu-debug", "configurePreset": "gpu-debug" }
   ],
   "testPresets": [
     { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
@@ -45,6 +59,8 @@
       "output": { "outputOnFailure": true },
       "environment": { "TSAN_OPTIONS": "ignore_noninstrumented_modules=1 halt_on_error=1" }
     },
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } }
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "gpu", "configurePreset": "gpu", "output": { "outputOnFailure": true } },
+    { "name": "gpu-debug", "configurePreset": "gpu-debug", "output": { "outputOnFailure": true } }
   ]
 }

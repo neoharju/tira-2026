@@ -1,5 +1,5 @@
 /* Site behaviour: theme, zen mode, navigation, table of contents, code blocks,
-   math, search and the animated graph on the front page. No dependencies. */
+   math and search. No dependencies. */
 (() => {
   "use strict";
 
@@ -18,14 +18,14 @@
   const T = root.lang === "en" ? {
     readDone: "Finished", timeLeft: (n) => `about ${n} min left`, anchor: "Link to this section",
     terminal: "terminal", output: "output", copy: "Copy", copied: "Copied", copyFailed: "Failed",
-    copyAria: "Copy the code to the clipboard", loading: "Loading the index…", noResults: "No results for",
+    copyAria: "Copy the code to the clipboard", codeSwitch: "Language of the code", loading: "Loading the index…", noResults: "No results for",
     chapter: "Chapter", page: "Page", results: (n) => (n === 1 ? "1 result" : `${n} results`),
     showFigure: "Show the figure", hideFigure: "Hide the figure",
     menuOpen: "Open menu", menuClose: "Close menu",
   } : {
     readDone: "Luettu", timeLeft: (n) => `noin ${n} min jäljellä`, anchor: "Linkki tähän kohtaan",
     terminal: "terminaali", output: "tuloste", copy: "Kopioi", copied: "Kopioitu", copyFailed: "Ei onnistunut",
-    copyAria: "Kopioi koodi leikepöydälle", loading: "Ladataan hakemistoa…", noResults: "Ei tuloksia haulle",
+    copyAria: "Kopioi koodi leikepöydälle", codeSwitch: "Koodin kieli", loading: "Ladataan hakemistoa…", noResults: "Ei tuloksia haulle",
     chapter: "Luku", page: "Sivu", results: (n) => (n === 1 ? "1 tulos" : `${n} tulosta`),
     showFigure: "Näytä kuva", hideFigure: "Piilota kuva",
     menuOpen: "Avaa valikko", menuClose: "Sulje valikko",
@@ -51,6 +51,10 @@
   }
 
   darkQuery.addEventListener("change", applyTheme);
+
+  // On paper, the page always has the light theme.
+  window.addEventListener("beforeprint", () => root.classList.remove("dark"), true);
+  window.addEventListener("afterprint", applyTheme);
 
   /* ------------------------------------------------------------- Zen mode */
   let zenUiTimer = 0;
@@ -150,6 +154,7 @@
       if (event.data === "theme") applyTheme();
       if (event.data === "zen") setZen(store.get("tira-zen") === "1", false);
       if (event.data === "size") setSize(store.get("tira-font-size") || "normal", false);
+      if (event.data === "code") { root.dataset.code = store.get("tira-code") === "python" ? "python" : "cpp"; showCodeLang(); }
     };
   }
 
@@ -333,10 +338,56 @@
     cpp: "c++", "c++": "c++", js: "javascript", javascript: "javascript", java: "java",
   };
 
+  /* ------------------------------------------- C++ or Python (Parts I and II)
+     A button with data-code-lang chooses the language for the whole site. The button stays where it is on the
+     screen, although all the blocks above it change their heights. */
+  function showCodeLang() {
+    const lang = root.dataset.code;
+    $$("[data-code-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.codeLang === lang)));
+    document.dispatchEvent(new CustomEvent("tira:code", { detail: { lang } }));
+  }
+
+  function setCodeLang(lang, near) {
+    if (root.dataset.code === lang) return;
+    const top = near && near.getBoundingClientRect().top;
+    root.dataset.code = lang;
+    store.set("tira-code", lang === "python" ? lang : null);
+    showCodeLang();
+    if (near) window.scrollBy({ top: near.getBoundingClientRect().top - top, behavior: "instant" });
+    if (channel) channel.postMessage("code");
+  }
+
+  function initCodeLang() {
+    showCodeLang();
+    document.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-code-lang]");
+      if (button) setCodeLang(button.dataset.codeLang, button);
+    });
+  }
+
+  function codeSwitch() {
+    const group = document.createElement("span");
+    group.className = "code-switch";
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", T.codeSwitch);
+    for (const [lang, name] of [["cpp", "C++"], ["python", "Python"]]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.codeLang = lang;
+      b.textContent = name;
+      b.setAttribute("aria-pressed", String(root.dataset.code === lang));
+      group.appendChild(b);
+    }
+    return group;
+  }
+
   function enhanceCode() {
     const blocks = $$(".main .prose div.highlighter-rouge, .main .prose figure.highlight")
       .filter((b) => !b.closest(".code-block"));
     for (const block of blocks) {
+      if (block.closest(".code-block")) continue;   // the Python half of a pair
+      const other = block.matches(".is-two .language-cpp") && block.nextElementSibling;
+      const python = other && other.matches(".language-python") ? other : null;
       let lang = "";
       const cls = Array.from(block.classList).find((c) => c.startsWith("language-"));
       if (cls) lang = cls.slice(9);
@@ -348,7 +399,8 @@
       const terminal = lang === "console" || lang === "plaintext" || lang === "text";
 
       const wrap = document.createElement("div");
-      wrap.className = `code-block${terminal ? " is-terminal" : ""}`;
+      wrap.className = `code-block${terminal ? " is-terminal" : ""}${python ? " is-pair" : ""}`;
+      for (const only of ["in-cpp", "in-py"]) if (block.classList.contains(only)) wrap.classList.add(only);
       const head = document.createElement("div");
       head.className = "code-head";
 
@@ -361,7 +413,8 @@
         head.appendChild(t);
         titleEl.remove();
       }
-      if (lang) {
+      if (python) head.appendChild(codeSwitch());
+      else if (lang) {
         const l = document.createElement("span");
         l.className = "code-lang";
         l.textContent = LANG_LABELS[lang] || lang;
@@ -372,12 +425,13 @@
       btn.className = "copy-btn";
       btn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>${T.copy}</span>`;
       btn.setAttribute("aria-label", T.copyAria);
-      btn.addEventListener("click", () => copyCode(block, btn));
+      btn.addEventListener("click", () => copyCode(python && root.dataset.code === "python" ? python : block, btn));
       head.appendChild(btn);
 
       block.parentNode.insertBefore(wrap, block);
       wrap.appendChild(head);
       wrap.appendChild(block);
+      if (python) wrap.appendChild(python);
     }
   }
 
@@ -415,6 +469,7 @@
       if (table.classList.contains("rouge-table") || table.closest(".table-wrap, .rouge-table, .viz")) continue;
       const wrap = document.createElement("div");
       wrap.className = "table-wrap";
+      for (const only of ["in-cpp", "in-py"]) if (table.classList.contains(only)) { wrap.classList.add(only); table.classList.remove(only); }
       table.parentNode.insertBefore(wrap, table);
       wrap.appendChild(table);
     }
@@ -555,7 +610,8 @@
     search.loading = fetch(url, { credentials: "same-origin" })
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((docs) => {
-        search.docs = docs.map((d) => {
+        // The index has the pages of both languages. The search looks at the pages in the language of this one.
+        search.docs = docs.filter((d) => !d.l || d.l === root.lang).map((d) => {
           const text = (d.c || "").replace(/\s+/g, " ").trim();
           const sections = Array.isArray(d.s) ? d.s.map((s) => (typeof s === "string" ? s : s.title || "")) : [];
           return { ...d, text, ntext: norm(text), ntitle: norm(d.t || ""), sections, nsections: sections.map(norm) };
@@ -612,7 +668,7 @@
         }
       }
       if (!ok) continue;
-      if (/\/osa\d+\/$/.test(d.u)) score += 3;
+      if (d.k) score += 3;
       search.results.push({ d, score, firstHit, sectionHit });
     }
     search.results.sort((a, b) => b.score - a.score);
@@ -710,111 +766,28 @@
     $$("[data-kbd-mod]").forEach((k) => { k.textContent = mac ? "⌘ K" : "Ctrl K"; });
   }
 
-  /* ------------------------------------------------- Front page graph art */
-  function initHeroGraph() {
-    const svg = $("#hero-graph");
-    if (!svg) return;
-    const NS = "http://www.w3.org/2000/svg";
-    const nodes = [
-      [70, 70], [175, 48], [290, 62], [385, 105], [110, 165], [215, 140], [330, 175],
-      [55, 265], [165, 245], [270, 250], [385, 260], [115, 345], [225, 340], [335, 345],
-    ];
-    const edges = [
-      [0, 1], [1, 2], [2, 3], [0, 4], [1, 5], [2, 5], [2, 6], [3, 6], [4, 5], [5, 6],
-      [4, 7], [4, 8], [5, 9], [6, 9], [6, 10], [7, 8], [8, 9], [9, 10], [7, 11], [8, 12],
-      [9, 12], [9, 13], [10, 13], [11, 12], [12, 13],
-    ];
-    const adj = nodes.map(() => []);
-    edges.forEach(([a, b], i) => { adj[a].push([b, i]); adj[b].push([a, i]); });
-    const eEls = edges.map(([a, b]) => {
-      const l = document.createElementNS(NS, "line");
-      l.setAttribute("x1", nodes[a][0]); l.setAttribute("y1", nodes[a][1]);
-      l.setAttribute("x2", nodes[b][0]); l.setAttribute("y2", nodes[b][1]);
-      l.setAttribute("class", "hg-edge");
-      svg.appendChild(l);
-      return l;
+  /* ------------------------------------------------------------- Wiring */
+  /* ---------- A field that filters a list (the glossary) ---------- */
+  function initFilter() {
+    const plain = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");     // "jarjestaminen" finds "järjestäminen", too
+    document.querySelectorAll("input[data-filter]").forEach((input) => {
+      const list = document.querySelector(input.dataset.filter), out = input.parentNode.querySelector("[aria-live]");
+      if (!list) return;
+      const none = list.nextElementSibling, items = [...list.children].map((el) => [el, plain(el.textContent), plain(el.querySelector("dt").textContent)]);
+      const all = out.textContent;
+      input.addEventListener("input", () => {
+        const words = plain(input.value).split(/\s+/).filter(Boolean);
+        // If a word of the list itself fits, the explanations aren't searched: "tree" then gives the trees, and not every text with a tree in it.
+        const inName = items.some(([, , name]) => words.every((w) => name.includes(w)));
+        let n = 0;
+        for (const [el, text, name] of items) { const on = words.every((w) => (inName ? name : text).includes(w)); el.hidden = !on; if (on) n++; }
+        out.textContent = words.length ? input.dataset.count.replace("%n", n) : all;
+        if (none && none.matches(".glossary-none")) none.hidden = n > 0;
+      });
+      input.addEventListener("keydown", (e) => { if (e.key === "Escape" && input.value) { input.value = ""; input.dispatchEvent(new Event("input")); e.stopPropagation(); } });
     });
-    const nEls = nodes.map(([x, y], i) => {
-      const g = document.createElementNS(NS, "g");
-      g.setAttribute("class", "hg-node");
-      g.setAttribute("transform", `translate(${x} ${y})`);
-      const c = document.createElementNS(NS, "circle");
-      c.setAttribute("r", "15");
-      const t = document.createElementNS(NS, "text");
-      t.textContent = String(i + 1);
-      g.append(c, t);
-      svg.appendChild(g);
-      return g;
-    });
-    const label = document.createElementNS(NS, "text");
-    label.setAttribute("class", "hg-label");
-    label.setAttribute("x", "18");
-    label.setAttribute("y", "388");
-    svg.appendChild(label);
-
-    let timers = [];
-    let running = false;
-    let visible = true;
-    let src = 4;
-
-    function clear() {
-      nEls.forEach((n) => n.setAttribute("class", "hg-node"));
-      eEls.forEach((e) => e.setAttribute("class", "hg-edge"));
-    }
-
-    function wave() {
-      clear();
-      const dist = new Array(nodes.length).fill(-1);
-      const via = new Array(nodes.length).fill(-1);
-      dist[src] = 0;
-      const queue = [src];
-      for (let i = 0; i < queue.length; i++) {
-        const v = queue[i];
-        for (const [w, e] of adj[v]) if (dist[w] < 0) { dist[w] = dist[v] + 1; via[w] = e; queue.push(w); }
-      }
-      const depth = Math.max(...dist);
-      label.textContent = `LEVEYSHAKU · ALKUSOLMU ${src + 1}`;
-      nEls[src].setAttribute("class", "hg-node is-src");
-      for (let d = 1; d <= depth; d++) {
-        timers.push(setTimeout(() => {
-          dist.forEach((dv, v) => {
-            if (dv === d) {
-              nEls[v].setAttribute("class", "hg-node is-lit");
-              eEls[via[v]].setAttribute("class", "hg-edge is-lit");
-            }
-          });
-        }, d * 650));
-      }
-      timers.push(setTimeout(() => {
-        src = (src + 5) % nodes.length;
-        if (running) wave();
-      }, depth * 650 + 2600));
-    }
-
-    function start() {
-      if (running || !visible || document.hidden) return;
-      running = true;
-      wave();
-    }
-    function stop() {
-      running = false;
-      timers.forEach(clearTimeout);
-      timers = [];
-    }
-
-    if (reducedMotion.matches) {
-      wave();
-      stop();
-      return;
-    }
-    new IntersectionObserver((entries) => {
-      visible = entries[0].isIntersecting;
-      if (visible) start(); else stop();
-    }).observe(svg);
-    document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   }
 
-  /* ------------------------------------------------------------- Wiring */
   function init() {
     $$("[data-theme-toggle]").forEach((b) => b.addEventListener("click", toggleTheme));
     $$("[data-zen-toggle]").forEach((b) => {
@@ -833,12 +806,13 @@
     renderMath();
     enhanceHeadings();
     enhanceCode();
+    initCodeLang();
     wrapTables();
     initTasks();
     initFigureFolds();
     buildToc();
+    initFilter();
     initSearch();
-    initHeroGraph();
 
     const prose = $$(".main .prose");
     proseWords = prose.reduce((n, p) => n + (p.textContent.match(/\S+/g) || []).length, 0);

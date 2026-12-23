@@ -15,15 +15,15 @@
   const lang = document.documentElement.lang === "en" ? "en" : "fi";
   const T = lang === "en" ? {
     code: "code", noOutput: "(no output yet)", output: "Output", vars: "Variables",
-    restart: "Restart", restartTitle: "Restart (Home)", prev: "Previous step", prevTitle: "Previous (←)",
+    again: "Play again", prev: "Previous step", prevTitle: "Previous (←)",
     play: "Play", playTitle: "Play / pause (space)", pause: "Pause", next: "Next step", nextTitle: "Next (→)",
-    step: "Step", speed: "Speed", speedTitle: "Playback speed", interactive: "Interactive", view: "View",
+    step: "Step", speed: "Speed", speedTitle: "Playback speed", view: "View", full: "Full screen", fullEnd: "Leave full screen",
     failed: "The figure could not be shown.",
   } : {
     code: "koodi", noOutput: "(ei vielä tulostusta)", output: "Tuloste", vars: "Muuttujat",
-    restart: "Alkuun", restartTitle: "Alkuun (Home)", prev: "Edellinen vaihe", prevTitle: "Edellinen (←)",
+    again: "Toista uudelleen", prev: "Edellinen vaihe", prevTitle: "Edellinen (←)",
     play: "Toista", playTitle: "Toista / tauko (välilyönti)", pause: "Tauko", next: "Seuraava vaihe", nextTitle: "Seuraava (→)",
-    step: "Vaihe", speed: "Nopeus", speedTitle: "Toistonopeus", interactive: "Interaktiivinen", view: "Näkymä",
+    step: "Vaihe", speed: "Nopeus", speedTitle: "Toistonopeus", view: "Näkymä", full: "Koko näyttö", fullEnd: "Poistu koko näytöstä",
     failed: "Kuvaa ei voitu näyttää.",
   };
   const registry = Object.create(null);
@@ -176,7 +176,8 @@
         this.marks.delete(id);
       }
 
-      this.animate(instant || reduced.matches ? 0 : this.duration);
+      // With the GPU renderer, the worker moves the shapes: the SVG goes to its new state at once.
+      this.animate(instant || reduced.matches || this.svg.closest(".is-gpu") ? 0 : this.duration);
     }
 
     leave(o, done) {
@@ -561,23 +562,33 @@
   class CodePanel {
     constructor(parent, code, title = "python") {
       const highlight = title === "c++" ? highlightCpp : highlightPython;
-      this.el = h("div", { class: "viz-panel" }, h("div", { class: "viz-panel-head" }, h("span", { text: title }), h("span", { text: T.code })));
+      this.el = h("div", { class: "viz-panel is-code", role: "group", "aria-label": `${title} ${T.code}` });
       this.pre = h("pre", { class: "viz-code" });
+      this.mark = h("span", { class: "viz-mark", "aria-hidden": "true" });   // the light that glides from line to line
+      const body = h("span", { class: "viz-lines" }, this.mark);
       this.lines = code.replace(/\n$/, "").split("\n").map((ln) => {
         const el = h("span", { class: "ln", html: highlight(ln) || " " });
-        this.pre.appendChild(el);
+        body.appendChild(el);
         return el;
       });
+      this.pre.appendChild(body);
       this.el.appendChild(this.pre);
       // Long code lines get the full width of the figure instead of a column.
       if (Math.max(...code.split("\n").map((ln) => ln.length)) > 44) this.el.classList.add("is-wide");
       parent.appendChild(this.el);
     }
     set(lines) {
-      const want = new Set([].concat(lines || []));
+      const list = [...new Set([].concat(lines || []))].filter((i) => i >= 1 && i <= this.lines.length).sort((a, b) => a - b), want = new Set(list);
+      let end = 0;
+      while (end + 1 < list.length && list[end + 1] === list[end] + 1) end++;   // the first lines that follow each other
       this.lines.forEach((el, i) => el.classList.toggle("is-hl", want.has(i + 1)));
-      const first = this.lines[[...want][0] - 1];
-      if (first) {
+      this.lines.forEach((el, i) => el.classList.toggle("is-more", want.has(i + 1) && i + 1 > list[end]));
+      this.mark.classList.toggle("is-on", list.length > 0);
+      if (!list.length) return;
+      this.mark.style.setProperty("--at", list[0] - 1);
+      this.mark.style.setProperty("--len", end + 1);
+      const first = this.lines[list[0] - 1];
+      if (this.pre.scrollHeight > this.pre.clientHeight + 4) {
         const top = first.offsetTop - this.pre.clientHeight / 2;
         if (first.offsetTop < this.pre.scrollTop || first.offsetTop > this.pre.scrollTop + this.pre.clientHeight - 20) this.pre.scrollTop = top;
       }
@@ -586,7 +597,7 @@
 
   class OutputPanel {
     constructor(parent, title = T.output) {
-      this.el = h("div", { class: "viz-panel is-term" }, h("div", { class: "viz-panel-head" }, h("span", { text: title }), h("span", { text: "print" })));
+      this.el = h("div", { class: "viz-panel is-out", role: "group", "aria-label": title }, h("span", { class: "viz-panel-name", text: title.toLowerCase() }));
       this.box = h("div", { class: "viz-out" });
       this.el.appendChild(this.box);
       parent.appendChild(this.el);
@@ -597,29 +608,56 @@
       if (lines.length === this.count && this.box.childElementCount) return;
       const grew = lines.length > this.count;
       this.box.textContent = "";
-      if (!lines.length) this.box.appendChild(h("span", { class: "o-empty", text: T.noOutput }));
+      if (!lines.length) this.box.appendChild(h("span", { class: "o-empty", text: "–", "aria-label": T.noOutput }));
       lines.forEach((ln, i) => this.box.appendChild(h("span", { class: `o-line${grew && i === lines.length - 1 && this.count >= 0 ? " is-new" : ""}`, text: ln })));
       this.count = lines.length;
       this.box.scrollTop = this.box.scrollHeight;
     }
   }
 
+  // The names and values of a step. A name is shown only if it says more than "state".
+  const GENERIC = /^(tila|state|counters|counts|muuttujat|variables|result)$/i;
   class VarsPanel {
     constructor(parent, title = T.vars) {
-      this.el = h("div", { class: "viz-panel" }, h("div", { class: "viz-panel-head" }, h("span", { text: title })));
+      this.el = h("div", { class: "viz-panel is-vars", role: "group", "aria-label": title });
+      if (!GENERIC.test(title)) this.el.appendChild(h("span", { class: "viz-panel-name", text: title }));
       this.box = h("div", { class: "viz-vars" });
       this.el.appendChild(this.box);
       parent.appendChild(this.el);
+      this.rows = [];
     }
     set(items) {
-      this.box.textContent = "";
-      for (const it of items || []) {
-        this.box.appendChild(h("span", { class: `viz-var${it.cls ? " is-" + it.cls : ""}` }, h("b", { text: it.k }), h("span", { text: typeof it.v === "string" ? it.v : fmt(it.v) })));
+      items = items || [];
+      const same = items.length === this.rows.length && items.every((it, i) => it.k === this.rows[i].k);
+      if (!same) {
+        this.box.textContent = "";
+        this.rows = items.map((it) => {
+          const val = h("span", {}), el = h("span", { class: "viz-var" }, h("b", { text: it.k }), val);
+          this.box.appendChild(el);
+          return { k: it.k, el, val, text: null };
+        });
       }
+      items.forEach((it, i) => {
+        const r = this.rows[i], text = typeof it.v === "string" ? it.v : fmt(it.v);
+        r.el.className = `viz-var${it.cls ? " is-" + it.cls : ""}`;
+        if (r.text === text) return;
+        r.val.textContent = text;
+        if (r.text != null && !reduced.matches && r.val.animate) r.val.animate([{ color: "var(--vz-cur)" }, {}], { duration: 900, easing: "ease-in" });
+        r.text = text;
+      });
     }
   }
 
   /* -------------------------------------------------------------- Player */
+  // Before printing, we make the figures that the reader hasn't scrolled to yet. Then each of them shows its last step,
+  // unless the reader has chosen another one. After that come the functions of onPaper(): first those of the figures,
+  // which can still change something, and then the ones that draw the result for paper.
+  const players = new Set(), papers = [[], []];
+  let figures = [];
+  const onPaper = (fn, last = false) => papers[last ? 1 : 0].push(fn);
+  window.addEventListener("beforeprint", () => { figures.forEach(mount); players.forEach((p) => p.toPaper()); for (const list of papers) for (const fn of list) fn(); });
+  window.addEventListener("afterprint", () => players.forEach((p) => p.fromPaper()));
+
   class Player {
     constructor(fig, { frames, apply, interval = 1150, autoplay = false, loop = false }) {
       this.fig = fig;
@@ -632,19 +670,18 @@
       this.timer = 0;
       this.playing = false;
       this.bar = h("div", { class: "viz-bar" });
-      this.btnReset = h("button", { type: "button", class: "viz-btn", "aria-label": T.restart, title: T.restartTitle, html: icon("reset") });
-      this.btnPrev = h("button", { type: "button", class: "viz-btn", "aria-label": T.prev, title: T.prevTitle, html: icon("prev") });
+      this.btnPrev = h("button", { type: "button", class: "viz-btn is-bare", "aria-label": T.prev, title: T.prevTitle, html: icon("prev") });
       this.btnPlay = h("button", { type: "button", class: "viz-btn is-play", "aria-label": T.play, title: T.playTitle, html: icon("play") });
-      this.btnNext = h("button", { type: "button", class: "viz-btn", "aria-label": T.next, title: T.nextTitle, html: icon("next") });
+      this.btnNext = h("button", { type: "button", class: "viz-btn is-bare", "aria-label": T.next, title: T.nextTitle, html: icon("next") });
       this.range = h("input", { type: "range", class: "viz-range", min: 0, max: 0, step: 1, value: 0, "aria-label": T.step });
+      this.track = h("span", { class: "viz-track" }, h("i", { class: "viz-dots" }), h("i", { class: "viz-done" }), h("i", { class: "viz-knob" }), this.range);
       this.count = h("span", { class: "viz-count" });
-      this.btnSpeed = h("button", { type: "button", class: "viz-btn is-text", "aria-label": T.speed, title: T.speedTitle, text: "1×" });
-      this.bar.append(this.btnReset, this.btnPrev, this.btnPlay, this.btnNext, this.range, this.count, this.btnSpeed);
+      this.btnSpeed = h("button", { type: "button", class: "viz-btn is-bare is-text", "aria-label": T.speed, title: T.speedTitle, text: "1×" });
+      this.bar.append(this.btnPlay, this.btnPrev, this.btnNext, this.track, this.count, this.btnSpeed);
       fig.appendChild(this.bar);
 
       this.touched = false;
       this.bar.addEventListener("pointerdown", () => { this.touched = true; });
-      this.btnReset.addEventListener("click", () => { this.pause(); this.go(0); });
       this.btnPrev.addEventListener("click", () => { this.pause(); this.go(this.i - 1); });
       this.btnNext.addEventListener("click", () => { this.pause(); this.go(this.i + 1); });
       this.btnPlay.addEventListener("click", () => this.toggle());
@@ -664,6 +701,9 @@
         else if (e.key === "End") { e.preventDefault(); this.pause(); this.go(this.frames.length - 1); }
       };
       fig.addEventListener("keydown", this.onKey);
+      this.onTouch = () => { this.touched = true; this.pause(); };   // the reader uses the drawing with the keyboard
+      fig.addEventListener("viz-touch", this.onTouch);
+      players.add(this);
       this.autoplay = autoplay;
       this.setFrames(frames);
     }
@@ -672,6 +712,9 @@
       this.pause();
       this.frames = frames;
       this.range.max = Math.max(0, frames.length - 1);
+      this.bar.hidden = frames.length < 2;
+      this.track.style.setProperty("--n", Math.max(2, frames.length));
+      this.track.classList.toggle("is-dotted", frames.length > 2 && frames.length <= 36);
       this.go(keep ? Math.min(this.i, frames.length - 1) : 0, true);
     }
 
@@ -683,11 +726,20 @@
       this.i = i;
       this.apply(this.frames[i], i, instant || !changed);
       this.range.value = i;
-      this.range.style.setProperty("--p", n > 1 ? `${(i / (n - 1)) * 100}%` : "0%");
+      this.track.style.setProperty("--p", n > 1 ? i / (n - 1) : 0);
       this.count.textContent = `${i + 1} / ${n}`;
       this.btnPrev.disabled = i === 0;
       this.btnNext.disabled = i === n - 1;
-      this.btnReset.disabled = i === 0;
+      this.face();
+    }
+
+    // The large button: pause, play, or play again from the start.
+    face() {
+      const end = this.frames.length > 1 && this.i >= this.frames.length - 1, now = this.playing ? "pause" : end ? "reset" : "play";
+      if (this.shown === now) return;
+      this.shown = now;
+      this.btnPlay.innerHTML = icon(now);
+      this.btnPlay.setAttribute("aria-label", now === "pause" ? T.pause : now === "reset" ? T.again : T.play);
     }
 
     schedule() {
@@ -698,23 +750,21 @@
           if (this.loop) this.go(0); else { this.pause(); return; }
         } else this.go(this.i + 1);
         this.schedule();
-      }, this.interval / this.speeds[this.speedIdx]);
+      }, (this.interval * (this.frames[this.i].hold || 1)) / this.speeds[this.speedIdx]);    // `hold`: this step stays longer than the others
     }
 
     play() {
       if (this.destroyed || this.frames.length < 2) return;
       if (this.i >= this.frames.length - 1) this.go(0);
       this.playing = true;
-      this.btnPlay.innerHTML = icon("pause");
-      this.btnPlay.setAttribute("aria-label", T.pause);
+      this.face();
       this.schedule();
     }
 
     pause() {
       this.playing = false;
       clearTimeout(this.timer);
-      this.btnPlay.innerHTML = icon("play");
-      this.btnPlay.setAttribute("aria-label", T.play);
+      if (this.frames) this.face();
     }
 
     toggle() {
@@ -733,23 +783,40 @@
       io.observe(this.fig);
     }
 
+    toPaper() {
+      if (this.touched || this.frames.length < 2) return;
+      this.kept = [this.i, this.playing];
+      this.pause();
+      const best = this.frames.findIndex((f) => f && f.paper);      // a frame may say that it's the one for paper
+      this.go(best < 0 ? this.frames.length - 1 : best, true);
+    }
+
+    fromPaper() {
+      if (!this.kept) return;
+      const [i, playing] = this.kept;
+      this.kept = null;
+      this.go(i, true);
+      if (playing) this.play();
+    }
+
     // After destroy() the player never plays again, even if playWhenVisible()
     // was waiting for the figure to scroll into view.
     destroy() {
       this.destroyed = true;
       this.pause();
       this.fig.removeEventListener("keydown", this.onKey);
+      this.fig.removeEventListener("viz-touch", this.onTouch);
+      players.delete(this);
       this.bar.remove();
     }
   }
 
   /* ---------------------------------------------------- Figure scaffolding */
   // Creates the standard figure layout and returns handles to its parts.
-  function frame(fig, { title, kicker = T.interactive, split = false, tabs = null, tab = null, onTab = null }) {
+  function frame(fig, { title, split = false, tabs = null, tab = null, onTab = null }) {
     fig.classList.add("is-ready");
     fig.tabIndex = 0;
     const head = h("div", { class: "viz-head" },
-      h("span", { class: "viz-kicker", html: `${icon("spark")}${esc(kicker)}` }),
       h("span", { class: "viz-title", text: title || "" }));
     let tabButtons = [];
     if (tabs && tabs.length > 1) {
@@ -765,12 +832,26 @@
       });
       head.appendChild(box);
     }
+    if (document.fullscreenEnabled && fig.requestFullscreen) {        // for a lecture hall: the figure alone on the screen
+      const full = h("button", { type: "button", class: "viz-btn is-bare viz-full", "aria-label": T.full, title: T.full, html: icon("expand") });
+      full.addEventListener("click", () => { if (document.fullscreenElement === fig) document.exitFullscreen(); else fig.requestFullscreen().catch(() => {}); });
+      fig.addEventListener("fullscreenchange", () => { const on = document.fullscreenElement === fig; full.innerHTML = icon(on ? "shrink" : "expand"); full.title = on ? T.fullEnd : T.full; full.setAttribute("aria-label", full.title); });
+      head.appendChild(full);
+    }
     const main = h("div", { class: `viz-main${split ? " is-split" : ""}` });
     const stage = h("div", { class: "viz-stage" });
     const side = h("div", { class: "viz-side" });
-    main.append(stage, side);
-    const caption = h("figcaption", { class: "viz-caption", "aria-live": "polite" });
-    fig.append(head, main, caption);
+    const caption = h("div", { class: "viz-caption", "aria-live": "polite" });
+    main.append(stage, caption, side);
+    fig.append(head, main);
+    // The caption keeps the height of its longest text, so that nothing below it jumps from step to step.
+    if ("ResizeObserver" in window) {
+      let width = 0, tall = 0;
+      new ResizeObserver((es) => {
+        const { width: w, height } = es[es.length - 1].contentRect;
+        if (Math.abs(w - width) > 1) { width = w; tall = 0; caption.style.minHeight = ""; } else if (height > tall + 0.5) { tall = height; caption.style.minHeight = `${Math.ceil(caption.offsetHeight)}px`; }
+      }).observe(caption);
+    }
     return {
       head, main, stage, side, caption,
       setCaption: (text) => { caption.innerHTML = rich(text || ""); },
@@ -796,6 +877,7 @@
     }
     try {
       setup(fig, { mode: fig.dataset.mode || "", params });
+      if (window.TiraGPU) window.TiraGPU.enhance(fig);
     } catch (err) {
       console.error(`TiraViz: visualisointi "${name}" epäonnistui`, err);
       fig.classList.add("is-ready");
@@ -804,7 +886,7 @@
   }
 
   function start() {
-    const figs = Array.from(document.querySelectorAll("figure[data-viz]"));
+    const figs = figures = Array.from(document.querySelectorAll("figure[data-viz]"));
     if (!figs.length) return;
     if (!("IntersectionObserver" in window)) { figs.forEach(mount); return; }
     const io = new IntersectionObserver((entries) => {
@@ -816,7 +898,6 @@
       }
     }, { rootMargin: "600px 0px" });
     figs.forEach((f) => io.observe(f));
-    window.addEventListener("beforeprint", () => figs.forEach(mount));
     // Deep links into a page should not jump when figures above get mounted.
     if (location.hash) {
       const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
@@ -825,7 +906,7 @@
     }
   }
 
-  window.TiraViz = { register: (name, fn) => { registry[name] = fn; }, lang, h, s, esc, rich, fmt, icon, Scene, Player, CodePanel, OutputPanel, VarsPanel, frame, reduced, registry, mount };
+  window.TiraViz = { register: (name, fn) => { registry[name] = fn; }, lang, h, s, esc, rich, fmt, icon, Scene, Player, CodePanel, OutputPanel, VarsPanel, frame, reduced, registry, mount, onPaper };
 
   if (document.readyState === "complete") start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });

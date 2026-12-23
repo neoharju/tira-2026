@@ -1,16 +1,18 @@
-# Builds the C++ template of Parts III-V (cpp/) for each push and pull request
-# that changes it: GCC 16 (the course compiler) with warnings as errors in the
+# Builds the code of all weeks (cpp/) for each push and pull request that
+# changes it: GCC 16 (the course compiler) with warnings as errors in the
 # release and debug presets, Clang with ThreadSanitizer, and the grader in its
 # sandbox. The task code is the starting code. Thus most task tests fail by
-# design, and the jobs run only the tests that the starting code must pass.
+# design (all of them in weeks 1-16), and the jobs run only the tests that the
+# starting code must pass. The job `examples` compiles and runs the examples in
+# the chapters of Parts I and II, and it compares the outputs with the text.
 name: C++
 
 on:
   push:
     branches: [main]
-    paths: ["cpp/**", ".github/workflows/cpp.yml"]
+    paths: ["cpp/**", "_material_1/**", "_material_2/**", "_scripts/chapter-code.py", ".github/workflows/cpp.yml"]
   pull_request:
-    paths: ["cpp/**", ".github/workflows/cpp.yml"]
+    paths: ["cpp/**", "_material_1/**", "_material_2/**", "_scripts/chapter-code.py", ".github/workflows/cpp.yml"]
   workflow_dispatch:
 
 permissions:
@@ -53,8 +55,11 @@ jobs:
 
       - name: Release build (warnings are errors)
         run: |
-          cmake --preset release -DCMAKE_CXX_COMPILER="$GCC16/bin/g++" -DTIRA_WERROR=ON
+          cmake --preset release -DCMAKE_CXX_COMPILER="$GCC16/bin/g++" -DTIRA_WERROR=ON -DTIRA_REQUIRE_ALL=ON
           cmake --build --preset release -j "$(nproc)"
+
+      - name: Weeks 1-16 have 8 tests each
+        run: test "$(ctest --preset release -N -R '^w(0[1-9]|1[0-6])\.' | grep -c 'Test *#')" = 128
 
       - name: Release tests that the starting code must pass
         run: ctest --preset release -R "^w17\.|loader" --timeout 600
@@ -64,7 +69,7 @@ jobs:
 
       - name: Debug build (AddressSanitizer + UndefinedBehaviorSanitizer)
         run: |
-          cmake --preset debug -DCMAKE_CXX_COMPILER="$GCC16/bin/g++" -DTIRA_WERROR=ON
+          cmake --preset debug -DCMAKE_CXX_COMPILER="$GCC16/bin/g++" -DTIRA_WERROR=ON -DTIRA_REQUIRE_ALL=ON
           cmake --build --preset debug -j "$(nproc)"
 
       - name: Debug tests that the starting code must pass
@@ -88,11 +93,42 @@ jobs:
 
       - name: ThreadSanitizer build (warnings are errors)
         run: |
-          cmake --preset tsan -DTIRA_WERROR=ON
+          cmake --preset tsan -DTIRA_WERROR=ON -DTIRA_REQUIRE_ALL=ON
           cmake --build --preset tsan -j "$(nproc)"
 
       - name: ThreadSanitizer tests that the starting code must pass
         run: ctest --preset tsan -R "^w17\." --timeout 900
+
+  examples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: gcc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: The folder of GCC 16
+        run: echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
+
+      - name: Restore GCC 16
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.GCC16 }}
+          key: gcc-16.2-${{ runner.os }}-v1
+          fail-on-cache-miss: true
+
+      - name: The examples of the chapters agree with the text
+        run: |
+          status=0
+          for chapter in _material_1/*.md _material_2/*.md; do
+            CXX="$GCC16/bin/g++" python3 _scripts/chapter-code.py "$chapter" || status=1
+          done
+          exit $status
 
   grader:
     runs-on: ubuntu-24.04
@@ -120,6 +156,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang libomp-dev libclang-rt-18-dev g++-14 bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Grade the starting code of week 1
+        run: |
+          TIRA_GCC="$GCC16/bin/g++" cpp/grader/grade.sh --week 1 --submission cpp/week01 --out results-1 --timeout 900 --cpus 0-1 --threads 2
+          grep -q "^task8 *failed *failed" results-1/summary.txt
+          grep -q "^points: 0" results-1/summary.txt
 
       - name: Grade the starting code of week 17
         run: |

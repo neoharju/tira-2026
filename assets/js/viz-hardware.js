@@ -1,475 +1,462 @@
-/* Figures for chapter 17 (Part III): caches, SIMD lanes, data layout, data
-   races, false sharing, the parallel prefix sum and Amdahl's law. The text is
-   in English: this file is loaded on the English pages (see `viz` in
-   _config.yml). */
+/* Figures for chapter 17: cache lines, SIMD lanes, two layouts of an image, Amdahl's law, a data race, false
+   sharing, and a parallel prefix sum. Each of them runs the loops of the chapter on small data. */
 (() => {
   "use strict";
   const V = window.TiraViz;
-  if (!V) return;
-  const { register, Scene, Player, CodePanel, VarsPanel, frame, s } = V;
+  if (!V || !V.kit) return;
+  const { register, Player, frame } = V;
+  const { Board, tools, facts, onView, range, comma, plural, curve, rng } = V.kit;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-  const cell = (id, x, y, label, cls = "", w = 30, h = 30) => ({ id, x, y, label, shape: "rect", w, h, rx: 6, cls: `${cls} is-mono` });
-  const text = (id, x, y, t, cls = "", anchor) => ({ id, type: "text", x, y, text: t, cls, anchor });
-  const box = (id, x, y, w, h, cls = "soft", over = false) => ({ id, type: "rect", x, y, w, h, cls, over });
-
-  // A figure with tabs whose content is rebuilt when the tab changes.
-  function tabbed(fig, opts, build) {
-    let player = null;
-    const ui = frame(fig, { ...opts, onTab: (k) => show(k) });
-    function show(k) {
-      if (player) player.destroy();
-      ui.stage.textContent = "";
-      ui.side.textContent = "";
-      player = build(ui, k);
-    }
-    show(opts.tab);
-    return ui;
-  }
-
-  /* ================================================= cache lines (17) */
+  /* ---------------------------------------------------------- cache lines */
   register("cache-lines", (fig) => {
-    const COLS = 16;
-    const ROWS = 4;
-    const MISS_NS = 80;
-    tabbed(fig, {
-      title: "Reading a 4 × 16 matrix of ints through a cache",
-      kicker: "Animation",
-      tabs: [["rows", "Row by row"], ["cols", "Column by column"]],
-      tab: "rows",
-    }, (ui, mode) => {
-      const sc = new Scene(ui.stage, { w: 580, h: 236 });
-      const vars = new VarsPanel(ui.side, "Counters");
-      const CW = 27;
-      const X = (c) => 108 + c * CW;
-      const Y = (r) => 40 + r * 36;
-      const order = [];
-      if (mode === "rows") for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) order.push([r, c]);
-      else for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) order.push([r, c]);
-      const frames = [];
-      let cache = []; // line numbers, the most recently used last
-      let hits = 0;
-      let misses = 0;
-      const snap = (cap, cur = null, hit = null) => {
-        const nodes = [];
-        const marks = [];
+    // The same 64 values in two orders, through two small caches. A step is one read in both loops.
+    const ROWS = 4, COLS = 16, MISS = 80, W = 880, H = 376, CW = 24, X0 = [44, 492], NAMES = ["row by row", "column by column"], KIND = [5, 0, 1, 6], BX = 150, BW = 590;
+    const ORDER = [range(64, (i) => [i >> 4, i & 15]), range(64, (i) => [i & 3, i >> 2])];
+    const ui = frame(fig, { title: "The same 64 values in two orders" });
+    const board = new Board(ui, W, H, { min: 640 });
+    const X = (s, c) => X0[s] + CW * (c + 0.5), Y = (r) => 62 + 27 * r, S = (i) => 206 + 27 * i;
+    let cap = 2, runs = [];
+    // An access to a cache with `cap` lines. The line that wasn't used for the longest time makes room.
+    function run(order) {
+      const slots = Array(cap).fill(null), used = Array(cap).fill(-1), seen = new Set(), out = [];
+      let ns = 0, misses = 0;
+      order.forEach(([line, col], i) => {
+        let at = slots.findIndex((q) => q && q.line === line);
+        const hit = at >= 0, old = seen.has(line);
+        let gone = null;
+        if (!hit) { at = used.indexOf(Math.min(...used)); gone = slots[at]; slots[at] = { line, load: ++misses }; }
+        used[at] = i;
+        seen.add(line);
+        ns += hit ? 1 : MISS;
+        out.push({ line, col, hit, at, gone: gone && gone.line, old, ns, misses, slots: slots.slice() });
+      });
+      return out;
+    }
+    function draw(i, instant) {
+      const L = [];
+      runs.forEach((all, s) => {
+        const q = i ? all[i - 1] : { slots: Array(cap).fill(null), ns: 0, misses: 0 };
+        L.push({ k: `n${s}`, t: "text", x: X0[s], y: 14, a: "start", s: NAMES[s], c: "is-strong", f: 15 });
+        L.push({ k: `mm${s}`, t: "text", x: X0[s], y: 37, a: "start", s: "main memory", f: 12 });
         for (let r = 0; r < ROWS; r++) {
-          const inCache = cache.includes(r);
-          marks.push(box(`line${r}`, X(0) - CW / 2 - 4, Y(r) - 15, COLS * CW + 8, 30, inCache ? "ok" : "soft"));
-          marks.push(text(`lab${r}`, X(0) - CW / 2 - 12, Y(r), `line ${r}`, inCache ? "ok mono" : "faint mono", "end"));
+          L.push({ k: `ln${s}${r}`, t: "text", x: X0[s] - 7, y: Y(r), a: "end", s: `line ${r}`, c: "is-tick" });
           for (let c = 0; c < COLS; c++) {
-            let cls = inCache ? "ok" : "floor";
-            if (cur && cur[0] === r && cur[1] === c) cls = hit ? "okf" : "bad";
-            nodes.push(cell(`m${r}-${c}`, X(c), Y(r), "", cls, CW - 5, 22));
+            const now = i && q.line === r && q.col === c, done = ORDER[s].findIndex((e) => e[0] === r && e[1] === c) < i;
+            L.push({ k: `m${s}-${r}-${c}`, t: "cell", x: X(s, c), y: Y(r), w: 22, h: 22, r: 4, s: String(16 * r + c), f: 10, c: now ? (q.hit ? "is-ok" : "is-bad is-f") : `is-c${KIND[r]}`, o: done && !now ? 0.38 : 1, g: now ? 0.3 : 0, z: now ? 0.6 : 0.15 });
           }
         }
-        for (let c = 0; c < COLS; c += 4) marks.push(text(`col${c}`, X(c), Y(ROWS - 1) + 26, `${c}`, "faint mono"));
-        marks.push(text("cachelab", X(0) - CW / 2 - 12, 206, "cache:", "mono", "end"));
-        [0, 1].forEach((k) => {
-          const l = cache[k];
-          marks.push(box(`slot${k}`, X(0) - 10 + k * 128, 192, 116, 28, l == null ? "soft" : "ok"));
-          marks.push(text(`slott${k}`, X(0) + 48 + k * 128, 206, l == null ? "empty" : `line ${l}`, l == null ? "faint mono" : "ok mono"));
+        L.push({ k: `ca${s}`, t: "text", x: X0[s], y: 181, a: "start", s: "cache", f: 12 });
+        if (i) L.push({ k: `st${s}-${q.hit}`, t: "text", x: X0[s] + CW * COLS, y: 181, a: "end", s: q.hit ? "hit, 1 ns" : `miss, ${MISS} ns`, c: q.hit ? "is-strong is-ok" : "is-strong is-bad", f: 13 });
+        for (let j = 0; j < ROWS; j++) L.push({ k: `sl${s}${j}`, t: "area", x: X0[s] - 2, y: S(j) - 13, w: CW * COLS + 4, h: 26, r: 6, c: j < cap ? "" : "is-line is-dash", o: j < cap ? 1 : 0.35, g: 0, z: 0 });
+        q.slots.forEach((e, j) => {
+          if (!e) return;
+          for (let c = 0; c < COLS; c++) {
+            const now = q.at === j && q.col === c;
+            L.push({ k: `c${s}-${e.load}-${c}`, t: "cell", x: X(s, c), y: S(j), w: 22, h: 22, r: 4, s: String(16 * e.line + c), f: 10, c: now ? "is-ok is-f" : `is-c${KIND[e.line]} is-f`, start: [X(s, c), Y(e.line)], delay: 0.004 * c, time: 0.4, ease: "io", g: now ? 0.3 : 0.05, z: now ? 0.7 : 0.25 });
+          }
         });
-        marks.push(text("note", X(0) + 262, 206, "room for 2 lines", "faint", "start"));
-        frames.push({ st: { nodes, edges: [], marks }, cap, vars: [
-          { k: "reads", v: String(hits + misses) },
-          { k: "hits", v: String(hits), cls: hit === true ? "ok" : null },
-          { k: "misses", v: String(misses), cls: hit === false ? "hl" : null },
-          { k: "time", v: `≈ ${hits + misses * MISS_NS} ns` },
-        ] });
-      };
-      snap(mode === "rows"
-        ? "Every row of the matrix is 16 ints = 64 bytes: exactly one **cache line**. This tiny cache has room for 2 lines. We read the matrix row by row."
-        : "The same matrix, but now we read it column by column: `a[0][0]`, `a[1][0]`, `a[2][0]`, … Every read jumps 64 bytes ahead, to the next line.");
-      for (const [r, c] of order) {
-        const hit = cache.includes(r);
-        if (hit) {
-          hits++;
-          cache = cache.filter((x) => x !== r).concat(r);
-        } else {
-          misses++;
-          cache = cache.concat(r);
-          if (cache.length > 2) cache.shift();
-        }
-        snap(hit
-          ? `Read \`a[${r}][${c}]\`: line ${r} is in the cache. A **hit**: about 1 ns.`
-          : `Read \`a[${r}][${c}]\`: line ${r} is not in the cache. A **miss**: the CPU loads the whole line from memory, about ${MISS_NS} ns.${cache.length === 2 && mode === "cols" ? " The line that was used least recently is thrown out." : ""}`, [r, c], hit);
+        // Both times on the same scale. The red part is waiting for the main memory.
+        const y = 329 + 28 * s, scale = BW / (64 * MISS), slow = q.misses * MISS * scale, fast = (q.ns - q.misses * MISS) * scale;
+        L.push({ k: `bn${s}`, t: "text", x: BX - 12, y, a: "end", s: NAMES[s], c: "is-strong", f: 13 });
+        L.push({ k: `br${s}`, t: "area", x: BX, y: y - 8, w: BW, h: 16, r: 4, c: "is-soft", g: 0, z: 0 });
+        if (slow) L.push({ k: `bs${s}`, t: "cell", x: BX + slow / 2, y, w: slow, h: 16, r: 3, c: "is-bad is-f", g: 0.05, z: 0.2 });
+        if (fast) L.push({ k: `bf${s}`, t: "cell", x: BX + slow + fast / 2, y, w: Math.max(1, fast), h: 16, r: 1, c: "is-ok is-f", g: 0.05, z: 0.2 });
+        L.push({ k: `bt${s}`, t: "text", x: W - 6, y, a: "end", s: `${comma(q.ns)} ns`, c: "is-num", f: 15 });
+      });
+      board.draw(L, instant);
+      board.follow(X0[i < 3 ? 0 : 1] + 190, instant);
+      ui.setCaption(say(i));
+    }
+    function say(i) {
+      const lines = plural(cap, "line");
+      if (!i) return `Each row of the matrix is one cache line. Both loops read all of the 64 values, only in a different order. The cache has room for ${lines}.`;
+      const [a, b] = runs.map((q) => q[i - 1]);
+      if (i === 64) {
+        const [p, q] = [a, b].map((e) => `**${plural(e.misses, "miss", "misses")}**`);
+        return a.ns === b.ns ? `All four lines fit into the cache now, so both loops have only ${p} and take the same time. But real data is much larger than the cache.` : `Row by row, there are ${p} in 64 reads. Column by column, every read is a miss, so there are ${q}, and it takes ${(b.ns / a.ns).toFixed(0)} times as long.`;
       }
-      snap(mode === "rows"
-        ? `Done: ${misses} misses and ${hits} hits. One miss brings 16 ints, and the next 15 reads are hits. Reading memory in order is fast.`
-        : `Done: ${misses} misses and ${hits} hits for the same 64 ints: about ${misses * MISS_NS} ns instead of ${4 * MISS_NS + 60} ns. Every line is loaded 16 times, because it is thrown out before we come back to it.`);
-      const p = new Player(fig, { frames, interval: 520, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); vars.set(f.vars); } });
-      p.playWhenVisible();
-      return p;
-    });
+      if (i === 1) return `The first read is a **miss** in both loops. The whole line comes from the main memory into the cache, which takes ${MISS} ns.`;
+      if (i < 5 && b.gone == null) return "Row by row, the next value is in the cache already. This is a **hit**, and it takes only 1 ns. Column by column, the next value is in another line, so it's a miss again.";
+      if (i < 5) return `The second cache is full, so line ${b.line} takes the place of line ${b.gone}, which was used least recently.`;
+      if (b.hit) return "All four lines are in the second cache now. So from here on, both loops find their values in the cache.";
+      if (i === 5) return `Now the second loop needs line ${b.line} again. But this line isn't in the cache any more, so it has to come from the main memory once more.`;
+      return "Row by row, there's one miss for every 16 values. Column by column, each line is thrown out before the loop comes back to it, so every read is a miss.";
+    }
+    const player = new Player(fig, { frames: range(65, (i) => ({ i, hold: [14, 18, 22, 18, 5, 22][i] || (i < 20 ? 2.2 : 1) })), interval: 150, apply: (f, i, instant) => draw(f.i, instant) });
+    const start = () => { runs = ORDER.map(run); };
+    tools(ui).slider("Room in the cache", { min: 1, max: 4, value: cap, format: (v) => plural(v, "line") }, (v) => { cap = v; start(); draw(player.i, false); });
+    start();
+    draw(0, true);
+    player.playWhenVisible();
   });
 
-  /* =================================================== SIMD lanes (17) */
+  /* ----------------------------------------------------------- SIMD lanes */
   register("simd-lanes", (fig) => {
-    const A = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8];
-    const B = [2, 7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5, 9, 0, 4, 5, 2, 3, 5];
-    const n = A.length;
-    const CODE = {
-      scalar: `for (std::size_t i = 0; i < n; ++i)
-    c[i] = a[i] + b[i];`,
-      simd: `std::size_t i = 0;
-for (; i + 8 <= n; i += 8) {  // 8 ints = 256 bits
-    __m256i x = _mm256_loadu_si256((const __m256i*)(a + i));
-    __m256i y = _mm256_loadu_si256((const __m256i*)(b + i));
-    _mm256_storeu_si256((__m256i*)(c + i), _mm256_add_epi32(x, y));
-}
-for (; i < n; ++i)  // the last n % 8 values, one at a time
-    c[i] = a[i] + b[i];`,
-    };
-    tabbed(fig, {
-      title: "Adding two arrays of 19 ints",
-      kicker: "Animation",
-      tabs: [["scalar", "One at a time"], ["simd", "AVX2: 8 at a time"]],
-      tab: "simd",
-    }, (ui, mode) => {
-      const sc = new Scene(ui.stage, { w: 580, h: 190 });
-      const code = new CodePanel(ui.side, CODE[mode], "c++");
-      const vars = new VarsPanel(ui.side, "State");
-      const CW = 27;
-      const X = (i) => 70 + i * CW;
-      const rows = { a: 40, b: 84, c: 140 };
-      const c = new Array(n).fill(null);
-      const frames = [];
-      let ops = 0;
-      const snap = (cap, line, lo = null, hi = null) => {
-        const nodes = [];
-        const marks = [];
-        for (const [name, y] of Object.entries(rows)) {
-          marks.push(text(`l${name}`, 40, y, name, "mono big", "end"));
-          for (let i = 0; i < n; i++) {
-            const v = name === "a" ? A[i] : name === "b" ? B[i] : c[i];
-            const active = lo != null && i >= lo && i < hi;
-            const cls = name === "c" ? (v == null ? "ghost" : active ? "okf" : "ok") : active ? "act" : "";
-            nodes.push(cell(`${name}${i}`, X(i), y, v == null ? "" : v, cls, CW - 4, 30));
-          }
+    // Two loops over the same arrays. The upper one adds one pair in a round, the lower one a whole register.
+    const A = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4], B = [2, 7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5, 9, 0, 4, 5, 2, 3, 5, 3];
+    const W = 868, H = 384, X = (i) => 78 + 40 * i, Yc = [48, 336], Ya = 162, Yb = 196, Yx = [106, 252];
+    const ui = frame(fig, { title: "One pair at a time, or eight" });
+    const board = new Board(ui, W, H, { min: 640 });
+    let n = 19, lanes = 8, rounds = [];
+    const plan = () => { const one = range(n, (i) => ({ i, w: 1 })), many = []; let i = 0; for (; i + lanes <= n; i += lanes) many.push({ i, w: lanes }); for (; i < n; i++) many.push({ i, w: 1 }); rounds = [one, many]; };
+    function draw(t, instant) {
+      const L = [], num = (k, x, y, v, c, more) => ({ k, t: "cell", x, y, w: 35, h: 28, r: 6, s: String(v), c, f: 14, ...more });
+      for (const [k, y, s] of [["la", Ya, "a"], ["lb", Yb, "b"], ["lc0", Yc[0], "c"], ["lc1", Yc[1], "c"]]) L.push({ k, t: "text", x: 40, y, s, c: "is-strong", f: 15 });
+      const phase = (t - 1) % 3, at = Math.floor((t - 1) / 3);          // load, add, store
+      const busy = [0, 1].map((s) => (t && at < rounds[s].length ? rounds[s][at] : null));
+      const seen = (s, i) => { const r = rounds[s].findIndex((e) => i >= e.i && i < e.i + e.w); return t ? r - at : 1; };       // < 0: finished, 0: now
+      for (let i = 0; i < n; i++) {
+        L.push(num(`a${i}`, X(i), Ya, A[i], "is-c0", { g: 0, z: 0.2 }), num(`b${i}`, X(i), Yb, B[i], "is-c1", { g: 0, z: 0.2 }));
+        for (const s of [0, 1]) L.push({ k: `e${s}-${i}`, t: "cell", x: X(i), y: Yc[s], w: 35, h: 28, r: 6, c: "is-slot" });
+      }
+      // The register of the lower loop: a frame that goes along with the loop.
+      const many = busy[1] || rounds[1][rounds[1].length - 1], mw = Math.max(1, many.w);
+      busy.forEach((r, s) => {
+        const e = s ? many : r || { i: n - 1, w: 1 }, idle = !r && t > 0, y = Yx[s];
+        L.push({ k: `reg${s}`, t: "area", x: X(t ? e.i : 0) - 21, y: y - 34, w: 40 * (s ? (t ? mw : rounds[1][0].w) : 1) + 2, h: 68, r: 8, c: "is-cur", o: idle || t === 3 * n ? 0 : 1, g: 0, z: 0 });
+        if (r) for (let j = 0; j < r.w; j++) {
+          const i = r.i + j;
+          if (phase === 2) continue;
+          const y1 = phase ? y : y - 16, y2 = phase ? y : y + 16;
+          L.push(num(`x${s}-${i}`, X(i), y1, A[i], "is-c0 is-f", { h: 27, start: [X(i), Ya], o: phase ? 0 : 1, g: 0.1 }), num(`y${s}-${i}`, X(i), y2, B[i], "is-c1 is-f", { h: 27, start: [X(i), Yb], o: phase ? 0 : 1, g: 0.1 }));
         }
-        for (let i = 0; i < n; i += 4) marks.push(text(`ix${i}`, X(i), 172, String(i), "faint mono"));
-        if (lo != null && hi - lo > 1) marks.push(box("reg", X(lo) - CW / 2 + 1, 18, (hi - lo) * CW - 2, 140, "cur", false));
-        frames.push({ st: { nodes, edges: [], marks }, cap, line, vars: [{ k: "i", v: lo == null ? "–" : String(lo) }, { k: "add instructions", v: String(ops) }] });
-      };
-      snap(mode === "simd"
-        ? "An AVX2 register holds 256 bits: 8 ints of 32 bits. One instruction adds 8 pairs at once."
-        : "The plain loop handles one element per round: 19 rounds and 19 additions.", []);
-      if (mode === "scalar") {
         for (let i = 0; i < n; i++) {
-          c[i] = A[i] + B[i];
-          ops++;
-          snap(`\`c[${i}] = ${A[i]} + ${B[i]} = ${c[i]}\``, 2, i, i + 1);
+          const u = seen(s, i);
+          if (u < 0 || (u === 0 && phase > 0)) L.push(num(`c${s}-${i}`, X(i), u === 0 && phase === 1 ? y : Yc[s], A[i] + B[i], u === 0 ? "is-ok is-f" : "is-ok", { g: u === 0 ? 0.3 : 0, z: 0.3, delay: u === 0 && phase === 1 ? 0.22 : 0 }));
         }
-        snap("Done after 19 additions. A compiler can often turn this loop into the AVX2 version for you: that is **automatic vectorization**.", []);
-      } else {
-        let i = 0;
-        for (; i + 8 <= n; i += 8) {
-          for (let k = i; k < i + 8; k++) c[k] = A[k] + B[k];
-          ops++;
-          snap(`Lanes ${i}–${i + 7}: two loads, **one** \`_mm256_add_epi32\` and one store handle 8 elements.`, [3, 4, 5], i, i + 8);
-        }
-        for (; i < n; i++) {
-          c[i] = A[i] + B[i];
-          ops++;
-          snap(`Only ${n - i} value${n - i > 1 ? "s are" : " is"} left, fewer than 8: the second loop finishes them one at a time.`, [7, 8], i, i + 1);
-        }
-        snap(`Done with ${ops} add instructions instead of 19. For a long array the SIMD loop is up to 8 times faster, if memory can deliver the data fast enough.`, []);
-      }
-      const p = new Player(fig, { frames, interval: 900, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); code.set(f.line); vars.set(f.vars); } });
-      p.playWhenVisible();
-      return p;
-    });
+      });
+      const done = [0, 1].map((s) => Math.min(rounds[s].length, Math.floor(t / 3) + (t % 3 > 1 ? 1 : 0)));
+      const end = rounds[1].length * 3 <= t;
+      L.push({ k: "t0", t: "text", x: 58, y: 14, a: "start", s: "one pair at a time", c: "is-strong", f: 14 }, { k: "n0", t: "text", x: W - 8, y: 14, a: "end", s: `${plural(done[0], "addition")}${done[0] === n ? "" : " so far"}`, c: done[0] === n ? "is-num is-ok" : "is-num", f: 14 });
+      L.push({ k: "t1", t: "text", x: 58, y: 372, a: "start", s: `${lanes} pairs at a time (${lanes === 8 ? "AVX2" : "AVX-512"})`, c: "is-strong", f: 14 }, { k: "n1", t: "text", x: W - 8, y: 372, a: "end", s: `${plural(done[1], "addition")}${end ? "" : " so far"}`, c: end ? "is-num is-ok" : "is-num", f: 14 });
+      board.draw(L, instant);
+      if (t % 3 < 2) board.follow(t < 3 * n ? X(many.i + (many.w - 1) / 2) : W, instant);
+      ui.setCaption(say(t, busy[1], phase, at));
+    }
+    function say(t, r, phase, at) {
+      const [one, many] = rounds, full = many.filter((e) => e.w > 1).length, tail = many.length - full;
+      if (!t) return `We add two arrays with ${n} values. The upper loop adds one pair in each round, and the lower loop adds ${lanes} pairs. A round takes the same time in both of them.`;
+      if (t === 3 * n) return `The upper loop needs ${n} additions. The lower loop needs ${full ? `${plural(full, "addition")} with whole registers` : "none with a whole register, because the arrays are too short"}${tail ? `${full ? ", and" : ", so it needs"} ${tail} for the tail` : ", and there's no tail"}.`;
+      if (!r) return `The lower loop is finished after ${plural(many.length, "round")}, and the upper loop still has to add the other values one at a time.`;
+      if (r.w === 1 && full) return `Now ${plural(tail, "value")} ${tail === 1 ? "is" : "are"} left, and they don't fill a register. So the lower loop has to add them one at a time too. This is the **tail** of the loop.`;
+      if (r.w === 1) return `The arrays have fewer than ${lanes} values, so they don't fill a register, and both loops do the same.`;
+      if (at) return `The next ${lanes} pairs need three instructions again: load, add and store.`;
+      return ["The upper loop loads one value of `a` and one of `b`. The lower loop loads " + `${lanes} of each. They go into two registers with ${lanes} lanes.`,
+        `One instruction adds the two registers lane by lane. So ${lanes} additions take as long as one.`, "The results go into `c`, and this takes one instruction too."][phase];
+    }
+    const frames = () => range(3 * n + 1, (t) => ({ t, hold: t === 0 ? 10 : t <= 3 ? 11 : t <= 3 * rounds[1].length ? 5 : t === 3 * rounds[1].length + 1 ? 6 : 1 }));
+    plan();
+    const player = new Player(fig, { frames: frames(), interval: 150, apply: (f, i, instant) => draw(f.t, instant) });
+    const again = () => { plan(); player.setFrames(frames()); player.play(); };
+    const tool = tools(ui);
+    tool.toggle("Registers", [["8", "AVX2, 8 lanes"], ["16", "AVX-512, 16 lanes"]], "8", (v) => { lanes = +v; again(); });
+    tool.slider("Length", { min: 8, max: 20, value: n, format: (v) => `${v} values` }, (v) => { n = v; plan(); player.setFrames(frames()); });
+    draw(0, true);
+    player.playWhenVisible();
   });
 
-  /* =========================================== array of structs vs SoA */
+  /* ------------------------------------------------------- array of structs */
   register("aos-soa", (fig) => {
-    const CH = ["r", "g", "b", "a"];
-    const COL = { r: "c4", g: "c2", b: "c5", a: "c3" };  // red, aqua, blue, yellow
-    tabbed(fig, {
-      title: "Loading pixels into an AVX2 register (32 bytes)",
-      kicker: "Animation",
-      tabs: [["aos", "Array of structs"], ["soa", "Struct of arrays"]],
-      tab: "aos",
-    }, (ui, mode) => {
-      const sc = new Scene(ui.stage, { w: 580, h: mode === "aos" ? 230 : 280 });
-      const CW = 15;
-      const X = (i) => 104 + i * CW;
-      const frames = [];
-      const row = (idPrefix, y, chans, cls = "") => chans.map((ch, i) => cell(`${idPrefix}${i}`, X(i), y, "", `${COL[ch]} ${cls}`, CW - 3, 22));
-      const NAMES = { r: "red", g: "green", b: "blue", a: "alpha" };
-      const snap = (cap, rows, extra = []) => {
-        const nodes = CH.map((ch, k) => cell(`lg${ch}`, 110 + k * 78, 14, "", COL[ch], 12, 12));
-        const marks = CH.map((ch, k) => text(`lgt${ch}`, 122 + k * 78, 14, NAMES[ch], "mono", "start"));
-        for (const r of rows) {
-          nodes.push(...r.nodes);
-          marks.push(text(`t${r.id}`, 92, r.y, r.label, "mono", "end"));
-        }
-        frames.push({ st: { nodes, edges: [], marks: marks.concat(extra) }, cap });
-      };
-      if (mode === "aos") {
-        const mem = Array.from({ length: 32 }, (_, i) => CH[i % 4]);
-        const memRow = { id: "mem", y: 52, label: "memory", nodes: row("m", 52, mem) };
-        const ticks = Array.from({ length: 8 }, (_, p) => text(`px${p}`, X(4 * p) + 1.5 * CW, 76, `pixel ${p}`, "faint", "middle"));
-        snap("**Array of structs** (AoS): `struct Rgba { uint8_t r, g, b, a; }`. 8 pixels are 32 bytes: R, G, B, A, R, G, B, A, …", [memRow], ticks);
-        const reg = { id: "reg", y: 116, label: "register s", nodes: row("s", 116, mem) };
-        snap("`_mm256_loadu_si256` copies the 32 bytes into one register. To blend, every byte needs the alpha of **its own** pixel, but alpha is only in every 4th byte.", [memRow, reg], ticks);
-        const alpha = { id: "alp", y: 160, label: "alpha", nodes: row("al", 160, mem.map(() => "a")) };
-        snap("`_mm256_shuffle_epi8(s, mask)` builds a second register: byte 3 of every pixel is copied to all 4 bytes of that pixel. This shuffle is the extra price of AoS.", [memRow, reg, alpha], ticks);
-        const out = { id: "out", y: 204, label: "result", nodes: row("o", 204, mem, "hl") };
-        snap("Now the same multiply, add and divide instructions blend all 32 bytes: 8 pixels per round (task 3).", [memRow, reg, alpha, out], ticks);
-      } else {
-        const planes = CH.map((ch, k) => ({ id: `p${ch}`, y: 46 + k * 30, label: `${ch} plane`, nodes: row(`p${ch}`, 46 + k * 30, Array(32).fill(ch)) }));
-        const ticks = [0, 8, 16, 24].map((i) => text(`pt${i}`, X(i), 162, `pixel ${i}`, "faint", "start"));
-        snap("**Struct of arrays** (SoA): the image is 4 planes. All red values are together, then all green values, and so on.", planes, ticks);
-        const r1 = { id: "rr", y: 196, label: "register r", nodes: row("rr", 196, Array(32).fill("r")) };
-        const r2 = { id: "ra", y: 226, label: "register a", nodes: row("ra", 226, Array(32).fill("a")) };
-        snap("One load gives 32 red values, another one 32 alpha values. Every byte already meets its own alpha: **no shuffle** is needed.", planes.concat([r1, r2]), ticks);
-        const out = { id: "ro", y: 256, label: "result", nodes: row("ro", 256, Array(32).fill("r"), "hl") };
-        snap("Each round blends 32 values of one plane. The loop is so simple that the compiler vectorizes it automatically (task 2), and the alpha plane is shared by r, g and b.", planes.concat([r1, r2, out]), ticks);
-      }
-      const p = new Player(fig, { frames, interval: 2400, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); } });
-      return p;
-    });
-  });
-
-  /* =================================================== data race (17) */
-  register("data-race", (fig) => {
-    const CODE = {
-      race: `long sum = 5;
-#pragma omp parallel for
-for (int i = 0; i < 2; ++i)
-    sum += 1;  // load, add, store`,
-      reduction: `long sum = 5;
-#pragma omp parallel for reduction(+ : sum)
-for (int i = 0; i < 2; ++i)
-    sum += 1;  // each thread has its own sum`,
-    };
-    tabbed(fig, {
-      title: "Two threads add 1 to the same variable",
-      kicker: "Animation",
-      tabs: [["race", "Shared sum"], ["reduction", "reduction(+ : sum)"]],
-      tab: "race",
-    }, (ui, mode) => {
-      const sc = new Scene(ui.stage, { w: 460, h: 230 });
-      const code = new CodePanel(ui.side, CODE[mode], "c++");
-      const frames = [];
-      const snap = (cap, line, o) => {
-        const nodes = [
-          { id: "sum", x: 230, y: 50, shape: "rect", w: 110, h: 46, rx: 10, label: `sum = ${o.sum}`, cls: `is-mono ${o.sumCls || ""}` },
-          { id: "t0", x: 95, y: 170, shape: "rect", w: 150, h: 66, rx: 12, label: o.r0 == null ? "" : `${mode === "race" ? "register" : "private sum"}: ${o.r0}`, cls: `is-mono ${o.c0 || ""}` },
-          { id: "t1", x: 365, y: 170, shape: "rect", w: 150, h: 66, rx: 12, label: o.r1 == null ? "" : `${mode === "race" ? "register" : "private sum"}: ${o.r1}`, cls: `is-mono ${o.c1 || ""}` },
-        ];
-        const edges = (o.edges || []).map(([a, b, cls]) => ({ id: `${a}-${b}`, a, b, dir: true, cls }));
-        const marks = [text("h0", 95, 124, "thread 0", "mono"), text("h1", 365, 124, "thread 1", "mono")];
-        if (o.op0) marks.push(text("o0", 95, 220, o.op0, "cur mono"));
-        if (o.op1) marks.push(text("o1", 365, 220, o.op1, "cur mono"));
-        frames.push({ st: { nodes, edges, marks }, cap, line });
-      };
-      if (mode === "race") {
-        snap("`sum += 1` is three machine steps: **load** sum into a register, **add** 1, **store** it back. Both threads do it, so we expect 5 + 2 = 7.", [4], { sum: 5 });
-        snap("Thread 0 loads sum: its register holds 5.", [4], { sum: 5, r0: 5, c0: "c0", op0: "load", edges: [["sum", "t0", "act"]] });
-        snap("Before thread 0 stores, thread 1 also loads sum. It still sees 5.", [4], { sum: 5, r0: 5, r1: 5, c0: "c0", c1: "c1", op1: "load", edges: [["sum", "t1", "act"]] });
-        snap("Both threads add 1 in their own registers.", [4], { sum: 5, r0: 6, r1: 6, c0: "c0", c1: "c1", op0: "add", op1: "add" });
-        snap("Thread 0 stores 6.", [4], { sum: 6, r0: 6, r1: 6, c0: "c0", c1: "c1", op0: "store", edges: [["t0", "sum", "act"]] });
-        snap("Thread 1 also stores 6, over the result of thread 0. One addition is lost: **sum is 6, not 7**. This is a **data race**: two threads use the same memory at the same time, at least one of them writes, and nothing orders the accesses.", [4], { sum: 6, sumCls: "bad", r0: 6, r1: 6, c0: "c0", c1: "c1", op1: "store", edges: [["t1", "sum", "bad"]] });
-        snap("The result depends on timing, so the bug may hide for weeks. ThreadSanitizer (the `tsan` preset) reports it the first time both accesses happen, even if the result happens to be right.", [2, 4], { sum: 6, sumCls: "bad", r0: 6, r1: 6, c0: "c0", c1: "c1" });
-      } else {
-        snap("With `reduction(+ : sum)` every thread gets its **own** sum, which starts from 0.", [2], { sum: 5, r0: 0, r1: 0, c0: "c0", c1: "c1" });
-        snap("The threads add to their private sums at the same time. They never touch the same memory, so there is no race.", [4], { sum: 5, r0: 1, r1: 1, c0: "c0", c1: "c1", op0: "add", op1: "add" });
-        snap("At the end of the loop, OpenMP adds the private sums to the shared one, one thread at a time.", [2], { sum: 6, r0: 1, r1: 1, c0: "ok", c1: "c1", edges: [["t0", "sum", "ok"]] });
-        snap("**sum = 7**, every time. The threads synchronize only once, at the end, instead of once per addition.", [2], { sum: 7, sumCls: "ok", r0: 1, r1: 1, c0: "ok", c1: "ok", edges: [["t1", "sum", "ok"]] });
-      }
-      const p = new Player(fig, { frames, interval: 2200, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); code.set(f.line); } });
-      return p;
-    });
-  });
-
-  /* ================================================ false sharing (17) */
-  register("false-sharing", (fig) => {
-    tabbed(fig, {
-      title: "Two counters, two threads, two cores",
-      kicker: "Animation",
-      tabs: [["shared", "Same cache line"], ["padded", "alignas(64)"]],
-      tab: "shared",
-    }, (ui, mode) => {
-      const sc = new Scene(ui.stage, { w: 560, h: mode === "shared" ? 176 : 216 });
-      const vars = new VarsPanel(ui.side, "Counters");
-      const frames = [];
-      const SW = 28;
-      let transfers = 0;
-      const incs = [0, 0];
-      // One copy of a cache line: 8 slots of 8 bytes. The counters c[0] and c[1]
-      // are in slots 0 and 1 of line L (shared) or in slot 0 of lines A and B (padded).
-      const snap = (cap, owner, hl = null) => {
-        const nodes = [];
-        const marks = [];
-        const lines = mode === "shared" ? ["L"] : ["A", "B"];
-        [30, 300].forEach((x0, ci) => {
-          marks.push(box(`core${ci}`, x0 - 16, 14, 250, 40 + lines.length * 52, ci === hl ? "cur" : "soft"));
-          marks.push(text(`corel${ci}`, x0 + 109, 32, `core ${ci} · thread ${ci}`, "mono"));
-          lines.forEach((L, li) => {
-            const has = owner[L] === ci;
-            const y = 82 + li * 52;
-            marks.push(text(`own${ci}${L}`, x0 - 2, y - 22, has ? `line ${L}: may write` : `line ${L}: no valid copy`, has ? "ok" : "faint", "start"));
-            for (let k = 0; k < 8; k++) {
-              let t = null;
-              if (mode === "shared" && k < 2) t = k;
-              if (mode === "padded" && k === 0) t = L === "A" ? 0 : 1;
-              const cls = !has ? "dim floor" : t == null ? "floor" : `c${t}`;
-              nodes.push(cell(`k${ci}${L}${k}`, x0 + k * SW + 12, y, t == null ? "" : String(incs[t]), `${cls} is-small`, SW - 4, 26));
-            }
-          });
-        });
-        marks.push(text("l3", 280, mode === "shared" ? 160 : 200, mode === "shared"
-          ? "c[0] and c[1] are 8 bytes each, next to each other: both are in line L"
-          : "struct alignas(64) Counter: each counter has a line of its own", "faint"));
-        frames.push({ st: { nodes, edges: [], marks }, cap, vars: [
-          { k: "thread 0", v: String(incs[0]) }, { k: "thread 1", v: String(incs[1]) },
-          { k: "line transfers", v: String(transfers), cls: transfers ? "hl" : null },
-        ] });
-      };
-      if (mode === "shared") {
-        const owner = { L: null };
-        snap("Each thread increments its own counter. They never use the same variable, so there is no data race. But the two counters are in the same 64-byte cache line.", owner);
-        for (let round = 0; round < 3; round++) {
-          for (const t of [0, 1]) {
-            const moved = owner.L !== t;
-            if (moved && owner.L != null) transfers++;
-            owner.L = t;
-            incs[t]++;
-            snap(moved
-              ? `Thread ${t} writes c[${t}]. A core may write a line only if no other core has a copy, so the line moves to core ${t} and the other copy becomes invalid.${transfers > 1 ? " Again." : ""}`
-              : `Thread ${t} writes again.`, owner, t);
-          }
-        }
-        snap(`After ${incs[0] + incs[1]} increments the line has moved ${transfers} times. Each move takes about as long as 50–100 additions, so the "parallel" loop can be slower than one thread. This is **false sharing**.`, owner);
-      } else {
-        const owner = { A: null, B: null };
-        snap("With `alignas(64)` every counter starts a new cache line: c[0] is in line A and c[1] in line B.", owner);
-        for (let round = 0; round < 3; round++) {
-          for (const t of [0, 1]) {
-            const L = t === 0 ? "A" : "B";
-            const first = owner[L] == null;
-            owner[L] = t;
-            incs[t]++;
-            snap(first ? `Thread ${t} writes c[${t}]: core ${t} gets line ${L} and keeps it.` : `Thread ${t} writes again. Line ${L} is already here.`, owner, t);
-          }
-        }
-        snap("No line moves between the cores. An even simpler fix: count in a local variable and write the result to c[t] once, at the end.", owner);
-      }
-      const p = new Player(fig, { frames, interval: 1500, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); vars.set(f.vars); } });
-      return p;
-    });
-  });
-
-  /* ============================================== parallel prefix sum */
-  register("prefix-sum", (fig) => {
-    const A = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3];
-    const T = 4;
-    const B = A.length / T;
-    const CODE = `// pass 1, in parallel: thread t sums its block
-for (i = begin; i < end; ++i) s += p[i];
-sum[t] = s;
-// one thread: the offset of each block
-offset[0] = 0;
-for (u = 1; u < T; ++u) offset[u] = offset[u - 1] + sum[u - 1];
-// pass 2, in parallel: thread t scans its block
-run = offset[t];
-for (i = begin; i < end; ++i) {
-    run += p[i];
-    p[i] = run;
-}`;
-    const ui = frame(fig, { title: "Prefix sum with 4 threads", kicker: "Animation", split: true });
-    const sc = new Scene(ui.stage, { w: 470, h: 240 });
-    const code = new CodePanel(ui.side, CODE, "c++");
-    const CW = 26;
-    const X = (i) => 34 + i * CW + Math.floor(i / B) * 10;
-    const out = new Array(A.length).fill(null);
-    let sums = new Array(T).fill(null);
-    let offs = null;
-    const frames = [];
-    const snap = (cap, line, hlStep = null) => {
-      const nodes = [];
-      const marks = [text("lin", 20, 20, "input", "faint", "start"), text("lout", 20, 170, "result", "faint", "start")];
-      A.forEach((v, i) => {
-        const t = Math.floor(i / B);
-        nodes.push(cell(`a${i}`, X(i), 48, v, `c${t}`, CW - 4, 30));
-        const o = out[i];
-        nodes.push(cell(`o${i}`, X(i), 198, o == null ? "" : o, o == null ? "ghost" : hlStep != null && i % B === hlStep ? "okf is-small" : "ok is-small", CW - 4, 30));
-      });
-      for (let t = 0; t < T; t++) {
-        const cx = (X(t * B) + X(t * B + B - 1)) / 2;
-        marks.push(text(`th${t}`, cx, 78, `thread ${t}`, "faint mono"));
-        if (sums[t] != null) nodes.push(cell(`s${t}`, cx, 116, `sum ${sums[t]}`, `c${t}`, 74, 28));
-        if (offs) marks.push(text(`of${t}`, cx, 146, `starts at ${offs[t]}`, "done mono"));
-      }
-      frames.push({ st: { nodes, edges: [], marks }, cap, line });
-    };
-    snap("We want `p[i] = p[0] + … + p[i]`. The obvious loop is sequential: each result needs the previous one. Each of 4 threads gets one block of 4 values.", []);
-    for (let t = 0; t < T; t++) sums[t] = A.slice(t * B, t * B + B).reduce((x, y) => x + y, 0);
-    snap("**Pass 1**, in parallel: every thread sums its own block. Nothing depends on the other threads.", [2, 3]);
-    offs = [0];
-    for (let t = 1; t < T; t++) offs.push(offs[t - 1] + sums[t - 1]);
-    snap(`One thread turns the 4 block sums into **offsets**: a block starts where all the blocks before it end (0, ${offs.slice(1).join(", ")}). This is a prefix sum too, but of only 4 values.`, [5, 6]);
-    for (let k = 0; k < B; k++) {
-      for (let t = 0; t < T; t++) {
-        const i = t * B + k;
-        out[i] = (k === 0 ? offs[t] : out[i - 1]) + A[i];
-      }
-      snap(k === 0 ? "**Pass 2**, in parallel: every thread scans its block again, starting from its offset." : `Step ${k + 1} of pass 2: all 4 threads write at the same time.`, [8, 9, 10, 11], k);
+    // 32 pixels of 4 bytes. In both layouts the memory is 4 rows of 32 bytes, and a row fills one AVX2 register.
+    const N = 32, CH = ["r", "g", "b", "a"], KIND = [4, 2, 5, 3], W = 868, H = 356, X = (j) => 86 + 24.4 * j, YM = (r) => 46 + 25 * r, YS = 182, YA = 214, YR = (r) => 268 + 19 * r;
+    const ui = frame(fig, { title: "Where is the alpha value of this byte?" });
+    const board = new Board(ui, W, H, { min: 680 });
+    const show = facts(ui.stage);
+    // The bytes of the register that round r loads, as [pixel, channel].
+    const aos = (r) => range(N, (j) => [8 * r + (j >> 2), j & 3]), soa = (c) => range(N, (p) => [p, c]);
+    const F = [];
+    for (const key of ["aos", "soa"]) {
+      F.push({ key, step: "memory", round: 0, hold: 2.4 });
+      for (let r = 0; r < (key === "aos" ? 4 : 3); r++) for (const step of key === "aos" ? ["load", "shuffle", "blend"] : ["load", "blend"]) F.push({ key, step, round: r, hold: r ? 0.55 : 2.2 });
+      F.push({ key, step: "end", round: key === "aos" ? 3 : 2, hold: 2.6 });
     }
-    snap(`Done: the last value is ${out[out.length - 1]}, the sum of everything. Each value is read twice, so the speedup with T threads is less than T, especially when memory is the limit.`, []);
-    const p = new Player(fig, { frames, interval: 1700, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); code.set(f.line); } });
-    p.playWhenVisible();
+    function draw(f, instant) {
+      const L = [], A = f.key === "aos", row = A ? aos(f.round) : soa(f.round), later = f.step === "blend" || f.step === "end";
+      const cell = (k, j, y, c, more) => ({ k, t: "cell", x: X(j), y, w: 22.4, h: 22, r: 4, s: CH[c], f: 11, c: `is-c${KIND[c]} is-f`, g: 0, z: 0.2, ...more });
+      L.push({ k: "lm", t: "text", x: 66, y: YM(1.5), a: "end", s: "memory", c: "is-strong", f: 13 });
+      if (A) for (let p = 0; p < 8; p++) L.push({ k: `px${p}`, t: "text", x: X(4 * p + 1.5), y: 20, s: `pixel ${p}`, f: 11.5 }, { k: `pu${p}`, t: "line", x: X(4 * p) - 10, y: 31, x2: X(4 * p + 3) + 10, y2: 31, c: "is-axis" });
+      else for (let j = 0; j < N; j++) L.push({ k: `pn${j}`, t: "text", x: X(j), y: 28, s: String(j), c: "is-tick" });
+      const now = f.step === "memory" || f.step === "end" ? -1 : f.round;
+      for (let p = 0; p < N; p++) for (let c = 0; c < 4; c++) {
+        const [r, j] = A ? [p >> 3, 4 * (p & 7) + c] : [c, p];
+        L.push(cell(`m${p}-${c}`, j, YM(r), c, { o: now < 0 || r === now || (!A && r === 3) ? 1 : 0.42, z: r === now ? 0.5 : 0.2 }));
+      }
+      L.push({ k: "ls", t: "text", x: 66, y: YS, a: "end", s: "register", c: "is-strong", f: 13 }, { k: "la", t: "text", x: 66, y: YA, a: "end", s: "alpha", c: "is-strong", f: 13 }, { k: "lr", t: "text", x: 66, y: YR(1.5), a: "end", s: "result", c: "is-strong", f: 13 });
+      for (const [k, y] of [["fs", YS], ["fa", YA]]) L.push({ k, t: "area", x: X(0) - 14, y: y - 14, w: X(31) - X(0) + 28, h: 28, r: 7, c: now >= 0 ? "is-cur" : "", g: 0, z: 0 });
+      for (let r = 0; r < 4; r++) for (let j = 0; j < N; j++) if (A || r < 3) L.push({ k: `s${r}-${j}`, t: "cell", x: X(j), y: YR(r), w: 22.4, h: 15, r: 3, c: "is-slot" });
+      const tag = `${f.key}${f.round}`;
+      if (now >= 0) row.forEach(([, c], j) => {
+        const from = A ? YM(f.round) : YM(c);
+        if (f.step !== "blend") L.push(cell(`v${tag}-${j}`, j, YS, c, { start: [X(j), from], z: 0.5, g: 0.06 }));
+        // The alpha values: with the struct of arrays, a load brings them once. Otherwise each of them is copied to four lanes.
+        if (A && f.step === "shuffle") L.push(cell(`al${tag}-${j}`, j, YA, 3, { start: [X(4 * (j >> 2) + 3), YS], hop: 10 + 5 * (3 - (j & 3)), time: 0.6, ease: "io", z: 0.6, g: 0.12 }));
+      });
+      if (!A && f.step !== "memory") for (let j = 0; j < N; j++) L.push(cell(`alsoa-${j}`, j, YA, 3, { start: [X(j), YM(3)], z: 0.5, g: 0.06 }));
+      // The results of all rounds so far.
+      for (let r = 0; r <= f.round; r++) if (r < f.round || later) (A ? aos(r) : soa(r)).forEach(([, c], j) => {
+        const fresh = r === f.round && f.step === "blend";
+        L.push({ k: `o${f.key}${r}-${j}`, t: "cell", x: X(j), y: YR(r), w: 22.4, h: 15, r: 3, c: `is-c${KIND[c]}${fresh ? " is-f" : ""}`, start: [X(j), (YS + YA) / 2], g: fresh ? 0.2 : 0, z: 0.3 });
+      });
+      board.draw(L, instant);
+      const rounds = f.step === "memory" ? 0 : f.round + (later ? 1 : 0), loads = f.step === "memory" ? 0 : A ? f.round + 1 : f.round + 2, mix = !A || f.step === "memory" ? 0 : f.round + (f.step === "load" ? 0 : 1);
+      show([["rounds", rounds], ["loads", loads], ["shuffles", mix, A && mix ? "is-bad" : "is-ok"]]);
+      ui.setCaption(say(f, A));
+      if (layout) layout.set(f.key);
+    }
+    function say(f, A) {
+      if (A) return { memory: "An image with 32 pixels. In an **array of structs**, the 4 bytes of a pixel are next to each other: red, green, blue and alpha. Each row of the memory has 32 bytes, so it fits into one AVX2 register.",
+        load: f.round ? "The next 8 pixels need a load and a shuffle again." : "One load brings 8 whole pixels into the register. We have to multiply each byte by the alpha value of its own pixel, but only every 4th lane has an alpha value.",
+        shuffle: f.round ? "The next 8 pixels need a load and a shuffle again." : "So we need another instruction, a **shuffle**. It copies each alpha value to all 4 lanes of its pixel.",
+        blend: f.round ? "The next 8 pixels need a load and a shuffle again." : "Now each byte has its own alpha value below it, and we can do the arithmetic in all of the lanes at once.",
+        end: "The 32 pixels took 4 rounds, and each round needed a shuffle." }[f.step];
+      return { memory: "In a **struct of arrays**, each colour has an array of its own. These are the same bytes, but now the 32 red values are next to each other, and so are the 32 alpha values.",
+        load: f.round ? "Green and blue use the same alpha values, so their register can stay." : "We load 32 red values and 32 alpha values. The pixels are in the same order in both registers, so each byte has its own alpha value below it already.",
+        blend: f.round ? "Green and blue use the same alpha values, so their register can stay." : "We can do the arithmetic at once, without a shuffle.",
+        end: "The 32 pixels took 3 rounds without a single shuffle. The loop is so simple that the compiler can write it for us." }[f.step];
+    }
+    let layout = null;
+    const player = new Player(fig, { frames: F, interval: 1100, apply: (f, i, instant) => draw(f, instant) });
+    layout = tools(ui).toggle("Layout", [["aos", "array of structs"], ["soa", "struct of arrays"]], "aos", (key) => { player.pause(); player.touched = true; player.go(F.findIndex((f) => f.key === key), false); player.play(); });
+    draw(F[0], true);
+    player.playWhenVisible();
   });
 
-  /* ================================================== Amdahl's law (17) */
+  /* --------------------------------------------------------- Amdahl's law */
   register("amdahl", (fig) => {
-    const PS = [0.5, 0.9, 0.95, 0.99];
-    const COLORS = ["var(--vz-c3)", "var(--vz-c5)", "var(--vz-c4)", "var(--vz-c0)"];
-    const THREADS = [1, 2, 4, 8, 16, 32, 64];
-    const ui = frame(fig, {
-      title: "Amdahl's law: speedup = 1 / ((1 − p) + p / T)",
-      kicker: "Interactive",
-      tabs: PS.map((p) => [String(p), `p = ${p}`]),
-      tab: "0.9",
-      onTab: (k) => show(+k),
-    });
-    const W = 560;
-    const H = 300;
-    const L = 52;
-    const R = 24;
-    const TOP = 18;
-    const BOT = 46;
-    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "vz-svg", "aria-hidden": "true" }, ui.stage);
-    const xs = (k) => L + (k / (THREADS.length - 1)) * (W - L - R);
-    const ys = (v) => H - BOT - (v / 64) * (H - TOP - BOT);
-    for (const v of [0, 16, 32, 48, 64]) {
-      s("line", { x1: L, x2: W - R, y1: ys(v), y2: ys(v), class: "vz-gridline" }, svg);
-      s("text", { x: L - 8, y: ys(v) + 4, class: "vz-tick", "text-anchor": "end" }, svg).textContent = String(v);
+    const W = 868, H = 356, X0 = 44, Y0 = 18, CW = 392, CH = 296, MAX = 8, GX = 536, GW = 318, GY = 92, GH = 208, FIXED = [0.5, 0.9, 0.95, 0.99];
+    const S = (p, T) => 1 / (1 - p + p / T), X = (T) => X0 + (CW * Math.log2(T)) / MAX, Y = (s) => Y0 + CH - (CH * Math.log2(s)) / MAX, num = (v) => String(+v.toFixed(v > 99.9 ? 0 : 1));
+    const ui = frame(fig, { title: "What do more threads bring?" });
+    const board = new Board(ui, W, H, { min: 640 });
+    const show = facts(ui.stage);
+    let p = 0.9, T = 64;
+    const line = (q) => range(33, (i) => { const t = 2 ** (i / 4); return [X(t), Y(S(q, t))]; });
+    function draw(instant) {
+      const L = [], quick = instant ? {} : { time: 0.3, ease: "out" }, s = S(p, T), limit = 1 / (1 - p), low = p < 0.82, under = low && p > 0.72;   // where no curve crosses the name of the red line
+      const fast = num(s) === num(limit) ? s.toFixed(2) : num(s);
+      for (let i = 0; i <= MAX; i++) {
+        L.push({ k: `gx${i}`, t: "text", x: X(2 ** i), y: Y0 + CH + 14, s: String(2 ** i), c: "is-tick" }, { k: `gl${i}`, t: "line", x: X0, y: Y(2 ** i), x2: X0 + CW, y2: Y(2 ** i), c: "is-grid is-hair" });
+        L.push({ k: `gy${i}`, t: "text", x: X0 - 8, y: Y(2 ** i), a: "end", s: String(2 ** i), c: "is-tick" });
+      }
+      L.push({ k: "xn", t: "text", x: X0 + CW, y: Y0 + CH + 32, a: "end", s: "threads", c: "is-strong", f: 13 }, { k: "yn", t: "text", x: X0 + 8, y: Y0 - 6, a: "start", s: "speedup", c: "is-strong", f: 13 });
+      L.push({ k: "best", t: "line", x: X(1), y: Y(1), x2: X(256), y2: Y(256), c: "is-axis is-dash" }, { k: "bestn", t: "text", x: X(90), y: Y(150), a: "end", s: "perfect", f: 12 });
+      for (const q of FIXED) L.push(...curve(`f${q}`, line(q), "is-axis is-line", { g: 0, o: 0.8 }), { k: `fn${q}`, t: "text", x: X0 + CW + 8, y: Y(S(q, 256)), a: "start", s: `p = ${q}`, c: Math.abs(q - p) < 0.004 ? "is-cur is-tick" : "is-tick" });
+      L.push({ k: "lim", t: "line", x: X0, y: Y(limit), x2: X0 + CW, y2: Y(limit), c: "is-bad is-dash", g: 0, ...quick }, { k: `limn${low}${under}`, t: "text", x: low ? X0 + CW - 4 : X0 + 8, y: Y(limit) + (under ? 24 : low ? -24 : -10), a: low ? "end" : "start", s: `never more than ${num(limit)}`, c: "is-bad", f: 12, ...quick });
+      L.push(...curve("act", line(p), "is-cur is-line is-bold", { g: 0.12, ...quick }));
+      L.push({ k: "grip", t: "dot", x: X(T), y: Y(s), r: 9, c: "is-cur is-f is-grab", g: 0.5, z: 0.8, say: "the number of threads", ...quick });
+      // The same run as a picture of all threads: red is the part that only one thread can do.
+      const one = GW, seq = (1 - p) * one, par = (p * one) / T, lanes = Math.min(T, 32), lh = GH / lanes, gap = lh > 9 ? 2 : lh > 5 ? 1 : 0;
+      L.push({ k: "h1", t: "text", x: GX, y: 14, a: "start", s: "one thread", c: "is-strong", f: 13 });
+      L.push({ k: "o1", t: "cell", x: GX + seq / 2, y: 38, w: seq, h: 24, r: 3, c: "is-bad is-f", g: 0.05, z: 0.2, ...quick }, { k: "o2", t: "cell", x: GX + seq + (one - seq) / 2, y: 38, w: one - seq, h: 24, r: 3, c: "is-c5 is-f", g: 0.05, z: 0.2, ...quick });
+      L.push({ k: "h2", t: "text", x: GX, y: 72, a: "start", s: plural(T, "thread"), c: "is-strong", f: 13 });
+      if (T > 1) L.push({ k: "idle", t: "area", x: GX, y: GY + lh, w: Math.max(1, seq), h: GH - lh, r: 3, c: "is-soft", g: 0, z: 0, ...quick }, { k: "idn", t: "text", x: GX + 8, y: GY + GH - 14, a: "start", s: "waiting", f: 12, o: seq > 60 && lh < GH - 30 ? 1 : 0 });
+      L.push({ k: "seq", t: "cell", x: GX + seq / 2, y: GY + (lh - gap) / 2, w: seq, h: Math.max(2.5, lh - gap), r: Math.min(3, lh / 4), c: "is-bad is-f", g: 0.2, z: 0.3, ...quick });
+      for (let i = 0; i < lanes; i++) L.push({ k: `p${i}`, t: "cell", x: GX + seq + par / 2, y: GY + lh * i + (lh - gap) / 2, w: Math.max(1.4, par), h: lh - gap, r: Math.min(3, lh / 4, par / 3), c: "is-c5 is-f", g: 0.04, z: 0.2, ...quick });
+      L.push({ k: "end", t: "line", x: GX + seq + par, y: GY - 8, x2: GX + seq + par, y2: GY + GH + 8, c: "is-ok is-line", g: 0.1, ...quick }, { k: "endn", t: "text", x: clamp(GX + seq + par, GX + 30, GX + GW - 40), y: GY + GH + 22, s: `time ${(1 - p + p / T).toFixed(3)}`, c: "is-ok is-num", f: 13, ...quick });
+      board.draw(L, instant);
+      show([["threads", comma(T)], ["speedup", fast, "is-cur"], ["the threads work", `${((100 * s) / T).toFixed(0)}\u00a0% of the time`]]);
+      const rest = Math.round(100 * (1 - p));
+      ui.setCaption(T === 1 ? `With one thread, ${rest}\u00a0% of the time goes into the sequential part (red). You can drag the point to use more threads.` : `If ${rest}\u00a0% of the work is sequential (red), ${T} threads are only **${fast} times** faster than one. More threads make the blue part shorter, but the red part stays as it is, so the speedup is never more than **${num(limit)}**.`);
     }
-    THREADS.forEach((t, k) => { s("text", { x: xs(k), y: H - BOT + 18, class: "vz-tick", "text-anchor": "middle" }, svg).textContent = String(t); });
-    s("text", { x: (L + W - R) / 2, y: H - 8, class: "vz-tick", "text-anchor": "middle" }, svg).textContent = "threads T";
-    s("text", { x: 14, y: ys(32), class: "vz-tick", "text-anchor": "middle", transform: `rotate(-90 14 ${ys(32)})` }, svg).textContent = "speedup";
-    s("line", { x1: L, x2: W - R, y1: ys(0), y2: ys(0), class: "vz-axis" }, svg);
-    const ideal = THREADS.map((t, k) => `${k ? "L" : "M"}${xs(k)} ${ys(t)}`).join("");
-    s("path", { d: ideal, class: "vz-curve", style: "stroke: var(--fg-faint); stroke-dasharray: 5 5; stroke-width: 1.6" }, svg);
-    s("text", { x: xs(6) - 6, y: ys(64) - 6, class: "vz-tick", "text-anchor": "end" }, svg).textContent = "perfect: T";
-    const curves = PS.map((p, i) => {
-      const d = THREADS.map((t, k) => `${k ? "L" : "M"}${xs(k)} ${ys(1 / ((1 - p) + p / t))}`).join("");
-      const path = s("path", { d, class: "vz-curve", style: `stroke: ${COLORS[i]}` }, svg);
-      const dots = THREADS.map((t, k) => s("circle", { cx: xs(k), cy: ys(1 / ((1 - p) + p / t)), r: 3.2, style: `fill: ${COLORS[i]}` }, svg));
-      return { path, dots };
-    });
-    function show(p) {
-      PS.forEach((q, i) => {
-        curves[i].path.classList.toggle("is-faded", q !== p);
-        curves[i].dots.forEach((d) => d.style.opacity = q === p ? 1 : 0.18);
+    board.drag((key, x) => { T = clamp(Math.round(2 ** ((MAX * (x - X0)) / CW)), 1, 256); draw(false); });
+    tools(ui).slider("Parallel part", { min: 50, max: 99, value: 100 * p, format: (v) => `p = ${(v / 100).toFixed(2)}` }, (v) => { p = v / 100; draw(false); });
+    draw(true);
+  });
+
+  /* ------------------------------------------------------------ data race */
+  register("data-race", (fig) => {
+    // Two threads run "sum += 1". The reader decides which of them does the next step.
+    const W = 868, H = 356, TX = [128, 412], KIND = [0, 1], GX = 604;
+    const MODES = {
+      race: { steps: ["load sum", "add 1", "store sum"], orders: [], good: 0 },
+      reduction: { steps: ["add 1 to its own sum", "add its own sum to sum"], orders: [], good: 0 },
+    };
+    // Runs the steps of an order and returns the state after each of them.
+    function run(mode, order) {
+      const st = { sum: 5, reg: mode === "race" ? [null, null] : [0, 0], pc: [0, 0], lost: false, base: [0, 0], version: 0 }, out = [{ ...st, reg: st.reg.slice(), pc: st.pc.slice() }];
+      order.forEach((t) => {
+        const op = st.pc[t]++, other = 1 - t;
+        let said = "";
+        if (mode === "race") {
+          if (op === 0) { st.reg[t] = st.sum; st.base[t] = st.version; said = `Thread ${t} loads \`sum\` into its register and gets ${st.sum}.${st.pc[other] === 1 || st.pc[other] === 2 ? ` Thread ${other} has read the same ${st.sum}, but it hasn't stored its result yet.` : st.pc[other] === 3 ? ` This is the result of thread ${other}.` : ""}`; }
+          else if (op === 1) { st.reg[t]++; said = `Thread ${t} adds 1. This happens in its own register, so \`sum\` in the memory is still ${st.sum}.`; }
+          else { const lost = st.base[t] !== st.version; st.sum = st.reg[t]; st.version++; st.lost = st.lost || lost; said = lost ? `Thread ${t} stores ${st.reg[t]} over the result of thread ${other}. One of the two additions is **lost**.` : `Thread ${t} stores ${st.reg[t]}.`; }
+        } else if (op === 0) { st.reg[t]++; said = `Thread ${t} adds 1 to its own sum. No other thread uses this variable.`; }
+        else { st.sum += st.reg[t]; said = `The loop of thread ${t} is finished, so its own sum is added to \`sum\`. Only one thread at a time can do this.`; }
+        out.push({ sum: st.sum, reg: st.reg.slice(), pc: st.pc.slice(), lost: st.lost, by: t, op, said });
       });
-      const at64 = 1 / ((1 - p) + p / 64);
-      const pct = Math.round((1 - p) * 100);
-      ui.setCaption(`If ${pct} % of the work is sequential (p = ${p}), 64 threads give a speedup of only **${at64.toFixed(1)}**, and no number of threads can give more than **1 / (1 − p) = ${Math.round(1 / (1 - p))}**. To use many cores, the sequential part must be tiny.`);
+      return out;
     }
-    show(0.9);
+    for (const [key, m] of Object.entries(MODES)) {
+      const n = m.steps.length;
+      (function all(o, a, b) { if (o.length === 2 * n) { m.orders.push({ o, sum: run(key, o)[2 * n].sum }); return; } if (a < n) all([...o, 0], a + 1, b); if (b < n) all([...o, 1], a, b + 1); })([], 0, 0);
+      m.good = m.orders.filter((q) => q.sum === 7).length;
+    }
+    const ui = frame(fig, { title: "Which thread takes the next step?" });
+    const board = new Board(ui, W, H, { min: 640 });
+    let mode = "race", order = [0, 1, 0, 1, 0, 1];
+    function draw(i, instant) {
+      const m = MODES[mode], n = m.steps.length, st = run(mode, order)[i], L = [], end = i === 2 * n;
+      L.push({ k: "mem", t: "area", x: 172, y: 4, w: 196, h: 64, r: 12, c: end ? (st.sum === 7 ? "is-ok" : "is-bad") : "", g: 0, z: 0 }, { k: "sl", t: "text", x: 196, y: 36, a: "start", s: "sum", c: "is-strong", f: 16 });
+      L.push({ k: `s${st.sum}-${mode}-${st.sum === 5 ? "" : run(mode, order).findIndex((q, j) => j > 0 && q.op === n - 1 && j <= i && j === last(i, n))}`, t: "cell", x: 306, y: 36, w: 74, h: 44, r: 10, s: String(st.sum), f: 22, c: end ? (st.sum === 7 ? "is-ok is-f" : "is-bad is-f") : "is-f is-c5", g: 0.25, z: 0.6, ...(i && st.op === n - 1 ? { start: [TX[st.by], 306, 74, 34], hop: 10, time: 0.5, ease: "io" } : {}) });
+      for (const t of [0, 1]) {
+        const x = TX[t], on = i && st.by === t && !end, c = `is-c${KIND[t]}`;
+        L.push({ k: `box${t}`, t: "area", x: x - 122, y: 96, w: 244, h: 250, r: 14, c: "is-soft", g: 0, z: 0 }, { k: `tn${t}`, t: "text", x, y: 116, s: `thread ${t}`, c: `is-strong ${c}`, f: 15 });
+        m.steps.forEach((s, j) => {
+          const y = (mode === "race" ? 148 : 160) + 36 * j, done = st.pc[t] > j, now = on && st.op === j;
+          L.push({ k: `st${t}${mode}${j}`, t: "cell", x, y, w: 206, h: 29, r: 8, s, f: 13, c: now ? `${c} is-f` : done ? c : "is-slot", g: now ? 0.3 : 0, z: now ? 0.6 : 0.1, o: done || now ? 1 : 0.9 });
+        });
+        L.push({ k: `rn${t}`, t: "text", x, y: 274, s: mode === "race" ? "register" : "its own sum", f: 12 }, { k: `rs${t}`, t: "cell", x, y: 306, w: 74, h: 38, r: 9, c: "is-slot" });
+        if (st.reg[t] != null) {
+          const load = on && mode === "race" && st.op === 0;
+          L.push({ k: `r${t}${mode}`, t: "cell", x, y: 306, w: 74, h: 38, r: 9, s: String(st.reg[t]), f: 19, c: `${c} is-f`, g: on ? 0.3 : 0.05, z: 0.5, ...(load ? { start: [306, 36], hop: 10, time: 0.5, ease: "io" } : {}) });
+        }
+      }
+      // All possible orders. Those that begin like ours stay bright.
+      L.push({ k: "gt", t: "text", x: GX, y: 14, a: "start", s: `all ${m.orders.length} orders, and the sum`, c: "is-strong", f: 13 });
+      m.orders.forEach((q, a) => {
+        const fits = q.o.slice(0, i).every((t, j) => t === order[j]), mine = q.o.join("") === order.join(""), col = Math.floor(a / 10), y = 42 + 27.5 * (a % 10), x = GX + 136 * col;
+        if (mine) L.push({ k: `mine${mode}`, t: "area", x: x - 6, y: y - 12.5, w: 126, h: 25, r: 7, c: "is-cur", g: 0, z: 0 });
+        q.o.forEach((t, j) => L.push({ k: `g${mode}${a}-${j}`, t: "cell", x: x + 7 + 14 * j, y, w: 12, h: 16, r: 3, c: `is-c${KIND[t]} is-f`, o: fits ? 1 : 0.16, g: mine && j === i - 1 ? 0.3 : 0, z: 0.1 }));
+        L.push({ k: `gs${mode}${a}`, t: "text", x: x + 104, y: y + 1, s: String(q.sum), c: `is-num ${q.sum === 7 ? "is-ok" : "is-bad"}`, f: 14, o: fits ? 1 : 0.25 });
+        L.push({ k: `h${mode}${a}`, t: "area", x: x - 6, y: y - 12.5, w: 126, h: 25, r: 7, c: "is-soft is-pick", o: 0.01, g: 0, z: 0, say: `order ${q.o.join(" ")}, the sum is ${q.sum}` });   // for clicks, above the cells
+      });
+      board.draw(L, instant);
+      const left = m.orders.filter((q) => q.o.slice(0, i).every((t, j) => t === order[j])), hope = left.some((q) => q.sum === 7);
+      ui.setCaption(!i ? (mode === "race" ? "`sum` is 5, and both threads add 1, so it should become 7. For the CPU, `sum += 1` is three steps, and the steps of the two threads can come in any order." : "With `reduction(+ : sum)`, each thread has its own sum, which starts at 0. It's added to the shared `sum` at the end of the loop.")
+        : end ? `${st.said} ${mode === "race" ? `Of the ${m.orders.length} possible orders, only ${m.good} give 7. These are the two where one thread is finished before the other one starts.` : `All ${m.orders.length} possible orders give **7**.`}`
+          : `${st.said}${mode === "race" && !hope && st.op === 0 && i > 1 ? " Whatever happens now, the result can only be 6." : ""}`);
+      buttons.forEach((b, t) => { b.disabled = st.pc[t] >= n; });
+    }
+    const last = (i, n) => { let at = 0; run(mode, order).forEach((q, j) => { if (j && j <= i && q.op === n - 1) at = j; }); return at; };
+    const buttons = [], size = () => 2 * MODES[mode].steps.length;
+    const player = new Player(fig, { frames: range(size() + 1), interval: 2100, apply: (i, j, instant) => draw(i, instant) });
+    // The reader's step comes after the steps that are done, and the others follow in turns.
+    function step(t) {
+      const n = MODES[mode].steps.length, i = player.i, next = [...order.slice(0, i), t], left = [0, 1].map((q) => n - next.filter((e) => e === q).length);
+      while (left[0] + left[1]) { const q = left[1 - next[next.length - 1]] ? 1 - next[next.length - 1] : next[next.length - 1]; left[q]--; next.push(q); }
+      order = next;
+      player.pause(); player.touched = true;
+      player.go(i + 1, false);
+    }
+    const tool = tools(ui);
+    for (const t of [0, 1]) buttons.push(tool.button(`Step of thread ${t}`, () => step(t), t ? "" : "is-primary"));
+    tool.button("From the start", () => { player.pause(); player.touched = true; player.go(0, false); });
+    tool.toggle("Variable", [["race", "one shared sum"], ["reduction", "reduction(+ : sum)"]], "race", (v) => { mode = v; order = range(size(), (i) => i % 2); player.setFrames(range(size() + 1)); player.play(); });
+    board.pick((key) => { const q = /^h(race|reduction)(\d+)$/.exec(key); if (!q) return; order = MODES[mode].orders[+q[2]].o.slice(); player.touched = true; player.go(0, false); player.play(); });
+    draw(0, true);
+    player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------------- false sharing */
+  register("false-sharing", (fig) => {
+    // Eight threads count, in two layouts on the same clock. A step is one move of a line between two cores,
+    // and in this model a core can add MOVE times while it waits for a line.
+    const N = 8, STEPS = 24, MOVE = 60, PACE = 760, W = 868, H = 372, X = (i) => 56 + 108 * i, Y0 = [22, 212], KIND = [0, 1, 2, 3, 4, 5, 6, 7], ORDER = { 8: [0, 3, 6, 1, 4, 7, 2, 5], 4: [0, 3, 2, 1], 2: [0, 1] };
+    const ui = frame(fig, { title: "Eight threads, and each has its own counter" });
+    const board = new Board(ui, W, H, { min: 700 });
+    const show = facts(ui.stage);
+    let per = 8;                                      // counters in one line of the upper layout
+    const owner = (line, i) => per * line + ORDER[per][i % per];
+    // The counters of the upper layout after i moves. The line starts at the first core of its group.
+    const values = (i) => { const v = Array(N).fill(0); for (let l = 0; l < N / per; l++) for (let j = 1; j <= i; j++) v[owner(l, j)]++; return v; };
+    function draw(i, instant, live) {
+      const L = [], v = values(i), before = i ? values(i - 1) : v, run = { time: PACE / 1000, ease: "lin" };
+      for (const s of [0, 1]) {
+        const y = Y0[s];
+        L.push({ k: `t${s}`, t: "text", x: 6, y: y - 10, a: "start", s: s ? "one cache line for each counter" : per === 8 ? "all counters in one cache line" : `${per} counters in each cache line`, c: "is-strong", f: 14 });
+        for (let c = 0; c < N; c++) {
+          const now = i > 0 && (s || v[c] !== before[c]), value = s ? MOVE * i : v[c];
+          L.push({ k: `box${s}${c}`, t: "area", x: X(c) - 49, y: y + 6, w: 98, h: 112, r: 12, c: "is-soft", g: 0, z: 0 }, { k: `cn${s}${c}`, t: "text", x: X(c), y: y + 21, s: `core ${c}`, f: 11.5 });
+          L.push({ k: `v${s}${c}`, t: "cell", x: X(c), y: y + 50, w: 76, h: 34, r: 8, s: comma(value), f: 16, c: `is-c${KIND[c]}${now ? " is-f" : ""}`, g: now ? 0.3 : 0, z: now ? 0.5 : 0.2, delay: now && !s && !instant ? 0.42 : 0, ...(s && live && i ? { from: MOVE * (i - 1), ...run } : {}) });
+          L.push({ k: `sl${s}${c}`, t: "cell", x: X(c), y: y + 96, w: 88, h: 26, r: 6, c: "is-ghost", o: 0.7 });
+        }
+        // The lines. Each of them is a tile with 8 numbers of 8 bytes, and the grey ones are only padding.
+        const each = s ? 1 : per;
+        for (let l = 0; l < N / each; l++) {
+          const at = s ? l : owner(l, i), far = s || !i ? 0 : Math.abs(at - owner(l, i - 1)), fly = far ? { time: 0.46, ease: "io", hop: -16 - 5 * far } : {};
+          L.push({ k: `li${s}${each}-${l}`, t: "cell", x: X(at), y: y + 96, w: 88, h: 26, r: 6, g: far ? 0.12 : 0, z: far ? 0.9 : 0.3, ...fly });
+          for (let w = 0; w < 8; w++) {
+            const own = w % (8 / each) === 0 ? each * l + w / (8 / each) : -1;
+            L.push({ k: `w${s}${each}-${l}-${w}`, t: "cell", x: X(at) - 36.75 + 10.5 * w, y: y + 96, w: 8.6, h: 17, r: 2.5, c: own < 0 ? "is-bare is-thin" : `is-c${KIND[own]} is-f`, g: own === at && i ? 0.3 : 0, z: far ? 1 : 0.4, ...fly });
+          }
+        }
+      }
+      board.draw(L, instant);
+      board.follow(X(owner(0, i)), instant);
+      const sum = (N / per) * i;
+      show([["moves between the cores", sum], ["additions, shared lines", comma(sum), i === STEPS ? "is-bad" : ""], ["additions, own lines", comma(N * MOVE * i), i === STEPS ? "is-ok" : ""]]);
+      ui.setCaption(say(i));
+    }
+    function say(i) {
+      const lines = N / per, own = "In the lower half, each counter has a line of its own";
+      if (!i) return `Each thread counts in its own variable. A counter has 8 bytes and a cache line has 64, so ${per === 8 ? "all of the eight counters are in the same line" : `with ${64 / per} bytes for each counter, ${per} of them share a line`}. ${own}, and the rest of the line is empty.`;
+      if (i === 1) return `Core ${owner(0, 1)} wants to add 1. For this, the ${per === 8 ? "" : "first "}line has to move from core ${owner(0, 0)} to core ${owner(0, 1)}, because only one core at a time can write to it. In the lower half, no line has to move, so all the cores can count.`;
+      if (i <= 4) return `Now core ${owner(0, i)} needs the line${per === 8 ? "" : ", and the other lines move too"}. While a line moves, a core in the lower half can add ${MOVE} times.`;
+      if (i < STEPS) return "No two threads use the same variable, but each addition has to wait until the line has moved.";
+      return `The threads with ${per === 8 ? "one shared line" : `${lines} shared lines`} made ${plural(lines * STEPS, "addition")}, and those with their own lines **${comma(N * MOVE * STEPS)}**. ${per === 8 ? `Even one thread alone would have made ${comma(MOVE * STEPS)}.` : "So it doesn't help much if only a few counters share a line. Each of them needs its own."} This is a model where a move takes as long as ${MOVE} additions. A real core can add a few times before the line moves on, so the difference is often smaller.`;
+    }
+    let at = 0;                                       // the step before this one
+    const player = new Player(fig, { frames: range(STEPS + 1, (i) => ({ i, hold: [6, 5.5, 4, 1.5, 1.5][i] || 1 })), interval: PACE, apply: (f, i, instant) => { draw(f.i, instant, f.i === at + 1); at = f.i; } });
+    tools(ui).toggle("Upper half: a counter has", [["8", "8 bytes"], ["4", "16 bytes"], ["2", "32 bytes"]], "8", (v) => { per = +v; at = 0; player.go(0, true); player.play(); });
+    draw(0, true);
+    player.playWhenVisible();
+  });
+
+  /* ----------------------------------------------------------- prefix sum */
+  register("prefix-sum", (fig) => {
+    // Two passes over 16 values. The sums of a block are a staircase, and its offset lifts it to the right height.
+    const A = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3], n = A.length, W = 868, H = 376, BASE = 322, U = 3.32, KIND = [5, 0, 1, 6, 2, 3, 4, 7], X = (i) => 62 + 51 * i;
+    const ui = frame(fig, { title: "A prefix sum in two passes" });
+    const board = new Board(ui, W, H, { min: 640 });
+    let T = 4;
+    const sum = (a, b) => A.slice(a, b).reduce((p, v) => p + v, 0);
+    function draw(t, instant) {
+      const m = n / T, L = [], names = [], lifted = t > m, two = t - m - 1, end = t === 2 * m + 1, xl = X(0) - 23;
+      L.push({ k: "base", t: "line", x: xl - 6, y: BASE, x2: X(n - 1) + 30, y2: BASE, c: "is-axis" });
+      for (let b = 0; b < T; b++) {
+        const c = `is-c${KIND[b]}`, first = b * m, offset = sum(0, first), up = lifted ? offset * U : 0, busy = !end && t > 0 && (t <= m || two > 0);
+        const reach = t <= m ? t : m;                                    // so many values are in the sum of the block
+        L.push({ k: `th${T}-${b}`, t: "text", x: (X(first) + X(first + m - 1)) / 2, y: BASE + 44, s: `thread ${b}`, c: `is-strong ${c}`, f: 12.5 });
+        if (lifted && b) {
+          L.push({ k: `of${T}-${b}`, t: "line", x: X(first) - 24, y: BASE - up, x2: X(first + m - 1) + 24, y2: BASE - up, c: `${c} is-dash`, start: [X(first) - 24, BASE], g: 0.1 });
+          names.push({ k: `ot${T}-${b}`, t: "text", x: X(first) - 20, y: BASE - Math.max(up - 12, up / 2), a: "start", s: `offset ${offset}`, c, f: up < 20 ? 10 : 12, o: end ? 0.7 : 1 });
+        }
+        for (let j = 0; j < m; j++) {
+          const i = first + j, low = sum(first, i), now = busy && (t <= m ? j === t - 1 : j === two - 1), written = lifted && j < two;
+          L.push({ k: `a${i}`, t: "cell", x: X(i), y: BASE + 19, w: 40, h: 25, r: 6, s: String(A[i]), f: 14, c: now ? `${c} is-f` : c, g: now ? 0.3 : 0, z: 0.2 });
+          // The value as a step of the staircase, as high as the value.
+          if (j < reach) L.push({ k: `s${T}-${i}`, t: "cell", x: X(i), y: BASE - up - (low + A[i] / 2) * U, w: 45, h: Math.max(3, A[i] * U - 1.5), r: 3, c: `${c} is-f`, o: lifted && !written ? 0.55 : 1, start: [X(i), BASE + 19, 40, 25], g: now ? 0.3 : 0.04, z: 0.5 });
+          if (written) L.push({ k: `c${T}-${i}`, t: "area", x: X(i) - 22.5, y: BASE - up - low * U, w: 45, h: Math.max(0.5, up + low * U), r: 0, c: `${c} is-soft`, g: 0, z: 0 },
+            { k: `r${T}-${i}`, t: "text", x: X(i), y: BASE - up - (low + A[i]) * U - 11, s: String(offset + low + A[i]), c: "is-num", f: 15 });
+        }
+        if (t && t <= m + 1) L.push({ k: `su${T}-${b}`, t: "text", x: X(first + reach - 1), y: BASE - up - sum(first, first + reach) * U - 12, s: String(sum(first, first + reach)), c: `is-num ${c}`, f: 15, o: t <= m || two === 0 ? 1 : 0 });
+      }
+      // The rounds of both loops on the same scale.
+      const bx = 196, u = 17.5, y1 = 20, y2 = 50;
+      L.push({ k: "b1", t: "text", x: bx - 12, y: y1, a: "end", s: "one thread, one pass", c: "is-strong", f: 12.5 }, { k: "b2", t: "text", x: bx - 12, y: y2, a: "end", s: `${T} threads, two passes`, c: "is-strong", f: 12.5 });
+      for (let r = 0; r < n; r++) L.push({ k: `r1-${r}`, t: "cell", x: bx + u * (r + 0.5), y: y1, w: u - 2.5, h: 16, r: 3, c: "is-c7", o: 0.8 });
+      const total = 2 * m, x2 = (r) => bx + u * (r + 0.5) + (r >= m ? 9 : 0);
+      for (let r = 0; r < total; r++) { const done = r < m ? t > r : two > r - m; L.push({ k: `r2-${T}-${r}`, t: "cell", x: x2(r), y: y2, w: u - 2.5, h: 16, r: 3, c: done ? "is-cur is-f" : "is-cur", g: done && (r === t - 1 || r === m + two - 1) ? 0.3 : 0, z: 0.2 }); }
+      L.push({ k: "r2o", t: "cell", x: bx + u * m + 3.2, y: y2, w: 5, h: 22, r: 2, c: lifted ? "is-c3 is-f" : "is-c3", g: lifted && two === 0 ? 0.3 : 0 });
+      L.push({ k: "n1", t: "text", x: bx + u * n + 12, y: y1, a: "start", s: `${n} rounds`, c: "is-num", f: 13 }, { k: "n2", t: "text", x: x2(total - 1) + u / 2 + 12, y: y2, a: "start", s: `${m} + ${m} rounds`, c: end ? "is-num is-ok" : "is-num", f: 13 });
+      board.draw([...L, ...names], instant);
+      board.follow(end ? W : t > m ? W / 2 : 0, instant);
+      ui.setCaption(say(t, m, two, end));
+    }
+    function say(t, m, two, end) {
+      const sums = range(T, (b) => sum(b * m, b * m + m)), offs = range(T, (b) => sum(0, b * m)), list = (v) => `${v.slice(0, -1).join(", ")} and ${v[v.length - 1]}`;
+      if (!t) return `We want the sum of all values up to each position. The ${n} values are split into ${T} blocks, one for each thread.`;
+      if (t < m) return "In the first pass, each thread adds up the values of its own block. All of the threads can do this at the same time.";
+      if (t === m) return `The sums of the blocks are ${list(sums)}. Each thread is right about its own block, but it doesn't know what comes before it.`;
+      if (two === 0) return `Now one thread adds up the sums of the blocks. This gives the offsets ${list(offs)}, and each block moves up by its offset.`;
+      if (!end) return "In the second pass, each thread starts from its offset and writes the prefix sums of its block. This works at the same time too.";
+      return `The last value is ${sum(0, n)}, the sum of all of them. Each value was read twice, so ${T} threads need ${m} + ${m} rounds${T === 2 ? ", which is no better than one thread with one pass" : `. This makes them ${n / (2 * m)} times faster than one thread, not ${T} times`}.`;
+    }
+    const frames = () => range((2 * n) / T + 2, (t) => ({ t, hold: t === 0 ? 2.6 : t === n / T ? 2.6 : t === n / T + 1 ? 3.4 : 1 }));
+    const player = new Player(fig, { frames: frames(), interval: 950, apply: (f, i, instant) => draw(f.t, instant) });
+    tools(ui).toggle("Threads", [["2", "2"], ["4", "4"], ["8", "8"]], "4", (v) => { T = +v; player.setFrames(frames()); player.play(); });
+    draw(0, true);
+    player.playWhenVisible();
   });
 })();

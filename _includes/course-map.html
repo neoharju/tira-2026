@@ -1,0 +1,13 @@
+{%- comment -%}
+The map of the chapters (assets/js/viz-course.js). Its data are the chapters of
+all English parts and the lists of _data/course_map.yml. Use it on a line of its
+own in Markdown.
+{%- endcomment -%}
+{%- assign map_parts = site.collections | where: "lang", "en" -%}
+{%- assign first_part = true -%}
+<script type="application/json" id="course-map-data">
+[{% for c in map_parts %}{% if c.docs.size > 0 %}{% unless first_part %},{% endunless %}{% assign first_part = false %}
+{"name":{{ c.nav_title | jsonify }},"about":{{ c.name | jsonify }},"weeks":[{% for p in c.docs %}{% unless forloop.first %},{% endunless %}{% assign num = p.title | split: "." | first %}{% assign name = p.title | remove_first: num | remove_first: "." | strip %}{% assign m = site.data.course_map[p.slug] %}
+{"n":{{ num }},"title":{{ name | jsonify }},"short":{{ m.short | default: name | jsonify }},"url":{{ p.url | relative_url | jsonify }},"needs":{{ m.needs | default: site.data.course_map.none | jsonify }}}{% endfor %}]}{% endif %}{% endfor %}]
+</script>
+{% include viz.html id="course-map" alt="A map with a row of cells for each part of the course and one cell for each chapter. A line goes from a chapter to each later chapter that uses it. For example, lines go from week 26 about B+ trees to weeks 29, 30, 31 and 32, and three lines come to week 36 about queries, from weeks 28, 34 and 35. When you choose a chapter, the figure shows only its own lines, and the caption tells what it uses of each earlier chapter." %}

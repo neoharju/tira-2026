@@ -1,7 +1,7 @@
 {%- if page.collection -%}
-{%- comment %} All chapters of all parts (collections material_1, material_2, …) in order. {% endcomment -%}
+{%- comment %} The chapters of all parts in the language of the page, in order. {% endcomment -%}
 {%- assign chapters = "" | split: "" -%}
-{%- for c in site.collections -%}{%- if c.label contains "material_" -%}{%- assign chapters = chapters | concat: c.docs -%}{%- endif -%}{%- endfor -%}
+{%- for c in site.collections -%}{%- if c.lang == lang -%}{%- assign chapters = chapters | concat: c.docs -%}{%- endif -%}{%- endfor -%}
 {%- assign prev = nil -%}{%- assign next = nil -%}
 {%- for c in chapters -%}
   {%- if c.url == page.url -%}

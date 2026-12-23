@@ -1,339 +1,374 @@
-/* Figures for chapter 18 (Part III): the CSR layout, Dijkstra with lazy
-   deletion, d-ary heaps, the AVX-512 search for the smallest child and
-   versioned distance arrays. The frames are computed by running the same
-   algorithms as the C++ code of the chapter. */
+/* Figures for chapter 18: compressed sparse row, Dijkstra with old keys in the heap, d-ary heaps, the smallest of
+   8 keys with AVX-512, and distances with versions. Each of them runs the algorithm of the chapter on small data. */
 (() => {
   "use strict";
   const V = window.TiraViz;
-  if (!V) return;
-  const { register, Scene, Player, CodePanel, VarsPanel, frame } = V;
+  if (!V || !V.kit) return;
+  const { register, Player, frame } = V;
+  const { Board, tools, facts, range, comma, plural, rng, shuffle } = V.kit;
 
-  const cell = (id, x, y, label, cls = "", w = 34, h = 32) => ({ id, x, y, label, shape: "rect", w, h, rx: 7, cls: `${cls} is-mono` });
-  const text = (id, x, y, t, cls = "", anchor) => ({ id, type: "text", x, y, text: t, cls, anchor });
-  const box = (id, x, y, w, h, cls = "soft") => ({ id, type: "rect", x, y, w, h, cls });
-  const INF = "∞";
+  // The line of an arc between two nodes, without the parts inside the circles. `bend` moves its middle to the side.
+  function arc([x1, y1], [x2, y2], r, bend = 0) {
+    const d = Math.hypot(x2 - x1, y2 - y1), nx = -(y2 - y1) / d, ny = (x2 - x1) / d, qx = (x1 + x2) / 2 + 2 * bend * nx, qy = (y1 + y2) / 2 + 2 * bend * ny;
+    const cut = (x, y, far) => { const e = Math.hypot(qx - x, qy - y); return [x + ((qx - x) / e) * far, y + ((qy - y) / e) * far]; };
+    const [a, b] = cut(x1, y1, r + 2), [c, e] = cut(x2, y2, r + 6);
+    return { x: a, y: b, x2: c, y2: e, ...(bend ? { q: [qx, qy] } : {}), mid: [(x1 + x2) / 2 + bend * nx, (y1 + y2) / 2 + bend * ny], n: [nx, ny] };
+  }
 
-  /* ============================================================ CSR */
+  /* ----------------------------------------------- compressed sparse row */
   register("csr", (fig) => {
-    const N = 5;
-    const EDGES = [[2, 0, 4], [0, 1, 2], [3, 4, 1], [0, 2, 5], [2, 3, 3], [1, 3, 6], [4, 0, 2], [2, 1, 1]];
-    const POS = [[52, 92], [168, 74], [58, 200], [172, 196], [116, 282]];
-    const BEND = { "2-0": 0.18, "0-2": 0.18, "4-0": -0.28 };
-    const ui = frame(fig, { title: "Building the CSR arrays with counting", kicker: "Animation" });
-    const sc = new Scene(ui.stage, { w: 600, h: 320 });
-    const vars = new VarsPanel(ui.side, "State");
-    const XC = (i) => 252 + i * 44;
-    const offset = new Array(N + 1).fill(0);
-    let next = null;
-    const target = new Array(EDGES.length).fill(null);
-    const weight = new Array(EDGES.length).fill(null);
-    const frames = [];
-    const snap = (cap, o = {}) => {
-      const nodes = POS.map(([x, y], v) => ({ id: `v${v}`, x, y, label: String(v), cls: o.node === v ? "cur" : o.nodes && o.nodes.includes(v) ? "act" : "" }));
-      const edges = EDGES.map(([a, b, w], i) => ({ id: `e${i}`, a: `v${a}`, b: `v${b}`, dir: true, label: String(w), bend: BEND[`${a}-${b}`] || 0, cls: o.edge === i ? "act" : o.edges && o.edges.includes(i) ? "done" : "" }));
-      const marks = [text("lel", 230, 22, "edge list (in input order)", "faint", "start"),
-        text("lof", 230, 118, "offset", "faint", "start"), text("ltg", 230, 196, "target", "faint", "start"), text("lwt", 230, 264, "weight", "faint", "start")];
-      EDGES.forEach(([a, b, w], i) => {
-        nodes.push(cell(`c${i}`, XC(i), 50, `${a}→${b}`, o.edge === i ? "cur" : o.placed && o.placed.includes(i) ? "done" : "", 40, 30));
-        marks.push(text(`cw${i}`, XC(i), 76, `w ${w}`, "faint mono"));
+    // A counting sort of 8 arcs by their start node.
+    const ARCS = [[2, 0, 4], [0, 1, 2], [3, 4, 1], [0, 2, 5], [2, 3, 3], [1, 3, 6], [4, 0, 2], [2, 1, 1]], N = 5, M = ARCS.length, W = 868, H = 376;
+    const P = [[36, 66], [206, 40], [44, 206], [212, 204], [128, 322]], KIND = [5, 0, 2, 1, 6], X = (i) => 334 + 68 * i, R = 18;
+    const offset = [0], place = [];
+    for (let u = 0; u < N; u++) offset.push(offset[u] + ARCS.filter((a) => a[0] === u).length);
+    const free = offset.slice();
+    for (const [u] of ARCS) place.push(free[u]++);
+    const ui = frame(fig, { title: "From a list of arcs to three arrays" });
+    const board = new Board(ui, W, H, { min: 660 });
+    let chosen = 2;
+    const F = [{ p: "start", hold: 2.6 }, ...ARCS.map((_, i) => ({ p: "count", i, hold: i ? 0.7 : 2 })), { p: "sum", hold: 3.2 }, ...ARCS.map((_, i) => ({ p: "place", i, hold: i < 2 ? 2.4 : 1 })), { p: "read" }];
+    function draw(f, instant) {
+      const L = [], sorted = f.p !== "start" && f.p !== "count", placed = f.p === "place" ? f.i + 1 : f.p === "read" ? M : 0, now = f.p === "count" || f.p === "place" ? ARCS[f.i] : null, read = f.p === "read";
+      const c = (u) => `is-c${KIND[u]}`;
+      ARCS.forEach(([u, v, w], e) => {
+        const g = arc(P[u], P[v], R, (u === 0 && v === 2) || (u === 2 && v === 0) ? 13 : 0), on = read ? u === chosen : now ? e === f.i : false, side = g.q ? 12 : 11;
+        L.push({ k: `e${e}`, t: "line", x: g.x, y: g.y, x2: g.x2, y2: g.y2, q: g.q, head: 9, c: `${c(u)}${on ? " is-bold" : ""}`, o: on || (!read && !now) ? 1 : 0.4, g: on ? 0.3 : 0 });
+        const [mx, my] = u === 2 && v === 0 ? [g.mid[0] - 1, g.mid[1] + 34] : g.mid;      // the arc from 4 to 0 is close to its middle
+        L.push({ k: `ew${e}`, t: "text", x: mx + g.n[0] * side, y: my + g.n[1] * side, s: String(w), c: on ? "is-num" : "is-tick", f: on ? 14 : 12 });
       });
-      offset.forEach((v, k) => {
-        nodes.push(cell(`o${k}`, XC(k), 146, v, o.off === k ? "okf" : o.offRange && k >= o.offRange[0] && k <= o.offRange[1] ? "ok" : ""));
-        marks.push(text(`oi${k}`, XC(k), 170, String(k), "faint mono"));
+      P.forEach(([x, y], u) => { const on = read ? u === chosen : now ? u === now[0] : false; L.push({ k: `n${u}`, t: "dot", x, y, r: R, s: String(u), f: 15, c: `${c(u)} is-pick${on ? " is-f" : ""}`, g: on ? 0.3 : 0, z: 0.4, say: `node ${u}` }); });
+      // The arcs in the order of the input.
+      for (const [y, s] of [[24, "from"], [50, "to"], [76, "weight"], [152, "offset"], [270, "target"], [302, "weight"]]) L.push({ k: `la${y}`, t: "text", x: 290, y, a: "end", s, c: y > 100 ? "is-code" : "", f: y > 100 ? 13 : 12 });
+      ARCS.forEach((a, i) => {
+        const on = now && i === f.i, off = (f.p === "place" && i < f.i) || read;
+        a.forEach((v, q) => L.push({ k: `l${i}-${q}`, t: "cell", x: X(i), y: 24 + 26 * q, w: 56, h: 23, r: 5, s: String(v), f: 13, c: q ? (on ? `${c(a[0])}` : "") : `${c(a[0])}${on ? " is-f" : ""}`, o: off ? 0.3 : 1, g: on && !q ? 0.3 : 0, z: 0.2 }));
       });
-      target.forEach((v, k) => {
-        const inRange = o.range && k >= o.range[0] && k < o.range[1];
-        nodes.push(cell(`t${k}`, XC(k), 222, v == null ? "" : v, v == null ? "ghost" : o.slot === k ? "okf" : inRange ? "ok" : "", 34, 30));
-        nodes.push(cell(`w${k}`, XC(k), 288, weight[k] == null ? "" : weight[k], weight[k] == null ? "ghost" : o.slot === k ? "okf" : inRange ? "ok" : "", 34, 30));
-        marks.push(text(`ti${k}`, XC(k), 248, String(k), "faint mono"));
+      // The array `offset`: first the counts, one place to the right, and then their prefix sums.
+      for (let j = 0; j <= N; j++) {
+        const count = f.p === "start" ? 0 : ARCS.slice(0, f.p === "count" ? f.i + 1 : M).filter((a) => a[0] + 1 === j).length, hot = f.p === "count" && now[0] + 1 === j, sel = read && (j === chosen || j === chosen + 1);
+        L.push({ k: `oi${j}`, t: "text", x: X(j), y: 129, s: String(j), c: "is-tick" });
+        if (hot) L.push({ k: `fly${f.i}`, t: "cell", x: X(j), y: 152, w: 40, h: 22, r: 5, c: `${c(now[0])} is-f`, start: [X(f.i), 24], g: 0.1 });
+        L.push({ k: `o${j}`, t: "cell", x: X(j), y: 152, w: 58, h: 29, r: 7, s: String(sorted ? offset[j] : count), f: 15, c: hot ? `${c(now[0])} is-f` : sorted && j < N ? `${c(j)}${sel ? " is-f" : ""}` : sel ? "is-c7 is-f" : "", g: hot || sel || (f.p === "sum") ? 0.3 : 0, z: 0.4, delay: instant ? 0 : f.p === "sum" ? 0.16 * j : hot ? 0.3 : 0, o: read && !sel ? 0.4 : 1 });
+      }
+      // Each node gets its own range in the two arrays.
+      if (sorted) for (let j = 0; j <= N; j++) {
+        const x = X(offset[j]) - 31, sel = read && (j === chosen || j === chosen + 1), wait = f.p === "sum" ? 0.16 * j + 0.2 : 0;
+        L.push({ k: `ol${j}`, t: "line", x: X(j), y: 169, x2: x, y2: 246, q: [(X(j) + 3 * x) / 4, 205], head: 8, c: j < N ? `${c(j)}${sel ? " is-bold" : ""}` : `is-c7${sel ? " is-bold" : ""}`, o: read && !sel ? 0.25 : 0.9, start: [X(j), 169], delay: instant ? 0 : wait, g: 0 });
+        if (j < N) L.push({ k: `rg${j}`, t: "area", x, y: 252, w: 68 * (offset[j + 1] - offset[j]) - 6, h: 68, r: 9, c: c(j), o: read && j !== chosen ? 0.35 : 1, start: [x, 252, 1, 68], delay: instant ? 0 : wait + 0.1, g: 0, z: 0 });
+      }
+      for (let i = 0; i < M; i++) { L.push({ k: `ti${i}`, t: "text", x: X(i), y: 331, s: String(i), c: "is-tick" }); if (!sorted) L.push({ k: `ts${i}`, t: "cell", x: X(i), y: 270, w: 56, h: 27, r: 6, c: "is-slot" }, { k: `ws${i}`, t: "cell", x: X(i), y: 302, w: 56, h: 27, r: 6, c: "is-slot" }); }
+      ARCS.slice(0, placed).forEach(([u, v, w], i) => {
+        const x = X(place[i]), hot = read ? u === chosen : i === f.i, o = read && u !== chosen ? 0.35 : 1;
+        L.push({ k: `t${i}`, t: "cell", x, y: 270, w: 56, h: 27, r: 6, s: String(v), f: 14, c: `${c(u)}${hot ? " is-f" : ""}`, start: [X(i), 50], time: 0.6, ease: "io", hop: 6, g: hot ? 0.3 : 0, z: 0.5, o }, { k: `w${i}`, t: "cell", x, y: 302, w: 56, h: 27, r: 6, s: String(w), f: 14, c: `${c(u)}${hot ? " is-f" : ""}`, start: [X(i), 76], time: 0.6, ease: "io", hop: 6, g: hot ? 0.3 : 0, z: 0.5, o });
       });
-      frames.push({ st: { nodes, edges, marks }, cap, vars: next ? [{ k: "next", v: `[${next.join(", ")}]` }] : [{ k: "next", v: "–" }] });
-    };
-    snap("A graph with 5 nodes and 8 arcs, given as a list in any order (as in a file). We want, for every node, its arcs next to each other in memory.");
-    EDGES.forEach(([a, b], i) => {
-      offset[a + 1]++;
-      snap(`Pass 1: arc ${a}→${b} leaves node ${a}, so count it in \`offset[${a + 1}]\`.`, { edge: i, node: a, off: a + 1 });
-    });
-    for (let v = 0; v < N; v++) {
-      offset[v + 1] += offset[v];
-      snap(`Prefix sum: \`offset[${v + 1}] += offset[${v}]\`. Now node ${v}'s arcs will be at positions ${offset[v]}…${offset[v + 1] - 1}.`, { node: v, off: v + 1 });
+      // The next free place of each node.
+      if (f.p === "sum" || f.p === "place") for (let u = 0; u < N; u++) {
+        const at = offset[u] + ARCS.slice(0, placed).filter((a) => a[0] === u).length, full = at === offset[u + 1], x = X(full ? at - 1 : at), late = f.p === "place" && now[0] === u && !instant ? 0.45 : 0;
+        L.push({ k: `nx${u}`, t: "line", x, y: 357, x2: x, y2: 340, head: 7, c: `${c(u)} is-bold`, o: full ? 0 : 1, delay: late, g: 0.1 }, { k: `nt${u}`, t: "text", x, y: 367, s: `next[${u}]`, c: `is-code ${c(u)}`, f: 11, o: full ? 0 : 1, delay: late });
+      }
+      board.draw(L, instant);
+      board.follow(f.p === "start" ? 0 : f.p === "count" ? X(now[0] + 1) : f.p === "sum" ? X(2) : X(f.p === "place" ? place[f.i] : offset[chosen]), instant);
+      ui.setCaption(say(f, now));
     }
-    next = offset.slice(0, N);
-    snap("`next[u]` is the next free position for an arc of node u. It starts as a copy of `offset`.", { offRange: [0, N - 1] });
-    const placed = [];
-    EDGES.forEach(([a, b, w], i) => {
-      const k = next[a]++;
-      target[k] = b;
-      weight[k] = w;
-      placed.push(i);
-      snap(`Pass 2: arc ${a}→${b} goes to position \`next[${a}]++\` = ${k}.`, { edge: i, node: a, slot: k, placed: placed.slice(), edges: placed.slice() });
-    });
-    snap(`Done in O(n + m) time. The arcs of node 2 are positions \`offset[2]\` … \`offset[3] - 1\` = 3 … 5, in the same order as in the input: targets 0, 3 and 1.`, { node: 2, range: [3, 6], offRange: [2, 3], placed, edges: [0, 4, 7] });
-    const p = new Player(fig, { frames, interval: 1300, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); vars.set(f.vars); } });
-    p.playWhenVisible();
+    function say(f, now) {
+      if (f.p === "start") return "The arcs come in any order, and each has a start node, an end node and a weight. We want the arcs of the same node to be next to each other, so we first count how many each node has.";
+      if (f.p === "count") return `This arc starts at node ${now[0]}, so we add 1 to \`offset[${now[0] + 1}]\`.${f.i ? "" : " The counts are one place to the right of their nodes."}`;
+      if (f.p === "sum") return "The prefix sum turns the counts into indices. Now `offset[u]` is the index where the arcs of node `u` start, and each node has its own range in the arrays `target` and `weight`.";
+      if (f.p === "place") return `${f.i ? "" : "We go through the arcs again. "}\`next[${now[0]}]\` is the next free index of node ${now[0]}, so the arc to node ${now[1]} goes to index ${place[f.i]}.`;
+      const a = offset[chosen], b = offset[chosen + 1], to = ARCS.filter((q) => q[0] === chosen).map((q) => q[1]);
+      return `${to.length > 1 ? `The arcs of node ${chosen} are at the indices ${a} ${to.length === 2 ? "and" : "to"} ${b - 1}` : `Node ${chosen} has only one arc, and it's at index ${a}`}, because \`offset[${chosen}]\` is ${a} and \`offset[${chosen + 1}]\` is ${b}. You can click another node to see its arcs.`;
+    }
+    const player = new Player(fig, { frames: F, interval: 900, apply: (f, i, instant) => draw(f, instant) });
+    board.pick((key) => { if (!/^n\d$/.test(key)) return; chosen = +key.slice(1); player.pause(); player.touched = true; if (player.i === F.length - 1) draw(F[F.length - 1], false); else player.go(F.length - 1, false); });
+    draw(F[0], true);
+    player.playWhenVisible();
   });
 
-  /* ================================================ Dijkstra, lazy */
+  /* ------------------------------------------- Dijkstra with lazy deletion */
   register("dijkstra-lazy", (fig) => {
-    const ARCS = [[0, 1, 4], [0, 2, 1], [1, 3, 1], [1, 4, 6], [2, 1, 2], [2, 3, 5], [3, 4, 3], [4, 5, 2]];
-    const POS = [[40, 140], [150, 58], [150, 222], [262, 140], [372, 58], [424, 190]];
-    const N = POS.length;
-    const CODE = `heap.push(make_key(0, source));
-while (!heap.empty()) {
-    std::uint64_t key = heap.pop();
-    Node u = key_node(key);
-    Dist d = key_dist(key);
-    if (d != dist[u]) continue;  // an old key
-    for (each arc u -> v with weight w)
-        if (d + w < dist[v]) {
-            dist[v] = d + w;
-            heap.push(make_key(d + w, v));
-        }
-}`;
-    const ui = frame(fig, { title: "Dijkstra's algorithm with lazy deletion", kicker: "Animation", split: true });
-    const sc = new Scene(ui.stage, { w: 460, h: 320 });
-    const code = new CodePanel(ui.side, CODE, "c++");
-    const vars = new VarsPanel(ui.side, "Counters");
-    const dist = new Array(N).fill(Infinity);
-    const settled = new Set();
-    let heap = []; // [d, v], kept sorted for the picture
-    let pops = 0;
-    let stale = 0;
-    const frames = [];
-    const snap = (cap, line, o = {}) => {
-      const nodes = POS.map(([x, y], v) => ({
-        id: `v${v}`, x, y, label: String(v),
-        sub: dist[v] === Infinity ? INF : String(dist[v]), subCls: o.changed === v ? "is-hl" : "",
-        cls: o.u === v ? "cur" : settled.has(v) ? "done" : dist[v] !== Infinity ? "act" : "",
-      }));
-      const edges = ARCS.map(([a, b, w], i) => ({ id: `e${i}`, a: `v${a}`, b: `v${b}`, dir: true, label: String(w), cls: o.arc === i ? (o.better ? "act" : "bad") : "" }));
-      const marks = [text("hl", 14, 286, "heap:", "mono", "start")];
-      const sorted = heap.slice().sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-      sorted.forEach(([d, v], k) => {
-        const old = d !== dist[v] || settled.has(v) && o.u !== v;
-        nodes.push(cell(`h${d}-${v}`, 92 + k * 66, 286, `(${d}, ${v})`, o.popped && o.popped[0] === d && o.popped[1] === v ? "cur" : old ? "ghost" : "", 60, 28));
-      });
-      frames.push({ st: { nodes, edges, marks }, cap, line, vars: [{ k: "pops", v: String(pops) }, { k: "old keys skipped", v: String(stale), cls: o.stale ? "hl" : null }, { k: "settled", v: String(settled.size) }] });
-    };
-    dist[0] = 0;
-    heap.push([0, 0]);
-    snap("The source 0 gets distance 0 and its key (0, 0) goes to the heap. A key is a pair (distance, node): `make_key(d, v)` packs it into one 64-bit number.", 1);
-    while (heap.length) {
-      heap.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-      const [d, u] = heap[0];
-      const popped = heap.shift();
-      pops++;
-      heap.unshift(popped);
-      const tie = heap.length > 1 && heap[1][0] === d;
-      snap(`Pop the smallest key (${d}, ${u}).${tie ? ` Two keys have distance ${d}: the smaller node number comes first.` : ""}`, [3, 4, 5], { u, popped });
-      heap.shift();
-      if (d !== dist[u]) {
-        stale++;
-        snap(`(${d}, ${u}) is an **old key**: node ${u} already has distance ${dist[u]}. Skip it. This is lazy deletion: instead of removing old keys from the heap, we ignore them when they come out.`, 6, { popped, stale: true });
-        continue;
+    // The keys of the heap stand on an axis at their distance, so the smallest one is always the leftmost.
+    const P = [[56, 126], [272, 46], [272, 206], [490, 126], [702, 46], [810, 160]], BELOW = [1, 0, 1, 1, 0, 1], ARCS = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 1], [2, 3], [3, 4], [4, 5]], length = [4, 1, 1, 6, 2, 5, 3, 2];
+    const N = P.length, R = 19, W = 868, H = 396, AX = 58, AW = 770, AY = 334;
+    const ui = frame(fig, { title: "Which key comes out next?" });
+    const board = new Board(ui, W, H, { min: 660 });
+    const show = facts(ui.stage);
+    let F = [], top = 10;
+    function run() {
+      const dist = Array(N).fill(Infinity), heap = [], done = [], gone = [], out = [];
+      let id = 0;
+      const snap = (more) => out.push({ dist: dist.slice(), heap: heap.map((k) => ({ ...k, old: k.d !== dist[k.v] })), done: done.slice(), gone: gone.slice(), pushed: id, ...more });
+      const push = (d, v, from) => { dist[v] = d; heap.push({ id: id++, d, v, from }); };
+      push(0, 0, 0);
+      snap({ p: "start", hold: 2.4 });
+      while (heap.length) {
+        heap.sort((a, b) => a.d - b.d || a.v - b.v);
+        const key = heap.shift(), old = key.d !== dist[key.v], first = !gone.length;
+        (old ? gone : done).push(key);
+        snap({ p: old ? "skip" : "pop", key, hold: old && first ? 2.4 : old ? 1.7 : 1.1 });
+        if (old) continue;
+        const tries = [];
+        ARCS.forEach(([u, v], e) => { if (u === key.v) { const nd = key.d + length[e], was = dist[v]; tries.push({ e, v, nd, was, good: nd < was }); if (nd < was) push(nd, v, u); } });
+        if (tries.length) snap({ p: "relax", key, tries, hold: tries.some((q) => q.good && q.was < Infinity) ? 2 : 1.4 });
       }
-      settled.add(u);
-      snap(`Node ${u} is **settled**: its distance ${d} is final. Now relax its arcs.`, 6, { u });
-      ARCS.forEach(([a, b, w], i) => {
-        if (a !== u) return;
-        if (d + w < dist[b]) {
-          const before = dist[b];
-          dist[b] = d + w;
-          heap.push([d + w, b]);
-          snap(`${d} + ${w} = ${d + w} < ${before === Infinity ? INF : before}: node ${b} gets distance ${d + w} and the key (${d + w}, ${b}) is pushed.${before !== Infinity ? ` The old key (${before}, ${b}) stays in the heap.` : ""}`, [8, 9, 10], { u, arc: i, better: true, changed: b });
-        } else {
-          snap(`${d} + ${w} = ${d + w} is not smaller than ${dist[b]}: nothing changes.`, 8, { u, arc: i, better: false });
-        }
-      });
+      snap({ p: "end" });
+      top = Math.max(10, ...out.flatMap((s) => s.heap.map((k) => k.d)));
+      return out;
     }
-    snap(`The heap is empty. ${pops} pops for ${N} nodes: ${stale} of them were old keys. With decrease-key there would be no old keys, but the heap would need to know where every node is.`, []);
-    const p = new Player(fig, { frames, interval: 1500, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); code.set(f.line); vars.set(f.vars); } });
-    p.playWhenVisible();
+    const X = (d) => AX + (AW * d) / top;
+    function draw(f, instant) {
+      const L = [], now = f.key && f.p !== "end" ? f.key : null, tried = new Map((f.tries || []).map((q) => [q.e, q])), done = new Set(f.done.map((k) => k.v));
+      ARCS.forEach(([u, v], e) => {
+        const g = arc(P[u], P[v], R), q = tried.get(e);
+        L.push({ k: `e${e}`, t: "line", x: g.x, y: g.y, x2: g.x2, y2: g.y2, head: 10, c: q ? (q.good ? "is-cur is-bold" : "is-bad is-bold") : "", o: q || !f.tries ? 1 : 0.55, g: q ? 0.3 : 0 });
+        L.push({ k: `w${e}`, t: "cell", x: g.mid[0], y: g.mid[1], w: 27, h: 21, r: 6, s: String(length[e]), f: 13, c: `is-pick${q ? (q.good ? " is-cur" : " is-bad") : ""}`, g: 0, z: 0.2, say: `the arc from ${u} to ${v} has length ${length[e]}` });
+      });
+      // The axis with the heap, and the keys that came out of it.
+      L.push({ k: "ax", t: "line", x: AX - 24, y: AY, x2: W - 14, y2: AY, c: "is-axis" }, { k: "axn", t: "text", x: W - 14, y: AY + 17, a: "end", s: "distance", f: 12 }, { k: "hn", t: "text", x: 8, y: AY - 84, a: "start", s: "keys in the heap", c: "is-strong", f: 13 });
+      const step = top > 20 ? 5 : top > 12 ? 2 : 1;
+      for (let d = 0; d <= top; d += step) if (X(d) < W - 90) L.push({ k: `ax${d}`, t: "text", x: X(d), y: AY + 14, s: String(d), c: "is-tick" });
+      if (now) L.push({ k: "front", t: "line", x: X(now.d), y: AY - 70, x2: X(now.d), y2: AY, c: `${f.p === "skip" ? "is-bad" : "is-ok"} is-dash`, g: 0.1 });
+      L.push({ k: "on", t: "text", x: 8, y: H - 18, a: "start", s: "settled", c: "is-strong", f: 13 }, { k: "sn", t: "text", x: 470, y: H - 18, a: "start", s: "old, skipped", c: "is-strong", f: 13 });
+      const level = {};
+      const dot = (k, x, y, c, more) => L.push({ k: `key${k.id}`, t: "dot", x, y, r: 13, s: String(k.v), f: 13, c, ...more });
+      [...f.heap].sort((a, b) => a.d - b.d || a.v - b.v).forEach((k) => { const h = (level[k.d] = (level[k.d] || 0) + 1) - 1; dot(k, X(k.d), AY - 17 - 28 * h, k.old ? "is-bad is-ghost" : "is-cur is-f", { start: P[k.from], g: k.old ? 0 : 0.2, z: 0.5, time: 0.55, ease: "io" }); });
+      f.done.forEach((k, i) => dot(k, 80 + 31 * i, H - 18, "is-ok is-f", { g: k === now ? 0.3 : 0.03, z: 0.3, time: 0.6, ease: "io" }));
+      f.gone.forEach((k, i) => dot(k, 572 + 31 * i, H - 18, "is-bad", { g: k === now ? 0.3 : 0, z: 0.3, time: 0.6, ease: "io" }));
+      P.forEach(([x, y], v) => {
+        const d = f.dist[v], hit = (f.tries || []).find((q) => q.v === v && q.good), cur = now && now.v === v && f.p !== "skip";
+        L.push({ k: `n${v}`, t: "dot", x, y, r: R, s: String(v), f: 16, c: done.has(v) ? (cur ? "is-ok is-f" : "is-ok") : d < Infinity ? "is-cur" : "", g: cur ? 0.3 : 0, z: 0.5 });
+        L.push({ k: `d${v}`, t: "text", x, y: y + (BELOW[v] ? 34 : -33), s: d < Infinity ? String(d) : "∞", c: `is-num${done.has(v) ? " is-ok" : hit ? " is-cur" : ""}`, f: d < Infinity ? 17 : 18 });
+      });
+      board.draw(L, instant);
+      board.follow(now ? P[now.v][0] : f.p === "end" ? 560 : 0, instant);
+      const old = f.heap.filter((k) => k.old).length;
+      show([["keys pushed", f.pushed], ["in the heap", f.heap.length], ["old keys among them", old, old ? "is-bad" : ""]]);
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      const k = f.key;
+      if (f.p === "start") return "We look for the distances from node 0. The number next to a node is the best distance so far. The heap has only one key, for node 0 with distance 0.";
+      if (f.p === "pop") { const tie = f.heap.find((q) => q.d === k.d && q.v > k.v); return `The next key has distance ${k.d} and node ${k.v}. No other key is smaller, so this distance is final, and node ${k.v} is **settled**.${tie ? ` Node ${tie.v} has a key with the same distance, but the smaller node comes first.` : ""}`; }
+      if (f.p === "skip") return `The next key has distance ${k.d} and node ${k.v}. But node ${k.v} has distance ${f.dist[k.v]} already, so this is an old key, and we **skip** it.`;
+      if (f.p === "relax") {
+        const good = f.tries.filter((q) => q.good), late = good.filter((q) => q.was < Infinity), bad = f.tries.filter((q) => !q.good);
+        const list = good.map((q) => `to node ${q.v} with distance ${k.d} + ${length[q.e]} = ${q.nd}`).join(" and ");
+        return `${good.length ? `From node ${k.v} we get ${list}, so we push ${good.length > 1 ? "two new keys" : "a new key"}.` : `The arcs of node ${k.v} don't lead to a shorter path.`}${late.length ? ` The old key of node ${late[0].v} with distance ${late[0].was} **stays in the heap**.` : ""}${good.length && bad.length ? ` The way to node ${bad[0].v} isn't shorter than before.` : ""}`;
+      }
+      return `The heap is empty, and all distances are final. We pushed ${plural(f.pushed, "key")} and skipped ${f.gone.length ? `${f.gone.length} of them` : "none of them"}.`;
+    }
+    F = run();
+    const player = new Player(fig, { frames: F, interval: 1500, apply: (f, i, instant) => draw(f, instant) });
+    board.pick((key) => { const q = /^w(\d)$/.exec(key); if (!q) return; length[+q[1]] = (length[+q[1]] % 9) + 1; F = run(); player.setFrames(F); player.touched = true; });
+    draw(F[0], true);
+    player.playWhenVisible();
   });
 
-  /* ======================================================= 4-ary heap */
+  /* ---------------------------------------------------------- d-ary heaps */
   register("dary-heap", (fig) => {
-    const D = 4;
-    let a = [1, 6, 2, 8, 3, 9, 7, 12, 10, 5, 11, 4, 14];
-    const ui = frame(fig, { title: "Removing the minimum from a 4-ary heap", kicker: "Animation" });
-    const sc = new Scene(ui.stage, { w: 580, h: 300 });
-    // positions of heap index i in the tree picture
-    const TX = [300, 122, 347, 470, 540, 40, 95, 150, 205, 265, 320, 375, 430];
-    const TY = (i) => (i === 0 ? 34 : i <= 4 ? 108 : 182);
-    const AX = (i) => 70 + i * 36;
-    const frames = [];
-    let key = null; // the key that moves down
-    let hole = null;
-    const snap = (cap, o = {}) => {
-      const nodes = [];
-      const edges = [];
-      const marks = [text("arr", 20, 262, "array", "faint", "start")];
-      for (let i = 0; i < a.length; i++) {
-        const v = a[i];
-        const cls = o.cmp && o.cmp.includes(i) ? (o.best === i ? "okf" : "act") : i === hole ? "ghost" : o.done && o.done.includes(i) ? "done" : "";
-        nodes.push({ id: `n${v == null ? "h" : v}`, x: TX[i], y: TY(i), label: v == null ? "" : String(v), cls, r: 16 });
-        nodes.push(cell(`a${v == null ? "h" : v}`, AX(i), 262, v == null ? "" : v, cls, 32, 30));
-        marks.push(text(`ai${i}`, AX(i), 286, String(i), "faint mono"));
-        if (i > 0) edges.push({ id: `p${i}`, a: `n${a[Math.floor((i - 1) / D)] == null ? "h" : a[Math.floor((i - 1) / D)]}`, b: `n${v == null ? "h" : v}`, cls: o.cmp && o.cmp.includes(i) ? "act" : "" });
+    // The same keys in two heaps, and the same operation on one clock. A step is one level.
+    const KEYS = [12, 58, 57, 42, 40, 55, 2, 16, 43, 45, 25, 3, 44, 21, 17, 10, 20, 4, 1, 49, 51], W = 868, H = 384, X0 = [4, 446], HW = 418;
+    const ui = frame(fig, { title: "Taking out the smallest key" });
+    const board = new Board(ui, W, H, { min: 700 });
+    const up = (d, i) => Math.floor((i - 1) / d);
+    function make(d) {
+      const a = [];
+      for (const k of KEYS) { let i = a.length; a.push(k); while (i && a[up(d, i)] > a[i]) { const p = up(d, i); [a[p], a[i]] = [a[i], a[p]]; i = p; } }
+      const n = a.length, wide = Array(n).fill(0), left = Array(n).fill(0), level = Array(n).fill(0), key = a[n - 1];
+      const room = d > 2 ? 0.5 : 0;   // between the children of two keys
+      for (let i = n - 1; i >= 0; i--) { wide[i] = wide[i] ? wide[i] + (i ? room : 0) : 1; if (i) wide[up(d, i)] += wide[i]; }
+      for (let i = 1; i < n; i++) { const p = up(d, i); level[i] = level[p] + 1; left[i] = i === d * p + 1 ? left[p] + (p ? room / 2 : 0) : left[i - 1] + wide[i - 1]; }
+      const place = range(n, (i) => [((left[i] + wide[i] / 2) * HW) / wide[0], 40 + 53 * level[i]]);
+      // The states: the full heap, the last key at the top, and then one for each level that it moves down.
+      const states = [{ a: a.slice(), at: -1 }], b = a.slice(0, n - 1);
+      let at = 0;
+      b[0] = key;
+      for (;;) {
+        const kids = range(d, (j) => d * at + 1 + j).filter((c) => c < n - 1), best = kids.reduce((p, c) => (p < 0 || b[c] < b[p] ? c : p), -1);
+        states.push({ a: b.slice(), at, kids, best });
+        if (best < 0 || b[best] >= key) break;
+        [b[at], b[best]] = [b[best], b[at]];
+        at = best;
       }
-      if (key != null) nodes.push({ id: `n${key}`, x: o.keyX != null ? o.keyX : 520, y: o.keyY != null ? o.keyY : 34, label: String(key), cls: "cur", r: 16 });
-      if (key != null) marks.push(text("kl", (o.keyX != null ? o.keyX : 520) + 28, o.keyY != null ? o.keyY : 34, "key", "cur mono", "start"));
-      frames.push({ st: { nodes, edges, marks }, cap });
-    };
-    snap("A 4-ary heap with 13 keys. The children of index i are 4i+1 … 4i+4, so the tree has only 3 levels. A binary heap with 13 keys has 4.");
-    const top = a[0];
-    a[0] = null;
-    hole = 0;
-    snap(`\`pop()\` removes the smallest key ${top} from the root. The root is now a hole.`);
-    key = a[a.length - 1];
-    a = a.slice(0, -1);
-    snap(`The last key ${key} must find a new place: we move the hole down until ${key} fits.`);
-    let i = 0;
-    for (;;) {
-      const c = D * i + 1;
-      if (c >= a.length) break;
-      const kids = [];
-      for (let j = c; j < Math.min(c + D, a.length); j++) kids.push(j);
-      const best = kids.reduce((x, y) => (a[y] < a[x] ? y : x));
-      snap(`Compare the ${kids.length} children of the hole: ${kids.map((j) => a[j]).join(", ")}. The smallest is ${a[best]}.`, { cmp: kids, best });
-      if (a[best] >= key) break;
-      snap(`${a[best]} < ${key}, so ${a[best]} moves up into the hole, and the hole moves down to index ${best}.`, { cmp: [best], best });
-      a[i] = a[best];
-      a[best] = null;
-      hole = best;
-      i = best;
-      snap(`The hole is at index ${i}.`);
+      return { d, n, key, min: a[0], place, states, moves: states.length - 2, w: Math.min(24, HW / wide[0] - 2) };
     }
-    a[i] = key;
-    hole = null;
-    const k = key;
-    key = null;
-    snap(`The hole has no children, so ${k} goes there. 2 levels with 4 comparisons each, against 3 levels with 2 comparisons each in a binary heap: about the same work, but fewer steps that depend on each other and fewer cache lines.`, { done: [i] });
-    const p = new Player(fig, { frames, interval: 1800, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); } });
-    p.playWhenVisible();
-  });
-
-  /* ============================================ AVX-512 smallest child */
-  register("heap8-simd", (fig) => {
-    const KIDS = [7, 4, 9, 6, 2, 8, 5, 3];
-    const GRAND = [11, 12, 9, 15, 10, 13, 16, 14];
-    const CODE = `__m512i k = _mm512_load_si512(a + 8 * h + 8);
-__m512i m = _mm512_min_epu64(k, _mm512_shuffle_i64x2(k, k, 0x4E));
-m = _mm512_min_epu64(m, _mm512_shuffle_i64x2(m, m, 0xB1));
-m = _mm512_min_epu64(m, _mm512_shuffle_epi32(m, _MM_PERM_BADC));
-__mmask8 is_min = _mm512_cmpeq_epu64_mask(k, m);
-return 8 * h + 1 + std::countr_zero(unsigned(is_min));`;
-    const ui = frame(fig, { title: "Finding the smallest of 8 children with AVX-512", kicker: "Animation" });
-    const sc = new Scene(ui.stage, { w: 600, h: 352 });
-    const code = new CodePanel(ui.side, CODE, "c++");
-    const SX = (j) => 30 + j * 23.4 + Math.floor(j / 8) * 6;
-    const LX = (j) => 140 + j * 58;
-    const frames = [];
-    const rows = [];
-    const snap = (cap, line, o = {}) => {
-      const nodes = [];
-      const marks = [];
-      for (let L = 0; L < 3; L++) {
-        marks.push(box(`line${L}`, SX(8 * L) - 13, 32, 8 * 23.4 + 2, 34, o.line === L ? "cur" : "soft"));
-        marks.push(text(`linel${L}`, SX(8 * L) + 3.5 * 23.4, 20, `cache line ${L}`, o.line === L ? "cur mono" : "faint mono"));
-      }
-      for (let j = 0; j < 24; j++) {
-        let label = "";
-        let cls = "ghost";
-        if (j === 7) { label = "14"; cls = "act"; }
-        else if (j >= 8 && j < 16) { label = String(KIDS[j - 8]); cls = o.win === j - 8 ? "okf" : ""; }
-        else if (j >= 16) { label = String(GRAND[j - 16]); cls = ""; }
-        nodes.push(cell(`s${j}`, SX(j), 49, label, `${cls} is-small`, 20, 26));
-        if ([0, 7, 8, 15, 16, 23].includes(j)) marks.push(text(`si${j}`, SX(j), 76, String(j), "faint mono"));
-      }
-      marks.push(text("rootl", SX(7), 94, "root", "cur", "middle"));
-      rows.forEach((r, ri) => {
-        const y = 148 + ri * 46;
-        marks.push(text(`rl${ri}`, 102, y, r.name, "mono", "end"));
-        r.vals.forEach((v, j) => nodes.push(cell(`r${ri}-${j}`, LX(j), y, v, r.cls ? r.cls(j) : "", 46, 30)));
+    let trees = [make(2), make(4)];
+    const steps = () => Math.max(...trees.map((t) => t.moves)) + 2;
+    function draw(i, instant) {
+      const L = [];
+      trees.forEach((t, s) => {
+        const x0 = X0[s], st = t.states[Math.min(i, t.states.length - 1)], end = i >= t.states.length - 1, levels = Math.max(0, Math.min(i - 1, t.moves)), id = `${s}-${t.d}`;
+        L.push({ k: `h${s}`, t: "text", x: x0 + 4, y: 14, a: "start", s: `${t.d} children for each key`, c: "is-strong", f: 14 });
+        for (let c = 1; c < t.n; c++) { const [a, b] = t.place[up(t.d, c)], [x, y] = t.place[c], on = st.at >= 0 && up(t.d, c) === st.at && !end; L.push({ k: `l${id}-${c}`, t: "line", x: x0 + a, y: b + 12, x2: x0 + x, y2: y - 12, c: on ? "is-cur" : "", o: c === t.n - 1 && i ? 0 : on ? 1 : 0.6 }); }
+        if (st.at >= 0 && !end && st.kids.length) { const [a, y] = t.place[st.kids[0]], b = t.place[st.kids[st.kids.length - 1]][0]; L.push({ k: `g${s}`, t: "area", x: x0 + a - t.w / 2 - 3, y: y - 16, w: b - a + t.w + 6, h: 32, r: 9, c: "is-cur", g: 0, z: 0, start: [x0 + t.place[st.at][0] - 16, t.place[st.at][1] - 16, 32, 32] }); }
+        st.a.forEach((v, j) => {
+          const [x, y] = t.place[j], me = v === t.key && i > 0, best = !end && st.best === j;
+          L.push({ k: `k${id}-${v}`, t: "cell", x: x0 + x, y, w: t.w, h: 24, r: 6, s: String(v), f: 11, c: me ? "is-c0 is-f" : best ? "is-ok is-f" : i === 0 && j === 0 ? "is-ok is-f" : "", g: me || best ? 0.3 : 0, z: me ? 0.8 : 0.3, hop: me && i === 1 ? 26 : 0, ...(me && i === 1 ? { time: 0.7, ease: "io" } : {}) });
+        });
+        if (i === 1) L.push({ k: `k${id}-${t.min}`, t: "cell", x: x0 + t.place[0][0] + 92, y: 14, w: 24, h: 24, r: 6, s: String(t.min), f: 11, c: "is-ok is-f", g: 0.3, z: 0.8 });
+        // The levels wait for each other. The dots are the comparisons on one level.
+        const bw = 12 * t.d + 12;
+        L.push({ k: `cl${s}`, t: "text", x: x0 + 4, y: 322, a: "start", s: "comparisons", f: 12.5 });
+        for (let q = 0; q < t.moves; q++) {
+          const x = x0 + 92 + q * (bw + 24), on = q < levels || (q === levels && i > 1 && !end), hot = q === i - 1 && !end;
+          if (q) L.push({ k: `wa${id}-${q}`, t: "line", x: x - 21, y: 322, x2: x - 5, y2: 322, head: 7, c: on ? "is-cur" : "", o: on ? 1 : 0.5 });
+          L.push({ k: `wb${id}-${q}`, t: "area", x, y: 309, w: bw, h: 26, r: 8, c: on ? "is-cur" : "", o: on ? 1 : 0.6, g: 0, z: 0 });
+          for (let j = 0; j < t.d; j++) L.push({ k: `wd${id}-${q}-${j}`, t: "dot", x: x + 12 + 12 * j, y: 322, r: 3.8, c: on ? "is-cur is-f" : "is-slot", g: hot ? 0.3 : 0 });
+        }
+        L.push({ k: `ct${s}`, t: "text", x: x0 + 92, y: 358, a: "start", s: `${plural(t.moves, "level")} × ${t.d} = ${t.moves * t.d} comparisons`, c: "is-num", f: 14, o: end && i > 1 ? 1 : 0.35 });
       });
-      if (rows.length) for (let j = 0; j < 8; j++) marks.push(text(`lane${j}`, LX(j), 124, `lane ${j}`, "faint"));
-      frames.push({ st: { nodes, edges: [], marks }, cap, line });
-    };
-    snap("The 8-ary heap keeps heap index h in slot h + 7. The children of the root (h = 0) are slots 8–15: **one** 64-byte cache line, so one load gets all of them. (Real keys are `(distance << 32) | node`; small numbers keep the picture readable.)", []);
-    rows.push({ name: "k", vals: KIDS.slice() });
-    snap("`_mm512_load_si512` loads the 8 children into a 512-bit register: one 64-bit key per lane.", 1, { line: 1 });
-    const shuf = (m, f) => m.map((_, j) => m[f(j)]);
-    let m = KIDS.slice();
-    const steps = [
-      { f: (j) => j ^ 4, name: "swap halves", cap: "Step 1: `_mm512_shuffle_i64x2(k, k, 0x4E)` swaps the two 256-bit halves, and `_mm512_min_epu64` keeps the smaller key of each lane.", line: 2 },
-      { f: (j) => j ^ 2, name: "swap pairs", cap: "Step 2: swap neighbouring 128-bit pairs and take the minimum again.", line: 3 },
-      { f: (j) => j ^ 1, name: "swap lanes", cap: "Step 3: swap neighbouring lanes. Now **every** lane holds the smallest key.", line: 4 },
-    ];
-    for (const st of steps) {
-      const sh = shuf(m, st.f);
-      const nm = m.map((v, j) => Math.min(v, sh[j]));
-      rows.length = 1;
-      rows.push({ name: st.name, vals: sh, cls: () => "ghost" });
-      rows.push({ name: "m", vals: nm, cls: (j) => (nm[j] === 2 ? "ok" : "") });
-      m = nm;
-      snap(st.cap, st.line);
+      board.draw(L, instant);
+      board.follow(i === trees[1].moves + 1 ? W : 0, instant);
+      ui.setCaption(say(i));
     }
-    rows.length = 1;
-    rows.push({ name: "m", vals: m, cls: () => "ok" });
-    const mask = KIDS.map((v) => (v === m[0] ? 1 : 0));
-    rows.push({ name: "is_min", vals: mask, cls: (j) => (mask[j] ? "okf" : "") });
-    snap("`_mm512_cmpeq_epu64_mask(k, m)` compares lane by lane and gives an 8-bit **mask**: bit j is 1 if child j equals the minimum.", 5);
-    snap("`std::countr_zero` counts the zero bits below the lowest 1 bit: 4. So the smallest child is child 4: heap index 8·0 + 1 + 4 = 5, in slot 12. If two children were equal, the lower bit (the left child) would win.", 6, { win: 4 });
-    snap("No branches, and the same instructions for every node. But every step needs the result of the step before it, about 20 CPU cycles in a row. That is why the measurements in this chapter show only a small gain over a 4-ary heap.", [2, 3, 4, 5, 6], { win: 4 });
-    const p = new Player(fig, { frames, interval: 2300, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); code.set(f.line); } });
-    p.playWhenVisible();
+    function say(i) {
+      const [a, b] = trees, last = i === steps() - 1;
+      if (!i) return `These two heaps have the same ${KEYS.length} keys, and the smallest one is at the top of both. A key has 2 children on the left and ${b.d} on the right, so the right heap has fewer levels.`;
+      if (i === 1) return `We take out the smallest key, ${a.min}, and move the last key to the top. This isn't where it belongs, so now it has to move down.`;
+      if (last) return `The key moved down ${a.moves} levels on the left, and only ${b.moves} on the right. ${b.d === 4 ? "The number of comparisons is the same. But each level has to wait for the one above it, so fewer levels take less time." : "The right heap needs more comparisons. But 8 keys are one cache line, and AVX-512 can compare all of them at once."}`;
+      if (i > b.moves) return "On the right, the key has reached its place. On the left, it's still on its way.";
+      return i === 2 ? "On each level, we look for the smallest child. If it's smaller than our key, the two change places." : "We do the same on the next level.";
+    }
+    const frames = () => range(steps(), (i) => ({ i, hold: [2.2, 1.8, 1.8][i] || 1.1 }));
+    const player = new Player(fig, { frames: frames(), interval: 1500, apply: (f, i, instant) => draw(f.i, instant) });
+    tools(ui).toggle("Children on the right", [["4", "4"], ["8", "8"]], "4", (v) => { trees = [make(2), make(+v)]; player.setFrames(frames()); player.play(); });
+    draw(0, true);
+    player.playWhenVisible();
   });
 
-  /* ===================================================== versioning */
-  register("versioned", (fig) => {
-    const N = 8;
-    const CODE = `void begin_query() {
-    ++current_;  // (but see the last step)
-}
-Dist dist(Node v) const {
-    return version_[v] == current_ ? dist_[v] : INF;
-}
-void set_dist(Node v, Dist d) {
-    dist_[v] = d;
-    version_[v] = current_;
-}`;
-    const ui = frame(fig, { title: "Versioned distances: starting a query without clearing", kicker: "Animation", split: true });
-    const sc = new Scene(ui.stage, { w: 450, h: 230 });
-    const code = new CodePanel(ui.side, CODE, "c++");
-    const vars = new VarsPanel(ui.side, "State");
-    const X = (v) => 92 + v * 46;
-    const dist = new Array(N).fill(null);
-    const ver = new Array(N).fill(0);
-    let cur = 0;
-    const writes = 0;
-    const frames = [];
-    const snap = (cap, line, o = {}) => {
-      const nodes = [];
-      const marks = [text("ln", 24, 40, "node", "faint", "start"), text("ld", 24, 92, "dist_", "mono", "start"), text("lv", 24, 146, "version_", "mono", "start"), text("lr", 24, 200, "dist(v)", "mono", "start")];
-      for (let v = 0; v < N; v++) {
-        const valid = ver[v] === cur && cur !== 0;
-        marks.push(text(`n${v}`, X(v), 40, String(v), "faint mono"));
-        const hl = o.set && o.set.includes(v);
-        nodes.push(cell(`d${v}`, X(v), 92, dist[v] == null ? "–" : dist[v], hl ? "okf" : dist[v] == null ? "ghost" : valid ? "ok" : "dim", 40, 32));
-        nodes.push(cell(`ve${v}`, X(v), 146, ver[v], hl ? "okf" : valid ? "ok" : "", 40, 32));
-        const shown = valid ? String(dist[v]) : INF;
-        nodes.push(cell(`r${v}`, X(v), 200, shown, o.read === v ? (valid ? "okf" : "bad") : valid ? "ok" : "plain", 40, 32));
+  /* ------------------------------------------ the smallest of 8 children */
+  register("heap8-simd", (fig) => {
+    // Three rounds of "swap and take the minimum". In round r, lane j meets lane j ^ FAR[r].
+    const FAR = [4, 2, 1], NAMES = ["the two halves", "the quarters", "neighbouring lanes"], W = 868, H = 388, X = (j) => 164 + 89 * j, R = [84, 158, 232, 306], YB = 362, YP = 18;
+    const ui = frame(fig, { title: "Which of the 8 children is the smallest?" });
+    const board = new Board(ui, W, H, { min: 700 });
+    let keys = [7, 4, 9, 6, 2, 8, 5, 3], root = 14, rows = [];
+    const F = [{ p: "load", hold: 1.6 }, ...FAR.flatMap((_, r) => [{ p: "swap", r, hold: r ? 1 : 1.7 }, { p: "min", r, hold: r ? 0.9 : 1.3 }]), { p: "mask", hold: 1.7 }, { p: "end" }];
+    const start = () => { rows = [keys.slice()]; for (const far of FAR) rows.push(rows[rows.length - 1].map((v, j, a) => Math.min(v, a[j ^ far]))); };
+    function draw(f, instant) {
+      const L = [], done = f.p === "load" ? 0 : f.p === "swap" ? f.r : f.p === "min" ? f.r + 1 : 3, min = rows[3][0], win = keys.indexOf(min), found = f.p === "mask" || f.p === "end", end = f.p === "end";
+      // The parent, and its children in one cache line.
+      L.push({ k: "lp", t: "text", x: 112, y: YP, a: "end", s: "parent", c: "is-strong", f: 13 }, { k: "l0", t: "text", x: 112, y: R[0], a: "end", s: "8 children", c: "is-strong", f: 13 });
+      for (let j = 0; j < 8; j++) L.push({ k: `pl${j}`, t: "line", x: X(3.5) + (j - 3.5) * 7, y: YP + 15, x2: X(j), y2: R[0] - 35, c: end && j === win ? "is-ok is-bold" : "", o: end && j === win ? 1 : 0.55, g: end && j === win ? 0.3 : 0 }, { k: `ix${j}`, t: "text", x: X(j), y: R[0] - 23, s: `child ${j}`, f: 11 });
+      R.forEach((y, r) => L.push({ k: `rg${r}`, t: "area", x: X(0) - 44, y: y - 17, w: X(7) - X(0) + 88, h: 34, r: 9, c: r === done || (f.p === "swap" && r === f.r + 1) ? "is-cur" : "", o: r <= done + (f.p === "swap" ? 1 : 0) ? 1 : 0.5, g: 0, z: 0 }));
+      ["", "smaller of 2", "smallest of 4", "smallest of 8"].forEach((s, r) => { if (r) L.push({ k: `l${r}`, t: "text", x: 112, y: R[r], a: "end", s, c: "is-strong", f: 13, o: r <= done ? 1 : 0.45 }); });
+      // The lines of a round: the straight one is the lane itself, the other one comes from the swapped copy.
+      FAR.forEach((far, r) => {
+        const seen = r < done || (f.p === "swap" && r === f.r);
+        if (!seen) return;
+        for (let j = 0; j < 8; j++) for (const q of [j, j ^ far]) {
+          const good = r < done && rows[r][q] === rows[r + 1][j], now = f.p === "swap" && r === f.r, back = found ? 0.4 : 1;
+          L.push({ k: `b${r}-${q}-${j}`, t: "line", x: X(q), y: R[r] + 18, x2: X(j) + (now ? (q === j ? -19 : 19) : 0), y2: R[r + 1] - 18, c: now ? (q === j ? "is-c5" : "is-c0") : good ? "is-ok" : "is-axis", o: (now ? 0.9 : good ? 0.9 : 0.35) * back, start: [X(q), R[r] + 18], g: 0 });
+        }
+      });
+      rows[0].forEach((v, j) => {
+        const best = found && j === win;
+        if (end && best) L.push({ k: "root", t: "cell", x: X(j), y: R[0], w: 80, h: 28, r: 7, s: String(root), f: 15, c: "is-c0 is-f", g: 0.3, z: 0.8, hop: 16 });
+        else L.push({ k: `k${j}`, t: "cell", x: X(j), y: R[0], w: 80, h: 28, r: 7, s: String(v), f: 15, c: best ? "is-ok is-f" : done ? "" : "is-c5", g: best ? 0.3 : 0, z: 0.4 });
+      });
+      L.push(end ? { k: `k${win}`, t: "cell", x: X(3.5), y: YP, w: 80, h: 28, r: 7, s: String(min), f: 15, c: "is-ok is-f", g: 0.3, z: 0.8, hop: 16 } : { k: "root", t: "cell", x: X(3.5), y: YP, w: 80, h: 28, r: 7, s: String(root), f: 15, c: "is-c0 is-f", g: 0, z: 0.4 });
+      for (let r = 1; r <= 3; r++) for (let j = 0; j < 8; j++) {
+        const own = rows[r - 1][j], other = rows[r - 1][j ^ FAR[r - 1]], swap = f.p === "swap" && f.r === r - 1, half = (k, q, v, dx, c) => L.push({ k, t: "cell", x: X(j) + dx, y: R[r], w: 36, h: 28, r: 7, s: String(v), f: 14, c: `${c} is-f`, start: [X(q), R[r - 1]], time: 0.65, ease: "io", g: 0.05, z: 0.6 });
+        if (swap) { half(`v${r}-${j}-a`, j, own, -20, "is-c5"); half(`v${r}-${j}-b`, j ^ FAR[r - 1], other, 20, "is-c0"); }
+        else if (r <= done) L.push({ k: `v${r}-${j}-${own <= other ? "a" : "b"}`, t: "cell", x: X(j), y: R[r], w: 80, h: 28, r: 7, s: String(rows[r][j]), f: 15, c: r === done && !found ? "is-ok is-f" : "is-ok", o: found && r < 3 ? 0.5 : 1, g: r === done && !found ? 0.1 : 0, z: 0.5 });
       }
-      frames.push({ st: { nodes, edges: [], marks }, cap, line, vars: [{ k: "current_", v: String(cur), cls: o.bump ? "hl" : null }, { k: "array writes to start queries", v: String(writes) }] });
-    };
-    snap("A workspace for 8 nodes. `dist(v)` is valid only if `version_[v]` equals `current_`, the number of the query. At first every version is 0.", [4, 5]);
-    cur = 1;
-    snap("`begin_query()` for query 1: only the counter changes. Writing INF to all nodes would cost O(n) for every query.", 2, { bump: true });
-    [[0, 0], [1, 4], [3, 7]].forEach(([v, d]) => { dist[v] = d; ver[v] = cur; });
-    snap("Query 1 sets distances for nodes 0, 1 and 3. `set_dist` also stores the version 1.", [7, 8, 9], { set: [0, 1, 3] });
-    cur = 2;
-    snap("`begin_query()` for query 2: `current_` becomes 2. The old values are still in memory, but their version is 1, so they now count as INF. Nothing was written.", 2, { bump: true });
-    [[3, 0], [5, 2]].forEach(([v, d]) => { dist[v] = d; ver[v] = cur; });
-    snap("Query 2 sets nodes 3 and 5.", [7, 8, 9], { set: [3, 5] });
-    snap("`dist(1)`: `version_[1]` is 1, not 2, so the answer is INF, as if the array had been cleared.", 5, { read: 1 });
-    snap("One problem is left: after 2^32 − 1 queries the 32-bit counter goes around to 0, and then the versions of very old queries can look current again. Task 8 asks you to handle this.", 2);
-    const p = new Player(fig, { frames, interval: 2300, apply: (f, i, instant) => { sc.set(f.st, instant); ui.setCaption(f.cap); code.set(f.line); vars.set(f.vars); } });
-    p.playWhenVisible();
+      // The mask: one bit for each lane, 1 where the minimum is equal to the key.
+      L.push({ k: "lm", t: "text", x: 112, y: YB, a: "end", s: "mask", c: "is-strong", f: 13, o: found ? 1 : 0.45 });
+      for (let j = 0; j < 8; j++) L.push(found ? { k: `m${j}`, t: "cell", x: X(j), y: YB, w: 34, h: 28, r: 7, s: keys[j] === min ? "1" : "0", f: 15, c: `is-mono${keys[j] === min ? " is-ok is-f" : ""}`, start: [X(j), R[3]], g: keys[j] === min ? 0.3 : 0, z: 0.4 } : { k: `ms${j}`, t: "cell", x: X(j), y: YB, w: 34, h: 28, r: 7, c: "is-slot" });
+      if (end && win) L.push(...V.kit.bracket("cz", X(0) - 17, X(win - 1) + 17, YB + 15, ""));
+      board.draw(L, instant);
+      board.follow(found ? X(win) : W / 2, instant);
+      ui.setCaption(say(f, min, win));
+    }
+    function say(f, min, win) {
+      if (f.p === "load") return "A parent and its 8 children in the heap. One load brings all of the children into a register, but the minimum instruction can only compare two registers.";
+      if (f.p === "swap") return `We make a copy of the register in which ${NAMES[f.r]} are swapped. Now each lane has its own value (blue) and the one from lane ${["j + 4 or j − 4", "j + 2 or j − 2", "j + 1 or j − 1"][f.r]} (orange).`;
+      if (f.p === "min") return [`One minimum instruction keeps the smaller value in each lane. Lanes that are 4 apart have the same value now.`, "After the second round, each lane has the smallest of 4 children.", `After the third round, every lane has the smallest of all 8 children, which is ${min}.`][f.r];
+      if (f.p === "mask") return `We compare the result with the children that we loaded. The mask has a 1 in the lane where they are equal, so the ${min} came from child ${win}.`;
+      return `\`std::countr_zero\` counts the zeros before the first 1. There ${win === 1 ? "is 1" : win ? `are ${win}` : "are none"}, so child ${win} is the smallest. It moves up, and the ${root} takes its place.`;
+    }
+    start();
+    const player = new Player(fig, { frames: F, interval: 1700, apply: (f, i, instant) => draw(f, instant) });
+    const rand = rng(11);
+    tools(ui).button("Other keys", () => { keys = shuffle(range(60, (i) => i + 2), rand).slice(0, 8); root = Math.max(...keys) - Math.floor(rand() * 6) + 3; start(); player.setFrames(F); player.play(); });
+    draw(F[0], true);
+    player.playWhenVisible();
+  });
+
+  /* ---------------------------------------------- distances with versions */
+  register("versioned", (fig) => {
+    const N = 8, LAST = 4294967295, W = 868, H = 316, X = (j) => 206 + 88 * j, YV = 122, YD = 158, YR = 256;
+    let tab = "one";
+    const ui = frame(fig, { title: "How do we clear all distances at once?", tabs: [["one", "8 nodes"], ["many", "Many short queries"]], tab: "one", onTab: (t) => { tab = t; open(); } });
+    const board = new Board(ui, W, H, { min: 660 });
+    const show = facts(ui.stage);
+    // First view: what the arrays hold, and what a search reads. Each step changes the state a little.
+    const steps = (() => {
+      const node = range(N, () => ({ v: 0, d: 0 })), out = [];
+      let q = 0, writes = 0;
+      const snap = (more) => out.push({ q, writes, node: node.map((e) => ({ ...e })), ...more });
+      const set = (j, d, say) => { node[j] = { v: q, d }; writes++; snap({ at: j, say, hold: out.length < 3 ? 1.5 : 1 }); };
+      const next = (n, say, hold) => { q = n; writes = 1; snap({ fresh: true, say, hold }); };
+      next(1, "Each node has a distance and the number of the query that wrote it, which is its **version**. This is query 1. No version is 1 yet, so a search reads ∞ everywhere.", 2.4);
+      set(0, 0, "The query starts at node 0. We write its distance 0, and the number of the query as its version.");
+      set(1, 4, "Node 1 gets distance 4 and version 1.");
+      set(3, 7, "Node 3 gets distance 7. The other nodes are never touched by this query.");
+      next(2, "For the next query, we only add 1 to the counter. The distances of query 1 are still there, but their version is 1 and not 2, so a search reads ∞ again.", 3);
+      set(3, 0, "This query starts at node 3 and writes over the old distance.");
+      set(5, 2, "Node 5 gets distance 2. The old distances of nodes 0 and 1 stay in memory, but nobody reads them.");
+      next(LAST, "Many queries later, the counter has the largest number that fits into 32 bits. Nodes 0 and 1 have not been written again since query 1.", 2.4);
+      next(0, "One more query, and the counter goes around to 0. The nodes that were never written have version 0, so their distance 0 looks like a result of this query.", 2.8);
+      next(1, "After another one, it's 1 again. Now the distances that the first query left at nodes 0 and 1 look new, and the answer can be wrong. We have to prevent this.", 3);
+      return out;
+    })();
+    function draw(f, instant) {
+      const L = [], wrap = steps.indexOf(f) > 7;
+      L.push({ k: "qn", t: "text", x: 152, y: 34, a: "end", s: "number of this query", c: "is-strong", f: 13 }, { k: `q${f.q}${wrap}`, t: "cell", x: 162 + (f.q > 9 ? 80 : 33), y: 34, w: f.q > 9 ? 160 : 66, h: 40, r: 9, s: comma(f.q), f: 19, c: `${wrap ? "is-bad" : "is-cur"} is-f`, g: f.fresh ? 0.3 : 0.05, z: 0.6 });
+      for (const [k, y, s] of [["lv", YV, "version"], ["ld", YD, "distance"], ["lr", YR, "a search reads"]]) L.push({ k, t: "text", x: 152, y, a: "end", s, c: "is-strong", f: 13 });
+      f.node.forEach((e, j) => {
+        const fits = e.v === f.q, bad = fits && wrap, at = f.at === j, c = bad ? "is-bad" : fits ? "is-ok" : "";
+        L.push({ k: `n${j}`, t: "text", x: X(j), y: 91, s: `node ${j}`, f: 12 });
+        L.push({ k: `v${j}`, t: "cell", x: X(j), y: YV, w: 74, h: 32, r: 7, s: String(e.v), f: 15, c: `is-mono ${c}${at ? " is-f" : ""}`, o: fits ? 1 : 0.6, g: at ? 0.3 : 0, z: at ? 0.6 : 0.2 }, { k: `d${j}`, t: "cell", x: X(j), y: YD, w: 74, h: 32, r: 7, s: String(e.d), f: 15, c: `is-mono ${c}${at ? " is-f" : ""}`, o: fits ? 1 : 0.6, g: at ? 0.3 : 0, z: at ? 0.6 : 0.2 });
+        L.push({ k: `a${j}`, t: "line", x: X(j), y: YD + 22, x2: X(j), y2: YR - 26, head: 8, c: bad ? "is-bad" : fits ? "is-ok" : "is-axis", o: fits ? 1 : 0.35, g: 0 });
+        L.push({ k: `r${j}${fits ? "d" : "x"}`, t: "cell", x: X(j), y: YR, w: 74, h: 38, r: 9, s: fits ? String(e.d) : "∞", f: fits ? 18 : 20, c: fits ? `${c} is-f` : "is-slot", start: fits && !f.fresh ? [X(j), YD] : null, g: fits && (at || f.fresh) ? 0.3 : 0, z: 0.4 });
+      });
+      board.draw(L, instant);
+      board.follow(f.at ? X(f.at) : 0, instant);
+      show([["writes to start this query", f.fresh || f.writes ? 1 : 0, "is-ok"], ["without versions", N, "is-bad"]]);
+      ui.setCaption(f.say);
+    }
+    // Second view: the same short queries with both arrays on one clock. A step has room for 10 writes.
+    const COLS = 20, ROWS = 10, PER = 10, STEPS = 88, S = 19.6, PX = [10, 466];
+    const near = (() => { const r = rng(5); return range(60, () => { const x = 1 + r() * (COLS - 2), y = 1 + r() * (ROWS - 2); return range(COLS * ROWS).map((i) => [i, Math.hypot((i % COLS) - x, Math.floor(i / COLS) - y)]).sort((a, b) => a[1] - b[1]).slice(0, 2 * PER).map((e) => e[0]); }); })();
+    function state(way, t) {
+      // Steps of one query: with clearing, all cells first. Then two steps for the search.
+      const clear = way ? 0 : (COLS * ROWS) / PER, each = clear + 2, q = Math.floor(t / each), in1 = t % each, by = Array(COLS * ROWS).fill(-1);
+      for (let p = 0; p <= q; p++) {
+        const last = p === q, c = last ? Math.min(in1, clear) : clear, s = last ? Math.max(0, in1 - clear) : 2;
+        if (!way) for (let i = 0; i < c * PER; i++) by[i] = -1;
+        near[p].slice(0, s * PER).forEach((i) => { by[i] = p; });
+      }
+      return { q, by, sweep: !way && in1 < clear && t > 0 ? in1 : -1 };
+    }
+    function race(t, instant) {
+      const L = [], st = [0, 1].map((w) => state(w, t));
+      st.forEach((s, w) => {
+        L.push({ k: `h${w}`, t: "text", x: PX[w], y: 14, a: "start", s: w ? "with versions" : "write ∞ to all nodes first", c: "is-strong", f: 14 }, { k: `c${w}`, t: "text", x: PX[w] + COLS * S, y: 14, a: "end", s: plural(s.q, "query", "queries"), c: `is-num${w ? " is-ok" : ""}`, f: 16 });
+        s.by.forEach((p, i) => {
+          const c = i % COLS, r = Math.floor(i / COLS), now = p === s.q && s.sweep < 0, wipe = s.sweep >= 0 && Math.floor(i / PER) === s.sweep;
+          L.push({ k: `z${w}-${i}`, t: "cell", x: PX[w] + S * (c + 0.5), y: 40 + S * (r + 0.5) + 6, w: 17, h: 17, r: 4, c: wipe ? "is-bad is-f" : now ? "is-ok is-f" : p >= 0 ? "is-c7" : "is-slot", o: now || wipe ? 1 : p >= 0 ? 0.55 : 1, g: wipe || now ? 0.12 : 0, z: now ? 0.4 : 0.1 });
+        });
+      });
+      L.push({ k: "key1", t: "text", x: PX[0], y: 268, a: "start", s: "red: a node is set to ∞", c: "is-bad", f: 12 }, { k: "key2", t: "text", x: PX[1], y: 268, a: "start", s: "grey: old distances that nobody reads", f: 12 }, { k: "key3", t: "text", x: PX[1] + COLS * S, y: 268, a: "end", s: "green: this query", c: "is-ok", f: 12 });
+      board.draw(L, instant);
+      board.follow(t < 30 ? 0 : W, instant);
+      show([["writes so far", comma(t * PER)], ["queries on the left", st[0].q], ["queries on the right", st[1].q, "is-ok"]]);
+      ui.setCaption(!t ? `Both sides answer the same short queries and write equally fast. A query needs the distances of only ${2 * PER} nodes, but there are ${COLS * ROWS} of them.` : t < STEPS ? "The left side has to clear all of the nodes before each query. On the right, a new query only gets a new number." : `The left side has answered ${plural(st[0].q, "query", "queries")}, and the right side **${st[1].q}**. In this model, clearing takes ten times as long as the search, as on our road network.`);
+    }
+    const frames = () => (tab === "one" ? steps : range(STEPS + 1, (t) => ({ t, hold: t ? 0.075 : 1.2 })));
+    const player = new Player(fig, { frames: steps, interval: 1700, apply: (f, i, instant) => { if (f.say) draw(f, instant); else race(f.t, instant); } });
+    function open() { player.setFrames(frames()); player.play(); }
+    draw(steps[0], true);
+    player.playWhenVisible();
   });
 })();

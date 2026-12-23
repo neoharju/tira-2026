@@ -1,7 +1,7 @@
-title: Tietorakenteet ja algoritmit (unofficial)
-subtitle: kevät 2026
-description: Helsingin yliopiston kurssin Tietorakenteet ja algoritmit verkkomateriaali (kevät 2026).
-lang: fi
+# The names in both languages are in _data/ui.yml. These are only the defaults.
+title: Data Structures and Algorithms (unofficial)
+description: A course in six parts, from lists and sorting to the code inside databases, search engines and GPUs, in modern C++.
+lang: en
 baseurl: "/tira-2026"
 url: "https://neoharju.github.io"
 theme-color: "#2563eb"
@@ -10,7 +10,7 @@ theme-color: "#2563eb"
 # theme to null stops GitHub Pages from adding its default Primer theme.
 theme: null
 
-# Source repository, used for "Muokkaa GitHubissa" links.
+# Source repository, used for the "Suggest a fix on GitHub" links.
 repository: neoharju/tira-2026
 repository_branch: main
 
@@ -23,62 +23,139 @@ kramdown:
 
 permalink: /:title/
 
-# Course material. nav_title/nav_subtitle are shown in the navigation.
+# The parts of the course. The navigation, the front page and the map of the
+# chapters show the parts with the language of the page (`lang`), as soon as
+# their folder (_material_3 …) has chapters. `scene` is the picture of the part
+# on the front page (assets/js/home-worker.js).
 collections:
   material_1:
     output: true
     permalink: /:title/
-    nav_title: Osa I
-    nav_subtitle: Viikot 1–8
+    lang: en
+    nav_title: Part I
+    nav_subtitle: Weeks 1–8
+    name: Foundations
+    about: We learn C++ together with the first algorithms and data structures, from lists and hash tables to trees and graphs.
+    scene: sort
   material_2:
     output: true
     permalink: /:title/
-    nav_title: Osa II
-    nav_subtitle: Viikot 9–16
-  # Parts III–V are written in English (lang: en below). A part appears in the
-  # navigation and on the front page once its folder (_material_3 …) has chapters.
+    lang: en
+    nav_title: Part II
+    nav_subtitle: Weeks 9–16
+    name: Algorithm Design
+    about: We look at the ideas behind good algorithms, with search, dynamic programming, search trees, shortest paths and flows.
+    scene: tree
   material_3:
     output: true
     permalink: /:title/
+    lang: en
     nav_title: Part III
     nav_subtitle: Weeks 17–24
+    name: Search at Scale
+    about: We find the shortest route through a country with millions of crossings, the best pages of the web, and the nearest neighbours among millions of vectors.
+    scene: map
   material_4:
     output: true
     permalink: /:title/
+    lang: en
     nav_title: Part IV
     nav_subtitle: Weeks 25–32
+    name: Storage Engines
+    about: We build the data structures inside a database. The data no longer fits in the cache, or in memory, and it has to survive a crash.
+    scene: pages
   material_5:
     output: true
     permalink: /:title/
+    lang: en
     nav_title: Part V
     nav_subtitle: Weeks 33–40
+    name: Performance Engineering
+    about: We measure where the time goes, and then we use the whole machine, with its vector instructions, all of its cores and a fast SSD.
+    scene: queue
+  material_6:
+    output: true
+    permalink: /:title/
+    lang: en
+    nav_title: Part VI
+    nav_subtitle: Weeks 41–48
+    name: GPU Programs
+    about: We take the algorithms of the earlier parts to a processor that runs tens of thousands of threads at the same time.
+    scene: threads
+  # The first version of Parts I–II, in Finnish and with Python.
+  osa_1:
+    output: true
+    permalink: /:title/
+    lang: fi
+    nav_title: Osa I
+    nav_subtitle: Viikot 1–8
+    name: Perusteet
+    about: Listat, hajautus, järjestäminen, rekursio ja ensimmäiset verkkoalgoritmit.
+    scene: sort
+  osa_2:
+    output: true
+    permalink: /:title/
+    lang: fi
+    nav_title: Osa II
+    nav_subtitle: Viikot 9–16
+    name: Algoritmien suunnittelu
+    about: Haku, dynaaminen ohjelmointi, hakupuut, lyhimmät polut, virittävät puut ja virtaukset.
+    scene: tree
 
-# `viz` lists the figure scripts (assets/js/viz-<name>.js) that a page with
-# figures loads. Parts III–V have their own, with English captions.
+# `viz` lists the figure scripts (assets/js/viz-<name>.js) that a page loads if
+# _data/assets.yml does not know one of its figures.
 defaults:
   - scope:
       path: ""
     values:
       layout: "default"
-      viz: [graphs, trees, arrays]
+      viz: [lists, loops, hashing, sorting, classes, recursion, search, choices, tables, queues, balance, directed, weights, union, flow]
+  # The Finnish pages: the folder fi, and the chapters of the first version.
+  - scope:
+      path: "fi"
+    values:
+      lang: fi
+  - scope:
+      path: ""
+      type: osa_1
+    values:
+      lang: fi
+  - scope:
+      path: ""
+      type: osa_2
+    values:
+      lang: fi
+  # Parts I and II have their code in C++ and in Python (the switch is in site.js and main.css).
+  - scope:
+      path: ""
+      type: material_1
+    values:
+      two_languages: true
+  - scope:
+      path: ""
+      type: material_2
+    values:
+      two_languages: true
   - scope:
       path: ""
       type: material_3
     values:
-      lang: en
       viz: [hardware, paths, speedups, web, vector]
   - scope:
       path: ""
       type: material_4
     values:
-      lang: en
-      viz: [storage, indexes, engines]
+      viz: [memory, pages, indexes, lsm, mvcc]
   - scope:
       path: ""
       type: material_5
     values:
-      lang: en
-      viz: [perf, simd]
+      viz: [perf, simd, sort, query, parse, atomic, heap, service]
+  - scope:
+      path: ""
+      type: material_6
+    values:
+      viz: [lanes, scan, buckets]
 
 # Files that are part of the repository but not of the website. In Jekyll 3
 # this list replaces the default one, so the defaults are repeated here.
@@ -93,3 +170,10 @@ exclude:
   - CORRECTIONS.md
   - PLAN.md
   - cpp
+  # Exam questions, reference solutions and calibrations: never on the website.
+  - "weeks-*-private"
+  # Archives and patches that lie beside the course on a teacher's computer.
+  - "*.zip"
+  - "*.tar.gz"
+  - "*.patch"
+  - "patches*"

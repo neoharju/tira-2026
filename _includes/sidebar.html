@@ -1,13 +1,23 @@
+{%- comment -%}
+The pages of the course and the chapters, in the language of the page. A page
+is in this list if its front matter has a number `nav`. The part of the open
+chapter is unfolded, and the other parts are closed.
+{%- endcomment -%}
+{%- assign top_pages = "" | split: "" -%}
+{%- for p in site.html_pages -%}
+  {%- assign l = p.lang | default: site.lang -%}
+  {%- if p.nav and l == lang -%}{%- assign top_pages = top_pages | push: p -%}{%- endif -%}
+{%- endfor -%}
+{%- assign top_pages = top_pages | sort: "nav" -%}
 <nav class="nav" aria-label="{{ ui.course_nav_label }}">
   <ul class="nav-list">
-    {%- assign top_pages = site.html_pages | where: "collection", nil %}
-    {%- for p in top_pages %}{% unless p.hide %}
-    <li><a class="nav-link{% if p.url == page.url %} is-current{% endif %}" href="{{ p.url | relative_url }}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.title }}</a></li>
-    {%- endunless %}{% endfor %}
+    {%- for p in top_pages %}
+    <li><a class="nav-link{% if p.url == page.url %} is-current{% endif %}" href="{{ p.url | relative_url }}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title | default: p.title }}</a></li>
+    {%- endfor %}
   </ul>
-  {%- for c in site.collections %}{% unless c.label == "posts" %}{% if c.docs.size > 0 %}
-  <div class="nav-group">
-    <p class="nav-group-title">{{ c.nav_title | default: c.label }}{% if c.nav_subtitle %} <span>{{ c.nav_subtitle }}</span>{% endif %}</p>
+  {%- for c in site.collections %}{% if c.lang == lang and c.docs.size > 0 %}
+  <details class="nav-group"{% if page.collection == c.label or lang == "fi" %} open{% endif %}>
+    <summary class="nav-group-title"><span class="nav-group-name">{{ c.nav_title }}</span><span class="nav-group-about">{{ c.name }}</span><svg class="icon nav-group-mark" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
     <ul class="nav-list nav-chapters">
       {%- for p in c.docs %}
       {%- assign num = p.title | split: "." | first %}
@@ -20,14 +30,14 @@
         {%- if current and p.sections %}
         <ul class="nav-sections">
           {%- for s in p.sections %}
-          {%- assign t = s.title | default: s %}{% assign a = s.anchor | default: t | slugify %}
-          <li><a href="#{{ a }}" data-anchor="{{ a }}">{{ t }}</a></li>
+          {%- assign t = s.title | default: s %}{% assign a = s.anchor | default: t | remove: "'" | slugify %}
+          <li><a href="#{{ a }}" data-anchor="{{ a }}">{{ t | remove: "\" }}</a></li>
           {%- endfor %}
         </ul>
         {%- endif %}
       </li>
       {%- endfor %}
     </ul>
-  </div>
-  {%- endif %}{% endunless %}{% endfor %}
+  </details>
+  {%- endif %}{% endfor %}
 </nav>

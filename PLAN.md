@@ -32,7 +32,8 @@ This file is the agreed plan for new 5-credit courses. The courses continue
   shows the tools again.
 * **Week format:** the same as in Osa I–II. Each week has one chapter, a
   lecture of 2 hours and 8 tasks.
-* **Language:** English for the material, the tasks and the exam.
+* **Language:** English for the material, the tasks and the exam. The chapters
+  have the voice of a lecturer (section 2.10).
 
 ## 2. Design principles
 
@@ -139,6 +140,35 @@ Students learn to measure before they optimize. The benchmark of each goal
 cannot be tricked (section 4). Week 33 makes measurement a topic. It teaches
 the noise of a machine, the statistics of a benchmark, tail latency, and the
 tools that show where the time goes.
+
+### 2.10 The voice of the chapters
+
+The chapters are lecture notes. They sound like a lecturer who explains the
+subject to a class. Thus they do not use the Simplified Technical English of
+this file and of the READMEs. These rules are for each chapter, and also for
+its bonus section:
+
+* **Say the thing.** Each sentence gives information: what we will do, what a
+  thing is, the next step, the result, or what the result means. The
+  information is in the main clause, at the start. There are no sentences that
+  only make an effect (hooks, slogans, surprises, last lines).
+* **A chapter starts with plain sentences:** what we have, what it cannot do,
+  what we will do now, and how.
+* **A section starts with its subject:** a definition, the next step, or the
+  problem that the last section left.
+* **A simple idea that fails** is a good example. The text says that it fails,
+  and what the failure tells us.
+* **After a formula, a number, a table or a listing**, the text says what it
+  means and where its limits are.
+* **Questions and jokes are rare.** The text answers a question immediately. A
+  joke is one short remark.
+* **"We" do the work, and "I" make comments.** The text uses the short forms of
+  speech ("it's", "we'll", "don't") and simple words. Only the technical words
+  are difficult, and each gets an explanation where it first occurs.
+* **There are no targets** for the length of a sentence or for the number of
+  questions, because such targets make a text artificial.
+* **A task stays short and exact**, because the grade depends on its text.
+* The text is original. All numbers, code and links stay correct.
 
 ## 3. Tools
 
@@ -643,25 +673,247 @@ talk of 10 minutes replace "Explain your `perf stat`" in this week.
 **Read:** the USE method of Brendan Gregg; Dean & Barroso, *The Tail at
 Scale* (CACM 2013).
 
-## 8. Part VI — GPU Programs (weeks 41–48), plan
+## 8. Part VI — GPU Programs (weeks 41–48)
 
-Part VI is a separate part after Part V. It does not change Parts III–V. These
-are the proposed topics:
+Part VI is a separate part after Part V. It does not change Parts III–V. It
+takes the algorithms of the earlier parts to a processor that has thousands of
+threads: reductions and scans, sort algorithms, hash tables, graphs, matrix
+products, vector search and queries. Each week has the same format as before:
+one chapter, a bonus section, figures and 8 tasks of 1 point.
 
-| Week | Topic |
-|---|---|
-| 41 | The GPU model: SIMT, warps, occupancy, the memory hierarchy; CUDA C++ and the tools (Nsight Systems, Nsight Compute, compute-sanitizer) |
-| 42 | Memory-bound kernels: coalesced access, shared memory, reductions and scans on the GPU |
-| 43 | Sort algorithms and hash tables on the GPU: radix sort (CUB), GPU hash tables |
-| 44 | Graphs on the GPU: BFS and SSSP with frontiers (Gunrock) |
-| 45 | Matrix units: tensor cores with WMMA and CUTLASS/CuTe; precision (FP16, BF16, FP8) |
-| 46 | Vector search on the GPU: exact search as GEMM, IVF-PQ (FAISS GPU, cuVS CAGRA) |
-| 47 | Query execution on the GPU: columns, filters, joins (cuDF, RAPIDS) |
-| 48 | More than one GPU, and the link to the host: streams, copies at the same time as kernels, the basics of NCCL |
+| Week | Topic | Algorithms of earlier weeks | GPU skill |
+|---|---|---|---|
+| 41 | The GPU Model | the image blend (17), Little's law (33) | threads, warps, blocks, occupancy, the tools |
+| 42 | Reductions and Scans | the best sum (3), the parallel scan (17), selection vectors (36) | coalesced access, shared memory, atomics, look-back |
+| 43 | Sort Algorithms and Hash Tables | radix sort (35), hash tables (28) | histograms, scatter, merge path, compare-and-swap |
+| 44 | Graphs | BFS (8), shortest paths (14, 18–20), union-find (15), PageRank (22) | frontiers, balance of the work |
+| 45 | Matrix Units | tiles and the roofline (33) | tensor cores, FP16, BF16, FP8 |
+| 46 | Vector Search | exact search, IVF and PQ (23), HNSW (24) | batches as matrix products, selection of the k best |
+| 47 | Query Execution | columns, filters, joins (36), bit packing (37) | two-pass output, strings, fused kernels |
+| 48 | More Than One GPU | external sort (35), asynchronous I/O (39) | streams, copies during kernels, collectives |
 
-**Infrastructure:** one GPU node for development and a different GPU node for
-the grader. The rules are the same as for the CPU grader: a sandbox, new
-inputs and calibrated goals. Write the detailed plan after Part V.
+### The tools of Part VI
+
+* **CUDA 13.5 with GCC 16 as the host compiler and `-std=c++23`.** CUDA 13.5
+  is the first version that we tried with GCC 16. (The CUDA 13.1 toolkit
+  accepts only GCC 15 and C++20.) CMake 4.2 does not know C++23 for NVCC. Thus
+  the CMake file gives the option itself.
+* **The C++ runtime of CUDA** (`cuda::stream`, `cuda::buffer`,
+  `cuda::launch`, `cuda::std::span`) for the host code: it has types, it
+  frees the memory by itself, and it has no hidden state. The kernels are
+  `__global__` functions. Week 41 also shows the older style (`cudaMalloc`,
+  `<<<blocks, threads>>>`), because most production code uses it.
+* **Two presets:** `gpu` (optimized, for the tests and the benchmarks) and
+  `gpu-debug` (assertions in the library, and each test runs in
+  `compute-sanitizer`: `memcheck` for all tests, `racecheck` for the tests
+  with shared memory). They take the places of `release` and `debug`.
+* **Profilers:** Nsight Systems for the timeline, Nsight Compute for one
+  kernel. Both have a command line, thus they also operate on a server.
+* **Libraries to read and to compare with:** CUB and Thrust (in the toolkit),
+  cuCollections, CUTLASS, cuVS, cuDF and NCCL. The tasks do not use them,
+  except where the task is about the library.
+
+### The GPU
+
+* All tasks operate on compute capability 7.5 (Turing) or newer, except the
+  tasks that use a data type of the tensor cores that an older GPU does not
+  have: BF16 (8.0) and FP8 (8.9). These tests skip themselves on an older
+  GPU, and they say so.
+* Text and bonus sections can use newer hardware: asynchronous copies in
+  hardware (8.0), clusters and the Tensor Memory Accelerator (9.0).
+* The GPU nodes of the course must have compute capability 8.9 or newer. With
+  9.0 or newer, the students can also try the code of the bonus sections.
+
+### Week 41 — The GPU Model
+
+**Content:** a processor for throughput: streaming multiprocessors, registers,
+memory, and Little's law for the memory requests; the first program (buffers,
+a stream, a kernel, copies); threads, warps, blocks and the grid; branches in
+a warp, and the lanes that wait; registers and occupancy; the tools; the time
+of a launch and of a copy.
+
+**Tasks (8):** blend two images · which block, warp and lane · lanes that wait ·
+the Mandelbrot set with new work for free lanes · how many blocks fit · three
+bugs for compute-sanitizer · ten thousand small sums with one launch · all
+pairs of bodies
+
+**Bonus:** a lock on a GPU, and why it can stop a warp.
+
+**Read:** Nickolls et al., *Scalable Parallel Programming with CUDA* (2008);
+Aila & Laine, *Understanding the Efficiency of Ray Traversal on GPUs* (2009);
+the CUDA Programming Guide.
+
+### Week 42 — Reductions and Scans
+
+**Content:** the memory requests of a warp and the sectors; an array of
+structs against a struct of arrays; shared memory as a buffer; reductions
+with lanes, warps and blocks, and with other operations than a sum; scans in a
+warp, in a block and in a large array; one pass with decoupled look-back;
+filters; CUB and Thrust.
+
+**Tasks (8):** count the sectors of a warp · transpose with tiles · a
+reduction · the best subarray as a reduction · a scan in three steps · a scan
+in one pass · a stable filter · the depth of brackets with CUB
+
+**Bonus:** a parser with a scan: the states of a machine as functions.
+
+**Read:** Blelloch, *Prefix Sums and Their Applications* (1990); Harris,
+Sengupta & Owens, *Parallel Prefix Sum (Scan) with CUDA* (2007); Merrill &
+Garland, *Single-pass Parallel Prefix Scan with Decoupled Look-back* (2016).
+
+### Week 43 — Sort Algorithms and Hash Tables
+
+**Content:** histograms with atomics and with one histogram for each block;
+one digit of radix sort: count, scan, scatter; the order in a block before the
+scatter; one sweep for each digit (Onesweep); merge path; hash tables with
+compare-and-swap, buckets of the size of a sector; groups: sort or hash.
+
+**Tasks (8):** a histogram · one digit · sort in a block · the full radix sort ·
+merge two sorted arrays · insert a million keys · find with buckets · count the
+groups
+
+**Bonus:** a bucketed cuckoo hash table.
+
+**Read:** Adinets & Merrill, *Onesweep* (2022); Green, McColl & Bader, *GPU
+Merge Path* (2012); Jünger et al., *WarpCore* (2020); Awad et al., *Better GPU
+Hash Tables* (2021).
+
+### Week 44 — Graphs
+
+**Content:** a graph in CSR on the GPU, and the nodes with many neighbours;
+BFS over all nodes and with a frontier; the balance of the edges with a scan
+and a search; the change of direction; shortest paths with a near and a far
+pile; road networks against social networks; connected components with an
+atomic union-find.
+
+**Tasks (8):** PageRank with a balance of the edges · BFS over all nodes · a
+frontier without duplicates · the owner of an edge · the change of direction ·
+Bellman-Ford with a frontier · near and far · components
+
+**Bonus:** PHAST: all distances from one node of a road network, with the
+contraction hierarchy of week 20.
+
+**Read:** Merrill, Garland & Grimshaw, *Scalable GPU Graph Traversal* (2012);
+Davidson et al., *Work-Efficient Parallel GPU Methods for Single-Source
+Shortest Paths* (2014); Wang et al., *Gunrock* (2016); Delling et al., *PHAST*
+(2011).
+
+### Week 45 — Matrix Units
+
+**Content:** the matrix product and its roof; tiles in shared memory; the
+tensor core and WMMA; the instruction with 16 × 8 × 8 elements, and which lane
+holds which element; double buffers and asynchronous copies; FP16, BF16 and
+FP8, their ranges and their errors; layouts as functions (CuTe); CUTLASS.
+
+**Tasks (8):** a product with tiles · a product with WMMA · the elements of a
+lane · two buffers · numbers in 8 bits · a scale for each block · a layout is a
+function · the fastest product
+
+**Bonus:** the same product with CUDA Tile, clusters and the Tensor Memory
+Accelerator.
+
+**Read:** the documentation of CUTLASS and CuTe; Micikevicius et al., *FP8
+Formats for Deep Learning* (2022).
+
+### Week 46 — Vector Search
+
+**Content:** exact search as a matrix product; the k best of each row;
+k-means; inverted lists and the balance of the lists; product quantization
+with tables in shared memory; a graph with a fixed degree (CAGRA), its search
+and its construction; recall against queries per second.
+
+**Tasks (8):** exact search in batches · the k best · one step of k-means · lists
+in groups of 32 · a scan of product codes · the search in a graph · the graph
+from the lists · the recall goal
+
+**Bonus:** codes of one bit for each dimension.
+
+**Read:** Johnson, Douze & Jégou, *Billion-scale similarity search with GPUs*
+(2017); Ootomo et al., *CAGRA* (2024); the documentation of cuVS and of FAISS.
+
+### Week 47 — Query Execution
+
+**Content:** columns in the memory of the GPU, bitmaps for nulls; a filter and
+the copy of the rows that stay; strings; compressed columns and the link to
+the host; groups with more than one aggregate; a hash join in two passes; a
+full query, one operator at a time and with fused kernels.
+
+**Tasks (8):** a filter and a sum · copy the rows that stay · copy strings ·
+unpack a column · groups · a join in two passes · search in strings · the full
+query
+
+**Bonus:** a kernel that the program compiles for one query.
+
+**Read:** Shanbhag, Madden & Yu, *A Study of the Fundamental Performance
+Characteristics of GPUs and CPUs for Database Analytics* (2020); the
+documentation of cuDF.
+
+### Week 48 — More Than One GPU
+
+**Content:** the link to the host, pinned memory, and copies during a kernel;
+data larger than the memory of the GPU; two GPUs and the rows at the border;
+collectives and their cost model: broadcast, all-reduce in a ring, all-to-all;
+NCCL; a sort and a graph search on more than one GPU.
+
+**Tasks (8):** copy during the kernel · a sort larger than the memory · a border
+between two GPUs · a broadcast tree · all-reduce in a ring · k-means with NCCL ·
+a sort on all GPUs · the cost of a collective
+
+**Tests with one GPU:** the tasks get a list of devices. If the computer has
+only one GPU, the list has it more than one time, and each part has its own
+memory and its own stream. NCCL accepts this since version 2.30 with
+`NCCL_MULTI_RANK_GPU_ENABLE=1`. The speed goals need two GPUs.
+
+**Bonus:** how a large model divides its work: data, tensors and layers.
+
+**Read:** Thakur, Rabenseifner & Gropp, *Optimization of Collective
+Communication Operations in MPICH* (2005); the documentation of NCCL.
+
+### Week 49 — Simulating a Quantum Computer (optional)
+
+This week is an additional chapter, and no other week needs it. It is also for
+physics students who work with quantum computing.
+
+**Content:** the state of n qubits as an array of 2^n complex numbers; a gate
+as a 2 × 2 matrix on pairs with the distance 2^k; small distances in one
+register; all cores; blocks for the cache, and gates that become one larger
+gate; the same loops on the GPU, and the limit of its memory (29 qubits with
+single precision need 4.3 GB); Grover's search; the quantum Fourier transform
+and its relation to the FFT; MaxCut with QAOA.
+
+**The physics is in notes.** The chapter needs only complex numbers and
+matrices of 2 × 2. Separate notes explain the physics: qubits and
+superposition, Dirac notation, measurement and the Born rule, gates as unitary
+operators, entanglement, and interference. A reader can go past each note
+and still do all tasks.
+
+**The chapter must say clearly:** the simulation has no quantum speedup. For N
+items, Grover's search uses about √N steps on a quantum computer, but the
+simulation does about N·√N work. A usual search does N.
+
+**Tasks (8):** one gate · the gate with AVX2 · all cores · blocks and fused
+gates · the gate on the GPU · Grover's search · the quantum Fourier transform,
+with an FFT as the check · MaxCut with QAOA
+
+**Tests:** the sum of all probabilities stays 1; a gate and then its inverse
+give the start state again; small circuits agree with full matrices.
+
+**Bonus:** the state on two GPUs, where a gate on the highest qubit needs an
+exchange (this uses week 48).
+
+**Read:** Grover, *A fast quantum mechanical algorithm for database search*
+(1996); Farhi, Goldstone & Gutmann, *A Quantum Approximate Optimization
+Algorithm* (2014); Häner & Steiger, *0.5 Petabyte Simulation of a 45-Qubit
+Quantum Circuit* (2017); the documentation of cuQuantum.
+
+### Infrastructure
+
+One GPU node for development and a different GPU node for the grader. The
+rules are the same as for the CPU grader: a sandbox, new inputs and calibrated
+goals. The sandbox shows only the device files of the GPU
+(`/dev/nvidia*`) and has no network. The grader runs the tests in `gpu-debug`
+and in `gpu`, and then the benchmarks. A student without an NVIDIA GPU uses
+the development node through SSH.
 
 ## 9. Infrastructure
 
@@ -803,9 +1055,9 @@ the full course uses one language and one programming language. This is the
 plan:
 
 * **Language:** The chapters, the tasks, the exam and the pages will be in
-  English, in the style of Parts III–V: short sentences and one topic in each
-  paragraph. The Finnish version stays available until the English version
-  has run one time.
+  English. The chapters have the voice of a lecturer, as in Parts III–V
+  (section 2.10). The Finnish version stays available until the English
+  version has run one time.
 * **C++ from week 1:** The C++ self-study chapter (section 3) becomes the
   start of Part I. The examples and the tasks change from Python to C++23.
   Where the material compares languages (lists, dictionaries, `set`), it

@@ -54,7 +54,8 @@ jobs:
           test -s _site/index.html
           test -s _site/404.html
           ruby -rjson -e 'n = JSON.parse(File.read("_site/search.json")).size; abort("empty search index") if n < 30; puts "search index: #{n} pages"'
-          if grep -rl --include='*.html' -e '{%' -e '{{' _site; then echo "unrendered Liquid in the files above"; exit 1; fi
+          # C++ code can have "{{", so this only counts outside of code. "{%" is always an error.
+          ruby -e 'bad = Dir["_site/**/*.html"].select { |f| t = File.read(f); t.include?("{%") || t.gsub(%r{<(pre|code)\b.*?</\1>}m, "").include?("{{") }; abort("unrendered Liquid in:\n#{bad.join("\n")}") if bad.any?'
 
       - if: env.DEPLOY == 'true'
         uses: actions/configure-pages@v6

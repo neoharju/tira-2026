@@ -1,0 +1,14 @@
+# The dates of the course, for the page /schedule/ (pages/schedule.md). All values are text, and
+# the page shows them as they are. While `parts` is empty, the page says that there are no dates
+# yet. To add a part, copy the lines below, remove the # signs, and fill in the dates.
+#
+# parts:
+#   - part: Part III
+#     term: the term and the year
+#     lectures: the day, the time and the room
+#     deadline: the day and the time
+#     exams:
+#       - the day, the time, the room, and the last day to sign up
+#     weeks:
+#       - {week: 17, published: the day, lecture: the day}
+parts: []

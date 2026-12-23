@@ -13,3 +13,7 @@ vendor
 *.zip
 *.patch
 
+# Exam questions and reference solutions: do not publish them.
+weeks-*-private/
+# Week 40: the teacher gives this folder to the students. It has solutions.
+cpp/week40/systems/

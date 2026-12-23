@@ -1,0 +1,1099 @@
+# The glossary (pages/glossary.md): English and Finnish words, a short explanation, and
+# the week whose chapter explains the word. The list is in the order of the English words.
+# An empty `fi` means that we do not know a common Finnish word.
+- en: "acyclic"
+  fi: "syklitön"
+  text: "A graph without cycles."
+  week: 13
+- en: "address"
+  fi: "muistiosoite"
+  text: "The number of a byte in memory. The address of a value is the number of its first byte."
+  week: 2
+- en: "adjacency list"
+  fi: "vieruslista"
+  text: "The list of the neighbours of a node. Most of our graphs are stored as one such list for each node."
+  week: 8
+- en: "adjacency matrix"
+  fi: "vierusmatriisi"
+  text: "A table with a row and a column for each node. A cell tells whether there's an edge between the two nodes, and how long it is."
+  week: 8
+- en: "algorithm"
+  fi: "algoritmi"
+  text: "A method that solves a problem step by step, and that we can write as a program."
+  week: 1
+- en: "allocator"
+  fi: "muistinvaraaja"
+  text: "The code behind `new` and `malloc`, which gives us memory and takes it back."
+  week: 39
+- en: "amortized time"
+  fi: "tasoitettu aikavaativuus"
+  text: "The average time of an operation in a long sequence of operations, where many fast ones pay for a few slow ones."
+  week: 2
+- en: "arc"
+  fi: "suunnattu kaari"
+  text: "An edge that goes in only one direction."
+  week: 18
+- en: "array"
+  fi: "taulukko"
+  text: "Elements of the same size, stored one after another in memory."
+  week: 2
+- en: "associative"
+  fi: "liitännäinen"
+  text: "An operation is associative if it doesn't matter where we put the brackets when we use it several times. Then we can use it for a reduction or a scan."
+  week: 42
+- en: "atomic operation"
+  fi: "atominen operaatio"
+  text: "An operation that another thread sees either before it has happened or after it, but never in the middle."
+  week: 38
+- en: "augmenting path"
+  fi: "täydennyspolku"
+  text: "A path from the source to the sink on which we can still send more flow."
+  week: 16
+- en: "AVL tree"
+  fi: "AVL-puu"
+  text: "A binary search tree that repairs itself after each change, so that the heights of the two children of a node differ by at most one."
+  week: 12
+- en: "B+ tree"
+  fi: "B+-puu"
+  text: "A search tree with large nodes, where all records are in the leaves. Most databases use it for their indexes."
+  week: 26
+- en: "backtracking"
+  fi: "peruuttava haku"
+  text: "A search that builds a solution piece by piece, and goes back when a piece doesn't fit."
+  week: 7
+- en: "balanced tree"
+  fi: "tasapainoinen puu"
+  text: "A tree with $$n$$ nodes whose height is only $$O(\\log n)$$, so that every search is fast."
+  week: 12
+- en: "bandwidth"
+  fi: "siirtonopeus"
+  text: "How many bytes we can move in a second, for example from the main memory to the CPU."
+  week: 33
+- en: "bank conflict"
+  fi: ""
+  text: "Several lanes need different values from the same bank of the shared memory of a GPU, and they get them one after the other."
+  week: 42
+- en: "barrier"
+  fi: ""
+  text: "A place in the code where a thread waits until all threads of its group have arrived there."
+  week: 41
+- en: "baseline"
+  fi: "vertailukohta"
+  text: "A simple version of a program, with which we compare our own."
+  week: 17
+- en: "Bellman–Ford algorithm"
+  fi: "Bellman–Fordin algoritmi"
+  text: "It goes through all edges again and again, until no distance gets any shorter. It also works with negative weights."
+  week: 14
+- en: "benchmark"
+  fi: "suorituskykytesti"
+  text: "A program that measures how fast some code is."
+  week: 17
+- en: "binary heap"
+  fi: "binäärikeko"
+  text: "A heap where each node has at most two children. It's stored in an array."
+  week: 11
+- en: "binary search"
+  fi: "binäärihaku"
+  text: "A search in a sorted list that halves the range in each step."
+  week: 5
+- en: "binary search tree"
+  fi: "binäärihakupuu"
+  text: "A binary tree where all keys to the left of a node are smaller than its key, and all keys to the right are larger."
+  week: 12
+- en: "binary tree"
+  fi: "binääripuu"
+  text: "A tree where each node has at most two children, one on the left and one on the right."
+  week: 12
+- en: "bipartite graph"
+  fi: "kaksijakoinen verkko"
+  text: "A graph whose nodes can be divided into two groups so that each edge goes from one group to the other."
+  week: 16
+- en: "bitmap"
+  fi: "bittikartta"
+  text: "An array of bits, for example with one bit for each document."
+  week: 21
+- en: "block (of threads)"
+  fi: ""
+  text: "A group of up to 1,024 threads on a GPU that run on the same SM and can work together."
+  week: 41
+- en: "Bloom filter"
+  fi: "Bloom-suodatin"
+  text: "A small array of bits that tells us that a key is certainly not in a set, or that it may be there."
+  week: 31
+- en: "bounding box"
+  fi: "rajaava suorakulmio"
+  text: "The smallest rectangle around some places on a map."
+  week: 30
+- en: "branch"
+  fi: "haarautuminen"
+  text: "A place in the code where the CPU can go on in two ways, such as an `if`."
+  week: 17
+- en: "branch misprediction"
+  fi: "väärin ennustettu haarautuminen"
+  text: "The CPU guesses which way a branch will go. After a wrong guess, it has to throw away the work that it has already begun."
+  week: 17
+- en: "breadth-first search"
+  fi: "leveyshaku"
+  text: "A search in a graph that visits the nodes in the order of their distance from the start."
+  week: 8
+- en: "brute force"
+  fi: "raaka voima"
+  text: "A method that goes through all possible solutions."
+  week: 3
+- en: "bucket"
+  fi: "lokero"
+  text: "A small group of neighbouring slots of a hash table. A search loads the whole group at once and compares the key with all of its slots."
+  week: 43
+- en: "buffer pool"
+  fi: "tietokantapuskuri"
+  text: "The part of a database that keeps pages of the disk in memory."
+  week: 27
+- en: "bulk load"
+  fi: "massalataus"
+  text: "We build a whole tree at once from sorted data, instead of inserting the keys one by one."
+  week: 26
+- en: "cache"
+  fi: "välimuisti"
+  text: "A small and fast memory near the CPU, with copies of the data that was used last."
+  week: 17
+- en: "cache line"
+  fi: "välimuistirivi"
+  text: "The block in which data moves between the memory and the caches. It usually has 64 bytes."
+  week: 17
+- en: "cache miss"
+  fi: "välimuistihuti"
+  text: "The data isn't in the cache, so the CPU has to wait for the next cache or for the main memory."
+  week: 17
+- en: "call stack"
+  fi: "kutsupino"
+  text: "The calls of functions that haven't ended yet, with their variables. A new call goes on the top."
+  week: 7
+- en: "capacity (of a list)"
+  fi: "kapasiteetti"
+  text: "The number of elements that a list already has room for. When it's full, the list moves to a larger place."
+  week: 2
+- en: "capacity (of an edge)"
+  fi: "kapasiteetti"
+  text: "The largest flow that can go through an edge."
+  week: 16
+- en: "centroid"
+  fi: "keskipiste"
+  text: "The mean of the vectors in a group."
+  week: 23
+- en: "chaining"
+  fi: "ketjuhajautus"
+  text: "A hash table where each place has a list of all keys that fall there."
+  week: 4
+- en: "checksum"
+  fi: "tarkistussumma"
+  text: "A number that we compute from some data and store with it. If it's different later, the data has been damaged."
+  week: 31
+- en: "child"
+  fi: "lapsi"
+  text: "A node directly below another node of a tree."
+  week: 7
+- en: "class"
+  fi: "luokka"
+  text: "A type of our own, with data and with functions that work on this data."
+  week: 6
+- en: "class invariant"
+  fi: "luokkainvariantti"
+  text: "A rule that is true for an object before and after each call of a method."
+  week: 6
+- en: "coalescing"
+  fi: ""
+  text: "A GPU puts the loads of the 32 lanes of a warp together, and loads each sector only once."
+  week: 42
+- en: "collision"
+  fi: "törmäys"
+  text: "Two keys get the same place in a hash table."
+  week: 4
+- en: "compaction"
+  fi: "tiivistys"
+  text: "An LSM tree merges some of its sorted tables into new ones, and drops the old versions of the records."
+  week: 31
+- en: "compiler"
+  fi: "kääntäjä"
+  text: "The program that turns our C++ code into instructions for the CPU."
+  week: 1
+- en: "component"
+  fi: "komponentti"
+  text: "A largest possible part of a graph where there's a path between any two nodes."
+  week: 8
+- en: "compression"
+  fi: "pakkaus"
+  text: "We store the same data in fewer bytes."
+  week: 37
+- en: "connected graph"
+  fi: "yhtenäinen verkko"
+  text: "A graph with a path between any two nodes."
+  week: 8
+- en: "consistent heuristic"
+  fi: "johdonmukainen heuristiikka"
+  text: "An estimate of the distance to the goal that falls along an edge by at most the length of this edge. With it, A* finds shortest paths."
+  week: 19
+- en: "constant time"
+  fi: "vakioaikaisuus"
+  text: "The time of an operation doesn't depend on the size of the data. We write this as $$O(1)$$."
+  week: 1
+- en: "constructor"
+  fi: "konstruktori"
+  text: "The function of a class that runs when a new object is made."
+  week: 6
+- en: "core"
+  fi: "ydin"
+  text: "A part of the CPU that runs a thread. A CPU has several of them, and they work at the same time."
+  week: 17
+- en: "counterexample"
+  fi: "vastaesimerkki"
+  text: "An input for which an algorithm gives the wrong answer. One of them is enough to show that the algorithm is wrong."
+  week: 3
+- en: "counting sort"
+  fi: "laskemisjärjestäminen"
+  text: "A sort that counts how often each value occurs, and doesn't compare the values with each other."
+  week: 5
+- en: "cut"
+  fi: "leikkaus"
+  text: "A way to divide the nodes of a graph into two groups, with the source in one and the sink in the other."
+  week: 16
+- en: "cycle (of a graph)"
+  fi: "sykli"
+  text: "A path that comes back to the node where it began."
+  week: 13
+- en: "cycle (of the CPU)"
+  fi: "kellojakso"
+  text: "The unit in which the CPU counts time. At 4 GHz, one second has 4 billion cycles."
+  week: 17
+- en: "DAG"
+  fi: "syklitön suunnattu verkko"
+  text: "A directed graph without cycles. The letters stand for *directed acyclic graph*."
+  week: 13
+- en: "data race"
+  fi: "kilpailutilanne"
+  text: "Two threads use the same memory at the same time, at least one of them writes, and nothing puts them in an order. In C++ this is undefined behaviour."
+  week: 17
+- en: "data structure"
+  fi: "tietorakenne"
+  text: "A way to store data in memory so that some operations on it are fast."
+  week: 1
+- en: "deadlock"
+  fi: "lukkiuma"
+  text: "Threads wait for each other in a circle, so none of them can go on."
+  week: 32
+- en: "debugger"
+  fi: "virheenjäljitin"
+  text: "A program such as gdb that can stop our program at any line and show us its variables."
+  week: 17
+- en: "degree"
+  fi: "aste"
+  text: "The number of neighbours of a node."
+  week: 8
+- en: "delta-stepping"
+  fi: ""
+  text: "An algorithm for shortest paths that takes all nodes with a distance in the same range together. The width of a range is the number delta."
+  week: 44
+- en: "depth"
+  fi: "syvyys"
+  text: "The number of edges between a node and the root of its tree."
+  week: 7
+- en: "depth-first search"
+  fi: "syvyyshaku"
+  text: "A search in a graph that goes as far as it can along one path, and only then goes back."
+  week: 8
+- en: "deque"
+  fi: "pakka"
+  text: "A list where we can add and remove elements at both ends."
+  week: 11
+- en: "destructor"
+  fi: "destruktori"
+  text: "The function of a class that runs when an object disappears. It gives the memory of the object back."
+  week: 6
+- en: "device"
+  fi: "laite"
+  text: "In a program with CUDA, the GPU and its memory. The CPU is called the host."
+  week: 41
+- en: "dictionary"
+  fi: "sanakirja"
+  text: "A data structure that stores a value for each key. In C++ it's called a *map*, for example `std::unordered_map`."
+  week: 4
+- en: "Dijkstra's algorithm"
+  fi: "Dijkstran algoritmi"
+  text: "It finds the shortest paths from one node to all others, in the order of their length. The weights can't be negative."
+  week: 14
+- en: "Dinic's algorithm"
+  fi: "Dinicin algoritmi"
+  text: "It finds a maximum flow in rounds. In each round, it sends flow along many shortest paths."
+  week: 16
+- en: "directed graph"
+  fi: "suunnattu verkko"
+  text: "A graph whose edges go in only one direction."
+  week: 13
+- en: "distance"
+  fi: "etäisyys"
+  text: "The length of the shortest path between two nodes."
+  week: 8
+- en: "divergence"
+  fi: ""
+  text: "The lanes of a warp want to go different ways, so the warp has to execute both of them one after the other."
+  week: 41
+- en: "dynamic array"
+  fi: "dynaaminen taulukko"
+  text: "An array that moves to a larger place when it's full, so it can grow. A `std::vector` works in this way."
+  week: 2
+- en: "dynamic programming"
+  fi: "dynaaminen ohjelmointi"
+  text: "We solve each smaller problem only once and keep its answer, and we build the answer of the large problem from them."
+  week: 10
+- en: "edge"
+  fi: "kaari"
+  text: "A connection between two nodes of a graph."
+  week: 8
+- en: "edit distance"
+  fi: "editointietäisyys"
+  text: "The smallest number of changes that turns one string into another. A change adds, removes or replaces one character."
+  week: 10
+- en: "Edmonds–Karp algorithm"
+  fi: "Edmonds–Karpin algoritmi"
+  text: "It finds a maximum flow. In each step, it sends more flow along a path with as few edges as possible."
+  week: 16
+- en: "embedding"
+  fi: "upotus"
+  text: "A vector that a neural network computes for a text or an image. Similar things get similar vectors."
+  week: 23
+- en: "exception"
+  fi: "poikkeus"
+  text: "An error that a function throws. If nobody catches it, the program stops with a message."
+  week: 6
+- en: "exchange argument"
+  fi: ""
+  text: "A proof for a greedy algorithm. We show that we can change any best solution into the one of the algorithm without making it worse."
+  week: 9
+- en: "false positive"
+  fi: "väärä positiivinen"
+  text: "A filter tells us that a key may be in the set, although it isn't."
+  week: 31
+- en: "false sharing"
+  fi: ""
+  text: "Two threads write to different variables that are in the same cache line, so the line has to go back and forth between their cores."
+  week: 17
+- en: "filter"
+  fi: "suodatus"
+  text: "An algorithm that copies the values which satisfy a condition, and leaves out all others."
+  week: 42
+- en: "flow"
+  fi: "virtaus"
+  text: "What we send from the source to the sink through the edges of a graph."
+  week: 16
+- en: "Floyd–Warshall algorithm"
+  fi: "Floyd–Warshallin algoritmi"
+  text: "Three loops that find the shortest paths between all pairs of nodes."
+  week: 14
+- en: "Ford–Fulkerson algorithm"
+  fi: "Ford–Fulkersonin algoritmi"
+  text: "It finds a maximum flow. As long as there's a path with room, it sends more flow along this path."
+  week: 16
+- en: "fragmentation"
+  fi: "pirstoutuminen"
+  text: "There's enough free memory, but in pieces that are too small to be used."
+  week: 39
+- en: "frontier"
+  fi: ""
+  text: "The nodes that a search has just reached, and whose neighbours it looks at in the next step."
+  week: 44
+- en: "function"
+  fi: "funktio"
+  text: "A piece of code with a name. It gets some values, and it gives back a result."
+  week: 1
+- en: "fuzzer"
+  fi: ""
+  text: "A program that tests our code with millions of random inputs, and keeps the ones that reach new parts of it."
+  week: 26
+- en: "garbage collection"
+  fi: "roskienkeruu"
+  text: "We find the data that nobody can reach any more, such as old versions of a row, and free its memory."
+  week: 32
+- en: "GPU"
+  fi: "grafiikkasuoritin"
+  text: "A processor that was made for images. It runs tens of thousands of threads at the same time."
+  week: 41
+- en: "graph"
+  fi: "verkko"
+  text: "Nodes, and edges between them."
+  week: 8
+- en: "greedy algorithm"
+  fi: "ahne algoritmi"
+  text: "An algorithm that always takes the choice that looks best now, and never takes it back."
+  week: 9
+- en: "hash function"
+  fi: "hajautusfunktio"
+  text: "A function that turns a key into a number, from which we get the place of the key in a hash table."
+  week: 4
+- en: "hash table"
+  fi: "hajautustaulu"
+  text: "An array where the place of a key comes from its hash value, so that we find it without a search."
+  week: 4
+- en: "hash value"
+  fi: "hajautusarvo"
+  text: "The number that a hash function returns for a key."
+  week: 4
+- en: "hashing"
+  fi: "hajautus"
+  text: "We compute the place of a key from the key itself, so there's no need to search for it."
+  week: 4
+- en: "heap"
+  fi: "keko"
+  text: "A tree where no node is smaller than its parent, so the smallest element is always at the root. It can also be the other way round, with the largest element at the root."
+  week: 11
+- en: "heap (of a program)"
+  fi: "keko"
+  text: "The memory that `new` and `malloc` use. It has nothing to do with the tree of the same name."
+  week: 39
+- en: "heapsort"
+  fi: "kekojärjestäminen"
+  text: "A sort that builds a heap, and then takes out one element after the other."
+  week: 11
+- en: "height"
+  fi: "korkeus"
+  text: "The number of edges on the longest path from the root down to a leaf."
+  week: 7
+- en: "heuristic"
+  fi: "heuristiikka"
+  text: "An estimate that guides a search, for example the straight-line distance to the goal."
+  week: 19
+- en: "host"
+  fi: "isäntä"
+  text: "In a program with CUDA, the CPU and its memory. The GPU is called the device."
+  week: 41
+- en: "indegree"
+  fi: "tuloaste"
+  text: "The number of edges that lead to a node."
+  week: 13
+- en: "index (in an array)"
+  fi: "indeksi"
+  text: "The number of an element. The first one has the index 0."
+  week: 2
+- en: "index (of a database)"
+  fi: "indeksi"
+  text: "A data structure that finds the records with a key without reading all of the others."
+  week: 26
+- en: "input"
+  fi: "syöte"
+  text: "What an algorithm gets at the start."
+  week: 1
+- en: "insertion sort"
+  fi: "lisäysjärjestäminen"
+  text: "A sort that takes the elements one by one, and moves each to its place among those before it."
+  week: 5
+- en: "instruction"
+  fi: "konekäsky"
+  text: "One step of the CPU, such as an addition or a load from memory."
+  week: 17
+- en: "intrinsic"
+  fi: ""
+  text: "A function in C++ that becomes one vector instruction, such as `_mm256_add_ps`."
+  week: 17
+- en: "introsort"
+  fi: ""
+  text: "A quicksort that changes to heapsort when it goes too deep. The function `std::ranges::sort` of GCC works like this."
+  week: 5
+- en: "invariant"
+  fi: "invariantti"
+  text: "A statement that is true after each round of a loop. We use it to prove that the loop does what it should."
+  week: 3
+- en: "inversion"
+  fi: "inversio"
+  text: "Two elements of a list where the larger one comes first."
+  week: 5
+- en: "inverted index"
+  fi: "käänteisindeksi"
+  text: "A data structure with a list for each word, which has all documents that contain this word."
+  week: 21
+- en: "iterator"
+  fi: "iteraattori"
+  text: "The position of an element in a list, a set or a map."
+  week: 2
+- en: "join"
+  fi: "liitos"
+  text: "We put the rows of two tables together when they have the same key."
+  week: 36
+- en: "kernel (of a GPU)"
+  fi: ""
+  text: "A function that the host starts on the GPU, and that many threads execute at the same time."
+  week: 41
+- en: "key"
+  fi: "avain"
+  text: "The value by which we find an element or put it in order."
+  week: 4
+- en: "knapsack problem"
+  fi: "repunpakkaus"
+  text: "Each thing has a weight and a value. We choose things with the largest total value whose weight isn't above a limit."
+  week: 10
+- en: "Kosaraju's algorithm"
+  fi: "Kosarajun algoritmi"
+  text: "It finds the strongly connected components of a graph with two depth-first searches."
+  week: 13
+- en: "Kruskal's algorithm"
+  fi: "Kruskalin algoritmi"
+  text: "It builds a minimum spanning tree. It goes through the edges from the lightest to the heaviest one, and takes each edge that connects two components."
+  week: 15
+- en: "lambda"
+  fi: "lambdafunktio"
+  text: "A function without a name. We often write one when another function needs it as a parameter."
+  week: 1
+- en: "landmark"
+  fi: "maamerkki"
+  text: "A node for which we've computed the distances to all other nodes in advance. They give A* a better estimate."
+  week: 19
+- en: "latch"
+  fi: "salpa"
+  text: "A lock that protects a page or a node in memory, only for the short time in which a thread uses it."
+  week: 27
+- en: "latency"
+  fi: "viive"
+  text: "The time from the start of an operation until its result is ready."
+  week: 17
+- en: "lazy deletion"
+  fi: ""
+  text: "We don't look for an element that has to go. We wait until it comes to the top of the heap, and throw it away then."
+  week: 11
+- en: "leaf"
+  fi: "lehti"
+  text: "A node without children."
+  week: 7
+- en: "linked list"
+  fi: "linkitetty lista"
+  text: "A list where each element has a pointer to the next one."
+  week: 2
+- en: "list"
+  fi: "lista"
+  text: "A sequence of elements that can grow. In C++ this is usually a `std::vector`."
+  week: 2
+- en: "load factor"
+  fi: "täyttöaste"
+  text: "The number of elements in a hash table, divided by the number of its places."
+  week: 4
+- en: "lock"
+  fi: "lukko"
+  text: "Only one thread at a time can hold it, so it protects data that many threads change. In C++ this is a `std::mutex`."
+  week: 27
+- en: "lock-free"
+  fi: "lukoton"
+  text: "At any time, at least one of the threads makes progress, even if the others have been stopped."
+  week: 38
+- en: "log"
+  fi: "loki"
+  text: "A file into which a database writes each change first, so that nothing is lost in a crash."
+  week: 31
+- en: "longest increasing subsequence"
+  fi: "pisin nouseva alijono"
+  text: "The longest subsequence where each element is larger than the one before it."
+  week: 10
+- en: "longest-prefix match"
+  fi: ""
+  text: "A router looks for the longest prefix in its table with which an address begins."
+  week: 29
+- en: "look-back"
+  fi: ""
+  text: "In a scan on a GPU, a block of threads goes back over the sums of earlier tiles, until it finds one that is complete."
+  week: 42
+- en: "lower bound (of a problem)"
+  fi: "alaraja"
+  text: "A proof that no algorithm can solve the problem faster than this."
+  week: 5
+- en: "LRU"
+  fi: ""
+  text: "A rule for a cache that is full. The element that we haven't used for the longest time has to leave. The letters stand for *least recently used*."
+  week: 6
+- en: "mask (for a subset)"
+  fi: "bittimaski"
+  text: "A number whose bits tell which elements are in a subset."
+  week: 9
+- en: "mask (in SIMD)"
+  fi: "maski"
+  text: "The result of a comparison with SIMD, which tells for each value whether the answer was yes or no."
+  week: 17
+- en: "matching"
+  fi: "paritus"
+  text: "A set of edges where no two edges share a node."
+  week: 16
+- en: "maximum flow"
+  fi: "maksimivirtaus"
+  text: "The largest flow that we can send from the source to the sink."
+  week: 16
+- en: "median"
+  fi: "mediaani"
+  text: "The element in the middle of a sorted list."
+  week: 5
+- en: "memoization"
+  fi: "taulukointi"
+  text: "A recursive function remembers its results, so it calculates each of them only once."
+  week: 10
+- en: "memory model"
+  fi: "muistimalli"
+  text: "The rules of C++ that tell what a thread can see of the writes of another thread."
+  week: 38
+- en: "merge"
+  fi: "yhdistäminen"
+  text: "We make one sorted list from two sorted lists. In a B+ tree, we make one page from two that are almost empty."
+  week: 5
+- en: "merge path"
+  fi: ""
+  text: "The path that a merge takes through the grid of two sorted arrays. Its crossing with a diagonal tells a thread where its part of the merge begins."
+  week: 43
+- en: "merge sort"
+  fi: "lomitusjärjestäminen"
+  text: "A sort that divides the list into two halves, sorts both of them and merges them."
+  week: 5
+- en: "method"
+  fi: "metodi"
+  text: "A function that belongs to a class. We call it for an object, for example `stack.pop()`."
+  week: 6
+- en: "minimum cut"
+  fi: "minimileikkaus"
+  text: "The cut with the smallest capacity. It's always as large as the maximum flow."
+  week: 16
+- en: "minimum spanning tree"
+  fi: "pienin virittävä puu"
+  text: "The spanning tree with the smallest sum of weights."
+  week: 15
+- en: "mode"
+  fi: "moodi"
+  text: "The most common value in a list."
+  week: 4
+- en: "nearest neighbour"
+  fi: "lähin naapuri"
+  text: "The place or the vector with the smallest distance to our query."
+  week: 23
+- en: "negative cycle"
+  fi: "negatiivinen sykli"
+  text: "A cycle where the sum of the weights is negative. Each round makes a path shorter, so there's no shortest path."
+  week: 14
+- en: "neighbour"
+  fi: "naapuri"
+  text: "Two nodes are neighbours if there's an edge between them."
+  week: 8
+- en: "node"
+  fi: "solmu"
+  text: "An element of a graph or a tree. A node of a graph is also called a *vertex*."
+  week: 7
+- en: "object"
+  fi: "olio"
+  text: "A value whose type is a class."
+  week: 6
+- en: "occupancy"
+  fi: ""
+  text: "How many of the places for warps in an SM are in use."
+  week: 41
+- en: "offline algorithm"
+  fi: "offline-algoritmi"
+  text: "An algorithm that needs its whole input before it gives the first answer."
+  week: 15
+- en: "open addressing"
+  fi: "avoin hajautus"
+  text: "A hash table that keeps all keys in the array itself. When a place is taken, we look at the places after it."
+  week: 4
+- en: "outdegree"
+  fi: "lähtöaste"
+  text: "The number of edges that leave a node."
+  week: 13
+- en: "output"
+  fi: "tuloste"
+  text: "What an algorithm gives back at the end."
+  week: 1
+- en: "overflow"
+  fi: "ylivuoto"
+  text: "The result of a calculation is outside the range of its type. An `int` can't be larger than 2,147,483,647."
+  week: 1
+- en: "page"
+  fi: "sivu"
+  text: "A block of memory or of the disk, often with 4 KB. The operating system and the databases always move whole pages."
+  week: 25
+- en: "page fault"
+  fi: "sivunpuutoskeskeytys"
+  text: "A program uses a page for the first time, and the kernel has to find a place for it."
+  week: 25
+- en: "parallel"
+  fi: "rinnakkainen"
+  text: "Several threads work at the same time."
+  week: 17
+- en: "parameter"
+  fi: "parametri"
+  text: "A value that a function gets when we call it."
+  week: 1
+- en: "parent"
+  fi: "vanhempi"
+  text: "The node directly above another node of a tree."
+  week: 7
+- en: "parser"
+  fi: "jäsennin"
+  text: "Code that reads a text, such as JSON or CSV, and turns it into values."
+  week: 37
+- en: "path"
+  fi: "polku"
+  text: "A sequence of edges that goes from one node to another."
+  week: 8
+- en: "path compression"
+  fi: ""
+  text: "When we've found the representative of a node, we let all nodes on the way point directly to it."
+  week: 15
+- en: "percentile"
+  fi: "prosenttipiste"
+  text: "The 99th percentile (p99) of some times is the time that 99 % of them don't exceed."
+  week: 33
+- en: "pinned memory"
+  fi: ""
+  text: "Memory of the host whose pages the operating system can't move, so that the GPU can read and write it directly."
+  week: 41
+- en: "pivot"
+  fi: "jakoalkio"
+  text: "The element with which quicksort divides a list into smaller and larger elements."
+  week: 5
+- en: "pointer"
+  fi: "osoitin"
+  text: "A variable that has the address of another value."
+  week: 17
+- en: "posting list"
+  fi: "esiintymälista"
+  text: "The sorted list of the documents that contain a word."
+  week: 21
+- en: "precondition"
+  fi: "esiehto"
+  text: "Something that has to be true when we call a function."
+  week: 6
+- en: "prefix"
+  fi: "alkuosa"
+  text: "The beginning of a string or of an array."
+  week: 29
+- en: "prefix sum"
+  fi: "alkuosan summa"
+  text: "The sum of all elements up to a place. The sum of any range is then a difference of two prefix sums."
+  week: 3
+- en: "Prim's algorithm"
+  fi: "Primin algoritmi"
+  text: "It builds a minimum spanning tree. It begins at one node, and always takes the lightest edge that leads to a new node."
+  week: 15
+- en: "priority queue"
+  fi: "prioriteettijono"
+  text: "A queue that always gives us the smallest (or the largest) element first."
+  week: 11
+- en: "profiler"
+  fi: "profilointiohjelma"
+  text: "A program such as `perf` that shows where our program spends its time."
+  week: 17
+- en: "pull"
+  fi: ""
+  text: "A step on a graph in which each node reads from its neighbours and only writes to itself. The opposite is a push."
+  week: 22
+- en: "push"
+  fi: ""
+  text: "A step on a graph in which each node writes to its neighbours. The opposite is a pull."
+  week: 22
+- en: "quantization"
+  fi: "kvantisointi"
+  text: "We store numbers with fewer bits, and accept that they become a little less exact."
+  week: 23
+- en: "queue"
+  fi: "jono"
+  text: "The element that came first also leaves first."
+  week: 6
+- en: "quickselect"
+  fi: ""
+  text: "It finds the element that would come at a certain index of the sorted list, without sorting all of it."
+  week: 5
+- en: "quicksort"
+  fi: "pikajärjestäminen"
+  text: "A sort that moves the smaller elements to one side of the pivot and the larger ones to the other, and then sorts both sides."
+  week: 5
+- en: "radix sort"
+  fi: "kantalukujärjestäminen"
+  text: "A sort that looks at one digit of the keys after another."
+  week: 35
+- en: "RAII"
+  fi: ""
+  text: "An object gets its memory in the constructor, and gives it back in the destructor. It can also be a file or a lock."
+  week: 6
+- en: "random access"
+  fi: ""
+  text: "A load or a store at a place that has nothing to do with the one before it. The memory of a GPU can do far fewer of these in a second than its bandwidth suggests."
+  week: 43
+- en: "range query"
+  fi: "välikysely"
+  text: "We ask for all keys between two values."
+  week: 26
+- en: "recall"
+  fi: "saanti"
+  text: "The share of the right results that a search has found."
+  week: 23
+- en: "record"
+  fi: "tietue"
+  text: "The data that belongs together, such as a row of a table."
+  week: 27
+- en: "recursion"
+  fi: "rekursio"
+  text: "A function solves a problem by calling itself for smaller ones."
+  week: 7
+- en: "red-black tree"
+  fi: "punamusta puu"
+  text: "A balanced search tree whose rule is a little weaker than the one of an AVL tree. A `std::set` and a `std::map` are usually such trees."
+  week: 12
+- en: "reduction"
+  fi: "reduktio"
+  text: "An algorithm that turns many values into one, such as their sum or the smallest of them."
+  week: 42
+- en: "reference"
+  fi: "viittaus"
+  text: "A second name for a value. A function takes a large object by reference, so that it doesn't have to be copied."
+  week: 2
+- en: "register"
+  fi: "rekisteri"
+  text: "A place inside the CPU for one value, or for one vector."
+  week: 17
+- en: "replacement policy"
+  fi: "poistoalgoritmi"
+  text: "The rule that chooses which page has to leave the cache when a new one needs its place."
+  week: 27
+- en: "representative"
+  fi: "edustaja"
+  text: "The node that stands for its whole component in a union–find structure."
+  week: 15
+- en: "residual network"
+  fi: ""
+  text: "A graph that shows how much more flow each edge has room for, and how much we could take back."
+  week: 16
+- en: "ring buffer"
+  fi: "rengaspuskuri"
+  text: "An array that we use as a queue. After its last place comes the first one again."
+  week: 11
+- en: "root"
+  fi: "juuri"
+  text: "The node at the top of a tree."
+  week: 7
+- en: "rotation"
+  fi: "kierto"
+  text: "A small change in a search tree. A child and its parent change places, and the elements stay in the same order."
+  week: 12
+- en: "sanitizer"
+  fi: ""
+  text: "An option of the compiler that adds checks to a program. For example, the program then stops at the first wrong access to memory."
+  week: 17
+- en: "scan"
+  fi: ""
+  text: "Another name for a prefix sum. In an inclusive scan, each place gets the sum of all values up to its own one. In an exclusive scan, its own value isn't part of the sum."
+  week: 42
+- en: "scatter"
+  fi: ""
+  text: "A step of an algorithm in which each value is written to a place that was calculated for it."
+  week: 43
+- en: "sector"
+  fi: "sektori"
+  text: "A piece of 32 bytes in the memory of a GPU. The GPU can only load whole sectors."
+  week: 42
+- en: "seed"
+  fi: "siemenluku"
+  text: "The number with which the random numbers of a program begin. With the same seed, we get the same numbers again."
+  week: 1
+- en: "set"
+  fi: "joukko"
+  text: "A data structure that tells us whether a value is in it, such as `std::unordered_set`."
+  week: 4
+- en: "shared memory (of a GPU)"
+  fi: ""
+  text: "A small and fast memory in each SM. All threads of a block can use it."
+  week: 41
+- en: "shortest path"
+  fi: "lyhin polku"
+  text: "The path with the fewest edges, or the one with the smallest sum of weights if the edges have weights."
+  week: 8
+- en: "side effect"
+  fi: "sivuvaikutus"
+  text: "A function does something more than giving back a result. For example, it changes one of its parameters."
+  week: 2
+- en: "SIMD"
+  fi: "vektorikäskyt"
+  text: "One instruction works on several values at the same time, for example on 8 floats."
+  week: 17
+- en: "sink"
+  fi: "loppusolmu"
+  text: "The node where the flow ends."
+  week: 16
+- en: "sliding window"
+  fi: "liukuva ikkuna"
+  text: "A range that moves through a list step by step."
+  week: 3
+- en: "SM (streaming multiprocessor)"
+  fi: ""
+  text: "The part of a GPU that is similar to a core. It has its own arithmetic units, registers and L1 cache."
+  week: 41
+- en: "snapshot"
+  fi: "tilannevedos"
+  text: "A transaction sees the database as it was at one moment, even if others change it."
+  week: 32
+- en: "sorting"
+  fi: "järjestäminen"
+  text: "We put elements in order, usually from the smallest to the largest."
+  week: 5
+- en: "source"
+  fi: "alkusolmu"
+  text: "The node where the flow begins."
+  week: 16
+- en: "space complexity"
+  fi: "tilavaativuus"
+  text: "How the memory of an algorithm grows with the size of its input."
+  week: 1
+- en: "spanning tree"
+  fi: "virittävä puu"
+  text: "A tree that connects all nodes of a graph, and that only uses edges of the graph."
+  week: 15
+- en: "spatial index"
+  fi: "paikkaindeksi"
+  text: "A data structure that finds the places in an area, or near a point."
+  week: 30
+- en: "speedup"
+  fi: "nopeutus"
+  text: "How many times faster a program is than its baseline."
+  week: 17
+- en: "split"
+  fi: "jakaminen"
+  text: "When a page of a B+ tree is full, half of its keys move to a new page."
+  week: 26
+- en: "stable sort"
+  fi: "vakaa järjestäminen"
+  text: "Equal elements keep the order that they had before."
+  week: 5
+- en: "stack"
+  fi: "pino"
+  text: "The element that came last leaves first."
+  week: 6
+- en: "standard library"
+  fi: "standardikirjasto"
+  text: "The functions and data structures that come with a language, such as `std::vector`."
+  week: 1
+- en: "state"
+  fi: "tila"
+  text: "Everything that we have to know at one moment of a search. Each possible state is a node of a graph."
+  week: 14
+- en: "state machine"
+  fi: "tilakone"
+  text: "A program that always is in one of a few states, and each character of the input tells it which state comes next."
+  week: 42
+- en: "stream"
+  fi: ""
+  text: "A queue of work for a GPU. The host puts copies and kernels into it, and they're done one after the other."
+  week: 41
+- en: "strongly connected component"
+  fi: "vahvasti yhtenäinen komponentti"
+  text: "A largest possible part of a directed graph where there's a path from each node to every other."
+  week: 13
+- en: "sublist"
+  fi: "osalista"
+  text: "Some elements of a list that are next to each other. Many books call it a *subarray*."
+  week: 3
+- en: "subproblem"
+  fi: "osaongelma"
+  text: "A smaller problem of the same kind, whose answer helps us to solve the large one."
+  week: 10
+- en: "subsequence"
+  fi: "alijono"
+  text: "Some elements of a list in the order of the list, but not necessarily next to each other."
+  week: 10
+- en: "subset"
+  fi: "osajoukko"
+  text: "A choice of some of the elements. There are $$2^n$$ different subsets of $$n$$ elements."
+  week: 9
+- en: "subtree"
+  fi: "alipuu"
+  text: "A node of a tree together with everything below it."
+  week: 7
+- en: "sweep line"
+  fi: "pyyhkäisyviiva"
+  text: "We sort events by their time or their place, and then we go through them from left to right."
+  week: 5
+- en: "tail latency"
+  fi: "hitaimpien pyyntöjen viive"
+  text: "How long the slowest requests take, for example the slowest 1 %."
+  week: 33
+- en: "template"
+  fi: "malli"
+  text: "A function or a class for many types. The compiler makes a version of it for each type that we use."
+  week: 6
+- en: "thread"
+  fi: "säie"
+  text: "A part of a program that runs at the same time as the other parts, and uses the same memory."
+  week: 17
+- en: "throughput"
+  fi: "läpäisykyky"
+  text: "How many operations are finished in a unit of time."
+  week: 17
+- en: "time complexity"
+  fi: "aikavaativuus"
+  text: "How the time of an algorithm grows with the size of its input."
+  week: 1
+- en: "topological order"
+  fi: "topologinen järjestys"
+  text: "An order of the nodes where every edge goes from an earlier node to a later one."
+  week: 13
+- en: "transaction"
+  fi: "transaktio"
+  text: "Several reads and writes of a database that happen as a whole, or not at all."
+  week: 32
+- en: "treap"
+  fi: ""
+  text: "A search tree where each node also has a random priority. No child has a higher priority than its parent, and this keeps the tree balanced."
+  week: 12
+- en: "tree"
+  fi: "puu"
+  text: "A connected graph without cycles. Most of our trees have a root, and everything else is below it."
+  week: 7
+- en: "trie"
+  fi: "trie"
+  text: "A tree for strings, where each edge stands for one character."
+  week: 29
+- en: "type"
+  fi: "tyyppi"
+  text: "It tells which kind of value a variable holds, and how much memory it needs."
+  week: 1
+- en: "undefined behaviour"
+  fi: "määrittelemätön toiminta"
+  text: "An error such as reading past the end of an array. After it, C++ doesn't promise anything about the program."
+  week: 2
+- en: "undirected graph"
+  fi: "suuntaamaton verkko"
+  text: "A graph whose edges go in both directions."
+  week: 13
+- en: "union–find"
+  fi: "union-find-rakenne"
+  text: "A data structure with groups of elements. It joins two groups, and it tells whether two elements are in the same one."
+  week: 15
+- en: "upper bound"
+  fi: "yläraja"
+  text: "An algorithm never needs more time than this. The notation $$O(\\ldots)$$ gives an upper bound."
+  week: 1
+- en: "vectorization"
+  fi: "vektorointi"
+  text: "The compiler, or we ourselves, write a loop with vector instructions."
+  week: 17
+- en: "virtual memory"
+  fi: "virtuaalimuisti"
+  text: "Every program has addresses of its own, and the CPU translates them into places in the real memory."
+  week: 25
+- en: "warp"
+  fi: ""
+  text: "A group of 32 threads on a GPU that execute the same instruction at the same time."
+  week: 41
+- en: "weight"
+  fi: "paino"
+  text: "A number that belongs to an edge, such as its length or its price."
+  week: 14
+- en: "weighted graph"
+  fi: "painotettu verkko"
+  text: "A graph whose edges have weights."
+  week: 14
+- en: "work stealing"
+  fi: ""
+  text: "A thread that has nothing to do takes a task from another thread."
+  week: 38
+- en: "worst case"
+  fi: "pahin tapaus"
+  text: "The input with which an algorithm needs the most time."
+  week: 1

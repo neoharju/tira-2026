@@ -1,0 +1,255 @@
+# The map of the chapters on the front page (_includes/course-map.html).
+# `short` is the name of a chapter in its cell. `needs` has the earlier chapters
+# that a chapter uses, and what it uses of them: the text goes in the place of
+# the dots in "Week 19 uses … of week 18". Almost all chapters from week 18 on use
+# week 17, so it is not in the lists. `python3 _scripts/course-map.py` compares the
+# lists with the texts of the chapters.
+week1: { short: first steps }
+week2:
+  short: lists
+  needs:
+    1: the time complexity
+week3:
+  short: one loop
+  needs:
+    1: the time complexity
+week4:
+  short: hashing
+  needs:
+    2: the list that grows
+    3: the prefix sums
+week5:
+  short: sorting
+  needs:
+    2: the positions in a list
+week6:
+  short: classes
+  needs:
+    2: the linked list
+    4: the maps
+week7:
+  short: trees
+  needs:
+    5: the recursion of merge sort
+    6: the stack
+week8:
+  short: graphs
+  needs:
+    4: the maps
+    7: the recursion and the call stack
+week9:
+  short: choices
+  needs:
+    3: the tests with random inputs
+    7: the search through a tree of decisions
+week10:
+  short: subproblems
+  needs:
+    7: the recursion and the call stack
+    8: the way back along a shortest path
+    9: the coins and the masks
+week11:
+  short: "deque, heap"
+  needs:
+    3: the sliding window
+    5: the idea of heapsort
+    6: the stack and the classes
+week12:
+  short: search trees
+  needs:
+    4: the sets
+    5: the binary search
+    6: the objects with addresses
+week13:
+  short: directions
+  needs:
+    8: the class for graphs and the searches
+    10: the counting of coin sequences
+week14:
+  short: distances
+  needs:
+    8: breadth-first search
+    11: the heap
+    13: the directed graphs
+week15:
+  short: components
+  needs:
+    7: the trees
+    8: the components of a graph
+    9: the exchange argument
+    14: the class for graphs with weights
+week16:
+  short: flows
+  needs:
+    8: the two searches
+week17:
+  short: CPU
+  needs:
+    2: undefined behaviour
+    3: the prefix sums
+week18:
+  short: heaps
+  needs:
+    11: the heap
+    14: Dijkstra's algorithm
+week19:
+  short: A*
+  needs:
+    14: the condition of Dijkstra's algorithm
+    18: the graphs and the heaps
+week20:
+  short: hierarchies
+  needs:
+    14: the loop of Floyd and Warshall
+    18: the graphs, the heaps and the version numbers
+    19: the search from both ends
+week21:
+  short: text search
+  needs:
+    18: the layout of the graphs
+week22:
+  short: PageRank
+  needs:
+    18: the version numbers
+    19: the reverse graph
+week23:
+  short: vectors
+  needs:
+    21: the heap with the best results
+week24:
+  short: HNSW
+  needs:
+    18: the version numbers
+    21: the ranking of texts
+    23: the distances between vectors
+week25:
+  short: memory
+  needs:
+    5: the binary search
+week26:
+  short: B+ trees
+  needs:
+    12: the balanced search trees
+    25: the static tree
+week27:
+  short: buffer pool
+  needs:
+    6: the cache with LRU
+week28:
+  short: hash tables
+  needs:
+    4: the hash functions and the collisions
+    25: the loads that overlap
+    27: the shards
+week29:
+  short: tries
+  needs:
+    26: the B+ tree
+    28: the comparison of 16 bytes at once
+week30:
+  short: places
+  needs:
+    26: the bulk load
+    28: the bit masks
+week31:
+  short: LSM trees
+  needs:
+    25: the loads that overlap
+    26: the B+ tree
+week32:
+  short: MVCC
+  needs:
+    26: the B+ tree and its tests
+    27: the buffer pool
+    31: the snapshots
+week33:
+  short: measuring
+  needs:
+    23: the chains of additions
+    25: the caches and the TLB
+week34:
+  short: SIMD
+  needs:
+    33: the costs of instructions and branches
+week35:
+  short: sorting
+  needs:
+    5: quicksort and its worst case
+    25: the search without branches
+    33: the wrong guesses of the CPU
+    34: the compress instruction
+week36:
+  short: queries
+  needs:
+    28: the Swiss table
+    34: the columns and the compress instruction
+    35: the bins of the radix sort
+week37:
+  short: parsers
+  needs:
+    21: the varints and Stream VByte
+    31: the multiplication without carries
+    34: the tables in registers
+    36: the morsels
+week38:
+  short: lock-free
+  needs:
+    32: the latches and the check of histories
+    36: the morsels
+week39:
+  short: allocators
+  needs:
+    25: the pages and the TLB
+    27: the buffer pool
+    31: the log and its group commit
+    38: the ring buffers
+week40:
+  short: capstone
+  needs:
+    20: the route planner
+    24: the vector search
+    31: the LSM store
+    33: the open loop
+    36: the query engine
+    39: the batches
+week41:
+  short: GPUs
+  needs:
+    25: Little's law and the caches
+    34: the masks for lanes
+    36: the morsels
+    38: the locks
+week42:
+  short: scans
+  needs:
+    3: the prefix sums and the largest sum
+    4: the hash value of a text
+    33: the transpose in blocks
+    34: the filter with compress
+    37: the strings of JSON
+    38: acquire and release
+    41: warps, blocks and shared memory
+week43:
+  short: sorts, tables
+  needs:
+    5: the merge
+    17: a histogram for each thread
+    28: open addressing and cuckoo hashing
+    35: the radix sort
+    36: the groups
+    38: compare-and-swap
+    41: more work for lanes that are done
+    42: the scan with look-back
+week44:
+  short: large graphs
+  needs:
+    8: the breadth-first search
+    14: the shortest paths
+    15: union-find
+    18: a graph in rows
+    20: the hierarchy of a road network
+    22: push and pull
+    38: compare-and-swap
+    41: the time of a warp
+    42: the scan and the filter
+    43: random loads

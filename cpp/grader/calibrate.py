@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the benchmark of one week many times and calculates the speed goals.
 
-    grader/calibrate.py --week 17 [--runs 20] [--cpus 0-3] [--threads 4] [--margin 0.85]
+    grader/calibrate.py --week 17 [--task task3] [--runs 20] [--cpus 0-3] [--threads 4] [--margin 0.85]
 
 First, build the release preset with the reference solutions. CALIBRATION.md
 gives the procedure. For each goal, the script shows the speedups of the runs,
@@ -17,6 +17,7 @@ import sys
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("--week", type=int, required=True)
+parser.add_argument("--task", default="", help="only the benchmarks whose names start with this, for example task3")
 parser.add_argument("--runs", type=int, default=20)
 parser.add_argument("--cpus", default="0-3")
 parser.add_argument("--threads", type=int, default=4)
@@ -32,7 +33,7 @@ line = re.compile(r"^(task\d+ .*?)\s+baseline .* speedup\s+([\d.]+)x ±\s*(\d+)%
 
 speedups, spreads, goals = {}, {}, {}
 for r in range(args.runs):
-    out = subprocess.run(["taskset", "-c", args.cpus, bench], env=env, capture_output=True, text=True).stdout
+    out = subprocess.run(["taskset", "-c", args.cpus, bench, *([args.task] if args.task else [])], env=env, capture_output=True, text=True).stdout
     for text in out.splitlines():
         m = line.match(text)
         if m:
