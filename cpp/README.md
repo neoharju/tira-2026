@@ -2,11 +2,12 @@
 
 This file is written in ASD-STE100 Simplified Technical English (Issue 9).
 
-This folder has the starting code for the tasks of weeks 1–40. It has one file
+This folder has the starting code for the tasks of weeks 1–41. It has one file
 and some tests for each task. From week 17 on, it also has benchmarks with the
 speed goals. The course material gives the descriptions of the tasks. Week 40
 is different: it has complete systems in place of tasks (see "Notes for weeks
-35–40").
+35–40"). Weeks 41–48 are programs for a GPU, and they have their own presets
+(see "Part VI: programs for the GPU").
 
 ## Equipment
 
@@ -70,9 +71,33 @@ Then the compiler is `~/gcc16/bin/g++`. The programs that it builds find its
 libraries (`libstdc++`, `libgomp` and the sanitizers) in `~/gcc16/lib`. No
 other settings are necessary.
 
+For weeks 41–48, you need this equipment in addition to GCC 16:
+
+* A GPU from NVIDIA with compute capability 7.5 or newer (Turing, 2018). This
+  [list](https://developer.nvidia.com/cuda-gpus) gives the compute capability
+  of each GPU. The tests for BF16 need 8.0, and the tests for FP8 need 8.9.
+  They skip themselves on an older GPU.
+* The NVIDIA driver, version 580 or newer. In WSL 2, install only the driver
+  for Windows.
+* CUDA 13.5 or newer. Older versions do not accept GCC 16 and C++23.
+* CMake 3.25 or newer, as for the other weeks.
+
+NVIDIA's [installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
+tells you how to install CUDA for the full system. You can also install it from
+conda-forge without root rights, into the folder `~/cuda13` (about 500 MB), with
+the same micromamba as for GCC 16:
+
+```bash
+./bin/micromamba create -y -p ~/cuda13 -c conda-forge cuda-nvcc-impl=13.5 cuda-cudart-dev=13.5 cccl=3.5 cuda-sanitizer-api=13.5 cuda-gdb=13.5 cuda-cuobjdump=13.5
+```
+
+The profilers Nsight Systems and Nsight Compute are not in this folder. They
+are parts of the full CUDA Toolkit. You can also download them from
+[NVIDIA](https://developer.nvidia.com/tools-overview).
+
 ## How to build and test
 
-There are four build presets:
+There are four build presets for weeks 1–40:
 
 | Preset | Use |
 | --- | --- |
@@ -149,6 +174,48 @@ mkdir -p corpus && ./build/fuzz/week26/w26_fuzz -max_total_time=60 corpus
 ```bash
 ./build/fuzz/week26/w26_fuzz crash-...
 ```
+
+## Part VI: programs for the GPU
+
+Weeks 41–48 have two presets. Each of them builds only these weeks:
+
+| Preset | Use |
+| --- | --- |
+| `gpu-debug` | When you write code. The library does a check of each index, and each test runs in `compute-sanitizer` two times. `w41.task1` finds wrong addresses, and `w41.task1.races` finds threads of a block that use shared memory without a barrier. |
+| `gpu` | When you measure, and for the tests at full speed. |
+
+Tell CMake where `nvcc` is with the variable `CUDACXX`. This is not necessary
+if `nvcc` is in your `PATH` or in `/usr/local/cuda`:
+
+```bash
+CUDACXX=$HOME/cuda13/bin/nvcc cmake --preset gpu-debug -DCMAKE_CXX_COMPILER=$HOME/gcc16/bin/g++
+```
+
+```bash
+cmake --build --preset gpu-debug --target w41_test
+```
+
+```bash
+ctest --preset gpu-debug -R w41.task1
+```
+
+The same commands work with `gpu`. The build makes code for the GPU of your
+computer. If the computer has no GPU, give an architecture yourself, for
+example `-DCMAKE_CUDA_ARCHITECTURES=89`. Then you can build the programs, but
+you cannot run them.
+
+* The files `*.cu` contain code for the GPU. `nvcc` compiles them, and it uses
+  GCC for the code of the host. A task that needs no kernel is a `.cpp` file.
+* A program that makes an illegal access can stop with an error at a later
+  call, for example at `stream.sync()`. The preset `gpu-debug` shows the
+  correct line.
+* `w41_costs` measures the time of a launch and of a copy (chapter 41).
+* Nsight Compute reads hardware counters. On Linux, only the administrator can
+  use them at first. The error is then `ERR_NVGPUCTRPERM`, and
+  [this page](https://developer.nvidia.com/ERR_NVGPUCTRPERM) tells how the
+  administrator changes it. Nsight Systems does not need this permission.
+* The speed goals are not calibrated yet, and a comment `// provisional` marks
+  them in the code.
 
 ## Speed goals
 
@@ -247,6 +314,8 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 39 | 1–3, 6, 8 | `week39/task1_arena.hpp` … `week39/task3_thread_cache.hpp`, `week39/task6_log.hpp`, `week39/task8_pool.hpp` (classes) |
 | 39 | 4, 5, 7 | `week39/task4_fragmentation.cpp`, `week39/task5_direct.cpp`, `week39/task7_reader.cpp` |
 | 40 | 1–4 | the folder `week40/systems`, which your teacher gives you |
+| 41 | 1, 2, 4, 6–8 | `week41/task1_blend.cu` … `week41/task8_accelerations.cu` |
+| 41 | 3, 5 | `week41/task3_busy.cpp`, `week41/task5_blocks.cpp` (they run on the host) |
 
 `tasks.hpp` in the folder of each week tells what each function must do. Some
 weeks also have a header with code that the tasks use, for example
@@ -286,6 +355,7 @@ own copies.
   SSD with 1.5 GB of free space. `/tmp` is often in memory, and then you
   measure no disk.
 * **Week 40:** each system makes its own data and its own requests.
+* **Week 41:** generated images, groups of numbers, and bodies.
 
 ## Notes for weeks 33 and 34
 

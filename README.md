@@ -77,6 +77,7 @@ Each part of the course has a folder with one file for each chapter:
 | --- | --- | --- |
 | `_material_1`, `_material_2` | Parts I–II with C++ and Python | English |
 | `_material_3`, `_material_4`, `_material_5` | Parts III–V with C++ | English |
+| `_material_6` | Part VI with CUDA | English |
 | `_osa_1`, `_osa_2` | Parts I–II with Python: the original course | Finnish |
 
 The front matter of a chapter lists its sections. The navigation and the

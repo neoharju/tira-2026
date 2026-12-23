@@ -37,7 +37,8 @@ It shows a summary. It writes the summary and the output of each step to the
    tests pass in the two presets. These weeks have no `tsan` tests and no
    benchmark, thus steps 5 to 8 are only for the later weeks. The time limit of
    10 seconds for each task shows if an algorithm is too slow.
-5. In the sandbox, on the cores of `--cpus`, with a time limit for each step:
+5. In weeks 17–40, in the sandbox, on the cores of `--cpus`, with a time limit
+   for each step:
    1. It builds and runs the tests of the week in the `debug` preset (GCC 16,
       AddressSanitizer and UndefinedBehaviorSanitizer).
    2. It builds and runs the tests in the `tsan` preset (ThreadSanitizer).
@@ -55,6 +56,12 @@ It shows a summary. It writes the summary and the output of each step to the
    1.5 GB of free space. The grader makes a new folder in it for each
    submission, and it removes this folder at the end.
 
+9. Weeks 41–48 run on a GPU. The grader builds and runs the tests in the preset
+   `gpu-debug`, where each test runs in `compute-sanitizer` two times
+   (`memcheck` and `racecheck`), and then in the preset `gpu`. After this, it
+   runs the benchmark of the preset `gpu` as in step 5. The rule for a task is
+   the same as in step 6.
+
 ## The sandbox
 
 Each build and each run occurs in a
@@ -65,6 +72,8 @@ Each build and each run occurs in a
   sandbox cannot see other processes.
 * The system (`/usr`, `/etc`, the compilers) is **read-only**. `/home` and all
   other folders that the sandbox does not mount do not exist in it.
+* In weeks 41–48, the sandbox also has the device files of the GPU
+  (`/dev/nvidia*`). In the other weeks, they do not exist in it.
 * The code can write only to the temporary copy of the template, to a private
   `/tmp`, and in week 39 to its folder on the SSD. The data sets
   (`TIRA_DATA`) are read-only.
@@ -90,6 +99,11 @@ useless.
 
 * GCC 16 (`TIRA_GCC`), Clang with the OpenMP runtime of LLVM (`TIRA_CLANG`),
   CMake, bubblewrap, `taskset` (util-linux) and Python 3.
+* For weeks 41–48: a GPU with compute capability 8.9 or newer, the NVIDIA driver
+  (version 580 or newer) and CUDA 13.5 (`TIRA_NVCC` is the path of `nvcc`). Use
+  a computer with no other programs on the GPU, and run only one grader for
+  each GPU. If students can log in to the computer, let them read the hardware
+  counters of the driver, because Nsight Compute needs them.
 * For week 39: a kernel that lets a program use io_uring
   (`kernel.io_uring_disabled=0`), and an SSD.
 * The sandbox does not download doctest. The grader downloads `doctest.h` one
