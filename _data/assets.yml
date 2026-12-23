@@ -10,6 +10,7 @@ hash:
   /assets/js/viz-gpu.js: c84efed1ff
   /assets/js/viz-graphs.js: d4769d33ce
   /assets/js/viz-hardware.js: bc70795b14
+  /assets/js/viz-heap.js: b951ab84ad
   /assets/js/viz-indexes.js: 0362fa938d
   /assets/js/viz-kit.js: b318b39233
   /assets/js/viz-lsm.js: fd7904372c
@@ -52,6 +53,7 @@ viz:
   bst: trees
   buffer-pool: pages
   bulk-load: memory
+  bump-arena: heap
   cache-lines: hardware
   cache-policies: pages
   ch-contract: speedups
@@ -96,6 +98,7 @@ viz:
   graph-bfs: graphs
   graph-dfs: graphs
   greedy-graph: vector
+  group-commit: heap
   group-ids: query
   hash-flooding: pages
   hash-ring: pages
@@ -123,6 +126,7 @@ viz:
   lsm-compaction: lsm
   lsm-tree: lsm
   lz4-decode: parse
+  malloc-heap: heap
   mask-compress: simd
   matching: graphs
   maxscore: web
@@ -140,11 +144,13 @@ viz:
   null-add: query
   open-addressing: pages
   open-loop: perf
+  page-cache: heap
   parse-race: parse
   partition-inplace: sort
   partition-table: sort
   perfect-hash: query
   playlist: arrays
+  pool-batch: heap
   power-iteration: web
   pq-adc: vector
   prefetch-lines: memory
@@ -153,6 +159,7 @@ viz:
   pshufb-popcount: simd
   push-pull: web
   queens: trees
+  queue-depth: heap
   radix-join: query
   radix-threads: sort
   random-surfer: web
@@ -179,10 +186,13 @@ viz:
   simd-lanes: hardware
   simd-width: simd
   simhash: vector
+  size-class-span: heap
+  size-classes: heap
   skip-list: lsm
   slotted-page: pages
   sort-cloud: sort
   sort-race: sort
+  span-fragmentation: heap
   spanning: graphs
   spy-reorder: web
   static-btree: memory
@@ -194,6 +204,7 @@ viz:
   swar-digits: parse
   swiss-probe: pages
   table-lookup: lsm
+  thread-caches: heap
   thread-scaling: memory
   topdown-slots: perf
   topo: graphs
@@ -205,6 +216,7 @@ viz:
   tree-recursion: trees
   two-values: arrays
   union-find: graphs
+  uring-rings: heap
   utf8-lookup: parse
   varint: web
   vec-metrics: vector
