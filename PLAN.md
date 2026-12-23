@@ -869,6 +869,43 @@ memory and its own stream. NCCL accepts this since version 2.30 with
 **Read:** Thakur, Rabenseifner & Gropp, *Optimization of Collective
 Communication Operations in MPICH* (2005); the documentation of NCCL.
 
+### Week 49 — Simulating a Quantum Computer (optional)
+
+This week is an additional chapter, and no other week needs it. It is also for
+physics students who work with quantum computing.
+
+**Content:** the state of n qubits as an array of 2^n complex numbers; a gate
+as a 2 × 2 matrix on pairs with the distance 2^k; small distances in one
+register; all cores; blocks for the cache, and gates that become one larger
+gate; the same loops on the GPU, and the limit of its memory (29 qubits with
+single precision need 4.3 GB); Grover's search; the quantum Fourier transform
+and its relation to the FFT; MaxCut with QAOA.
+
+**The physics is in notes.** The chapter needs only complex numbers and
+matrices of 2 × 2. Separate notes explain the physics: qubits and
+superposition, Dirac notation, measurement and the Born rule, gates as unitary
+operators, entanglement, and interference. A reader can go past each note
+and still do all tasks.
+
+**The chapter must say clearly:** the simulation has no quantum speedup. For N
+items, Grover's search uses about √N steps on a quantum computer, but the
+simulation does about N·√N work. A usual search does N.
+
+**Tasks (8):** one gate · the gate with AVX2 · all cores · blocks and fused
+gates · the gate on the GPU · Grover's search · the quantum Fourier transform,
+with an FFT as the check · MaxCut with QAOA
+
+**Tests:** the sum of all probabilities stays 1; a gate and then its inverse
+give the start state again; small circuits agree with full matrices.
+
+**Bonus:** the state on two GPUs, where a gate on the highest qubit needs an
+exchange (this uses week 48).
+
+**Read:** Grover, *A fast quantum mechanical algorithm for database search*
+(1996); Farhi, Goldstone & Gutmann, *A Quantum Approximate Optimization
+Algorithm* (2014); Häner & Steiger, *0.5 Petabyte Simulation of a 45-Qubit
+Quantum Circuit* (2017); the documentation of cuQuantum.
+
 ### Infrastructure
 
 One GPU node for development and a different GPU node for the grader. The
