@@ -49,7 +49,7 @@ from pathlib import Path
 FENCE = re.compile(r"^(\s*)```(\S*)\s*$")
 NOTE = re.compile(r"{%-?\s*comment\s*-?%}\s*code:\s*([\w +-]+?)\s*{%-?\s*endcomment\s*-?%}")
 CONTROL = {"for", "if", "while", "do", "switch", "return", "auto", "const", "try", "delete", "throw", "goto"}
-TYPES = ("struct ", "class ", "enum ", "union ")
+STRING = re.compile(r'"(\\.|[^"\\])*"|\'(\\.|[^\'\\])\'')
 
 
 def blocks(text):
@@ -80,7 +80,7 @@ def chunks(code):
     """The top-level pieces of C++ code: [(text, is a definition, name)]."""
     out, cur, depth, paren = [], [], 0, 0
     for line in code.split("\n"):
-        bare = re.sub(r'"(\\.|[^"\\])*"|\'(\\.|[^\'\\])\'', '""', line.split("//")[0])
+        bare = STRING.sub('""', line).split("//")[0]
         if not cur and not line.strip():
             continue
         cur.append(line)
@@ -111,6 +111,7 @@ def chunks(code):
         if code.startswith(("constexpr ", "inline constexpr", "static_assert")):
             m = re.match(r"(?:inline\s+)?constexpr\s+[\w:<>, ]+?\s+(\w+)\s*(=|\{|\()", code)
             result.append((c, True, m.group(1) if m else code)); continue
+        code = "\n".join(STRING.sub('""', x).split("//")[0] for x in code.split("\n"))  # they can have braces too
         body = code.find("{")
         head = code[:body] if body >= 0 else code
         sig = re.sub(r"\[\[\w+\]\]\s*", "", head)
@@ -157,7 +158,9 @@ def with_methods(cls, code):
         if not is_function:
             raise ValueError("a block with the note `in` can only have functions")
         if start is None:
-            at = next((k for k, x in enumerate(lines) if x.startswith("private:")), len(lines) - 1)
+            types = re.findall(r"^    (?:struct|class|enum class|enum|using) (\w+)", cls, re.M)
+            below = any(re.search(rf"\b{t}\b", text.split("{")[0]) for t in types)
+            at = len(lines) - 1 if below else next((k for k, x in enumerate(lines) if x.startswith("private:")), len(lines) - 1)
             lines[at:at] = new + [""]
         else:
             end = start if lines[start].endswith("}") else next(k for k in range(start, len(lines)) if lines[k].startswith("    }"))
@@ -328,6 +331,14 @@ def run_cpp(found, notes, report, folder):
         # A newer definition takes the place of the older one, so the functions that call it still find it.
         # If the block also has new names, it goes to the end, because it probably needs them.
         fresh = any(n not in defs for _, n in new)
+        # But if it begins with a newer version of something, everything stays where it was, and a new name
+        # comes after the one before it. (This is how you would change your own file.)
+        if fresh and new[0][1] in defs:
+            places = list(defs)
+            for (_, before), (_, n) in zip(new, new[1:]):
+                if n not in places:
+                    places.insert(places.index(before) + 1, n)
+            defs, fresh = {n: defs.get(n, "") for n in places}, False
         for _, n in new:
             if fresh:
                 defs.pop(n, None)
