@@ -1,5 +1,5 @@
 /* Site behaviour: theme, zen mode, navigation, table of contents, code blocks,
-   math, search and the animated graph on the front page. No dependencies. */
+   math and search. No dependencies. */
 (() => {
   "use strict";
 
@@ -559,7 +559,8 @@
     search.loading = fetch(url, { credentials: "same-origin" })
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((docs) => {
-        search.docs = docs.map((d) => {
+        // The index has the pages of both languages. The search looks at the pages in the language of this one.
+        search.docs = docs.filter((d) => !d.l || d.l === root.lang).map((d) => {
           const text = (d.c || "").replace(/\s+/g, " ").trim();
           const sections = Array.isArray(d.s) ? d.s.map((s) => (typeof s === "string" ? s : s.title || "")) : [];
           return { ...d, text, ntext: norm(text), ntitle: norm(d.t || ""), sections, nsections: sections.map(norm) };
@@ -616,7 +617,7 @@
         }
       }
       if (!ok) continue;
-      if (/\/osa\d+\/$/.test(d.u)) score += 3;
+      if (d.k) score += 3;
       search.results.push({ d, score, firstHit, sectionHit });
     }
     search.results.sort((a, b) => b.score - a.score);
@@ -714,110 +715,6 @@
     $$("[data-kbd-mod]").forEach((k) => { k.textContent = mac ? "⌘ K" : "Ctrl K"; });
   }
 
-  /* ------------------------------------------------- Front page graph art */
-  function initHeroGraph() {
-    const svg = $("#hero-graph");
-    if (!svg) return;
-    const NS = "http://www.w3.org/2000/svg";
-    const nodes = [
-      [70, 70], [175, 48], [290, 62], [385, 105], [110, 165], [215, 140], [330, 175],
-      [55, 265], [165, 245], [270, 250], [385, 260], [115, 345], [225, 340], [335, 345],
-    ];
-    const edges = [
-      [0, 1], [1, 2], [2, 3], [0, 4], [1, 5], [2, 5], [2, 6], [3, 6], [4, 5], [5, 6],
-      [4, 7], [4, 8], [5, 9], [6, 9], [6, 10], [7, 8], [8, 9], [9, 10], [7, 11], [8, 12],
-      [9, 12], [9, 13], [10, 13], [11, 12], [12, 13],
-    ];
-    const adj = nodes.map(() => []);
-    edges.forEach(([a, b], i) => { adj[a].push([b, i]); adj[b].push([a, i]); });
-    const eEls = edges.map(([a, b]) => {
-      const l = document.createElementNS(NS, "line");
-      l.setAttribute("x1", nodes[a][0]); l.setAttribute("y1", nodes[a][1]);
-      l.setAttribute("x2", nodes[b][0]); l.setAttribute("y2", nodes[b][1]);
-      l.setAttribute("class", "hg-edge");
-      svg.appendChild(l);
-      return l;
-    });
-    const nEls = nodes.map(([x, y], i) => {
-      const g = document.createElementNS(NS, "g");
-      g.setAttribute("class", "hg-node");
-      g.setAttribute("transform", `translate(${x} ${y})`);
-      const c = document.createElementNS(NS, "circle");
-      c.setAttribute("r", "15");
-      const t = document.createElementNS(NS, "text");
-      t.textContent = String(i + 1);
-      g.append(c, t);
-      svg.appendChild(g);
-      return g;
-    });
-    const label = document.createElementNS(NS, "text");
-    label.setAttribute("class", "hg-label");
-    label.setAttribute("x", "18");
-    label.setAttribute("y", "388");
-    svg.appendChild(label);
-
-    let timers = [];
-    let running = false;
-    let visible = true;
-    let src = 4;
-
-    function clear() {
-      nEls.forEach((n) => n.setAttribute("class", "hg-node"));
-      eEls.forEach((e) => e.setAttribute("class", "hg-edge"));
-    }
-
-    function wave() {
-      clear();
-      const dist = new Array(nodes.length).fill(-1);
-      const via = new Array(nodes.length).fill(-1);
-      dist[src] = 0;
-      const queue = [src];
-      for (let i = 0; i < queue.length; i++) {
-        const v = queue[i];
-        for (const [w, e] of adj[v]) if (dist[w] < 0) { dist[w] = dist[v] + 1; via[w] = e; queue.push(w); }
-      }
-      const depth = Math.max(...dist);
-      label.textContent = `LEVEYSHAKU · ALKUSOLMU ${src + 1}`;
-      nEls[src].setAttribute("class", "hg-node is-src");
-      for (let d = 1; d <= depth; d++) {
-        timers.push(setTimeout(() => {
-          dist.forEach((dv, v) => {
-            if (dv === d) {
-              nEls[v].setAttribute("class", "hg-node is-lit");
-              eEls[via[v]].setAttribute("class", "hg-edge is-lit");
-            }
-          });
-        }, d * 650));
-      }
-      timers.push(setTimeout(() => {
-        src = (src + 5) % nodes.length;
-        if (running) wave();
-      }, depth * 650 + 2600));
-    }
-
-    function start() {
-      if (running || !visible || document.hidden) return;
-      running = true;
-      wave();
-    }
-    function stop() {
-      running = false;
-      timers.forEach(clearTimeout);
-      timers = [];
-    }
-
-    if (reducedMotion.matches) {
-      wave();
-      stop();
-      return;
-    }
-    new IntersectionObserver((entries) => {
-      visible = entries[0].isIntersecting;
-      if (visible) start(); else stop();
-    }).observe(svg);
-    document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
-  }
-
   /* ------------------------------------------------------------- Wiring */
   function init() {
     $$("[data-theme-toggle]").forEach((b) => b.addEventListener("click", toggleTheme));
@@ -842,7 +739,6 @@
     initFigureFolds();
     buildToc();
     initSearch();
-    initHeroGraph();
 
     const prose = $$(".main .prose");
     proseWords = prose.reduce((n, p) => n + (p.textContent.match(/\S+/g) || []).length, 0);

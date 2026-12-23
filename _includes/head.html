@@ -32,15 +32,20 @@ the modules of its part (`viz` in _config.yml), as before.
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 {%- endif %}
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>{% if page.title and page.url != "/" %}{{ page.title }} – {% endif %}{{ site.title }}</title>
-<meta name="description" content="{{ page.description | default: site.description | strip_html | normalize_whitespace | truncate: 160 | escape }}">
+{%- capture title %}{% if page.title and page.layout != "home" %}{{ page.title }} – {% endif %}{{ ui.site_title }}{% endcapture %}
+<title>{{ title }}</title>
+<meta name="description" content="{{ page.description | default: ui.site_description | strip_html | normalize_whitespace | truncate: 160 | escape }}">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1525" media="(prefers-color-scheme: dark)">
-<meta property="og:title" content="{% if page.title and page.url != '/' %}{{ page.title }} – {% endif %}{{ site.title }}">
+<meta property="og:title" content="{{ title | escape }}">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="{% if lang == "en" %}en_GB{% else %}fi_FI{% endif %}">
 <link rel="canonical" href="{{ page.url | absolute_url }}">
+{%- if page.other %}
+<link rel="alternate" hreflang="{{ lang }}" href="{{ page.url | absolute_url }}">
+<link rel="alternate" hreflang="{{ ui.other }}" href="{{ page.other | absolute_url }}">
+{%- endif %}
 <link rel="icon" href="{{ '/assets/img/favicon.svg' | relative_url }}" type="image/svg+xml">
 <link rel="preload" href="{{ '/assets/fonts/geist-latin-wght-normal.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}?v={{ hash['/assets/css/main.css'] | default: v }}">
@@ -49,6 +54,9 @@ the modules of its part (`viz` in _config.yml), as before.
 {%- endif %}
 <script src="{{ '/assets/js/boot.js' | relative_url }}?v={{ hash['/assets/js/boot.js'] | default: v }}"></script>
 <script defer src="{{ '/assets/js/site.js' | relative_url }}?v={{ hash['/assets/js/site.js'] | default: v }}"></script>
+{%- if page.layout == "home" %}
+<script defer src="{{ '/assets/js/home.js' | relative_url }}?v={{ hash['/assets/js/home.js'] | default: v }}" data-worker="{{ '/assets/js/home-worker.js' | relative_url }}?v={{ hash['/assets/js/home-worker.js'] | default: v }}" data-font="{{ '/assets/fonts/geist-latin-wght-normal.woff2' | relative_url }}"></script>
+{%- endif %}
 {%- if has_math %}
 <script defer src="{{ '/assets/katex/katex.min.js' | relative_url }}"></script>
 <script defer src="{{ '/assets/katex/contrib/auto-render.min.js' | relative_url }}"></script>

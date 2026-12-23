@@ -4,7 +4,7 @@ permalink: /kaikki1/
 hide: true
 
 layout: collection
-collection-label: material_1 # Name of the collection to include
+collection-label: osa_1 # Name of the collection to include
 ---
 
 # Kaikki materiaali (I-osa)

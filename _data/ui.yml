@@ -3,6 +3,21 @@
 # _config.yml) and falls back to site.lang. The scripts carry the same strings
 # in assets/js/site.js and assets/js/viz-core.js.
 fi:
+  site_title: Tietorakenteet ja algoritmit (unofficial)
+  site_subtitle: kevät 2026
+  site_description: Helsingin yliopiston kurssin Tietorakenteet ja algoritmit verkkomateriaali (kevät 2026).
+  home: /fi/
+  other: en
+  other_home: /
+  other_short: EN
+  other_title: In English
+  other_aria: Read this page in English
+  other_home_aria: Go to the English front page
+  chapters_title: Materiaali
+  chapters_lead: "%c lukua kahdessa osassa. Jokainen luku vastaa yhtä kurssiviikkoa."
+  open_part: Avaa
+  tour_label: Kurssin osat
+  tour_pause: Pysäytä animaatio
   home_aria: etusivu
   skip_link: Siirry sisältöön
   nav_label: Navigointi
@@ -40,6 +55,21 @@ fi:
   university: Helsingin yliopisto
   department: Tietojenkäsittelytieteen osasto
 en:
+  site_title: Data Structures and Algorithms (unofficial)
+  site_subtitle: in modern C++
+  site_description: A course in six parts, from lists and sorting to the code inside databases, search engines and GPUs, in modern C++.
+  home: /
+  other: fi
+  other_home: /fi/
+  other_short: FI
+  other_title: Suomeksi
+  other_aria: Lue tämä sivu suomeksi
+  other_home_aria: Siirry suomenkieliselle etusivulle
+  chapters_title: The chapters
+  chapters_lead: "%c chapters in %p parts, with one chapter for each week."
+  open_part: Open
+  tour_label: The parts of the course
+  tour_pause: Pause the animation
   home_aria: front page
   skip_link: Skip to content
   nav_label: Navigation

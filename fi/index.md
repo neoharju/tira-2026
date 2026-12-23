@@ -1,11 +1,11 @@
 ---
 title: Etusivu
-permalink: /
+permalink: /fi/
 layout: home
+nav: 1
+other: /
 hero:
-  eyebrow: Helsingin yliopisto
-  title_start: Tietorakenteet
-  title_end: ja algoritmit
+  title: Tietorakenteet ja algoritmit
   lead: Kurssin tavoitteena on syventää ohjelmointitaitoa ja opettaa ajattelua ja tekniikoita, joiden avulla voi toteuttaa ohjelmia, jotka toimivat oikein ja tehokkaasti kaikissa tilanteissa.
   actions:
     - title: Aloita materiaali
@@ -17,15 +17,6 @@ hero:
     - title: Discord
       url: https://study.cs.helsinki.fi/discord/join/tira
       icon: chat
-  stats:
-    - label: Laajuus
-      value: 2 × 5 op
-    - label: Viikkoja
-      value: "16"
-    - label: Tehtäviä
-      value: "128"
-    - label: Kieli
-      value: Python
 ---
 
 ## Kurssin suorittaminen
@@ -34,7 +25,7 @@ Kurssi muodostuu kahdesta 5 op laajuisesta osasuorituksesta. Kurssi suoritetaan 
 
 Kurssi järjestetään samalla tavalla Helsingin yliopiston tutkinto-opiskelijoille ja Avoimen yliopiston opiskelijoille.
 
-[Kysymyksiä ja vastauksia](kysymykset)
+[Kysymyksiä ja vastauksia](../kysymykset/)
 
 ## Luennot ja ohjaus
 
@@ -80,7 +71,7 @@ Korvaavat tentit järjestetään 12.3. ja 26.3. klo 16 alkaen.
 Kurssin II-osan tentti järjestetään 8.5. klo 13 alkaen Kumpulan kampuksella.
 Korvaavat tentit järjestetään 21.5. klo 16 alkaen ja 4.6. klo 13 alkaen.
 
-Lisätietoa tenteistä on [tenttiohjeessa](tenttiohje). Sinun tulee ilmoittautua tenttiin viimeistään kolme päivää ennen tenttiä.
+Lisätietoa tenteistä on [tenttiohjeessa](../tenttiohje/). Sinun tulee ilmoittautua tenttiin viimeistään kolme päivää ennen tenttiä.
 
 ## Yhteystiedot
 

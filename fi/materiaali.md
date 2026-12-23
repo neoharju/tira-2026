@@ -1,6 +1,7 @@
 ---
 title: Materiaali
 permalink: /materiaali/
+nav: 2
 ---
 
 # Materiaali

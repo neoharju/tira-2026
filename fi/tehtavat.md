@@ -1,6 +1,7 @@
 ---
 title: Tehtävät
 permalink: /tehtavat/
+nav: 3
 ---
 
 # Tehtävät

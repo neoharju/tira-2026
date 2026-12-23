@@ -1,52 +1,50 @@
 ---
 layout: base
 ---
+{%- include ui.html -%}
 {%- assign hero = page.hero -%}
+{%- assign parts = site.collections | where: "lang", lang -%}
+{%- assign n_chapters = 0 %}{% assign n_parts = 0 %}
+{%- for c in parts %}{% if c.docs.size > 0 %}{% assign n_chapters = n_chapters | plus: c.docs.size %}{% assign n_parts = n_parts | plus: 1 %}{% endif %}{% endfor -%}
 <section class="hero" aria-labelledby="hero-title">
-  <div class="hero-glow" aria-hidden="true"></div>
-  <div class="hero-content">
-    <p class="hero-eyebrow">
-      <span class="pill"><span class="pill-dot" aria-hidden="true"></span>{{ hero.eyebrow | default: "Helsingin yliopisto" }}</span>
-      <span class="hero-term">{{ site.subtitle }}</span>
-    </p>
-    <h1 class="hero-title" id="hero-title">{{ hero.title_start | default: "Tietorakenteet" }} <span class="grad-text">{{ hero.title_end | default: "ja algoritmit" }}</span></h1>
-    {%- if hero.lead %}
-    <p class="hero-lead">{{ hero.lead }}</p>
-    {%- endif %}
-    {%- if hero.actions %}
-    <div class="hero-actions">
-      {%- for a in hero.actions %}
-      {%- assign external = false %}{% if a.url contains "://" %}{% assign external = true %}{% endif %}
-      <a class="btn {% if a.primary %}btn-primary{% else %}btn-ghost{% endif %}" href="{% if external %}{{ a.url }}{% else %}{{ a.url | relative_url }}{% endif %}">
-        {%- if a.icon %}<svg class="icon"><use href="#i-{{ a.icon }}"/></svg>{% endif %}{{ a.title }}
-        {%- if a.primary %}<svg class="icon"><use href="#i-arrow-right"/></svg>{% elsif external %}<svg class="icon icon-ext"><use href="#i-external"/></svg>{% endif -%}
-      </a>
-      {%- endfor %}
-    </div>
-    {%- endif %}
-    {%- if hero.stats %}
-    <dl class="hero-stats">
-      {%- for s in hero.stats %}
-      <div><dt>{{ s.label }}</dt><dd>{{ s.value }}</dd></div>
-      {%- endfor %}
-    </dl>
-    {%- endif %}
+  <h1 class="hero-title" id="hero-title">{{ hero.title }}</h1>
+  <p class="hero-lead">{{ hero.lead }}</p>
+  <div class="hero-actions">
+    {%- for a in hero.actions %}
+    {%- assign external = false %}{% if a.url contains "://" %}{% assign external = true %}{% endif %}
+    <a class="btn {% if a.primary %}btn-primary{% else %}btn-ghost{% endif %}" href="{% if external %}{{ a.url }}{% else %}{{ a.url | relative_url }}{% endif %}">
+      {%- if a.icon %}<svg class="icon"><use href="#i-{{ a.icon }}"/></svg>{% endif %}{{ a.title }}
+      {%- if a.primary %}<svg class="icon"><use href="#i-arrow-right"/></svg>{% elsif external %}<svg class="icon icon-ext"><use href="#i-external"/></svg>{% endif -%}
+    </a>
+    {%- endfor %}
   </div>
-  <div class="hero-art" aria-hidden="true">
-    <svg class="hero-graph" id="hero-graph" viewBox="0 0 440 400" focusable="false"></svg>
+</section>
+
+<section class="tour" id="tour" aria-label="{{ ui.tour_label }}">
+  <div class="tour-stage"></div>
+  <div class="tour-tabs" role="group" aria-label="{{ ui.tour_label }}">
+    {%- for c in parts %}{% if c.docs.size > 0 %}
+    <button class="tour-tab" type="button" data-scene="{{ c.scene }}" data-href="{{ c.docs.first.url | relative_url }}" data-open="{{ ui.open_part }} {{ c.nav_title }}" aria-pressed="false">
+      <span class="tour-num">{{ c.nav_title }}</span><span class="tour-name">{{ c.name }}</span><span class="tour-track"><span class="tour-time"></span></span>
+    </button>
+    {%- endif %}{% endfor %}
+  </div>
+  <div class="tour-foot">
+    <p class="tour-say"></p>
+    <p class="tour-links"><a class="tour-open" href="#chapters-title"><span>{{ ui.open_part }}</span> <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></a><span class="tour-hint"></span></p>
+    <button class="icon-btn tour-pause" type="button" data-tour-pause aria-pressed="false" title="{{ ui.tour_pause }}" aria-label="{{ ui.tour_pause }}"><svg class="icon tour-stop" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon tour-go" aria-hidden="true"><use href="#i-play"/></svg></button>
   </div>
 </section>
 
 <section class="chapters" aria-labelledby="chapters-title">
   <div class="section-head">
-    <h2 id="chapters-title">Materiaali</h2>
-    {%- assign n_chapters = 0 %}{% assign n_parts = 0 %}
-    {%- for c in site.collections %}{% if c.label contains "material_" and c.docs.size > 0 %}{% assign n_chapters = n_chapters | plus: c.docs.size %}{% assign n_parts = n_parts | plus: 1 %}{% endif %}{% endfor %}
-    <p>{{ n_chapters }} lukua {% if n_parts == 2 %}kahdessa{% else %}{{ n_parts }}{% endif %} osassa. Jokainen luku vastaa yhtä kurssiviikkoa.</p>
+    <h2 id="chapters-title">{{ ui.chapters_title }}</h2>
+    <p>{{ ui.chapters_lead | replace: "%c", n_chapters | replace: "%p", n_parts }}</p>
   </div>
-  {%- for c in site.collections %}{% unless c.label == "posts" %}{% if c.docs.size > 0 %}
+  {%- for c in parts %}{% if c.docs.size > 0 %}
   <div class="chapter-group">
-    <h3 class="chapter-group-title">{{ c.nav_title }} <span>{{ c.nav_subtitle }}</span></h3>
+    <h3 class="chapter-group-title">{{ c.nav_title }}: {{ c.name }} <span>{{ c.nav_subtitle }}</span></h3>
+    <p class="chapter-group-about">{{ c.about }}</p>
     <ol class="chapter-grid">
       {%- for p in c.docs %}
       {%- assign num = p.title | split: "." | first %}
@@ -60,7 +58,7 @@ layout: base
           <span class="chapter-name">{{ name }}</span>
           {%- if p.sections %}
           <span class="chapter-sections">
-            {%- for s in p.sections limit: 3 %}{{ s.title | default: s | remove: '"' }}{% unless forloop.last %} · {% endunless %}{% endfor %}
+            {%- for s in p.sections limit: 3 %}{{ s.title | default: s | remove: '"' | remove: "\" }}{% unless forloop.last %} · {% endunless %}{% endfor %}
             {%- if p.sections.size > 3 %} · …{% endif -%}
           </span>
           {%- endif %}
@@ -69,7 +67,7 @@ layout: base
       {%- endfor %}
     </ol>
   </div>
-  {%- endif %}{% endunless %}{% endfor %}
+  {%- endif %}{% endfor %}
 </section>
 
 <article class="prose home-prose">
