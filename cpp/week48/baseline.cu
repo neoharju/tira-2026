@@ -76,6 +76,7 @@ void heat(Gpus& gpus, Plate& plate, int steps) {
 }
 
 void broadcast(Gpus& gpus, const Parts& data, int root) {
+    gpus.sync();
     for (int g = 0; g < gpus.size(); ++g)
         if (g != root) gpus.copy(root, g, data[root], data[g]);
     gpus.sync();
@@ -83,6 +84,7 @@ void broadcast(Gpus& gpus, const Parts& data, int root) {
 
 void all_reduce(Gpus& gpus, const Parts& data) {
     auto received = tira::gpu_buffer<std::uint32_t>(gpus[0].stream, data[0].size());
+    gpus.sync();
     for (int g = 1; g < gpus.size(); ++g) {
         gpus.copy(g, 0, data[g], received);
         gpus.sync();

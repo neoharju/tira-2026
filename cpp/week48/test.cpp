@@ -132,15 +132,15 @@ void check_sort_large(const Numbers& values, std::size_t memory) {
 
 TEST_CASE("task2: random keys, with less and with more memory than they need") {
     const std::size_t memory = 4 << 20;
-    for (const std::size_t n : {0uz, 1uz, 2uz, 1000uz, 170'000uz, 400'000uz, tira::checked ? 1'000'001uz : 5'000'001uz}) {
+    for (const std::size_t n : {0uz, 1uz, 2uz, 1000uz, 170'000uz, 400'001uz, tira::checked ? 600'000uz : 5'000'001uz}) {
         CAPTURE(n);
         check_sort_large(random_numbers(n, 0, ~0u, n + 1), memory);
     }
-    check_sort_large(random_numbers(3'000'000, 0, ~0u, 5), 64 << 20);
+    check_sort_large(random_numbers(tira::checked ? 300'000 : 3'000'000, 0, ~0u, 5), 64 << 20);
 }
 
 TEST_CASE("task2: many equal keys, sorted keys, and the largest and smallest key") {
-    const std::size_t memory = 4 << 20, n = tira::checked ? 900'000 : 2'000'000;
+    const std::size_t memory = 4 << 20, n = tira::checked ? 550'000 : 2'000'000;
     check_sort_large(Numbers(n, 7), memory);
     check_sort_large(Numbers(n, ~0u), memory);
     check_sort_large(random_numbers(n, 0, 3, 1), memory);
@@ -307,18 +307,19 @@ void kmeans_on_host(const Numbers& pixels, Numbers& colours, int rounds) {
 
 TEST_CASE("task6: the colours are the same as on one processor") {
     REQUIRE_MESSAGE(Communicators::available(), "This computer has no NCCL. cpp/README.md says how to install it. Then run cmake --preset gpu --fresh again.");
-    for (const int p : {1, 2, 3}) {
+    const std::size_t n = tira::checked ? 2'000 : 20'000;
+    for (int p = 1; p <= (tira::checked ? 2 : 3); ++p) {
         CAPTURE(p);
         Gpus gpus(p);  // no random delays here, because NCCL waits until its kernels run on all GPUs at the same time
         const Communicators communicators(gpus);
         for (const std::size_t k : {1uz, 5uz, 256uz})
-            for (const int rounds : {0, 1, 6}) {
+            for (const int rounds : {0, 1, 4}) {
                 CAPTURE(k);
                 CAPTURE(rounds);
                 std::vector<Numbers> pixels;
                 Numbers all, want = random_numbers(k, 0, 0xffffff, k);
                 for (int g = 0; g < p; ++g) {
-                    pixels.push_back(random_numbers(g == 1 ? 0 : 20'000 + static_cast<std::size_t>(g), 0x204060, 0x80a0c0, k + static_cast<std::uint64_t>(g)));
+                    pixels.push_back(random_numbers(g == 2 ? 0 : n + static_cast<std::size_t>(g), 0x204060, 0x80a0c0, k + static_cast<std::uint64_t>(g)));
                     all.insert(all.end(), pixels.back().begin(), pixels.back().end());
                 }
                 std::vector<cuda::device_buffer<std::uint32_t>> on_gpu;

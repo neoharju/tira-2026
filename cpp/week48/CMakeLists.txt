@@ -20,3 +20,7 @@ if(NCCL_INCLUDE_DIR AND NCCL_LIBRARY)
 else()
   message(STATUS "NCCL is not on this computer, so the test of task 6 in week 48 will fail (see cpp/README.md)")
 endif()
+
+# How fast are the links of this computer? (not a task)
+add_executable(w48_links links.cpp)
+target_link_libraries(w48_links PRIVATE w48)

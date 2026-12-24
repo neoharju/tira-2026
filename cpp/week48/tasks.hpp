@@ -1,9 +1,14 @@
 // Week 48: the functions that you write. Each one is in its own file (task1_parts.cu, ...). The tests are in test.cpp and the speed goals
 // in bench.cpp.
 //
-// The tasks 3 to 7 work with a list of GPUs (gpus.hpp). An array is divided into parts, and part g is in the memory of GPU g of the list.
-// Your functions put their work into the streams of the list, and they don't have to wait for its end: the caller does this. You can make
-// buffers for other data that you need. A sort, a merge and some other kernels are ready in kernels.hpp.
+// The tasks 3 to 7 work with a list of GPUs (gpus.hpp). An array is divided into parts, and part g is in the memory of GPU g of the list. The
+// caller doesn't wait before it calls your function, and your function doesn't have to wait at its end either:
+//  - When it starts, there can still be work in gpus[g].stream that writes the data of GPU g, or that still reads the old values there.
+//  - After the call, the caller puts more work into gpus[g].stream, which uses the results or writes something else into the arrays.
+// So a copy from one GPU to another has to wait for the streams of both GPUs, and later, both streams have to wait for the copy. The caller
+// doesn't use the streams gpus[g].link.
+//
+// You can make buffers for other data that you need. A sort, a merge and some other kernels are ready in kernels.hpp.
 #pragma once
 #include <cstddef>
 #include <cstdint>
