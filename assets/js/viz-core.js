@@ -854,8 +854,10 @@
       let width = 0, tall = 0;
       new ResizeObserver((es) => {
         const w = es[es.length - 1].contentRect.width;
-        if (Math.abs(w - width) > 1) { width = w; tall = 0; caption.style.minHeight = ""; }
-        if (caption.offsetHeight > tall) { tall = caption.offsetHeight; caption.style.minHeight = `${tall}px`; }
+        requestAnimationFrame(() => {      // not during the callback: a new height there would call it again in the same frame, and Firefox reports this
+          if (Math.abs(w - width) > 1) { width = w; tall = 0; caption.style.minHeight = ""; }
+          if (caption.offsetHeight > tall) { tall = caption.offsetHeight; caption.style.minHeight = `${tall}px`; }
+        });
       }).observe(caption);
     }
     return {
