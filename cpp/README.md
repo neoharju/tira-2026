@@ -2,7 +2,7 @@
 
 This file is written in ASD-STE100 Simplified Technical English (Issue 9).
 
-This folder has the starting code for the tasks of weeks 1–45. It has one file
+This folder has the starting code for the tasks of weeks 1–46. It has one file
 and some tests for each task. From week 17 on, it also has benchmarks with the
 speed goals. The course material gives the descriptions of the tasks. Week 40
 is different: it has complete systems in place of tasks (see "Notes for weeks
@@ -326,6 +326,7 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 44 | 1–8 | `week44/task1_pagerank.cu` … `week44/task8_components.cu`, and `week44/task_helpers.hpp` for functions that several tasks use |
 | 45 | 1–4, 6, 8 | `week45/task1_tiles.cu` … `week45/task4_two_buffers.cu`, `week45/task6_blocks.cu`, `week45/task8_fastest.cu`, and `week45/task_helpers.hpp` for functions that several tasks use |
 | 45 | 5, 7 | `week45/task5_fp8.hpp`, `week45/task7_layout.hpp` (functions for the host, the GPU and the compiler) |
+| 46 | 1–8 | `week46/task1_nearest.cu` … `week46/task8_index.cu`, and `week46/task_helpers.hpp` for functions that several tasks use |
 
 `tasks.hpp` in the folder of each week tells what each function must do. Some
 weeks also have a header with code that the tasks use, for example

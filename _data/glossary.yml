@@ -81,6 +81,10 @@
   fi: "vertailukohta"
   text: "A simple version of a program, with which we compare our own."
   week: 17
+- en: "batch"
+  fi: ""
+  text: "Many requests that a program answers together. On a GPU, this is much faster, because the requests can share the data that they load."
+  week: 46
 - en: "Bellman–Ford algorithm"
   fi: "Bellman–Fordin algoritmi"
   text: "It goes through all edges again and again, until no distance gets any shorter. It also works with negative weights."
@@ -125,6 +129,10 @@
   fi: "Bloom-suodatin"
   text: "A small array of bits that tells us that a key is certainly not in a set, or that it may be there."
   week: 31
+- en: "bound"
+  fi: ""
+  text: "A distance for each query of a vector search. A vector that is further away can't be one of the k best, so we don't have to look at it any more."
+  week: 46
 - en: "bounding box"
   fi: "rajaava suorakulmio"
   text: "The smallest rectangle around some places on a map."
@@ -169,10 +177,18 @@
   fi: "välimuistihuti"
   text: "The data isn't in the cache, so the CPU has to wait for the next cache or for the main memory."
   week: 17
+- en: "CAGRA"
+  fi: ""
+  text: "A graph for the vector search on a GPU. It has only one layer, and each vector has the same number of edges."
+  week: 46
 - en: "call stack"
   fi: "kutsupino"
   text: "The calls of functions that haven't ended yet, with their variables. A new call goes on the top."
   week: 7
+- en: "candidate"
+  fi: ""
+  text: "A result that is better than the bound of its query. The k best of the candidates are the results of the search."
+  week: 46
 - en: "capacity (of a list)"
   fi: "kapasiteetti"
   text: "The number of elements that a list already has room for. When it's full, the list moves to a larger place."
@@ -321,6 +337,10 @@
   fi: "destruktori"
   text: "The function of a class that runs when an object disappears. It gives the memory of the object back."
   week: 6
+- en: "detour"
+  fi: ""
+  text: "Two short edges that lead to the same vector as one longer edge. An edge with many detours isn't needed so much."
+  week: 46
 - en: "device"
   fi: "laite"
   text: "In a program with CUDA, the GPU and its memory. The CPU is called the host."
@@ -849,6 +869,10 @@
   fi: "pikajärjestäminen"
   text: "A sort that moves the smaller elements to one side of the pivot and the larger ones to the other, and then sorts both sides."
   week: 5
+- en: "RaBitQ"
+  fi: ""
+  text: "A code with one bit for each number of a vector. The bits are the signs of the difference from the centroid, after a random rotation."
+  week: 46
 - en: "radix sort"
   fi: "kantalukujärjestäminen"
   text: "A sort that looks at one digit of the keys after another."
@@ -865,6 +889,10 @@
   fi: "välikysely"
   text: "We ask for all keys between two values."
   week: 26
+- en: "rank"
+  fi: ""
+  text: "The place in a sorted order. The nearest neighbour of a vector has the rank 0, the next one the rank 1, and so on."
+  week: 46
 - en: "recall"
   fi: "saanti"
   text: "The share of the right results that a search has found."
@@ -905,6 +933,10 @@
   fi: ""
   text: "A graph that shows how much more flow each edge has room for, and how much we could take back."
   week: 16
+- en: "reversed edge"
+  fi: ""
+  text: "An edge that goes in the other direction. If there is an edge from v to w, its reversed edge goes from w to v."
+  week: 46
 - en: "ring buffer"
   fi: "rengaspuskuri"
   text: "An array that we use as a queue. After its last place comes the first one again."
