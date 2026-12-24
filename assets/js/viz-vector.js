@@ -1150,7 +1150,7 @@
       const mid = (RY(0) + RY(2) + N * RH - 10) / 2, tall = RY(2) - RY(0) + N * RH + 6;
       if (run) L.push({ k: `now-${runs}`, t: "cell", x: X0 + BW, y: mid, w: 1.6, h: tall, r: 0, c: "is-f is-cur", g: 0.2, start: [X0, mid, 1.6, tall], time: T, ease: "lin" });
       board.draw(L, !run);
-      ui.setCaption(`Grey is waiting for a vector, and colour is the computation of its distance (${WORK} cycles). Without prefetching, the ${N} waits come one after another. If all of the loads start first, the waits overlap, and the same work takes **${P[2].end} instead of ${P[0].end} cycles**. This is a model with a latency of ${lat} cycles. A real search does more than this loop, and prefetching made ours 1.3–1.7 times faster.`);
+      ui.setCaption(`Grey is waiting for a vector, and colour is the computation of its distance (${WORK} cycles in this model). If all six loads start first, the waits overlap, and the same work takes **${P[2].end} instead of ${P[0].end} cycles**.`);
     }
     const tool = tools(ui);
     tool.button("Run", () => draw(true), "is-primary");

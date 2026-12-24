@@ -550,7 +550,7 @@
       list.push({ k: "over", t: "area", x: X(0), y: YS[0] + 14, w: 10 * PX, h: H - YS[0] - 44, r: 6, c: "is-c0 bd-flat", o: 0.35 }, { k: "overt", t: "text", x: X(0) + 5 * PX, y: YS[0] + 6, s: `${comma(over)} requests per second`, c: "is-c0 is-strong", f: 11.5 });
       film.forEach((q, r) => {
         const y0 = YS[r], yw = y0 + 24 + WH, yc = yw + 14 + CH, H1 = (n) => Math.min(1, n / top) * CH, Yw = (w) => yw - Math.min(1, w / 2.2) * WH;
-        list.push({ k: `t${r}`, t: "text", x: X0, y: y0 - 16, s: r ? `The queue has room for ${limit} requests` : "The queue has no limit", a: "start", c: "is-strong", f: 13.5 });
+        list.push({ k: `t${r}`, t: "text", x: X0, y: y0 - 16, s: r ? `The queue has room for ${limit} requests` : "The queue has no limit", a: "start", c: "is-strong is-over", f: 13.5 });
         list.push({ k: `wn${r}`, t: "text", x: X0 - 10, y: yw - WH + 12, s: "wait", a: "end", c: "is-c3 is-strong", f: 11.5 }, { k: `w1${r}`, t: "text", x: X0 - 10, y: Yw(1), s: "1 s", a: "end", c: "is-tick" }, { k: `wl${r}`, t: "line", x: X0, y: Yw(1), x2: X(T), y2: Yw(1), c: "is-bad is-dash" }, { k: `wb${r}`, t: "line", x: X0, y: yw, x2: X(T), y2: yw, c: "is-hair is-grid" });
         list.push({ k: `cn${r}`, t: "text", x: X0 - 10, y: yc - H1(1000), s: "1000", a: "end", c: "is-tick" }, { k: `ca${r}`, t: "text", x: X0 - 10, y: yc - CH + 6, s: "requests", a: "end", c: "", f: 11 }, { k: `cq${r}`, t: "text", x: X0 - 10, y: yc - CH + 19, s: "per s", a: "end", c: "", f: 11 }, { k: `cg${r}`, t: "line", x: X0, y: yc - H1(1000), x2: X(T), y2: yc - H1(1000), c: "is-hair is-grid" }, { k: `cb${r}`, t: "line", x: X0, y: yc + 1, x2: X(T), y2: yc + 1, c: "is-axis" });
         // The requests of each second, by what became of them.
