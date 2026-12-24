@@ -725,15 +725,11 @@ html.dark .icon-sun, html:not(.dark) .icon-moon { display: none; }
 }
 .prose a:hover { color: var(--link-hover); text-decoration-color: currentColor; }
 .prose a[href^="http"]:not([href*="tira.mooc.fi"])::after {
-  content: "";
-  display: inline-block;
-  width: .7em;
-  height: .7em;
-  margin-left: .2em;
-  vertical-align: .05em;
+  content: "\2060";   /* a word joiner, so the arrow never stands alone at the beginning of a line */
+  padding-left: .9em;
   background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10'/%3E%3C/svg%3E") center / contain no-repeat;
-          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10'/%3E%3C/svg%3E") right 45% / .7em .7em no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10'/%3E%3C/svg%3E") right 45% / .7em .7em no-repeat;
   opacity: .7;
 }
 
@@ -777,6 +773,7 @@ html.dark .prose img.diagram, html.dark .prose p > img[src*="/img/"] {
 
 /* Math */
 .prose .katex { font-size: 1.06em; }
+.prose .is-joined { white-space: nowrap; }   /* a formula and the comma after it, see joinWords in site.js */
 .prose .katex-display {
   margin: 1.4rem 0;
   padding: .35rem 0;
@@ -968,6 +965,7 @@ html[data-code="python"] .is-two .in-py { display: revert; }
 .prose .table-wrap > table { min-width: max-content; }
 /* {: .fit } – the cells may wrap, so the table fits the page and does not scroll */
 .prose .table-wrap > table.fit { min-width: 0; }
+.prose .table-wrap > table.fit thead th { white-space: normal; }
 .prose :not(.table-wrap) > table:not(.rouge-table, .viz *) {
   display: block;
   width: max-content;
@@ -995,6 +993,8 @@ html[data-code="python"] .is-two .in-py { display: revert; }
 .prose tbody tr:last-child td { border-bottom: 0; }
 .prose tbody tr { transition: background-color .15s; }
 .prose thead + tbody tr:hover { background: var(--bg-soft); }
+/* {: .tight } – for a table with many short columns */
+.prose .table-wrap > table.tight :is(th, td) { padding-inline: .5rem; }
 
 /* Tables without a header row: the first column usually labels the rows */
 .prose table:not(:has(thead)):not(.rouge-table, .viz *) td:first-child {
@@ -1663,6 +1663,8 @@ html.zen .viz-fold[aria-expanded="true"] .icon { transform: rotate(-90deg); }
 @media (max-width: 560px) {
   /* On a phone, there isn't enough room for the name of the page next to all of the buttons. */
   html.scrolled .brand, html.scrolled .lang-btn { display: none; }
+  /* The name of a file already says which language it has. */
+  .code-title + .code-lang { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

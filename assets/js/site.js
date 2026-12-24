@@ -582,6 +582,32 @@
     });
   }
 
+  // Two places where a line shouldn't end: between a number and its unit
+  // ("1.2 ms"), which get a no-break space, and between a short formula and the
+  // comma after it, which is moved into the element of the formula.
+  const UNIT = /(\d) (?=(?:%|[µmn]?s|[KMGT]B(?:\/s)?|[kMG]Hz|bits?|bytes?)(?![\p{L}\p{N}]))/gu;
+
+  function joinWords() {
+    for (const prose of $$(".main .prose")) {
+      const walk = document.createTreeWalker(prose, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) => {
+        if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+        return node.matches("pre, code, .katex, .viz, script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+      });
+      while (walk.nextNode()) {
+        const node = walk.currentNode, before = node.previousSibling;
+        let text = node.data.replace(UNIT, "$1\u00a0");
+        const formula = before instanceof Element && $(":scope > .katex", before);
+        const tail = formula && $$(".katex-base", formula).length < 3 && /^(?:-|[^\s-]+)/.exec(text);
+        if (tail) {
+          before.className = "is-joined";
+          before.append(tail[0]);
+          text = text.slice(tail[0].length);
+        }
+        if (text !== node.data) node.data = text;
+      }
+    }
+  }
+
   /* -------------------------------------------------------------- Search */
   const search = {
     dialog: null,
@@ -804,6 +830,7 @@
     revealCurrentChapter();
 
     renderMath();
+    joinWords();
     enhanceHeadings();
     enhanceCode();
     initCodeLang();
