@@ -310,7 +310,7 @@ TEST_CASE("task6: the colours are the same as on one processor") {
     const std::size_t n = tira::checked ? 2'000 : 20'000;
     for (int p = 1; p <= (tira::checked ? 2 : 3); ++p) {
         CAPTURE(p);
-        Gpus gpus(p);  // no random delays here, because NCCL waits until its kernels run on all GPUs at the same time
+        Gpus gpus(p, static_cast<std::uint64_t>(p));
         const Communicators communicators(gpus);
         for (const std::size_t k : {1uz, 5uz, 256uz})
             for (const int rounds : {0, 1, 4}) {
