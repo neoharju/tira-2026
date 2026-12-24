@@ -306,11 +306,29 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 }
 
 /* full screen */
-.viz:fullscreen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; margin: 0; padding: 1.5vh 2vw 1vh; border-radius: 0; font-size: 1.2em; overflow: auto; }
+.viz:fullscreen { --room: 68vh; display: grid; grid-template-rows: max-content minmax(max-content, 1fr) max-content max-content; margin: 0; padding: 1.5vh 2vw 1vh; border-radius: 0; font-size: 1.2em; overflow: auto; }
 .viz:fullscreen .viz-main { align-content: center; }
-.viz:fullscreen .viz-stage svg:not(.icon) { max-width: 100% !important; max-height: 68vh !important; }
+.viz:fullscreen .viz-stage svg:not(.icon) { max-width: 100% !important; max-height: var(--room) !important; }
 .viz:fullscreen .viz-caption { max-width: 60rem; }
 .viz:fullscreen .viz-code { font-size: .95rem; }
+.viz:fullscreen .viz-bar { position: sticky; bottom: -1vh; z-index: 3; background: var(--fig); }      /* a figure can be taller than the screen, and its player stays in sight */
+@media (max-width: 599px) { .viz:fullscreen .viz-code { font-size: .8rem; } }
+/* a phone that lies on its side: the drawing is on the left, and the words and the tools are on the right */
+@media (max-height: 540px) and (min-width: 600px) {
+  .viz:fullscreen { --room: calc(100vh - 9.6rem); grid-template: "head head" max-content "stage caption" max-content "stage side" minmax(0, 1fr) "stage tools" max-content "bar bar" max-content / minmax(0, 1fr) minmax(12rem, 29%); column-gap: 1rem; padding: .2rem .8rem; font-size: .9em; }
+  .viz:fullscreen .viz-main { display: contents; }
+  .viz:fullscreen .viz-head { grid-area: head; padding-block: .3rem; margin: 0; }
+  .viz:fullscreen .viz-stage { grid-area: stage; align-self: center; min-height: 0; }
+  .viz:fullscreen .viz-caption { grid-area: caption; min-height: 0 !important; max-height: 52vh; overflow-y: auto; }
+  .viz:fullscreen .viz-side { grid-area: side; min-height: 0; overflow-y: auto; }
+  .viz:fullscreen .viz-code { font-size: .68rem; }
+  .viz:fullscreen .viz-tools { grid-area: tools; max-height: 46vh; overflow-y: auto; gap: .3rem .7rem; padding-block: .4rem 0; }
+  .viz:fullscreen .viz-tools .viz-btn.is-text { padding-block: .28rem; min-height: 0; }
+  .viz:fullscreen .viz-tools .ix-ctl { flex-wrap: wrap; }
+  .viz:fullscreen .viz-tools .st-slider { flex-basis: 6rem; }
+  .viz:fullscreen:has(.viz-code) { grid-template-columns: minmax(0, 1fr) minmax(12rem, 37%); }
+  .viz:fullscreen .viz-bar { grid-area: bar; padding-block: .3rem; margin: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .viz-mark, .viz-track > i.viz-done::before, .viz-track > i.viz-knob { transition: none; }
@@ -643,7 +661,7 @@ html.dark .viz { --vz-window: #1f2a3f; }
    page of a book. They are elements of the page above the drawing, and --u is the size of one of its units. */
 .map-signs { position: absolute; inset: 0; container-type: inline-size; pointer-events: none; }
 .map-signs > div { --u: calc(min(100cqw, var(--w) * 1.35px) / var(--w)); position: absolute; top: 0; left: calc(50% - var(--w) / 2 * var(--u)); }
-.viz:fullscreen .map-signs > div { --u: min(100cqw / var(--w), 68vh / var(--h)); }
+.viz:fullscreen .map-signs > div { --u: min(100cqw / var(--w), var(--room) / var(--h)); }
 .map-sign { position: absolute; top: calc((var(--y) - var(--tall) / 2) * var(--u)); display: grid; place-items: center; width: calc(var(--n) * var(--u)); height: calc(var(--tall) * var(--u)); border: 1px solid var(--vz-node-stroke); border-radius: calc(5 * var(--u)); background: var(--vz-node); color: var(--vz-node-text); font: 650 calc(var(--f) * var(--u)) / 1 var(--font-sans); white-space: nowrap; box-shadow: 0 1px 3px rgba(2, 6, 23, .16); transition: background-color .25s, border-color .25s, color .25s; }
 .map-sign::before { content: ""; position: absolute; top: calc(50% - .75px); width: calc(3.4 * var(--u)); height: 1.5px; background: var(--vz-node-stroke); }
 .map-sign.is-right { left: calc((var(--x) + 8) * var(--u)); transform-origin: calc(-8 * var(--u)) 50%; }
@@ -659,7 +677,7 @@ html.dark .viz { --vz-window: #1f2a3f; }
 /* A picture of its own on a board (mandelbrot-lanes and pair-forces). Its box lies exactly on the drawing, and --w and --h
    are the size of the board. The canvas shows the picture, and the boxes above it take the pointer. */
 .bd-own { position: absolute; inset: 0 0 auto; max-width: calc(1.35px * var(--w)); aspect-ratio: var(--w) / var(--h); margin-inline: auto; pointer-events: none; }
-.viz:fullscreen .bd-own { max-width: calc(68vh * var(--w) / var(--h)); }
+.viz:fullscreen .bd-own { max-width: calc(var(--room) * var(--w) / var(--h)); }
 .bd-own > * { position: absolute; }
 .bd-own > canvas { inset: 0; width: 100%; height: 100%; }
 .own-hit { border-radius: 9px; pointer-events: auto; cursor: grab; touch-action: pan-y; }
