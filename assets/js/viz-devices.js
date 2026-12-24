@@ -1289,4 +1289,175 @@
     }, true);
     addEventListener("afterprint", () => { if (!sheet) return; sheet.remove(); sheet = null; canvas.style.display = ""; });
   });
+
+  /* ---------------------------------------------------------- model-parallel */
+  /* A network with eight layers on four GPUs, divided in three ways. A matrix has 1,024 × 1,024 weights, but the drawing has 8 × 8 dots,
+     and the size of a dot is the size of a weight. What a GPU stores and sends is calculated for the real sizes. */
+  register("model-parallel", (fig) => {
+    const P = 4, LAYERS = 8, Q = 8, MATRIX = 4 * 1024 * 1024, VECTORS = 4 * 1024 * 64, ringed = (m) => (2 * (P - 1) * m) / P, about = (b) => { const e = 10 ** (Math.floor(Math.log10(b)) - 1); return size(Math.round(b / e) * e); };
+    const STORE = { data: LAYERS * MATRIX, tensors: (LAYERS * MATRIX) / P, layers: (LAYERS * MATRIX) / P }, SENT = { data: ringed(LAYERS * MATRIX), tensors: 7 * ringed(VECTORS), layers: 2 * VECTORS };
+    let view = "data", mate = "tensors", M = 4, player = null, last = null, slider = null, shown = null;
+    const ui = frame(fig, { title: "One network, four GPUs", tabs: [["data", "Divide the data"], ["tensors", "Divide the tensors"], ["layers", "Divide the layers"]], tab: view, onTab: (v) => { view = v; slider.el.hidden = v !== "layers"; change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 486 : 424, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const A = small
+      ? { data: { x: 66, y: 34, s: 28, dx: 45, dy: 62, from: 46, to: 418, strip: 6 }, tensors: { x: 8, y: [54, 180], s: 58, gap: 3, dx: 106, line: 3, thick: 8 }, layers: { x: 32, y: 52, s: 34, dx: 47, left: 12, right: 420, r: 8.5 }, chart: { x: 50, w: 372, y: 138, dy: 25, h: 20 }, bars: [[8, 296], [8, 392]], name: 62, room: 250 }
+      : { data: { x: 178, y: 32, s: 40, dx: 82, dy: 68, from: 138, to: 822, strip: 8 }, tensors: { x: 66, y: [40, 197], s: 88, gap: 4, dx: 204, line: 3.6, thick: 11 }, layers: { x: 74, y: 52, s: 56, dx: 90, left: 32, right: 826, r: 10.5 }, chart: { x: 78, w: 768, y: 158, dy: 27, h: 22 }, bars: [[14, 334], [446, 334]], name: 66, room: 236 };
+    const G = A.tensors, cut = G.s / P;                                                       // the width of a quarter of a matrix
+    const home = {
+      data: (g, j) => [A.data.x + j * A.data.dx, A.data.y + g * A.data.dy, A.data.s],
+      tensors: (g, j) => [G.x + (j % 4) * G.dx, G.y[j >> 2], G.s],
+      layers: (g, j) => [A.layers.x + j * A.layers.dx + (j % 2 ? -1 : 1) * (small ? 1 : 5), A.layers.y, A.layers.s],
+    };
+    const owner = { tensors: (j, r, c) => (j % 2 ? c : r) >> 1, layers: (j) => j >> 1 };       // the odd layers (counted from 1) are cut into rows, and the even ones into columns
+
+    /* --- the weights: four copies of each, one for each GPU. If a matrix is divided, only the GPU that keeps a weight shows it, and the other three copies have the size 0. */
+    const rand = rng(23), first = range(LAYERS * Q * Q, () => (rand() < 0.5 ? -1 : 1) * (0.25 + 0.75 * rand())), better = first.map((w) => clamp(w + 0.9 * (rand() - 0.5), -1, 1));
+    const cloud = new Points(board, [0, 0, W, H], { palette: [...HUE.slice(0, P), ...HUE.slice(0, P).map((c) => mix(c, 46))], size: 1, arc: 0.12, under: true });
+    function dots(v, weights) {
+      const x = [], y = [], c = [], size = [];
+      for (let q = 0; q < P; q++) weights.forEach((w, i) => {
+        const j = i >> 6, r = (i >> 3) & 7, col = i & 7, me = owner[v === "data" ? mate : v](j, r, col), g = q === P - 1 ? me : (me + 1 + q) % P, [X, Y, s] = home[v](g, j), d = s / Q, top = v === "data" || q === P - 1;
+        x.push((X + (col + 0.5) * d + (v === "tensors" && j % 2 ? (col >> 1) * G.gap : 0)) / W); y.push((Y + (r + 0.5) * d + (v === "tensors" && j % 2 === 0 ? (r >> 1) * G.gap : 0)) / H); c.push(w > 0 ? g : P + g); size.push(top ? (0.32 + 0.6 * Math.abs(w)) * d : 0);
+      });
+      return { x, y, c, size };
+    }
+    function weights(now, instant) {
+      const key = `${view} ${now === better}`;
+      if (key === shown && !instant) return;
+      if (view !== "data" && mate !== view) { const from = mate; mate = view; if (shown && shown.startsWith("data")) cloud.set(dots("data", first), { instant: true, grow: true }); void from; }
+      cloud.set(dots(view, now), { instant: instant || !shown, time: shown && shown.startsWith(view) ? 0.9 : 1.5, grow: true });
+      shown = key;
+    }
+
+    /* --- the ways of the vectors when the matrices are divided. A vector stands above a matrix before the product, and on its right side after it. Each of these gives the places of the four GPUs. */
+    const top = (j) => home.tensors(0, j), side = G.s + (small ? 5 : 9);
+    const place = {
+      wholeTop: (j) => (g) => { const [x, y, s] = top(j); return [x, y - (small ? 22 : 24) + g * (G.line + 1.4), s + (j % 2 ? 3 * G.gap : 0), G.line, 1]; },
+      partTop: (j) => (g) => { const [x, y] = top(j); return [x + g * (cut + G.gap), y - 8 - G.thick, cut, G.thick, 1]; },
+      partSide: (j) => (g) => { const [x, y] = top(j); return [x + side, y + g * (cut + G.gap), G.thick, cut, 1]; },
+      sumSide: (j) => (g) => { const [x, y, s] = top(j); return [x + side + 3 * G.gap + g * (G.line + (small ? 2.6 : 4)), y, G.line, s, 0.45]; },
+      sumTop: (j) => (g) => { const [x, y, s] = top(j); return [x, y - (small ? 26 : 29) + g * (G.line + (small ? 2.6 : 3.4)), s, G.line, 0.45]; },
+      wholeSide: (j) => (g) => { const [x, y, s] = top(j); return [x + side + 3 * G.gap + g * (G.line + 1.4), y, G.line, s, 1]; },
+    };
+    const TOUR = [
+      { at: place.wholeTop(0), hot: [], n: 0, hold: 5, say: 0 }, { at: place.partSide(0), hot: [0], n: 0, hold: 4.2, say: 1 }, { at: place.partTop(1), hot: [], n: 0, hold: 5, say: 2 }, { at: place.sumSide(1), hot: [1], n: 0, hold: 5, say: 3 }, { at: place.wholeTop(2), hot: [], n: 1, hold: 5.4, say: 4, sum: 1 },
+      ...[2, 4, 6].flatMap((j) => [{ at: place.partTop(j + 1), hot: [j], n: j / 2, hold: 1.5, say: 5 }, { at: place.sumSide(j + 1), hot: [j + 1], n: j / 2, hold: 1.5, say: 5 }, { at: j < 6 ? place.wholeTop(j + 2) : place.wholeSide(7), hot: [], n: j / 2 + 1, hold: j < 6 ? 1.6 : 3, say: 5, sum: j + 1 }]),
+      { at: place.partTop(7), hot: [7], n: 4, hold: 5, say: 6 }, { at: place.sumTop(6), hot: [6], n: 4, hold: 5, say: 7 }, { at: place.wholeSide(5), hot: [], n: 5, hold: 2.4, say: 8, sum: 5 },
+      ...[5, 3].flatMap((j) => [{ at: place.partTop(j), hot: [j], n: (13 - j) / 2 + 1, hold: 1.5, say: 8 }, { at: place.sumTop(j - 1), hot: [j - 1], n: (13 - j) / 2 + 1, hold: 1.5, say: 8 }, { at: place.wholeSide(j - 2), hot: [], n: (13 - j) / 2 + 2, hold: 1.6, say: 8, sum: j - 2 }]),
+      { at: place.partTop(1), hot: [1], n: 7, hold: 1.5, say: 8 }, { at: place.partSide(0), hot: [0], n: 7, hold: 7, say: 9 },
+    ].map((s, i) => ({ ...s, back: i > 13 }));
+    const T = () => 2 * (M + P - 1), rate = () => Math.max(20 / T(), 0.3);
+    function scenes() {
+      if (view === "data") return [5, 4.6, 5, 5.6, 5.6].map((hold, i) => ({ film: view, i, hold }));
+      if (view === "tensors") return TOUR.map((s, i) => ({ ...s, film: view, i }));
+      return moments(T(), T() / (M < 8 ? 1 : M < 32 ? 2 : 5), rate(), { intro: 4.6, rest: 7 }).map((f) => ({ ...f, film: view }));
+    }
+
+    /* --- one step */
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), block = (k, [x, y, w, h], tone, m) => L.push({ k, t: "area", x, y, w, h, r: 3, c: "bd-solid", tone, ...m }), name = (g) => `is-strong is-c${[5, 0, 2, 1][g]}`;
+      weights(view === "data" && f.i === 4 ? better : first, instant);
+      let say = "", list = [];
+      if (view === "data") {
+        const D = A.data, forward = f.i >= 1, back = f.i >= 2, all = f.i >= 3, live = !instant && last && last.film === view && last.i === f.i - 1, one = 2.4 / LAYERS;
+        range(P, (g) => {
+          const y = D.y + g * D.dy;
+          text(`g${g}`, small ? 2 : 14, y + D.s / 2 - (small ? 0 : 8), `GPU ${g}`, { c: name(g), f: small ? 12 : 14 });
+          if (!small) text(`e${g}`, 14, y + D.s / 2 + 10, "16 vectors", { f: 12.5 });
+          range(LAYERS, (j) => {
+            const [x] = home.data(g, j), late = f.i === 1 ? j : f.i === 2 ? LAYERS - 1 - j : 0;
+            block(`f${g}-${j}`, [x - 3, y - 3, D.s + 6, D.s + 6], HUE[g], { r: 6, o: f.i === 4 ? 0.3 : back || forward ? 0.24 : 0.13, ...(live && (f.i === 1 || f.i === 2) ? { delay: late * one, time: 0.35 } : {}) });
+            // The gradient of this matrix. After the all-reduce, it has a part from each GPU.
+            if (back && f.i < 4) {
+              if (!all) block(`d${g}-${j}-${g}`, [x - 3, y + D.s + 7, D.s + 6, D.strip], HUE[g], { ...(live ? { start: [x - 3 + D.s + 6, y + D.s + 7, 0, D.strip], delay: late * one, time: 0.35 } : {}) });
+              else { const w = (D.s + 6) / P; range(P, (q) => { const from = [x - 3, D.y + q * D.dy + D.s + 7, D.s + 6, D.strip]; block(`d${g}-${j}-${q}`, [x - 3 + q * w, y + D.s + 7, w - 1, D.strip], HUE[q], { r: 2, ...(live && q !== g ? { start: from } : {}), ...(live ? { time: 1.5, delay: 0.05 * j, ease: "io" } : {}) }); }); }
+            }
+          });
+          block(`v${g}`, [forward && !back ? D.to : D.from, y - 1, small ? 8 : 12, D.s + 2], HUE[g], { r: 4, g: 0.1, z: 0.6, ...(live && (f.i === 1 || f.i === 2) ? { time: 2.4 + one, ease: "lin" } : {}) });
+        });
+        say = [`Each GPU has a copy of the whole network, along with a quarter of the 64 vectors. Its memory must therefore hold all eight matrices.`,
+          "Since no layer is missing on any GPU, the vectors can go all the way forward without a single message.",
+          "On the way back, every GPU finds a gradient for each of the eight matrices, which only takes its own 16 vectors into account.",
+          `The gradients still have to be added up. As they're as large as the matrices themselves, this all-reduce makes each GPU send ${about(SENT.data)}.`,
+          "All GPUs now have the same gradients and change their weights in the same way, which keeps the four copies equal."][f.i];
+        list = [[small ? "vectors" : "vectors on a GPU", "16"], ["all-reduces", all ? "1" : "0"], [small ? "sent" : "sent by each GPU so far", all ? about(SENT.data) : "0"]];
+      } else if (view === "tensors") {
+        range(P, (g) => text(`g${g}`, small ? 8 + 52 * g : G.x - 11, small ? 11 : G.y[0] + (g + 0.5) * cut + g * G.gap, `GPU ${g}`, { a: small ? "start" : "end", c: name(g), f: small ? 12 : 14 }));
+        range(LAYERS, (j) => {
+          const [x, y, s] = top(j), on = f.hot.includes(j), wide = cut + G.gap - 2;
+          range(P, (g) => block(`f${g}-${j}`, j % 2 ? [x + g * (cut + G.gap) - 1, y - 3, wide, s + 6] : [x - 3, y + g * (cut + G.gap) - 1, s + 6, wide], HUE[g], { r: 4, o: on ? 0.46 : 0.14, ...(on ? { g: 0.06 } : {}) }));
+          const low = y + s + 3 * G.gap + 13, gone = x + side + (j % 2 ? 46 : 20), next = x + G.dx - 12, busy = f.sum === j;
+          text(`n${j}`, x - 2, low, `layer ${j + 1}`, { f: 12, c: on ? "is-strong" : "" });
+          if (j % 2 && (busy || !small)) text(`s${j}`, x + side + (small ? 8 : 27), low, "all-reduce", { a: "middle", f: 12, c: busy ? "is-strong is-c3" : "" });
+          if (!small && j % 4 < 3) L.push({ k: `a${j}`, t: "line", x: f.back ? next : gone, y: y + s / 2, x2: f.back ? gone : next, y2: y + s / 2, head: 7, c: "is-c7", w: 1.4, o: 0.75, g: 0 });
+        });
+        range(P, (g) => { const [x, y, w, h, o] = f.at(g); block(`v${g}`, [x, y, w, h], HUE[g], { r: Math.min(w, h) / 3, o, g: 0.1, z: 0.6, time: 1.05, ease: "io" }); });
+        say = ["The odd layers are cut into rows, the even ones into columns. Each GPU has a quarter of every matrix, but the whole vector for the first layer.",
+          "With a quarter of the rows, a GPU can calculate a quarter of the next vector.",
+          "Its columns of the second matrix need exactly this quarter, which is why nothing has to be sent between the two layers.",
+          "The columns of a single GPU only give a part of each sum, so that there are now four vectors with partial sums.",
+          `An all-reduce adds them up. Its message has one vector for each of the 64 examples, ${about(VECTORS)} in total, compared to ${about(MATRIX)} for a matrix.`,
+          "The other layers follow in the same way, with an all-reduce after every second one.",
+          "On the way back, the columns come first. They need the whole gradient, and each GPU gets the quarter that belongs to its rows.",
+          "The rows now give the partial sums. These have to be added up before the gradient can enter the pair of layers on the left.",
+          "Until the first layer is reached, each pair of layers needs one more all-reduce.",
+          `As nobody needs the gradient of the input, three all-reduces are enough on the way back. In both directions, each GPU sends ${about(SENT.tensors)}.`][f.say];
+        list = [[small ? "vectors" : "vectors on a GPU", "64"], ["all-reduces", `${f.n} of 7`], [small ? "sent" : "sent by each GPU so far", f.n ? about(f.n * ringed(VECTORS)) : "0"]];
+      } else {
+        const c = clockOf(f, last, instant, rate(), player), E = A.layers, C = A.chart, end = T(), half = M + P - 1, X = (t) => C.x + (C.w * t) / end, mid = E.y + E.s / 2, card = 2 * E.dx, wideOf = X(1) - X(0), step = c.live ? { time: (c.t1 - c.t0) * c.rate, ease: "lin" } : {};
+        // Which small batch does a GPU have at the end of this step? The way back begins when all of them have been through all layers.
+        const on = (g) => { const t = Math.ceil(c.t1 - 1e-9) - 1, i = t < half ? t - g : t - half - (P - 1 - g); return t >= 0 && i >= 0 && i < M && c.t1 < end; };
+        range(LAYERS, (j) => {
+          const g = j >> 1, [x, y, s] = home.layers(0, j);
+          if (j % 2 === 0) { L.push({ k: `c${g}`, t: "area", x: x - (small ? 7 : 12), y: y - (small ? 9 : 12), w: card - (small ? 6 : 14), h: s + (small ? 18 : 24), r: 10, c: "bd-solid", tone: HUE[g], o: on(g) ? 0.26 : 0.08 }); text(`g${g}`, x - (small ? 5 : 10), y - (small ? 19 : 24), `GPU ${g}`, { c: name(g), f: small ? 12 : 14 }); }
+          range(P, (q) => block(`f${q}-${j}`, [x - 3, y - 3, s + 6, s + 6], HUE[q], { r: 6, o: q === g ? 0.12 : 0.001 }));
+        });
+        // The small batches. A batch is in the middle of a GPU when the GPU is done with it.
+        const queue = range(M).filter((i) => c.t1 - i <= 0), pile = range(M).filter((i) => c.t1 - i >= P + 1e-9 && c.t1 - half - i <= 0), slot = (list_, i) => { const k = list_.indexOf(i), n = Math.min(5, list_.length); return [mid + (k - (n - 1) / 2) * (small ? 18.5 : 22.5), k < 5]; };
+        range(M, (i) => {
+          const u = c.t1 - i, w = c.t1 - half - i, center = (g) => home.layers(0, 2 * g)[0] + card / 2 - (small ? 7 : 12) + (small ? 0 : 5);
+          let x, y = mid, o = 1, back = false;
+          if (u <= 0) { x = E.left; [y, o] = slot(queue, i); } else if (w <= 0 && u <= P) x = center(Math.ceil(u - 1e-9) - 1); else if (w <= 0) { x = E.right; [y, o] = slot(pile, i); } else if (w <= P) { x = center(P - Math.ceil(w - 1e-9)); back = true; } else { x = E.left; o = false; back = true; }
+          if (f.end) o = false;
+          L.push({ k: `b${i}`, t: "dot", x, y, r: E.r, s: M <= 16 || !small ? String(i + 1) : "", f: small ? 10.5 : 12, c: `is-c3 ${back ? "is-thick" : "is-f"} ${o ? "" : "is-away"}`, o: o ? 1 : 0, g: back ? 0.04 : 0.1, z: 1, ...step });
+        });
+        [[queue, E.left], [pile, E.right]].forEach(([wait, x], i) => { if (wait.length > 5) text(`more${i}`, x, mid + (small ? 56 : 66), `+ ${wait.length - 5}`, { a: "middle", f: 12 }); });
+        // The plan of the GPUs.
+        range(P, (g) => {
+          const y = C.y + g * C.dy, box = (t, i, back) => { const s = strip(`p${g}-${back}-${i}`, [t, t + 1], c, [X(t) + 0.8, y, wideOf - 1.6, C.h], { tone: back ? mix(HUE[g], 58) : HUE[g] }); if (s) { L.push(s); if (wideOf >= 15 && c.t1 >= t + 1 - 1e-9) text(`q${g}-${back}-${i}`, X(t + 0.5), y + C.h / 2 + 1, String(i + 1), { a: "middle", f: small ? 11 : 12.5, c: back ? "is-strong" : onHue(g), ...(c.live && c.t0 < t + 1 ? { delay: (t + 0.6 - c.t0) * c.rate } : {}) }); } };
+          text(`r${g}`, C.x - 10, y + C.h / 2 + 1, `GPU ${g}`, { a: "end", c: name(g), f: small ? 12 : 13 });
+          range(M, (i) => { box(g + i, i, 0); box(half + P - 1 - g + i, i, 1); });
+          [[0, g], [g + M, half + P - 1 - g], [end - g, end]].forEach(([a, b], i) => { if (b > a && c.t1 > a) { const ab = [a, b]; L.push({ k: `w${g}-${i}`, t: "line", x: X(a) + 4, y: y + C.h / 2, x2: X(a) + 4 + (X(b) - X(a) - 8) * done(ab, c.t1), y2: y + C.h / 2, c: "is-bad is-dash", w: 2, g: 0, ...glide(ab, c), ...(c.live && c.t0 <= a ? { start: [X(a) + 4, y + C.h / 2] } : {}) }); } });
+        });
+        const foot = C.y + 3 * C.dy + C.h;
+        L.push({ k: "half", t: "line", x: X(half), y: C.y - 6, x2: X(half), y2: foot + 6, c: "is-strong is-dash", w: 1.4 });
+        text("fw", X(half / 2), foot + 14, "forward", { a: "middle", f: 12 }); text("bk", X(half + half / 2), foot + 14, "back", { a: "middle", f: 12 });
+        L.push(hand(c, X, C.y - 6, foot + 6, String)[0]);
+        const busy = percent(M / half), sent = (VECTORS / M) * (clamp(Math.floor(c.t1 + 1e-9) - 1, 0, M) + clamp(Math.floor(c.t1 + 1e-9) - half - 2, 0, M));
+        say = f.t <= 0 ? `Each GPU has two of the layers. ${M === 1 ? "All 64 vectors pass through the GPUs together, as a single batch." : `The 64 vectors are divided into ${word(M)} small batches, which pass through the GPUs one after the other.`}`
+          : f.end || f.t >= end ? `In each direction, a GPU works in ${M === 1 ? "only one" : word(M)} of the ${nb(`${M} + 3`)} steps. ${M < 8 ? "With more small batches, the gaps would matter less." : "The gaps at both ends hardly matter any more."}`
+          : M === 1 ? "Since the next layer needs the result of the one before, only one GPU can work at any time."
+          : f.t < P ? "A GPU can only begin when the first small batch arrives, and until then it has to wait."
+          : f.t <= M ? "Now all four GPUs work at the same time, each on a different small batch."
+          : f.t <= half ? "When the last small batch has left GPU 0, this GPU has to wait again, although the others are still working."
+          : "The gradients pass through the layers in the opposite order. This brings the same gaps, now with GPU 0 at the end.";
+        list = [["step", `${Math.round(f.t)} of ${end}`], ["a GPU works", `${busy} of the time`], [small ? "sent so far" : "sent by GPU 1 so far", sent ? about(sent) : "0"]];
+      }
+      /* --- the two comparisons, which stay in all views */
+      const NAMES = [["data", "data"], ["tensors", "tensors"], ["layers", "layers"]], gap = small ? 21 : 22;
+      [["weights on each GPU", STORE], ["sent by each GPU, forward and back", SENT]].forEach(([title, of], b) => {
+        const [x, y] = A.bars[b], most = of.data;
+        text(`bt${b}`, x, y, title, { c: "is-strong" });
+        NAMES.forEach(([v, s], i) => { const Y = y + 21 + i * gap, me = v === view, w = Math.max(2, (A.room * of[v]) / most); text(`bn${b}-${i}`, x, Y, s, { c: me ? "is-strong" : "" }); block(`bb${b}-${i}`, [x + A.name, Y - 8, w, 15], mix("var(--fg-mute)", me ? 100 : 34), { r: 3 }); text(`bv${b}-${i}`, x + A.name + w + 8, Y, about(of[v]), { c: me ? "is-strong" : "" }); });
+      });
+      board.draw(L, instant);
+      last = f;
+      show(list); ui.setCaption(say);
+    }
+    const Tl = tools(ui);
+    slider = Tl.slider("Small batches", { min: 0, max: 5, value: 2, format: (v) => String(2 ** v) }, (v) => { M = 2 ** v; if (view === "layers") change(player, scenes()); });
+    slider.el.hidden = true;
+    player = film(fig, scenes(), 1000, draw);
+    player.playWhenVisible();
+  });
 })();

@@ -333,10 +333,12 @@ layout(location=3) in vec2 aQuad; layout(location=4) in vec2 aWas;    // the col
 uniform sampler2D uPalette; uniform float uPointScale, uLit, uBefore, uMode, uTimed, uClock, uFade; uniform int uSkip;
 flat out vec4 vCol; flat out vec3 vCap; out vec2 vL;    // speed, half length and radius of the streak
 void main() {
-  float since = uClock - aData.z; bool on = uTimed < .5 || since >= 0.;
-  float size = on ? aData.y : aWas.y, heat = uTimed > .5 && on ? exp(-since / uFade) : 0.;
+  // uTimed: 0 a cloud that moves, 1 a cloud with moments, 2 a cloud that moves and changes its colours and sizes on the way
+  float since = uClock - aData.z, k = ease(own(uT)); bool grows = uTimed > 1.5, on = uTimed < .5 || grows || since >= 0.;
+  float size = grows ? mix(aWas.y, aData.y, k) : on ? aData.y : aWas.y, heat = uTimed > .5 && !grows && on ? exp(-since / uFade) : 0.;
   if (size <= 0.) { gl_Position = vec4(2., 2., 0., 1.); return; }
   vec4 col = texelFetch(uPalette, ivec2(int((on ? aData.x : aWas.x) + .5), 0), 0);
+  if (grows) col = mix(texelFetch(uPalette, ivec2(int(aWas.x + .5), 0), 0), col, k);
   vec2 A = uFrame.xy + at(uBefore) * uFrame.zw, B = uFrame.xy + at(uT) * uFrame.zw, d = B - A;
   float len = length(d), speed = max(min(len / 26., 1.), heat);
   vec2 dir = len > .02 ? d / len : vec2(1., 0.);
@@ -704,7 +706,7 @@ class Cloud {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
-  move(to, data, dur, instant, was) {
+  move(to, data, dur, instant, was, grows) {
     // Write the present positions into `bake`, and make them the start of the new step.
     if (this.b && !instant && this.t < 1) {
       gl.useProgram(prog.bake.p);
@@ -727,10 +729,11 @@ class Cloud {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.b.to);
     gl.bufferData(gl.ARRAY_BUFFER, to, gl.DYNAMIC_COPY);
     if (data) { this.data = data; gl.bindBuffer(gl.ARRAY_BUFFER, this.b.data); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_COPY); }
-    this.was = was || null;
+    this.grows = !!grows && !instant;       // `was` has the colours and the sizes from which the points come
+    this.was = (!grows && was) || null;
     if (was) { gl.bindBuffer(gl.ARRAY_BUFFER, this.b.was); gl.bufferData(gl.ARRAY_BUFFER, was, gl.DYNAMIC_COPY); }
     this.bind();
-    this.t = instant || was ? 2 : 0;
+    this.t = instant || this.was ? 2 : 0;
     this.dur = dur || 1.4;
   }
   free() {
@@ -949,7 +952,7 @@ function drawCloud(c, fig, now, mode) {
   gl.uniform1f(p.u.uPointScale, c.scale); gl.uniform1f(p.u.uLit, c.glow);
   gl.uniform1f(p.u.uBefore, reduced ? c.t : Math.max(0, c.t - 0.03 / c.dur));
   gl.uniform1i(p.u.uSkip, Math.max(1, Math.round(c.n / 2500)));
-  gl.uniform1f(p.u.uTimed, c.was ? 1 : 0); gl.uniform1f(p.u.uClock, fig.clock); gl.uniform1f(p.u.uFade, 0.03);
+  gl.uniform1f(p.u.uTimed, c.grows ? 2 : c.was ? 1 : 0); gl.uniform1f(p.u.uClock, fig.clock); gl.uniform1f(p.u.uFade, 0.03);
   bindTex(3, c.pal, p.u.uPalette);
   gl.bindVertexArray(c.vao);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n);
@@ -1116,7 +1119,7 @@ self.onmessage = async ({ data: m }) => {
       case "grid": if (fig) { fig.grid = m.value; fig.dirty = true; } break;
       case "cloud": if (fig) { if (cloud) cloud.free(); fig.clouds.set(m.layer || 0, new Cloud(m)); fig.dirty = true; } break;
       case "cloud-frame": if (cloud) { cloud.frame = m.frame; if (m.scale) cloud.scale = m.scale; fig.dirty = true; } break;
-      case "cloud-move": if (cloud) { cloud.move(m.to, m.data, m.duration, m.instant || reduced, m.was); if (m.lit != null) cloud.lit = m.lit; fig.dirty = true; } break;
+      case "cloud-move": if (cloud) { cloud.move(m.to, m.data, m.duration, m.instant || reduced, m.was, m.grows); if (m.lit != null) cloud.lit = m.lit; fig.dirty = true; } break;
       case "cloud-clear": if (cloud) { cloud.free(); fig.clouds.delete(m.layer || 0); fig.dirty = true; } break;
       case "cloud-colors": if (cloud) { cloud.colors(m.palette); fig.dirty = true; } break;
       case "mesh": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.set(m); else fig.meshes.set(m.layer, new Mesh(m)); fig.dirty = true; } break;

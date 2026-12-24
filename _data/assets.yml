@@ -7,7 +7,7 @@ hash:
   /assets/js/cutout-worker.js: 577110e83e
   /assets/js/floors-worker.js: ff2f71e1a5
   /assets/js/galaxy-worker.js: 529fd7c7d0
-  /assets/js/gpu-worker.js: a3629126fd
+  /assets/js/gpu-worker.js: c8dc8b6407
   /assets/js/home-worker.js: 355ad06940
   /assets/js/home.js: 45ba24da68
   /assets/js/labyrinth-worker.js: a7cee9d8fd
@@ -24,7 +24,7 @@ hash:
   /assets/js/viz-columns.js: a983bc9d3e
   /assets/js/viz-core.js: c5d981d6ea
   /assets/js/viz-course.js: e054815a76
-  /assets/js/viz-devices.js: 4a3c092bcb
+  /assets/js/viz-devices.js: b85e688652
   /assets/js/viz-directed.js: 987a60b73a
   /assets/js/viz-flow.js: f2af8f7080
   /assets/js/viz-frontier.js: 0ccb72b55c
@@ -33,7 +33,7 @@ hash:
   /assets/js/viz-hashing.js: 61d9b7716b
   /assets/js/viz-heap.js: f424ff1a0b
   /assets/js/viz-indexes.js: b1e484015e
-  /assets/js/viz-kit.js: efa0461469
+  /assets/js/viz-kit.js: af7e09eed6
   /assets/js/viz-lanes.js: 6c2b57b312
   /assets/js/viz-lists.js: 3fd19930a4
   /assets/js/viz-loops.js: 2a7841b301
@@ -270,6 +270,7 @@ viz:
   message-cost: devices
   middle-square: directed
   min-cut: flow
+  model-parallel: devices
   morsels: query
   morton-bits: indexes
   mvcc-chains: mvcc

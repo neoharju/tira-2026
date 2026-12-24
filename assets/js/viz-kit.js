@@ -477,8 +477,9 @@
     colors(palette) { this.palette = palette; if (this.stage) this.stage.tell({ type: "cloud-colors", layer: this.id, palette: this.board.resolve(palette) }); else this.sample(); }
     /* x, y, c: arrays with one number for each point. size, delay: arrays, or nothing.
        With `at`, a point does not move: it gets this colour and size when the clock of the board comes to its moment.
-       Before that it has the colour and the size of `was` (arrays), or it is not there. */
-    set({ x, y, c, size, delay, at, was }, { time = 1.3, instant = false, lit = 0 } = {}) {
+       Before that it has the colour and the size of `was` (arrays), or it is not there.
+       With `grow`, a point changes its colour and its size on the way, and not at once. All calls for this cloud need it then. */
+    set({ x, y, c, size, delay, at, was }, { time = 1.3, instant = false, lit = 0, grow = false } = {}) {
       const n = x.length;
       this.now = { x, y, c, size, at, was };
       this.timed = !!at;
@@ -490,9 +491,12 @@
       }
       const old = at ? new Float32Array(2 * n) : null;
       if (at && was) for (let i = 0; i < n; i++) { old[2 * i] = was.c[i]; old[2 * i + 1] = (was.size ? was.size[i] : 1) * this.size; }
-      if (n !== this.n) { this.n = n; this.stage.cloud({ layer: this.id, to, data, was: old, under: this.under, ground: this.ground, frame: this.board.px(this.box), palette: this.board.resolve(this.palette), scale: this.scale(), arc: this.arc }); return; }
-      this.stage.move({ layer: this.id, to, data, was: old, duration: time, instant, lit });
+      if (n !== this.n) { this.n = n; this.keep(grow, data); this.stage.cloud({ layer: this.id, to, data, was: old, under: this.under, ground: this.ground, frame: this.board.px(this.box), palette: this.board.resolve(this.palette), scale: this.scale(), arc: this.arc }); return; }
+      const from = grow && !instant && !at && this.look && this.look.length === 2 * n ? this.look : null;
+      this.keep(grow, data);
+      this.stage.move({ layer: this.id, to, data, was: from || old, grows: !!from, duration: time, instant, lit });
     }
+    keep(grow, data) { this.look = grow ? Float32Array.from({ length: data.length / 2 }, (_, i) => data[4 * (i >> 1) + (i & 1)]) : null; }
     clear() { if (this.stage) this.stage.tell({ type: "cloud-clear", layer: this.id }); this.n = 0; this.now = null; this.paths.textContent = ""; }
     /* For paper, and without the GPU renderer: the points as paths in a drawing of the same size, one path for each
        colour and size. A large cloud shows only about 8,000 of its points, spread evenly. They are larger, so together
