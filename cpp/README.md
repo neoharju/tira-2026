@@ -237,7 +237,7 @@ AVX-512. The goals of weeks 33 and 34 come from two calibrations, on 4 cores
 of a Xeon of the Granite Rapids generation and of the Emerald Rapids
 generation: each goal is the lower one of the two. The goals of weeks 35 and
 36 come from 4 cores of an Intel Core i7-10875H, which has no AVX-512. The
-goals of weeks 37 to 40 are not calibrated yet, and a comment `// provisional`
+goals from week 37 on are not calibrated yet, and a comment `// provisional`
 marks them in the code. The parallel tasks use as many threads as OpenMP
 (`OMP_NUM_THREADS`; the default is one thread for each hardware thread). Stop
 other programs before you measure.
