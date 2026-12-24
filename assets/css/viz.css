@@ -567,6 +567,7 @@ html:not(.dark) .is-f:is(.is-c0, .is-c2, .is-c3) > .bd-t, html:not(.dark) .is-v.
 @media print { .bd-line.is-drift { display: none; } }
 .bd-line.is-grid, .bd-path.is-grid { stroke: var(--vz-grid); }
 .bd .bd-text.is-on-fill { fill: var(--vz-on); font-weight: 720; }        /* a text of its own on a filled cell */
+html:not(.dark) .bd .bd-text.is-on-fill.is-pale { fill: #1a1206; }      /* and on a yellow, orange or green one */
 html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
 .is-pick { cursor: pointer; }
 .is-pick > .bd-r, .is-grab > .bd-r, .bd-area:is(.is-pick, .is-grab) { pointer-events: all; }   /* also a shape without a colour can be clicked */
