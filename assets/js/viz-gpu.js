@@ -247,9 +247,11 @@
         const st = look(c, el);
         if (st.hidden) continue;
         let t = tf;
-        const list = c.transform && c.transform.baseVal;
-        if (list && list.numberOfItems) {
-          const q = list.consolidate().matrix;
+        const list = c.transform && c.transform.baseVal, count = list ? list.numberOfItems : 0;
+        if (count) {
+          // Not consolidate(): it writes the attribute, and in Firefox every reading would then be a change that asks for the next one.
+          let q = list.getItem(0).matrix;
+          for (let i = 1; i < count; i++) q = q.multiply(list.getItem(i).matrix);
           const turn = Math.atan2(q.b, q.a), s = Math.hypot(q.a, q.b);
           t = { k: tf.k * s, x: tf.x + tf.k * q.e, y: tf.y + tf.k * q.f, o: tf.o, turn: tf.turn + turn, m: turn ? q : null, pk: tf.k };
         }

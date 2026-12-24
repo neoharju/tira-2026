@@ -4,7 +4,7 @@ hash:
   /assets/css/viz.css: a28abb7d6e
   /assets/js/boot.js: 6cf79a7692
   /assets/js/galaxy-worker.js: 529fd7c7d0
-  /assets/js/gpu-worker.js: 48e88fd698
+  /assets/js/gpu-worker.js: f82dcc16aa
   /assets/js/home-worker.js: 355ad06940
   /assets/js/home.js: 45ba24da68
   /assets/js/site.js: 14fac2cbba
@@ -19,7 +19,7 @@ hash:
   /assets/js/viz-directed.js: 987a60b73a
   /assets/js/viz-flow.js: 765dc3642d
   /assets/js/viz-frontier.js: 0ccb72b55c
-  /assets/js/viz-gpu.js: 8c46f8b376
+  /assets/js/viz-gpu.js: cb4ade4d04
   /assets/js/viz-hardware.js: cf84bf5084
   /assets/js/viz-hashing.js: 61d9b7716b
   /assets/js/viz-heap.js: f424ff1a0b

@@ -461,6 +461,10 @@ function ensureTargets(w, h) {
 }
 
 /* ------------------------------------------------------------------- text */
+/* All labels are in one texture. The new labels of a picture wait in a strip, which is a
+   canvas with the width of the texture, and flush() sends them all at once. Don't read the
+   canvas back for each label: in Firefox, every such call waits for the upload before it
+   (about 60 ms), so a figure with 60 new labels stood still for some seconds. */
 class Atlas {
   constructor() {
     this.size = 2048;
@@ -468,10 +472,11 @@ class Atlas {
     this.reset();
   }
   reset() {
-    this.cv = new OffscreenCanvas(64, 64);
-    this.cx = this.cv.getContext("2d", { willReadFrequently: true });
+    if (!this.cv) { this.cv = new OffscreenCanvas(this.size, 256); this.cx = this.cv.getContext("2d", { willReadFrequently: true }); }
+    this.wipe();
     this.map = new Map(); this.x = 0; this.y = 0; this.row = 0; this.epoch = (this.epoch || 0) + 1;
   }
+  wipe() { this.cx.setTransform(1, 0, 0, 1, 0, 0); this.cx.clearRect(0, 0, this.cv.width, this.cv.height); this.fresh = []; }
   get(text, font, spacing, scale) {
     const key = `${scale}|${font}|${spacing}|${text}`;
     let g = this.map.get(key);
@@ -485,18 +490,18 @@ class Atlas {
     if (w < 1 || h < 1) return null;
     if (this.x + w > this.size) { this.x = 0; this.y += this.row + 1; this.row = 0; }
     if (this.y + h > this.size) { this.reset(); return this.get(text, font, spacing, scale); }
-    if (this.cv.width < w || this.cv.height < h) { this.cv.width = Math.max(this.cv.width, w); this.cv.height = Math.max(this.cv.height, h); }
+    if (this.fresh.length && this.y + h - this.top > this.cv.height) this.flush();
+    if (!this.fresh.length) { this.top = this.y; if (this.cv.height < h) this.cv.height = h; }
+    const line = this.fresh.at(-1), sy = this.y - this.top;       // the lines of the strip are the lines of the texture
+    if (line && line.y === this.y) { line.x1 = this.x + w; line.h = Math.max(line.h, h); } else this.fresh.push({ x0: this.x, x1: this.x + w, y: this.y, h });
+    cx.save();
     cx.setTransform(1, 0, 0, 1, 0, 0);
-    cx.clearRect(0, 0, w, h);
-    cx.setTransform(scale, 0, 0, scale, 0, 0);
+    cx.beginPath(); cx.rect(this.x, sy, w, h); cx.clip();
+    cx.setTransform(scale, 0, 0, scale, this.x, sy);
     style();
     cx.fillStyle = "#fff";
     cx.fillText(text, pad, pad + up);
-    const data = cx.getImageData(0, 0, w, h).data, one = new Uint8Array(w * h);
-    for (let i = 0; i < one.length; i++) one[i] = data[4 * i + 3];
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, this.x, this.y, w, h, gl.RED, gl.UNSIGNED_BYTE, one);
+    cx.restore();
     // The middle of the capital letters is the vertical centre, as `dominant-baseline: central` does it.
     const mid = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
     g = { u0: this.x / this.size, v0: this.y / this.size, u1: (this.x + w) / this.size, v1: (this.y + h) / this.size, w: w / scale, h: h / scale, adv: m.width, pad, up, mid };
@@ -504,6 +509,19 @@ class Atlas {
     this.row = Math.max(this.row, h);
     this.map.set(key, g);
     return g;
+  }
+  flush() {
+    if (!this.fresh.length) return;
+    const last = this.fresh.at(-1), left = Math.min(...this.fresh.map((q) => q.x0)), wide = Math.max(...this.fresh.map((q) => q.x1)) - left;
+    const data = this.cx.getImageData(left, 0, wide, last.y + last.h - this.top).data;
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    for (const q of this.fresh) {
+      const w = q.x1 - q.x0, one = new Uint8Array(w * q.h);
+      for (let y = 0, i = 0; y < q.h; y++) for (let x = 0, j = 4 * ((q.y - this.top + y) * wide + q.x0 - left) + 3; x < w; x++, j += 4) one[i++] = data[j];
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, q.x0, q.y, w, q.h, gl.RED, gl.UNSIGNED_BYTE, one);
+    }
+    this.wipe();
   }
 }
 
@@ -899,6 +917,7 @@ function collect(fig) {
   }
   const up = (name, n, k) => { if (!n) return; gl.bindBuffer(gl.ARRAY_BUFFER, buffers[name]); gl.bufferData(gl.ARRAY_BUFFER, F[name].subarray(0, n * k), gl.DYNAMIC_DRAW); };
   const epoch = atlas.epoch;
+  atlas.flush();
   up("shape", nS, 24); up("link", nL, 20); up("text", nT, 16);
   up("poly", nP, 6);
   return { runs, nS, nL, nT, epoch };
