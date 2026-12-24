@@ -16,7 +16,7 @@ hash:
   /assets/js/viz-columns.js: a983bc9d3e
   /assets/js/viz-core.js: c5d981d6ea
   /assets/js/viz-course.js: e054815a76
-  /assets/js/viz-devices.js: c770605689
+  /assets/js/viz-devices.js: 62bc4a69e7
   /assets/js/viz-directed.js: 987a60b73a
   /assets/js/viz-flow.js: 765dc3642d
   /assets/js/viz-frontier.js: 0ccb72b55c
@@ -329,6 +329,7 @@ viz:
   seam: tables
   search-layouts: memory
   search-lengths: buckets
+  search-on-gpus: devices
   select-heuristic: vector
   select-simd: query
   selection-vector: query
@@ -351,6 +352,8 @@ viz:
   sm-fit: lanes
   small-floats: matrix
   sort-cloud: sort
+  sort-in-parts: devices
+  sort-on-all-gpus: devices
   sort-race: sort
   sort-tree: sorting
   span-fragmentation: heap

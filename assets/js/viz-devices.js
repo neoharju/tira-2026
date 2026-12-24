@@ -728,4 +728,290 @@
     board.drag((k, x, y, phase) => { if (phase === "end") return; m = sizeAt(x); settle(); });
     if (reduced.matches) player.go(2, true); else player.playWhenVisible();
   });
+
+  // The points of a cloud in a random order, so that no colour covers all the others where many of them are at the same place.
+  const mixed = (order, { x, y, c, delay, size }) => { const by = (a) => a && Float32Array.from(order, (v) => a[v]); return { x: by(x), y: by(y), c: by(c), delay: by(delay), size: by(size) }; };
+
+  /* ----------------------------------------------------------- sort-in-parts */
+  /* A sort of an array that's too large for the GPU. A point is a key, and it keeps the colour of the part in which it was at the
+     beginning. In both passes, one part comes into the GPU while the one before it is sorted and the one before that goes back. */
+  register("sort-in-parts", (fig) => {
+    const K = 6, B = 3;                                               // parts, and buffers on the GPU
+    let kind = "random", seed = 5, D = null, player = null;
+    const ui = frame(fig, { title: "How do we sort more than fits into the GPU?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 446 : 390, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const EACH = small ? 320 : 700, N = K * EACH, PAD = small ? 5 : 7;
+    const G = small ? { a: [8, 28, 414, 126], b: [8, 306, 414, 126], gpu: [4, 180, 422, 104], buffer: (i) => [12 + 139 * i, 214, 128, 62] } : { a: [12, 32, 342, 328], b: [506, 32, 342, 328], gpu: [374, 32, 112, 328], buffer: (i) => [382, 76 + 96 * i, 96, 68] };
+    const order = shuffle(range(N), rng(1)), tones = range(K, (j) => ramp(j / (K - 1))), ghost = new Points(board, [0, 0, W, H], { palette: tones.map((c) => mix(c, 30)), size: small ? 1.6 : 1.9, arc: 0 }), points = new Points(board, [0, 0, W, H], { palette: tones, size: small ? 2 : 2.4, arc: 0.12 });
+
+    /* The keys, and their places at all times: their number in the sorted part (run), in the whole sorted array (all), and in the band
+       before the GPU sorts it (loose). Equal keys keep the order of the runs, so each band has exactly as many keys as a part. */
+    function make() {
+      const rand = rng(seed), key = new Float32Array(N), run = new Int32Array(N), all = new Int32Array(N), loose = new Int32Array(N), low = [], high = [];
+      for (let i = 0; i < N; i++) { const u = (rand() + rand()) / 2; key[i] = kind === "equal" ? (Math.floor(8 * u) + 0.5) / 8 : kind === "wrong" ? clamp(1 - (i + 0.5) / N + 0.05 * (rand() - 0.5), 0.004, 0.996) : u; }
+      for (let j = 0; j < K; j++) range(EACH, (i) => j * EACH + i).sort((a, b) => key[a] - key[b] || a - b).forEach((v, q) => { run[v] = q; });
+      const part = (v) => Math.floor(v / EACH), sorted = range(N).sort((a, b) => key[a] - key[b] || part(a) - part(b) || run[a] - run[b]);
+      sorted.forEach((v, q) => { all[v] = q; });
+      for (let b = 0; b < K; b++) { const list = sorted.slice(b * EACH, (b + 1) * EACH); low.push(key[list[0]]); high.push(key[list[EACH - 1]]); list.sort((a, c) => part(a) - part(c) || run[a] - run[c]).forEach((v, q) => { loose[v] = q; }); }
+      D = { key, run, all, loose, low, high, c: Float32Array.from({ length: N }, (_, v) => part(v)) };
+    }
+    const scenes = () => [{ pass: 0, t: 0, hold: 3.6 }, ...range(K + 2, (t) => ({ pass: 1, t: t + 1, hold: t ? 1.35 : 1.8 })), { pass: 2, t: 0, hold: 3.6 }, ...range(K + 2, (t) => ({ pass: 2, t: t + 1, hold: t < 2 ? 2 : 1.35 })), { pass: 3, t: 0, hold: 7 }];
+    const height = (box, u) => box[1] + PAD + (box[3] - 2 * PAD) * (1 - u), across = (box, u) => box[0] + PAD + (box[2] - 2 * PAD) * u;
+
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...a }), { a, b, gpu, buffer } = G, first = f.pass < 2, moves = f.t > 0;
+      const x = new Float32Array(N), y = new Float32Array(N), delay = new Float32Array(N), gone = new Float32Array(N);
+      for (let v = 0; v < N; v++) {
+        const j = first ? Math.floor(v / EACH) : Math.floor(D.all[v] / EACH), age = f.pass === 3 ? 99 : f.pass === 0 ? 0 : f.t - j, i = v % EACH, band = D.all[v] % EACH;      // age 1: comes in, 2: is sorted, 3: goes back
+        let px, py;
+        if (age < 1) { px = across(a, first ? (v + 0.5) / N : (Math.floor(v / EACH) * EACH + D.run[v] + 0.5) / N); py = height(a, D.key[v]); }
+        else if (age < 3) { const box = buffer(j % B), u = first ? D.key[v] : D.high[j] > D.low[j] ? (D.key[v] - D.low[j]) / (D.high[j] - D.low[j]) : 0.5; px = across(box, ((age === 1 ? (first ? i : D.loose[v]) : first ? D.run[v] : band) + 0.5) / EACH); py = height(box, u); }
+        else if (first) { px = across(a, (j * EACH + D.run[v] + 0.5) / N); py = height(a, D.key[v]); }
+        else { px = across(b, (D.all[v] + 0.5) / N); py = height(b, D.key[v]); }
+        x[v] = px / W; y[v] = py / H;
+        delay[v] = age === 1 ? (first ? i : D.loose[v]) / EACH : age === 3 ? (first ? D.run[v] : band) / EACH : 0.3;
+        gone[v] = !first && age >= 1 ? 1 : 0;
+      }
+      points.set(mixed(order, { x, y, c: D.c, delay }), { time: 1.15, instant });
+      ghost.set({ x: Float32Array.from({ length: N }, (_, v) => across(a, (Math.floor(v / EACH) * EACH + D.run[v] + 0.5) / N) / W), y: Float32Array.from(D.key, (u) => height(a, u) / H), c: D.c, size: gone }, { instant: true });
+      // The two arrays on the host, and the GPU between them.
+      const field = (k, box, s) => { L.push({ k, t: "area", x: box[0], y: box[1], w: box[2], h: box[3], r: 8, c: "bd-solid", tone: EMPTY, o: 0.5 }); text(`${k}t`, box[0] + 2, box[1] - 12, s, { c: "is-strong" }); };
+      field("fa", a, first ? (small ? "the array on the host" : "the array, in the memory of the host") : f.pass === 3 ? "the six runs" : "the runs, in the memory of the host"); field("fb", b, small ? "the result" : "the result, also on the host");
+      range(K - 1, (j) => L.push({ k: `ga${j}`, t: "line", x: across(a, (j + 1) / K), y: a[1] + 3, x2: across(a, (j + 1) / K), y2: a[1] + a[3] - 3, c: "is-hair is-grid" }));
+      range(K, (j) => text(`na${j}`, across(a, (j + 0.5) / K), a[1] + a[3] + (small ? 11 : 13), small ? String(j + 1) : `${first && f.t < j + 3 ? "part" : "run"} ${j + 1}`, { a: "middle", f: 12 }));
+      L.push({ k: "gpu", t: "area", x: gpu[0], y: gpu[1], w: gpu[2], h: gpu[3], r: 10, c: "bd-solid", tone: "color-mix(in srgb, var(--fg) 7%, var(--fig))" });
+      text("gt", gpu[0] + (small ? 10 : gpu[2] / 2), gpu[1] + (small ? 13 : 15), "GPU", { a: small ? "start" : "middle", c: "is-strong", f: small ? 12.5 : 14 });
+      range(B, (q) => {
+        const box = buffer(q), here = moves ? [1, 2, 3].find((age) => { const j = f.t - age; return j >= 0 && j < K && j % B === q; }) : 0, say = ["", "a part comes in", "sort", "goes back"][here || 0];
+        L.push({ k: `q${q}`, t: "area", x: box[0], y: box[1], w: box[2], h: box[3], r: 6, c: "bd-solid", tone: "var(--fig)", o: 0.85 });
+        if (here) L.push({ k: `h${q}`, t: "area", x: box[0], y: box[1], w: box[2], h: box[3], r: 6, c: here === 2 ? "is-line is-ok" : "is-line is-cur", o: 0.9 });
+        if (say) text(`qt${q}`, box[0] + box[2] / 2, box[1] - 9, say, { a: "middle", c: `${here === 2 ? "is-ok" : "is-cur"} is-over`, f: 12 });
+      });
+      // The band with the smallest keys that are left, and its place in the result.
+      const next = f.pass === 2 ? Math.max(0, f.t - 1) : 9;
+      if (next < K) { const y1 = height(a, D.high[next]) - 2, y2 = height(a, D.low[next]) + 2; L.push({ k: "band", t: "area", x: a[0] + 1, y: y1, w: a[2] - 2, h: y2 - y1, r: 3, c: "bd-solid", tone: "var(--vz-cur)", o: 0.2 }, { k: "b1", t: "line", x: a[0] + 1, y: y1, x2: a[0] + a[2] - 1, y2: y1, c: "is-cur", w: 1.6 }, { k: "b2", t: "line", x: a[0] + 1, y: y2, x2: a[0] + a[2] - 1, y2, c: "is-cur", w: 1.6 }); }
+      const out = f.pass === 2 ? f.t - 3 : -1;
+      if (out >= 0) L.push({ k: "slot", t: "area", x: across(b, out / K), y: b[1] + 2, w: (b[2] - 2 * PAD) / K, h: b[3] - 4, r: 3, c: "bd-solid", tone: "var(--vz-cur)", o: 0.12 });
+      board.draw(L, instant);
+      const over = f.pass === 0 ? 0 : f.pass === 3 ? 4 : (f.pass - 1) * 2 + (f.t ? (Math.min(f.t, K) + Math.max(0, f.t - 2)) / K : 0), sorted = f.pass === 3 ? K : f.pass === 2 ? Math.max(0, f.t - 2) : 0;
+      show([["pass", f.pass === 0 ? "–" : `${Math.min(2, f.pass)} of 2`], ["keys over the link", nb(`${over % 1 ? fixed(over, 1) : over} n`)], [first ? "runs" : "parts of the result", first ? `${f.pass ? Math.max(0, f.t - 2) : 0} of ${K}` : `${sorted} of ${K}`, sorted === K ? "is-ok" : ""]]);
+      ui.setCaption(f.pass === 0 ? "A point is a key, and larger keys are higher. There are n keys, but only a few parts of the array fit into the memory of the GPU."
+        : f.pass === 1 ? (f.t < K + 2 ? "First, each part goes to the GPU, is sorted there, and comes back as a run. During the sort, the next part is already on its way." : "Now there are six runs, and all keys have gone over the link twice. The first and the last step of the pipeline aren't full.")
+        : f.pass === 3 ? "Everything is sorted. All keys have gone over the link **four times**, and this is still true for an array with a hundred parts."
+        : f.t === 0 ? "The band contains the smallest keys of all runs together, exactly as many as a part has. They're at the beginning of the runs."
+        : kind === "equal" ? "There are many equal keys, so a band often ends in the middle of a step. Then the keys of the first runs come first." : kind === "wrong" ? "The largest keys were at the beginning. So now, almost all keys of a band come from the same run." : f.t < 3 ? "The band goes to the GPU, a short piece of each run. There, the pieces are sorted together." : "Each band becomes the next part of the result. The bands move up through the runs until nothing is left.");
+    }
+    make();
+    player = film(fig, scenes(), 1000, draw);
+    const ui2 = tools(ui), again = () => { make(); change(player, scenes()); };
+    ui2.toggle("Keys", [["random", "random"], ["equal", "many equal"], ["wrong", "in the wrong order"]], kind, (v) => { kind = v; again(); });
+    ui2.button("New keys", () => { seed++; again(); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------------- sort-on-all-gpus */
+  /* Four GPUs with a quarter of the keys each. A point keeps the hue of the GPU where it starts. The messages take the time of the
+     model, for 4 million keys on each GPU. */
+  register("sort-on-all-gpus", (fig) => {
+    const P = 4, BYTES = 16e6;
+    let view = "all", kind = "random", seed = 2, D = null, player = null, last = null;
+    const ui = frame(fig, { title: "How do the keys get to the right GPU?", tabs: [["all", "All-to-all"], ["over", "Over GPU 0"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 352 : 398, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13, EACH = small ? 340 : 640, N = P * EACH, PAD = small ? 5 : 8;
+    const G = small ? { x: 6, w: 99, gap: 7, y: 30, h: 196, cx: 52, cw: 366, cy: 266, row: 14 } : { x: 12, w: 188, gap: 9, y: 30, h: 254, cx: 70, cw: 590, cy: 326, row: 16 };
+    const order = shuffle(range(N), rng(1)), box = (g) => [G.x + (G.w + G.gap) * g, G.y, G.w, G.h], points = new Points(board, [0, 0, W, H], { palette: HUE.slice(0, P), size: small ? 2.1 : 2.6, arc: 0.1 });
+
+    /* For each key: its GPU, its number there in the sorted order (run), the GPU where it belongs (goal), and its places among the keys
+       that arrive there: piece by piece (loose), after the first merges (half), and at the end (all). */
+    function make() {
+      const rand = rng(seed), keys = Float32Array.from({ length: N }, () => (rand() + rand()) / 2).sort(), home = new Int32Array(N), rank = kind === "random" ? shuffle(range(N), rand) : range(N, (q) => { const g = Math.floor(q / EACH); return (kind === "wrong" ? P - 1 - g : g) * EACH + (q % EACH); });
+      const key = new Float32Array(N), all = new Int32Array(N), run = new Int32Array(N), loose = new Int32Array(N), half = new Int32Array(N), raw = new Int32Array(N), counts = range(P, () => Array(P).fill(0));
+      for (let g = 0; g < P; g++) { const list = shuffle(range(EACH, (i) => rank[g * EACH + i]), rand); list.forEach((q, i) => { const v = g * EACH + i; home[v] = g; raw[v] = i; all[v] = q; key[v] = keys[q]; counts[g][Math.floor(q / EACH)]++; }); range(EACH, (i) => g * EACH + i).sort((a, b) => all[a] - all[b]).forEach((v, q) => { run[v] = q; }); }
+      for (let t = 0; t < P; t++) { const list = range(N).filter((v) => Math.floor(all[v] / EACH) === t), pair = (v) => home[v] >> 1; list.sort((a, b) => home[a] - home[b] || all[a] - all[b]).forEach((v, q) => { loose[v] = q; }); list.sort((a, b) => pair(a) - pair(b) || all[a] - all[b]).forEach((v, q) => { half[v] = q; }); }
+      const cuts = range(P - 1, (t) => (keys[(t + 1) * EACH - 1] + keys[(t + 1) * EACH]) / 2), rounds = [1, 2, 3].filter((r) => counts.some((c, g) => c[(g + r) % P])), pieces = counts.flat().filter((q) => q).length;
+      D = { key, all, run, raw, home, loose, half, cuts, counts, rounds, merge: pieces > P, c: Float32Array.from(home) };
+    }
+    // The messages of a step in the time of the model: [from, to, start, end].
+    const T = (r) => (kind === "random" ? send(BYTES / P) : r ? send(BYTES) : 0), WHOLE = () => 2 * (P - 1) * send(BYTES);
+    function plan() {
+      if (view === "over") return range(2 * (P - 1), (i) => [[i < P - 1 ? i + 1 : 0, i < P - 1 ? 0 : i - P + 2, i * send(BYTES), (i + 1) * send(BYTES)]]);
+      return D.rounds.map((r, i) => range(P).filter((g) => D.counts[g][(g + r) % P]).map((g) => [g, (g + r) % P, i * T(r), (i + 1) * T(r)]));
+    }
+    const scenes = () => (view === "all" ? [{ do: "raw", hold: 3.6 }, { do: "sort", hold: 2.2 }, { do: "cut", hold: 3.4 }, ...D.rounds.map((r, i) => ({ do: "send", r, step: i + 1, hold: i ? 2.2 : 3 })), ...(D.merge ? [{ do: "half", hold: 2.2 }, { do: "merge", hold: 2 }] : []), { do: "end", hold: 7 }]
+      : [{ do: "raw", hold: 3 }, ...range(P - 1, (i) => ({ do: "come", step: i + 1, hold: 1.8 })), { do: "alone", hold: 2.2 }, ...range(P - 1, (i) => ({ do: "go", step: P + i, hold: 1.8 })), { do: "end", hold: 7 }]).map((f, i) => ({ ...f, i }));
+
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...a }), over = view === "over", x = new Float32Array(N), y = new Float32Array(N), delay = new Float32Array(N), rank = ["raw", "sort", "cut", "send", "half", "merge", "end"].indexOf(f.do);
+      let right = 0;
+      const put = (g, u, v) => { const b = box(g); x[v] = (b[0] + PAD + (b[2] - 2 * PAD) * u) / W; y[v] = (b[1] + PAD + (b[3] - 2 * PAD) * (1 - D.key[v])) / H; if (g === Math.floor(D.all[v] / EACH)) right++; };
+      for (let v = 0; v < N; v++) {
+        const g = D.home[v], t = Math.floor(D.all[v] / EACH), i = D.all[v] % EACH;
+        delay[v] = f.do === "send" || f.do === "come" || f.do === "go" ? i / EACH : D.run[v] / EACH;
+        if (over) {
+          if (f.do === "raw") put(g, (D.raw[v] + 0.5) / EACH, v);
+          else if (f.do === "come") { if (g <= f.step) put(0, (g * EACH + D.raw[v] + 0.5) / N, v); else put(g, (D.raw[v] + 0.5) / EACH, v); }
+          else if (f.do === "alone" || (f.do === "go" && t && t > f.step - P + 1)) put(0, (D.all[v] + 0.5) / N, v);
+          else if (f.do === "go" && !t && f.step < 2 * (P - 1)) put(0, (D.all[v] + 0.5) / N, v);
+          else put(t, (i + 0.5) / EACH, v);
+        } else if (rank === 0) put(g, (D.raw[v] + 0.5) / EACH, v);
+        else if (rank < 3) put(g, (D.run[v] + 0.5) / EACH, v);
+        else if (rank === 3) { if ((t - g + P) % P <= f.r) put(t, (D.loose[v] + 0.5) / EACH, v); else put(g, (D.run[v] + 0.5) / EACH, v); }
+        else put(t, ((f.do === "half" ? D.half[v] : i) + 0.5) / EACH, v);
+      }
+      points.set(mixed(order, { x, y, c: D.c, delay }), { time: 1.35, instant });
+      range(P, (g) => { const b = box(g), all = f.do === "end" || f.do === "merge"; L.push({ k: `f${g}`, t: "area", x: b[0], y: b[1], w: b[2], h: b[3], r: 8, c: "bd-solid", tone: EMPTY, o: 0.5 }); text(`n${g}`, b[0] + b[2] / 2, b[1] - 12, `GPU ${g}`, { a: "middle", c: all ? "is-strong is-ok" : "is-strong", f: small ? 12.5 : 14 }); });
+      // The three cuts. Each GPU gets the keys between two of them.
+      if (over ? f.do === "alone" || f.do === "go" || f.do === "end" : rank >= 2) {
+        const Y = (u) => G.y + PAD + (G.h - 2 * PAD) * (1 - u), end = box(P - 1)[0] + G.w;
+        D.cuts.forEach((u, t) => L.push({ k: `c${t}`, t: "line", x: G.x, y: Y(u), x2: end, y2: Y(u), c: "is-strong is-dash", w: 1.4, o: 0.85 }));
+        if (!small) range(P, (t) => text(`ct${t}`, end + 8, (Y(t ? D.cuts[t - 1] : 0) + Y(t < P - 1 ? D.cuts[t] : 1)) / 2, `to GPU ${t}`, { f: 12.5 }));
+      }
+      // The links, over the time.
+      const steps = plan(), step = f.step || (f.do === "end" || f.do === "half" || f.do === "merge" ? steps.length : f.do === "alone" ? P - 1 : 0), most = WHOLE(), X = (t) => G.cx + (G.cw * t) / most, Y = (g) => G.cy + G.row * g, live = !instant && last && last.i === f.i - 1 && last.view === view && f.step;
+      text("ch", small ? 8 : 12, G.cy - (small ? 20 : 22), small ? "what each GPU sends, over the time" : "what each GPU sends, over the time", { c: "is-strong" });
+      range(P, (g) => { text(`g${g}`, G.cx - 9, Y(g) + 1, `GPU ${g}`, { a: "end", f: small ? 11 : 12 }); L.push({ k: `r${g}`, t: "area", x: G.cx, y: Y(g) - G.row / 2 + 1, w: G.cw, h: G.row - 2, r: 2, c: "bd-solid", tone: EMPTY, o: 0.6 }); });
+      steps.slice(0, step).forEach((list, q) => list.forEach(([g, t, t0, t1]) => { const at = [X(t0), Y(g) - G.row / 2 + 1, Math.max(1, X(t1) - X(t0) - 1.2), G.row - 2], now = live && q === step - 1; L.push({ k: `t${q}-${g}`, t: "area", x: at[0], y: at[1], w: at[2], h: at[3], r: 2, c: "bd-solid", tone: HUE[g], ...(now ? { start: [at[0], at[1], 0, at[3]], time: 1.3, ease: "io" } : {}) }); if (X(t1) - X(t0) > 24) text(`to${q}-${g}`, (X(t0) + X(t1)) / 2, Y(g) + 1, `→ ${t}`, { a: "middle", c: onHue(g), f: small ? 10.5 : 11.5 }); }));
+      const foot = Y(P - 1) + G.row / 2 + 3, spent = D.rounds.reduce((a, r) => a + T(r), 0);
+      L.push({ k: "axis", t: "line", x: G.cx, y: foot, x2: G.cx + G.cw, y2: foot, c: "is-axis" });
+      [["all", "all-to-all", spent], ["over", "over GPU 0", most]].forEach(([v, s, t], q) => { const c = v === view ? "is-strong is-cur" : ""; if (small) text(`v${v}`, q ? G.cx + G.cw : G.cx, foot + 16, nb(`${s}: ${time(t, most)}`), { a: q ? "end" : "start", c, f: 12.5 }); else { text(`v${v}`, 684, Y(0.6) + 26 * q, s, { c, f: 14 }); text(`w${v}`, 848, Y(0.6) + 26 * q, time(t, most), { a: "end", c: `is-num ${v === view ? "is-cur" : ""}`, f: 14.5 }); } });
+      board.draw(L, instant);
+      last = { ...f, view };
+      const used = steps.slice(0, step).reduce((a, list) => Math.max(a, ...list.map((e) => e[3])), 0);
+      show([["keys on the right GPU", percent(right / N), right === N ? "is-ok" : ""], ["messages", steps.slice(0, step).reduce((a, q) => a + q.length, 0)], ["their time", time(used, used < 1000 ? 1 : 1000)]]);
+      const goal = kind === "wrong" ? "Here, all keys of a GPU belong to another one" : "";
+      ui.setCaption(f.do === "raw" ? "Four GPUs have 4 million keys each. At the end, GPU 0 should have the smallest ones, GPU 1 the ones after them, and so on."
+        : f.do === "sort" ? "First, each GPU sorts its own keys, all at the same time. A key keeps the colour of the GPU where it was at the beginning."
+        : f.do === "cut" ? "The three lines cut all runs at the same keys, so that each GPU gets as many keys as it had. The lowest ones go to GPU 0."
+        : f.do === "send" ? (goal ? `${goal}. So there are only two rounds, but the messages are four times as long.` : f.r === 1 ? "In the first round, each GPU sends a piece to the next one. So it sends one message and receives one message." : f.r === 2 ? "In the second round, each GPU sends a piece two places further." : "In the third round, the last pieces arrive. All links were busy the whole time.")
+        : f.do === "half" ? "Now each GPU has four sorted pieces, one from each GPU. It merges them in pairs." : f.do === "merge" ? "After the second merge, each GPU has a single sorted run."
+        : f.do === "come" ? "All keys go to GPU 0, one message after the other. So GPU 0 needs enough memory for all of them." : f.do === "alone" ? "GPU 0 sorts everything alone, and the others wait." : f.do === "go" ? "Then GPU 0 sends each of the others its part, again one after the other."
+        : over ? `The result is the same, but the messages have taken **${time(most)}**. ${spent ? `The all-to-all needs ${time(spent)}.` : "Here, all keys were already in the right place at the beginning."}`
+        : !spent ? "All keys were already on the right GPU, so there was nothing to send. Over GPU 0, they'd still make the whole trip." : `Together, the four fields are a single rising line. The messages have taken **${time(spent)}**, and over GPU 0, it would be ${time(most)}.`);
+    }
+    make();
+    player = film(fig, scenes(), 1000, draw);
+    const ui2 = tools(ui), again = () => { make(); change(player, scenes()); };
+    ui2.toggle("Keys", [["random", "random"], ["wrong", "on the wrong GPU"], ["place", "already in place"]], kind, (v) => { kind = v; again(); });
+    ui2.button("New keys", () => { seed++; again(); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ---------------------------------------------------------- search-on-gpus */
+  // The two networks of chapter 44, made in the same way as in viz-frontier.js: the lists of neighbours one after the other.
+  function compress(n, links) {
+    const first = new Int32Array(n + 1), target = new Int32Array(2 * links.length);
+    for (const [a, b] of links) { first[a + 1]++; first[b + 1]++; }
+    for (let v = 0; v < n; v++) first[v + 1] += first[v];
+    const at = first.slice(0, n);
+    for (const [a, b] of links) { target[at[a]++] = b; target[at[b]++] = a; }
+    return { n, m: target.length, first, target };
+  }
+  function socialNetwork(scale, tries, seed) {
+    const rand = rng(seed), n = 2 ** scale, name = shuffle(range(n), rand), seen = new Set(), links = [];
+    for (let i = 0; i < tries; i++) {
+      let a = 0, b = 0;
+      for (let k = 0; k < scale; k++) { const u = rand(), q = u < 0.57 ? 0 : u < 0.76 ? 1 : u < 0.95 ? 2 : 3; a = 2 * a + (q >> 1); b = 2 * b + (q & 1); }
+      const p = Math.min(name[a], name[b]), q = Math.max(name[a], name[b]);
+      if (p !== q && !seen.has(p * n + q)) { seen.add(p * n + q); links.push([p, q]); }
+    }
+    return compress(n, links);
+  }
+  function roadNetwork(width, height, seed) {
+    const rand = rng(seed), n = width * height, x = new Float32Array(n), y = new Float32Array(n), links = [];
+    for (let v = 0; v < n; v++) { x[v] = (v % width) + 0.6 * rand() - 0.3; y[v] = Math.floor(v / width) + 0.6 * rand() - 0.3; }
+    for (let v = 0; v < n; v++) { if ((v + 1) % width) { links.push([v, v + 1]); rand(); } if (v + width < n && rand() < 0.4) { links.push([v, v + width]); rand(); } }
+    return { x, y, ...compress(n, links) };
+  }
+  /* A search in rounds on p GPUs. The nodes are divided into ranges with about the same number of edges. A GPU sends each node at most
+     once, and no node that it has already got or found itself, as in the program behind the table of the chapter. */
+  function searchOn(g, s, p) {
+    const owner = new Uint8Array(g.n), knows = range(p, () => new Uint8Array(g.n)), dist = new Int32Array(g.n).fill(-1), rounds = [{ now: [s], sent: [] }];
+    for (let v = 0, i = 0; v < g.n; v++) { while (i < p - 1 && g.first[v] >= (g.m * (i + 1)) / p) i++; owner[v] = i; }
+    let cut = 0;
+    for (let v = 0; v < g.n; v++) for (let e = g.first[v]; e < g.first[v + 1]; e++) if (owner[v] !== owner[g.target[e]]) cut++;
+    dist[s] = 0; knows.forEach((k) => { k[s] = 1; });
+    for (let now = [s]; now.length; ) {
+      const found = range(p, () => []), next = [], sent = [];
+      for (const v of now) { const me = owner[v]; for (let e = g.first[v]; e < g.first[v + 1]; e++) { const w = g.target[e]; if (!knows[me][w]) { knows[me][w] = 1; found[me].push(v, w); } } }
+      found.forEach((list, me) => { for (let i = 0; i < list.length; i += 2) { const w = list[i + 1]; if (owner[w] !== me) sent.push(list[i], w); if (dist[w] < 0) { dist[w] = rounds.length; next.push(w); knows[owner[w]][w] = 1; } } });
+      rounds.push({ now: next, sent });
+      now = next;
+    }
+    return { owner, dist, rounds, cut: cut / g.m, sent: rounds.map((r) => r.sent.length / 2) };
+  }
+  register("search-on-gpus", (fig) => {
+    const PEOPLE = socialNetwork(12, 40000, 2), ROADS = roadNetwork(128, 128, 1), nets = [PEOPLE, ROADS], friends = range(PEOPLE.n, (v) => PEOPLE.first[v + 1] - PEOPLE.first[v]), starts = [range(PEOPLE.n).find((v) => friends[v] >= 3 && friends[v] <= 6), 64 * 128 + 64], BITMAP = nets.map((g) => g.n / 32);
+    let p = 4, player = null, runs = [];
+    const ui = frame(fig, { title: "What do the GPUs have to send?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 392 : 440, board = new Board(ui, W, H), show = facts(ui.stage);
+    const A = small ? { size: 200, x: [4, 226], y: 28, base: 372, high: 84, dot: [1.6, 1.8], line: 0.5, bar: 1.4 } : { size: 306, x: [54, 500], y: 26, base: 420, high: 66, dot: [2.4, 2.5], line: 0.6, bar: 2 };
+    // The people with the most friends are in the middle, as in the figure of chapter 44, and the ones without friends are a ring around the others.
+    const big = Float32Array.from(friends, (k) => (k ? 0.8 + 0.36 * Math.log2(1 + k) : 0.62)), place = [];
+    {
+      const list = range(PEOPLE.n).sort((a, b) => friends[b] - friends[a] || a - b), some = list.filter((v) => friends[v]), none = list.filter((v) => !friends[v]), x = new Float32Array(PEOPLE.n), y = new Float32Array(PEOPLE.n), R = A.size / 2, all = sum(some.map((v) => big[v] ** 1.6));
+      let area = 0;
+      const put = (v, r, i) => { const a = 2.399963 * i; x[v] = (A.x[0] + R + r * Math.cos(a)) / W; y[v] = (A.y + R + r * Math.sin(a)) / H; };
+      some.forEach((v, i) => { area += big[v] ** 1.6; put(v, 0.9 * R * Math.sqrt(area / all), i); });
+      none.forEach((v, i) => put(v, R * Math.sqrt(0.89 + 0.11 * ((i + 0.5) / none.length)), i));
+      place.push({ x, y }, { x: Float32Array.from(ROADS.x, (q) => (A.x[1] + ((q + 0.5) * A.size) / 128) / W), y: Float32Array.from(ROADS.y, (q) => (A.y + ((q + 0.5) * A.size) / 128) / H) });
+    }
+    const lines = new Lines(board, [...HUE.map((c) => [mix(c, small ? 30 : 34), A.line]), ...HUE.map((c) => [c, small ? 1.4 : 1.8])], { fade: 0.03, light: 0.7 }), bars = new Lines(board, [["var(--vz-cur)", A.bar], ["var(--vz-c3)", A.bar]], { fade: 0.03, light: 0.4, flat: true });
+    const points = [0, 1].map((i) => new Points(board, [0, 0, W, H], { palette: [...HUE.map((c) => mix(c, 34)), ...HUE], size: A.dot[i], arc: 0 }));
+    // The moments: in the first rounds, both searches have the same speed. When the left one is over, the other one goes on faster.
+    const lastOf = (i) => runs[i].rounds.length - 1, slow = () => Math.max(6, lastOf(0)), T = (r) => (r <= slow() ? 0.05 * r : 0.05 * slow() + 0.013 * (r - slow())), wide = () => Math.max(lastOf(0), lastOf(1)) + 1;
+    const TOP = 8000, X = (i, r) => A.x[i] + (A.size * (r + 0.5)) / wide(), Y = (n) => A.base - (A.high * Math.log(1 + n)) / Math.log(1 + TOP);
+    function scenes() {
+      runs = nets.map((g, i) => searchOn(g, starts[i], p));
+      const ends = [], kind = [], from = [], to = [], be = [], bk = [], bf = [], rand = rng(4);
+      runs.forEach((q, i) => {
+        const g = nets[i], at = new Float32Array(g.n).fill(99), c = Float32Array.from(q.owner, (o) => HUE.length + o), { x, y } = place[i], got = new Uint8Array(g.n);
+        q.rounds.forEach(({ now, sent }, r) => {
+          const a = r ? T(r - 1) : 0, d = r ? T(r) - a : 0;
+          now.forEach((v, j) => { at[v] = r ? a + d * (0.3 + 0.62 * (j / now.length)) : -0.001; });
+          for (let e = 0; e < sent.length; e += 2) { const v = sent[e], w = sent[e + 1]; got[w] = 1; ends.push(x[v] * W, y[v] * H, x[w] * W, y[w] * H); kind.push(q.owner[v] + (i ? HUE.length : 0)); from.push(a + d * 0.06); to.push(q.dist[w] === r ? at[w] : a + d * (0.3 + 0.62 * rand())); }
+          if (r && q.sent[r]) { be.push(X(i, r), A.base, X(i, r), Math.min(A.base - 1.5, Y(q.sent[r]))); bk.push(q.sent[r] > BITMAP[i] ? 1 : 0); bf.push(T(r) - 0.004); }
+        });
+        const size = i ? Float32Array.from(got, (u) => (u ? 1.9 : 1)) : big;
+        points[i].set({ x, y, c, size, at, was: { c: Float32Array.from(q.owner), size: i ? size.map(() => 0.8) : big.map((s) => Math.max(0.62, 0.66 * s)) } }, { instant: true });
+      });
+      lines.set({ ends, kind, from, to }); bars.set({ ends: be, kind: bk, from: bf, to: bf });
+      const S = slow(), R = lastOf(1), peak = runs[0].sent.indexOf(Math.max(...runs[0].sent)), list = range(S + 1, (r) => ({ r, hold: r === 0 ? 4 : r === peak ? 3.4 : 1.2, time: 1 }));
+      for (let r = S + 4; r < R; r += 4) list.push({ r, hold: 0.24, time: 0.24 });
+      if (R > S) list.push({ r: R, hold: 0.6, time: 0.24 });
+      list.push({ r: Math.max(R, S) + 1, end: true, hold: 6, time: 0.5 });
+      return list.map((f) => ({ ...f, peak }));
+    }
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: small ? 12 : 13, ...a }), { r } = f;
+      board.clock(T(r) + (f.end ? 0.15 : 0), instant ? 0 : f.time / (player ? player.speeds[player.speedIdx] : 1));
+      ["a social network", "a road network"].forEach((s, i) => { text(`t${i}`, A.x[i], small ? 12 : 11, s, { c: "is-strong", f: 13.5 }); L.push({ k: `b${i}`, t: "line", x: A.x[i], y: A.base + 1, x2: A.x[i] + A.size, y2: A.base + 1, c: "is-axis", w: 1 }); });
+      // The names of the GPUs, next to their parts of the map. On a phone, they're a line below the networks.
+      const strip = (g) => { let a = Infinity, b = 0; runs[1].owner.forEach((o, v) => { if (o === g) { a = Math.min(a, v); b = Math.max(b, v); } }); return A.y + (A.size * (a + b + 1)) / (2 * ROADS.n); };
+      if (small) range(p, (g) => { const w = 418 / p; L.push({ k: `d${g}`, t: "dot", x: 14 + w * g, y: 244, r: 5, tone: HUE[g], c: "is-f" }); text(`g${g}`, 23 + w * g, 245, p > 4 ? String(g) : `GPU ${g}`, {}); });
+      else range(p, (g) => { const y = strip(g); L.push({ k: `d${g}`, t: "dot", x: A.x[1] - 14, y, r: 5, tone: HUE[g], c: "is-f" }); text(`g${g}`, A.x[1] - 26, y + 1, `GPU ${g}`, { a: "end" }); });
+      const title = small ? ["nodes sent in each round, and the size of a bitmap"] : ["nodes sent", "in each", "round"];
+      title.forEach((s, i) => text(`h${i}`, small ? 6 : W / 2 + 2, (small ? 268 : A.base - A.high + 8) + 15 * i, s, { a: small ? "start" : "middle" }));
+      [0, 1].forEach((i) => {
+        const y = Y(BITMAP[i]);
+        L.push({ k: `m${i}`, t: "line", x: A.x[i], y, x2: A.x[i] + A.size, y2: y, c: "is-strong is-dash", w: 1.2 }); text(`mt${i}`, A.x[i] + A.size, y - 10, "a bitmap", { a: "end", c: "is-over", f: small ? 11.5 : 12.5 });
+        [1, 10, 100, 1000].forEach((n) => { if (!small && !i) text(`y${n}`, A.x[0] - 7, Y(n), comma(n), { a: "end", c: "is-tick", f: 11 }); });
+        [0, 50, 100, 150, 200, 250].filter((q) => q < wide() - 8).forEach((q) => text(`x${i}${q}`, X(i, q), A.base + 12, String(q), { a: "middle", c: "is-tick", f: small ? 11 : 12 }));
+        nine_(L, i);
+      });
+      const most = runs[0].sent[f.peak];
+      if (r >= f.peak && most) text("most", X(0, f.peak) + 7, Y(most) + 4, comma(most), { c: "is-num", f: small ? 12 : 13 });
+      board.draw(L, instant);
+      const n = runs.map((q) => q.sent[r] || 0), all = runs.map((q) => sum(q.sent.slice(0, r + 1)));
+      show([["round", f.end ? lastOf(1) : r], [small ? "sent now" : "nodes sent in this round", nb(`${comma(n[0])} and ${comma(n[1])}`)], [small ? "in all" : "sent in all", nb(`${comma(all[0])} and ${comma(all[1])}`)]]);
+      const edges = runs.map((q) => 100 * q.cut);
+      ui.setCaption(r === 0 ? `A node has the colour of the GPU that has its list. On the left, ${fixed(edges[0], 0)} % of the edges go to another GPU, and on the right, these are only ${fixed(edges[1], 1)} %.`
+        : f.end ? `On the left, the GPUs have sent **${comma(all[0])} nodes** in ${plural(lastOf(0), "round")}. On the right, there were only **${comma(all[1])}**, but in ${comma(lastOf(1))} rounds, and each of them has to wait for the messages.`
+        : r < f.peak ? "A line is a message: a GPU has found a node that belongs to another GPU, so it sends its number there."
+        : r === f.peak ? `In round ${r}, the GPUs send **${comma(most)} nodes** on the left. A bitmap for all people is only as long as a list of ${BITMAP[0]} nodes, so it would be better here.`
+        : r <= lastOf(0) ? "On the left, almost everyone has been found. On the right, a message only goes over a border now and then." : "The search on the left is over. On the right, most rounds send nothing or only a few nodes. These rounds are shown faster.");
+    }
+    // Nine invisible squares over each network, so that a click and the keyboard can choose another start.
+    function nine_(L, i) { range(9, (q) => L.push({ k: `${"pq"[i]}${q}`, t: "area", x: A.x[i] + ((q % 3) * A.size) / 3, y: A.y + (Math.floor(q / 3) * A.size) / 3, w: A.size / 3, h: A.size / 3, r: 0, c: "is-soft is-pick", o: 0.01, say: `a start in the ${i ? "road" : "social"} network` })); }
+    player = film(fig, scenes(), 1000, draw);
+    tools(ui).toggle("GPUs", [2, 4, 8].map((q) => [String(q), String(q)]), String(p), (v) => { p = +v; change(player, scenes()); });
+    board.pick((k, e) => { const i = k[0] === "q" ? 1 : k[0] === "p" ? 0 : -1; if (i < 0) return; const [px, py] = board.at(e), g = place[i]; let best = 0, near = Infinity; for (let v = 0; v < g.x.length; v++) { const d = (g.x[v] * W - px) ** 2 + (g.y[v] * H - py) ** 2; if (d < near) { near = d; best = v; } } starts[i] = best; change(player, scenes()); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
 })();
