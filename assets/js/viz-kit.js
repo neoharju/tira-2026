@@ -89,6 +89,16 @@
   const fixed = (x, d = 0, group = true) => x.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: group });
   const say = (q, x) => q.a + fixed(x, q.d, q.group) + q.b;
 
+  /* How much has a shape changed? This is for a narrow screen, where the board moves to the changes. Shapes that are
+     highlighted now count more than the ones that were highlighted before. */
+  const HOT = /\bis-(?:cur|on|ok|bad)\b/;
+  const middle = (d) => (d.t === "area" ? d.x + d.w / 2 : d.t === "line" ? (d.x + d.x2) / 2 : d.t === "text" && d.a && d.a !== "middle" ? d.x + (d.a === "end" ? -1 : 1) * 0.28 * (d.f || 12) * String(d.s == null ? "" : d.s).length : d.x);
+  function change(a, d) {
+    if (d.x == null || d.c === "is-tick") return 0;
+    const n = !a ? 1 : (a.c !== d.c || a.tone !== d.tone || a.v !== d.v) + (a.s !== d.s) + (a.x !== d.x || a.y !== d.y || a.w !== d.w || a.x2 !== d.x2);
+    return n * (HOT.test(d.c || "") ? 3 : 1) * Math.min(1, d.o == null ? 1 : d.o);
+  }
+
   /* --------------------------------------------------------------- board */
   class Board {
     constructor(ui, w, height, { min = 0, grow = 1.35, cls = "" } = {}) {
@@ -100,6 +110,7 @@
       this.defs = s("defs", {}, this.svg);       // the arrow heads for paper and for a browser without the renderer
       s("path", { d: "M0 0L10 4.2L0 8.4z", fill: "context-stroke" }, s("marker", { id: `${this.id}-head`, viewBox: "0 0 10 8.4", refX: 9, refY: 4.2, markerWidth: 9, markerHeight: 7.6, markerUnits: "userSpaceOnUse", orient: "auto" }, this.defs));
       if (min) this.svg.style.minWidth = `${min}px`;
+      this.min = min;
       this.wrap = h("div", { class: "bd-wrap" }, this.svg);
       ui.stage.appendChild(this.wrap);
       this.items = new Map();
@@ -175,7 +186,7 @@
         if (d.head) { o.el.dataset.head = d.head; o.el.setAttribute("marker-end", `url(#${this.id}-head)`); } else { delete o.el.dataset.head; o.el.removeAttribute("marker-end"); }
       }
     }
-    write(el, text) { const x = text == null ? "" : String(text); if (el.textContent !== x) el.textContent = x; }
+    write(el, text) { const x = text == null ? "" : V.curl(String(text)); if (el.textContent !== x) el.textContent = x; }
     label(o, el, text, cls, size, below) {
       if (text == null || text === "") { if (el) el.remove(); return null; }
       if (!el) el = s("text", { class: cls }, o.el);
@@ -215,6 +226,7 @@
       this.shapes = list;
       const gpu = GPU(), stage = gpu && gpu.find(this.stage), still = instant || reduced.matches || !!stage;
       const seq = ++this.seq, seen = new Set(), now = performance.now();
+      const news = V.step && this.min > 340 && !this.follows ? [] : null;
       let at = 0, moves = false;
       for (const d of list) {
         if (!d) continue;
@@ -227,6 +239,8 @@
         if (fresh) { o = this.make(d.t, k); this.items.set(k, o); }
         if (this.svg.children[at + 1] !== o.el) this.svg.insertBefore(o.el, this.svg.children[at + 1] || null);   // + 1: the first child is <defs>
         at++;
+        if (news) { const much = change(o.d, d); if (much) news.push([middle(d), much]); }
+        o.d = d;
         const goal = { x: d.x || 0, y: d.y || 0, w: d.w || 0, h: d.h || 0, x2: d.x2, y2: d.y2, qx: d.q ? d.q[0] : null, qy: d.q ? d.q[1] : null };
         const num = stage && FI && d.from != null && numberIn(String(d.s)), own = num && !num.plain;
         this.timing(o, d, seq, own ? null : d.from);
@@ -241,6 +255,7 @@
         moves = true;
       }
       for (const [k, o] of this.items) if (!seen.has(k)) { o.el.remove(); this.items.delete(k); }
+      if (news && news.length) this.seek(news);
       if (stage) stage.flush(instant);
       else if (moves && !this.raf) this.raf = requestAnimationFrame((t) => this.step(t));
       if (this.chosen != null) this.mark();
@@ -413,11 +428,31 @@
     }
     /* On a narrow screen, the board is wider than its window. This scrolls it to the place x, where something happens.
        A reader who has moved the board in the last seconds keeps the place. */
-    follow(x, instant = false) {
+    follow(x, instant = false) { this.follows = true; this.move(x, instant); }
+    move(x, instant) {
       const w = this.wrap;
       if (this.moved == null) { this.moved = -1e5; for (const e of ["touchmove", "wheel"]) w.addEventListener(e, () => { this.moved = performance.now(); }, { passive: true }); }
       requestAnimationFrame(() => {
         if (w.scrollWidth > w.clientWidth + 1 && performance.now() - this.moved > 5000) w.scrollTo({ left: (x / this.w) * w.scrollWidth - w.clientWidth / 2, behavior: instant || reduced.matches ? "auto" : "smooth" });
+      });
+    }
+    /* The same for a figure that never says where something happens. `news` has the place of each shape that has changed
+       in this step of a film, and how much. We look for the window with the most changes. If the window of now shows two
+       thirds of them, the board stays where it is. */
+    seek(news) {
+      requestAnimationFrame(() => {
+        const w = this.wrap, unit = this.w / w.scrollWidth, wide = w.clientWidth * unit;
+        if (this.follows || w.scrollWidth <= w.clientWidth + 1) return;
+        const edge = 0.06 * wide, last = this.w - wide, all = news.map(([x, much]) => [Math.max(edge, Math.min(this.w - edge, x)), much]).sort((p, q) => p[0] - q[0]);
+        const sum = (from) => all.reduce((t, [x, much]) => t + (x >= from + edge - 0.5 && x <= from + wide - edge + 0.5 ? much : 0), 0);
+        let best = [0, 0];
+        for (let i = 0, j = 0, t = 0; j < all.length; j++) {
+          t += all[j][1];
+          while (all[j][0] - all[i][0] > wide - 2 * edge) t -= all[i++][1];
+          if (t > best[0] + 1e-9) best = [t, (all[i][0] + all[j][0]) / 2];
+        }
+        const from = Math.max(0, Math.min(last, best[1] - wide / 2));
+        if (sum(w.scrollLeft * unit) < 0.67 * sum(from)) this.move(best[1]);
       });
     }
     // The place of a pointer event in the units of the board.
@@ -487,12 +522,12 @@
      On paper and without the renderer, all lines of one kind are one path. With `order`, they keep the order of the
      list there, too: a line that gets a new colour later is above the old one. */
   class Lines {
-    constructor(board, kinds, { fade = 0.03, light = 1, order = false } = {}) {
+    constructor(board, kinds, { fade = 0.03, light = 1, order = false, flat = false } = {}) {       // flat: the ends aren't round, for blocks on a time line
       if (kinds.length > 32) throw new RangeError("Lines: at most 32 kinds of lines");  // the size of the arrays in gpu-worker.js
-      Object.assign(this, { board, kinds, fade, light, order, now: null, timed: false });
+      Object.assign(this, { board, kinds, fade, light, order, flat, now: null, timed: false });
       this.stage = board.layer(this);
       this.id = board.layers.length;
-      this.paths = s("g", { class: "bd-sample" });
+      this.paths = s("g", { class: "bd-sample", style: flat ? "stroke-linecap:butt" : "" });
     }
     look() { const c = this.board.resolve(this.kinds.map((q) => q[0])); return this.kinds.map((q, i) => [c[i], q[1]]); }
     box() { const [x, y, w] = this.board.px([0, 0, 1, 1]); return [x, y, w, w]; }
@@ -506,7 +541,7 @@
       if (!this.stage) { this.sample(); return; }
       const look = new Float32Array(3 * n), copy = new Float32Array(ends);
       for (let i = 0; i < n; i++) { look[3 * i] = kind ? kind[i] : 0; look[3 * i + 1] = from ? from[i] : -1; look[3 * i + 2] = to ? to[i] : -1; }
-      this.stage.mesh({ layer: this.id, ends: copy, look, kinds: this.look(), timed: this.timed, fade: this.fade, light: this.light, frame: this.box() });
+      this.stage.mesh({ layer: this.id, ends: copy, look, kinds: this.look(), timed: this.timed, fade: this.fade, light: this.light, flat: this.flat, frame: this.box() });
     }
     sample(force) {
       if (!this.now || (this.stage && !force)) return;
@@ -531,16 +566,16 @@
     const T = {
       box,
       button(text, fn, cls = "") {
-        const b = h("button", { type: "button", class: `viz-btn is-text ${cls}`, text });
+        const b = h("button", { type: "button", class: `viz-btn is-text ${cls}`, text: V.curl(text) });
         b.addEventListener("click", () => fn(b));
         box.appendChild(b);
         return b;
       },
       toggle(name, options, value, fn) {
         const group = h("span", { class: "ix-ctl is-wrap" });
-        if (name) group.appendChild(h("span", { class: "viz-label", text: name }));
+        if (name) group.appendChild(h("span", { class: "viz-label", text: V.curl(name) }));
         const list = options.map(([key, text]) => {
-          const b = h("button", { type: "button", class: "viz-btn is-text", text, "aria-pressed": String(key === value) });
+          const b = h("button", { type: "button", class: "viz-btn is-text", text: V.curl(text), "aria-pressed": String(key === value) });
           b.addEventListener("click", () => { set(key); fn(key); });
           group.appendChild(b);
           return [key, b];
@@ -556,7 +591,7 @@
         input.addEventListener("input", () => { show(); fn(+input.value); });
         input.addEventListener("keydown", (e) => e.stopPropagation());   // the arrow keys move the slider, not a player
         new MutationObserver(show).observe(input, { attributes: true, attributeFilter: ["min", "max"] });   // a figure can change the ends
-        const el = h("span", { class: "ix-ctl" }, h("span", { class: "viz-label", text: name }), input, out);
+        const el = h("span", { class: "ix-ctl" }, h("span", { class: "viz-label", text: V.curl(name) }), input, out);
         box.append(el);
         show();
         return { input, set: (v) => { input.value = v; show(); }, el };
@@ -566,7 +601,7 @@
         const input = h("input", { type: "text", class: "viz-input", value, maxlength: max, spellcheck: "false", autocomplete: "off", autocapitalize: "off", "aria-label": name, style: `width:${width}rem` });
         input.addEventListener("input", () => { const v = clean(input.value); if (v !== input.value) input.value = v; fn(v); });
         input.addEventListener("keydown", (e) => e.stopPropagation());   // the arrow keys move in the text, not in a player
-        const el = h("span", { class: "ix-ctl is-text" }, h("span", { class: "viz-label", text: name }), input);
+        const el = h("span", { class: "ix-ctl is-text" }, h("span", { class: "viz-label", text: V.curl(name) }), input);
         box.append(el);
         return { input, set: (v) => { input.value = v; }, el };
       },
@@ -796,7 +831,7 @@
   function facts(parent) {
     const box = h("div", { class: "en-stats bd-facts" });
     parent.appendChild(box);
-    return (pairs) => { box.textContent = ""; for (const [k, v, cls] of pairs) box.appendChild(h("span", {}, k, h("b", { class: cls || "", text: String(v) }))); };
+    return (pairs) => { box.textContent = ""; for (const [k, v, cls] of pairs) box.appendChild(h("span", {}, V.curl(k), h("b", { class: cls || "", text: V.curl(String(v)) }))); };
   }
 
   // A function that runs once, when the figure is on the screen.

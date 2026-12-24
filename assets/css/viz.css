@@ -306,11 +306,29 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 }
 
 /* full screen */
-.viz:fullscreen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; margin: 0; padding: 1.5vh 2vw 1vh; border-radius: 0; font-size: 1.2em; overflow: auto; }
+.viz:fullscreen { --room: 68vh; display: grid; grid-template-rows: max-content minmax(max-content, 1fr) max-content max-content; margin: 0; padding: 1.5vh 2vw 1vh; border-radius: 0; font-size: 1.2em; overflow: auto; }
 .viz:fullscreen .viz-main { align-content: center; }
-.viz:fullscreen .viz-stage svg:not(.icon) { max-width: 100% !important; max-height: 68vh !important; }
+.viz:fullscreen .viz-stage svg:not(.icon) { max-width: 100% !important; max-height: var(--room) !important; }
 .viz:fullscreen .viz-caption { max-width: 60rem; }
 .viz:fullscreen .viz-code { font-size: .95rem; }
+.viz:fullscreen .viz-bar { position: sticky; bottom: -1vh; z-index: 3; background: var(--fig); }      /* a figure can be taller than the screen, and its player stays in sight */
+@media (max-width: 599px) { .viz:fullscreen .viz-code { font-size: .8rem; } }
+/* a phone that lies on its side: the drawing is on the left, and the words and the tools are on the right */
+@media (max-height: 540px) and (min-width: 600px) {
+  .viz:fullscreen { --room: calc(100vh - 9.6rem); grid-template: "head head" max-content "stage caption" max-content "stage side" minmax(0, 1fr) "stage tools" max-content "bar bar" max-content / minmax(0, 1fr) minmax(12rem, 29%); column-gap: 1rem; padding: .2rem .8rem; font-size: .9em; }
+  .viz:fullscreen .viz-main { display: contents; }
+  .viz:fullscreen .viz-head { grid-area: head; padding-block: .3rem; margin: 0; }
+  .viz:fullscreen .viz-stage { grid-area: stage; align-self: center; min-height: 0; }
+  .viz:fullscreen .viz-caption { grid-area: caption; min-height: 0 !important; max-height: 52vh; overflow-y: auto; }
+  .viz:fullscreen .viz-side { grid-area: side; min-height: 0; overflow-y: auto; }
+  .viz:fullscreen .viz-code { font-size: .68rem; }
+  .viz:fullscreen .viz-tools { grid-area: tools; max-height: 46vh; overflow-y: auto; gap: .3rem .7rem; padding-block: .4rem 0; }
+  .viz:fullscreen .viz-tools .viz-btn.is-text { padding-block: .28rem; min-height: 0; }
+  .viz:fullscreen .viz-tools .ix-ctl { flex-wrap: wrap; }
+  .viz:fullscreen .viz-tools .st-slider { flex-basis: 6rem; }
+  .viz:fullscreen:has(.viz-code) { grid-template-columns: minmax(0, 1fr) minmax(12rem, 37%); }
+  .viz:fullscreen .viz-bar { grid-area: bar; padding-block: .3rem; margin: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .viz-mark, .viz-track > i.viz-done::before, .viz-track > i.viz-knob { transition: none; }
@@ -499,7 +517,9 @@ html.dark .viz {
   --vz-c6: #f17ac0; --vz-c7: #a3b0c2;
   --vz-r0: #4f9cf9; --vz-r1: #9b8cf2; --vz-r2: #f17ac0; --vz-r3: #f2814f; --vz-r4: #f7c548;
 }
-.bd-wrap { position: relative; isolation: isolate; overflow-x: auto; overscroll-behavior-x: contain; }
+.bd-wrap { position: relative; isolation: isolate; overflow: auto hidden; overscroll-behavior-x: contain; }   /* if it could scroll by a single pixel, the page would stop there */
+/* In a window of a laptop, a figure is a little narrower than its board wants to be. The board gets smaller there, and only on a phone it scrolls. */
+@container viz (min-width: 600px) { .bd-wrap svg { min-width: 0 !important; } }
 .bd { display: block; width: 100%; height: auto; margin: 0 auto; overflow: visible; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .bd .is-c0 { --tone: var(--vz-c0); } .bd .is-c1 { --tone: var(--vz-c1); } .bd .is-c2 { --tone: var(--vz-c2); } .bd .is-c3 { --tone: var(--vz-c3); }
 .bd .is-c4 { --tone: var(--vz-c4); } .bd .is-c5 { --tone: var(--vz-c5); } .bd .is-c6 { --tone: var(--vz-c6); } .bd .is-c7 { --tone: var(--vz-c7); }
@@ -523,6 +543,7 @@ html.dark .viz {
 .bd-text.is-num { fill: var(--fg); font: 700 13px var(--vz-mono); }
 .bd-text.is-tick { fill: var(--fg-faint); font: 600 10.5px var(--vz-mono); }
 .bd-text.is-code { fill: var(--fg-soft); font: 600 12px var(--vz-mono); }
+.bd-text.is-over { stroke: color-mix(in srgb, var(--fig) 82%, transparent); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }      /* a word above lines: they stop around it */
 .bd-text:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done) { fill: var(--tone); }
 /* On a light page, letters in the paler colours have to be darker than the shapes, and the pale fills need dark letters. */
 html:not(.dark) .bd-text:is(.is-c0, .is-c2, .is-c4, .is-c5) { fill: color-mix(in srgb, var(--tone) 70%, #1a1206); }
@@ -546,10 +567,12 @@ html:not(.dark) .is-f:is(.is-c0, .is-c2, .is-c3) > .bd-t, html:not(.dark) .is-v.
 @media print { .bd-line.is-drift { display: none; } }
 .bd-line.is-grid, .bd-path.is-grid { stroke: var(--vz-grid); }
 .bd .bd-text.is-on-fill { fill: var(--vz-on); font-weight: 720; }        /* a text of its own on a filled cell */
+html:not(.dark) .bd .bd-text.is-on-fill.is-pale { fill: #1a1206; }      /* and on a yellow, orange or green one */
 html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
 .is-pick { cursor: pointer; }
 .is-pick > .bd-r, .is-grab > .bd-r, .bd-area:is(.is-pick, .is-grab) { pointer-events: all; }   /* also a shape without a colour can be clicked */
-.is-grab { cursor: grab; touch-action: none; }
+.is-grab { display: block; cursor: grab; touch-action: none; }   /* a finger moves the shape and doesn't scroll the page. For an inline shape, the browser ignores touch-action. */
+.is-grab.is-across { touch-action: pan-y; }      /* a large shape: from side to side, a finger moves it, and up and down it scrolls the page */
 .bd.is-held, .bd.is-held .is-grab { cursor: grabbing; }
 .bd-wrap:focus { outline: none; }
 .bd-wrap:focus-visible { border-radius: 12px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vz-cur) 60%, transparent); }
@@ -560,7 +583,7 @@ html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
 .bd-area { fill: color-mix(in srgb, var(--vz-node) 60%, transparent); stroke: var(--border); stroke-width: 1; }
 .bd-area:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done) { fill: color-mix(in srgb, var(--tone) 10%, transparent); stroke: color-mix(in srgb, var(--tone) 55%, transparent); }
 .bd-area.is-line { fill: none; }
-.bd-area.bd-solid { fill: var(--tone); stroke: none; }
+.bd-area.bd-solid, .bd-path.bd-solid { fill: var(--tone); stroke: none; }
 .bd-area.is-dash { stroke-dasharray: 5 4; }
 .bd-area.is-soft { stroke: none; }
 /* A maze (viz-search.js): the walls are dark and the floor is light in both themes. */
@@ -639,7 +662,7 @@ html.dark .viz { --vz-window: #1f2a3f; }
    page of a book. They are elements of the page above the drawing, and --u is the size of one of its units. */
 .map-signs { position: absolute; inset: 0; container-type: inline-size; pointer-events: none; }
 .map-signs > div { --u: calc(min(100cqw, var(--w) * 1.35px) / var(--w)); position: absolute; top: 0; left: calc(50% - var(--w) / 2 * var(--u)); }
-.viz:fullscreen .map-signs > div { --u: min(100cqw / var(--w), 68vh / var(--h)); }
+.viz:fullscreen .map-signs > div { --u: min(100cqw / var(--w), var(--room) / var(--h)); }
 .map-sign { position: absolute; top: calc((var(--y) - var(--tall) / 2) * var(--u)); display: grid; place-items: center; width: calc(var(--n) * var(--u)); height: calc(var(--tall) * var(--u)); border: 1px solid var(--vz-node-stroke); border-radius: calc(5 * var(--u)); background: var(--vz-node); color: var(--vz-node-text); font: 650 calc(var(--f) * var(--u)) / 1 var(--font-sans); white-space: nowrap; box-shadow: 0 1px 3px rgba(2, 6, 23, .16); transition: background-color .25s, border-color .25s, color .25s; }
 .map-sign::before { content: ""; position: absolute; top: calc(50% - .75px); width: calc(3.4 * var(--u)); height: 1.5px; background: var(--vz-node-stroke); }
 .map-sign.is-right { left: calc((var(--x) + 8) * var(--u)); transform-origin: calc(-8 * var(--u)) 50%; }
@@ -655,7 +678,7 @@ html.dark .viz { --vz-window: #1f2a3f; }
 /* A picture of its own on a board (mandelbrot-lanes and pair-forces). Its box lies exactly on the drawing, and --w and --h
    are the size of the board. The canvas shows the picture, and the boxes above it take the pointer. */
 .bd-own { position: absolute; inset: 0 0 auto; max-width: calc(1.35px * var(--w)); aspect-ratio: var(--w) / var(--h); margin-inline: auto; pointer-events: none; }
-.viz:fullscreen .bd-own { max-width: calc(68vh * var(--w) / var(--h)); }
+.viz:fullscreen .bd-own { max-width: calc(var(--room) * var(--w) / var(--h)); }
 .bd-own > * { position: absolute; }
 .bd-own > canvas { inset: 0; width: 100%; height: 100%; }
 .own-hit { border-radius: 9px; pointer-events: auto; cursor: grab; touch-action: pan-y; }
@@ -700,14 +723,14 @@ html.dark .viz { --vz-window: #1f2a3f; }
 .viz-stage.is-gpu > .viz-gpu { opacity: 1; }
 .viz-stage.is-gpu .gpu-under { background: transparent !important; }
 .viz-stage.is-gpu > :not(.viz-gpu) { position: relative; z-index: 1; }
-.viz-stage.is-gpu svg:not(.icon), .viz-stage.is-gpu :is(.sd-grid, .st-cells, .viz-cells) { opacity: 0; }
-.viz-stage.is-gpu svg:not(.icon) *, .viz-stage.is-gpu :is(.sd-grid, .st-cells, .viz-cells) * { transition: none !important; animation: none !important; }
+.viz-stage.is-gpu svg:not(.icon) { opacity: 0; }
+.viz-stage.is-gpu svg:not(.icon) * { transition: none !important; animation: none !important; }
 @media print {
   .viz-gpu { display: none; }
   .bd-wrap svg { min-width: 0 !important; }
   .viz-stage.is-gpu .bd-paper { display: block; }
   .pic-grip { display: none; }
-  .viz-stage.is-gpu svg:not(.icon), .viz-stage.is-gpu :is(.sd-grid, .st-cells, .viz-cells) { opacity: 1; }
+  .viz-stage.is-gpu svg:not(.icon) { opacity: 1; }
 }
 /* The numbers below a figure, and the names of its tools. */
 .en-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1.3rem; padding: .35rem .8rem .55rem; color: var(--fg-mute); font-size: .78rem; }

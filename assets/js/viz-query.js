@@ -310,19 +310,20 @@ k += std::popcount(pass);`,
         p.forEach((v, c) => list.push({ k: `t${i}-${c}`, t: "text", x: TX[c] + 10, y: RY(i), s: v == null ? "NULL" : v, a: "start", c: v == null ? "is-tick" : i === r ? "is-strong" : "", o: r < 0 || i === r ? 1 : 0.78, f: 13 }));
       });
     }
-    const label = (list, k, y, s, right) => list.push({ k, t: "text", x: MX, y, s, a: "start", c: "is-strong" }, { k: `${k}b`, t: "text", x: W - 6, y, s: right, a: "end", c: "is-tick" });
-    const wire = (list, k, r, x, y) => list.push({ k, t: "line", x: TX[3] + 2, y: RY(r), x2: x, y2: y, q: [MX - 28, y], c: `${TONE(r)} is-bold` });
+    const label = (list, k, y, s, right) => list.push({ k, t: "text", x: MX, y, s, a: "start", c: "is-strong is-over" }, { k: `${k}b`, t: "text", x: W - 6, y, s: right, a: "end", c: "is-tick is-over" });
+    // A wire from the row r to the right, up or down to the height y, and then to x, where it ends at the height y2. Its corners are round.
+    const wire = (list, k, r, trunk, y, x, y2) => { const R = Math.min(9, Math.abs(y - RY(r)) / 2), dy = Math.sign(y - RY(r)), up = Math.sign(y2 - y); list.push({ k, t: "path", d: `M${TX[3] + 2} ${RY(r)}H${trunk - R}Q${trunk} ${RY(r)} ${trunk} ${RY(r) + dy * R}V${y - dy * R}Q${trunk} ${y} ${trunk + R} ${y}H${x - R}Q${x} ${y} ${x} ${y + up * Math.min(R, Math.abs(y2 - y))}V${y2}`, c: `${TONE(r)} is-bold` }); };
     function draw(r, _, instant) {
       const list = [], hot = (i) => i === r, C = (i) => `${TONE(i)} ${hot(i) ? "is-f is-on" : ""}`, dim = (i) => (r < 0 || hot(i) ? 1 : 0.55);
       table(list, r);
       let total = 0;
       if (col === "age") {
         const byte = PEOPLE.reduce((m, p, i) => m | ((p[2] != null) << i), 0);
-        if (r >= 0) wire(list, "w1", r, MX + 2 + r * 30, 88), wire(list, "w2", r, MX + (r % 3) * 138, 184 + Math.floor(r / 3) * 66);
+        if (r >= 0) wire(list, "w1", r, 274, 117, MX + 14 + r * 30, 107), wire(list, "w2", r, 288, 184 + Math.floor(r / 3) * 66 - 24, MX + (r % 3) * 138 + 61, 184 + Math.floor(r / 3) * 66 - 16);
         label(list, "a1", 44, "validity bitmap, bit 0 to bit 7", "1 byte");
         range(8).forEach((b) => list.push({ k: `bit${b}`, t: "cell", x: MX + 14 + b * 30, y: 76, w: 26, h: 26, r: 13, s: b < 6 && PEOPLE[b][2] != null ? 1 : 0, c: `is-mono ${b < 6 ? C(b) : "is-slot"}`, o: b < 6 ? dim(b) : 0.6, sub: b }));
         list.push({ k: "bytev", t: "text", x: MX + 262, y: 76, s: `= 0x${byte.toString(16).toUpperCase()}`, a: "start", c: "is-code" });
-        label(list, "a2", 150, "values, 4 bytes each", "24 bytes");
+        label(list, "a2", 145, "values, 4 bytes each", "24 bytes");
         PEOPLE.forEach((p, i) => {
           const row = Math.floor(i / 3), x = MX + (i % 3) * 138, y = 184 + row * 66, num = p[2] == null ? JUNK[i] : p[2];
           hex(num).forEach((s, j) => list.push({ k: `v${i}-${j}`, t: "cell", x: x + 15 + j * 31, y, w: 28, h: 28, r: 5, s, c: `is-mono ${C(i)}`, o: dim(i) * (p[2] == null ? 0.6 : 1) }));
@@ -394,7 +395,7 @@ bad |= overflow & valid;`;
       const list = [], name = (k, y, t, on) => list.push({ k, t: "text", x: X0 - CW / 2 - 12, y, s: t, a: "end", c: on ? "is-strong" : "", o: on ? 1 : 0.4 });
       name("la", YA, "a", true); name("lav", YA + 28, "a_valid", true); name("lb", YB, "b", true); name("lbv", YB + 28, "b_valid", true); name("ls", YS, "a + b", at >= 1); name("lo", YO, "overflow", at >= 3); name("lv", YV, "valid", at >= 2); name("lr", YR, last ? "overflow & valid" : "overflow", at >= 4);
       const bits = (k, y, row, cls, o = 1) => row.forEach((v, i) => list.push({ k: `${k}${i}`, t: "cell", x: X(i), y, w: 24, h: 22, r: 11, s: v, c: `is-mono ${v ? cls : "is-slot"}`, o }));
-      const nums = (k, y, row, cls) => row.forEach((v, i) => { const [c, o] = cls(i); list.push({ k: `${k}${i}`, t: "cell", x: X(i), y, w: CW - 6, h: 28, r: 6, s: v, f: 10.5, c: `is-mono ${c}`, o }); });
+      const nums = (k, y, row, cls) => row.forEach((v, i) => { const [c, o] = cls(i); list.push({ k: `${k}${i}`, t: "cell", x: X(i), y, w: CW - 6, h: 28, r: 6, s: v, f: String(v).length > 10 ? 10 : 10.5, c: `is-mono ${c}`, o }); });
       nums("a", YA, a, (i) => [VA[i] ? "is-c5" : "is-ghost", VA[i] ? 1 : 0.75]); bits("av", YA + 28, VA, "is-c5 is-f");
       nums("b", YB, b, (i) => [VB[i] ? "is-c1" : "is-ghost", VB[i] ? 1 : 0.75]); bits("bv", YB + 28, VB, "is-c1 is-f");
       if (at >= 1) nums("s", YS, s, (i) => [at >= 3 && over[i] ? "is-bad" : at >= 2 && !valid[i] ? "is-ghost" : "is-c0", at >= 2 && !valid[i] ? 0.6 : 1]);
@@ -524,7 +525,7 @@ bad |= overflow & valid;`;
         const id = r * COLS + c, v = count[id], on = row && row.id === id && status === "ok", hh = ((CH - 6) * v) / MAX;
         list.push({ k: `c${id}`, t: "cell", x: CX(c), y: CY(r), w: CW - 4, h: CH - 4, r: 6, c: `is-slot bd-flat ${on ? "is-cur is-thick" : ""}` });
         if (v) list.push({ k: `b${id}`, t: "cell", x: CX(c), y: CY(r) + (CH - 6) / 2 - hh / 2, w: CW - 6, h: hh, r: Math.min(5, hh / 2), v: Math.min(1, v / 10), c: on ? "is-on" : "", g: on ? 0.9 : 0.12 });
-        list.push({ k: `i${id}`, t: "text", x: CX(c) - CW / 2 + 6, y: CY(r) - CH / 2 + 10, s: id, a: "start", c: "is-tick", f: 8.5, o: v > 9 ? 0 : 0.8 });
+        list.push({ k: `i${id}`, t: "text", x: CX(c) - CW / 2 + 6, y: CY(r) - CH / 2 + 10, s: id, a: "start", c: "is-tick", f: 10.5, o: v > 9 ? 0 : 0.8 });
       }
       // The panel: statistics, formula and the current row.
       const T = (k, y, s, c, f, x = PX) => list.push({ k, t: "text", x, y, s, a: "start", c, f });
@@ -603,7 +604,7 @@ bad |= overflow & valid;`;
     }
     const TONE = { h: "is-c1 is-f", b: "is-c5 is-f", r: "is-c0 is-f", c: "is-ok is-f", x: "is-bad is-f", w: "is-slot", l: "is-c3 is-f" };
     function draw(instant) {
-      const B = SIZES[e], list = [], up = alone(), low = batched(B), end = Math.max(...up.flat().map((q) => q[2])), X = (t) => X0 + ((X1 - X0) * t) / end;
+      const B = SIZES[e], list = [], up = alone(), low = batched(B), one = Math.max(...up.flat().map((q) => q[2])), end = Math.max(one, low.end), X = (t) => X0 + ((X1 - X0) * t) / end;
       // The model for a long batch: every stage has to wait only if the batch is shorter than a miss.
       const full = (B * (HASH + 3 + CMP) + Math.max(0, M1 - (B - 1) * HASH) + Math.max(0, M2 - (B - 1) * 3)) / B, gone = B >= 512;
       const ns = CURVE ? CURVE[e] : B <= P ? low.end / P : full, slow = CURVE ? CURVE[e] >= 35 : gone || ns >= 35;
@@ -620,7 +621,7 @@ bad |= overflow & valid;`;
       chart("d", YB, low.out, B === 1 ? "batches of 1: a batch that is not a batch" : B <= 8 ? `batches of ${B}` : `batches of ${comma(B)}: the first 8 probes of one batch`);
       low.breaks.forEach(([a, b], i) => list.push({ k: `br${i}`, t: "text", x: (X(a) + X(b)) / 2, y: YB + P * LH + 14, s: `${comma(B - P)} more`, c: "is-tick" }));
       [["h", "hash"], ["b", "miss: the bucket"], ["r", "miss: the row"], ["c", "compare"], ["x", "wrong guess"]].concat(low.out[0].some((q) => q[0] === "l") ? [["l", "loaded again"]] : []).forEach(([k, name], i) => list.push({ k: `lg${k}`, t: "cell", x: 34 + i * 116, y: H - 12, w: 11, h: 11, r: 3, c: TONE[k] }, { k: `lt${k}`, t: "text", x: 45 + i * 116, y: H - 12, s: name, a: "start", c: "", f: 11 }));
-      list.push({ k: "vs1", t: "text", x: X1, y: YA - 22, s: `${CURVE ? ALONE : Math.round(end / P)} ns for each probe`, a: "end", c: "is-num is-bad", f: 14 }, { k: "vs2", t: "text", x: X1, y: YB - 22, s: says, a: "end", c: `is-num ${slow ? "is-bad" : "is-ok"}`, f: 14 });
+      list.push({ k: "vs1", t: "text", x: X1, y: YA - 22, s: `${CURVE ? ALONE : Math.round(one / P)} ns for each probe`, a: "end", c: "is-num is-bad", f: 14 }, { k: "vs2", t: "text", x: X1, y: YB - 22, s: says, a: "end", c: `is-num ${slow ? "is-bad" : "is-ok"}`, f: 14 });
       board.draw(list, instant);
       show(CURVE ? [["measured, one at a time", `${ALONE} ns`, "is-bad"], [`measured, batches of ${comma(B)}`, `${Math.round(ns)} ns`, slow ? "is-bad" : "is-ok"], ["that is", `${(ALONE / ns).toFixed(1)} times faster`]]
         : [["measured in the chapter: one at a time", `${ALONE} ns`, "is-bad"], ["our best join in batches", `${BATCHED} ns`, "is-ok"]]);
@@ -748,7 +749,7 @@ bad |= overflow & valid;`;
     const scale = () => Math.max(plan.end, 36);
     const tableY = (v) => TY + TH - 5 - (TH - 8) * v;
     function table(list) {
-      list.push({ k: "tt", t: "text", x: X0 - 10, y: TY + TH / 2 - 7, s: "table", a: "end", c: "is-strong" }, { k: "tu", t: "text", x: X0 - 10, y: TY + TH / 2 + 8, s: "rows that pass", a: "end", c: "is-tick", f: 9.5 });
+      list.push({ k: "tt", t: "text", x: X0 - 10, y: TY + TH / 2 - 7, s: "table", a: "end", c: "is-strong" }, { k: "tu", t: "text", x: X0 - 10, y: TY + TH / 2 + 8, s: "rows that pass", a: "end", c: "is-tick", f: 10.5 });
       list.push({ k: "ta", t: "area", x: X0 - 3, y: TY - 4, w: X1 - X0 + 6, h: TH + 6, r: 8, c: "is-line" });
       const step = mode === "fixed" ? N / threads : size;
       for (let a = step; a < N - 0.5; a += step) if (SW * step > 5) list.push({ k: `c${a}`, t: "line", x: X0 + Math.round(a) * SW, y: TY - 4, x2: X0 + Math.round(a) * SW, y2: TY + TH + 2, c: mode === "fixed" ? "is-cur" : "is-hair is-axis" });

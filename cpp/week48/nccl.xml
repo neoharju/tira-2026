@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ComputeSanitizerOutput>
+  <record>
+    <kind>Api</kind>
+    <what>
+      <api>cuda.*</api>
+    </what>
+    <hostStack>
+      <frame>
+      </frame>
+      <frame>
+        <module>.*libnccl.*</module>
+      </frame>
+    </hostStack>
+  </record>
+</ComputeSanitizerOutput>

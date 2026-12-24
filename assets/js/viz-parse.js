@@ -576,7 +576,7 @@
       list.push({ k: "np", t: "text", x: X0 - 12, y: YP[0], s: "packed", a: "end", c: "is-strong" }, { k: "nl", t: "text", x: X0 - 12, y: YL[0] - 28, s: "lanes", a: "end", c: step ? "is-strong" : "", o: step ? 1 : 0.5 }, { k: "nv", t: "text", x: X0 - 12, y: YV, s: "values", a: "end", c: step > 3 ? "is-strong" : "", o: step > 3 ? 1 : 0.5 });
       for (let b = 0; b < 256; b++) {
         const q = w.stream[b], y = YP[Math.floor(b / 64)], lane = q && w.lanes[q.i], lost = step > 0 && q && b - lane.from >= 32;
-        list.push({ k: `p${b}`, t: "cell", x: X(b % 64), y, w: BP - 1.4, h: 18, r: 2.2, s: q ? (lost ? "✕" : q.on) : "", f: 8.5, c: q ? `is-mono bd-flat ${lost ? "is-bad is-on" : TONE[q.i]} ${q.on && !lost ? "is-f" : ""}` : "is-slot bd-flat is-thin", o: q ? (step && !lost ? 0.55 : 1) : 0.45 });
+        list.push({ k: `p${b}`, t: "cell", x: X(b % 64), y, w: BP - 1.4, h: 18, r: 2.2, s: q ? (lost ? "✕" : q.on) : "", f: 10.5, c: q ? `is-mono bd-flat ${lost ? "is-bad is-on" : TONE[q.i]} ${q.on && !lost ? "is-f" : ""}` : "is-slot bd-flat is-thin", o: q ? (step && !lost ? 0.55 : 1) : 0.45 });
       }
       w.lanes.forEach((lane, i) => {
         range(32).forEach((b) => { const [x, y] = laneAt(i, b); list.push({ k: `g${i}-${b}`, t: "cell", x, y, w: BP - 1.4, h: 20, r: 2.2, c: "is-slot bd-flat is-thin", o: step ? 0.7 : 0.45 }); });
@@ -584,11 +584,11 @@
           const to = step > 1 ? b - lane.shift : b, own = q.i === i, [x, y] = laneAt(i, Math.max(0, to)), src = q.at < 256 ? [X(q.at % 64), YP[Math.floor(q.at / 64)]] : [x, y - 30];
           if (to < 0 && step > 2) return;
           const gone = to < 0 || (step > 2 && !own);
-          list.push({ k: `l${i}-${b}`, t: "cell", x: to < 0 ? x + to * BP - 4 : x, y, w: BP - 1.4, h: 20, r: 2.2, s: q.on, f: 8.5, c: `is-mono bd-flat ${q.i < 8 ? TONE[q.i] : "is-c7"} ${q.on ? "is-f" : ""}`, o: gone ? 0 : own ? 1 : 0.4, start: src, delay: instant || step !== 1 ? 0 : i * 0.05 + Math.floor(b / 8) * 0.02 });
+          list.push({ k: `l${i}-${b}`, t: "cell", x: to < 0 ? x + to * BP - 4 : x, y, w: BP - 1.4, h: 20, r: 2.2, s: q.on, f: 10.5, c: `is-mono bd-flat ${q.i < 8 ? TONE[q.i] : "is-c7"} ${q.on ? "is-f" : ""}`, o: gone ? 0 : own ? 1 : 0.4, start: src, delay: instant || step !== 1 ? 0 : i * 0.05 + Math.floor(b / 8) * 0.02 });
         });
         // The distance of the shift, next to the lane.
         if (step > 0) { const [x, y] = laneAt(i, i < 4 ? 0 : 31); list.push({ k: `sh${i}`, t: "text", x: x + (i < 4 ? -14 : 14), y, s: `>> ${lane.shift}`, a: i < 4 ? "end" : "start", c: step === 2 && lane.shift ? "is-cur is-code" : "is-tick", f: 11.5 }); }
-        if (step > 1 && lane.lost) range(lane.lost).forEach((q) => { const [x, y] = laneAt(i, bits - 1 - q); list.push({ k: `x${i}-${q}`, t: "cell", x, y, w: BP - 1.4, h: 20, r: 2.2, s: "?", f: 9, c: "is-mono is-bad is-on" }); });
+        if (step > 1 && lane.lost) range(lane.lost).forEach((q) => { const [x, y] = laneAt(i, bits - 1 - q); list.push({ k: `x${i}-${q}`, t: "cell", x, y, w: BP - 1.4, h: 20, r: 2.2, s: "?", f: 10.5, c: "is-mono is-bad is-on" }); });
         const vx = X0 + (i + 0.5) * 95.5, bad = lane.lost > 0;
         list.push({ k: `vs${i}`, t: "cell", x: vx, y: YV, w: 88, h: 32, c: "is-slot bd-flat" });
         if (step > 3) list.push({ k: `v${i}`, t: "cell", x: vx, y: YV, w: 86, h: 30, r: 7, s: bad ? "wrong" : ref + w.v[i], f: bad ? 12.5 : String(ref + w.v[i]).length > 8 ? 11.5 : 14, c: `is-mono ${bad ? "is-bad" : TONE[i]}`, start: laneAt(i, 5), sub: bad || !ref ? "" : `${comma(ref)} + ${comma(w.v[i])}`, delay: instant ? 0 : i * 0.05, z: 0.4 });

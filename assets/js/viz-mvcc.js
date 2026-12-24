@@ -276,7 +276,7 @@
       const yy = rows[i] == null ? rows[rows.length - 1] : rows[i], to = t.to == null ? right : X(t.to), w = Math.max(24, to - X(t.from));
       T.push({ k: `t${i}`, t: "cell", x: X(t.from) + w / 2, y: yy, w, h: 23, r: 11.5, s: w > 74 ? `snapshot ${t.snap}` : w > 28 ? t.snap : "", f: 13, c: `${t.c} ${t.to == null ? "is-f" : ""}`, g: 0, start: [X(t.from) + 12, yy, 24, 23] });
       T.push({ k: `tn${i}`, t: "text", x: X(t.from) - 8, y: yy, a: "end", s: t.name, c: `${t.c} is-strong`, f: 13.5 });
-      if (t.end === "abort") T.push({ k: `ta${i}`, t: "text", x: to + 9, y: yy, a: "start", s: "aborted", c: "is-bad is-strong", f: 13 });
+      if (t.end === "abort") T.push({ k: `ta${i}`, t: "text", x: to + 9, y: yy, a: "start", s: "aborted", c: "is-bad is-strong is-over", f: 13 });
     });
     return { L, T, X, right };
   }

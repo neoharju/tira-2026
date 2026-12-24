@@ -101,7 +101,7 @@
   /* ---------------------------------------------------- reading the drawing */
   const LIVE = /\bis-(cur|on|hit|hl|ok|bad|new|path|ans|found|act|asked|seen|sel|open|read|hot|less)\b/;
   const FLOW = /\bis-(on|path|cur|hl|flow|tree)\b/;
-  const FLAT = /\b(bd-area|bd-flat|sd-half|sd-reg|sd-byte|st-band|st-linebox|st-empty|vz-hull|vz-rect|st-pg-free|st-pg-garbage|st-area)\b/;
+  const FLAT = /\b(bd-area|bd-flat|vz-hull|vz-rect)\b/;
   let styles = new Map();
   function look(el, parent) {
     const up = parent && parent.getAttribute ? parent.getAttribute("class") || "" : "", up2 = parent && parent.parentNode && parent.parentNode.getAttribute ? parent.parentNode.getAttribute("class") || "" : "";
@@ -247,9 +247,11 @@
         const st = look(c, el);
         if (st.hidden) continue;
         let t = tf;
-        const list = c.transform && c.transform.baseVal;
-        if (list && list.numberOfItems) {
-          const q = list.consolidate().matrix;
+        const list = c.transform && c.transform.baseVal, count = list ? list.numberOfItems : 0;
+        if (count) {
+          // Not consolidate(): it writes the attribute, and in Firefox every reading would then be a change that asks for the next one.
+          let q = list.getItem(0).matrix;
+          for (let i = 1; i < count; i++) q = q.multiply(list.getItem(i).matrix);
           const turn = Math.atan2(q.b, q.a), s = Math.hypot(q.a, q.b);
           t = { k: tf.k * s, x: tf.x + tf.k * q.e, y: tf.y + tf.k * q.f, o: tf.o, turn: tf.turn + turn, m: turn ? q : null, pk: tf.k };
         }
@@ -361,7 +363,6 @@
   function tfPoint(t, x, y) { const q = t.m; return [t.x - t.pk * q.e + t.pk * (q.a * x + q.c * y + q.e), t.y - t.pk * q.f + t.pk * (q.b * x + q.d * y + q.f)]; }
 
   /* ---------------------------------------------------------------- stages */
-  const CELLS = ".sd-grid, .st-cells, .viz-cells";
   let uid = 0;
   class Stage {
     constructor(el) {
@@ -431,7 +432,7 @@
       const r = this.reader;
       r.begin();
       let i = 0;
-      const sources = [...el.querySelectorAll(`svg, ${CELLS}`)].filter((q) => !q.classList.contains("icon") && !q.parentNode.closest("svg"));
+      const sources = [...el.querySelectorAll("svg")].filter((q) => !q.classList.contains("icon") && !q.parentNode.closest("svg"));
       this.panels(sources);
       for (const src of sources) {
         if (src.tagName === "svg") r.svg(src, i++); else r.cells(src, i++);

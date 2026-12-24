@@ -167,3 +167,4 @@ add_subdirectory(week37)
 add_subdirectory(week38)
 add_subdirectory(week39)
 add_subdirectory(week40)
+add_subdirectory(week49)  # the tasks for the CPU; task 5 is in the presets gpu and gpu-debug

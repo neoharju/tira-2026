@@ -15,5 +15,7 @@ vendor
 
 # Exam questions and reference solutions: do not publish them.
 weeks-*-private/
+# The plan of the course: it stays on the computers of the teachers.
+/PLAN.md
 # Week 40: the teacher gives this folder to the students. It has solutions.
 cpp/week40/systems/

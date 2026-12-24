@@ -212,7 +212,7 @@
       if (f.done != null) for (let i = 0; i < f.done; i++) { const r = recs[i]; L.push({ k: `ok${i}`, t: "cell", x: X(r.at + r.n / 2), y: YB, w: r.n * PX, h: 42, r: 9, c: "is-ok is-ring", g: 0 }, { k: `okt${i}`, t: "text", x: X(r.at + r.n / 2), y: YB + 36, s: "correct", c: "is-ok is-strong", f: 13 }); }
       if (f.q) { const { at, n, ok } = f.q, w = Math.max(n, 0.6); L.push({ k: "now", t: "cell", x: X(at + w / 2), y: YB, w: w * PX + 2, h: 44, r: 9, c: `${ok ? "is-ok" : "is-bad"} is-ring`, g: 0.5 }, { k: "nowt", t: "text", x: Math.min(X(at + w / 2), W - 40), y: YB + 37, s: ok ? "correct" : log.length === at ? "the end" : "stop", c: `${ok || log.length === at ? "is-ok" : "is-bad"} is-strong`, f: 13 }); }
       if (f.valid != null) L.push({ k: "vl", t: "line", x: X(0), y: YB + 58, x2: X(f.valid), y2: YB + 58, c: "is-ok is-bold" }, { k: "vt", t: "text", x: X(0), y: YB + 76, a: "start", s: `valid prefix: ${f.valid} bytes`, c: "is-ok is-strong", f: 13.5 });
-      if (f.crash) L.push({ k: "cl", t: "line", x: X(cut), y: YB - 46, x2: X(cut), y2: YB + 25, c: "is-c0 is-bold", g: 0.2 }, { k: "grip", t: "cell", x: X(cut), y: YB - 58, w: 88, h: 26, r: 13, s: `${cut} bytes`, f: 12.5, c: "is-c0 is-f is-grab", g: 0.25, say: "the end of the correct bytes" });
+      if (f.crash) L.push({ k: "cl", t: "line", x: X(cut), y: YB - 46, x2: X(cut), y2: YB + 25, c: "is-c0 is-bold", g: 0.2 }, { k: "grip", t: "cell", x: Math.min(W - 46, X(cut)), y: YB - 58, w: 88, h: 26, r: 13, s: `${cut} bytes`, f: 12.5, c: "is-c0 is-f is-grab", g: 0.25, say: "the end of the correct bytes" });
       board.draw(L, instant);
       board.follow(f.q ? X(f.q.at) : f.crash ? X(cut) : X(safe), instant);
       ui.setCaption(f.say);

@@ -53,7 +53,10 @@
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Captions: **bold** and `code`, everything else escaped.
-  const rich = (t) => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  // An apostrophe in a word gets its typographic form, as in the text of the chapters. Code between two backticks stays as it is.
+  const WORD = /(\p{L}\**)'(?=(?:t|s|re|ve|ll|d|m)(?!\p{L}))|(\p{L}s)'(?=[\s,.])/gu;
+  const curl = (t) => (typeof t === "string" && t.includes("'") ? t.split("`").map((q, i) => (i % 2 ? q : q.replace(WORD, "$1$2\u2019"))).join("`") : t);
+  const rich = (t) => esc(curl(t)).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const fmt = (v) => {
     if (v === Infinity) return "∞";
@@ -724,7 +727,9 @@
       i = Math.max(0, Math.min(n - 1, i));
       const changed = i !== this.i;
       this.i = i;
-      this.apply(this.frames[i], i, instant || !changed);
+      const kit = window.TiraViz, outer = kit.step;
+      kit.step = changed && !instant;      // the boards of this figure follow the changes of this step on a narrow screen
+      try { this.apply(this.frames[i], i, instant || !changed); } finally { kit.step = outer; }
       this.range.value = i;
       this.track.style.setProperty("--p", n > 1 ? i / (n - 1) : 0);
       this.count.textContent = `${i + 1} / ${n}`;
@@ -817,7 +822,7 @@
     fig.classList.add("is-ready");
     fig.tabIndex = 0;
     const head = h("div", { class: "viz-head" },
-      h("span", { class: "viz-title", text: title || "" }));
+      h("span", { class: "viz-title", text: curl(title || "") }));
     let tabButtons = [];
     if (tabs && tabs.length > 1) {
       const box = h("div", { class: "viz-tabs", role: "tablist", "aria-label": T.view });
@@ -832,9 +837,12 @@
       });
       head.appendChild(box);
     }
-    if (document.fullscreenEnabled && fig.requestFullscreen) {        // for a lecture hall: the figure alone on the screen
+    if (fig.requestFullscreen) {        // for a lecture hall: the figure alone on the screen
       const full = h("button", { type: "button", class: "viz-btn is-bare viz-full", "aria-label": T.full, title: T.full, html: icon("expand") });
       full.addEventListener("click", () => { if (document.fullscreenElement === fig) document.exitFullscreen(); else fig.requestFullscreen().catch(() => {}); });
+      // While a page loads, Firefox says that full screen isn't allowed. So the question comes after that.
+      const late = () => setTimeout(() => { if (!document.fullscreenEnabled) full.remove(); });
+      if (document.readyState === "complete") late(); else window.addEventListener("pageshow", late, { once: true });
       fig.addEventListener("fullscreenchange", () => { const on = document.fullscreenElement === fig; full.innerHTML = icon(on ? "shrink" : "expand"); full.title = on ? T.fullEnd : T.full; full.setAttribute("aria-label", full.title); });
       head.appendChild(full);
     }
@@ -848,8 +856,11 @@
     if ("ResizeObserver" in window) {
       let width = 0, tall = 0;
       new ResizeObserver((es) => {
-        const { width: w, height } = es[es.length - 1].contentRect;
-        if (Math.abs(w - width) > 1) { width = w; tall = 0; caption.style.minHeight = ""; } else if (height > tall + 0.5) { tall = height; caption.style.minHeight = `${Math.ceil(caption.offsetHeight)}px`; }
+        const w = es[es.length - 1].contentRect.width;
+        requestAnimationFrame(() => {      // not during the callback: a new height there would call it again in the same frame, and Firefox reports this
+          if (Math.abs(w - width) > 1) { width = w; tall = 0; caption.style.minHeight = ""; }
+          if (caption.offsetHeight > tall) { tall = caption.offsetHeight; caption.style.minHeight = `${tall}px`; }
+        });
       }).observe(caption);
     }
     return {
@@ -906,7 +917,7 @@
     }
   }
 
-  window.TiraViz = { register: (name, fn) => { registry[name] = fn; }, lang, h, s, esc, rich, fmt, icon, Scene, Player, CodePanel, OutputPanel, VarsPanel, frame, reduced, registry, mount, onPaper };
+  window.TiraViz = { register: (name, fn) => { registry[name] = fn; }, lang, h, s, esc, rich, curl, fmt, icon, Scene, Player, CodePanel, OutputPanel, VarsPanel, frame, reduced, registry, mount, onPaper };
 
   if (document.readyState === "complete") start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });

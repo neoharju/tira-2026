@@ -1,0 +1,1017 @@
+/* Figures for chapter 48: more than one GPU. The chapter is only in English, and its code is only C++.
+   A GPU has the same hue in all figures of the chapter, and it also has its number. What belongs to a GPU, or came from it, has its
+   hue. The parts of an array that go through a single GPU have the colours of a rainbow, because they aren't GPUs. A link that has
+   nothing to do is dark. Red is only for what goes wrong and for units that wait.
+   Many of these figures have a clock in the model of the chapter: a message with m bytes takes α + β·m, and each GPU sends one message
+   and receives one message at a time. These times are calculated here, with the formulas of the chapter. */
+(() => {
+  "use strict";
+  const V = window.TiraViz;
+  if (!V || !V.kit) return;
+  const { register, reduced } = V;
+  const { Board, Points, Lines, tools, facts, film, swap, plural, comma, fixed, nb, range, rng, shuffle, ramp, chart, curve } = V.kit;
+  // In a caption, a number and its unit stay on the same line.
+  const frame = (...a) => { const ui = V.frame(...a), say = ui.setCaption; ui.setCaption = (s) => say(s.replace(/(\d) (?=[µm]?s\b|%|KB\b|MB\b|GB\b|bytes\b|million\b)/g, "$1\u00a0")); return ui; };
+
+  /* All times of this chapter that were measured. THEY ARE PROVISIONAL, like the marked numbers in the text of the chapter: we'll
+     measure them again, and then only this table has to change. */
+  const MEASURED = {
+    part: [21.2, 22.2, 20.4],                                                           // provisional: ms for 128 MB to the GPU, for a kernel, and for 128 MB to the host
+    alpha: 6.9, rate: 6.4,                                                              // provisional: µs, and GB in a second
+    sizes: [4, 1024, 16384, 65536, 262144, 1048576, 4194304], times: [6.9, 7.1, 9.3, 17.6, 47.1, 169, 678],      // provisional: bytes, and µs for one copy
+  };
+  const MODEL = { alpha: 10, rate: 25 };                                                // the link of the chapter: µs, and GB in a second
+
+  // Eight hues for eight GPUs.
+  const HUE = ["var(--vz-c5)", "var(--vz-c0)", "var(--vz-c2)", "var(--vz-c1)", "var(--vz-c3)", "var(--vz-c6)", "color-mix(in srgb, var(--vz-c2) 45%, #38bdf8)", "color-mix(in srgb, var(--vz-c0) 38%, var(--vz-c7))"];
+
+  const narrow = (fig) => fig.clientWidth < 560;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const mix = (c, share, other = "var(--fig)") => `color-mix(in srgb, ${c} ${share}%, ${other})`;
+  const sum = (list) => list.reduce((a, b) => a + b, 0);
+  const percent = (x) => nb(`${fixed(100 * x, 0)} %`);
+  const word = (n, big) => { const s = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"][n] || comma(n); return big ? s[0].toUpperCase() + s.slice(1) : s; };
+  const EMPTY = mix("var(--vz-c7)", 15);          // a place without data
+  // The class of a text that stands on the hue of a GPU, or on a colour of the rainbow.
+  const onHue = (g) => `is-on-fill${[1, 2, 4, 6].includes(g) ? " is-pale" : ""}`, onRamp = (v) => `is-on-fill${v > 0.62 ? " is-pale" : ""}`;
+
+  // Two digits, as in the text of the chapter: 0.68, 2.6, 18 and 120.
+  const two = (x) => fixed(x, x >= 10 || x === 0 ? 0 : x >= 1 ? 1 : 2);
+  // A time in µs as a text. `like` is another time that decides about the unit.
+  const time = (us, like = us) => nb(like < 1000 ? `${us < 10 && us % 1 ? fixed(us, 1) : comma(Math.round(us))} µs` : like < 1e6 ? `${two(us / 1000)} ms` : `${two(us / 1e6)} s`);
+  const plain = (x) => (x % 1 ? two(x) : comma(x)), size = (b) => nb(b < 1000 ? plural(b, "byte") : b < 1e6 ? `${plain(b / 1e3)} KB` : b < 1e9 ? `${plain(b / 1e6)} MB` : `${plain(b / 1e9)} GB`);
+  const SIZES = [4, 64, 1e3, 4e3, 16e3, 64e3, 256e3, 1e6, 4e6, 32e6, 256e6, 1e9];         // for the sliders
+
+  // The formulas of the chapter, in µs. p is the number of GPUs, and m the number of bytes.
+  const send = (m, q = MODEL) => q.alpha + m / (1000 * q.rate);
+  const rounds = (p) => Math.ceil(Math.log2(p));
+  const pieces = (p, m, q = MODEL) => clamp(Math.round(Math.sqrt(((p - 2) * m) / (1000 * q.rate) / q.alpha)), 1, Math.max(1, m));        // the best number for the chain
+  const COST = {
+    line: (p, m, q) => (p - 1) * send(m, q),
+    tree: (p, m, q) => rounds(p) * send(m, q),
+    chain: (p, m, q, k = pieces(p, m, q)) => (p - 2 + k) * send(m / k, q),
+    pieces: (p, m, q = MODEL) => (rounds(p) + p - 1) * q.alpha + (2 * (p - 1) * m) / p / (1000 * q.rate),
+    ring: (p, m, q) => 2 * (p - 1) * send(m / p, q),
+    over: (p, m, q) => 2 * (p - 1) * send(m, q),
+    double: (p, m, q) => rounds(p) * send(m, q),
+  };
+
+  // Another film after a change by the reader. The shapes that both films have move to their new places, and the new film plays.
+  function change(player, frames, i = 0) {
+    player.touched = true;
+    player.soft = true;
+    player.i = i;
+    player.setFrames(frames, true);
+    player.soft = false;
+    if (reduced.matches) player.go(frames.length - 1, true); else player.play();
+  }
+  // Shapes with the mouse or a finger on them: `show(key)` for the one that is chosen, and show(null) when the pointer leaves the drawing.
+  function pointing(board, player, test, show, click) {
+    let on = false;
+    const set = (k, use) => { if (!test.test(k)) return; on = true; player().touched = true; player().pause(); (use || show)(k); };
+    board.pick((k) => set(k, click));
+    board.hover((k, moved) => { if (moved !== false) set(k); });
+    board.svg.addEventListener("pointerleave", () => { if (on) { on = false; show(null); } });
+  }
+
+  /* --------------------------------------------------------- a film with a clock */
+  /* Its steps are moments of a clock. Between two steps, the clock goes from t0 to t1, and `rate` is the number of seconds of the film for
+     one unit of the clock. A shape that shows how much is done grows exactly while the clock passes by: it waits until its work begins, and
+     it stops when its work ends, also in the middle of a step. */
+  const pace = (player) => (player ? player.speeds[player.speedIdx] : 1);
+  const moments = (end, n, rate, { intro = 2.4, rest = 5 } = {}) => range(n + 2, (i) => ({ i, t: Math.min(end, (end * i) / n), end: i > n, hold: i === 0 ? intro : i > n ? rest : (rate * end) / n }));       // the last one is the picture at the end
+  function clockOf(f, last, instant, rate, player) {
+    const live = !instant && !!last && last.film === f.film && last.i === f.i - 1 && f.t > last.t && !reduced.matches;
+    return { t0: live ? last.t : f.t, t1: f.t, live, rate: rate / pace(player) };
+  }
+  const done = ([a, b], t) => clamp((t - a) / (b - a || 1e-9), 0, 1);
+  function glide([a, b], c) {
+    const s = Math.max(a, c.t0), e = Math.min(b, c.t1);
+    return c.live && e > s ? { delay: (s - c.t0) * c.rate, time: (e - s) * c.rate, ease: "lin" } : {};
+  }
+  // A strip from x to x + w that fills from the left to the right while the clock goes from a to b.
+  function strip(k, ab, c, [x, y, w, h], look) {
+    const u = done(ab, c.t1);
+    return u > 0 && { k, t: "area", x, y, w: w * u, h, r: 3, c: "bd-solid", ...look, ...glide(ab, c), ...(c.live && c.t0 <= ab[0] ? { start: [x, y, 0, h] } : {}) };
+  }
+  // The hand of the clock in a chart, and the time next to it.
+  function hand(c, X, y1, y2, text, { f = 15, end = Infinity } = {}) {
+    const x = X(c.t1), left = x + 6 > end, move = c.live ? { time: (c.t1 - c.t0) * c.rate, ease: "lin" } : {};       // near the right end, the time is on the left side of the line
+    return [{ k: "hand", t: "line", x, y: y1, x2: x, y2, c: "is-cur", w: 1.6, g: 0.06, z: 0.8, ...move }, { k: "now", t: "text", x: left ? x - 6 : x + 6, y: y1 + 3, s: text(c.t1), a: left ? "end" : "start", c: "is-num is-cur is-over", f, ...move, ...(c.live ? { from: +text(c.t0).replace(/[^\d.]/g, "") } : {}) }];
+  }
+
+  /* ----------------------------------------------------- copy-while-computing */
+  /* An array goes through a GPU in parts. Each part needs a copy to the GPU, a kernel, and a copy back. A part can only come into its buffer
+     when the part before it has left. The top and the chart show the same moment of the same plan. */
+  register("copy-while-computing", (fig) => {
+    const [IN, KERNEL, OUT] = MEASURED.part;
+    let view = "one", k = 8, kernel = KERNEL, player = null, last = null;
+    const ui = frame(fig, { title: "What can the GPU do at the same time?", tabs: [["one", "One stream"], ["three", "Three streams"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 384 : 406, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const G = small ? { x: 6, w: 418, host: 24, hh: 34, buf: 122, bh: 28, core: 172, cols: 23, left: 52, axis: 78, top: 254, step: 36, bar: 24 } : { x: 14, w: 832, host: 28, hh: 42, buf: 136, bh: 34, core: 192, cols: 46, left: 88, axis: 104, top: 278, step: 36, bar: 27 };
+    const GAP = small ? 8 : 14, BW = (G.w - 24 - 2 * GAP) / 3, BX = (q) => G.x + 12 + q * (BW + GAP), CP = (G.w - G.left - 12) / G.cols;
+    const hue = (i) => ramp(k > 1 ? i / (k - 1) : 0), all = (places) => { const p = plan(places); return p[k - 1].out[1]; };
+    function plan(places) {
+      let link = 0, cores = 0, back = 0;
+      const free = range(places, () => 0);
+      return range(k, (i) => {
+        const q = i % places, a = Math.max(link, free[q]), b = Math.max(a + IN, cores), c = Math.max(b + kernel, back);
+        link = a + IN; cores = b + kernel; back = free[q] = c + OUT;
+        return { i, q, in: [a, link], run: [b, cores], out: [c, back] };
+      });
+    }
+    const ms = (x) => nb(`${comma(Math.round(x))} ms`), rate = () => 14 / all(1);
+    const scenes = () => { const places = view === "one" ? 1 : 3, end = all(places); return moments(end, Math.max(6, Math.round((end * 3) / (IN + kernel + OUT))), rate(), { intro: 2.6 }).map((f) => ({ ...f, film: view })); };
+
+    function draw(f, instant) {
+      const c = clockOf(f, last, instant, rate(), player), L = [], text = (key, x, y, s, m) => L.push({ k: key, t: "text", x, y, s, a: "start", f: F, ...m }), jobs = plan(view === "one" ? 1 : 3), T1 = all(1), T3 = all(3), add = (s) => s && L.push(s);
+      const busy = (ab) => Math.max(0, Math.min(ab[1], c.t1) - Math.max(ab[0], c.t0)) || +(ab[0] < c.t1 && c.t1 < ab[1]), move = (ab) => ({ ...(c.live && ab[0] > c.t0 ? { delay: (ab[0] - c.t0) * c.rate } : {}) });
+      const sw = G.w / k, SX = (i) => G.x + sw * i + 1.5, sl = sw - 3;
+      text("th", G.x, small ? 10 : 12, small ? "the array in the memory of the host" : `the array in the memory of the host, ${k} parts with 128 MB each`, { c: "is-strong" });
+      // The beams of the copies that run now.
+      const beam = (key, ab, tone, a, wa, ya, b, wb, yb, o) => { if (busy(ab)) L.push({ k: key, t: "path", d: `M${a} ${ya}L${a + wa} ${ya}L${b + wb} ${yb}L${b} ${yb}Z`, c: "bd-solid", tone, o, ...move(ab) }); };
+      L.push({ k: "gpu", t: "area", x: G.x, y: G.buf - 12, w: G.w, h: G.core - G.buf + (small ? 46 : 52), r: 12, c: "is-soft" });
+      jobs.forEach((j) => {
+        const x = SX(j.i), b = BX(j.q);
+        beam(`i${j.i}`, j.in, hue(j.i), x, sl, G.host + G.hh + 2, b, BW, G.buf - 2, 0.17);
+        beam(`o${j.i}`, j.out, hue(j.i), x, sl, G.host + G.hh + 2, b, BW, G.buf - 2, 0.17);
+        beam(`k${j.i}`, j.run, hue(j.i), b, BW, G.buf + G.bh + 1, G.x + G.left, G.cols * CP, G.core - 1, 0.2);
+      });
+      // The array. The old values are pale, and the results are bright.
+      jobs.forEach((j) => {
+        L.push({ k: `s${j.i}`, t: "area", x: SX(j.i), y: G.host, w: sl, h: G.hh, r: 4, c: "bd-solid", tone: mix(hue(j.i), 30) });
+        add(strip(`r${j.i}`, j.out, c, [SX(j.i), G.host, sl, G.hh], { tone: hue(j.i), r: 4 }));
+        text(`n${j.i}`, SX(j.i) + sl / 2, G.host + G.hh / 2 + 1, String(j.i + 1), { a: "middle", c: `is-num ${done(j.out, c.t1) > 0.5 ? onRamp(k > 1 ? j.i / (k - 1) : 0) : "is-strong"}`, f: small ? 12.5 : 15 });
+      });
+      // The buffers. A part comes in from the left, the kernel makes it bright, and then it leaves from the left.
+      range(3, (q) => { const used = view === "three" || q === 0; L.push({ k: `b${q}`, t: "area", x: BX(q), y: G.buf, w: BW, h: G.bh, r: 4, c: "bd-solid", tone: EMPTY, o: used ? 1 : 0.45 }); });
+      jobs.forEach((j) => {
+        if (c.t1 <= j.in[0] || c.t0 >= j.out[1]) return;
+        const box = [BX(j.q), G.buf, BW, G.bh];
+        add(strip(`a${j.i}`, j.in, c, box, { tone: mix(hue(j.i), 38, EMPTY), r: 4 }));
+        add(strip(`f${j.i}`, j.run, c, box, { tone: hue(j.i), r: 4 }));
+        add(strip(`h${j.i}`, j.out, c, [box[0] - 1, box[1] - 1, box[2] + 2, box[3] + 2], { tone: EMPTY, r: 4 }));
+      });
+      range(3, (q) => text(`l${q}`, BX(q) + 8, G.buf + G.bh / 2 + 1, small ? `buffer ${q + 1}` : `buffer ${q + 1}${view === "three" ? `, stream ${q + 1}` : ""}`, { c: "is-over is-strong", f: small ? 11.5 : 13, o: view === "three" || q === 0 ? 1 : 0.4 }));
+      // The cores have the colour of the part that they work on.
+      const now = jobs.map((j) => [busy(j.run), j]).sort((p, q) => q[0] - p[0])[0], on = now[0] > 0 && (now[0] > 0.3 * (c.t1 - c.t0) || c.t0 === c.t1) ? now[1] : null;
+      text("tc", G.x + 12, G.core + CP - 1, "cores", { c: "is-strong" });
+      range(2 * G.cols, (i) => L.push({ k: `c${i}`, t: "cell", x: G.x + G.left + CP * ((i % G.cols) + 0.5), y: G.core + CP * (Math.floor(i / G.cols) + 0.5) - 1, w: CP - 3, h: CP - 3, r: 2.5, ...(on ? { tone: hue(on.i), c: "is-f is-thin", g: 0.035 } : { c: "is-c7 is-thin", g: 0 }), o: on ? 1 : 0.5, z: 0.2 }));
+      // Small packets on their way: each one belongs to the place that is copied at its moment.
+      if (c.live) jobs.forEach((j) => [["in", 1], ["out", -1]].forEach(([way, dir]) => {
+        const [a, b] = j[way], s = Math.max(a, c.t0), e = Math.min(b, c.t1);
+        if (e <= s) return;
+        const n = Math.max(1, Math.round((11 * (e - s)) / (b - a)));
+        range(n, (m) => { const t = s + ((m + 0.5) / n) * (e - s), u = (t - a) / (b - a), up = [SX(j.i) + sl * u, G.host + G.hh + 4], down = [BX(j.q) + BW * u, G.buf - 4], [from, to] = dir > 0 ? [up, down] : [down, up]; L.push({ k: `m${way}${j.i}-${f.i}-${m}`, t: "cell", x: to[0], y: to[1], w: 0.4, h: 0.4, r: 1.5, tone: hue(j.i), c: "is-f is-thin", g: 0.12, z: 0.5, start: [...from, ...(small ? [7, 7] : [10, 10])], delay: (t - c.t0) * c.rate, time: 0.26, ease: "lin" }); });
+      }));
+      // The chart.
+      const X = (t) => G.x + G.axis + ((G.w - G.axis - (small ? 4 : 10)) * t) / T1, Y = (r) => G.top + G.step * r;
+      const foot = Y(2) + G.bar / 2 + 6, step = [10, 20, 50, 100, 200, 500, 1000].find((q) => T1 / q < 8);
+      for (let t = 0; t <= T1; t += step) { L.push({ k: `g${t}`, t: "line", x: X(t), y: Y(0) - G.bar / 2 - 4, x2: X(t), y2: foot, c: "is-hair is-grid" }); text(`x${t}`, X(t), foot + 11, t ? comma(t) : "0", { a: "middle", c: "is-tick", f: small ? 11 : 12 }); }
+      text("xn", X(T1), foot + (small ? 26 : 27), "ms", { a: "end", f: 12 });
+      ["to the GPU", "cores", "to the host"].forEach((s, r) => { text(`y${r}`, G.x, Y(r), s, { c: "is-strong", f: small ? 12 : 13 }); L.push({ k: `w${r}`, t: "area", x: X(0), y: Y(r) - G.bar / 2, w: X(T1) - X(0), h: G.bar, r: 3, c: "bd-solid", tone: EMPTY, o: 0.5 }); });
+      jobs.forEach((j) => ["in", "run", "out"].forEach((way, r) => {
+        const [a, b] = j[way], x = X(a), w = X(b) - x;
+        add(strip(`p${way}${j.i}`, j[way], c, [x + 0.6, Y(r) - G.bar / 2, w - 1.2, G.bar], { tone: hue(j.i) }));
+        if (w > 13 && c.t1 > (a + b) / 2) text(`q${way}${j.i}`, x + w / 2, Y(r) + 1, String(j.i + 1), { a: "middle", c: `is-num ${onRamp(j.i / (k - 1))}`, f: small ? 11.5 : 13, ...(c.live && c.t0 < (a + b) / 2 ? { delay: ((a + b) / 2 - c.t0) * c.rate } : {}) });
+      }));
+      if (view === "three") { L.push({ k: "old", t: "line", x: X(T1), y: Y(0) - G.bar / 2 - 6, x2: X(T1), y2: foot, c: "is-dash", w: 1.6 }); text("ot", X(T1) - 8, Y(0), `one stream: ${ms(T1)}`, { a: "end", c: "is-over" }); }
+      L.push(...hand(c, X, Y(0) - G.bar / 2 - 13, foot, ms, { f: small ? 13 : 15, end: G.x + G.w - (small ? 52 : 62) }));
+      board.draw(L, instant);
+      last = f;
+      const worked = sum(jobs.map((j) => Math.max(0, Math.min(j.run[1], c.t1) - Math.min(j.run[0], c.t1))));
+      show([["one stream", ms(T1)], ["three streams", ms(T3), "is-ok"], ["busy cores", c.t1 ? percent(worked / c.t1) : "?"]]);
+      const slow = Math.max(IN, kernel, OUT), name = slow === kernel ? "the kernel" : "the copy to the GPU", each = fixed(IN + kernel + OUT, 0);
+      ui.setCaption(f.i === 0 ? `The GPU has only a little memory, so the array goes through it in parts. For one part, a copy takes about ${ms(IN)}, and the kernel takes ${ms(kernel)}.`
+        : view === "one" ? (f.end ? `Each part needs ${each} ms, and all ${k} parts need **${ms(T1)}**. At any time, only one of the three rows is busy.` : "Everything is in one stream. So a part goes to the GPU, through the kernel and back, and only then the next part starts.")
+          : f.end ? `With three streams, this takes **${ms(T3)}**. Once the pipeline is full, a part is done every ${ms(slow)}, and this is the time of the slowest step, ${name}.`
+            : "Each buffer has its own stream now. While the kernel works on one part, the next one comes in, and the results of the last one leave.");
+    }
+    player = film(fig, scenes(), 1000, draw);
+    const ui2 = tools(ui);
+    ui2.slider("Parts", { min: 3, max: 16, value: k }, (v) => { k = v; swap(player, scenes()); });
+    ui2.slider("Kernel", { min: Math.log2(5), max: Math.log2(90), step: 0.01, value: Math.log2(kernel), format: (v) => ms(Math.abs(v - Math.log2(KERNEL)) < 0.05 ? KERNEL : 2 ** v) }, (v) => { kernel = Math.abs(v - Math.log2(KERNEL)) < 0.05 ? KERNEL : 2 ** v; swap(player, scenes()); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------- cut-the-runs */
+  /* Five sorted runs with keys of 8 bits. The host looks for the largest x with at most m smaller keys in all runs together. It finds the bits
+     of x from the left to the right, and for each one, it counts with a binary search in every run. */
+  register("cut-the-runs", (fig) => {
+    const R = 5, LENGTH = [56, 44, 60, 48, 52];
+    let view = "random", seed = 48003, m = 0, x = null, player = null, last = null, runs = [], total = 0, plan = null;
+    const ui = frame(fig, { title: "Where do we have to cut the runs?", tabs: [["random", "Different keys"], ["equal", "Many equal keys"]], tab: view, onTab: (v) => { view = v; renew(); change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 388 : 384, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const G = small ? { x: 34, p: 5.75, top: 145, step: 33, h: 21, count: 420, bits: 92, bp: 26, by: 22, sx: 12, sw: 406, sy: 74, sum: 342 } : { x: 66, p: 11.4, top: 134, step: 37, h: 24, count: 800, bits: 118, bp: 30, by: 26, sx: 420, sw: 400, sy: 26, sum: 346 };
+    const below = (run, v) => { let a = 0, b = run.length; while (a < b) { const q = (a + b) >> 1; if (run[q] < v) a = q + 1; else b = q; } return a; };
+    function renew() {
+      const r = rng(seed);
+      runs = LENGTH.map((n) => range(n, () => (view === "random" ? Math.floor(256 * r()) : 40 + 50 * Math.floor(4 * r()))).sort((a, b) => a - b));
+      total = sum(LENGTH); x = null;
+      if (!m) m = Math.round(total / 3);
+      solve();
+    }
+    function solve() {
+      let key = 0;
+      const bits = range(8, (i) => { const t = key + (128 >> i), counts = runs.map((q) => below(q, t)), s = sum(counts), ok = s <= m; if (ok) key = t; return { i, t, counts, s, ok, key }; });
+      const counts = runs.map((q) => below(q, key)), more = [];
+      let rest = m - sum(counts);
+      runs.forEach((q, r) => { const e = Math.min(rest, below(q, key + 1) - counts[r]); if (e > 0) { more.push([r, e]); rest -= e; } });
+      plan = { bits, key, counts, more };
+    }
+    const scenes = () => [{ step: 0, hold: 3.6 }, ...plan.bits.map((b) => ({ step: 1, b, hold: b.i < 2 ? 3 : 1.9 })), { step: 2, taken: 0, hold: plan.more.length ? 4.2 : 6 }, ...plan.more.map((q, i) => ({ step: 2, taken: i + 1, hold: i === plan.more.length - 1 ? 6 : 1.7 }))];
+    const SX = (v) => G.sx + (G.sw * v) / 256;
+
+    function draw(f, instant) {
+      const L = [], text = (k, a, b, s, q) => L.push({ k, t: "text", x: a, y: b, s, a: "start", f: F, ...q }), mine = x != null, b = f.b, at = mine ? x : f.step === 0 ? 0 : f.step === 1 ? b.t : plan.key;
+      const counts = runs.map((q) => below(q, at)), extra = runs.map(() => 0);
+      if (!mine && f.step === 2) plan.more.slice(0, f.taken).forEach(([r, e]) => { extra[r] = e; });
+      const cuts = counts.map((n, r) => n + extra[r]), all = sum(cuts), good = all === m, over = all > m, look = good ? "is-ok" : over ? "is-bad" : "is-cur", short = !mine && f.step === 2 && !good;
+      // The bits of x.
+      const known = mine ? null : f.step === 0 ? 0 : f.step === 1 ? b.i : 8, value = mine ? x : f.step === 0 ? 0 : f.step === 1 ? b.t : plan.key;
+      text("bl", small ? 12 : 66, G.by, "x in bits", { c: "is-strong", a: small ? "start" : "start" });
+      range(8, (i) => { const set = (value >> (7 - i)) & 1, here = !mine && f.step === 1 && i === b.i, open = !mine && i >= known && !here; L.push({ k: `b${i}`, t: "cell", x: G.bits + G.bp * i + (small ? 0 : 26), y: G.by, w: G.bp - 4, h: small ? 24 : 27, r: 5, s: open ? "" : String(set), f: small ? 14 : 16, c: here ? (b.ok ? "is-ok is-f" : "is-bad is-thick") : open ? "is-slot" : set ? "is-cur" : "", g: here ? 0.12 : 0, z: here ? 0.6 : 0.2 }); });
+      if (!mine && f.step === 1 && !b.ok) text("back", G.bits + G.bp * b.i + (small ? 0 : 26), G.by + (small ? 21 : 23), "→ 0", { a: "middle", c: "is-num is-bad", f: 12 });
+      // The scale of the keys, with x as a knob.
+      range(64, (i) => L.push({ k: `s${i}`, t: "area", x: SX(4 * i), y: G.sy - 5, w: G.sw / 64 + 0.4, h: 10, r: 0, c: "bd-solid", tone: ramp((4 * i + 2) / 255), o: 4 * i < at ? 1 : 0.35 }));
+      const kx = SX(at), label = `x = ${at}`, lw = small ? 58 : 66;
+      L.push({ k: "kl", t: "line", x: kx, y: G.sy - 10, x2: kx, y2: G.sy + 12, c: "is-cur", w: 2.4, g: 0.08, z: 0.8 }, { k: "kn", t: "cell", x: clamp(kx, G.sx + lw / 2 - 4, G.sx + G.sw - lw / 2 + 4), y: G.sy + 24, w: lw, h: 22, r: 8, s: label, f: small ? 12.5 : 14, c: "is-cur is-f", g: 0.1, z: 0.9 });
+      if (kx > G.sx + 16) text("s-0", G.sx, G.sy - 15, "0", { c: "is-tick", f: 12 }); if (kx < G.sx + G.sw - 34) text("s-1", G.sx + G.sw, G.sy - 15, "255", { a: "end", c: "is-tick", f: 12 });
+      // The runs, with the keys before the cut in full colour.
+      text("rl", small ? 12 : 66, G.top - (small ? 23 : 26), "five sorted runs", { c: "is-strong" }); text("rc", G.count, G.top - (small ? 23 : 26), "before the cut", { a: "end", c: "is-strong" });
+      runs.forEach((run, r) => {
+        const y = G.top + G.step * r, n = cuts[r], cx = G.x + G.p * n;
+        text(`n${r}`, small ? 12 : 66 - 12, y, small ? String(r + 1) : `run ${r + 1}`, { a: small ? "start" : "end", f: small ? 12.5 : 13 });
+        run.forEach((v, i) => { const equal = f.step === 2 && !mine && v === plan.key && plan.more.length && i >= counts[r]; L.push({ k: `k${r}-${i}`, t: "cell", x: G.x + G.p * (i + 0.5), y, w: G.p - (small ? 1.1 : 1.8), h: G.h, r: small ? 1.5 : 2.5, v: v / 255, o: i < n ? 1 : equal ? 0.62 : 0.24, g: i >= counts[r] && i < n ? 0.12 : 0, z: i < n ? 0.35 : 0.05, delay: !instant && equal && i < n ? 0.02 * (i - counts[r]) : 0 }); });
+        L.push({ k: `c${r}`, t: "line", x: cx, y: y - G.h / 2 - 5, x2: cx, y2: y + G.h / 2 + 5, c: look, w: 2.8, g: 0.12, z: 0.95, time: instant ? undefined : 0.55, ease: "io", delay: instant ? 0 : 0.04 * r });
+        text(`q${r}`, G.count, y, `${n}`, { a: "end", c: `is-num ${extra[r] ? "is-ok" : ""}`, f: small ? 14 : 16 });
+      });
+      // The sum, next to the size that we want.
+      const y = G.sum, BX = small ? 12 : 66, BW = small ? 340 : 640, wide = (v) => (BW * v) / total;
+      L.push({ k: "bar0", t: "area", x: BX, y: y - 9, w: BW, h: 18, r: 4, c: "bd-solid", tone: EMPTY }, { k: "bar1", t: "area", x: BX, y: y - 9, w: Math.max(1, wide(all)), h: 18, r: 4, c: `bd-solid ${look}`, tone: good ? "var(--vz-ok)" : over ? "var(--vz-bad)" : "var(--vz-cur)", o: 0.85 });
+      L.push({ k: "goal", t: "line", x: BX + wide(m), y: y - 17, x2: BX + wide(m), y2: y + 15, c: "is-strong", w: 2.4, z: 0.9 }); text("gt", BX + wide(m), y + 27, `m = ${m}`, { a: "middle", c: "is-num is-strong", f: small ? 13 : 14 });
+      text("st", G.count, y, `${all}`, { a: "end", c: `is-num ${look}`, f: small ? 17 : 20 }); text("sl", small ? 12 : G.count, small ? y - 24 : y + 27, small ? "smaller keys in all runs together" : "together", { a: small ? "start" : "end", c: small ? "is-strong" : "" });
+      L.push({ k: "grab", t: "area", x: G.sx - 10, y: G.sy - 14, w: G.sw + 20, h: 52, r: 6, c: "is-soft is-grab", o: 0.01, grip: [kx, G.sy], say: `x is ${at}: ${plural(sum(counts), "key")} smaller, and m is ${m}` });
+      board.draw(L, instant);
+      last = f;
+      show([["before the cuts", all, good ? "is-ok" : over ? "is-bad" : ""], ["wanted", m], ["searches", mine ? R : f.step === 0 ? 0 : (f.step === 1 ? b.i + 1 : 8) * R]]);
+      const s = sum(counts), eq = sum(runs.map((q) => below(q, plan.key + 1) - below(q, plan.key)));
+      ui.setCaption(mine ? (s === m ? `Exactly ${m} keys are smaller than ${x}. So these cuts are right.` : s > m ? `${s} keys are smaller than ${x}. That's too many, so x has to become smaller.` : `Only ${s} keys are smaller than ${x}, and we need ${m}. ${sum(runs.map((q) => below(q, x + 1))) > m ? `But there are ${sum(runs.map((q) => below(q, x + 1) - below(q, x)))} keys that are equal to ${x}, so x can't be larger.` : "So x can be larger."}`)
+        : f.step === 0 ? `The next part of the result needs the ${m} smallest keys of all runs together. So we look for a key x that has ${m} smaller ones.`
+        : f.step === 1 ? `Bit ${8 - b.i}: we try x = ${b.t}. In all runs together, ${plural(b.s, "key is", "keys are")} smaller. ${b.ok ? (b.s === m ? "That's exactly right, so this bit is 1." : "That isn't too many, so this bit is 1.") : "That's too many, so this bit is 0."}`
+        : !plan.more.length ? `The result is x = ${plan.key}, and the keys before the cuts are the next part. Real keys have 32 bits, so we'd need 32 steps.`
+        : f.taken === 0 ? `With x = ${plan.key}, only ${s} keys are smaller. But ${plural(eq, "key is", "keys are")} equal to ${plan.key}, so with a larger x, there would be too many.`
+        : `So we also take ${plural(m - s, "key")} that ${m - s === 1 ? "is" : "are"} equal to ${plan.key}, first from the first run, then from the next one, until we have ${m}.`);
+    }
+    renew();
+    player = film(fig, scenes(), 1000, draw);
+    const ui2 = tools(ui);
+    ui2.slider("Keys that we need (m)", { min: 1, max: total, value: m }, (v) => { m = v; x = null; solve(); swap(player, scenes()); });
+    ui2.button("New runs", () => { seed++; renew(); change(player, scenes()); });
+    board.drag((k, px, py, phase) => {
+      if (phase === "start") { player.touched = true; player.pause(); }
+      if (phase === "end") return;
+      x = clamp(Math.round(((px - G.sx) / G.sw) * 256), 0, 255);
+      draw(last, true);
+    });
+    const go = player.go.bind(player); player.go = (...a) => { x = null; go(...a); };          // the player goes back to its own x
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ---------------------------------------------------------- border-timeline */
+  /* Two GPUs, three steps of the plate, and what waits for what. A block is a number of rows that a kernel calculates, or a row on its way. The
+     GPUs first write the first values of the plate, and after the last step, the plate is changed again. If the reader takes a wait away, one
+     thing is slower than usual, and the plan is calculated without this wait. */
+  register("border-timeline", (fig) => {
+    const STEPS = 3, REST = 16, EDGE = 2.4;           // µs for the rows of a half, and for the rows at the border
+    let view = "all", ratio = 0.5, cut = null, player = null, last = null;
+    const ui = frame(fig, { title: "What waits for what?", tabs: [["all", "All rows, then the exchange"], ["edge", "The border first"]], tab: view, onTab: (v) => { view = v; cut = null; change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 660 : 860, H = small ? 366 : 350, board = new Board(ui, W, H, small ? { min: 660 } : {}), show = facts(ui.stage), F = small ? 12 : 13;
+    const X0 = small ? 8 : 108, X1 = W - (small ? 8 : 14), ROW = small ? { k0: 66, l0: 142, l1: 206, k1: 282 } : { k0: 56, l0: 130, l1: 190, k1: 264 }, BAR = small ? 30 : 32, FOOT = small ? 326 : 308;
+    /* The plan. `slow` is what takes longer than usual, so that a missing wait matters. */
+    function plan(which, missing) {
+      const copy = REST * ratio, list = {}, edge = which === "edge", add = (k, row, a, long, more) => (list[k] = { k, row, a, b: a + long, ...more }), free = { k0: 0, k1: 0, l0: 0, l1: 0 };
+      const late = { first: missing === 2 ? 26 : 6, edge: missing === 1 ? 13 : EDGE, copy: (s, g) => (missing === 3 && s === 1 && g === 0 ? REST * 1.6 : missing === 4 && s === STEPS - 1 && g === 0 ? Math.max(copy, REST * 1.5) : copy) };
+      for (const g of [0, 1]) free[`k${g}`] = add(`first${g}`, `k${g}`, 0, g ? late.first : 5, { kind: "first" }).b;
+      range(STEPS, (s) => {
+        const rows = [0, 1].map((g) => {
+          let a = free[`k${g}`];
+          if (s && !(missing === 3 && s === 2 && g === 1)) a = Math.max(a, list[`c${1 - g}-${s - 1}`].b);        // the new row of the other GPU has arrived
+          if (!edge) { const q = add(`w${g}-${s}`, `k${g}`, a, REST + EDGE, { kind: "rest", s, g }); free[`k${g}`] = q.b; return q; }
+          const q = add(`e${g}-${s}`, `k${g}`, a, s === 1 && g === 0 ? late.edge : EDGE, { kind: "edge", s, g });
+          free[`k${g}`] = add(`w${g}-${s}`, `k${g}`, q.b, REST, { kind: "rest", s, g }).b;
+          return q;
+        });
+        for (const g of [0, 1]) {
+          let a = free[`l${g}`];
+          if (!(missing === 1 && s === 1 && g === 0)) a = Math.max(a, rows[g].b); else a = Math.max(a, rows[g].a + 1);         // its own row is ready
+          if (s === 0 && !(missing === 2 && g === 0)) a = Math.max(a, list[`first${1 - g}`].b);        // the other GPU doesn't use the place any more
+          free[`l${g}`] = add(`c${g}-${s}`, `l${g}`, a, late.copy(s, g), { kind: "copy", s, g }).b;
+        }
+      });
+      for (const g of [0, 1]) { const c = list[`c${g}-${STEPS - 1}`], other = list[`c${1 - g}-${STEPS - 1}`]; add(`last${g}`, `k${g}`, Math.max(free[`k${g}`], missing === 4 && g === 0 ? 0 : c.b, other.b * (missing === 4 && g === 0 ? 0 : 1)), 8, { kind: "last" }); }
+      return { list, end: Math.max(...Object.values(list).map((q) => q.b)) };
+    }
+    const longest = () => Math.max(plan("all").end, plan("edge", cut).end), rate = () => 9 / longest();
+    const scenes = () => { const end = plan(view, cut).end; return moments(end, 12, rate(), { intro: 1.6, rest: 6 }).map((f) => ({ ...f, film: `${view}${cut}` })); };
+    const ARROWS = { 1: ["e0-1", "c0-1"], 2: ["first1", "c0-0"], 3: ["c0-1", "e1-2"], 4: ["c0-2", "last0"] };
+    const TELL = {
+      1: "Now the link doesn't wait for GPU 0. If the kernel is a bit late, **the copy takes the old row**, and GPU 1 calculates with it.",
+      2: "Now the link doesn't wait for GPU 1. This GPU is still writing the first values of the plate, so **it writes over the row that has just arrived**.",
+      3: "Now GPU 1 doesn't wait for the link. If the copy takes longer this time, **the kernel reads the row before it has arrived**.",
+      4: "Now GPU 0 doesn't wait for its own copy. The program already changes the plate again, so **a mixture of old and new values arrives**.",
+    };
+
+    function draw(f, instant) {
+      const c = clockOf(f, last, instant, rate(), player), L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), P = plan(view, cut), T = longest() * 1.01, X = (t) => X0 + ((X1 - X0) * t) / T, edge = view === "edge";
+      const names = [["k0", "GPU 0", "kernels", 0], ["l0", "GPU 0", "link", 0], ["l1", "GPU 1", "link", 1], ["k1", "GPU 1", "kernels", 1]];
+      names.forEach(([r, a, b, g]) => {
+        L.push({ k: `r${r}`, t: "area", x: X0, y: ROW[r] - BAR / 2, w: X1 - X0, h: BAR, r: 4, c: "bd-solid", tone: EMPTY, o: 0.55 });
+        if (small) text(`n${r}`, X0, ROW[r] + (g ? 1 : -1) * (BAR / 2 + 12), `${a}, ${b}`, { c: "is-strong", tone: null });
+        else { text(`n${r}`, X0 - 12, ROW[r] - 8, a, { a: "end", c: `is-strong ${g ? "is-c0" : "is-c5"}` }); text(`m${r}`, X0 - 12, ROW[r] + 8, b, { a: "end" }); }
+      });
+      // The time in which the cores of a GPU wait.
+      for (const g of [0, 1]) {
+        const row = Object.values(P.list).filter((q) => q.row === `k${g}`).sort((p, q) => p.a - q.a);
+        row.slice(1).forEach((q, i) => { const a = row[i].b; if (q.a - a > 0.4 && c.t1 > a) { const ab = [a, q.a], u = done(ab, c.t1), y = ROW[`k${g}`]; L.push({ k: `i${g}-${i}`, t: "line", x: X(a) + 3, y, x2: X(a) + 3 + (X(q.a) - X(a) - 6) * u, y2: y, c: "is-bad is-dash", w: 2, g: 0, ...glide(ab, c), ...(c.live && c.t0 <= a ? { start: [X(a) + 3, y] } : {}) }); } });
+      }
+      for (const q of Object.values(P.list)) {
+        const y = ROW[q.row], g = q.row[1] === "1" ? 1 : 0, x = X(q.a), w = X(q.b) - x, tone = q.kind === "copy" ? HUE[g] : q.kind === "edge" ? HUE[g] : q.kind === "rest" ? mix(HUE[g], 46) : mix("var(--vz-c7)", 55);
+        const s = strip(q.k, [q.a, q.b], c, [x + 0.8, y - BAR / 2, w - 1.6, BAR], { tone, r: 4 });
+        if (s) L.push(s);
+        const label = q.kind === "copy" ? ["row", "a row"] : q.kind === "rest" ? (edge ? ["others", "the other rows"] : ["all rows", "all rows"]) : q.kind === "first" ? ["first", "first values"] : q.kind === "last" ? ["new", "changes"] : null;
+        const s2 = label && (w > label[1].length * 6.9 ? label[1] : w > label[0].length * 7 ? label[0] : null);
+        if (s2 && c.t1 >= q.a + 0.6 * (q.b - q.a)) text(`t${q.k}`, x + w / 2, y + 1, s2, { a: "middle", c: q.kind === "copy" ? onHue(g) : "is-strong", f: 12, ...(c.live && c.t0 < q.a + 0.6 * (q.b - q.a) ? { delay: (q.a + 0.6 * (q.b - q.a) - c.t0) * c.rate } : {}) });
+      }
+      // The waits of the copies from GPU 0 to GPU 1. The four numbered ones can be taken away.
+      const arrow = (k, from, to, n) => {
+        const p = P.list[from], q = P.list[to];
+        if (!p || !q || c.t1 < q.a - 1e-9 && !(cut === n && c.t1 >= Math.min(p.b, q.a))) return;
+        const gone = cut === n, up = ROW[p.row] < ROW[q.row] ? 1 : -1, x = X(p.b), y = ROW[p.row] + up * (BAR / 2 + 1), x2 = X(q.a) + (q.a > p.b + 0.2 ? 0 : 3), y2 = ROW[q.row] - up * (BAR / 2 + 2), far = Math.abs(y2 - y) > 60;
+        L.push({ k, t: "line", x, y, x2, y2, c: `${gone ? "is-bad is-dash" : n ? "is-cur" : "is-c7"}`, w: n ? 2.2 : 1.4, head: n ? 9 : 7, o: n ? 1 : 0.6, g: n && !gone ? 0.06 : 0, z: 0.7, q: far ? [(x + x2) / 2 + (small ? 7 : 12), (y + y2) / 2] : undefined, ...(c.live && c.t0 < q.a ? { delay: Math.max(0, (Math.min(p.b, q.a) - c.t0) * c.rate) } : {}) });
+        if (n) { const my = far ? ROW.l1 + (small ? 38 : 37) : (y + y2) / 2, u = (my - y) / (y2 - y), qx = (x + x2) / 2 + (far ? (small ? 7 : 12) : 0), mx = (1 - u) ** 2 * x + 2 * u * (1 - u) * qx + u * u * x2 + (small ? 9 : 12); L.push({ k: `${k}n`, t: "dot", x: mx, y: my, r: small ? 8.5 : 10, s: String(n), f: small ? 11.5 : 13, c: gone ? "is-bad is-thick" : "is-cur is-f", g: gone ? 0 : 0.1, z: 0.9 }, { k: `a${n}`, t: "area", x: mx - 14, y: my - 14, w: 28, h: 28, r: 14, c: "is-soft is-pick", o: 0.01, say: gone ? `wait ${n} is missing: bring it back` : `wait ${n}: take it away` }); }
+      };
+      if (edge) {
+        range(STEPS, (s) => [0, 1].forEach((g) => { const me = [`e${g}-${s}`, `c${g}-${s}`], next = [`c${g}-${s}`, `e${1 - g}-${s + 1}`]; if (!(g === 0 && s === 1)) { arrow(`p${g}${s}`, ...me); if (s < 2) arrow(`q${g}${s}`, ...next); } }));
+        for (const n of [1, 2, 3, 4]) arrow(`w${n}`, ...ARROWS[n], n);
+      } else range(STEPS, (s) => [0, 1].forEach((g) => { arrow(`p${g}${s}`, `w${g}-${s}`, `c${g}-${s}`); if (s < 2) arrow(`q${g}${s}`, `c${g}-${s}`, `w${1 - g}-${s + 1}`); }));
+      // What goes wrong.
+      if (cut) {
+        const at = cut === 1 ? P.list["c0-1"].a + 1 : cut === 2 ? P.list["c0-0"].b : cut === 3 ? P.list["e1-2"].a + EDGE / 2 : P.list.last0.a + 2, r = cut === 1 ? "l0" : cut === 2 ? "k1" : cut === 3 ? "k1" : "k0";
+        if (c.t1 >= at) L.push({ k: "bad", t: "dot", x: X(at), y: ROW[r] + (r === "k0" ? -1 : 1) * (BAR / 2 + 6), r: small ? 13 : 14, s: "!", f: small ? 17 : 19, c: "is-bad is-f", g: 0.3, z: 1, ...(c.live && c.t0 < at ? { delay: (at - c.t0) * c.rate } : {}) });
+      }
+      const stepT = [5, 10, 20, 25, 50].find((q) => T / q < 11);
+      for (let t = 0; t <= T; t += stepT) { L.push({ k: `g${t}`, t: "line", x: X(t), y: FOOT, x2: X(t), y2: FOOT + 5, c: "is-axis" }); text(`x${t}`, X(t), FOOT + 15, String(t), { a: "middle", c: "is-tick", f: 12 }); }
+      L.push({ k: "axis", t: "line", x: X0, y: FOOT, x2: X1, y2: FOOT, c: "is-axis" }); text("xn", X1, FOOT + 31, "µs", { a: "end", f: 12 });
+      L.push(...hand(c, X, small ? 18 : 16, FOOT, (t) => nb(`${Math.round(t)} µs`), { f: 14, end: X1 - 44 }));
+      board.draw(L, instant);
+      last = f;
+      const each = (which) => { const Q = plan(which).list, a = which === "edge" ? "e0-" : "w0-"; return Q[`${a}2`].a - Q[`${a}1`].a; }, copy = REST * ratio;
+      show([["a step, all rows first", nb(`${fixed(each("all"), 1)} µs`)], ["a step, the border first", nb(`${fixed(each("edge"), 1)} µs`), "is-ok"], ["a copy", nb(`${fixed(copy, 1)} µs`)]]);
+      ui.setCaption(cut ? TELL[cut]
+        : !edge ? (f.i === 0 ? "Two GPUs do three steps of the plate. After each step, both of them send the row at their border to the other one." : `Each GPU calculates all of its rows and then waits for the row of the other one. So the copy makes every step longer, by ${nb(`${fixed(copy, 0)} µs`)}.`)
+          : f.end ? `${copy <= REST ? "The copies are done before the other rows, so they cost nothing." : "The other rows aren't enough to cover such a long copy, so the GPUs still have to wait."} The arrows show what waits for what. Click on one of the four numbers, and this wait is missing.`
+            : "Now the rows at the border come first. During the copy, the GPU calculates its other rows, and the next step can begin right after them.");
+    }
+    player = film(fig, scenes(), 1000, draw);
+    tools(ui).slider("Copy", { min: 0.1, max: 2, step: 0.05, value: ratio, format: (v) => nb(`${fixed(REST * v, 1)} µs`) }, (v) => { ratio = v; cut = null; swap(player, scenes()); });
+    board.pick((k) => { const n = /^a(\d)$/.exec(k); if (!n) return; cut = cut === +n[1] ? null : +n[1]; if (cut) change(player, scenes()); else swap(player, scenes()); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------- message-cost */
+  /* The time of a message over its size. The seven points were measured on a laptop. The curve is α + β·m, and the reader can drag its two
+     ends: the left one changes the latency α, and the right one changes the bandwidth 1/β. */
+  register("message-cost", (fig) => {
+    const LAPTOP = { alpha: MEASURED.alpha, rate: MEASURED.rate };
+    let q = { ...LAPTOP }, m = 44e3, which = "laptop", player = null, last = null;
+    const ui = frame(fig, { title: "How long does a message take?" });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 384 : 382, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13, MAX = 64e6;
+    const C = chart({ k: "c", x: small ? 44 : 70, y: 48, w: small ? 374 : 762, h: small ? 236 : 236, xs: [1, MAX], ys: [1, 1e4], logx: true, logy: true, xt: small ? [1, 1e3, 1e6] : [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7], yt: [1, 10, 100, 1000, 10000], xf: (v) => (v === 1 ? "1 byte" : size(v)), yf: (v) => (v >= 1000 ? `${v / 1000} ms` : `${v} µs`), xname: "" });
+    const [CX, CW, CY, CH] = [C.X(1), C.X(MAX) - C.X(1), C.Y(1e4), C.Y(1) - C.Y(1e4)], BY = small ? 346 : 344, BX = small ? 12 : 70, BW = small ? 406 : 762;
+    const at = (x) => { const v = MAX ** clamp((x - CX) / CW, 0, 1), half = q.alpha * 1000 * q.rate; return Math.abs(C.X(v) - C.X(half)) < 5 ? half : v; };
+    const whole = (b) => size(b < 1000 ? Math.round(b) : b);
+    function draw(f, instant) {
+      const top = (v) => clamp(v, 1, 1e4), Y = (v) => C.Y(top(v)), L = C.shapes.filter((g) => !(g.a === "end" && g.t === "text" && Math.abs(g.y - Y(q.alpha)) < 14)), text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...a }), N = 48, bytes = (v) => v / (1000 * q.rate), now = q.alpha + bytes(m), half = q.alpha * 1000 * q.rate, move = instant ? {} : { time: 0.8, ease: "io" };
+      const pts = range(N + 1, (i) => { const v = MAX ** (i / N); return [C.X(v), Y(q.alpha + bytes(v))]; });
+      // The two parts of the sum, as straight lines.
+      const x0 = clamp(1000 * q.rate, 1, MAX), x1 = clamp(1e4 * 1000 * q.rate, 1, MAX);
+      L.push({ k: "la", t: "line", x: CX, y: Y(q.alpha), x2: CX + CW, y2: Y(q.alpha), c: "is-c1 is-dash", w: 1.6, ...move }, { k: "lb", t: "line", x: C.X(x0), y: Y(bytes(x0)), x2: C.X(x1), y2: Y(bytes(x1)), c: "is-c0 is-dash", w: 1.6, ...move });
+      text("ta", CX + CW - 4, Y(q.alpha) + (Y(q.alpha) > CY + CH - 20 ? -11 : 13), small ? "latency" : "only the latency", { a: "end", c: "is-c1 is-over", ...move });
+      const bx = clamp(m < half ? half * 30 : half / 25, 1e3, 5e6); text("tb", C.X(bx) + 8, Y(bytes(bx)) + 14, "only the bytes", { c: "is-c0 is-over", o: Y(bytes(bx)) + 14 < CY + CH - 6 ? 1 : 0, ...move });
+      L.push(...curve("m", pts, "is-c2", { w: 3.4, g: 0.1, z: 0.4, ...move }));
+      MEASURED.sizes.forEach((b, i) => L.push({ k: `p${i}`, t: "dot", x: C.X(b), y: C.Y(MEASURED.times[i]), r: small ? 4 : 5, c: "is-cur is-f", g: 0.1, z: 0.7 }));
+      text("tp", C.X(MEASURED.sizes[1]), C.Y(MEASURED.times[1]) + (Math.abs(Y(q.alpha) - C.Y(MEASURED.times[1])) < 16 ? 30 : 18), "measured", { a: "middle", c: "is-cur is-over", ...move });
+      // The size that the reader looks at.
+      const x = C.X(m), label = whole(m), lw = 16 + 7.8 * label.length;
+      L.push({ k: "vl", t: "line", x, y: CY - 8, x2: x, y2: CY + CH, c: "is-cur", w: 1.5, g: 0 }, { k: "vk", t: "cell", x: clamp(x, CX + lw / 2 - 10, CX + CW - lw / 2 + 6), y: CY - 19, w: lw, h: 22, r: 8, s: label, f: small ? 12.5 : 13.5, c: "is-cur is-f", g: 0.08, z: 0.9 }, { k: "vp", t: "dot", x, y: Y(now), r: 6, c: "is-ok is-f", g: 0.25, z: 0.9, ...move });
+      // Its time, divided into the two parts.
+      const share = q.alpha / now, sw = BW * share, tl = small ? 12.5 : 14;
+      text("bt", BX, BY - 20, `this message: ${time(now)}`, { c: "is-strong", f: small ? 13 : 15 });
+      L.push({ k: "ba", t: "area", x: BX, y: BY - 6, w: Math.max(2, sw - 1), h: 30, r: 5, c: "bd-solid", tone: "var(--vz-c1)", ...move }, { k: "bb", t: "area", x: BX + sw + 1, y: BY - 6, w: Math.max(2, BW - sw - 1), h: 30, r: 5, c: "bd-solid", tone: "var(--vz-c0)", ...move });
+      if (sw > 110) text("ba1", BX + sw / 2, BY + 10, nb(`latency ${time(q.alpha)}`), { a: "middle", c: "is-on-fill", f: tl, ...move });
+      if (BW - sw > 110) text("bb1", BX + (sw + BW) / 2, BY + 10, nb(`bytes ${time(bytes(m))}`), { a: "middle", c: "is-on-fill is-pale", f: tl, ...move });
+      // What the reader can take.
+      const ends = [["ea", CX, Y(q.alpha), "is-c1", "the latency", nb(`${two(q.alpha)} µs`)], ["eb", CX + CW, Y(q.alpha + bytes(MAX)), "is-c0", "the bandwidth", nb(`${two(q.rate)} GB/s`)]];
+      L.push({ k: "size", t: "area", x: small ? x - 22 : CX + 24, y: CY - 32, w: small ? 44 : CW - 48, h: CH + 32, r: 4, c: "is-soft is-grab", o: 0.01, grip: [x, CY + CH / 2], say: `${label}: ${time(now)}` });
+      ends.forEach(([k, ex, ey, c, name, v], i) => { L.push({ k: `${k}d`, t: "dot", x: ex, y: ey, r: small ? 9 : 10, c: `${c} is-f`, g: 0.18, z: 1, ...move }); text(`${k}t`, ex + (i ? -16 : 16), ey - 17, v, { a: i ? "end" : "start", c: `is-num ${c} is-over`, f: small ? 13.5 : 15, ...move }); L.push({ k, t: "area", x: ex - 18, y: ey - 18, w: 36, h: 36, r: 18, c: "is-soft is-grab", o: 0.01, say: `${name}: ${v}` }); });
+      board.draw(L, instant);
+      last = f;
+      show([["latency", nb(`${two(q.alpha)} µs`)], ["bandwidth", nb(`${two(q.rate)} GB/s`)], ["half latency, half bytes", whole(half)]]);
+      const far = Math.max(...MEASURED.sizes.map((b, i) => Math.abs((q.alpha + bytes(b)) / MEASURED.times[i] - 1)));
+      ui.setCaption(share > 0.9 ? `For a message with ${label}, ${share > 0.99 ? "almost **the whole time**" : `**${percent(share)}** of the time`} is the latency. It could be a lot longer, and it would hardly take more time.`
+        : share < 0.1 ? `For a message with ${label}, the latency is only **${percent(share)}** of the time. A message that's twice as long takes twice the time.`
+        : Math.abs(share - 0.5) < 0.012 ? `At **${label}**, the latency and the bytes take the same time. ${which === "laptop" ? "The two numbers of our laptop fit all seven points well." : which === "model" ? "These are the numbers that we use in the rest of this chapter." : `The curve misses the measured points by up to ${percent(far)}.`}`
+        : `A message with ${label} takes ${time(now)}, and the latency is **${percent(share)}** of this. ${which === "own" ? "You can drag both ends of the curve." : "If you drag the two ends of the curve, you get another link."}`);
+    }
+    const settle = () => { player.touched = true; player.pause(); draw({}, true); }, scene = (name, v) => ({ name, m: v, hold: 1 });
+    const use = (name) => { which = name; if (name !== "own") q = { ...(name === "laptop" ? LAPTOP : MODEL) }; link.set(name); };
+    const link = tools(ui).toggle("Link", [["laptop", "our laptop"], ["model", "the model of this chapter"]], which, (v) => { which = v; q = { ...(v === "laptop" ? LAPTOP : MODEL) }; player.touched = true; player.pause(); draw({}, false); });
+    player = film(fig, [scene("laptop", 64), scene("laptop", MEASURED.alpha * 1000 * MEASURED.rate), scene("laptop", 4e6), scene("model", MODEL.alpha * 1000 * MODEL.rate)], 4600, (f, instant) => { if (f.name) { use(f.name); m = f.m; } draw(f, instant); });
+    board.drag((k, x, y, phase) => {
+      if (phase === "end") return;
+      if (k === "size") m = at(x);
+      else {
+        const v = 1e4 ** clamp((CY + CH - y) / CH, 0, 1);
+        if (k === "ea") q.alpha = clamp(v, 1, 100); else q.rate = clamp(MAX / 1000 / Math.max(1, v - q.alpha), 1, 500);
+        which = "own"; link.set(null);
+      }
+      settle();
+    });
+    if (reduced.matches) player.go(1, true); else player.playWhenVisible();
+  });
+
+  /* ----------------------------------------------------------- broadcast-tree */
+  /* The messages of a broadcast, one round after the other. In the first view, the root sends the data to one GPU after the other. In the
+     second one, each GPU that has the data sends it on. The drawing can also be a tree, in which the time goes down. */
+  register("broadcast-tree", (fig) => {
+    let view = "line", form = "circle", p = 16, root = 0, m = 4e6, player = null, last = null;
+    const ui = frame(fig, { title: "Who sends the data?", tabs: [["line", "One after the other"], ["tree", "Tree"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 490 : 412, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const G = small ? { x: 215, y: 158, r: 120, x0: 12, x1: 418, wide: 382, top: 26, tall: 252, c1: 326, c2: 468 } : { x: 206, y: 210, r: 164, x0: 470, x1: 846, wide: 360, top: 34, tall: 346, c1: 66, c2: 368 };
+    const node = (i) => (root + i) % p, steps = () => (view === "line" ? p - 1 : rounds(p));
+    // The messages: [from, to, round] with the places in the order of the algorithm. The root has the place 0.
+    const plan = (which) => (which === "line" ? range(p - 1, (i) => [0, i + 1, i + 1]) : range(p - 1, (i) => { const t = i + 1, r = 31 - Math.clz32(t); return [t - 2 ** r, t, r + 1]; }));
+    const tint = (r, all) => ramp(0.16 + (0.84 * r) / all);
+    // The places in a tree: a GPU keeps the left part of its GPUs, and a new one gets the right part.
+    function columns() {
+      const kids = range(p, () => []), size = range(p, () => 1), at = range(p, () => 0);
+      for (const [a, b] of plan(view)) kids[a].push(b);
+      for (let i = p - 1; i > 0; i--) { const q = plan(view).find((e) => e[1] === i)[0]; size[q] += size[i]; }
+      const walk = (i, x) => { at[i] = x; let end = x + size[i]; for (const q of kids[i]) { end -= size[q]; walk(q, end); } };
+      walk(0, 0);
+      return at;
+    }
+    const scenes = () => [{ r: 0, hold: 3.2 }, ...range(steps(), (r) => ({ r: r + 1, hold: view === "line" ? (r < 2 ? 1.5 : 0.75) : 1.9 })), { r: steps() + 1, hold: 6 }].map((f) => ({ ...f, view }));
+
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...a }), S = steps(), list = plan(view), now = Math.min(f.r, S), live = !instant && last && last.view === view && last.r === f.r - 1 && f.r <= S;
+      const got = range(p, (i) => (i ? list.find((q) => q[1] === i)[2] : 0)), sent = range(p, (i) => list.filter((q) => q[0] === i && q[2] <= now).length), col = columns();
+      const gap = form === "circle" ? 2 * G.r * Math.sin(Math.PI / p) : Math.min(G.wide / p, 60), R = clamp(form === "circle" ? 0.42 * gap : Math.max(0.45 * Math.hypot(gap, form === "tree" && view === "line" ? G.tall / p : 0), 0.46 * gap), 5, small ? 14 : 18);
+      const at = (i) => { if (form === "circle") { const a = (2 * Math.PI * i) / p - Math.PI / 2; return [G.x + G.r * Math.cos(a), G.y + G.r * Math.sin(a)]; } const w = Math.min(G.wide - 2 * R, gap * p), x0 = G.x - w / 2; return [p > 1 ? x0 + (w * col[i]) / (p - 1) : G.x, G.top + R + ((G.tall - 2 * R) * got[i]) / Math.max(S, 3)]; };
+      const near = (a, b, r) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [b[0] + ((a[0] - b[0]) * r) / d, b[1] + ((a[1] - b[1]) * r) / d]; };
+      // The messages stay as arrows.
+      list.forEach(([a, b, r]) => {
+        if (r > now) return;
+        const A = at(a), B = at(b), here = r === f.r, q = form === "circle" ? [G.x + 0.42 * ((A[0] + B[0]) / 2 - G.x), G.y + 0.42 * ((A[1] + B[1]) / 2 - G.y)] : undefined, from = near(q || B, A, R + 1), to = near(q || A, B, R + 3);
+        L.push({ k: `m${b}`, t: "line", x: from[0], y: from[1], x2: to[0], y2: to[1], q, tone: tint(r, S), c: "is-c1", w: here ? 3.4 : 2, head: R > 9 ? 9 : 7, o: here || f.r > S ? 1 : 0.62, g: here ? 0.14 : 0, z: 0.3, ...(live && here ? { start: from, time: 0.6, ease: "io" } : {}) });
+      });
+      range(p, (i) => {
+        const [x, y] = at(i), has = got[i] <= now;
+        L.push({ k: `n${i}`, t: "dot", x, y, r: R, s: R > 8 ? String(node(i)) : "", f: R > 14 ? 14 : R > 11 ? 12 : 10.5, ...(has ? { tone: i ? tint(got[i], S) : "var(--vz-cur)", c: "is-f" } : { c: "" }), g: has ? (got[i] === f.r ? 0.22 : 0.07) : 0, z: 0.6, delay: live && got[i] === f.r ? 0.5 : 0 });
+        L.push({ k: `h${i}`, t: "area", x: x - R - 2, y: y - R - 2, w: 2 * R + 4, h: 2 * R + 4, r: R, c: "is-soft is-pick", o: 0.01, say: `GPU ${node(i)}${i ? "" : ", the root"}` });
+      });
+      text("rt", at(0)[0], at(0)[1] - R - 9, "root", { a: "middle", c: "is-strong is-over" });
+      // The messages over the time. In both charts, a square is a message.
+      const T = send(m), all = COST.line(p, m), tw = (G.x1 - G.x0) / (p - 1), wide = 2 ** (rounds(p) - 1), bh = Math.min(small ? 13 : 24, (small ? 96 : 206) / wide), mine = (w) => view === w;
+      const block = (k, x, y, h, tone, on, ghost, wait) => L.push({ k, t: "area", x: x + 0.7, y, w: tw - 1.4, h: h - 1.6, r: Math.min(4, h / 4), c: "bd-solid", tone: ghost ? mix(tone, 34) : on ? tone : EMPTY, ...(wait ? { start: [x + 0.7, y, 0, h - 1.6], time: 0.65, ease: "io" } : {}) });
+      text("c1", G.x0, G.c1 - 22, `one after the other: ${time(all)}`, { c: mine("line") ? "is-strong" : "", f: small ? 12.5 : 14 });
+      range(p - 1, (i) => { const on = i < now; block(`a${i}`, G.x0 + tw * i, G.c1 - 8, small ? 18 : 24, tint(i + 1, p - 1), on, !mine("line"), live && mine("line") && i + 1 === f.r); });
+      const tl = plan("tree"), TS = rounds(p), top = G.c2 - bh * wide;
+      text("c2", G.x0, small ? top - 13 : top - 16, `tree: ${time(COST.tree(p, m), all)}`, { c: mine("tree") ? "is-strong" : "", f: small ? 12.5 : 14 });
+      range(TS, (r) => tl.filter((q) => q[2] === r + 1).forEach((q, i) => { const on = r < now; block(`b${r}-${i}`, G.x0 + tw * r, G.c2 - bh * (i + 1), bh, tint(r + 1, TS), on, !mine("tree"), live && mine("tree") && r + 1 === f.r); }));
+      L.push({ k: "axis", t: "line", x: G.x0, y: G.c2 + 2, x2: G.x1, y2: G.c2 + 2, c: "is-axis" }); text("at", G.x1, G.c2 + 14, "time", { a: "end", f: 12 });
+      if (TS * tw + 130 < G.x1 - G.x0) text("ax", G.x0 + TS * tw + 12, G.c2 - (small ? 12 : 14), small ? "messages at the same time" : "above each other: at the same time", { f: small ? 11.5 : 12.5 });
+      board.draw(L, instant);
+      last = f;
+      const senders = sent.filter((q) => q > 0).length, have = got.filter((g) => g <= now).length;
+      show([["have the data", `${have} of ${p}`, have === p ? "is-ok" : ""], ["messages", now ? list.filter((q) => q[2] <= now).length : 0], ["GPUs that have sent something", senders]]);
+      const end = f.r > S, n = list.filter((q) => q[2] === f.r).length;
+      ui.setCaption(f.r === 0 ? `GPU ${root} has the data, and all the others need it too. A message with ${size(m)} takes ${time(T)} in our model.`
+        : view === "line" ? (end ? `GPU ${root} has sent **${plural(p - 1, "message")}**, one after the other, and this takes **${time(all)}**. ${p > 2 ? "The other GPUs have only received something." : ""}` : `GPU ${root} sends the data to GPU ${node(list[f.r - 1][1])}. The GPUs that already have it don't help.`)
+          : end ? `After ${plural(S, "step")}, all ${p} GPUs have the data, and this takes **${time(COST.tree(p, m), all)}**. There are still ${plural(p - 1, "message")}, but ${S < p - 1 ? "many of them are on their way at the same time" : "with so few GPUs, a tree doesn't help"}.`
+            : f.r === 1 ? `In the first step, it's the same: GPU ${root} sends the data to GPU ${node(1)}.` : `In step ${f.r}, all GPUs that have the data send it on. These are ${plural(n, "message")} at the same time, and now ${have} GPUs have it.`);
+    }
+    player = film(fig, scenes(), 1000, draw);
+    const ui2 = tools(ui), renew = () => swap(player, scenes());
+    ui2.toggle("Drawing", [["circle", "circle"], ["tree", "tree"]], form, (v) => { form = v; player.touched = true; player.pause(); draw(player.frames[player.i], false); });
+    ui2.slider("GPUs", { min: 2, max: 32, value: p }, (v) => { p = v; root = Math.min(root, p - 1); renew(); });
+    ui2.slider("Data", { min: 0, max: SIZES.length - 1, value: SIZES.indexOf(m), format: (v) => size(SIZES[v]) }, (v) => { m = SIZES[v]; renew(); });
+    board.pick((k) => { const q = /^h(\d+)$/.exec(k); if (!q) return; root = node(+q[1]); change(player, scenes()); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* --------------------------------------------------------- ring-all-reduce */
+  /* p GPUs with an array each, cut into p pieces. A piece is a stack with a layer for each GPU whose numbers are in its sum. In the ring,
+     each GPU sends one piece to the next one in each step. The states are calculated step by step with the rule of the chapter. */
+  register("ring-all-reduce", (fig) => {
+    let view = "ring", p = 6, m = 32e6, player = null, last = null, states = [];
+    const ui = frame(fig, { title: "How do all GPUs get all sums?", tabs: [["ring", "Ring"], ["loop", "With one loop"], ["over", "Over GPU 0"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 486 : 430, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const G = small ? { x: 215, y: 166, rx: 158, ry: 122, cx: 30, cw: 390, cy: 372, row: 11 } : { x: 288, y: 216, rx: 216, ry: 158, cx: 640, cw: 206, cy: 96, row: 21 };
+    const mod = (a) => ((a % p) + p) % p;
+    // The state after each step: for each GPU and each piece the list of its layers. A message is { from, to, piece, order }.
+    function simulate() {
+      let now = range(p, (g) => range(p, () => [g]));
+      const out = [{ now, sends: [] }], full = range(p), step = (sends, more) => { const old = now; now = old.map((q) => q.slice()); for (const e of sends) now[e.to][e.piece] = e.copy ? full.map((q) => old[e.from][e.piece][q]) : [...old[e.to][e.piece], ...old[e.from][e.piece]]; out.push({ now, sends, ...more }); };
+      if (view === "over") {
+        for (let s = 1; s < p; s++) step(range(p, (i) => ({ from: s, to: 0, piece: i, order: 0 })), { half: 0, s: s - 1 });
+        for (let s = 1; s < p; s++) step(range(p, (i) => ({ from: 0, to: s, piece: i, order: 0, copy: true })), { half: 1, s: s - 1 });
+      } else for (const half of [0, 1]) for (let s = 0; s < p - 1; s++) step(range(p, (g) => ({ from: g, to: mod(g + 1), piece: mod(g + half - s), order: view === "loop" ? g : 0, copy: !!half })), { half, s });
+      return out;
+    }
+    const HALF = () => p - 1, LAST = () => 2 * (p - 1), each = 0.42;             // seconds for one message of the slow loop
+    function scenes() { states = simulate(); return range(LAST() + 2, (i) => ({ i, view, hold: i === 0 ? 4 : i > LAST() ? 7 : view === "loop" ? each * p + 0.5 : i === 1 ? 2.4 : i === HALF() ? 2.2 : 1.35 })); }
+
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...a }), i = Math.min(f.i, LAST()), { now, sends } = states[i], before = i ? states[i - 1].now : now, live = !instant && last && last.view === view && last.i === f.i - 1 && f.i <= LAST();
+      const sw = small ? [0, 0, 0, 22, 18, 14.6, 12.4, 10.6, 9.3][p] : [0, 0, 0, 30, 26, 22, 19, 15.4, 12.8][p], lh = small ? [0, 0, 0, 13, 10.4, 8.4, 7, 6, 5.2][p] : [0, 0, 0, 18, 15, 12, 10, 8.2, 6.8][p], bw = p * sw + 10, bh = p * lh + 10;
+      const at = (g) => { const a = (2 * Math.PI * g) / p - Math.PI / 2; return [G.x + G.rx * Math.cos(a), G.y + G.ry * Math.sin(a)]; }, box = (g) => { const [x, y] = at(g); return [x - bw / 2, y - bh / 2 + 5]; }, spot = (g, k, n) => { const [x, y] = box(g); return [x + 5 + sw * (k + 0.5), y + bh - 5 - lh * (n + 0.5)]; };
+      // The links. In the ring, there's one from each GPU to the next one.
+      const edge = (a, b) => { const [ax, ay] = at(a), [bx, by] = at(b), cut = (x, y, X, Y) => { const dx = X - x, dy = Y - y, u = Math.min((bw / 2 + 7) / Math.abs(dx || 1e-9), (bh / 2 + 15) / Math.abs(dy || 1e-9)); return [x + dx * u, y - 4 + dy * u]; }; return [...cut(ax, ay, bx, by), ...cut(bx, by, ax, ay)]; };
+      const used = new Map(sends.map((e) => [`${e.from}-${e.to}`, e.order]));
+      range(p, (g) => { const [x, y, x2, y2] = edge(g, mod(g + 1)), on = used.has(`${g}-${mod(g + 1)}`) && f.i <= LAST(); if (view !== "over") L.push({ k: `e${g}`, t: "line", x, y, x2, y2, c: on ? "is-cur" : "is-c7", w: on ? 3.4 : 2, head: 10, o: on ? 1 : 0.45, g: on ? 0.1 : 0, z: 0.2, delay: live && view === "loop" ? each * g : 0 }); });
+      if (view === "over") range(p - 1, (q) => { const g = q + 1, back = i > HALF() || f.i > LAST(), on = f.i <= LAST() && (used.has(`${g}-0`) || used.has(`0-${g}`)), [x, y, x2, y2] = back ? edge(0, g) : edge(g, 0); L.push({ k: `o${g}`, t: "line", x, y, x2, y2, c: on ? "is-cur" : "is-c7", w: on ? 3.4 : 2, head: 10, o: on ? 1 : 0.3, g: on ? 0.1 : 0, z: 0.2 }); });
+      // The arrays.
+      range(p, (g) => {
+        const [x, y] = box(g), all = now[g].every((q) => q.length === p);
+        L.push({ k: `b${g}`, t: "area", x, y, w: bw, h: bh, r: 6, c: "bd-solid", tone: EMPTY, o: 0.9 });
+        text(`n${g}`, x + bw / 2, y - 9, `GPU ${g}`, { a: "middle", c: all ? "is-ok is-over" : "is-strong is-over", f: small ? 12 : 13.5 });
+        now[g].forEach((layers, k) => {
+          const come = sends.find((e) => e.to === g && e.piece === k), done_ = layers.length === p, sent = !done_ && (view === "over" ? g && i >= g : layers.length > 1 && !sends.some((e) => e.to === g && e.piece === k) || i > HALF()), stale = i === LAST() ? false : sent;
+          layers.forEach((q, n) => {
+            const [sx, sy] = spot(g, k, n), old = come && !come.copy ? now[g][k].length - before[come.from][k].length : 0, fresh = come && (come.copy || n >= old), a = fresh && spot(come.from, k, come.copy ? n : n - old);
+            L.push({ k: `l${g}-${k}-${fresh ? `${i}-` : ""}${n}`, t: "cell", x: sx, y: sy, w: sw - 2.4, h: lh - 1.2, r: 1.5, tone: HUE[q], c: "is-f is-thin", o: stale ? 0.3 : 1, g: done_ && !stale ? 0.03 : 0, z: fresh ? 0.6 : 0.3, ...(live && fresh ? { start: a, time: view === "loop" ? each * 0.92 : 0.85, ease: "io", delay: view === "loop" ? each * come.order : 0 } : {}) });
+          });
+          if (done_) { const [sx, sy] = spot(g, k, (p - 1) / 2); L.push({ k: `f${g}-${k}`, t: "area", x: sx - sw / 2 - 0.2, y: sy - (p * lh) / 2 - 1.6, w: sw + 0.4, h: p * lh + 3.2, r: 3, c: "is-line is-ok", delay: live && come ? (view === "loop" ? each * (come.order + 1) : 0.85) : 0 }); }
+        });
+      });
+      // Which links are busy: a row for each GPU that sends, over the time in the model.
+      const T = { ring: COST.ring(p, m), loop: p * COST.ring(p, m), over: COST.over(p, m) }, most = Math.max(T.loop, T.over), X = (t) => G.cx + (G.cw * t) / most, cell = view === "ring" ? send(m / p) : view === "loop" ? p * send(m / p) : send(m), Y = (g) => G.cy + G.row * g;
+      text("ct", small ? 12 : G.cx - 50, G.cy - (small ? 22 : 34), small ? "the links of the GPUs, and when they're busy" : "links that are busy", { c: "is-strong" });
+      range(p, (g) => { text(`g${g}`, G.cx - 8, Y(g) + 1, small ? String(g) : `GPU ${g}`, { a: "end", f: small ? 11 : 12 }); L.push({ k: `r${g}`, t: "area", x: G.cx, y: Y(g) - G.row / 2 + 1, w: G.cw, h: G.row - 2, r: 2, c: "bd-solid", tone: EMPTY, o: 0.6 }); });
+      range(i, (q) => { const s = states[q + 1], t0 = cell * q, seen = new Set(); for (const e of s.sends) { if (seen.has(e.from)) continue; seen.add(e.from); const a = view === "loop" ? t0 + e.order * send(m / p) : t0, b = a + (view === "loop" ? send(m / p) : cell), fresh = live && q === i - 1; L.push({ k: `t${q}-${e.from}`, t: "area", x: X(a), y: Y(e.from) - G.row / 2 + 1, w: Math.max(0.8, X(b) - X(a) - (X(b) - X(a) > 4 ? 1 : 0.3)), h: G.row - 2, r: 1.5, c: "bd-solid", tone: HUE[e.from], ...(fresh ? { start: [X(a), Y(e.from) - G.row / 2 + 1, 0, G.row - 2], time: view === "loop" ? each * 0.92 : 0.85, ease: "io", delay: view === "loop" ? each * e.order : 0 } : {}) }); } });
+      const foot = Y(p - 1) + G.row / 2 + 3;
+      L.push({ k: "axis", t: "line", x: G.cx, y: foot, x2: G.cx + G.cw, y2: foot, c: "is-axis" }); text("a0", G.cx, foot + 12, "0", { a: "middle", c: "is-tick", f: 12 }); text("a1", G.cx + G.cw, foot + 12, time(most), { a: "end", c: "is-tick", f: 12 });
+      [["ring", "ring"], ["loop", "one loop"], ["over", "over GPU 0"]].forEach(([v, name], q) => { const x = small ? 12 + 138 * q : G.cx - 50, y = small ? foot + 34 : foot + 48 + 26 * q; if (small) text(`v${v}`, x, y, nb(`${name}: ${time(T[v], most)}`), { c: v === view ? "is-strong is-cur" : "", f: 12.5 }); else { text(`v${v}`, x, y, name, { c: v === view ? "is-strong is-cur" : "", f: 14 }); text(`w${v}`, G.cx + G.cw, y, time(T[v], most), { a: "end", c: `is-num ${v === view ? "is-cur" : ""}`, f: 15 }); } });
+      board.draw(L, instant);
+      last = f;
+      const bytes = view === "over" ? null : (2 * (p - 1) * m) / p;
+      show([["step", `${i} of ${LAST()}`], ["GPUs with all sums", `${now.filter((q) => q.every((l) => l.length === p)).length} of ${p}`, i === LAST() ? "is-ok" : ""], ["each GPU sends", bytes ? size(Math.round(bytes)) : `up to ${size((p - 1) * m)}`, bytes ? "" : "is-bad"]]);
+      const first = `${word(p, true)} GPUs have an array each, with ${size(m)}. It's cut into ${word(p)} pieces, and a layer stands for the numbers of one GPU. At the end, every GPU needs all layers in all pieces.`;
+      ui.setCaption(f.i === 0 ? first
+        : view === "ring" ? (f.i > LAST() ? `After ${LAST()} steps, all GPUs have all sums. This takes **${time(T.ring, most)}**, and over GPU 0, it would take ${time(T.over, most)}.${T.ring > 0.7 * T.over ? " For such short arrays, the ring doesn't help much." : ""}`
+          : i <= HALF() ? (i === HALF() ? `After ${plural(HALF(), "step")}, each GPU has one piece with all ${word(p)} layers.` : "Each GPU sends one piece to the next GPU, which adds it to its own. All links are busy at the same time.")
+            : "Now the complete pieces go around the ring in the same way, and the GPUs only copy them.")
+        : view === "loop" ? (f.i > LAST() ? `The result is right, but only one link is busy at any time. So this takes **${time(T.loop, most)}**, ${word(p)} times as long as the ring.` : "Here, one loop starts a copy and also lets the next GPU wait for it. So GPU 1 can only send when it has the message from GPU 0, then GPU 2 can send, and so on.")
+          : f.i > LAST() ? `This takes **${time(T.over, most)}**. Only one link is busy at any time, and all messages begin or end at GPU 0.` : i <= HALF() ? "All arrays go to GPU 0, one after the other, and it adds them up. The other links have nothing to do." : "Then GPU 0 sends the sums back, also one after the other.");
+    }
+    player = film(fig, scenes(), 1000, draw);
+    const ui2 = tools(ui);
+    ui2.slider("GPUs", { min: 3, max: 8, value: p }, (v) => { p = v; swap(player, scenes()); });
+    ui2.slider("Array", { min: 0, max: SIZES.length - 1, value: SIZES.indexOf(m), format: (v) => size(SIZES[v]) }, (v) => { m = SIZES[v]; swap(player, scenes()); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------------- broadcast-pieces */
+  /* A broadcast to eight GPUs with data that is cut into pieces. Each GPU has a row. The thick blocks are the pieces that it receives, and the
+     thin ones below them are the pieces that it sends. The grey beginning of a message is its latency. */
+  register("broadcast-pieces", (fig) => {
+    const P = 8, TONES = 14, KMAX = 200;
+    let view = "chain", k = 8, m = 32e6, player = null, last = null, shown = "";
+    const ui = frame(fig, { title: "What happens if we cut the data?", tabs: [["chain", "Chain"], ["pieces", "Pieces for all"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 452 : 432, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const G = small ? { x: 50, w: 302, bx: 362, bw: 62, top: 50, row: 27, big: 13, thin: 5 } : { x: 74, w: 660, bx: 754, bw: 92, top: 50, row: 28, big: 14, thin: 5.5 };
+    const KY = small ? 324 : 322, KH = small ? 90 : 76, Y = (g) => G.top + G.row * g, T1 = () => COST.chain(P, m, MODEL, 1), X = (t) => G.x + (G.w * t) / T1(), total = () => (view === "chain" ? COST.chain(P, m, MODEL, k) : COST.pieces(P, m));
+    const tones = range(TONES, (i) => ramp(i / (TONES - 1))), mesh = new Lines(board, [...tones.map((c) => [c, G.big]), ...tones.map((c) => [mix(c, 62), G.thin]), ["color-mix(in srgb, var(--vz-c7) 78%, var(--fig))", G.big]], { fade: 0.0001, light: 0.4, order: true, flat: true });
+    const best = () => pieces(P, m), n = () => (view === "chain" ? k : P);
+    // The messages: { from, to, first, count, a, b } with their pieces and their time in µs.
+    function plan() {
+      const out = [], bytes = (c) => (c * m) / n() / (1000 * MODEL.rate);
+      if (view === "chain") { const t = send(m / k); for (let i = 0; i < k; i++) for (let g = 0; g < P - 1; g++) out.push({ from: g, to: g + 1, first: i, count: 1, a: (g + i) * t, b: (g + i + 1) * t }); return out; }
+      let a = 0;
+      for (let half = P / 2; half >= 1; half /= 2) { const t = MODEL.alpha + bytes(half); for (let g = 0; g < P; g += 2 * half) out.push({ from: g, to: g + half, first: g + half, count: half, a, b: a + t }); a += t; }
+      for (let s = 0; s < P - 1; s++) { const t = MODEL.alpha + bytes(1); for (let g = 0; g < P; g++) out.push({ from: g, to: (g + 1) % P, first: (((g - s) % P) + P) % P, count: 1, a, b: a + t }); a += t; }
+      return out;
+    }
+    function fill() {
+      const key = `${view} ${k} ${m}`;
+      if (key === shown) return;
+      shown = key;
+      const ends = [], kind = [], from = [], to = [], add = (x, y, x2, q, a, b) => { ends.push(x, y, x2, y); kind.push(q); from.push(a / T1()); to.push(b / T1()); }, tone = (i) => Math.round(((TONES - 1) * i) / Math.max(1, n() - 1)), gap = X(send(m / n())) - X(0) > 6 ? 0.8 : 0;
+      for (const e of plan()) {
+        const flow = (e.b - e.a - MODEL.alpha) / e.count;
+        range(e.count, (q) => {
+          const i = e.first + q, a = q ? e.a + MODEL.alpha + flow * q : e.a, b = e.a + MODEL.alpha + flow * (q + 1);
+          add(X(a), Y(e.to) - 3, X(b) - gap, tone(i), a, b); add(X(a), Y(e.from) + G.big / 2 + 2.5, X(b) - gap, TONES + tone(i), a, b);
+          if (e.to) add(G.bx + (G.bw * i) / n(), Y(e.to) - 1, G.bx + (G.bw * (i + 1)) / n(), tone(i), b - 1e-6, b);
+        });
+        add(X(e.a), Y(e.to) - 3, X(e.a + MODEL.alpha), 2 * TONES, e.a, e.a + MODEL.alpha);
+      }
+      range(n(), (i) => add(G.bx + (G.bw * i) / n(), Y(0) - 1, G.bx + (G.bw * (i + 1)) / n(), tone(i), -1, -1));
+      mesh.set({ ends: Float32Array.from(ends), kind: Uint8Array.from(kind), from: Float32Array.from(from), to: Float32Array.from(to) });
+    }
+    const rate = () => 9 / T1(), scenes = () => { const T = total(); return moments(T, clamp(Math.round((14 * T) / T1()), 5, 14), rate(), { intro: 3, rest: 6 }).map((f) => ({ ...f, film: `${view} ${k} ${m}` })); };
+
+    function draw(f, instant) {
+      const c = clockOf(f, last, instant, rate(), player), L = [], text = (key, x, y, s, a) => L.push({ k: key, t: "text", x, y, s, a: "start", f: F, ...a }), T = total(), like = T1();
+      fill();
+      if (c.live) board.clock(c.t1 / T1(), (c.t1 - c.t0) * c.rate); else board.clock(c.t1 / T1() + (f.end ? 0.002 : 0), 0);
+      range(P, (g) => {
+        text(`g${g}`, G.x - 10, Y(g), small ? `GPU ${g}` : `GPU ${g}`, { a: "end", c: "is-strong", f: small ? 11.5 : 13 });
+        L.push({ k: `r${g}`, t: "line", x: G.x, y: Y(g) + G.row / 2, x2: G.x + G.w, y2: Y(g) + G.row / 2, c: "is-hair is-grid" });
+        L.push({ k: `h${g}`, t: "area", x: G.bx - 1, y: Y(g) - 1 - G.big / 2 - 1.5, w: G.bw + 2, h: G.big + 3, r: 3, c: "is-line" });
+      });
+      text("ht", G.bx + G.bw / 2, 30, small ? "it has" : "what it has", { a: "middle", c: "is-strong" }); text("tt", G.x, 10, small ? "thick: receives, thin: sends" : "thick: what a GPU receives, thin: what it sends", {});
+      const foot = Y(P - 1) + G.row / 2 + 2, unit = like < 1000 ? 1 : 1000, stepT = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500].find((q) => (q * unit * (small ? 5 : 10)) >= like);
+      for (let t = 0; t * unit <= like * 1.001; t += stepT) if (X(t * unit) < G.x + G.w - (small ? 8 : 14) || like % (stepT * unit) > 0.01 * like) text(`x${t}`, X(t * unit), foot + 10, fixed(t, stepT < 1 ? 1 : 0), { a: "middle", c: "is-tick", f: small ? 11 : 12 });
+      text("xu", G.x + G.w + 4, foot + 10, unit === 1 ? "µs" : "ms", { a: "start", f: 12 });
+      L.push(...hand(c, X, 27, foot, (t) => time(t, like), { f: small ? 13 : 15, end: G.x + G.w - (small ? 48 : 60) }));
+      if (view !== "chain" || k > 1) { L.push({ k: "one", t: "line", x: X(T1()), y: Y(0) - 16, x2: X(T1()), y2: foot, c: "is-dash", w: 1.6 }); text("ont", X(T1()) - 7, Y(0) - 3, nb(`one piece: ${time(T1(), like)}`), { a: "end", c: "is-over" }); }
+      if (view === "pieces") { const x = X(range(3, (i) => MODEL.alpha + (m / 2 ** (i + 1)) / (1000 * MODEL.rate)).reduce((a, b) => a + b, 0)); if (c.t1 >= T * 0.4 && !small) { L.push({ k: "part", t: "line", x, y: Y(0) - 14, x2: x, y2: foot, c: "is-dash", w: 1.4 }); } }
+      // The time of the chain over the number of pieces.
+      const chain = view === "chain", kt = (q) => COST.chain(P, m, MODEL, q), high = Math.max(kt(1), kt(KMAX), COST.pieces(P, m)) * 1.04, KX = (q) => G.x + ((small ? 372 : 772) * Math.log(q)) / Math.log(KMAX), KT = (t) => KY + KH - (KH * t) / high, b = best(), pts = range(61, (i) => { const q = KMAX ** (i / 60); return [KX(q), KT(kt(q))]; });
+      text("kt", small ? 12 : G.x, KY - 13, "the time of the chain, for each number of pieces", { c: "is-strong" });
+      L.push({ k: "kb", t: "line", x: KX(1), y: KY + KH, x2: KX(KMAX), y2: KY + KH, c: "is-axis" }, ...curve("kc", pts, chain ? "is-c2" : "is-c7", { w: chain ? 3 : 2, g: chain ? 0.05 : 0 }));
+      [1, 10, 100, 200].forEach((q) => text(`kx${q}`, KX(q), KY + KH + 13, String(q), { a: "middle", c: "is-tick", f: 12 }));
+      L.push({ k: "bp", t: "line", x: KX(b), y: KT(kt(b)) + 5, x2: KX(b), y2: KY + KH, c: "is-ok is-dash", w: 1.6 }); if (!chain || k !== b) text("bt", clamp(KX(b), KX(1) + 34, KX(KMAX) - 34), KT(kt(b)) - (chain && Math.abs(KX(k) - KX(b)) < 60 ? 27 : 15), `best: ${b}`, { a: "middle", c: "is-num is-ok is-over", f: 13 });
+      if (chain) { L.push({ k: "kd", t: "dot", x: KX(k), y: KT(kt(k)), r: small ? 7 : 8, c: "is-cur is-f", g: 0.2, z: 0.8 }); if (k === b) text("kn", clamp(KX(k), KX(1) + 70, KX(KMAX) - 70), KT(kt(k)) - 19, `${k}, the best number`, { a: "middle", c: "is-num is-cur is-over", f: 14 }); else text("kn", KX(k) + (k > 90 ? -13 : 13), KT(kt(k)) - (k < 3 ? 1 : 9), `${k}`, { a: k > 90 ? "end" : "start", c: "is-num is-cur is-over", f: 14 }); L.push({ k: "grab", t: "area", x: G.x - 8, y: KY - 6, w: (small ? 372 : 772) + 14, h: KH + 12, r: 4, c: "is-soft is-grab", o: 0.01, grip: [KX(k), KT(kt(k))], say: `${plural(k, "piece")}: ${time(kt(k), like)}` }); }
+      else { const y = KT(COST.pieces(P, m)); L.push({ k: "pl", t: "line", x: KX(1), y, x2: KX(KMAX), y2: y, c: "is-cur", w: 2.4, g: 0.06 }); text("pt", KX(1) + 6, y + 10, "pieces for all", { c: "is-cur is-over" }); }
+      board.draw(L, instant);
+      last = f;
+      show([[chain ? "steps" : "steps", chain ? P - 2 + k : 10], ["time", time(T, like), chain && k === b ? "is-ok" : ""], ["latency", percent(((chain ? P - 2 + k : 10) * MODEL.alpha) / T)]]);
+      ui.setCaption(chain ? (f.i === 0 ? `GPU 0 has ${size(m)}, cut into ${plural(k, "piece")}. It sends them only to GPU 1, which sends them on to GPU 2, and so on.`
+        : k === 1 ? `With a single piece, each GPU has to wait until the one before it has everything. These are ${P - 1} long steps, and they take **${time(T, like)}**.`
+        : !f.end ? "GPU 1 doesn't wait until it has all pieces. It sends the first one on while the second one arrives, and so do all the others."
+        : k === b ? `With **${plural(k, "piece")}**, it takes only **${time(T, like)}**. With fewer pieces, they are longer, and with more pieces, there's more latency.` : k > b ? `With ${k} pieces, it takes **${time(T, like)}**. There are so many of them that the latency alone is ${percent(((P - 2 + k) * MODEL.alpha) / T)} of the time.` : `With ${k} pieces, it takes **${time(T, like)}**. The last GPU still has to wait for ${P - 1} long messages, so more pieces would be better.`)
+        : f.i === 0 ? `Now the data has eight pieces, one for each GPU. GPU 0 gives half of them to GPU 4, then both give away half of what they have, and so on.`
+        : !f.end ? "After three steps, each GPU has a piece of its own. Then all pieces go around a ring, and all links are busy." : `This takes **${time(T, like)}**. The best chain needs ${time(kt(b), like)}${COST.pieces(P, m) < kt(b) ? ", so here, the pieces for all are faster" : ", so for such long data, the chain is faster"}.`);
+      slider.el.hidden = !chain;
+    }
+    let slider = null;
+    const ui2 = tools(ui), renew = () => swap(player, scenes());
+    slider = ui2.slider("Pieces", { min: 0, max: Math.log(KMAX), step: 0.01, value: Math.log(k), format: () => String(k) }, (v) => { k = clamp(Math.round(Math.exp(v)), 1, KMAX); slider.set(v); renew(); });
+    ui2.slider("Data", { min: 2, max: SIZES.length - 1, value: SIZES.indexOf(m), format: (v) => size(SIZES[v]) }, (v) => { m = SIZES[v]; renew(); });
+    const bestButton = ui2.button("Best number", () => { k = Math.min(KMAX, best()); slider.set(Math.log(k)); change(player, scenes()); });
+    player = film(fig, scenes(), 1000, (f, instant) => { bestButton.hidden = view !== "chain"; draw(f, instant); });
+    board.drag((key, x, y, phase) => { if (phase === "end") return; if (phase === "start") { player.touched = true; player.pause(); } k = clamp(Math.round(KMAX ** clamp((x - G.x) / (small ? 372 : 772), 0, 1)), 1, KMAX); slider.set(Math.log(k)); renew(); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------------- which-collective */
+  /* The time of each way over the size of the data, with the formulas of the chapter. The background has the colour of the fastest way. */
+  register("which-collective", (fig) => {
+    const WAYS = {
+      broadcast: [["line", "one after the other", "is-c7", "var(--vz-c7)"], ["tree", "tree", "is-c1", "var(--vz-c1)"], ["pieces", "pieces", "is-c0", "var(--vz-c0)"], ["chain", "chain", "is-c2", "var(--vz-c2)"]],
+      reduce: [["over", "over GPU 0", "is-c7", "var(--vz-c7)"], ["double", "recursive doubling", "is-c1", "var(--vz-c1)"], ["ring", "ring", "is-c2", "var(--vz-c2)"]],
+    };
+    let what = "broadcast", p = 8, q = { ...MODEL }, m = 4, player = null, last = null;
+    const ui = frame(fig, { title: "Which way for which size?", tabs: [["broadcast", "Broadcast"], ["reduce", "All-reduce"]], tab: what, onTab: (v) => { what = v; player.touched = true; player.pause(); draw({}, false); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 408 : 408, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13, MAX = 1e10, DECADES = 6;
+    const [CX, CY, CW, CH] = small ? [46, 46, 374, 226] : [64, 46, 782, 236], BY = small ? 324 : 330;
+    const X = (v) => CX + (CW * Math.log(v)) / Math.log(MAX), cost = (w, v) => COST[w](p, Math.max(1, v), q), ways = () => WAYS[what].slice(1), fastest = (v) => ways().reduce((a, b) => (cost(b[0], v) < cost(a[0], v) * (1 - 1e-9) ? b : a));
+    // The sizes at which another way becomes the fastest one.
+    function borders() {
+      const out = [], N = 600;
+      let old = fastest(1);
+      for (let i = 1; i <= N; i++) { const v = MAX ** (i / N), now = fastest(v); if (now[0] !== old[0]) { let a = MAX ** ((i - 1) / N), b = v; for (let j = 0; j < 30; j++) { const c = Math.sqrt(a * b); if (fastest(c)[0] === old[0]) a = c; else b = c; } if (out.length && b / out[out.length - 1].at < 1.15) { out[out.length - 1].to = now; if (out[out.length - 1].from[0] === now[0]) out.pop(); } else out.push({ at: b, from: old, to: now }); old = now; } }
+      return out;
+    }
+    const sizeAt = (x) => { const v = MAX ** clamp((x - CX) / CW, 0, 1), near = SIZES.find((s) => Math.abs(X(s) - X(v)) < 5), e = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return near || Math.max(1, Math.round(v / e) * e); };
+    function draw(f, instant) {
+      const low = Math.floor(Math.log10(Math.min(...ways().map((w) => cost(w[0], 1))))), Y = (t) => CY + CH - (CH * clamp(Math.log10(t) - low, -0.02, DECADES + 0.03)) / DECADES, L = [], text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...a }), glide_ = instant ? {} : { time: 0.8, ease: "io" }, B = borders();
+      // The background, one area for each region.
+      const cuts = [CX, ...B.map((b) => X(b.at)), CX + CW], who = [B.length ? B[0].from : fastest(1), ...B.map((b) => b.to)];
+      who.forEach((w, i) => { const x = cuts[i], wide = cuts[i + 1] - x; L.push({ k: `z${i}`, t: "area", x, y: CY, w: wide, h: CH, r: 0, c: "bd-solid", tone: w[3], o: 0.17, ...glide_ }); const name = w[1]; text(`zt${i}`, x + wide / 2, CY + 15, name, { a: "middle", c: `${w[2]} is-strong is-over`, f: small ? 13 : 16, o: wide > 7.5 * name.length + 8 ? 1 : 0, ...glide_ }); });
+      const xt = small ? [1, 1e3, 1e6, 1e9] : [1, 100, 1e4, 1e6, 1e8, 1e10];
+      range(DECADES + 1, (i) => { const t = 10 ** (low + i), y = CY + CH - (CH * i) / DECADES; if (i) L.push({ k: `g${i}`, t: "line", x: CX, y, x2: CX + CW, y2: y, c: "is-hair is-grid" }); text(`y${i}`, CX - 7, y, t < 1000 ? nb(`${t} µs`) : t < 1e6 ? nb(`${t / 1000} ms`) : nb(`${t / 1e6} s`), { a: "end", c: "is-tick", f: small ? 11 : 12 }); });
+      L.push({ k: "base", t: "line", x: CX, y: CY + CH, x2: CX + CW, y2: CY + CH, c: "is-axis" });
+      xt.forEach((v) => { if (B.every((b) => Math.abs(X(b.at) - X(v)) > (small ? 44 : 52))) text(`x${v}`, v === MAX ? X(v) + 12 : X(v), CY + CH + 14, v === 1 ? "1 byte" : size(v), { a: v === MAX ? "end" : "middle", c: "is-tick", f: small ? 11 : 12 }); });
+      B.forEach((b, i) => { L.push({ k: `b${i}`, t: "line", x: X(b.at), y: CY, x2: X(b.at), y2: CY + CH + 5, c: "is-strong is-dash", w: 1.3, ...glide_ }); const close = i && X(b.at) - X(B[i - 1].at) < (small ? 58 : 66); text(`bt${i}`, X(b.at), CY + CH + (close ? 29 : 14), size(b.at), { a: "middle", c: "is-num is-strong", f: small ? 12 : 13.5, ...glide_ }); });
+      // The curves.
+      const N = small ? 40 : 60;
+      WAYS[what].forEach(([w, name, c], j) => { const won = fastest(m)[0] === w, pts = range(N + 1, (i) => { const v = MAX ** (i / N); return [X(v), Y(cost(w, v))]; }); L.push(...curve(`c${j}`, pts, c, { w: j === 0 ? 1.6 : won ? 3.6 : 2.4, o: j === 0 ? 0.7 : 1, g: won ? 0.08 : 0, z: won ? 0.5 : 0.2, ...glide_ })); });
+      // The line with the size, and the times as bars.
+      const x = X(m), label = size(m), lw = 16 + 7.8 * label.length;
+      L.push({ k: "vl", t: "line", x, y: CY - 8, x2: x, y2: CY + CH, c: "is-cur", w: 1.6, g: 0, ...glide_ }, { k: "vk", t: "cell", x: clamp(x, CX + lw / 2 - 12, CX + CW - lw / 2 + 6), y: CY - 20, w: lw, h: 23, r: 8, s: label, f: small ? 12.5 : 13.5, c: "is-cur is-f", g: 0.08, z: 0.9, ...glide_ });
+      WAYS[what].forEach(([w, , c], j) => L.push({ k: `d${j}`, t: "dot", x, y: Y(cost(w, m)), r: fastest(m)[0] === w ? 8 : 5, c: `${c} is-f`, g: fastest(m)[0] === w ? 0.24 : 0, z: fastest(m)[0] === w ? 1 : 0.7, ...glide_ }));
+      L.push({ k: "size", t: "area", x: small ? x - 22 : CX - 8, y: CY - 34, w: small ? 44 : CW + 16, h: CH + 34, r: 4, c: "is-soft is-grab", o: 0.01, grip: [x, CY + CH / 2], say: `${label}: ${ways().map((w) => `${w[1]} ${time(cost(w[0], m))}`).join(", ")}` });
+      const list = ways(), slow = Math.max(...list.map((w) => cost(w[0], m))), step = small ? 27 : 26, left = small ? 12 : CX, name = small ? 122 : 146, room = small ? 218 : 540;
+      list.forEach(([w, title, c, tone], j) => { const y = BY + step * j, t = cost(w, m), won = fastest(m)[0] === w; text(`n${j}`, left, y, title, { c: won ? "is-strong" : "", f: small ? 12.5 : 14 }); L.push({ k: `u${j}`, t: "area", x: left + name, y: y - 8, w: Math.max(2, (room * t) / slow), h: 17, r: 4, c: "bd-solid", tone, o: won ? 1 : 0.42, g: won ? 0.06 : 0, ...glide_ }); text(`v${j}`, left + name + (room * t) / slow + 9, y, time(t, t), { c: `is-num ${won ? "is-strong" : ""}`, f: small ? 12.5 : 14.5, ...glide_ }); });
+      board.draw(L, instant);
+      last = f;
+      const won = fastest(m);
+      show([...B.map((b) => [`${b.from[1]} → ${b.to[1]}`, size(b.at)]), ["GPUs", comma(p)]]);
+      const second = ways().filter((w) => w[0] !== won[0]).reduce((a, b) => (cost(b[0], m) < cost(a[0], m) ? b : a)), gain = cost(second[0], m) / cost(won[0], m), t = time(cost(won[0], m));
+      ui.setCaption(p === 2 && what === "broadcast" ? "With two GPUs, there's only one message to send, so there's nothing to choose. The pieces for all would send it in two halves."
+        : what === "broadcast" ? { tree: `For ${label}, the **tree** is the fastest way with ${t}. It has only ${plural(rounds(p), "step")}, and for short data, only the latency matters.`, pieces: `For ${label}, the **pieces** are the fastest way with ${t}. The data is already too long for a tree, and the chain would have too many steps.`, chain: `For ${label}, the **chain** is the fastest way with ${t}, although it has ${comma(pieces(p, m, q))} pieces. The data goes over each link only once.` }[won[0]]
+          : won[0] === "double" ? `For ${label}, **recursive doubling** is the fastest way with ${t}. It needs only ${plural(rounds(p), "step")}, but in each of them, the whole array goes over the link.` : `For ${label}, the **ring** is the fastest way with ${t}. It has ${comma(2 * (p - 1))} steps, but each GPU sends only about twice its own array.`);
+      void gain;
+    }
+    const settle = () => { player.touched = true; player.pause(); draw({}, true); }, scene = (v, g) => ({ m: v, p: g, hold: 1 });
+    let gpus = null;
+    player = film(fig, [scene(4, 8), scene(64e3, 8), scene(4e6, 8), scene(1e9, 8), scene(4e6, 64)], 4600, (f, instant) => { if (f.m) { m = f.m; p = f.p; if (gpus) gpus.set(Math.log2(p)); } draw(f, instant); });
+    const ui2 = tools(ui);
+    gpus = ui2.slider("GPUs", { min: 1, max: 10, value: Math.log2(p), format: (v) => comma(2 ** v) }, (v) => { p = 2 ** v; settle(); });
+    ui2.slider("Latency", { min: 0, max: 2, step: 0.02, value: Math.log10(q.alpha), format: (v) => nb(`${two(10 ** v)} µs`) }, (v) => { q.alpha = Math.abs(v - 1) < 0.015 ? 10 : 10 ** v; settle(); });
+    ui2.slider("Bandwidth", { min: 0, max: Math.log10(500), step: 0.01, value: Math.log10(q.rate), format: (v) => nb(`${two(10 ** v)} GB/s`) }, (v) => { q.rate = Math.abs(v - Math.log10(25)) < 0.012 ? 25 : 10 ** v; settle(); });
+    board.drag((k, x, y, phase) => { if (phase === "end") return; m = sizeAt(x); settle(); });
+    if (reduced.matches) player.go(2, true); else player.playWhenVisible();
+  });
+
+  // The points of a cloud in a random order, so that no colour covers all the others where many of them are at the same place.
+  const mixed = (order, { x, y, c, delay, size }) => { const by = (a) => a && Float32Array.from(order, (v) => a[v]); return { x: by(x), y: by(y), c: by(c), delay: by(delay), size: by(size) }; };
+
+  /* ----------------------------------------------------------- sort-in-parts */
+  /* A sort of an array that's too large for the GPU. A point is a key, and it keeps the colour of the part in which it was at the
+     beginning. In both passes, one part comes into the GPU while the one before it is sorted and the one before that goes back. */
+  register("sort-in-parts", (fig) => {
+    const K = 6, B = 3;                                               // parts, and buffers on the GPU
+    let kind = "random", seed = 5, D = null, player = null;
+    const ui = frame(fig, { title: "How do we sort more than fits into the GPU?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 446 : 390, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const EACH = small ? 320 : 700, N = K * EACH, PAD = small ? 5 : 7;
+    const G = small ? { a: [8, 28, 414, 126], b: [8, 306, 414, 126], gpu: [4, 180, 422, 104], buffer: (i) => [12 + 139 * i, 214, 128, 62] } : { a: [12, 32, 342, 328], b: [506, 32, 342, 328], gpu: [374, 32, 112, 328], buffer: (i) => [382, 76 + 96 * i, 96, 68] };
+    const order = shuffle(range(N), rng(1)), tones = range(K, (j) => ramp(j / (K - 1))), ghost = new Points(board, [0, 0, W, H], { palette: tones.map((c) => mix(c, 30)), size: small ? 1.6 : 1.9, arc: 0 }), points = new Points(board, [0, 0, W, H], { palette: tones, size: small ? 2 : 2.4, arc: 0.12 });
+
+    /* The keys, and their places at all times: their number in the sorted part (run), in the whole sorted array (all), and in the band
+       before the GPU sorts it (loose). Equal keys keep the order of the runs, so each band has exactly as many keys as a part. */
+    function make() {
+      const rand = rng(seed), key = new Float32Array(N), run = new Int32Array(N), all = new Int32Array(N), loose = new Int32Array(N), low = [], high = [];
+      for (let i = 0; i < N; i++) { const u = (rand() + rand()) / 2; key[i] = kind === "equal" ? (Math.floor(8 * u) + 0.5) / 8 : kind === "wrong" ? clamp(1 - (i + 0.5) / N + 0.05 * (rand() - 0.5), 0.004, 0.996) : u; }
+      for (let j = 0; j < K; j++) range(EACH, (i) => j * EACH + i).sort((a, b) => key[a] - key[b] || a - b).forEach((v, q) => { run[v] = q; });
+      const part = (v) => Math.floor(v / EACH), sorted = range(N).sort((a, b) => key[a] - key[b] || part(a) - part(b) || run[a] - run[b]);
+      sorted.forEach((v, q) => { all[v] = q; });
+      for (let b = 0; b < K; b++) { const list = sorted.slice(b * EACH, (b + 1) * EACH); low.push(key[list[0]]); high.push(key[list[EACH - 1]]); list.sort((a, c) => part(a) - part(c) || run[a] - run[c]).forEach((v, q) => { loose[v] = q; }); }
+      D = { key, run, all, loose, low, high, c: Float32Array.from({ length: N }, (_, v) => part(v)) };
+    }
+    const scenes = () => [{ pass: 0, t: 0, hold: 3.6 }, ...range(K + 2, (t) => ({ pass: 1, t: t + 1, hold: t ? 1.35 : 1.8 })), { pass: 2, t: 0, hold: 3.6 }, ...range(K + 2, (t) => ({ pass: 2, t: t + 1, hold: t < 2 ? 2 : 1.35 })), { pass: 3, t: 0, hold: 7 }];
+    const height = (box, u) => box[1] + PAD + (box[3] - 2 * PAD) * (1 - u), across = (box, u) => box[0] + PAD + (box[2] - 2 * PAD) * u;
+
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...a }), { a, b, gpu, buffer } = G, first = f.pass < 2, moves = f.t > 0;
+      const x = new Float32Array(N), y = new Float32Array(N), delay = new Float32Array(N), gone = new Float32Array(N);
+      for (let v = 0; v < N; v++) {
+        const j = first ? Math.floor(v / EACH) : Math.floor(D.all[v] / EACH), age = f.pass === 3 ? 99 : f.pass === 0 ? 0 : f.t - j, i = v % EACH, band = D.all[v] % EACH;      // age 1: comes in, 2: is sorted, 3: goes back
+        let px, py;
+        if (age < 1) { px = across(a, first ? (v + 0.5) / N : (Math.floor(v / EACH) * EACH + D.run[v] + 0.5) / N); py = height(a, D.key[v]); }
+        else if (age < 3) { const box = buffer(j % B), u = first ? D.key[v] : D.high[j] > D.low[j] ? (D.key[v] - D.low[j]) / (D.high[j] - D.low[j]) : 0.5; px = across(box, ((age === 1 ? (first ? i : D.loose[v]) : first ? D.run[v] : band) + 0.5) / EACH); py = height(box, u); }
+        else if (first) { px = across(a, (j * EACH + D.run[v] + 0.5) / N); py = height(a, D.key[v]); }
+        else { px = across(b, (D.all[v] + 0.5) / N); py = height(b, D.key[v]); }
+        x[v] = px / W; y[v] = py / H;
+        delay[v] = age === 1 ? (first ? i : D.loose[v]) / EACH : age === 3 ? (first ? D.run[v] : band) / EACH : 0.3;
+        gone[v] = !first && age >= 1 ? 1 : 0;
+      }
+      points.set(mixed(order, { x, y, c: D.c, delay }), { time: 1.15, instant });
+      ghost.set({ x: Float32Array.from({ length: N }, (_, v) => across(a, (Math.floor(v / EACH) * EACH + D.run[v] + 0.5) / N) / W), y: Float32Array.from(D.key, (u) => height(a, u) / H), c: D.c, size: gone }, { instant: true });
+      // The two arrays on the host, and the GPU between them.
+      const field = (k, box, s) => { L.push({ k, t: "area", x: box[0], y: box[1], w: box[2], h: box[3], r: 8, c: "bd-solid", tone: EMPTY, o: 0.5 }); text(`${k}t`, box[0] + 2, box[1] - 12, s, { c: "is-strong" }); };
+      field("fa", a, first ? (small ? "the array on the host" : "the array, in the memory of the host") : f.pass === 3 ? "the six runs" : "the runs, in the memory of the host"); field("fb", b, small ? "the result" : "the result, also on the host");
+      range(K - 1, (j) => L.push({ k: `ga${j}`, t: "line", x: across(a, (j + 1) / K), y: a[1] + 3, x2: across(a, (j + 1) / K), y2: a[1] + a[3] - 3, c: "is-hair is-grid" }));
+      range(K, (j) => text(`na${j}`, across(a, (j + 0.5) / K), a[1] + a[3] + (small ? 11 : 13), small ? String(j + 1) : `${first && f.t < j + 3 ? "part" : "run"} ${j + 1}`, { a: "middle", f: 12 }));
+      L.push({ k: "gpu", t: "area", x: gpu[0], y: gpu[1], w: gpu[2], h: gpu[3], r: 10, c: "bd-solid", tone: "color-mix(in srgb, var(--fg) 7%, var(--fig))" });
+      text("gt", gpu[0] + (small ? 10 : gpu[2] / 2), gpu[1] + (small ? 13 : 15), "GPU", { a: small ? "start" : "middle", c: "is-strong", f: small ? 12.5 : 14 });
+      range(B, (q) => {
+        const box = buffer(q), here = moves ? [1, 2, 3].find((age) => { const j = f.t - age; return j >= 0 && j < K && j % B === q; }) : 0, say = ["", "a part comes in", "sort", "goes back"][here || 0];
+        L.push({ k: `q${q}`, t: "area", x: box[0], y: box[1], w: box[2], h: box[3], r: 6, c: "bd-solid", tone: "var(--fig)", o: 0.85 });
+        if (here) L.push({ k: `h${q}`, t: "area", x: box[0], y: box[1], w: box[2], h: box[3], r: 6, c: here === 2 ? "is-line is-ok" : "is-line is-cur", o: 0.9 });
+        if (say) text(`qt${q}`, box[0] + box[2] / 2, box[1] - 9, say, { a: "middle", c: `${here === 2 ? "is-ok" : "is-cur"} is-over`, f: 12 });
+      });
+      // The band with the smallest keys that are left, and its place in the result.
+      const next = f.pass === 2 ? Math.max(0, f.t - 1) : 9;
+      if (next < K) { const y1 = height(a, D.high[next]) - 2, y2 = height(a, D.low[next]) + 2; L.push({ k: "band", t: "area", x: a[0] + 1, y: y1, w: a[2] - 2, h: y2 - y1, r: 3, c: "bd-solid", tone: "var(--vz-cur)", o: 0.2 }, { k: "b1", t: "line", x: a[0] + 1, y: y1, x2: a[0] + a[2] - 1, y2: y1, c: "is-cur", w: 1.6 }, { k: "b2", t: "line", x: a[0] + 1, y: y2, x2: a[0] + a[2] - 1, y2, c: "is-cur", w: 1.6 }); }
+      const out = f.pass === 2 ? f.t - 3 : -1;
+      if (out >= 0) L.push({ k: "slot", t: "area", x: across(b, out / K), y: b[1] + 2, w: (b[2] - 2 * PAD) / K, h: b[3] - 4, r: 3, c: "bd-solid", tone: "var(--vz-cur)", o: 0.12 });
+      board.draw(L, instant);
+      const over = f.pass === 0 ? 0 : f.pass === 3 ? 4 : (f.pass - 1) * 2 + (f.t ? (Math.min(f.t, K) + Math.max(0, f.t - 2)) / K : 0), sorted = f.pass === 3 ? K : f.pass === 2 ? Math.max(0, f.t - 2) : 0;
+      show([["pass", f.pass === 0 ? "–" : `${Math.min(2, f.pass)} of 2`], ["keys over the link", nb(`${over % 1 ? fixed(over, 1) : over} n`)], [first ? "runs" : "parts of the result", first ? `${f.pass ? Math.max(0, f.t - 2) : 0} of ${K}` : `${sorted} of ${K}`, sorted === K ? "is-ok" : ""]]);
+      ui.setCaption(f.pass === 0 ? "A point is a key, and larger keys are higher. There are n keys, but only a few parts of the array fit into the memory of the GPU."
+        : f.pass === 1 ? (f.t < K + 2 ? "First, each part goes to the GPU, is sorted there, and comes back as a run. During the sort, the next part is already on its way." : "Now there are six runs, and all keys have gone over the link twice. The first and the last step of the pipeline aren't full.")
+        : f.pass === 3 ? "Everything is sorted. All keys have gone over the link **four times**, and this is still true for an array with a hundred parts."
+        : f.t === 0 ? "The band contains the smallest keys of all runs together, exactly as many as a part has. They're at the beginning of the runs."
+        : kind === "equal" ? "There are many equal keys, so a band often ends in the middle of a step. Then the keys of the first runs come first." : kind === "wrong" ? "The largest keys were at the beginning. So now, almost all keys of a band come from the same run." : f.t < 3 ? "The band goes to the GPU, a short piece of each run. There, the pieces are sorted together." : "Each band becomes the next part of the result. The bands move up through the runs until nothing is left.");
+    }
+    make();
+    player = film(fig, scenes(), 1000, draw);
+    const ui2 = tools(ui), again = () => { make(); change(player, scenes()); };
+    ui2.toggle("Keys", [["random", "random"], ["equal", "many equal"], ["wrong", "in the wrong order"]], kind, (v) => { kind = v; again(); });
+    ui2.button("New keys", () => { seed++; again(); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------------- sort-on-all-gpus */
+  /* Four GPUs with a quarter of the keys each. A point keeps the hue of the GPU where it starts. The messages take the time of the
+     model, for 4 million keys on each GPU. */
+  register("sort-on-all-gpus", (fig) => {
+    const P = 4, BYTES = 16e6;
+    let view = "all", kind = "random", seed = 2, D = null, player = null, last = null;
+    const ui = frame(fig, { title: "How do the keys get to the right GPU?", tabs: [["all", "All-to-all"], ["over", "Over GPU 0"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 352 : 398, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13, EACH = small ? 340 : 640, N = P * EACH, PAD = small ? 5 : 8;
+    const G = small ? { x: 6, w: 99, gap: 7, y: 30, h: 196, cx: 52, cw: 366, cy: 266, row: 14 } : { x: 12, w: 188, gap: 9, y: 30, h: 254, cx: 70, cw: 590, cy: 326, row: 16 };
+    const order = shuffle(range(N), rng(1)), box = (g) => [G.x + (G.w + G.gap) * g, G.y, G.w, G.h], points = new Points(board, [0, 0, W, H], { palette: HUE.slice(0, P), size: small ? 2.1 : 2.6, arc: 0.1 });
+
+    /* For each key: its GPU, its number there in the sorted order (run), the GPU where it belongs (goal), and its places among the keys
+       that arrive there: piece by piece (loose), after the first merges (half), and at the end (all). */
+    function make() {
+      const rand = rng(seed), keys = Float32Array.from({ length: N }, () => (rand() + rand()) / 2).sort(), home = new Int32Array(N), rank = kind === "random" ? shuffle(range(N), rand) : range(N, (q) => { const g = Math.floor(q / EACH); return (kind === "wrong" ? P - 1 - g : g) * EACH + (q % EACH); });
+      const key = new Float32Array(N), all = new Int32Array(N), run = new Int32Array(N), loose = new Int32Array(N), half = new Int32Array(N), raw = new Int32Array(N), counts = range(P, () => Array(P).fill(0));
+      for (let g = 0; g < P; g++) { const list = shuffle(range(EACH, (i) => rank[g * EACH + i]), rand); list.forEach((q, i) => { const v = g * EACH + i; home[v] = g; raw[v] = i; all[v] = q; key[v] = keys[q]; counts[g][Math.floor(q / EACH)]++; }); range(EACH, (i) => g * EACH + i).sort((a, b) => all[a] - all[b]).forEach((v, q) => { run[v] = q; }); }
+      for (let t = 0; t < P; t++) { const list = range(N).filter((v) => Math.floor(all[v] / EACH) === t), pair = (v) => home[v] >> 1; list.sort((a, b) => home[a] - home[b] || all[a] - all[b]).forEach((v, q) => { loose[v] = q; }); list.sort((a, b) => pair(a) - pair(b) || all[a] - all[b]).forEach((v, q) => { half[v] = q; }); }
+      const cuts = range(P - 1, (t) => (keys[(t + 1) * EACH - 1] + keys[(t + 1) * EACH]) / 2), rounds = [1, 2, 3].filter((r) => counts.some((c, g) => c[(g + r) % P])), pieces = counts.flat().filter((q) => q).length;
+      D = { key, all, run, raw, home, loose, half, cuts, counts, rounds, merge: pieces > P, c: Float32Array.from(home) };
+    }
+    // The messages of a step in the time of the model: [from, to, start, end].
+    const T = (r) => (kind === "random" ? send(BYTES / P) : r ? send(BYTES) : 0), WHOLE = () => 2 * (P - 1) * send(BYTES);
+    function plan() {
+      if (view === "over") return range(2 * (P - 1), (i) => [[i < P - 1 ? i + 1 : 0, i < P - 1 ? 0 : i - P + 2, i * send(BYTES), (i + 1) * send(BYTES)]]);
+      return D.rounds.map((r, i) => range(P).filter((g) => D.counts[g][(g + r) % P]).map((g) => [g, (g + r) % P, i * T(r), (i + 1) * T(r)]));
+    }
+    const scenes = () => (view === "all" ? [{ do: "raw", hold: 3.6 }, { do: "sort", hold: 2.2 }, { do: "cut", hold: 3.4 }, ...D.rounds.map((r, i) => ({ do: "send", r, step: i + 1, hold: i ? 2.2 : 3 })), ...(D.merge ? [{ do: "half", hold: 2.2 }, { do: "merge", hold: 2 }] : []), { do: "end", hold: 7 }]
+      : [{ do: "raw", hold: 3 }, ...range(P - 1, (i) => ({ do: "come", step: i + 1, hold: 1.8 })), { do: "alone", hold: 2.2 }, ...range(P - 1, (i) => ({ do: "go", step: P + i, hold: 1.8 })), { do: "end", hold: 7 }]).map((f, i) => ({ ...f, i }));
+
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...a }), over = view === "over", x = new Float32Array(N), y = new Float32Array(N), delay = new Float32Array(N), rank = ["raw", "sort", "cut", "send", "half", "merge", "end"].indexOf(f.do);
+      let right = 0;
+      const put = (g, u, v) => { const b = box(g); x[v] = (b[0] + PAD + (b[2] - 2 * PAD) * u) / W; y[v] = (b[1] + PAD + (b[3] - 2 * PAD) * (1 - D.key[v])) / H; if (g === Math.floor(D.all[v] / EACH)) right++; };
+      for (let v = 0; v < N; v++) {
+        const g = D.home[v], t = Math.floor(D.all[v] / EACH), i = D.all[v] % EACH;
+        delay[v] = f.do === "send" || f.do === "come" || f.do === "go" ? i / EACH : D.run[v] / EACH;
+        if (over) {
+          if (f.do === "raw") put(g, (D.raw[v] + 0.5) / EACH, v);
+          else if (f.do === "come") { if (g <= f.step) put(0, (g * EACH + D.raw[v] + 0.5) / N, v); else put(g, (D.raw[v] + 0.5) / EACH, v); }
+          else if (f.do === "alone" || (f.do === "go" && t && t > f.step - P + 1)) put(0, (D.all[v] + 0.5) / N, v);
+          else if (f.do === "go" && !t && f.step < 2 * (P - 1)) put(0, (D.all[v] + 0.5) / N, v);
+          else put(t, (i + 0.5) / EACH, v);
+        } else if (rank === 0) put(g, (D.raw[v] + 0.5) / EACH, v);
+        else if (rank < 3) put(g, (D.run[v] + 0.5) / EACH, v);
+        else if (rank === 3) { if ((t - g + P) % P <= f.r) put(t, (D.loose[v] + 0.5) / EACH, v); else put(g, (D.run[v] + 0.5) / EACH, v); }
+        else put(t, ((f.do === "half" ? D.half[v] : i) + 0.5) / EACH, v);
+      }
+      points.set(mixed(order, { x, y, c: D.c, delay }), { time: 1.35, instant });
+      range(P, (g) => { const b = box(g), all = f.do === "end" || f.do === "merge"; L.push({ k: `f${g}`, t: "area", x: b[0], y: b[1], w: b[2], h: b[3], r: 8, c: "bd-solid", tone: EMPTY, o: 0.5 }); text(`n${g}`, b[0] + b[2] / 2, b[1] - 12, `GPU ${g}`, { a: "middle", c: all ? "is-strong is-ok" : "is-strong", f: small ? 12.5 : 14 }); });
+      // The three cuts. Each GPU gets the keys between two of them.
+      if (over ? f.do === "alone" || f.do === "go" || f.do === "end" : rank >= 2) {
+        const Y = (u) => G.y + PAD + (G.h - 2 * PAD) * (1 - u), end = box(P - 1)[0] + G.w;
+        D.cuts.forEach((u, t) => L.push({ k: `c${t}`, t: "line", x: G.x, y: Y(u), x2: end, y2: Y(u), c: "is-strong is-dash", w: 1.4, o: 0.85 }));
+        if (!small) range(P, (t) => text(`ct${t}`, end + 8, (Y(t ? D.cuts[t - 1] : 0) + Y(t < P - 1 ? D.cuts[t] : 1)) / 2, `to GPU ${t}`, { f: 12.5 }));
+      }
+      // The links, over the time.
+      const steps = plan(), step = f.step || (f.do === "end" || f.do === "half" || f.do === "merge" ? steps.length : f.do === "alone" ? P - 1 : 0), most = WHOLE(), X = (t) => G.cx + (G.cw * t) / most, Y = (g) => G.cy + G.row * g, live = !instant && last && last.i === f.i - 1 && last.view === view && f.step;
+      text("ch", small ? 8 : 12, G.cy - (small ? 20 : 22), small ? "what each GPU sends, over the time" : "what each GPU sends, over the time", { c: "is-strong" });
+      range(P, (g) => { text(`g${g}`, G.cx - 9, Y(g) + 1, `GPU ${g}`, { a: "end", f: small ? 11 : 12 }); L.push({ k: `r${g}`, t: "area", x: G.cx, y: Y(g) - G.row / 2 + 1, w: G.cw, h: G.row - 2, r: 2, c: "bd-solid", tone: EMPTY, o: 0.6 }); });
+      steps.slice(0, step).forEach((list, q) => list.forEach(([g, t, t0, t1]) => { const at = [X(t0), Y(g) - G.row / 2 + 1, Math.max(1, X(t1) - X(t0) - 1.2), G.row - 2], now = live && q === step - 1; L.push({ k: `t${q}-${g}`, t: "area", x: at[0], y: at[1], w: at[2], h: at[3], r: 2, c: "bd-solid", tone: HUE[g], ...(now ? { start: [at[0], at[1], 0, at[3]], time: 1.3, ease: "io" } : {}) }); if (X(t1) - X(t0) > 24) text(`to${q}-${g}`, (X(t0) + X(t1)) / 2, Y(g) + 1, `→ ${t}`, { a: "middle", c: onHue(g), f: small ? 10.5 : 11.5 }); }));
+      const foot = Y(P - 1) + G.row / 2 + 3, spent = D.rounds.reduce((a, r) => a + T(r), 0);
+      L.push({ k: "axis", t: "line", x: G.cx, y: foot, x2: G.cx + G.cw, y2: foot, c: "is-axis" });
+      [["all", "all-to-all", spent], ["over", "over GPU 0", most]].forEach(([v, s, t], q) => { const c = v === view ? "is-strong is-cur" : ""; if (small) text(`v${v}`, q ? G.cx + G.cw : G.cx, foot + 16, nb(`${s}: ${time(t, most)}`), { a: q ? "end" : "start", c, f: 12.5 }); else { text(`v${v}`, 684, Y(0.6) + 26 * q, s, { c, f: 14 }); text(`w${v}`, 848, Y(0.6) + 26 * q, time(t, most), { a: "end", c: `is-num ${v === view ? "is-cur" : ""}`, f: 14.5 }); } });
+      board.draw(L, instant);
+      last = { ...f, view };
+      const used = steps.slice(0, step).reduce((a, list) => Math.max(a, ...list.map((e) => e[3])), 0);
+      show([["keys on the right GPU", percent(right / N), right === N ? "is-ok" : ""], ["messages", steps.slice(0, step).reduce((a, q) => a + q.length, 0)], ["their time", time(used, used < 1000 ? 1 : 1000)]]);
+      const goal = kind === "wrong" ? "Here, all keys of a GPU belong to another one" : "";
+      ui.setCaption(f.do === "raw" ? "Four GPUs have 4 million keys each. At the end, GPU 0 should have the smallest ones, GPU 1 the ones after them, and so on."
+        : f.do === "sort" ? "First, each GPU sorts its own keys, all at the same time. A key keeps the colour of the GPU where it was at the beginning."
+        : f.do === "cut" ? "The three lines cut all runs at the same keys, so that each GPU gets as many keys as it had. The lowest ones go to GPU 0."
+        : f.do === "send" ? (goal ? `${goal}. So there are only two rounds, but the messages are four times as long.` : f.r === 1 ? "In the first round, each GPU sends a piece to the next one. So it sends one message and receives one message." : f.r === 2 ? "In the second round, each GPU sends a piece two places further." : "In the third round, the last pieces arrive. All links were busy the whole time.")
+        : f.do === "half" ? "Now each GPU has four sorted pieces, one from each GPU. It merges them in pairs." : f.do === "merge" ? "After the second merge, each GPU has a single sorted run."
+        : f.do === "come" ? "All keys go to GPU 0, one message after the other. So GPU 0 needs enough memory for all of them." : f.do === "alone" ? "GPU 0 sorts everything alone, and the others wait." : f.do === "go" ? "Then GPU 0 sends each of the others its part, again one after the other."
+        : over ? `The result is the same, but the messages have taken **${time(most)}**. ${spent ? `The all-to-all needs ${time(spent)}.` : "Here, all keys were already in the right place at the beginning."}`
+        : !spent ? "All keys were already on the right GPU, so there was nothing to send. Over GPU 0, they'd still make the whole trip." : `Together, the four fields are a single rising line. The messages have taken **${time(spent)}**, and over GPU 0, it would be ${time(most)}.`);
+    }
+    make();
+    player = film(fig, scenes(), 1000, draw);
+    const ui2 = tools(ui), again = () => { make(); change(player, scenes()); };
+    ui2.toggle("Keys", [["random", "random"], ["wrong", "on the wrong GPU"], ["place", "already in place"]], kind, (v) => { kind = v; again(); });
+    ui2.button("New keys", () => { seed++; again(); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ---------------------------------------------------------- search-on-gpus */
+  // The two networks of chapter 44, made in the same way as in viz-frontier.js: the lists of neighbours one after the other.
+  function compress(n, links) {
+    const first = new Int32Array(n + 1), target = new Int32Array(2 * links.length);
+    for (const [a, b] of links) { first[a + 1]++; first[b + 1]++; }
+    for (let v = 0; v < n; v++) first[v + 1] += first[v];
+    const at = first.slice(0, n);
+    for (const [a, b] of links) { target[at[a]++] = b; target[at[b]++] = a; }
+    return { n, m: target.length, first, target };
+  }
+  function socialNetwork(scale, tries, seed) {
+    const rand = rng(seed), n = 2 ** scale, name = shuffle(range(n), rand), seen = new Set(), links = [];
+    for (let i = 0; i < tries; i++) {
+      let a = 0, b = 0;
+      for (let k = 0; k < scale; k++) { const u = rand(), q = u < 0.57 ? 0 : u < 0.76 ? 1 : u < 0.95 ? 2 : 3; a = 2 * a + (q >> 1); b = 2 * b + (q & 1); }
+      const p = Math.min(name[a], name[b]), q = Math.max(name[a], name[b]);
+      if (p !== q && !seen.has(p * n + q)) { seen.add(p * n + q); links.push([p, q]); }
+    }
+    return compress(n, links);
+  }
+  function roadNetwork(width, height, seed) {
+    const rand = rng(seed), n = width * height, x = new Float32Array(n), y = new Float32Array(n), links = [];
+    for (let v = 0; v < n; v++) { x[v] = (v % width) + 0.6 * rand() - 0.3; y[v] = Math.floor(v / width) + 0.6 * rand() - 0.3; }
+    for (let v = 0; v < n; v++) { if ((v + 1) % width) { links.push([v, v + 1]); rand(); } if (v + width < n && rand() < 0.4) { links.push([v, v + width]); rand(); } }
+    return { x, y, ...compress(n, links) };
+  }
+  /* A search in rounds on p GPUs. The nodes are divided into ranges with about the same number of edges. A GPU sends each node at most
+     once, and no node that it has already got or found itself, as in the program behind the table of the chapter. */
+  function searchOn(g, s, p) {
+    const owner = new Uint8Array(g.n), knows = range(p, () => new Uint8Array(g.n)), dist = new Int32Array(g.n).fill(-1), rounds = [{ now: [s], sent: [] }];
+    for (let v = 0, i = 0; v < g.n; v++) { while (i < p - 1 && g.first[v] >= (g.m * (i + 1)) / p) i++; owner[v] = i; }
+    let cut = 0;
+    for (let v = 0; v < g.n; v++) for (let e = g.first[v]; e < g.first[v + 1]; e++) if (owner[v] !== owner[g.target[e]]) cut++;
+    dist[s] = 0; knows.forEach((k) => { k[s] = 1; });
+    for (let now = [s]; now.length; ) {
+      const found = range(p, () => []), next = [], sent = [];
+      for (const v of now) { const me = owner[v]; for (let e = g.first[v]; e < g.first[v + 1]; e++) { const w = g.target[e]; if (!knows[me][w]) { knows[me][w] = 1; found[me].push(v, w); } } }
+      found.forEach((list, me) => { for (let i = 0; i < list.length; i += 2) { const w = list[i + 1]; if (owner[w] !== me) sent.push(list[i], w); if (dist[w] < 0) { dist[w] = rounds.length; next.push(w); knows[owner[w]][w] = 1; } } });
+      rounds.push({ now: next, sent });
+      now = next;
+    }
+    return { owner, dist, rounds, cut: cut / g.m, sent: rounds.map((r) => r.sent.length / 2) };
+  }
+  register("search-on-gpus", (fig) => {
+    const PEOPLE = socialNetwork(12, 40000, 2), ROADS = roadNetwork(128, 128, 1), nets = [PEOPLE, ROADS], friends = range(PEOPLE.n, (v) => PEOPLE.first[v + 1] - PEOPLE.first[v]), starts = [range(PEOPLE.n).find((v) => friends[v] >= 3 && friends[v] <= 6), 64 * 128 + 64], BITMAP = nets.map((g) => g.n / 32);
+    let p = 4, player = null, runs = [];
+    const ui = frame(fig, { title: "What do the GPUs have to send?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 392 : 440, board = new Board(ui, W, H), show = facts(ui.stage);
+    const A = small ? { size: 200, x: [4, 226], y: 28, base: 372, high: 84, dot: [1.6, 1.8], line: 0.5, bar: 1.4 } : { size: 306, x: [54, 500], y: 26, base: 420, high: 66, dot: [2.4, 2.5], line: 0.6, bar: 2 };
+    // The people with the most friends are in the middle, as in the figure of chapter 44, and the ones without friends are a ring around the others.
+    const big = Float32Array.from(friends, (k) => (k ? 0.8 + 0.36 * Math.log2(1 + k) : 0.62)), place = [];
+    {
+      const list = range(PEOPLE.n).sort((a, b) => friends[b] - friends[a] || a - b), some = list.filter((v) => friends[v]), none = list.filter((v) => !friends[v]), x = new Float32Array(PEOPLE.n), y = new Float32Array(PEOPLE.n), R = A.size / 2, all = sum(some.map((v) => big[v] ** 1.6));
+      let area = 0;
+      const put = (v, r, i) => { const a = 2.399963 * i; x[v] = (A.x[0] + R + r * Math.cos(a)) / W; y[v] = (A.y + R + r * Math.sin(a)) / H; };
+      some.forEach((v, i) => { area += big[v] ** 1.6; put(v, 0.9 * R * Math.sqrt(area / all), i); });
+      none.forEach((v, i) => put(v, R * Math.sqrt(0.89 + 0.11 * ((i + 0.5) / none.length)), i));
+      place.push({ x, y }, { x: Float32Array.from(ROADS.x, (q) => (A.x[1] + ((q + 0.5) * A.size) / 128) / W), y: Float32Array.from(ROADS.y, (q) => (A.y + ((q + 0.5) * A.size) / 128) / H) });
+    }
+    const lines = new Lines(board, [...HUE.map((c) => [mix(c, small ? 30 : 34), A.line]), ...HUE.map((c) => [c, small ? 1.4 : 1.8])], { fade: 0.03, light: 0.7 }), bars = new Lines(board, [["var(--vz-cur)", A.bar], ["var(--vz-c3)", A.bar]], { fade: 0.03, light: 0.4, flat: true });
+    const points = [0, 1].map((i) => new Points(board, [0, 0, W, H], { palette: [...HUE.map((c) => mix(c, 34)), ...HUE], size: A.dot[i], arc: 0 }));
+    // The moments: in the first rounds, both searches have the same speed. When the left one is over, the other one goes on faster.
+    const lastOf = (i) => runs[i].rounds.length - 1, slow = () => Math.max(6, lastOf(0)), T = (r) => (r <= slow() ? 0.05 * r : 0.05 * slow() + 0.013 * (r - slow())), wide = () => Math.max(lastOf(0), lastOf(1)) + 1;
+    const TOP = 8000, X = (i, r) => A.x[i] + (A.size * (r + 0.5)) / wide(), Y = (n) => A.base - (A.high * Math.log(1 + n)) / Math.log(1 + TOP);
+    function scenes() {
+      runs = nets.map((g, i) => searchOn(g, starts[i], p));
+      const ends = [], kind = [], from = [], to = [], be = [], bk = [], bf = [], rand = rng(4);
+      runs.forEach((q, i) => {
+        const g = nets[i], at = new Float32Array(g.n).fill(99), c = Float32Array.from(q.owner, (o) => HUE.length + o), { x, y } = place[i], got = new Uint8Array(g.n);
+        q.rounds.forEach(({ now, sent }, r) => {
+          const a = r ? T(r - 1) : 0, d = r ? T(r) - a : 0;
+          now.forEach((v, j) => { at[v] = r ? a + d * (0.3 + 0.62 * (j / now.length)) : -0.001; });
+          for (let e = 0; e < sent.length; e += 2) { const v = sent[e], w = sent[e + 1]; got[w] = 1; ends.push(x[v] * W, y[v] * H, x[w] * W, y[w] * H); kind.push(q.owner[v] + (i ? HUE.length : 0)); from.push(a + d * 0.06); to.push(q.dist[w] === r ? at[w] : a + d * (0.3 + 0.62 * rand())); }
+          if (r && q.sent[r]) { be.push(X(i, r), A.base, X(i, r), Math.min(A.base - 1.5, Y(q.sent[r]))); bk.push(q.sent[r] > BITMAP[i] ? 1 : 0); bf.push(T(r) - 0.004); }
+        });
+        const size = i ? Float32Array.from(got, (u) => (u ? 1.9 : 1)) : big;
+        points[i].set({ x, y, c, size, at, was: { c: Float32Array.from(q.owner), size: i ? size.map(() => 0.8) : big.map((s) => Math.max(0.62, 0.66 * s)) } }, { instant: true });
+      });
+      lines.set({ ends, kind, from, to }); bars.set({ ends: be, kind: bk, from: bf, to: bf });
+      const S = slow(), R = lastOf(1), peak = runs[0].sent.indexOf(Math.max(...runs[0].sent)), list = range(S + 1, (r) => ({ r, hold: r === 0 ? 4 : r === peak ? 3.4 : 1.2, time: 1 }));
+      for (let r = S + 4; r < R; r += 4) list.push({ r, hold: 0.24, time: 0.24 });
+      if (R > S) list.push({ r: R, hold: 0.6, time: 0.24 });
+      list.push({ r: Math.max(R, S) + 1, end: true, hold: 6, time: 0.5 });
+      return list.map((f) => ({ ...f, peak }));
+    }
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, a) => L.push({ k, t: "text", x, y, s, a: "start", f: small ? 12 : 13, ...a }), { r } = f;
+      board.clock(T(r) + (f.end ? 0.15 : 0), instant ? 0 : f.time / (player ? player.speeds[player.speedIdx] : 1));
+      ["a social network", "a road network"].forEach((s, i) => { text(`t${i}`, A.x[i], small ? 12 : 11, s, { c: "is-strong", f: 13.5 }); L.push({ k: `b${i}`, t: "line", x: A.x[i], y: A.base + 1, x2: A.x[i] + A.size, y2: A.base + 1, c: "is-axis", w: 1 }); });
+      // The names of the GPUs, next to their parts of the map. On a phone, they're a line below the networks.
+      const strip = (g) => { let a = Infinity, b = 0; runs[1].owner.forEach((o, v) => { if (o === g) { a = Math.min(a, v); b = Math.max(b, v); } }); return A.y + (A.size * (a + b + 1)) / (2 * ROADS.n); };
+      if (small) range(p, (g) => { const w = 418 / p; L.push({ k: `d${g}`, t: "dot", x: 14 + w * g, y: 244, r: 5, tone: HUE[g], c: "is-f" }); text(`g${g}`, 23 + w * g, 245, p > 4 ? String(g) : `GPU ${g}`, {}); });
+      else range(p, (g) => { const y = strip(g); L.push({ k: `d${g}`, t: "dot", x: A.x[1] - 14, y, r: 5, tone: HUE[g], c: "is-f" }); text(`g${g}`, A.x[1] - 26, y + 1, `GPU ${g}`, { a: "end" }); });
+      const title = small ? ["nodes sent in each round, and the size of a bitmap"] : ["nodes sent", "in each", "round"];
+      title.forEach((s, i) => text(`h${i}`, small ? 6 : W / 2 + 2, (small ? 268 : A.base - A.high + 8) + 15 * i, s, { a: small ? "start" : "middle" }));
+      [0, 1].forEach((i) => {
+        const y = Y(BITMAP[i]);
+        L.push({ k: `m${i}`, t: "line", x: A.x[i], y, x2: A.x[i] + A.size, y2: y, c: "is-strong is-dash", w: 1.2 }); text(`mt${i}`, A.x[i] + A.size, y - 10, "a bitmap", { a: "end", c: "is-over", f: small ? 11.5 : 12.5 });
+        [1, 10, 100, 1000].forEach((n) => { if (!small && !i) text(`y${n}`, A.x[0] - 7, Y(n), comma(n), { a: "end", c: "is-tick", f: 11 }); });
+        [0, 50, 100, 150, 200, 250].filter((q) => q < wide() - 8).forEach((q) => text(`x${i}${q}`, X(i, q), A.base + 12, String(q), { a: "middle", c: "is-tick", f: small ? 11 : 12 }));
+        nine_(L, i);
+      });
+      const most = runs[0].sent[f.peak];
+      if (r >= f.peak && most) text("most", X(0, f.peak) + 7, Y(most) + 4, comma(most), { c: "is-num", f: small ? 12 : 13 });
+      board.draw(L, instant);
+      const n = runs.map((q) => q.sent[r] || 0), all = runs.map((q) => sum(q.sent.slice(0, r + 1)));
+      show([["round", f.end ? lastOf(1) : r], [small ? "sent now" : "nodes sent in this round", nb(`${comma(n[0])} and ${comma(n[1])}`)], [small ? "in all" : "sent in all", nb(`${comma(all[0])} and ${comma(all[1])}`)]]);
+      const edges = runs.map((q) => 100 * q.cut);
+      ui.setCaption(r === 0 ? `A node has the colour of the GPU that has its list. On the left, ${fixed(edges[0], 0)} % of the edges go to another GPU, and on the right, these are only ${fixed(edges[1], 1)} %.`
+        : f.end ? `On the left, the GPUs have sent **${comma(all[0])} nodes** in ${plural(lastOf(0), "round")}. On the right, there were only **${comma(all[1])}**, but in ${comma(lastOf(1))} rounds, and each of them has to wait for the messages.`
+        : r < f.peak ? "A line is a message: a GPU has found a node that belongs to another GPU, so it sends its number there."
+        : r === f.peak ? `In round ${r}, the GPUs send **${comma(most)} nodes** on the left. A bitmap for all people is only as long as a list of ${BITMAP[0]} nodes, so it would be better here.`
+        : r <= lastOf(0) ? "On the left, almost everyone has been found. On the right, a message only goes over a border now and then." : "The search on the left is over. On the right, most rounds send nothing or only a few nodes. These rounds are shown faster.");
+    }
+    // Nine invisible squares over each network, so that a click and the keyboard can choose another start.
+    function nine_(L, i) { range(9, (q) => L.push({ k: `${"pq"[i]}${q}`, t: "area", x: A.x[i] + ((q % 3) * A.size) / 3, y: A.y + (Math.floor(q / 3) * A.size) / 3, w: A.size / 3, h: A.size / 3, r: 0, c: "is-soft is-pick", o: 0.01, say: `a start in the ${i ? "road" : "social"} network` })); }
+    player = film(fig, scenes(), 1000, draw);
+    tools(ui).toggle("GPUs", [2, 4, 8].map((q) => [String(q), String(q)]), String(p), (v) => { p = +v; change(player, scenes()); });
+    board.pick((k, e) => { const i = k[0] === "q" ? 1 : k[0] === "p" ? 0 : -1; if (i < 0) return; const [px, py] = board.at(e), g = place[i]; let best = 0, near = Infinity; for (let v = 0; v < g.x.length; v++) { const d = (g.x[v] * W - px) ** 2 + (g.y[v] * H - py) ** 2; if (d < near) { near = d; best = v; } } starts[i] = best; change(player, scenes()); });
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+})();

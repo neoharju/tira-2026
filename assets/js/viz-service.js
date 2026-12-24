@@ -550,7 +550,7 @@
       list.push({ k: "over", t: "area", x: X(0), y: YS[0] + 14, w: 10 * PX, h: H - YS[0] - 44, r: 6, c: "is-c0 bd-flat", o: 0.35 }, { k: "overt", t: "text", x: X(0) + 5 * PX, y: YS[0] + 6, s: `${comma(over)} requests per second`, c: "is-c0 is-strong", f: 11.5 });
       film.forEach((q, r) => {
         const y0 = YS[r], yw = y0 + 24 + WH, yc = yw + 14 + CH, H1 = (n) => Math.min(1, n / top) * CH, Yw = (w) => yw - Math.min(1, w / 2.2) * WH;
-        list.push({ k: `t${r}`, t: "text", x: X0, y: y0 - 16, s: r ? `The queue has room for ${limit} requests` : "The queue has no limit", a: "start", c: "is-strong", f: 13.5 });
+        list.push({ k: `t${r}`, t: "text", x: X0, y: y0 - 16, s: r ? `The queue has room for ${limit} requests` : "The queue has no limit", a: "start", c: "is-strong is-over", f: 13.5 });
         list.push({ k: `wn${r}`, t: "text", x: X0 - 10, y: yw - WH + 12, s: "wait", a: "end", c: "is-c3 is-strong", f: 11.5 }, { k: `w1${r}`, t: "text", x: X0 - 10, y: Yw(1), s: "1 s", a: "end", c: "is-tick" }, { k: `wl${r}`, t: "line", x: X0, y: Yw(1), x2: X(T), y2: Yw(1), c: "is-bad is-dash" }, { k: `wb${r}`, t: "line", x: X0, y: yw, x2: X(T), y2: yw, c: "is-hair is-grid" });
         list.push({ k: `cn${r}`, t: "text", x: X0 - 10, y: yc - H1(1000), s: "1000", a: "end", c: "is-tick" }, { k: `ca${r}`, t: "text", x: X0 - 10, y: yc - CH + 6, s: "requests", a: "end", c: "", f: 11 }, { k: `cq${r}`, t: "text", x: X0 - 10, y: yc - CH + 19, s: "per s", a: "end", c: "", f: 11 }, { k: `cg${r}`, t: "line", x: X0, y: yc - H1(1000), x2: X(T), y2: yc - H1(1000), c: "is-hair is-grid" }, { k: `cb${r}`, t: "line", x: X0, y: yc + 1, x2: X(T), y2: yc + 1, c: "is-axis" });
         // The requests of each second, by what became of them.
@@ -620,7 +620,7 @@
       const line = (k, two, c) => curve(k, range(45, (j) => { const v = Math.exp(Math.log(2000) * j / 44); return [g.X(v), g.Y(100 * meets(v, two))]; }), `${c} is-bold`, { g: 0.12 });
       list.push({ k: "gn", t: "text", x: GX, y: 24, s: "requests that wait for a slow server", a: "start", c: "is-strong", f: 13 }, ...g.shapes, ...line("c1", false, "is-c0"));
       if (hedge) list.push(...line("c2", true, "is-c1"));
-      [[false, "is-c0"], hedge && [true, "is-c1"]].filter(Boolean).forEach(([two, c], j) => { const v = 100 * meets(n, two); list.push({ k: `gp${j}`, t: "dot", x: g.X(n), y: g.Y(v), r: 7, c: `${c} is-f is-on`, z: 0.8 }, !(j === 0 && hedge && common) && { k: `gt${j}`, t: "text", x: g.X(n) + (n < 8 ? 2 : -11), y: g.Y(v) + (v > 88 ? 17 : -14), s: `${v < 10 ? v.toFixed(1) : Math.round(v)} %`, a: n < 8 ? "start" : "end", c: `is-num ${c}`, f: 14 }); });
+      [[false, "is-c0"], hedge && [true, "is-c1"]].filter(Boolean).forEach(([two, c], j) => { const v = 100 * meets(n, two); list.push({ k: `gp${j}`, t: "dot", x: g.X(n), y: g.Y(v), r: 7, c: `${c} is-f is-on`, z: 0.8 }, !(j === 0 && hedge && common) && { k: `gt${j}`, t: "text", x: g.X(n) + (j ? (n < 8 ? 52 : n > 600 ? -11 : 11) : n < 8 ? 2 : -11), y: g.Y(v) + (v > 88 ? 17 : -14), s: `${v < 10 ? v.toFixed(1) : Math.round(v)} %`, a: n < 8 || (j && n <= 600) ? "start" : "end", c: `is-num is-over ${c}`, f: 14 }); });
       // How long do the requests take? Computed from the distribution of one answer, not from this one example.
       const X = (v) => GX + (Math.min(v, 60) / 60) * GW;
       [[false, "is-c0", 288, "with one question"], hedge && [true, "is-c1", 374, "with a second question"]].filter(Boolean).forEach(([two, c, y, name], j) => {

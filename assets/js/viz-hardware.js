@@ -241,7 +241,7 @@
       L.push({ k: "xn", t: "text", x: X0 + CW, y: Y0 + CH + 32, a: "end", s: "threads", c: "is-strong", f: 13 }, { k: "yn", t: "text", x: X0 + 8, y: Y0 - 6, a: "start", s: "speedup", c: "is-strong", f: 13 });
       L.push({ k: "best", t: "line", x: X(1), y: Y(1), x2: X(256), y2: Y(256), c: "is-axis is-dash" }, { k: "bestn", t: "text", x: X(90), y: Y(150), a: "end", s: "perfect", f: 12 });
       for (const q of FIXED) L.push(...curve(`f${q}`, line(q), "is-axis is-line", { g: 0, o: 0.8 }), { k: `fn${q}`, t: "text", x: X0 + CW + 8, y: Y(S(q, 256)), a: "start", s: `p = ${q}`, c: Math.abs(q - p) < 0.004 ? "is-cur is-tick" : "is-tick" });
-      L.push({ k: "lim", t: "line", x: X0, y: Y(limit), x2: X0 + CW, y2: Y(limit), c: "is-bad is-dash", g: 0, ...quick }, { k: `limn${low}${under}`, t: "text", x: low ? X0 + CW - 4 : X0 + 8, y: Y(limit) + (under ? 24 : low ? -24 : -10), a: low ? "end" : "start", s: `never more than ${num(limit)}`, c: "is-bad", f: 12, ...quick });
+      L.push({ k: "lim", t: "line", x: X0, y: Y(limit), x2: X0 + CW, y2: Y(limit), c: "is-bad is-dash", g: 0, ...quick }, { k: `limn${low}${under}`, t: "text", x: low ? X0 + CW - 4 : X0 + 8, y: Y(limit) + (under ? 24 : low ? -24 : -10), a: low ? "end" : "start", s: `never more than ${num(limit)}`, c: "is-bad is-over", f: 12, ...quick });
       L.push(...curve("act", line(p), "is-cur is-line is-bold", { g: 0.12, ...quick }));
       L.push({ k: "grip", t: "dot", x: X(T), y: Y(s), r: 9, c: "is-cur is-f is-grab", g: 0.5, z: 0.8, say: "the number of threads", ...quick });
       // The same run as a picture of all threads: red is the part that only one thread can do.

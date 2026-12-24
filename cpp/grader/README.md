@@ -104,6 +104,11 @@ useless.
   a computer with no other programs on the GPU, and run only one grader for
   each GPU. If students can log in to the computer, let them read the hardware
   counters of the driver, because Nsight Compute needs them.
+* For task 6 of week 48: NCCL 2.30 or newer, in the folder of CUDA (the folder
+  above `bin/nvcc`) or in `/usr`. The sandbox contains only these folders, and
+  it does not have the variable `NCCL_HOME`. One GPU is sufficient. With two
+  GPUs of the same type, the benchmark also has the goals of tasks 3, 6 and 7
+  that need two GPUs.
 * For week 39: a kernel that lets a program use io_uring
   (`kernel.io_uring_disabled=0`), and an SSD.
 * The sandbox does not download doctest. The grader downloads `doctest.h` one

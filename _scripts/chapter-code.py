@@ -112,7 +112,7 @@ def chunks(code):
         m = re.match(r"(?:template\s*<[^{;]*?>\s*(?:requires[^{;]*?)?)?(?:struct|class|enum class|enum|union)\s+([\w:]+(?:<[^{;]*>)?)", code)
         if m:
             result.append((c, True, m.group(1))); continue
-        m = re.match(r"using\s+(\w+)\s*=", code) or re.match(r"using\s+[\w:]+::(\w+)\s*;", code)
+        m = re.match(r"using\s+(\w+)\s*=", code) or re.match(r"using\s+[\w:]+::(\w+)\s*;", code) or re.match(r"namespace\s+(\w+)\s*=", code)
         if m or code.startswith("using namespace"):
             result.append((c, True, m.group(1) if m else code)); continue
         if code.startswith(("constexpr ", "inline constexpr", "static_assert")):
@@ -352,6 +352,10 @@ def run_cpp(found, notes, report, folder):
             runs.append((i, line, dict(defs), "", False))
             continue
         pieces = chunks(code)
+        for t, _, _ in pieces:  # a header that isn't in the list yet
+            header = t.split("//")[0].strip()
+            if header.startswith("#include") and header not in include:
+                include += header + "\n"
         new = [(t, n) for t, d, n in pieces if d and not t.startswith("#include")]
         # A newer definition takes the place of the older one, so the functions that call it still find it.
         # If the block also has new names, it goes to the end, because it probably needs them.

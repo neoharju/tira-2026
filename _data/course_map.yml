@@ -253,3 +253,37 @@ week44:
     41: the time of a warp
     42: the scan and the filter
     43: random loads
+week45:
+  short: products of matrices
+  needs:
+    23: half precision
+    24: numbers with 8 bits
+    33: the roofline
+    41: registers and blocks
+    42: tiles in the shared memory
+week46:
+  short: near vectors
+  needs:
+    23: lists and product codes
+    24: the search in a graph
+    41: a counter for the work
+    43: the radix sort
+    45: the matrix units
+week47:
+  short: tables
+  needs:
+    36: the operators of a query
+    37: columns with fewer bits
+    41: the memory and the link
+    42: the scan and the filter
+    43: hash tables and sorts
+    44: the search for the owner
+    46: the vote of a warp
+week48:
+  short: several GPUs
+  needs:
+    35: the runs of an external sort
+    41: pinned memory and streams
+    43: the radix sort and the merge
+    44: the breadth-first search
+    46: k-means

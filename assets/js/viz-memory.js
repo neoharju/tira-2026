@@ -59,7 +59,7 @@
       const count = (k, at, n, tone, name) => list.push({ k, t: "text", x: at + 50, y: 24, s: String(n), a: "end", c: `is-num ${tone}`, f: 27 }, { k: `${k}a`, t: "text", x: at + 60, y: 16, s: "clock cycles", a: "start", c: "is-strong" }, { k: `${k}b`, t: "text", x: at + 60, y: 32, s: name, a: "start", c: tone });
       count("c4", FX, all, "is-c0", "4 KB pages");
       if (huge) count("c2", FX + 160, few, "is-c1", "2 MB pages");
-      list.push({ k: "plot", t: "area", x: X0, y: Y0, w: CW, h: CH, c: "is-soft is-grab", o: 0 });
+      list.push({ k: "plot", t: "area", x: X0, y: Y0, w: CW, h: CH, c: "is-soft is-grab is-across", o: 0 });
       board.draw(list, instant);
       if (!instant && old != null && all > old) cycle(now, old, 0.1, true);   // the new cycles wait in the line below the point
       cycle(now, all, 1, instant || old == null);
@@ -329,7 +329,7 @@
       list.push({ k: "now", t: "line", x: TX + t * TW, y: Y1 - 18, x2: TX + t * TW, y2: H - 18, c: "", ...glide });
       if (t >= ends[0] - 1e-9) list.push({ k: "da", t: "text", x: TX + ends[0] * TW + 10, y: Y2 + 47, s: "done", a: "start", c: "is-cur is-strong" });
       if (t >= ends[1] - 1e-9) list.push({ k: "db", t: "text", x: TX + ends[1] * TW - 8, y: Y1 + 14, s: "done", a: "end", c: "is-c0 is-strong" });
-      list.push({ k: "tree", t: "area", x: X0, y: 8, w: CW, h: YL[7] + 2, c: "is-soft is-grab", o: 0 });
+      list.push({ k: "tree", t: "area", x: X0, y: 8, w: CW, h: YL[7] + 2, c: "is-soft is-grab is-across", o: 0 });
       board.draw(list, instant);
       ui.setCaption(f.say());
     }

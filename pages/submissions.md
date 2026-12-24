@@ -63,7 +63,7 @@ From week 17 on, most tasks have a speed goal. A goal isn't a time but a ratio. 
 
 We get the goals from our own solutions. We run each of them 20 times, take the speedup that it reaches in nine of ten runs, and multiply it by 0.85. This means that your code can be a little slower than ours, by about 15 %, and still reach the goal.
 
-A speedup depends on the machine, so you'll get other numbers on your own computer than the grader does. If you have more than four cores, the parallel tasks will look easier, and if you don't have AVX-512, you can't measure the few tasks that use it. The goals of weeks 37 to 40 aren't final yet. In the code, a comment `// provisional` marks them.
+A speedup depends on the machine, so you'll get other numbers on your own computer than the grader does. If you have more than four cores, the parallel tasks will look easier, and if you don't have AVX-512, you can't measure the few tasks that use it. The goals from week 37 on aren't final yet. In the code, a comment `// provisional` marks them.
 
 ## Checking your code yourself
 

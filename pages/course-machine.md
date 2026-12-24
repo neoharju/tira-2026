@@ -47,7 +47,7 @@ name, compute_cap, driver_version
 NVIDIA GeForce RTX 2060 with Max-Q Design, 7.5, 595.112.07
 ```
 
-The number in the middle is the compute capability, which stands for the generation of the GPU. You need 7.5 or more. The driver needs to be version 580 or newer. A few tasks of week 45 use number formats that the older GPUs don't have, and there you need 8.0 for one of them and 8.9 for the other. If your GPU is older, the tests tell you that they've left these tasks out.
+The number in the middle is the compute capability, which stands for the generation of the GPU. You need 7.5 or more, and then all tasks run on your GPU. (Week 48 is about several GPUs, but one is enough for its tasks.) The driver needs to be version 580 or newer. If your GPU is newer, you can also try the parts of the text that need 8.0 or 9.0.
 
 You also need CUDA 13.5, which you can install into your home folder, just like the compiler. The [README]({{ repo }}/cpp#equipment) has the commands. CUDA works in WSL 2 too, but there you only install the driver for Windows, and not a second one inside of WSL.
 
