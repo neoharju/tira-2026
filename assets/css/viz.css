@@ -564,7 +564,7 @@ html:not(.dark) .bd-text.is-on-fill.is-darker { fill: #1a1206; }
 .bd-area { fill: color-mix(in srgb, var(--vz-node) 60%, transparent); stroke: var(--border); stroke-width: 1; }
 .bd-area:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done) { fill: color-mix(in srgb, var(--tone) 10%, transparent); stroke: color-mix(in srgb, var(--tone) 55%, transparent); }
 .bd-area.is-line { fill: none; }
-.bd-area.bd-solid { fill: var(--tone); stroke: none; }
+.bd-area.bd-solid, .bd-path.bd-solid { fill: var(--tone); stroke: none; }
 .bd-area.is-dash { stroke-dasharray: 5 4; }
 .bd-area.is-soft { stroke: none; }
 /* A maze (viz-search.js): the walls are dark and the floor is light in both themes. */

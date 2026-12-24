@@ -8,7 +8,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { register, reduced } = V;
-  const { Board, Points, tools, facts, film, swap, plural, comma, fixed, num, nb, range, rng, ramp, chart, curve } = V.kit;
+  const { Board, Points, Lines, tools, facts, film, swap, plural, comma, fixed, num, nb, range, rng, ramp, chart, curve } = V.kit;
   // In a caption, a number and its unit stay on the same line.
   const frame = (...a) => { const ui = V.frame(...a), say = ui.setCaption; ui.setCaption = (s) => say(s.replace(/(\d) (?=ms\b|%|KB\b|MB\b|GB\b|bits\b|million\b)/g, "$1\u00a0")); return ui; };
 
@@ -21,7 +21,7 @@
     large: [24.8, 11.2, 7.6, 6.7, 6.5, 5.3, 5.9, 20.6, 42.3, 44.8, 51.6],
     small: [1.14, 1.14, 1.18, 1.69, 4.19, 5.73, 8.58, 22.4, 37.2, 48.0, 82.3],
     sort: [10.5, 10.7, 11.2, 12.5, 13.3, 13.8, 14.0, 14.0, 13.8, 14.0, 14.1],
-    operators: [8.95, 2.42, 2.14, 0.20, 0.71, 0.13], all: 14.7,        // provisional: ms for the steps of the query with the operators of Tasks 1 to 7
+    operators: [8.9, 2.4, 2.1, 0.2, 0.7, 0.2], all: 14.7,            // provisional: ms for the steps of the query with the operators of Tasks 1 to 7
     query: 0.95, blind: 1.43,      // provisional: ms for the query in one kernel, with and without the headers of the blocks
     // provisional: ms for one run with 60 million rows, and for the compiler
     kernels: 72.1, interpreter: 15.7, compiled: 3.8, compiler: 38,
@@ -180,17 +180,17 @@
       L.push({ k: "way", t: "line", x, y: y1, x2: z, y2: OUT - 6, q: [x + 0.1 * (z - x), y1 + 0.7 * (OUT - y1)], head: 9, c: "is-cur is-bold", g: 0.12 }, { k: "here", t: "area", x: x - P / 2 - 2, y: TOP - 4, w: P + 4, h: TALL + 8, r: 3, c: "is-line is-cur" }, { k: "there", t: "area", x: z - Q / 2 - 2, y: OUT - 4, w: Q + 4, h: TALL + 8, r: 3, c: "is-line is-cur" });
     }
     function words(p, f) {
-      const { L, text, on, place, n, count, first, step } = p, C = small ? 106 : 112, S = small ? 168 : 178, cw = small ? 44 : 64;
+      const { L, text, on, place, n, count, first, step } = p, C = small ? 106 : 112, S = small ? 168 : 178, cw = small ? 44 : 56;
       table(p);
-      if (step >= 1) range(4, (w) => { const me = over != null && Math.floor(over / PER) === w; text(`c${w}`, mid(w), C, me && on[over] ? `${place[over] - first[w]} of ${count[w]} before it` : String(count[w]), { f: me ? F : small ? 17 : 20, c: `is-num ${hue(w * PER)}`, start: [mid(w), TOP + TALL / 2], time: 0.5, delay: p.fresh && step === 1 ? 0.1 * w : 0 }); });
-      if (step >= 1) text("lc", X0, C, "ones", { a: "start", f: small ? 11.5 : 12.5 });
+      if (step >= 1) range(4, (w) => { const me = over != null && Math.floor(over / PER) === w; text(`c${w}`, mid(w), C, me && on[over] ? `${place[over] - first[w]} of ${count[w]} before it` : String(count[w]), { f: me ? F : small ? 17 : 20, c: `is-num is-over ${hue(w * PER)}`, start: [mid(w), TOP + TALL / 2], time: 0.5, delay: p.fresh && step === 1 ? 0.1 * w : 0 }); });
+      if (step >= 1) text("lc", X0, C, "ones", { a: "start", c: "is-over", f: small ? 11.5 : 12.5 });
       if (step >= 2) {
         range(4, (w) => {
           const x = mid(w), delay = p.fresh && step === 2 ? 0.35 * w : 0;
           if (w) L.push({ k: `a${w}`, t: "line", x: mid(w - 1) + cw / 2 + 4, y: S, x2: x - cw / 2 - 5, y2: S, head: 8, c: "is-limb", w: 1.6, g: 0, start: [mid(w - 1) + cw / 2 + 4, S], time: 0.3, delay }, { k: `q${w}`, t: "text", x: (mid(w - 1) + x) / 2, y: S - 13, s: `+ ${count[w - 1]}`, f: small ? 12 : 13.5, c: `is-num ${hue((w - 1) * PER)}`, start: [mid(w - 1), C], time: 0.3, delay });
           L.push({ k: `s${w}`, t: "cell", x, y: S, w: cw, h: small ? 28 : 32, r: 8, s: String(first[w]), f: small ? 15 : 17, c: `${hue(w * PER)} is-thick is-mono`, g: 0, z: 0.4, start: [x, S + 8], time: 0.25, delay: delay + (w && delay ? 0.25 : 0) });
         });
-        text("ls", X0, S, small ? "sum" : "sum before", { a: "start", f: small ? 11.5 : 12.5 });
+        text("ls", X0, small ? S : S - 7, "sum", { a: "start", c: "is-over", f: small ? 11.5 : 12.5 }); if (!small) text("ls2", X0, S + 8, "before", { a: "start", c: "is-over", f: 12.5 });
       }
       if (step >= 3) range(4, (w) => { if (count[w]) { const a = Z(first[w]) - Q / 2, b = Z(first[w] + count[w] - 1) + Q / 2, y = S + (small ? 14 : 16); L.push({ k: `v${w}`, t: "line", x: mid(w), y: y + 2, x2: (a + b) / 2, y2: OUT - 8, q: [mid(w), y + 0.6 * (OUT - y)], c: hue(w * PER), w: 2, g: 0, o: over == null ? 0.75 : 0.25, head: 8, start: [mid(w), y + 2], time: 0.5 }); } });
       output(p, step >= 3);
@@ -365,7 +365,7 @@
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 442 : 430, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12.5 : 13.5;
     const need = (n) => (n === "day" ? 0.14 : bits(Math.max(0, largest[n] - WAY[n][0])) + HEADER), wide = (n) => (packed ? need(n) : 32), mega = (n) => (ROWS * wide(n)) / 8e6, all = () => sum(NAMES.map(mega));
     const link = () => all() / MEASURED.link, memory = () => all() / MEASURED.memory, DOT = 240;             // MB divided by GB in a second gives ms
-    const G = small ? { host: [6, 34, 104, 156], gpu: [176, 34, 248, 156], tab: 16, mem: 188, core: 352, q: 3.3, y: 109 } : { host: [14, 34, 170, 184], gpu: [408, 34, 438, 184], tab: 30, mem: 430, core: 716, q: 3.7, y: 122 };
+    const G = small ? { host: [6, 24, 104, 170], gpu: [176, 24, 248, 170], tab: 16, mem: 188, core: 352, q: 3.3, y: 109 } : { host: [14, 34, 170, 184], gpu: [408, 34, 438, 184], tab: 30, mem: 430, core: 716, q: 3.7, y: 122 };
     const COLS = small ? 5 : 7, LINES = Math.ceil(DOT / COLS), ST = COLS * G.q + (small ? 1.2 : 2.2), TH = LINES * G.q, THICK = small ? 100 : 126, THIN = (THICK * MEASURED.link) / MEASURED.memory;
     const place = (n, j, x0) => [x0 + NAMES.indexOf(n) * ST + (j % COLS + 0.5) * G.q, G.y - TH / 2 + (Math.floor(j / COLS) + 0.5) * G.q];
     const total = NAMES.length * DOT, cloud = (board_, x0) => { const x = new Float32Array(total), y = new Float32Array(total), c = new Float32Array(total); NAMES.forEach((n, i) => range(DOT, (j) => { const [a, b] = place(n, j, x0), k = i * DOT + j; x[k] = a / W; y[k] = b / H; c[k] = i; })); return { x, y, c }; };
@@ -383,7 +383,7 @@
       else { host.set({ ...A, size: size.map((s) => 0.42 * s), at: leave, was: { c: A.c, size } }, { instant: true }); gpu.set({ ...B, size, at: come, was: { c: B.c, size: none } }, { instant: true }); if (!quick && step === 1) { board.clock(0, 0); board.clock(1, seconds); } else board.clock(1, 0); }
       // The two boxes, and the two pipes with the same scale.
       L.push({ k: "host", t: "area", x: G.host[0], y: G.host[1], w: G.host[2], h: G.host[3], r: 12, c: "is-soft" }, { k: "gpu", t: "area", x: G.gpu[0], y: G.gpu[1], w: G.gpu[2], h: G.gpu[3], r: 12, c: "is-soft" });
-      text("th", G.host[0] + 2, 20, "the host", { c: "is-strong" }); text("tg", G.gpu[0] + 2, 20, "the GPU", { c: "is-strong" });
+      text("th", G.host[0] + 2, small ? 11 : 20, "the host", { c: "is-strong" }); text("tg", G.gpu[0] + 2, small ? 11 : 20, "the GPU", { c: "is-strong" });
       const under = G.y + TH / 2 + (small ? 14 : 18);
       text("tm1", G.tab + 2.5 * ST, under, "memory", { a: "middle", f: small ? 12 : 13 }); text("tm2", G.mem + 2.5 * ST, under, "memory", { a: "middle", f: small ? 12 : 13 });
       const x1 = G.tab + 5 * ST + 5, x2 = G.mem - 6, x3 = G.mem + 5 * ST + 4, x4 = G.core - 6;
@@ -392,7 +392,8 @@
       L.push({ k: "p2", t: "area", x: x3, y: G.y - THICK / 2, w: x4 - x3, h: THICK, r: 4, c: step === 2 ? "is-cur is-soft" : "is-soft" });
       const rate = (k, x, y, s, m) => text(k, x, y, nb(s), { a: "middle", c: "is-num", f: small ? 12.5 : 15, ...m });
       rate("r1", small ? (x1 + x2) / 2 : (G.host[0] + G.host[2] + G.gpu[0]) / 2, G.y - (small ? 17 : 20), `${fixed(MEASURED.link, 1)} GB/s`); if (!small) text("n1", (G.host[0] + G.host[2] + G.gpu[0]) / 2, G.y + 20, "the link, PCI Express", { a: "middle" });
-      rate("r2", (x3 + x4) / 2, G.y, `${MEASURED.memory} GB/s`, { c: "is-num is-over" });
+      if (small) { rate("r2", (x3 + x4) / 2 - 5, G.y - 19, String(MEASURED.memory), { c: "is-num is-over" }); rate("r3", (x3 + x4) / 2 - 5, G.y - 4, "GB/s", { c: "is-num is-over" }); }
+      else rate("r2", (x3 + x4) / 2, G.y, `${MEASURED.memory} GB/s`, { c: "is-num is-over" });
       // The table on its way: a few points of each column, and at the end a wave through the thick pipe.
       if (step === 1 && !quick) { let b = 0; NAMES.forEach((n, i) => { const few = Math.max(1, Math.round((26 * parts[i]) / count)); range(few, (j) => L.push({ k: `m${i}-${j}`, t: "dot", x: x2, y: G.y, r: small ? 2.6 : 3.4, c: `${COLUMN[n]} is-f`, g: 0.16, z: 0.4, start: [x1, G.y], delay: (seconds * (b + ((j + 0.5) * parts[i]) / few) * 0.94) / count, time: Math.min(0.9, 0.06 * seconds + 0.12), ease: "lin" })); b += parts[i]; }); }
       const CN = small ? 6 : 10, CM = small ? 9 : 11, cp = small ? 10.6 : 11.4;
@@ -402,7 +403,7 @@
       // The clock.
       const cy = G.host[1] + G.host[3] - (small ? 18 : 22), cx = small ? (x1 + x2) / 2 : (G.host[0] + G.host[2] + G.gpu[0]) / 2, ms = (x) => nb(`${fixed(x, x < 10 ? 1 : 0)} ms`);
       text("clock", cx, small ? G.y + 24 : cy, step === 0 ? ms(0) : ms(t1), { a: "middle", c: "is-num is-cur is-strong", f: small ? 16 : 25, ...(step === 1 && !quick ? { from: 0, time: seconds, ease: "lin" } : {}) });
-      if (step === 2) text("clock2", (x3 + x4) / 2, G.y + (small ? 24 : 30), ms(t2), { a: "middle", c: "is-num is-ok is-strong is-over", f: small ? 16 : 25, ...(quick ? {} : { from: 0, time: Math.max(0.15, (t2 / 1000) * 30), ease: "lin" }) });
+      if (step === 2) text("clock2", (x3 + x4) / 2 - (small ? 5 : 0), G.y + (small ? 20 : 30), ms(t2), { a: "middle", c: "is-num is-ok is-strong is-over", f: small ? 12 : 25, ...(quick ? {} : { from: 0, time: Math.max(0.15, (t2 / 1000) * 30), ease: "lin" }) });
       // One row of the table: 32 places for each column.
       NAMES.forEach((n, i) => {
         const y = ROW.y + ROW.step * i, w = wide(n), on = n === column, full = packed ? Math.max(1, Math.round(need(n))) : 32;
@@ -488,7 +489,7 @@
       show([["numbers for each lane", `${taken} of 32`], ["loads for each lane", loaded, "is-ok"], ["bits in the register", nb(`${had}`)]]);
       ui.setCaption(!b ? "The width is 0. All rows of the block have the same value, which is in the header, so there's nothing to load." : f.done ? `Each lane has all of its 32 numbers after **${plural(b, "load")}**. The width is the same for all lanes, so they all loaded in the same steps, and each time, this was a single load of 128 bytes for the warp.`
         : !taken && !f.part ? `Each lane has a stream of its own, with the numbers of the rows l, l + 32, l + 64 and so on. A number has ${plural(b, "bit")} here, and each colour is one number.${small ? "" : ""} (You can see ${SEEN} of the 32 lanes.)`
-          : f.part === "load" ? (f.i ? `Now there are only ${plural(32 * (loaded - 1) - taken * b, "bit")} left, and a number needs ${b}. So all lanes load their next word and put it behind the others.` : "All lanes load their first word. These words are next to each other in the memory.")
+          : f.part === "load" ? (f.i ? `Now ${32 * (loaded - 1) - taken * b === 1 ? "there's" : "there are"} only ${plural(32 * (loaded - 1) - taken * b, "bit")} left, and a number needs ${b}. So all lanes load their next word and put it behind the others.` : "All lanes load their first word. These words are next to each other in the memory.")
             : f.i <= 3 ? `The lowest ${plural(b, "bit")} of the register ${b === 1 ? "is" : "are"} the next number of the lane. The other bits move down.` : "It goes on like this. If there are too few bits for a number, all lanes load a word together.");
     }
     function rows(f, L, text, now) {
@@ -555,34 +556,32 @@
     const ui = frame(fig, { title: "What if two lanes need the same sum?", tabs: [["cas", "64 bits"], ["halves", "Two halves with 32 bits"]], tab: view, onTab: (v) => { view = v; over = null; change(player, films[v]()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 402 : 396, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12.5 : 13.5;
     const PER = small ? 16 : 32, G = small ? { x: 8, p: 25.9, w: 23, h: 21, y: 34, f: 11 } : { x: 74, p: 24.4, w: 22, h: 24, y: 40, f: 11.5 };
-    const X = (l) => G.x + G.p * ((l % PER) + 0.5), HOP = small ? 0 : 0;
+    const X = (l) => G.x + G.p * ((l % PER) + 0.5), seen = () => lanes.slice(0, PER);        // on the phone, only the first 16 lanes, and the sums are for these
     function again() {
       const r = rng(seed);
       lanes = range(N, () => { const u = r(), v = Math.floor(r() * 99) + 1; return { g: Math.min(groups - 1, Math.floor(u * u * groups)), v: r() < 0.3 ? -v : v }; });
-      me = lanes.findIndex((q) => q.v < 0);
+      me = Math.max(0, seen().findIndex((q) => q.v < 0));
     }
     again();
     const upper = (v) => Math.floor(v / HALF), lower = (v) => v - HALF * upper(v), nice = (v) => num(comma(v));
     function table() {
-      const keys = [...new Set(lanes.map((q) => q.g))].sort((a, b) => a - b), turn = lanes.map((q, l) => lanes.slice(0, l).filter((o) => o.g === q.g).length + 1);
-      return { keys, turn, rounds: Math.max(...turn), tone: (g) => ramp(keys.length > 1 ? keys.indexOf(g) / (keys.length - 1) : 0.1), sums: keys.map((g) => ({ v: sum(lanes.filter((q) => q.g === g).map((q) => q.v)), u: sum(lanes.filter((q) => q.g === g).map((q) => upper(q.v))), l: sum(lanes.filter((q) => q.g === g).map((q) => lower(q.v))) })) };
+      const own = seen(), keys = [...new Set(own.map((q) => q.g))].sort((a, b) => a - b), turn = own.map((q, l) => lanes.slice(0, l).filter((o) => o.g === q.g).length + 1);
+      return { keys, turn, rounds: Math.max(...turn), tone: (g) => ramp(keys.length > 1 ? keys.indexOf(g) / (keys.length - 1) : 0.1), sums: keys.map((g) => { const q = own.filter((o) => o.g === g); return { v: sum(q.map((o) => o.v)), u: sum(q.map((o) => upper(o.v))), l: sum(q.map((o) => lower(o.v))) }; }) };
     }
     function draw(f, instant) {
       const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "end", f: F, ...m }), t = table(), now = !instant && !(last && last.view === f.view && last.r === f.r), SX = small ? 8 : 4, SW = small ? 414 : 852, sp = Math.min(small ? 100 : 130, SW / t.keys.length), SY = small ? 352 : 350, sx = (g) => SX + SW / 2 + sp * (t.keys.indexOf(g) - (t.keys.length - 1) / 2);
       // The lanes with their values. A lane has the colour of its group.
       if (!small) { text("lv", G.x - 10, G.y, "value", { c: "is-strong" }); text("ll", G.x - 10, G.y - 25, "lane", {}); }
-      lanes.forEach((q, l) => {
-        const y = G.y + (small && l >= PER ? HOP : 0), gone = f.view === "cas" && f.r >= t.turn[l];
-        if (small && l >= PER) return;
+      seen().forEach((q, l) => {
+        const y = G.y, gone = f.view === "cas" && f.r >= t.turn[l];
         if (!small || l % 3 === 0) text(`n${l}`, X(l), G.y - (small ? 20 : 25), String(l), { a: "middle", c: "is-tick", f: small ? 11 : 11.5 });
-        L.push({ k: `v${l}`, t: "cell", x: X(l), y, w: G.w, h: G.h, r: 5, s: num(q.v), f: G.f, tone: t.tone(q.g), c: "is-f", g: 0, z: 0.4, o: (gone && !f.done ? 0.35 : 1) * (over == null || lanes[over].g === q.g ? 1 : 0.3) });
+        L.push({ k: `v${l}`, t: "cell", x: X(l), y, w: G.w, h: G.h, r: 5, s: num(q.v), f: !small && num(q.v).length > 2 ? 10.5 : G.f, tone: t.tone(q.g), c: "is-f", g: 0, z: 0.4, o: (gone && !f.done ? 0.35 : 1) * (over == null || lanes[over].g === q.g ? 1 : 0.3) });
       });
       (f.view === "cas" ? cas : halves)(f, L, text, t, { now, sx, sp, SY, instant });
       range(small ? PER : N, (l) => L.push({ k: `h${l}`, t: "area", x: X(l) - G.p / 2, y: G.y - 34, w: G.p, h: (small ? 250 : 262), r: 3, c: "is-soft is-pick", o: 0.01, say: `lane ${l}: value ${lanes[l].v}, group ${lanes[l].g}` }));
       board.draw(L, instant);
       last = f;
     }
-    const seen = () => lanes.slice(0, small ? PER : N);
     function cas(f, L, text, t, { now, sx, sp, SY }) {
       const all = Math.max(...t.turn.slice(0, seen().length)), top = G.y + 26, ROOM = SY - 62 - top, rh = Math.min(small ? 24 : 26, ROOM / all), r = Math.min(f.r, all);
       text("lr", small ? X(0) - G.p / 2 : G.x - 10, small ? top + ROOM + 12 : top + rh / 2, small ? "" : "round 1", { a: small ? "start" : "end" });
@@ -592,13 +591,15 @@
         const ok = i + 1 === t.turn[l], done = i < r, y = top + rh * (i + 0.5), pale = over == null || lanes[over].g === q.g ? 1 : 0.25;
         L.push({ k: `a${l}-${i}`, t: "cell", x: X(l), y, w: G.w, h: Math.max(2.4, rh - (rh > 9 ? 4 : 1.2)), r: rh > 9 ? 4 : 1, c: done ? `${ok ? "is-ok" : "is-bad"} is-f is-thin` : "is-slot", g: done && ok && i === r - 1 && !f.done ? 0.1 : 0, z: done ? 0.3 : 0, o: (done ? 1 : 0.6) * pale });
       }));
-      if (f.done) seen().forEach((q, l) => L.push({ k: `d${l}`, t: "line", x: X(l), y: top + rh * t.turn[l], x2: sx(q.g), y2: SY - 19, q: [X(l), SY - 60], tone: t.tone(q.g), c: "is-c1", w: 1.5, head: 6, g: 0, o: over == null ? 0.6 : lanes[over].g === q.g ? 1 : 0.12 }));
+      // Each one leaves its column only below the last round, so it doesn't cross the cells of other lanes.
+      const under = top + rh * all, bend = Math.max(under + 8, SY - 60);
+      if (f.done) seen().forEach((q, l) => L.push({ k: `d${l}`, t: "path", d: `M${X(l)} ${top + rh * t.turn[l]}V${under}Q${X(l)} ${bend} ${sx(q.g)} ${SY - 19}`, tone: t.tone(q.g), c: "is-c1", head: 6, g: 0, o: over == null ? 0.6 : lanes[over].g === q.g ? 1 : 0.12 }));
       // The sums. In each round, one value arrives at each of them.
       const wins = f.r ? lanes.map((q, l) => [q, l]).filter(([, l]) => t.turn[l] === f.r && l < seen().length) : [];
       if (!f.done) wins.forEach(([q, l]) => L.push({ k: `w${l}`, t: "line", x: X(l), y: top + rh * f.r, x2: sx(q.g), y2: SY - 19, q: [X(l), SY - 60], c: "is-ok", w: 2, head: 7, g: 0.05, start: [X(l), top + rh * f.r], time: 0.35 }));
       t.keys.forEach((g, i) => {
         const have = sum(seen().filter((q, l) => q.g === g && t.turn[l] <= f.r).map((q) => q.v)), w = sp - (sp > 30 ? 8 : 4);
-        L.push({ k: `s${g}`, t: "cell", x: sx(g), y: SY, w, h: 30, r: 6, s: w > 26 ? num(have) : "", f: small ? 12.5 : 14, tone: t.tone(g), c: "is-c1 is-mono is-thick", g: 0, z: 0.3, o: over == null || lanes[over].g === g ? 1 : 0.3 });
+        L.push({ k: `s${g}`, t: "cell", x: sx(g), y: SY, w, h: 30, r: 6, s: w > 20 ? num(have) : "", f: w > 36 ? (small ? 12.5 : 14) : w > 26 ? 11.5 : 10.5, tone: t.tone(g), c: "is-c1 is-mono is-thick", g: 0, z: 0.3, o: over == null || lanes[over].g === g ? 1 : 0.3 });
       });
       text("ls", small ? 8 : G.x, SY + 28, `the sums of ${plural(t.keys.length, "group")} in the shared memory`, { a: "start", f: small ? 12 : 13 });
       const lost = sum(seen().map((q, l) => Math.min(f.r, t.turn[l] - 1)));
@@ -688,7 +689,7 @@
       text("st", small ? 250 : P.x, small ? P.y - 14 : P.top - 14, small ? `large table: ${size(g)}` : "the large table", { c: "is-strong" });
       L.push({ k: "table", t: "area", x: P.sx, y: P.top, w: ts, h: ts, r: Math.min(3, ts / 4), c: "bd-solid", tone: "var(--vz-c5)", o: 0.6, ...glide }, { k: "cache", t: "area", x: P.sx, y: P.top, w: cs, h: cs, r: 2, c: "is-line is-c2" });
       if (!small) text("tb", ts > 90 ? P.sx + 12 : P.sx + (ts > cs ? ts + 10 : 0), ts > 90 ? P.top + ts - 18 : P.top + Math.max(cs + 18, ts - 8), size(g), { c: `is-num is-over ${ts > 90 ? "is-strong" : "is-c5"}`, f: 16 });
-      text("cs", P.sx + cs + 8, P.top + (small ? 8 : 12), small ? "L2, 3 MB" : "L2 cache, 3 MB", { c: "is-c2 is-over is-strong", f: small ? 12 : 13 });
+      const inside = ts > cs + (small ? 62 : 116); text("cs", P.sx + (inside ? cs : Math.max(cs, ts)) + 8, P.top + (small ? 8 : 12), small ? "L2, 3 MB" : "L2 cache, 3 MB", { c: `${inside ? "" : "is-c2 "}is-over is-strong`, f: small ? 12 : 13 });
       board.draw(L, instant);
       last = g;
       slider.set(Math.log2(g));
@@ -843,7 +844,7 @@
         const o = owner(i), mine = me === i;
         L.push({ k: `s${i}`, t: "cell", x: MX(i), y: YM, w: MW - (MW > 12 ? 2 : 1), h: MH, r: 3.5, c: "is-slot", g: 0 });
         const [sx, sy, sw, stall, when] = spot(i);
-        if (written || mine && found) L.push({ k: `m${i}`, t: "cell", x: MX(i), y: YM, w: MW - (MW > 12 ? 2 : 1), h: MH, r: 3.5, s: MW > 17 ? String(i) : "", f: small ? 10.5 : 12, tone: tones[o], c: "is-f", g: mine ? 0.12 : 0, z: mine ? 0.8 : 0.35, o: me == null || mine ? 1 : 0.35, delay: now && f.step === 3 ? when + 0.1 : 0, ...(now && f.step === 3 ? { start: [sx, sy, sw, stall], time: 0.45, ease: "io" } : {}) });
+        if (written || mine && found) L.push({ k: `m${i}`, t: "cell", x: MX(i), y: YM, w: MW - (MW > 12 ? 2 : 1), h: MH, r: 3.5, s: MW > 17 ? String(i) : "", f: small || MW < 21 ? 10.5 : 12, tone: tones[o], c: "is-f", g: mine ? 0.12 : 0, z: mine ? 0.8 : 0.35, o: me == null || mine ? 1 : 0.35, delay: now && f.step === 3 ? when + 0.1 : 0, ...(now && f.step === 3 ? { start: [sx, sy, sw, stall], time: 0.45, ease: "io" } : {}) });
       });
       const chart_ = rowsView ? f.step >= 1 : true, run = f.step >= 3 || f.done || over != null, end = rowsView ? YC + sh * T1 : YC + rh * rounds;
       if (chart_) {
@@ -935,7 +936,7 @@
           if (b > a) { L.push({ k: `r${i}`, t: "line", x: xa + 1, y: yb, x2: xb - 1, y2: yb, tone: tone(i), c: "is-c1", w: 3, g: 0, o: dim }); text(`f${i}`, clamp((xa + xb) / 2, 22, W - 22), yb + (small ? 13 : 16), `${D.before[b]}−${D.before[a]}`, { c: "is-num is-over", f: small ? 12 : 14, o: dim }); }
           L.push({ k: `a${i}`, t: "cell", x: small && i === 5 ? mid + 4 : mid, y: yb + (small ? 34 : 46), w: small ? 20 : 26, h: small ? 20 : 26, r: 6, s: String(+(n > 0)), f: small ? 12 : 14, c: `is-mono ${n ? "is-ok is-f" : ""}`, g: n ? 0.1 : 0, z: 0.4, o: dim, delay: now && step === 5 && one == null ? 0.5 + 0.06 * i : 0 });
         });
-        text(`sl${l}`, small ? X0 : X0, small ? foot + 58 : foot + 88, step === 4 ? "the number of ones before each place" : "is the word in the string?", { a: "start", c: step === 4 ? "" : "is-strong", f: small ? 12 : 13, o: small && !l ? 0 : 1 });
+        text(`sl${l}`, small ? X0 : X0, small ? foot + 63 : foot + 88, step === 4 ? "the number of ones before each place" : "is the word in the string?", { a: "start", c: step === 4 ? "" : "is-strong", f: small ? 12 : 13, o: small && !l ? 0 : 1 });
       });
       if (step >= 5) STRINGS.forEach((s, i) => { const l = BEGIN[i] >= CUT ? 1 : 0, x = Xm(BEGIN[i], l), w = Math.max(14, PX * s.length); L.push({ k: `p${i}`, t: "area", x: s.length ? x : x - 7, y: YL(l) - 14, w, h: small ? 190 : 210, r: 4, c: "is-soft is-pick", o: 0.01, say: `string ${i}: ${s || "empty"}` }); });
       board.draw(L, instant);
@@ -981,6 +982,356 @@
     player = film(fig, F_(), 1000, draw);
     tools(ui).toggle("Word", WORDS.map((w) => [w, w]), find, (w) => { find = w; search(); change(player, F_(), player.i >= 4 ? 5 : Math.min(2, player.i)); });
     pointing(board, () => player, /^p\d+$/, (k) => draw(k == null ? player.frames[player.i] : { step: 5, one: +k.slice(1) }, true));
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ----------------------------------------------------------- fused-query */
+  /* The megabytes are counted for the query of the chapter, with 60 million rows and the days of one year. Each point is one of them, and
+     the widths of the arrows, the points and the two bars have the same scale in both views. The words, the join and the groups need only
+     a few megabytes, so they have thin arrows, and the counter leaves them out. */
+  register("fused-query", (fig) => {
+    const STEPS = [["unpack", 416, 1200], ["filters", 510, 15], ["copy", 147, 36], ["words", 0, 0], ["join", 0, 0], ["groups", 0, 0]], MS = MEASURED.operators, ALL = sum(STEPS.map(([, a, b]) => a + b)), ONE = 58;
+    let view = "many", player = null, last = null, cloud = null;
+    const ui = frame(fig, { title: "Six kernels, or only one?", tabs: [["many", "One kernel after the other"], ["one", "One kernel"]], tab: view, onTab: (v) => { view = v; change(player, films[v]()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 470 : 416, board = new Board(ui, W, H), F = small ? 12 : 13;
+    const P = small ? 71 : 142, BX = (i) => (small ? 2 : 4) + P * (i + 0.5), BW = small ? 64 : 124, BY = small ? 28 : 34, BH = small ? 40 : 46, MY = small ? 186 : 196, MH = small ? 26 : 30, SCALE = small ? 0.021 : 0.042;
+    // The points of the counter: one for each megabyte, in columns.
+    const PT = small ? 5.15 : 5.2, COLS = small ? 82 : 162, ROWS = Math.ceil(ALL / COLS), CX = (W - COLS * PT) / 2, CY = small ? 248 : 262, CH = ROWS * PT, TY = CY + CH + (small ? 44 : 42), TW = COLS * PT, ms = (t) => (TW * t) / sum(MS);
+    const tone = (i) => ramp(0.03 + (0.92 * i) / 5), OWN = STEPS.flatMap(([, a, b], i) => [...Array(a).fill([i, 0]), ...Array(b).fill([i, 1])]);
+    const arrow = (k, x, y1, y2, w, c, o) => { const up = Math.sign(y2 - y1), head = Math.max(7, w * 0.42), half = Math.max(5, w / 2 + (w > 12 ? 5 : 3)), neck = y2 - up * head; return { k, t: "path", d: `M${x - w / 2} ${y1}L${x - w / 2} ${neck}L${x - half} ${neck}L${x} ${y2}L${x + half} ${neck}L${x + w / 2} ${neck}L${x + w / 2} ${y1}Z`, c: "bd-solid", tone: c, o, g: 0 }; };
+    const upX = (i) => BX(i) - BW * 0.27, downX = (i) => BX(i) + BW * 0.2, foot = BY + BH / 2 + 4;
+    // Where the points are: at first in the arrow of their step, and when the step is done, in the counter.
+    const r = rng(4711), jit = Float32Array.from(range(ALL, () => r())), jit2 = Float32Array.from(range(ALL, () => r()));
+    const box = [0, 0, W, H];
+    function places(state, part) {
+      const x = new Float32Array(ALL), y = new Float32Array(ALL), c = new Float32Array(ALL), size = new Float32Array(ALL), delay = new Float32Array(ALL), first = scan(STEPS.map(([, a, b]) => a + b));
+      for (let j = 0; j < ALL; j++) {
+        const single = view === "one", [i, way] = OWN[j], there = single ? j < ONE : true, done = single ? state > 0 : i < state || i === state && part === "end";
+        c[j] = single ? 6 : i;
+        if (!there) { size[j] = 0; x[j] = 0.5; y[j] = 0.5; continue; }
+        if (done) { x[j] = (CX + PT * (Math.floor(j / ROWS) + 0.5)) / W; y[j] = (CY + PT * ((j % ROWS) + 0.5)) / H; size[j] = 1; }
+        else {
+          const [, a, b] = STEPS[i], w = SCALE * (way ? b : a), ax = single ? ONEX : way ? downX(i) : upX(i), ww = Math.max(1, (single ? SCALE * ONE : w) - 3);
+          x[j] = (ax + ww * (jit[j] - 0.5)) / W; y[j] = (single || way && b < 100 ? foot + 8 + (MY - MH / 2 - foot - 16) * jit2[j] : around(jit2[j], NY(way))) / H; size[j] = (single ? state === 0 && part === "run" : i === state && part === "run") ? 1 : 0;
+        }
+        if (single || i === state) { const n = single ? ONE : first[i + 1] - first[i]; delay[j] = ((single ? j : j - first[i]) / n) * 0.7; }
+      }
+      return { x, y, c, size, delay };
+    }
+    // The points leave a place for the number in the middle of their arrow.
+    const NY = (way) => (foot + MY) / 2 - 8 + (small ? (way ? 9 : -9) : 0);          // on the phone, the two numbers wouldn't fit next to each other
+    function around(u, mid) { const gap = small ? 9 : 11, from = foot + 8, up = mid - gap - from, down = MY - MH / 2 - 8 - mid - gap, at = u * (up + down); return at < up ? from + at : mid + gap + at - up; }
+    const ONEX = small ? 40 : 60;
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "middle", f: F, ...m }), now = !instant && !(last && last.view === view && last.i === f.i && last.part === f.part), many = view === "many";
+      if (!cloud) cloud = new Points(board, box, { palette: [...range(6, tone), "var(--vz-c2)"], size: small ? 3.9 : 4, arc: 0.12 });
+      L.push({ k: "mem", t: "area", x: 4, y: MY - MH / 2, w: W - 8, h: MH, r: 7, c: "bd-solid", tone: "var(--vz-c7)", o: 0.2 });
+      text("mt", W / 2, MY, small ? "the memory of the GPU" : "the memory of the GPU", { c: "is-strong is-over" });
+      const mb = many ? sum(STEPS.slice(0, f.i + (f.part === "end" ? 1 : 0)).map(([, a, b]) => a + b)) : f.i > 0 ? ONE : 0, was = many ? sum(STEPS.slice(0, f.part === "end" ? f.i : f.i).map(([, a, b]) => a + b)) : 0;
+      const time = many ? (f.i >= 5 && f.part === "end" ? MEASURED.all : sum(MS.slice(0, f.i + (f.part === "end" ? 1 : 0)))) : f.i > 0 ? MEASURED.query : 0, before = many ? sum(MS.slice(0, f.i)) : 0;
+      if (many) STEPS.forEach(([name, a, b], i) => {
+        const on = f.i === i, done = f.i > i || on && f.part === "end", o = done || on ? 1 : 0.35;
+        L.push({ k: `s${i}`, t: "cell", x: BX(i), y: BY, w: BW, h: BH, r: 9, s: name, f: small ? 12.5 : 15, tone: tone(i), c: on && f.part !== "end" ? "is-f" : "is-c1 is-thick", g: on ? 0.14 : 0, z: on ? 0.8 : 0.4, o: done || on ? 1 : 0.6 });
+        L.push(arrow(`u${i}`, upX(i), MY - MH / 2 - 3, foot, a ? SCALE * a : 1.2, tone(i), (a ? 0.42 : 0.55) * o), arrow(`d${i}`, downX(i), foot, MY - MH / 2 - 3, b ? Math.max(1.2, SCALE * b) : 1.2, tone(i), (b ? 0.42 : 0.55) * o));
+        if (a && (done || on)) { text(`ua${i}`, upX(i), NY(0), comma(a), { c: "is-num is-over is-strong", f: small ? 12 : 14 }); text(`da${i}`, downX(i) + (b < 100 ? (small ? 13 : 18) : 0), NY(1), comma(b), { c: "is-num is-over is-strong", f: small ? 12 : 14 }); }
+      });
+      else warp(f, L, text, now);
+      // The two bars: what went through the memory, and the time. Both have the same scale in both views.
+      text("c1", CX, CY - 14, many ? "between the memory and the cores" : "between the memory and the cores", { a: "start", c: "is-strong" });
+      text("c2", CX + TW, CY - 14, nb(`${comma(mb)} MB`), { a: "end", c: `is-num ${many ? "is-strong" : "is-ok"}`, f: small ? 15 : 18, ...(now && mb !== was ? { from: was, time: f.run || 1.4, ease: "lin" } : {}) });
+      L.push({ k: "cb", t: "area", x: CX - 2, y: CY - 2, w: TW + 4, h: CH + 4, r: 5, c: "is-soft" }, { k: "tb", t: "area", x: CX - 2, y: TY, w: TW + 4, h: small ? 14 : 16, r: 5, c: "is-soft" });
+      text("t1", CX, TY - 13, "time", { a: "start", c: "is-strong" });
+      text("t2", CX + TW, TY - 13, nb(`${fixed(time, time && time < 1 ? 2 : 1)} ms`), { a: "end", c: `is-num ${many ? "is-strong" : "is-ok"}`, f: small ? 15 : 18, ...(now && time !== before ? { from: +before.toFixed(1), time: f.run || 1.4, ease: "lin" } : {}) });
+      if (many) { const at = scan(MS); MS.forEach((t, i) => { if (f.i > i || f.i === i && f.part === "end") L.push({ k: `b${i}`, t: "area", x: CX + ms(at[i]), y: TY + 1, w: Math.max(1.5, ms(t) - 1), h: small ? 12 : 14, r: 3, c: "bd-solid", tone: tone(i), o: 0.9, ...(now && f.i === i && f.part === "end" ? { time: 1, ease: "lin", start: [CX + ms(at[i]), TY + 1, 0.1, 14] } : {}) }); }); }
+      else {
+        if (f.i > 0) L.push({ k: "bo", t: "area", x: CX, y: TY + 1, w: ms(MEASURED.query), h: small ? 12 : 14, r: 3, c: "bd-solid", tone: "var(--vz-c2)", o: 0.9, ...(now ? { time: 1, ease: "lin", start: [CX, TY + 1, 0.1, 14] } : {}) });
+        // For the comparison: what the six kernels needed.
+        const x2 = CX + PT * Math.ceil(ALL / ROWS);
+        L.push({ k: "g1", t: "line", x: x2, y: CY - 2, x2, y2: CY + CH + 2, c: "is-bad is-dash", w: 1.6, g: 0 });
+        text("g2", x2 - 10, CY + CH / 2, small ? `six kernels: ${comma(ALL)} MB` : `with six kernels: ${comma(ALL)} MB`, { a: "end", c: "is-num is-bad", f: small ? 12.5 : 14 }); text("g3", CX + TW - 10, TY + (small ? 28 : 30), `${small ? "" : "with "}six kernels: ${fixed(MEASURED.all, 1)} ms`, { a: "end", c: "is-num is-bad", f: small ? 12.5 : 14 });
+      }
+      // The points fly from the arrows of this step into the counter.
+      if (now && f.part === "end" || now && !many && f.i === 1) { cloud.set(places(many ? f.i : 0, "run"), { instant: true }); cloud.set(places(f.i, "end"), { time: 1.6, lit: 0.4 }); }
+      else cloud.set(places(f.i, f.part), { instant: !now, time: 0.5 });
+      board.draw(L, instant);
+      last = { ...f, view };
+      ui.setCaption(tell(f, many));
+    }
+    /* ONE kernel: a warp takes 32 rows at a time through the conditions. The rows are drawn with the shares of the query: the header says
+       that all days are right, 27 % of the rows have the right discount, and 8 % of these have a product with the word. */
+    const LANES = small ? 16 : 32, q = rng(29), GROUPS = range(7, (g) => range(32, () => { const a = q() < 0.2725; return { discount: a, product: a && q() < [0.12, 0.02, 0.2, 0.02, 0.12, 0.05, 0.15][g] }; }));
+    const LEVELS = [["day", "is-c5"], ["discount", "is-c3"], ["product", "is-c1"], ["price · quantity", "is-c0"], ["sum", "is-c2"]];
+    function warp(f, L, text, now) {
+      const x0 = small ? 96 : 190, p = (W - x0 - 14) / LANES, y0 = small ? 26 : 26, lh = small ? 27 : 29, g = f.g, rows = g == null ? null : GROUPS[g].slice(0, LANES), any = rows && rows.some((v) => v.product);
+      L.push({ k: "box", t: "area", x: 4, y: 6, w: W - 8, h: foot + (small ? 86 : 92), r: 10, c: "is-soft is-line" });
+      L.push(arrow("u", ONEX - (small ? 24 : 36), MY - MH / 2 - 3, foot + (small ? 98 : 104) - 6, SCALE * ONE, "var(--vz-c2)", 0.9));
+      if (f.i > 0) text("ua", ONEX - (small ? 14 : 24), MY - MH / 2 - 9, `${ONE} MB`, { a: "start", c: "is-num is-ok is-over", f: small ? 12 : 14 });
+      LEVELS.forEach(([name, c], i) => {
+        const y = y0 + lh * i;
+        const two = small && name.split(" · ");
+        if (two && two[1]) { text(`l${i}`, x0 - 12, y - 6, `${two[0]} ·`, { a: "end", c: `is-code ${c}`, f: 12 }); text(`l${i}b`, x0 - 12, y + 7, two[1], { a: "end", c: `is-code ${c}`, f: 12 }); }
+        else text(`l${i}`, x0 - 12, y, name, { a: "end", c: `is-code ${c}`, f: small ? 12 : 13.5 });
+        range(LANES, (l) => {
+          const v = rows && rows[l], ok = v && [true, v.discount, v.product, v.product, v.product][i], used = v && [true, true, v.discount, any, any][i];
+          L.push({ k: `w${i}-${l}`, t: "cell", x: x0 + p * (l + 0.5), y, w: p - (small ? 2.5 : 3), h: lh - 8, r: 3.5, c: ok ? `${c} is-f` : used ? "" : "is-slot", g: ok && i === 4 ? 0.2 : 0, z: ok ? 0.4 : 0, o: ok ? 1 : used ? 0.5 : 0.35, delay: now ? 0.26 * i : 0 });
+        });
+      });
+    }
+    function tell(f, many) {
+      if (!many) return f.i > 0 ? `The kernel only reads **${ONE} MB** and writes nothing except the 25 sums. The whole query takes **${fixed(MEASURED.query, 2)} ms**, and with six kernels, it took ${fixed(MEASURED.all, 1)} ms.` : f.g == null ? `Now a warp takes 32 rows at a time through all steps of the query, and each lane keeps its row in its registers.${small ? " (You can see 16 of the 32 lanes.)" : ""}`
+        : GROUPS[f.g].slice(0, LANES).some((v) => v.product) ? "All days are right, and the warp knows this from the header. A row with a wrong discount or product is out, and its lane waits. The others go on to the sum." : "Here no row has a right product, so the warp doesn't load the price and the quantity. It takes its next 32 rows.";
+      const [name, a, b] = STEPS[f.i], all = f.i === 5 && f.part === "end";
+      if (all) return `The three small steps need only a few megabytes, so they aren't counted here. But together, the kernels move about **2,300 MB**, and the query takes **${fixed(MEASURED.all, 1)} ms**.`;
+      return { unpack: f.part === "end" ? `The packed columns have 416 MB, but the kernel writes 1,200 MB of numbers. This takes ${fixed(MS[0], 1)} ms, more than half of the whole time.` : "The first kernel unpacks the five columns. A point stands for one megabyte, and the width of an arrow shows how many there are.",
+        filters: `The filters read the days and the discounts again, with ${a} MB, and write a bitmap for each of them.`, copy: "The copy reads the other three columns, but only the parts with a selected row.",
+        words: "The search only reads the names of the 200,000 products.", join: "Only 2.3 million rows are left for the join, so it reads much less." }[name];
+    }
+    const films = {
+      many: () => STEPS.flatMap(([, a], i) => (a ? [{ i, part: "run", hold: i ? 1.6 : 3.4 }, { i, part: "end", run: 1.6, hold: i ? 3.4 : 4.4 }] : [{ i, part: "end", run: 0.5, hold: i === 5 ? 6 : 1.9 }])),
+      one: () => [{ i: 0, hold: 3.4 }, ...range(6, (g) => ({ i: 0, g, hold: g < 2 ? 4 : 1.9 })), { i: 1, g: 6, part: "end", hold: 6 }],
+    };
+    player = film(fig, films.many(), 1000, draw);
+    if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* ----------------------------------------------------------- skip-blocks */
+  /* The days are drawn with the same generator as in cpp/week47/columns.cpp, so the number of blocks for a range of days is exactly the one
+     of the benchmark, for example 8,396 for the days 1000 to 1364. BYTES has what the kernel loads for one block on average if it asks before
+     each column. This was counted for these days. */
+  register("skip-blocks", (fig) => {
+    const ROWS = 60e6, BLOCKS = Math.ceil(ROWS / 1024), DAYS = 2556, HEADER = 12, ORDER = ["day", "discount", "product", "price", "quantity"], BITS = { day: 0.14, product: 28.09, quantity: 6.09, price: 17.09, discount: 4.09 };
+    const BYTES = { discount: 524, product: 3596, quantity: 774, price: 1882 }, FULL = { discount: 524, product: 3596, quantity: 780, price: 2188 };
+    const until = (() => {
+      const M = (1n << 64n) - 1n, unit = (i) => { let z = (0xD1B54A32D192ED03n + (BigInt(i) + 1n) * 0x9E3779B97F4A7C15n) & M; z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & M; z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & M; return Number((z ^ (z >> 31n)) >> 11n) / 2 ** 53; };
+      return scan(range(DAYS, (d) => (d % 7 < 5 ? 1 : 1.7) * (1 + 0.4 * Math.sin((2 * Math.PI * d) / 365.25)) * (0.7 + 0.6 * unit(d ^ 0xDA))));
+    })();
+    const first = (d) => Math.max(0, Math.ceil((until[d] / until[DAYS]) * ROWS - 0.5));        // the first row with this day
+    const change_ = range(DAYS).filter((d) => d && first(d) % 1024).length;                    // the blocks with two days: these have words with one bit for each row
+    let low = 1000, high = 1365, headers = true, ask = true, player = null, last = null, note = null, field = null, loads = null;
+    const span = () => { const a = first(low), b = first(high); return a >= b ? [0, 0] : [Math.floor(a / 1024), Math.floor((b - 1) / 1024) + 1]; };
+    const megabytes = (n) => { const per = (q) => sum(Object.values(q)); return (headers ? HEADER * BLOCKS + n * per(ask ? BYTES : FULL) : 5 * HEADER * BLOCKS + 128 * change_ + (ask ? n : BLOCKS) * (per(ask ? BYTES : FULL) - 4 * HEADER)) / 1e6; };
+
+    const ui = frame(fig, { title: "What does the kernel have to read?" });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 440 : 426, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const X0 = small ? 64 : 84, BW = W - X0 - 8, SC = small ? 1.9 : 2, GAP = 6, X = (b) => X0 + (BW * b) / BLOCKS, TOP = 40, XD = (d) => X(first(d) / 1024), dayAt = (x) => { const share = clamp((x - X0) / BW, 0, 1) * until[DAYS]; let d = 0; while (d < DAYS && until[d] < share) d++; return d; };
+    const tall = (n) => Math.max(1.8, SC * BITS[n]), gap = (n) => (n === "day" ? 11 : GAP), bandY = {}; ORDER.reduce((y, n) => { bandY[n] = y; return y + tall(n) + gap(n); }, TOP);
+    const FOOT = TOP + sum(ORDER.map((n) => tall(n) + gap(n)));
+    // One block: 32 steps with 32 lanes. 279 of its 1,024 rows have the right discount, 23 of these have a product with the word, and they are in 16 steps.
+    const SX = small ? 7.7 : 11.6, SY = small ? 4.9 : 5.1, THICK = SY - (small ? 1.3 : 1.4), FX = small ? 8 : X0, FY = FOOT + (small ? 64 : 54), LX = small ? 266 : 520, LP = small ? 30 : 66;
+    const rows = (() => { for (let seed = 1; ; seed++) { const r = rng(seed), d = V.kit.shuffle(range(1024), r).slice(0, 279), keep = new Set(d.slice(0, 23)); if (new Set([...keep].map((i) => i >> 5)).size === 16) { const s = new Uint8Array(1024); d.forEach((i) => { s[i] = keep.has(i) ? 2 : 1; }); return s; } } })();
+    const useful = range(32).filter((s) => range(32).some((l) => rows[32 * s + l] === 2));
+    function block() {
+      const e = [], k = [], a = [], b = [], add = (x, y, w, kind, t) => { e.push(x, y, x + w, y); k.push(kind); a.push(t); b.push(t + 0.25); }, w = SX - THICK - 1.3, T = 33;
+      for (let s = 0; s < 32; s++) for (let l = 0; l < 32; l++) { const x = FX + SX * l + THICK / 2 + 0.6, y = FY + SY * (s + 0.5), q = rows[32 * s + l]; add(x, y, w, 0, -1); if (q) add(x, y, w, 1, s); if (q === 1) add(x, y, w, 2, s + 0.45); if (q === 2) add(x, y, w, 3, s + 0.45); }
+      field.set({ ends: Float32Array.from(e), kind: Uint8Array.from(k), from: Float32Array.from(a.map((t) => t / T)), to: Float32Array.from(b.map((t) => t / T)) });
+      const e2 = [], k2 = [], a2 = [], b2 = [];
+      ORDER.forEach((n, c) => { for (let s = 0; s < 32; s++) { const x = LX + LP * c + 2, y = FY + SY * (s + 0.5), wide = LP - (small ? 6 : 12), used = n === "day" ? !headers : n === "discount" || n === "product" || !ask || useful.includes(s); for (const [kind, t] of [[0, -1], ...(used ? [[1 + c, s + 0.1 * c]] : [])]) { e2.push(x, y, x + wide, y); k2.push(kind); a2.push(t / T); b2.push((t + 0.25) / T); } } });
+      loads.set({ ends: Float32Array.from(e2), kind: Uint8Array.from(k2), from: Float32Array.from(a2), to: Float32Array.from(b2) });
+    }
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "end", f: F, ...m }), now = !instant && last !== null && last !== f.step, [b0, b1] = span(), n = b1 - b0;
+      if (!field) { field = new Lines(board, [[mix("var(--vz-c7)", 20), THICK], ["var(--vz-c3)", THICK], [mix("var(--vz-c3)", 26), THICK + 0.9], ["var(--vz-c2)", THICK]], { fade: 0.004, order: true }); loads = new Lines(board, [[mix("var(--vz-c7)", 14), THICK], ...ORDER.map((q) => [TONE[q], THICK])], { fade: 0.004 }); }
+      if (!last || f.fresh) block();
+      board.clock(f.step >= 2 ? 1 : 0, now && f.step === 2 ? 9 : 0);
+      // The five columns. What the kernel reads is bright.
+      ORDER.forEach((name) => {
+        const y = bandY[name], h = tall(name), c = TONE[name], on = f.step >= 1, all = !headers && !ask, part = name === "day" ? 1 : ask ? BYTES[name] / FULL[name] : 1;
+        text(`l${name}`, X0 - 10, y + h / 2, name, { c: `is-code ${COLUMN[name]}`, f: small ? 11.5 : 13 });
+        L.push({ k: `d${name}`, t: "area", x: X0, y, w: BW, h, r: Math.min(2, h / 2), c: "bd-solid", tone: c, o: name === "day" ? 1 : 0.17 });
+        if (name !== "day" && on && (n || all)) { const x1 = all ? X0 : X(b0), x2 = all ? X0 + BW : Math.max(X(b0) + 1.5, X(b1)); L.push({ k: `r${name}`, t: "area", x: x1, y: y + h * (1 - part), w: x2 - x1, h: h * part, r: 1, c: "bd-solid", tone: c, g: 0.05, ...(now && f.step === 1 ? { start: [x1, y + h, x2 - x1, 0.1], time: 0.7 } : {}) }); }
+      });
+      if (!headers) L.push({ k: "all", t: "area", x: X0, y: TOP - 5, w: BW, h: FOOT - TOP + 5, r: 4, c: "is-line is-cur" });
+      range(6, (i) => 500 * i).forEach((d) => text(`x${d}`, XD(d), FOOT + 8, comma(d), { a: d ? "middle" : "start", c: "is-tick", f: small ? 11 : 12 }));
+      for (const [k, d, v] of [["lo", low, low], ["hi", high, high - 1]]) {
+        const x = XD(d), lw = small ? 44 : 50, off = k === "lo" ? -lw / 2 : lw / 2, cx = clamp(x + off, k === "lo" ? X0 - 20 : X0 + lw, k === "lo" ? W - 6 - 1.5 * lw : W - 4 - lw / 2);
+        L.push({ k: `v${k}`, t: "line", x, y: 28, x2: x, y2: FOOT - 2, c: "is-cur", w: 1.8, g: 0, z: 0.9 }, { k: `k${k}`, t: "cell", x: cx, y: 17, w: lw, h: 22, r: 8, s: comma(v), f: small ? 12 : 13, c: "is-cur is-f", g: 0.08, z: 0.9 });
+        L.push({ k, t: "area", x: cx - lw / 2 - 2, y: 2, w: lw + 4, h: 32, r: 6, c: "is-soft is-grab", o: 0.01, say: `${k === "lo" ? "first" : "last"} day: ${v}` });
+        if (!small) L.push({ k: `${k}2`, t: "area", x: x - 7, y: 34, w: 14, h: FOOT - 36, r: 4, c: "is-soft is-grab", o: 0.01, say: `${k === "lo" ? "first" : "last"} day: ${v}` });
+      }
+      // One block.
+      const show_ = f.step >= 2;
+      text("bt", FX, FY - (small ? 12 : 14), small ? "one block, 1,024 rows" : "one block with 1,024 rows", { a: "start", c: "is-strong", f: small ? 12 : 14 });
+      if (show_) text("bs", FX + 32 * SX, FY - (small ? 12 : 14), "23 rows stay", { c: "is-ok", f: small ? 12 : 13, delay: now && f.step === 2 ? 8 : 0 });
+      if (!small) { text("s0", FX - 10, FY + SY / 2 + 2, "step 1", { c: "is-tick", f: 12 }); text("s1", FX - 10, FY + SY * 31.5 - 2, "32", { c: "is-tick", f: 12 }); }
+      ORDER.forEach((name, c) => {
+        const times = name === "day" ? (headers ? 0 : 32) : name === "discount" || name === "product" || !ask ? 32 : useful.length;
+        text(`h${name}`, LX + LP * (c + 0.5) - (small ? 3 : 4), FY - (small ? (c % 2 ? 26 : 12) : 14), name, { a: "middle", c: `is-code ${COLUMN[name]}`, f: small ? 11 : 12 });
+        if (!small) text(`u${name}`, LX + LP * (c + 0.5) - 4, FY + SY * 32 + 10, show_ ? `${times}` : "", { a: "middle", c: "is-num is-strong", f: 13 });
+      });
+      if (!small) text("lt", LX - 12, FY + SY * 32 + 10, "steps that load it", { f: 12.5 });
+      board.draw(L, instant);
+      last = f.step;
+      const mb = megabytes(n), steps = 32 * (headers ? n : BLOCKS);
+      show([["blocks with a right day", comma(n)], ["steps with 32 rows", f.step >= 1 ? comma(steps) : "?", headers || f.step < 1 ? "" : "is-bad"], ["read", f.step >= 1 ? nb(`${comma(Math.round(mb))} of 416 MB`) : "?", f.step < 1 ? "" : mb < 200 ? "is-ok" : "is-bad"]]);
+      ui.setCaption(note || [`The sales are sorted by their day. Each of the ${comma(BLOCKS)} blocks has a header with the smallest day and the width, and the kernel reads all of these headers (0.7 MB).`,
+        `Only **${comma(n)} blocks** have a day in the range. The kernel skips the others, and doesn't load anything else from them.`,
+        "In such a block, a warp goes through 32 steps with 32 rows. The discount removes most of them, and then the join removes most of the others (dark yellow). Only the green ones stay.",
+        `The price and the quantity are only loaded in the ${useful.length} steps where a row is left. Together, the kernel reads **${comma(Math.round(mb))} of 416 MB**.`][f.step]);
+    }
+    const scenes = [{ step: 0, hold: 4.4 }, { step: 1, hold: 4.4 }, { step: 2, hold: 11 }, { step: 3, hold: 5 }];
+    player = film(fig, scenes, 1000, draw);
+    const year = () => low === 1000 && high === 1365;
+    function settle(text) { note = text; swap(player, scenes.map((q) => ({ ...q, fresh: true }))); note = null; }
+    function switched() {
+      const [b0, b1] = span(), n = b1 - b0, mb = Math.round(megabytes(n)), h = headers, a = ask, base = (headers = ask = true, megabytes(n)); headers = h; ask = a;
+      const more = Math.round(megabytes(n) - base);
+      settle(h && a ? null : !h && !a ? `Now the kernel reads everything, all ${comma(mb)} MB. For this, the memory alone needs ${fixed(mb / MEASURED.memory, 1)} ms.`
+        : !h ? `Without the headers, the warps go through all ${comma(BLOCKS)} blocks and look at each day. The days are small, so these are only ${more} MB more, but ${n ? `${fixed(BLOCKS / n, BLOCKS / n < 3 ? 1 : 0)} times as many steps` : "many more steps"}.${year() ? ` The query takes ${fixed(MEASURED.blind, 1)} ms and not ${fixed(MEASURED.query, 2)} ms.` : ""}`
+          : `Now a warp loads all columns in each step, also if no lane needs them. These are ${more} MB more. (A word has the numbers of several steps, so most of them were loaded before too.)`);
+    }
+    const ui2 = tools(ui);
+    ui2.toggle("Look at the headers", [[true, "yes"], [false, "no"]], headers, (v) => { headers = v; switched(); });
+    ui2.toggle("Ask before each column", [[true, "yes"], [false, "no"]], ask, (v) => { ask = v; switched(); });
+    board.drag((k, x, y, phase) => {
+      if (phase === "start") { player.touched = true; player.pause(); return; }
+      if (phase === "end") return;
+      const d = dayAt(x);
+      if (k.startsWith("lo")) low = clamp(d, 0, high - 1); else high = clamp(d, low + 1, DAYS);
+      const [b0, b1] = span(), n = b1 - b0;
+      settle(`${plural(n, "block")} ${n === 1 ? "has" : "have"} a day from ${comma(low)} to ${comma(high - 1)}, ${percent(n / BLOCKS, n / BLOCKS < 0.1 ? 1 : 0)} of all. The kernel reads **${comma(Math.round(megabytes(n)))} MB**.`);
+    });
+    if (reduced.matches) player.go(scenes.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------------- compile-or-not */
+  /* The formula of the bonus section with its 11 steps, and one row: day 1200, discount 5, price 4,990, quantity 3. The values of the two
+     registers are calculated step by step. The times in the chart are linear in the number of rows, from the ones for 60 million. */
+  register("compile-or-not", (fig) => {
+    const ROW = { day: 1200, discount: 5, price: 4990, quantity: 3 };
+    // Each step: its register, what it does, its sign, the code of the kernel, and the calculation.
+    const STEPS = [
+      [0, "1000 ≤ day", "≤", "r0 = day[row] >= 1000;", () => +(ROW.day >= 1000)], [1, "day < 1365", "<", "r1 = day[row] < 1365;", () => +(ROW.day < 1365)], [0, "r0 and r1", "and", "r0 = r0 & r1;", (r) => r[0] & r[1]],
+      [1, "4 ≤ discount", "≤", "r1 = discount[row] >= 4;", () => +(ROW.discount >= 4)], [0, "r0 and r1", "and", "r0 = r0 & r1;", (r) => r[0] & r[1]], [1, "discount < 7", "<", "r1 = discount[row] < 7;", () => +(ROW.discount < 7)], [0, "r0 and r1", "and", "r0 = r0 & r1;", (r) => r[0] & r[1]],
+      [1, "100 − discount", "−", "r1 = 100 - discount[row];", () => 100 - ROW.discount], [0, "r0 × r1", "×", "r0 = r0 * r1;", (r) => r[0] * r[1]], [1, "price × quantity", "×", "r1 = price[row] * quantity[row];", () => ROW.price * ROW.quantity], [0, "r0 × r1", "×", "r0 = r0 * r1;", (r) => r[0] * r[1]],
+    ];
+    const regs = [[null, null]]; STEPS.forEach(([to, , , , f]) => { const r = [...regs[regs.length - 1]]; r[to] = f(r); regs.push(r); });
+    const N = STEPS.length, WAYS = [["kernels", "11 kernels", "is-bad", 0, MEASURED.kernels], ["interpreter", "an interpreter", "is-c3", 0, MEASURED.interpreter], ["compiled", "a compiled kernel", "is-ok", MEASURED.compiler, MEASURED.compiled]];
+    let view = "kernels", runs = 4, rows = 60e6, player = null, last = null, note = null;
+    const ui = frame(fig, { title: "Is it worth it to compile the query?", tabs: WAYS.map(([k, name]) => [k, name[0].toUpperCase() + name.slice(1)]), tab: view, onTab: (v) => { view = v; change(player, film_()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 566 : 428, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const total = ([, , , once, each], r, n = rows) => once + (each * r * n) / 60e6, best = (r) => [...WAYS].sort((a, b) => total(a, r) - total(b, r))[0];
+    const time = (t) => nb(t >= 1000 ? `${fixed(t / 1000, t < 9950 ? 1 : 0)} s` : `${fixed(t, t < 9.95 ? 1 : 0)} ms`), million = (n) => (n >= 1e9 ? "1 billion" : `${comma(Math.round(n / 1e6))} million`);
+    // The tree. Each step has its place [x, y]; the steps with a column are boxes, and the others have only their sign.
+    const LW = small ? 430 : 520, TX = (x) => (small ? (x * 430) / 520 : x), TY = (d) => 18 + (small ? 25 : 33) * d;
+    const NODE = [[58, 5], [168, 5], [113, 4], [226, 4], [170, 3], [284, 3], [227, 2], [348, 2], [287, 1], [424, 1], [356, 0]].map(([x, d]) => [TX(x), TY(d)]), KIDS = { 2: [0, 1], 4: [2, 3], 6: [4, 5], 8: [6, 7], 10: [8, 9] };
+    const NAME = { 0: "day", 1: "day", 3: "discount", 5: "discount", 7: "discount", 9: "price" };
+    const BOX = small ? 196 : 224;                        // the upper end of the part below the tree
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), i = f.i, now = !instant && !(last && last.view === view && last.i === f.i), done = i > N, at = Math.min(i, N), r = regs[at];
+      // The tree of the formula. The present step is bright, and the ones before it are green.
+      Object.entries(KIDS).forEach(([p, list]) => list.forEach((c) => L.push({ k: `e${c}`, t: "line", x: NODE[p][0], y: NODE[p][1] + 9, x2: NODE[c][0], y2: NODE[c][1] - 10, c: c < at || done ? "is-ok" : "", w: 1.4, g: 0, o: c < at ? 0.9 : 0.6 })));
+      STEPS.forEach(([, what, sign], q) => {
+        const leaf = !(q in KIDS), [x, y] = NODE[q], me = q === at - 1 && !done;
+        L.push({ k: `n${q}`, t: "cell", x, y, w: leaf ? (small ? 8 : 9) * what.length * 0.78 + 14 : sign === "and" ? 38 : 30, h: small ? 20 : 22, r: 8, s: leaf ? what : sign, f: small ? 11.5 : 13, c: me ? "is-cur is-f" : q < at ? "is-ok" : "", ...(leaf && !me && q >= at ? { tone: TONE[NAME[q]], c: "is-c1" } : {}), g: me ? 0.14 : 0, z: me ? 0.8 : 0.3 });
+      });
+      if (!small) { text("rw", 6, 14, "one row:", { c: "is-strong", f: 13 }); Object.entries(ROW).forEach(([k, v], q) => { text(`rk${q}`, 6, 34 + 18 * q, k, { c: `is-code ${COLUMN[k]}`, f: 12.5 }); text(`rv${q}`, 112, 34 + 18 * q, comma(v), { a: "end", c: "is-num", f: 13 }); }); }
+      ({ kernels, interpreter, compiled })[view](f, L, text, { i, at, done, r, now });
+      plot(L, text, now);
+      board.draw(L, instant);
+      last = { ...f, view };
+      const win = best(runs);
+      show(WAYS.map((w) => [w[1], time(total(w, runs)), w === win ? "is-ok" : ""]));
+      ui.setCaption(note || tell(f, at, done));
+    }
+    const sign = (q) => STEPS[q][2], value = (v) => (v == null ? "?" : comma(v));
+    /* 1. Eleven kernels: the row goes up into each of them, and its result goes down into a new column. */
+    function kernels(f, L, text, { at, done, now }) {
+      const p = (LW - 8) / N, X = (q) => 4 + p * (q + 0.5), KY = BOX + (small ? 18 : 26), MY = BOX + (small ? 96 : 130), kw = p - (small ? 4 : 4.5);
+      L.push({ k: "mem", t: "area", x: 2, y: MY - (small ? 20 : 28), w: LW - 4, h: small ? 58 : 84, r: 8, c: "bd-solid", tone: "var(--vz-c7)", o: 0.16 });
+      text("mt", LW / 2, MY + (small ? 26 : 40), `the memory: each kernel writes ${comma(Math.round((rows * 8) / 1e6))} MB`, { a: "middle", c: "is-strong", f: F });
+      range(N, (q) => {
+        const did = q < at, me = q === at - 1 && !done;
+        L.push({ k: `k${q}`, t: "cell", x: X(q), y: KY, w: kw, h: small ? 24 : 32, r: 7, s: sign(q), f: small ? 11.5 : 14, c: me ? "is-cur is-f" : did ? "is-cur" : "", g: me ? 0.14 : 0, z: 0.5, o: did ? 1 : 0.6 });
+        L.push({ k: `c${q}`, t: "cell", x: X(q), y: MY, w: kw, h: small ? 26 : 38, r: 5, s: did ? (regs[q + 1][STEPS[q][0]] > 99999 ? (small ? "1.4M" : "1.42 M") : small ? String(regs[q + 1][STEPS[q][0]]) : comma(regs[q + 1][STEPS[q][0]])) : "", f: small ? 10.5 : 11.5, c: did ? "is-c3" : "is-slot", g: 0, z: 0.3, delay: now && me ? 0.3 : 0 });
+        const y1 = KY + (small ? 14 : 18), y2 = MY - (small ? 15 : 21);
+        if (did) L.push({ k: `d${q}`, t: "line", x: X(q), y: y1, x2: X(q), y2, c: "is-bad", w: small ? 2 : 3, head: small ? 6 : 8, g: me ? 0.08 : 0, o: me ? 1 : 0.7, start: [X(q), y1], time: 0.3 });
+        if (did && q < N - 1 && (at > q + 1 || done)) L.push({ k: `u${q}`, t: "line", x: X(q) + kw * 0.25, y: y2, x2: X(q + 1) - kw * 0.2, y2: y1, c: "is-bad", w: small ? 2 : 3, head: small ? 6 : 8, g: 0, o: 0.7, start: [X(q) + kw * 0.25, y2], time: 0.3 });
+      });
+    }
+    const listX = 4, listW = small ? 226 : 270, LH = small ? 15.6 : 17.4, line = (q) => BOX + (small ? 6 : 12) + LH * (q + 0.5);
+    function list(L, text, at, done, code) {
+      L.push({ k: "ls", t: "area", x: listX, y: line(0) - LH / 2 - 5, w: listW, h: LH * N + 10, r: 8, c: "bd-solid", tone: "var(--vz-c7)", o: 0.12 });
+      if (at && !done) L.push({ k: "lc", t: "area", x: listX + 3, y: line(at - 1) - LH / 2 + 0.5, w: listW - 6, h: LH - 1, r: 4, c: "is-cur" });
+      STEPS.forEach(([to, what, , c], q) => { const me = q === at - 1 && !done, s = code ? (small ? c.replaceAll("[row]", "[i]") : c) : `r${to} = ${what}`; text(`t${q}`, listX + (small ? 26 : 32), line(q), s, { c: `is-code ${me ? "is-strong" : ""}`, f: small ? 11 : 12, o: me || q < at || done || code ? 1 : 0.6 }); text(`tn${q}`, listX + (small ? 20 : 25), line(q), String(q + 1), { a: "end", c: "is-tick", f: small ? 10.5 : 11 }); });
+    }
+    function registers(L, text, r, at, done, x, y) {
+      const w = small ? 88 : 112;
+      range(2, (q) => { const hot = at > 0 && !done && STEPS[at - 1][0] === q; text(`gn${q}`, x, y + (small ? 32 : 38) * q, `r${q}`, { a: "end", c: "is-code is-strong" }); L.push({ k: `g${q}`, t: "cell", x: x + 8 + w / 2, y: y + (small ? 32 : 38) * q, w, h: small ? 26 : 30, r: 7, s: value(r[q]), f: small ? 13 : 15, c: `is-mono ${done && q === 0 ? "is-ok is-f" : hot ? "is-cur is-thick" : ""}`, g: hot || done && q === 0 ? 0.12 : 0, z: 0.4 }); });
+    }
+    /* 2. An interpreter: for each step, a lane reads what to do, finds the operation, and calculates. */
+    function interpreter(f, L, text, { i, at, done, r, now }) {
+      list(L, text, at, done, false);
+      const x = small ? 326 : 398, w = small ? 168 : 210, y0 = BOX + (small ? 18 : 24), dy = small ? 30 : 36;
+      ["read the step", "find the operation", "calculate"].forEach((s, q) => { const on = at > 0 && !done; L.push({ k: `o${q}`, t: "cell", x, y: y0 + dy * q, w, h: small ? 23 : 27, r: 8, s, f: small ? 12 : 13.5, c: on ? (q < 2 ? "is-c3" : "is-ok") : "", g: 0, z: 0.4, o: on ? 1 : 0.7 }); if (on && now) L.push({ k: `of${at}-${q}`, t: "area", x: x - w / 2 - 2, y: y0 + dy * q - (small ? 13.5 : 15.5), w: w + 4, h: small ? 27 : 31, r: 9, c: "is-line is-cur", delay: 0.12 * q, g: 0.08 }); if (q < 2) L.push({ k: `oa${q}`, t: "line", x, y: y0 + dy * q + (small ? 12 : 14), x2: x, y2: y0 + dy * (q + 1) - (small ? 12 : 14), head: 6, g: 0 }); });
+      const xr = x + w / 2 + (small ? 4 : 8);
+      L.push({ k: "back", t: "path", d: `M${xr - 6} ${y0 + 2 * dy}H${xr + 4}Q${xr + 10} ${y0 + 2 * dy} ${xr + 10} ${y0 + 2 * dy - 6}V${y0 + 6}Q${xr + 10} ${y0} ${xr + 4} ${y0}H${xr - 4}`, head: 7, c: "" });
+      registers(L, text, r, at, done, small ? 262 : 320, y0 + 3 * dy + (small ? 4 : 2));
+    }
+    /* 3. A compiled kernel: the program writes the text, the compiler makes machine code from it, and the row goes straight through. */
+    function compiled(f, L, text, { i, at, done, r, now }) {
+      list(L, text, f.part ? 0 : at, done, true);
+      const x = small ? 340 : 406, y0 = BOX + (small ? 16 : 22), ready = !f.part, w = small ? 168 : 196;
+      L.push({ k: "cc", t: "cell", x, y: y0, w, h: small ? 26 : 30, r: 9, s: `NVRTC, ${fixed(MEASURED.compiler, 0)} ms`, f: small ? 13 : 15, c: f.part === "run" ? "is-c3 is-f" : "is-c3", g: f.part === "run" ? 0.2 : 0, z: 0.5 });
+      L.push({ k: "ca", t: "line", x: listX + listW + 3, y: y0, x2: x - w / 2 - 3, y2: y0, head: 7, c: ready || f.part ? "is-c3" : "", w: 2, g: 0 }, { k: "cb", t: "line", x, y: y0 + (small ? 15 : 17), x2: x, y2: y0 + (small ? 34 : 40), head: 7, c: ready ? "is-ok" : "", w: 2, g: 0 });
+      text("cm", x, y0 + (small ? 44 : 52), "machine code", { a: "middle", c: ready ? "is-ok" : "", f: small ? 12 : 13 });
+      const p = (w - 6) / N, y = y0 + (small ? 62 : 74);
+      range(N, (q) => L.push({ k: `m${q}`, t: "cell", x: x - w / 2 + 3 + p * (q + 0.5), y, w: p - 3, h: small ? 18 : 22, r: 3, c: ready ? `is-ok ${q < at || done ? "is-f" : ""}` : "is-slot", g: ready && q === at - 1 && !done ? 0.2 : 0, z: 0.4, delay: now && ready && at === 0 ? 0.03 * q : 0 }));
+      registers(L, text, r, at, done, small ? 272 : 328, y + (small ? 34 : 40));
+    }
+    // The chart: the time of all runs together. Its height fits to the interpreter, so the line of the 11 kernels can leave it.
+    function plot(L, text, now) {
+      const CXS = small ? { x: 44, y: 412, w: 372, h: 116 } : { x: 590, y: 56, w: 256, h: 292 }, top = 1.08 * Math.max(total(WAYS[1], 20), total(WAYS[2], 20)), e = 10 ** Math.floor(Math.log10(top / 3)), step = e * [1, 2, 5, 10].find((q) => (q * e * 4.5) >= top);
+      const yt = []; for (let v = 0; v <= top; v += step) yt.push(v);
+      const C = chart({ k: "c", ...CXS, xs: [0, 20], ys: [0, top], xt: [0, 5, 10, 15, 20], yt: [], xname: "" });
+      L.push(...C.shapes);
+      yt.forEach((v, q) => L.push({ k: `yg${q}`, t: "line", x: CXS.x, y: C.Y(v), x2: CXS.x + CXS.w, y2: C.Y(v), c: "is-hair is-grid" }, { k: `yt${q}`, t: "text", x: CXS.x - 7, y: C.Y(v), s: comma(+(v / (top >= 2000 ? 1000 : 1)).toFixed(1)), a: "end", c: "is-tick", f: small ? 11 : 12 }));
+      text("yn", small ? CXS.x - 38 : CXS.x - 34, CXS.y - (small ? 14 : 18), `${top >= 2000 ? "seconds" : "ms"} for all runs, ${million(rows)} rows`, { c: "is-strong", f: small ? 12 : 13 });
+      if (runs < 16) text("xn", CXS.x + CXS.w, CXS.y + CXS.h + (small ? 29 : 33), "runs", { a: "end", f: small ? 12 : 12.5 });
+      const win = best(runs), HW = small ? 34 : 38, right = CXS.x + CXS.w, foot = CXS.y + CXS.h, high = C.Y(Math.max(...WAYS.map((w) => total(w, runs)).filter((v) => v <= top))), taken = [];
+      // The names stand next to their lines, where nothing goes through them. Several places are tried, and the usual one (at r0 runs, above or below) comes first.
+      const reach = (w, x) => [x - HW, x + HW].map((q) => C.Y(total(w, clamp((20 * (q - CXS.x)) / CXS.w, 0, 20))));
+      const room = (x, y) => Math.min(...WAYS.map((w) => { const p = reach(w, x), lo = Math.min(...p), hi = Math.max(...p); return y < lo ? lo - y : y > hi ? y - hi : 0; }), ...taken.map(([x2, y2]) => (Math.abs(x - x2) < 2 * HW + 6 ? Math.abs(y - y2) - 4 : 99)), Math.abs(x - C.X(runs)) < HW + 6 && y + 9 > high ? 0 : 99);
+      function spot(w, r0, up) {
+        let least = null;
+        for (const side of [1, -1]) for (let r = 2; r <= 18; r += 0.5) {
+          const x = C.X(r), p = reach(w, x), y = side === 1 ? Math.min(...p) - 15 : Math.max(...p) + 15;
+          if (x - HW < CXS.x + 3 || x + HW > right + 1 || y < CXS.y + 8 || y > foot - 9) continue;
+          const cost = 3 * Math.max(0, 14 - room(x, y)) + 0.25 * Math.abs(r - r0) + (side === up ? 0 : 1.5);
+          if (!least || cost < least[2]) least = [x, y, cost];
+        }
+        return least ? least.slice(0, 2) : [right - HW, clamp(C.Y(total(w, 20)) - 15, CXS.y + 9, foot - 10)];
+      }
+      WAYS.forEach((w) => {
+        const [k, name, c, once] = w, end = Math.min(20, ((top - once) / (total(w, 1) - once))), me = k === view, won = w === win;
+        L.push({ k: `l${k}`, t: "line", x: C.X(0), y: C.Y(once), x2: C.X(end), y2: C.Y(total(w, end)), c, w: won ? 3.4 : me ? 2.6 : 1.8, g: won ? 0.1 : 0, o: won || me ? 1 : 0.65, z: 0.3 });
+        if (total(w, runs) <= top) L.push({ k: `p${k}`, t: "dot", x: C.X(runs), y: C.Y(total(w, runs)), r: won ? 7 : 4.5, c: `${c} is-f`, g: won ? 0.25 : 0, z: 0.8 });
+        const [x, y] = k === "kernels" && end < 14 ? [Math.min(C.X(end) + 9 + HW, right - HW), CXS.y + 13] : k === "compiled" ? spot(w, 17, -1) : spot(w, 10.5, 1);
+        taken.push([x, y]);
+        text(`n${k}`, x, y, name.replace(/^an? | kernel$/g, ""), { a: "middle", c: `${c} is-over`, f: small ? 12 : 13 });
+      });
+      L.push({ k: "rl", t: "line", x: C.X(runs), y: high, x2: C.X(runs), y2: foot, c: "is-cur", w: 1.4, g: 0 });
+      text("rt", clamp(C.X(runs), CXS.x + 18, CXS.x + CXS.w - 22), CXS.y + CXS.h + (small ? 29 : 33), plural(runs, "run"), { a: "middle", c: "is-num is-cur", f: small ? 12 : 13 });
+    }
+    function tell(f, at, done) {
+      const what = at ? STEPS[at - 1] : null, last_ = value(regs[N][0]), mb = comma(Math.round((rows * 8) / 1e6));
+      if (view === "kernels") return !at ? `Here each of the 11 steps is a kernel of its own. It reads its numbers from the memory, and writes a new column with ${mb} MB.` : done ? `Our row has the value ${last_} now. It went to the memory and back in each step, and a run takes **${time(total(WAYS[0], 1))}**.` : `Step ${at}: \`r${what[0]} = ${what[1]}\`. The result goes to the memory, and the next kernel loads it again.`;
+      if (view === "interpreter") return !at ? "Now there's only one kernel. Each lane goes through the list of 11 steps with its row, and keeps its results in two registers." : done ? `Nothing goes to the memory between two steps, so a run takes **${time(total(WAYS[1], 1))}**. But in each step, the lane has to find out what it means.` : `Step ${at}: \`r${what[0]} = ${what[1]}\`. The lane reads the step, finds out which operation it is, and then does it.`;
+      return f.part === "text" ? "The program makes a line of C++ from each step of its list. Together with the rest of the kernel, this is a string." : f.part === "run" ? `NVRTC compiles this string while the program is running. This takes about ${fixed(MEASURED.compiler, 0)} ms, for any number of rows.` : !at ? "The result is machine code for this one formula." : done ? `The machine code only has the calculations. A run takes **${time((MEASURED.compiled * rows) / 60e6)}**, and this is as fast as the memory can deliver the four columns.` : `Step ${at}: \`r${what[0]} = ${what[1]}\`. Nothing is left of the list, so the lane only calculates.`;
+    }
+    function film_() {
+      const steps = range(N, (i) => ({ i: i + 1, hold: i < 3 ? 1.5 : 0.7 }));
+      return view === "compiled" ? [{ i: 0, part: "text", hold: 4 }, { i: 0, part: "run", hold: 4 }, { i: 0, hold: 1.8 }, ...steps.map((q) => ({ ...q, hold: q.i < 3 ? 1.1 : 0.4 })), { i: N + 1, hold: 5 }] : [{ i: 0, hold: 3.4 }, ...steps, { i: N + 1, hold: 5 }];
+    }
+    player = film(fig, film_(), 1000, draw);
+    const ui2 = tools(ui);
+    function settle() {
+      const w = best(runs), k = Math.ceil(WAYS[2][3] / ((WAYS[1][4] - WAYS[2][4]) * (rows / 60e6)) + 1e-9);
+      note = `With ${million(rows)} rows and ${plural(runs, "run")}, ${w[0] === "kernels" ? "the 11 kernels are" : `${w[1].replace(/^an? /, "the ")} is`} the fastest way, with ${time(total(w, runs))}. The compiler pays off ${k > 1 ? `from run ${comma(k)} on` : "already in the first run"}.`;
+      const F2 = film_(); swap(player, F2, F2.length - 1); note = null;
+    }
+    ui2.slider("Runs", { min: 1, max: 20, value: runs }, (v) => { runs = v; settle(); });
+    const rowsAt = (v) => { const n = 10 ** v, e = Math.max(1e6, 10 ** (Math.floor(Math.log10(n * 1.0001)) - 1)); return Math.abs(v - Math.log10(60e6)) < 0.03 ? 60e6 : Math.max(1e6, Math.round(n / e) * e); };
+    ui2.slider("Rows", { min: 6, max: 9, step: 0.01, value: Math.log10(rows), format: (v) => million(rowsAt(+v)) }, (v) => { rows = rowsAt(+v); settle(); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
 })();

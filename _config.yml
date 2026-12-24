@@ -155,7 +155,7 @@ defaults:
       path: ""
       type: material_6
     values:
-      viz: [lanes, scan, buckets, frontier, matrix, nearest]
+      viz: [lanes, scan, buckets, frontier, matrix, nearest, columns]
 
 # Files that are part of the repository but not of the website. In Jekyll 3
 # this list replaces the default one, so the defaults are repeated here.
