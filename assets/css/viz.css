@@ -460,7 +460,7 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
   .vz-enter, .vz-exit, .vz-pop .vz-shape, .vz-elabel.is-bump { animation: none !important; }
 }
 @media print {
-  .viz-bar, .viz-tools, .viz-tabs { display: none !important; }
+  .viz-bar, .viz-tools, .viz-tabs, .viz-full, .is-screen { display: none !important; }
   .viz-code .is-off > .ln-x { background: none; text-decoration: line-through 2px var(--vz-bad); }
   .viz { box-shadow: none; break-inside: avoid; }
   .viz-main { padding-bottom: .9rem; }

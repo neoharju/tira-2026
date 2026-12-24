@@ -9,6 +9,8 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { register, reduced } = V;
+  const PLATE = new URL("plate-worker.js?v=1", document.currentScript.src);      // the worker of border-rows
+  const noGpu = /[?&]gpu=off\b/.test(location.search);                           // to test the pictures without a GPU
   const { Board, Points, Lines, tools, facts, film, swap, plural, comma, fixed, nb, range, rng, shuffle, ramp, chart, curve } = V.kit;
   // In a caption, a number and its unit stay on the same line.
   const frame = (...a) => { const ui = V.frame(...a), say = ui.setCaption; ui.setCaption = (s) => say(s.replace(/(\d) (?=[µm]?s\b|%|KB\b|MB\b|GB\b|bytes\b|million\b)/g, "$1\u00a0")); return ui; };
@@ -1013,5 +1015,126 @@
     tools(ui).toggle("GPUs", [2, 4, 8].map((q) => [String(q), String(q)]), String(p), (v) => { p = +v; change(player, scenes()); });
     board.pick((k, e) => { const i = k[0] === "q" ? 1 : k[0] === "p" ? 0 : -1; if (i < 0) return; const [px, py] = board.at(e), g = place[i]; let best = 0, near = Infinity; for (let v = 0; v < g.x.length; v++) { const d = (g.x[v] * W - px) ** 2 + (g.y[v] * H - py) ** 2; if (d < near) { near = d; best = v; } } starts[i] = best; change(player, scenes()); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------------------- border-rows */
+  /* A hot plate that's divided between several GPUs. A worker of its own calculates and draws it with the GPU of the reader
+     (plate-worker.js). The page writes the texts, and it tells the worker what the reader does. Without a GPU, the functions of the
+     same file run in the page. */
+  register("border-rows", (fig) => {
+    const NX = 192, NY = 120, small = narrow(fig), W = small ? 430 : 860, H = small ? 592 : 412, ui = frame(fig, { title: "A plate on several GPUs" }), board = new Board(ui, W, H), show = facts(ui.stage), { h } = V;
+    const PLACE = small
+      ? { small, plate: [66, 12, 344, 262], gap: { 2: 44, 3: 34, 4: 28 }, thin: { 2: 9, 3: 8, 4: 7 }, lens: { x: 14, y: 312, cell: 25, gap: 42, off: 4 }, bar: [48, 572, 154, 8] }
+      : { small, plate: [74, 14, 496, 378], gap: { 2: 44, 3: 34, 4: 28 }, thin: { 2: 9, 3: 8, 4: 7 }, lens: { x: 612, y: 42, cell: 26, gap: 44, off: 4 }, bar: [612, 340, 234, 9] };
+    const [X, Y, PW, PH] = PLACE.plate, LENS = PLACE.lens, touch = !matchMedia("(hover: hover)").matches, half = 4 * LENS.cell + LENS.off;
+    let canvas = h("canvas", { "aria-hidden": "true" });
+    const hit = h("div", { class: "own-hit is-cross", tabindex: 0, role: "application", "aria-label": "The plate. The arrow keys move the place where it's heated." }), own = h("div", { class: "bd-own" }, canvas, hit);
+    own.style.setProperty("--w", W); own.style.setProperty("--h", H);
+    Object.assign(hit.style, { left: `${(100 * (X - 4)) / W}%`, top: `${(100 * (Y - 4)) / H}%`, width: `${(100 * (PW + 8)) / W}%`, height: `${(100 * (PH + 8)) / H}%` });
+    board.wrap.append(own);
+    const byHand = noGpu || !canvas.transferControlToOffscreen || !window.Worker;
+    let p = 2, speed = reduced.matches ? 0 : 2, swap = true, again = false, border = 0, steps = 0, ready = false, on = false, handle = null, waiting = [], sheet = null, said = "", worker = null;
+    const tell = (m) => { if (handle) handle(m); else waiting.push(m); };
+
+    /* --- texts */
+    const hue = (g) => ({ c: `is-strong is-c${[5, 0, 2, 1][g]}` });
+    function words() {
+      const gap = PLACE.gap[p], s = (PH - (p - 1) * gap) / p, L = [], T = (k, x, y, t, m) => L.push({ k, t: "text", x, y, s: t, a: "start", f: 12, ...m });
+      range(p, (g) => { const y = Y + g * (s + gap) + s / 2; T(`g${g}`, X - 20, y - 8, `GPU ${g}`, { a: "end", f: 13, ...hue(g) }); T(`r${g}`, X - 20, y + 9, `${NY / p} rows`, { a: "end", f: small ? 11 : 12 }); });
+      // The magnified part, as soon as the plate is cut.
+      const { x, y, cell, gap: between } = LENS, wide = 9 * cell, mid = x + wide / 2, top = y + half;
+      if (!ready) { board.draw(L); return; }
+      if (small) { T("a", x + wide + 14, y + 34, `GPU ${border}`, { f: 13, ...hue(border) }); T("a2", x + wide + 14, y + 52, "its last rows"); T("b", x + wide + 14, top + between + half - 46, `GPU ${border + 1}`, { f: 13, ...hue(border + 1) }); T("b2", x + wide + 14, top + between + half - 28, "its first rows"); }
+      else { T("a", x, y - 14, `the last rows of GPU ${border}`, hue(border)); T("b", x, top + between + half + 15, `the first rows of GPU ${border + 1}`, hue(border + 1)); }
+      T("c1", mid, top + 13, swap ? `a copy from GPU ${border + 1}` : "an old copy", { a: "middle", c: swap ? "" : "is-bad" });
+      T("c2", mid, top + between - 12, swap ? `a copy from GPU ${border}` : "an old copy", { a: "middle", c: swap ? "" : "is-bad" });
+      const [bx, by, bw, bh] = PLACE.bar;
+      if (small) { T("cold", bx - 8, by + bh / 2 + 1, "cold", { a: "end" }); T("hot", bx + bw + 8, by + bh / 2 + 1, "hot"); T("hint", x + wide + 14, top + between / 2 - 7, touch ? "Your finger heats" : "The pointer heats", { c: "is-screen" }); T("hint2", x + wide + 14, top + between / 2 + 9, "the plate.", { c: "is-screen" }); }
+      else { T("cold", bx, by + bh + 14, "cold"); T("hot", bx + bw, by + bh + 14, "hot", { a: "end" }); T("hint", bx, by + bh + 42, touch ? "Your finger heats the plate." : "The pointer heats the plate.", { c: "is-screen" }); }
+      board.draw(L);
+    }
+    function numbers() {
+      const each = p > 2 ? `${NX} or ${2 * NX}` : String(NX);
+      show([[small ? "calculated" : "squares that a GPU calculates in a step", comma((NX * NY) / p)], [small ? "sent" : "squares that it sends", swap ? each : "0", swap ? "" : "is-bad"], ...(small ? [] : [["steps", comma(steps)]])]);
+    }
+    function caption() {
+      const text = !swap ? "Without the exchange, the copies keep their old values. Each GPU now calculates with an outdated picture of its neighbour, which means that the heat can no longer cross the border."
+        : again ? "Now that the copies are renewed after every step, the edge between the parts disappears again."
+        : speed === 1 ? `Once all squares are calculated, the rows at the border fly to their copies. With ${nb("1,024 × 1,024")} squares, two GPUs would each send only 1,024 values for 524,288 calculated ones.`
+        : speed === 0 ? "A copy has the frame of the GPU that keeps it. The marks at its ends have the colour of the GPU that it comes from."
+        : `${p === 2 ? "Both GPUs calculate their own half" : "All GPUs calculate their own part"} and keep a copy of the row beyond the border. With these copies, the heat spreads as if the plate had never been cut.`;
+      if (text !== said) ui.setCaption((said = text));
+    }
+    const all = () => { words(); numbers(); caption(); };
+
+    /* --- the worker, or the same functions in the page */
+    const size = () => ({ type: "size", w: own.clientWidth, h: own.clientHeight, dpr: Math.min(2, devicePixelRatio || 1), W, H, ...PLACE });
+    const rgb = (name) => { const v = getComputedStyle(ui.stage).getPropertyValue(name).trim(), n = parseInt(v.slice(1), 16); return /^#[0-9a-f]{6}$/i.test(v) ? [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.5, 0.5, 0.5]; };
+    const tint = () => ({ type: "tint", hues: ["--vz-c5", "--vz-c0", "--vz-c2", "--vz-c1"].map(rgb), bad: rgb("--vz-bad"), line: document.documentElement.classList.contains("dark") ? [0.62, 0.68, 0.8] : [0.36, 0.42, 0.54], dark: document.documentElement.classList.contains("dark") ? 1 : 0 });
+    const seen = () => tell({ type: "visible", on: on && !document.hidden });
+    const load = () => new Promise((done, fail) => { if (window.TiraPlate) { done(); return; } const s = document.createElement("script"); s.src = PLATE; s.onload = done; s.onerror = fail; document.head.append(s); });
+    function begin(fn) {
+      handle = fn;
+      for (const m of [size(), tint(), { type: "parts", p }, { type: "swap", on: swap }, { type: "speed", v: speed, still: reduced.matches, ahead: reduced.matches ? 2600 : 0 }]) handle(m);
+      seen(); waiting.forEach(handle); waiting = [];
+    }
+    function heard(m) {
+      if (m.type === "stats") { steps = m.steps; if ((m.p === p && m.border !== border) || (m.cut && !ready)) { if (m.p === p) border = m.border; ready ||= m.cut; words(); } numbers(); }
+      else if (m.type === "error") {
+        if (m.message) console.warn("border-rows:", m.message);
+        if (!worker) return;
+        worker.terminate(); worker = null; handle = null;
+        const fresh = h("canvas", { "aria-hidden": "true" });      // the old one belongs to the worker
+        canvas.replaceWith(fresh); canvas = fresh;
+        load().then(() => begin(window.TiraPlate.plain(canvas, heard)), () => {});
+      }
+    }
+
+    /* --- the reader */
+    let aim = null, timer = 0;
+    const lead = (at) => { clearTimeout(timer); aim = at; tell({ type: "pointer", at }); };
+    const spot = (e) => { const r = own.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
+    hit.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") try { hit.setPointerCapture(e.pointerId); } catch { /* the pointer is gone */ } lead(spot(e)); });
+    hit.addEventListener("pointermove", (e) => lead(spot(e)));
+    hit.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") lead(null); });
+    for (const k of ["pointerup", "pointercancel"]) hit.addEventListener(k, (e) => { if (e.pointerType === "touch") { clearTimeout(timer); timer = setTimeout(() => lead(null), 1200); } });
+    hit.addEventListener("keydown", (e) => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if ((!d && e.key !== "Escape") || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault(); e.stopPropagation();
+      const [a, b] = aim || [X + PW / 2, Y + PH / 3];
+      lead(d ? [clamp(a + 14 * d[0], X, X + PW), clamp(b + 14 * d[1], Y, Y + PH)] : null);
+    });
+    hit.addEventListener("blur", () => lead(null));
+    const T = tools(ui);
+    T.toggle("GPUs", ["2", "3", "4"].map((q) => [q, q]), "2", (v) => { p = +v; border = Math.min(border, p - 2); tell({ type: "parts", p }); all(); });
+    T.toggle("Speed", [["0", "Stop"], ["1", "Slow"], ["2", "Fast"]], String(speed), (v) => { speed = +v; again = false; tell({ type: "speed", v: speed }); all(); });
+    T.toggle("Exchange", [["on", "On"], ["off", "Off"]], "on", (v) => { again = !swap && v === "on"; swap = v === "on"; tell({ type: "swap", on: swap }); all(); });
+    T.button("Cool down", () => tell({ type: "cool" }));
+
+    /* --- the beginning */
+    if (byHand) load().then(() => begin(window.TiraPlate.plain(canvas, heard)), () => {});
+    else {
+      worker = new Worker(PLATE);
+      worker.onmessage = ({ data }) => heard(data);
+      worker.onerror = (e) => { e.preventDefault(); heard({ type: "error", message: e.message || "the worker didn't start" }); };
+      const off = canvas.transferControlToOffscreen(), w = worker;
+      w.postMessage({ type: "init", canvas: off }, [off]);
+      begin((m) => w.postMessage(m));
+      if (window.requestIdleCallback) requestIdleCallback(() => load().catch(() => {}), { timeout: 4000 });       // for paper
+    }
+    all();
+    new ResizeObserver(() => tell(size())).observe(own);
+    new IntersectionObserver((es) => { on = es[es.length - 1].isIntersecting; seen(); }, { rootMargin: "40px 0px" }).observe(own);
+    document.addEventListener("visibilitychange", seen);
+    new MutationObserver(() => tell(tint())).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    // On paper, there's a picture on white, always of the same moment.
+    V.onPaper(() => {
+      if (!window.TiraPlate || sheet) return;
+      sheet = h("canvas");
+      canvas.style.display = "none"; own.append(sheet);
+      window.TiraPlate.paper(sheet, { ...size(), dpr: 2 }, tint(), p);
+    }, true);
+    addEventListener("afterprint", () => { if (!sheet) return; sheet.remove(); sheet = null; canvas.style.display = ""; });
   });
 })();
