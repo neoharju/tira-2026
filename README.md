@@ -13,7 +13,6 @@ The English course has six parts. Parts I and II have the topics of the
 original course, but the text, the examples and the tasks are new, and the code
 is in C++23. A switch shows each example in Python. Parts III to VI continue
 the course, and they teach performance optimization. Part VI is not complete.
-`PLAN.md` gives the plan.
 
 The original course is also here, in Finnish and with Python. The site has two
 front pages: `/` is in English and `/fi/` is in Finnish. The button `FI` or
@@ -128,8 +127,7 @@ The icon of a chapter on the front page is `#c-<slug>` from
 `_includes/icons.html`. For a new chapter, set `glyph:` to one of the icons
 that exist, for example `glyph: osa14`.
 
-`PLAN.md` gives the topics, the tasks, the tools and the infrastructure of the
-course. The tasks are C++ code in `cpp/`: starting code, tests and, from week
+The tasks are C++ code in `cpp/`: starting code, tests and, from week
 17 on, benchmarks (see `cpp/README.md`). The `cpp/` folder is not a part of the
 website.
 
