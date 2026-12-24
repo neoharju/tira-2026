@@ -152,27 +152,48 @@ subject to a class. Thus they do not use the Simplified Technical English of
 this file and of the READMEs. These rules are for each chapter, and also for
 its bonus section:
 
-* **Say the thing.** Each sentence gives information: what we will do, what a
-  thing is, the next step, the result, or what the result means. The
-  information is in the main clause, at the start. There are no sentences that
-  only make an effect (hooks, slogans, surprises, last lines).
-* **A chapter starts with plain sentences:** what we have, what it cannot do,
-  what we will do now, and how.
-* **A section starts with its subject:** a definition, the next step, or the
-  problem that the last section left.
+* **A sentence shows how things are related:** what causes a thing, what it
+  needs, or what it makes possible. It does not only give the next fact.
+* **One thought leads, and the others depend on it.** A reason or a purpose
+  usually comes before the main clause, and a result comes after it. The text
+  does not connect main clauses in a chain with "and", "so" and "which".
+* **The text names a thing again** ("this table", "such keys"). It does not
+  use "it" and "they" in each sentence.
+* **The words are those of an educated lecturer.** Words such as "arise",
+  "require" and "correspond" are normal, and an informal word is sometimes
+  good. But English is a foreign language for most students. Thus the text
+  explains each technical word where it first occurs, and each idiom that a
+  reader cannot guess.
+* **The text says how sure a statement is**, and when a result is a surprise.
+  The facts in the text must support such a remark.
+* **"We" do the work, "I" have opinions, and "you" have doubts.** The short
+  forms of speech ("it's", "we'll", "don't") are permitted, but the long forms
+  occur next to them.
+* **A chapter or a section starts with the position of the reader:** what we
+  have, what is not satisfactory, and what we will do now.
+* **A new concept comes from a known one.** It gets its name after the text
+  shows what it does.
 * **A simple idea that fails** is a good example. The text says that it fails,
   and what the failure tells us.
 * **After a formula, a number, a table or a listing**, the text says what it
   means and where its limits are.
-* **Questions and jokes are rare.** The text answers a question immediately. A
-  joke is one short remark.
-* **"We" do the work, and "I" make comments.** The text uses the short forms of
-  speech ("it's", "we'll", "don't") and simple words. Only the technical words
-  are difficult, and each gets an explanation where it first occurs.
-* **There are no targets** for the length of a sentence or for the number of
-  questions, because such targets make a text artificial.
+* **A paragraph is one full step of an argument**, usually in five or six
+  sentences. It has no headline at the start and no moral at the end.
+* **The text does not hide its limits.** It says what it assumes, what it does
+  not include, and what is not known.
+* **No sentence is there only for its effect** (hooks, slogans, last lines).
+  The text answers a question immediately. Jokes are rare, and a joke is one
+  short remark.
+* **There are no targets** for the length of a sentence or for the frequency of
+  a word. Such targets make a text artificial. But long sentences and very
+  short ones occur next to each other.
 * **A task stays short and exact**, because the grade depends on its text.
 * The text is original. All numbers, code and links stay correct.
+
+The chapters of weeks 17–49 are older than these rules. Until somebody writes
+such a chapter again, it shows the correct structure, but not the voice. The
+teachers have a longer description of the voice, with examples. It is not in
+this repository. If the two do not agree, the longer description is correct.
 
 ## 3. Tools
 
