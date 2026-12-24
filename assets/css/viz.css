@@ -704,14 +704,14 @@ html.dark .viz { --vz-window: #1f2a3f; }
 .viz-stage.is-gpu > .viz-gpu { opacity: 1; }
 .viz-stage.is-gpu .gpu-under { background: transparent !important; }
 .viz-stage.is-gpu > :not(.viz-gpu) { position: relative; z-index: 1; }
-.viz-stage.is-gpu svg:not(.icon), .viz-stage.is-gpu :is(.sd-grid, .st-cells, .viz-cells) { opacity: 0; }
-.viz-stage.is-gpu svg:not(.icon) *, .viz-stage.is-gpu :is(.sd-grid, .st-cells, .viz-cells) * { transition: none !important; animation: none !important; }
+.viz-stage.is-gpu svg:not(.icon) { opacity: 0; }
+.viz-stage.is-gpu svg:not(.icon) * { transition: none !important; animation: none !important; }
 @media print {
   .viz-gpu { display: none; }
   .bd-wrap svg { min-width: 0 !important; }
   .viz-stage.is-gpu .bd-paper { display: block; }
   .pic-grip { display: none; }
-  .viz-stage.is-gpu svg:not(.icon), .viz-stage.is-gpu :is(.sd-grid, .st-cells, .viz-cells) { opacity: 1; }
+  .viz-stage.is-gpu svg:not(.icon) { opacity: 1; }
 }
 /* The numbers below a figure, and the names of its tools. */
 .en-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1.3rem; padding: .35rem .8rem .55rem; color: var(--fg-mute); font-size: .78rem; }

@@ -101,7 +101,7 @@
   /* ---------------------------------------------------- reading the drawing */
   const LIVE = /\bis-(cur|on|hit|hl|ok|bad|new|path|ans|found|act|asked|seen|sel|open|read|hot|less)\b/;
   const FLOW = /\bis-(on|path|cur|hl|flow|tree)\b/;
-  const FLAT = /\b(bd-area|bd-flat|sd-half|sd-reg|sd-byte|st-band|st-linebox|st-empty|vz-hull|vz-rect|st-pg-free|st-pg-garbage|st-area)\b/;
+  const FLAT = /\b(bd-area|bd-flat|vz-hull|vz-rect)\b/;
   let styles = new Map();
   function look(el, parent) {
     const up = parent && parent.getAttribute ? parent.getAttribute("class") || "" : "", up2 = parent && parent.parentNode && parent.parentNode.getAttribute ? parent.parentNode.getAttribute("class") || "" : "";
@@ -361,7 +361,6 @@
   function tfPoint(t, x, y) { const q = t.m; return [t.x - t.pk * q.e + t.pk * (q.a * x + q.c * y + q.e), t.y - t.pk * q.f + t.pk * (q.b * x + q.d * y + q.f)]; }
 
   /* ---------------------------------------------------------------- stages */
-  const CELLS = ".sd-grid, .st-cells, .viz-cells";
   let uid = 0;
   class Stage {
     constructor(el) {
@@ -431,7 +430,7 @@
       const r = this.reader;
       r.begin();
       let i = 0;
-      const sources = [...el.querySelectorAll(`svg, ${CELLS}`)].filter((q) => !q.classList.contains("icon") && !q.parentNode.closest("svg"));
+      const sources = [...el.querySelectorAll("svg")].filter((q) => !q.classList.contains("icon") && !q.parentNode.closest("svg"));
       this.panels(sources);
       for (const src of sources) {
         if (src.tagName === "svg") r.svg(src, i++); else r.cells(src, i++);

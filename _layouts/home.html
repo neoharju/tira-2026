@@ -58,8 +58,8 @@ layout: base
           <span class="chapter-name">{{ name }}</span>
           {%- if p.sections %}
           <span class="chapter-sections">
-            {%- for s in p.sections limit: 3 %}{{ s.title | default: s | remove: '"' | remove: "\" }}{% unless forloop.last %} · {% endunless %}{% endfor %}
-            {%- if p.sections.size > 3 %} · …{% endif -%}
+            {%- for s in p.sections limit: 3 %}{{ s.title | default: s | remove: '"' | remove: "\" }}{% unless forloop.last %}&nbsp;· {% endunless %}{% endfor %}
+            {%- if p.sections.size > 3 %}&nbsp;·&nbsp;…{% endif -%}
           </span>
           {%- endif %}
         </a>
