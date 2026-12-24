@@ -8,7 +8,7 @@ hash:
   /assets/js/home-worker.js: 355ad06940
   /assets/js/home.js: ca66ec811d
   /assets/js/site.js: 14fac2cbba
-  /assets/js/viz-atomic.js: 2d0c2c3bcb
+  /assets/js/viz-atomic.js: d4ccaca28f
   /assets/js/viz-balance.js: 7ddf8522b5
   /assets/js/viz-buckets.js: 8309d66b64
   /assets/js/viz-choices.js: bbe1c2110e
@@ -22,27 +22,27 @@ hash:
   /assets/js/viz-gpu.js: 312acf5aba
   /assets/js/viz-hardware.js: cf84bf5084
   /assets/js/viz-hashing.js: 61d9b7716b
-  /assets/js/viz-heap.js: 74eb224faa
+  /assets/js/viz-heap.js: f424ff1a0b
   /assets/js/viz-indexes.js: b1e484015e
   /assets/js/viz-kit.js: c2b221b78d
   /assets/js/viz-lanes.js: 6c2b57b312
   /assets/js/viz-lists.js: b3d2c5ec27
   /assets/js/viz-loops.js: 2a7841b301
-  /assets/js/viz-lsm.js: fb62c8be64
+  /assets/js/viz-lsm.js: 319af0f51c
   /assets/js/viz-matrix.js: 55fb9ee889
   /assets/js/viz-memory.js: 924803f3db
-  /assets/js/viz-mvcc.js: 0f586306fc
+  /assets/js/viz-mvcc.js: afaa22e01d
   /assets/js/viz-nearest.js: cfb031eae5
   /assets/js/viz-pages.js: 07b867c1cf
   /assets/js/viz-parse.js: 9216f07e8b
   /assets/js/viz-paths.js: 1e6cddc062
-  /assets/js/viz-perf.js: 1a5551ba0a
-  /assets/js/viz-query.js: 7c64327f90
+  /assets/js/viz-perf.js: 28690368ba
+  /assets/js/viz-query.js: ef41caa988
   /assets/js/viz-queues.js: fa0342dc5f
   /assets/js/viz-recursion.js: 81b9d3812c
   /assets/js/viz-scan.js: 0563da4b1f
   /assets/js/viz-search.js: d237b228e4
-  /assets/js/viz-service.js: 8d3da2b09e
+  /assets/js/viz-service.js: 0b899e1391
   /assets/js/viz-simd.js: d3051e1a0e
   /assets/js/viz-sort.js: abf2c48374
   /assets/js/viz-sorting.js: f4e74dcda6

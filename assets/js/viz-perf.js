@@ -43,13 +43,13 @@
       sets.forEach((q, m) => {
         const y = TOP[m], base = y + TALL, few = range(FEW, (i) => first + i), S = at > 3 ? stats(few.map((i) => q.v[i])) : q.all, on = at > 1, late = few.filter((i) => q.v[i] > 20).length;
         L.push({ k: `b${m}`, t: "line", x: X0, y: base, x2: X0 + PW, y2: base, c: "is-axis" });
-        L.push({ k: `n${m}`, t: "text", x: X(17), y: y + 34, s: NAME[m], c: "is-strong", f: 15 }, { k: `s${m}`, t: "text", x: X(17), y: y + 54, s: at > 3 ? `${late ? plural(late, "slow sample") : "no slow sample"} of ${FEW}` : `${plural(q.slow, "slow sample")} of ${comma(N)}`, f: 12.5 });
+        L.push({ k: `n${m}`, t: "text", x: X(17), y: y + 34, s: NAME[m], c: "is-strong is-over", f: 15 }, { k: `s${m}`, t: "text", x: X(17), y: y + 54, s: at > 3 ? `${late ? plural(late, "slow sample") : "no slow sample"} of ${FEW}` : `${plural(q.slow, "slow sample")} of ${comma(N)}`, c: "is-over", f: 12.5 });
         L.push({ k: `o${m}`, t: "text", x: X0 - 10, y: y + 6, a: "end", s: "first sample", f: 12, o: at ? 0 : 1 }, { k: `p${m}`, t: "text", x: X0 - 10, y: base - 6, a: "end", s: "last sample", f: 12, o: at ? 0 : 1 });
         // The three numbers of this core. In the last step they belong to 15 samples in a row.
-        L.push({ k: `i${m}`, t: "line", x: X(S.min), y: y - 8, x2: X(S.min), y2: base, c: "is-ok", o: on ? 1 : 0 }, { k: `it${m}`, t: "text", x: X(S.min) - 6, y: y - 12, a: "end", s: `minimum ${us(S.min)}`, c: "is-ok is-strong", f: 13, o: on ? 1 : 0 });
-        L.push({ k: `d${m}`, t: "line", x: X(S.med), y: y - 8, x2: X(S.med), y2: base, c: "is-cur", o: on ? 1 : 0 }, { k: `dt${m}`, t: "text", x: X(S.med) + 6, y: y - 12, a: "start", s: `median ${us(S.med)}`, c: "is-cur is-strong", f: 13, o: on ? 1 : 0 });
+        L.push({ k: `i${m}`, t: "line", x: X(S.min), y: y - 8, x2: X(S.min), y2: base, c: "is-ok", o: on ? 1 : 0 }, { k: `it${m}`, t: "text", x: X(S.min) - 6, y: y - 12, a: "end", s: `minimum ${us(S.min)}`, c: "is-ok is-strong is-over", f: 13, o: on ? 1 : 0 });
+        L.push({ k: `d${m}`, t: "line", x: X(S.med), y: y - 8, x2: X(S.med), y2: base, c: "is-cur", o: on ? 1 : 0 }, { k: `dt${m}`, t: "text", x: X(S.med) + 6, y: y - 12, a: "start", s: `median ${us(S.med)}`, c: "is-cur is-strong is-over", f: 13, o: on ? 1 : 0 });
         const mx = X(S.mean), far = mx > X(5), tx = far ? mx : X(4.62);
-        L.push({ k: `m${m}`, t: "line", x: mx, y: y + 16, x2: mx, y2: base, c: "is-c0 is-bold", o: at > 2 ? 1 : 0, g: at === 3 && far ? 0.3 : 0 }, { k: `ml${m}`, t: "line", x: mx, y: y + 16, x2: tx, y2: y + 16, c: "is-c0 is-bold", o: at > 2 && !far ? 1 : 0 }, { k: `mt${m}`, t: "text", x: tx + 7, y: y + 16, a: "start", s: `mean ${us(S.mean)}`, c: "is-c0 is-strong", f: 14, o: at > 2 ? 1 : 0 });
+        L.push({ k: `m${m}`, t: "line", x: mx, y: y + 16, x2: mx, y2: base, c: "is-c0 is-bold", o: at > 2 ? 1 : 0, g: at === 3 && far ? 0.3 : 0 }, { k: `ml${m}`, t: "line", x: mx, y: y + 16, x2: tx, y2: y + 16, c: "is-c0 is-bold", o: at > 2 && !far ? 1 : 0 }, { k: `mt${m}`, t: "text", x: tx + 7, y: y + 16, a: "start", s: `mean ${us(S.mean)}`, c: "is-c0 is-strong is-over", f: 14, o: at > 2 ? 1 : 0 });
         if (at > 3) {
           const pile = {};
           for (const i of few) { const b = q.v[i] > 20 ? "s" : "f", n = (pile[b] = (pile[b] || 0) + 1) - 1, cols = b === "f" ? 3 : 1; L.push({ k: `f${m}-${i}`, t: "dot", x: b === "f" ? X(4.32) + 9 * ((n % cols) - 1) : X(q.v[i]), y: base - 6 - 9 * Math.floor(n / cols), r: 4, c: `${b === "s" ? "is-bad" : "is-c5"} is-f`, start: [X0 + PW * q.hx[i], y + TALL * q.hy[i]], delay: 0.02 * n, g: b === "s" ? 0.3 : 0 }); }
@@ -129,7 +129,7 @@
           L.push(...curve(`c${k}`, pts, `${COL[k]} is-bold`));
           const v = sim.at(k, 99);
           if (k) L.push({ k: "p99", t: "text", x: P(99), y: py - 11, s: "p99", c: "is-strong", f: 13 }, { k: "p99l", t: "line", x: P(99), y: py, x2: P(99), y2: py + ph, c: "is-dash" });
-          L.push({ k: `d${k}`, t: "dot", x: P(99), y: Y(v), r: 5, c: `${COL[k]} is-f`, g: 0.3 }, { k: `dt${k}`, t: "text", x: P(99) + (k ? -10 : 9), y: k ? Y(v) - 7 : Y(pause < 30 ? pause : v) - 13, a: k ? "end" : "start", s: `${fmt(v)} ms`, c: `is-strong ${COL[k]}`, f: 14 });
+          L.push({ k: `d${k}`, t: "dot", x: P(99), y: Y(v), r: 5, c: `${COL[k]} is-f`, g: 0.3 }, { k: `dt${k}`, t: "text", x: P(99) + (k ? -10 : 9), y: k ? Y(v) - 7 : Y(pause < 30 ? pause : v) - 13, a: k ? "end" : "start", s: `${fmt(v)} ms`, c: `is-strong is-over ${COL[k]}`, f: 14 });
         }
       }
       board.draw(L, instant);

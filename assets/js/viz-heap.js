@@ -82,7 +82,7 @@
         x += w;
       }
       if (top) list.push({ k: "top", t: "text", x: x + (top * U) / 2, y: Y, s: "free", c: "is-tick" });
-      if (lastUsed) list.push({ k: "last", t: "text", x: place.get(lastUsed), y: Y + BH / 2 + 16, s: "the last block", c: "is-strong", f: 11.5, a: place.get(lastUsed) > W - 60 ? "end" : "middle" });
+      if (lastUsed) list.push({ k: "last", t: "text", x: place.get(lastUsed) + 11, y: Y + BH / 2 + 16, s: "the last block", c: "is-strong is-over", f: 11.5, a: "end" });
       list.push({ k: "start", t: "line", x: X0 - 5, y: Y - 40, x2: X0 - 5, y2: Y + 40, c: "is-bold is-axis" });
       list.push({ k: "end", t: "line", x: end + 5, y: Y - 40, x2: end + 5, y2: Y + 40, c: "is-cur is-bold" }, { k: "endt", t: "text", x: end + 13, y: Y - 40, s: "the end", a: "start", c: "is-cur" });
       // The two kinds of lists. Each entry points to its chunk.
@@ -708,7 +708,7 @@
         list.push(...curve(`k${r}`, curveOf.map((p) => [g.X(p[0]), g.Y(p[q.v])]), `${q.c} is-bold`, { g: 0.15 }));
         list.push({ k: `v${r}`, t: "line", x: g.X(depth), y: GY[r] + GH, x2: g.X(depth), y2: g.Y(now[q.v]), c: `${q.c} is-dash` }, { k: `p${r}`, t: "dot", x: g.X(depth), y: g.Y(now[q.v]), r: 7, c: `${q.c} is-f is-on`, z: 0.8 });
         const first = level < 2;   // above the point: there the curve is never in the way
-        list.push({ k: `t${r}`, t: "text", x: g.X(depth) + (first ? -5 : -10), y: g.Y(now[q.v]) - (first ? 19 : 13), s: r ? `${comma(now[2])} µs` : comma(Math.round(now[1] / 100) * 100), a: first ? "start" : "end", c: "is-num", f: 13.5 });
+        list.push({ k: `t${r}`, t: "text", x: g.X(depth) + (first ? -5 : -10), y: g.Y(now[q.v]) - (first ? 19 : 13), s: r ? `${comma(now[2])} µs` : comma(Math.round(now[1] / 100) * 100), a: first ? "start" : "end", c: "is-num is-over", f: 13.5 });
       });
       board.draw(list, instant);
       const work = busy.filter(Boolean).length, more = `(${CURVE ? "The curves are from our laptop, and the SSD on the left is a model." : "This is a model, in which a read needs one chip for 60 µs."})`;

@@ -620,7 +620,7 @@
       const line = (k, two, c) => curve(k, range(45, (j) => { const v = Math.exp(Math.log(2000) * j / 44); return [g.X(v), g.Y(100 * meets(v, two))]; }), `${c} is-bold`, { g: 0.12 });
       list.push({ k: "gn", t: "text", x: GX, y: 24, s: "requests that wait for a slow server", a: "start", c: "is-strong", f: 13 }, ...g.shapes, ...line("c1", false, "is-c0"));
       if (hedge) list.push(...line("c2", true, "is-c1"));
-      [[false, "is-c0"], hedge && [true, "is-c1"]].filter(Boolean).forEach(([two, c], j) => { const v = 100 * meets(n, two); list.push({ k: `gp${j}`, t: "dot", x: g.X(n), y: g.Y(v), r: 7, c: `${c} is-f is-on`, z: 0.8 }, !(j === 0 && hedge && common) && { k: `gt${j}`, t: "text", x: g.X(n) + (n < 8 ? 2 : -11), y: g.Y(v) + (v > 88 ? 17 : -14), s: `${v < 10 ? v.toFixed(1) : Math.round(v)} %`, a: n < 8 ? "start" : "end", c: `is-num ${c}`, f: 14 }); });
+      [[false, "is-c0"], hedge && [true, "is-c1"]].filter(Boolean).forEach(([two, c], j) => { const v = 100 * meets(n, two); list.push({ k: `gp${j}`, t: "dot", x: g.X(n), y: g.Y(v), r: 7, c: `${c} is-f is-on`, z: 0.8 }, !(j === 0 && hedge && common) && { k: `gt${j}`, t: "text", x: g.X(n) + (j ? (n < 8 ? 52 : n > 600 ? -11 : 11) : n < 8 ? 2 : -11), y: g.Y(v) + (v > 88 ? 17 : -14), s: `${v < 10 ? v.toFixed(1) : Math.round(v)} %`, a: n < 8 || (j && n <= 600) ? "start" : "end", c: `is-num is-over ${c}`, f: 14 }); });
       // How long do the requests take? Computed from the distribution of one answer, not from this one example.
       const X = (v) => GX + (Math.min(v, 60) / 60) * GW;
       [[false, "is-c0", 288, "with one question"], hedge && [true, "is-c1", 374, "with a second question"]].filter(Boolean).forEach(([two, c, y, name], j) => {

@@ -678,12 +678,13 @@
       if (end) {
         const xe = X(T), right = xe + 112 < X1, ends = range(P, () => 0);
         if (!right) for (let k = 1; k < n; k++) ends[run.by[k]] = Math.max(ends[run.by[k]], run.at[k]);
-        const last = ends.indexOf(Math.max(...ends)), free = ends.indexOf(Math.min(...ends)), ly = right ? RY + RH / 2 - 9 : rowY(last === P - 1 ? last - 1 : last + 1) + h / 2;
+        const last = ends.indexOf(Math.max(...ends)), free = ends.indexOf(Math.min(...ends)), next = last === P - 1 ? last - 1 : last + 1, ly = right ? RY + RH / 2 - 9 : rowY(next) + h / 2;
+        const left = !right && free === next && X(best) + 300 > xe;     // both labels are in one row, so the second one goes to the other side of its line
         if (P > 1) list.push({ k: "bestl", t: "line", x: X(best), y: RY - 6, x2: X(best), y2: AY, c: "is-ok is-dash" });
         list.push({ k: "endl", t: "line", x: xe, y: RY - 6, x2: xe, y2: AY, c: "is-cur is-bold", g: 0.5 }, { k: "endt", t: "text", x: right ? xe + 14 : xe - 14, y: P > 1 ? ly : rowY(0) + h + 18, s: `${comma(T)} steps`, a: right ? "start" : "end", c: "is-strong", f: 15 });
         const text = "the best possible:", wide = xe + 170 < X1;
         if (P > 1 && right) list.push({ k: "endb", t: "text", x: xe + 14, y: ly + 21, s: wide ? `${text} ${comma(best)}` : text, a: "start", c: "is-ok", f: 12.5 }, ...(wide ? [] : [{ k: "endc", t: "text", x: xe + 14, y: ly + 38, s: comma(best), a: "start", c: "is-ok", f: 12.5 }]));
-        else if (P > 1) list.push({ k: "endb", t: "text", x: X(best) + 9, y: rowY(free) + h / 2, s: `${text} ${comma(best)}`, a: "start", c: "is-ok", f: 12.5 });
+        else if (P > 1) list.push({ k: "endb", t: "text", x: X(best) + (left ? -9 : 9), y: rowY(free) + h / 2, s: `${text} ${comma(best)}`, a: left ? "end" : "start", c: "is-ok is-over", f: 12.5 });
       }
       board.draw(list, instant);
       show([["steps", comma(f ? now : 0)], ...(way === "steal" ? [["steals", comma(run.steals.filter((q) => q.at < now).length)]] : []), ...(end ? [["the workers were busy", `${Math.round((100 * n) / (P * T))}%`], ["times faster than one worker", (n / T).toFixed(2), "is-cur"]] : [])]);
