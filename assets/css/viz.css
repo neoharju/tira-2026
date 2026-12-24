@@ -500,6 +500,8 @@ html.dark .viz {
   --vz-r0: #4f9cf9; --vz-r1: #9b8cf2; --vz-r2: #f17ac0; --vz-r3: #f2814f; --vz-r4: #f7c548;
 }
 .bd-wrap { position: relative; isolation: isolate; overflow: auto hidden; overscroll-behavior-x: contain; }   /* if it could scroll by a single pixel, the page would stop there */
+/* In a window of a laptop, a figure is a little narrower than its board wants to be. The board gets smaller there, and only on a phone it scrolls. */
+@container viz (min-width: 600px) { .bd-wrap svg { min-width: 0 !important; } }
 .bd { display: block; width: 100%; height: auto; margin: 0 auto; overflow: visible; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .bd .is-c0 { --tone: var(--vz-c0); } .bd .is-c1 { --tone: var(--vz-c1); } .bd .is-c2 { --tone: var(--vz-c2); } .bd .is-c3 { --tone: var(--vz-c3); }
 .bd .is-c4 { --tone: var(--vz-c4); } .bd .is-c5 { --tone: var(--vz-c5); } .bd .is-c6 { --tone: var(--vz-c6); } .bd .is-c7 { --tone: var(--vz-c7); }
