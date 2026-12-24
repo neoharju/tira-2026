@@ -831,8 +831,14 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     if (mid >= 0) { const d = far(x2 - x, y2 - y) || 1, nx = (y - y2) / d, ny = (x2 - x) / d, [mx, my] = P(mid), q = (mx - x) * nx + (my - y) * ny > 0 ? -Math.min(44, 0.24 * d) : Math.min(44, 0.24 * d); e.q = [(x + x2) / 2 + q * nx, (y + y2) / 2 + q * ny]; }
     return e;
   }
-  // The place of its weight.
-  const weightAt = (e) => { if (!e.q) return beside(e.x, e.y, e.x2, e.y2, 11); const mx = (e.x + e.x2) / 2, my = (e.y + e.y2) / 2, d = far(e.q[0] - mx, e.q[1] - my) || 1, z = 0.5 + 15 / d; return [mx + z * (e.q[0] - mx), my + z * (e.q[1] - my)]; };
+  // The place of its weight: beside the middle of the edge. Two weights stand further along, where no shortcut crosses them.
+  const ALONG = { "m5-8": 0.7, "m5-7": 0.7 };
+  const weightAt = (e) => {
+    const t = ALONG[e.k] || 0.5, z = 2 * t - 1;
+    if (!e.q) return beside(e.x + z * (e.x2 - e.x), e.y + z * (e.y2 - e.y), e.x2, e.y2, 11);
+    const nx = e.q[0] - (e.x + e.x2) / 2, ny = e.q[1] - (e.y + e.y2) / 2, d = far(nx, ny) || 1, on = (a, b, c) => (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c;
+    return [on(e.x, e.q[0], e.x2) + (15 * nx) / d, on(e.y, e.q[1], e.y2) + (15 * ny) / d];
+  };
   const key2 = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
   // The edges between the nodes that are left: [a, b, weight, middle node or -1], with a < b.
   function rest(K) { const list = []; for (let u = 0; u < K.n; u++) if (!K.gone[u]) K.out[u].forEach((a, v) => { if (u < v) list.push([u, v, ...a]); }); return list; }
@@ -1030,8 +1036,8 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       if (!P) {
         const X = 144, U = 10;
         [0, 1].forEach((d) => {
-          const y = 322 + 26 * d, k = f.key[d];
-          list.push({ k: `kn${d}`, t: "text", x: X - 9, y, s: d ? "backward" : "forward", a: "end", c: tone[d], f: 12.5 }, { k: `kb${d}`, t: "area", x: X, y: y - 8, w: Math.max(2, (k < 0 ? 0 : k) * U), h: 16, r: 4, c: `bd-solid ${tone[d]}`, o: k < 0 ? 0 : 1, time: 0.5 }, { k: `kt${d}`, t: "text", x: X + (k < 0 ? 0 : k * U) + 8, y, s: f.stop[d] ? "stopped" : k < 0 ? "no nodes left" : `smallest key ${k}`, a: "start", f: 12, time: 0.5 });
+          const y = 322 + 26 * d, k = f.key[d], end = X + Math.max(0, k) * U + 8, word = f.stop[d] ? "stopped" : k < 0 ? "no nodes left" : `smallest key ${k}`, line = X + f.mu * U;
+          list.push({ k: `kn${d}`, t: "text", x: X - 9, y, s: d ? "backward" : "forward", a: "end", c: tone[d], f: 12.5 }, { k: `kb${d}`, t: "area", x: X, y: y - 8, w: Math.max(2, (k < 0 ? 0 : k) * U), h: 16, r: 4, c: `bd-solid ${tone[d]}`, o: k < 0 ? 0 : 1, time: 0.5 }, { k: `kt${d}`, t: "text", x: line > end - 5 && line < end + 6.6 * word.length ? line + 8 : end, y, s: word, a: "start", f: 12, time: 0.5 });   // not across the line of mu
         });
         if (f.mu < Infinity) list.push({ k: "mu", t: "line", x: X + f.mu * U, y: 308, x2: X + f.mu * U, y2: 360, c: "is-ok is-bold is-dash" }, { k: "mut", t: "text", x: X + f.mu * U, y: 372, s: `mu = ${f.mu}`, c: "is-strong is-ok", f: 13 });
       } else list.push({ k: "sum", t: "text", x: 219, y: 336, s: `length ${f.mu}`, c: "is-strong is-ok", f: 15 });

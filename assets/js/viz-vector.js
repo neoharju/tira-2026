@@ -140,6 +140,7 @@
     tool.toggle("Vectors", [["plain", "as they are"], ["unit", "all of length 1"]], "plain", (m) => { unit = m === "unit"; draw(true); });
     board.drag((key, x, y) => { q = [clamp(x, 14, W - 14) - O[0], clamp(y, 14, H - 14) - O[1]]; const l = len(q); if (l < 30) q = [(30 * q[0]) / l, (30 * q[1]) / l]; draw(false); });
     draw(false, true);
+    board.follow(O[0] + q[0], true);                                   // a phone shows the part around q
   });
 
   /* ------------------------------------------------------------ k-means */
@@ -578,9 +579,10 @@
         T.forEach((v, c) => {
           const x = X(16 * h + c), used = t === "shuffle" && codes[j].slice(16 * h, 16 * h + 16).includes(c);
           L.push({ k: `i${h}-${c}`, t: "text", x, y: 62, s: `${c}`, c: "is-tick", f: 10 });
-          L.push(loaded ? { k: `t${h}-${c}`, t: "cell", x, y: 40, w: LW - 2, h: 26, r: 4, c: "is-v is-f", v: v / 255, s: `${v}`, f: 11, g: used ? 0.25 : 0, z: used ? 0.7 : 0.2 } : { k: `t${h}-${c}`, t: "cell", x, y: 40, w: LW - 2, h: 26, r: 4, c: "is-slot", s: "" });
+          L.push(loaded ? { k: `t${h}-${c}`, t: "cell", x, y: 40, w: LW - 2, h: 26, r: 4, c: "is-v is-f is-mono", v: v / 255, s: `${v}`, f: 11, g: used ? 0.25 : 0, z: used ? 0.7 : 0.2 } : { k: `t${h}-${c}`, t: "cell", x, y: 40, w: LW - 2, h: 26, r: 4, c: "is-slot", s: "" });
         });
       }
+      const sums = [];                                                 // they come after the line of the limit, which stops around them
       for (let i = 0; i < 32; i++) {
         const c = codes[j][i], h = i < 16 ? 0 : 1, from = [X(16 * h + c), 40];
         L.push(loaded ? { k: `c${i}`, t: "cell", x: X(i), y: rowC, w: LW - 2, h: 24, r: 4, c: "is-mono", s: `${c}`, f: 12, g: 0 } : { k: `c${i}`, t: "cell", x: X(i), y: rowC, w: LW - 2, h: 24, r: 4, c: "is-slot", s: "" });
@@ -588,12 +590,12 @@
         // The sum of a vector grows by one piece per part, as high as its value.
         let y = BASE;
         for (let p = 0; p < done; p++) { const v = value[p][i], tall = Math.max(2, v * SCALE), good = t === "compare" && total[i] < limit; L.push({ k: `v${p}-${i}`, t: "cell", x: X(i), y: y - tall / 2, w: LW - 5, h: tall - 1, r: 2, c: "is-v is-f", v: v / 255, s: "", g: good ? 0.2 : 0, o: t !== "compare" || good ? 1 : 0.32, ...(now("add") && p === j ? { time: 0.75, ease: "io" } : {}) }); y -= tall; }
-        if (t === "shuffle") L.push({ k: `v${j}-${i}`, t: "cell", x: X(i), y: rowV, w: LW - 2, h: 24, r: 4, c: "is-v is-f", v: value[j][i] / 255, s: `${value[j][i]}`, f: 11, g: 0.1, z: 0.8, ...(now("shuffle") ? { start: [from[0], from[1], LW - 2, 26], time: 0.95, ease: "io", hop: 0 } : {}) });
+        if (t === "shuffle") L.push({ k: `v${j}-${i}`, t: "cell", x: X(i), y: rowV, w: LW - 2, h: 24, r: 4, c: "is-v is-f is-mono", v: value[j][i] / 255, s: `${value[j][i]}`, f: 11, g: 0.1, z: 0.8, ...(now("shuffle") ? { start: [from[0], from[1], LW - 2, 26], time: 0.95, ease: "io", hop: 0 } : {}) });
         else if (t !== "compare") L.push({ k: `vs${i}`, t: "cell", x: X(i), y: rowV, w: LW - 2, h: 24, r: 4, c: "is-slot", s: "" });
-        if (t === "compare" && total[i] < limit) L.push({ k: `a${i}`, t: "text", x: X(i), y: y - 11, s: `${total[i]}`, c: "is-ok is-num", f: 11.5 });
+        if (t === "compare" && total[i] < limit) sums.push({ k: `a${i}`, t: "text", x: X(i), y: y - 11, s: `${total[i]}`, c: "is-ok is-num is-over", f: 11.5 });
       }
       L.push({ k: "base", t: "line", x: X0, y: BASE, x2: X(31) + LW / 2, y2: BASE, c: "is-axis" });
-      if (t === "compare") L.push({ k: "lim", t: "line", x: X0 - 4, y: BASE - limit * SCALE, x2: X(31) + LW / 2 + 4, y2: BASE - limit * SCALE, c: "is-ok is-dash is-thin", start: [X0 - 4, BASE - limit * SCALE], time: 0.6 }, { k: "lt", t: "text", x: X0 - 12, y: BASE - limit * SCALE, a: "end", s: `${limit}`, c: "is-ok is-num", f: 12.5 });
+      if (t === "compare") L.push({ k: "lim", t: "line", x: X0 - 4, y: BASE - limit * SCALE, x2: X(31) + LW / 2 + 4, y2: BASE - limit * SCALE, c: "is-ok is-dash is-thin", start: [X0 - 4, BASE - limit * SCALE], time: 0.6 }, { k: "lt", t: "text", x: X0 - 12, y: BASE - limit * SCALE, a: "end", s: `${limit}`, c: "is-ok is-num", f: 12.5 }, ...sums);
       board.draw(L, instant);
       const shuffles = t === "start" ? 0 : t === "load" ? j : j + 1, good = total.filter((v) => v < limit).length;
       show([["lookups", String(32 * shuffles)], ["shuffle instructions", String(shuffles), "is-ok"]]);
@@ -635,7 +637,7 @@
       L.push(...curve("arc", arc, "is-strong is-line", { o: 0.9 }));
       const mid = arc[8], ml = Math.hypot(mid[0] - O[0], mid[1] - O[1]) || 1;
       for (const [k, v, c, s] of [["a", a, "is-c5", "a"], ["b", b, "is-c0", "b"]]) { const e = tip(v, lens[k] - 13), t = tip(v, lens[k]); L.push({ k: `s${k}`, t: "line", x: O[0], y: O[1], x2: e[0], y2: e[1], c: `${c} is-wide`, head: 12, g: 0.25 }); L.push({ k: `t${k}`, t: "dot", x: t[0], y: t[1], r: 12, s, f: 14, c: `is-f is-grab ${c}`, z: 1, g: 0.4, say: `arrow ${s}` }); }
-      if (th > 0.55) L.push({ k: "th", t: "text", x: O[0] + ((mid[0] - O[0]) / ml) * 78, y: O[1] + ((mid[1] - O[1]) / ml) * 78, s: deg(th), c: "is-num is-strong", f: 15 });
+      if (th > 0.55) L.push({ k: "th", t: "text", x: O[0] + ((mid[0] - O[0]) / ml) * 78, y: O[1] + ((mid[1] - O[1]) / ml) * 78, s: deg(th), c: "is-num is-strong is-over", f: 15 });
       L.push({ k: "o", t: "dot", x: O[0], y: O[1], r: 4, c: "is-f is-c7", g: 0, z: 0.2 });
 
       // The two hashes, one bit per line, and their difference.
@@ -870,7 +872,7 @@
     const web = new Lines(board, [[mix("var(--vz-edge)", 90), 0.9], [mix("var(--vz-c1)", 88), 1.5]], { fade: 0.02 });
     const cloud = new Points(board, [0, 0, W, H], { palette: [mix("var(--fg)", 62), "var(--vz-c5)", "var(--fg)"], size: 2.7 });
     const sx = spots.map((p) => p[0] / W), sy = spots.map((p) => p[1] / H), xs = P.map((p) => p[0] / W), ys = P.map((p) => p[1] / H);
-    let kind = "near", q = [640, 250], path = [], work = [], nearestToQ = 0;
+    let kind = "near", q = [640, 250], path = [], work = [], nearestToQ = 0, held = false;
 
     // The links appear one after another in the order in which the points were inserted.
     function grow(instant) {
@@ -895,11 +897,12 @@
       for (let j = 1; j <= i; j++) { const a = P[path[j - 1]], b = P[path[j]]; L.push({ k: `p${j}`, t: "line", x: a[0], y: a[1], x2: b[0], y2: b[1], c: "is-cur is-wide", g: 0.25, start: [...a], time: 0.5, ease: "io" }); }
       for (let j = 0; j < i; j++) L.push({ k: `v${j}`, t: "dot", x: P[path[j]][0], y: P[path[j]][1], r: 4.5, c: "is-f is-cur", g: 0, z: 0.4 });
       const S = P[start], T = P[nearestToQ];
-      L.push({ k: "st", t: "text", x: S[0], y: S[1] - 17, s: "start", c: "is-strong", f: 13 });
+      L.push({ k: "st", t: "text", x: S[0], y: S[1] - 17, s: "start", c: "is-strong is-over", f: 13 });
       if (end) L.push({ k: "near", t: "dot", x: T[0], y: T[1], r: 11, c: "is-ok is-ring", g: 0.4, z: 0 });
       L.push({ k: "me", t: "dot", x: P[v][0], y: P[v][1], r: 8, c: `is-f ${end ? (good ? "is-ok" : "is-bad") : "is-cur"}`, g: 0.7, z: 0.9, time: 0.5, ease: "io" });
       L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11.5, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
       board.draw(L, instant);
+      if (!held) board.follow(end ? (P[v][0] + q[0]) / 2 : P[v][0], instant);
       const { share } = painted(kind);
       show([["steps", String(i)], ["distances", String(work[i])], ["places of q where it works", pct(100 * share), share > 0.5 ? "is-ok" : ""]]);
       ui.setCaption(end ? (good ? `No point lies inside the circle any more, so the search has found **the nearest point** after ${plural(i, "step")}. The green places are those where a query finds its nearest point.`
@@ -909,7 +912,7 @@
     }
     grow(true);
     const player = new Player(fig, { frames: make(), interval: 900, apply: draw });
-    board.drag((key, x, y) => { q = [clamp(x, 6, W - 6), clamp(y, 6, H - 6)]; player.touched = true; const f = make(); player.setFrames(f); player.go(f.length - 1, true); });
+    board.drag((key, x, y) => { q = [clamp(x, 6, W - 6), clamp(y, 6, H - 6)]; player.touched = held = true; const f = make(); player.setFrames(f); player.go(f.length - 1, true); held = false; });
     tools(ui).toggle("Links", [["near", "3 nearest"], ["small", "small world"]], kind, (k) => { kind = k; player.touched = true; player.setFrames(make()); grow(false); if (reduced.matches) player.go(player.frames.length - 1, true); else setTimeout(() => { if (player.i === 0 && !player.playing) player.play(); }, 1900); });
     player.playWhenVisible();
   });
@@ -1039,7 +1042,7 @@
       RECALL.forEach(([name, a, b], j) => {
         const y0 = 226 + 88 * j, BW = W - RX - 66;
         L.push({ k: `rn${j}`, t: "text", x: RX, y: y0, a: "start", s: name, f: 12.5 });
-        [[a, "M nearest", !smart, "is-bad"], [b, "heuristic", smart, "is-ok"]].forEach(([v, s, on, c], e) => { const y = y0 + 22 + 25 * e; L.push({ k: `rb${j}${e}`, t: "cell", x: RX + (BW * v) / 2, y, w: BW * v, h: 20, r: 4, c: `is-f ${c}`, s, f: 12, g: 0, o: on ? 1 : 0.42 }, { k: `rv${j}${e}`, t: "text", x: W - 6, y, a: "end", s: e || j === 0 ? v.toFixed(3) : v.toFixed(2), c: `is-num ${c}`, f: 14, o: on ? 1 : 0.6 }); });
+        [[a, "M nearest", !smart, "is-bad"], [b, "heuristic", smart, "is-ok"]].forEach(([v, s, on, c], e) => { const y = y0 + 22 + 25 * e; L.push({ k: `rb${j}${e}`, t: "cell", x: RX + (BW * v) / 2, y, w: BW * v, h: 20, r: 4, c: on ? `is-f ${c}` : c, s, f: 12, g: 0, o: on ? 1 : 0.75 }, { k: `rv${j}${e}`, t: "text", x: W - 6, y, a: "end", s: e || j === 0 ? v.toFixed(3) : v.toFixed(2), c: `is-num ${c}`, f: 14, o: on ? 1 : 0.75 }); });
       });
       board.draw(L, instant);
       const rank = (v) => list.indexOf(v) + 1, who = f.group && [...new Set(f.group.map((e) => rank(e[1])))];

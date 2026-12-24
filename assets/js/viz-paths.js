@@ -275,7 +275,7 @@
       // The mask: one bit for each lane, 1 where the minimum is equal to the key.
       L.push({ k: "lm", t: "text", x: 112, y: YB, a: "end", s: "mask", c: "is-strong", f: 13, o: found ? 1 : 0.45 });
       for (let j = 0; j < 8; j++) L.push(found ? { k: `m${j}`, t: "cell", x: X(j), y: YB, w: 34, h: 28, r: 7, s: keys[j] === min ? "1" : "0", f: 15, c: `is-mono${keys[j] === min ? " is-ok is-f" : ""}`, start: [X(j), R[3]], g: keys[j] === min ? 0.3 : 0, z: 0.4 } : { k: `ms${j}`, t: "cell", x: X(j), y: YB, w: 34, h: 28, r: 7, c: "is-slot" });
-      if (end && win) L.push(...V.kit.bracket("cz", X(0) - 17, X(win - 1) + 17, YB + 15, ""));
+      if (end && win) L.push(...V.kit.bracket("cz", X(0) - 17, X(win - 1) + 17, YB + 22, "", { up: false }));
       board.draw(L, instant);
       board.follow(found ? X(win) : W / 2, instant);
       ui.setCaption(say(f, min, win));
