@@ -523,6 +523,7 @@ html.dark .viz {
 .bd-text.is-num { fill: var(--fg); font: 700 13px var(--vz-mono); }
 .bd-text.is-tick { fill: var(--fg-faint); font: 600 10.5px var(--vz-mono); }
 .bd-text.is-code { fill: var(--fg-soft); font: 600 12px var(--vz-mono); }
+.bd-text.is-over { stroke: color-mix(in srgb, var(--fig) 82%, transparent); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }      /* a word above lines: they stop around it */
 .bd-text:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done) { fill: var(--tone); }
 /* On a light page, letters in the paler colours have to be darker than the shapes, and the pale fills need dark letters. */
 html:not(.dark) .bd-text:is(.is-c0, .is-c2, .is-c4, .is-c5) { fill: color-mix(in srgb, var(--tone) 70%, #1a1206); }
