@@ -453,6 +453,10 @@
   fi: "funktio"
   text: "A piece of code with a name. It gets some values, and it gives back a result."
   week: 1
+- en: "fused operators"
+  fi: ""
+  text: "Several operators of a query in a single kernel or loop. A row stays in the registers from one operator to the next, so nothing goes to the memory in between."
+  week: 47
 - en: "fuzzer"
   fi: ""
   text: "A program that tests our code with millions of random inputs, and keeps the ones that reach new parts of it."
@@ -537,6 +541,10 @@
   fi: "konekäsky"
   text: "One step of the CPU, such as an addition or a load from memory."
   week: 17
+- en: "interpreter"
+  fi: ""
+  text: "A program that goes through a list of steps, looks at each step, and does what it says. It works for every list, but it's slower than machine code that was made for one of them."
+  week: 47
 - en: "intrinsic"
   fi: ""
   text: "A function in C++ that becomes one vector instruction, such as `_mm256_add_ps`."
@@ -741,6 +749,14 @@
   fi: "solmu"
   text: "An element of a graph or a tree. A node of a graph is also called a *vertex*."
   week: 7
+- en: "NULL"
+  fi: ""
+  text: "The mark for a row of a column that has no value. A column has a bitmap that says which of its rows have one."
+  week: 47
+- en: "NVRTC"
+  fi: ""
+  text: "A library with the CUDA compiler. A program can write a kernel as text, compile it while it runs, and then start it."
+  week: 47
 - en: "object"
   fi: "olio"
   text: "A value whose type is a class."
@@ -1109,6 +1125,10 @@
   fi: "läpäisykyky"
   text: "How many operations are finished in a unit of time."
   week: 17
+- en: "tile"
+  fi: ""
+  text: "A piece of the data, for example 2,048 rows, that a block of threads works on in its shared memory before it writes the results."
+  week: 47
 - en: "time complexity"
   fi: "aikavaativuus"
   text: "How the time of an algorithm grows with the size of its input."
@@ -1161,6 +1181,10 @@
   fi: "virtuaalimuisti"
   text: "Every program has addresses of its own, and the CPU translates them into places in the real memory."
   week: 25
+- en: "vote"
+  fi: ""
+  text: "An instruction for all lanes of a warp. Each lane says yes or no, and all of them get a word with the 32 answers, or only hear if there was a yes."
+  week: 47
 - en: "warp"
   fi: ""
   text: "A group of 32 threads on a GPU that execute the same instruction at the same time."

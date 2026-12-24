@@ -269,3 +269,13 @@ week46:
     41: a counter for the work
     43: the radix sort
     45: the matrix units
+week47:
+  short: tables
+  needs:
+    36: the operators of a query
+    37: columns with fewer bits
+    41: the memory and the link
+    42: the scan and the filter
+    43: hash tables and sorts
+    44: the search for the owner
+    46: the vote of a warp
