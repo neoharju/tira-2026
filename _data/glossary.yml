@@ -21,6 +21,18 @@
   fi: "algoritmi"
   text: "A method that solves a problem step by step, and that we can write as a program."
   week: 1
+- en: "all-gather"
+  fi: ""
+  text: "A collective after which each GPU has the pieces of all GPUs. It is the second half of an all-reduce in a ring."
+  week: 48
+- en: "all-reduce"
+  fi: ""
+  text: "A collective that adds up the arrays of all GPUs. At the end, each of them has the sums."
+  week: 48
+- en: "all-to-all"
+  fi: ""
+  text: "A collective in which each GPU has a piece for every other GPU and sends it there."
+  week: 48
 - en: "allocator"
   fi: "muistinvaraaja"
   text: "The code behind `new` and `malloc`, which gives us memory and takes it back."
@@ -85,6 +97,10 @@
   fi: ""
   text: "Many requests that a program answers together. On a GPU, this is much faster, because the requests can share the data that they load."
   week: 46
+- en: "batch (of examples)"
+  fi: ""
+  text: "Many examples whose gradients are added up before a network changes its weights."
+  week: 48
 - en: "Bellman–Ford algorithm"
   fi: "Bellman–Fordin algoritmi"
   text: "It goes through all edges again and again, until no distance gets any shorter. It also works with negative weights."
@@ -149,6 +165,10 @@
   fi: "leveyshaku"
   text: "A search in a graph that visits the nodes in the order of their distance from the start."
   week: 8
+- en: "broadcast"
+  fi: "yleislähetys"
+  text: "A collective that brings the data of one GPU to all others."
+  week: 48
 - en: "brute force"
   fi: "raaka voima"
   text: "A method that goes through all possible solutions."
@@ -229,10 +249,18 @@
   fi: ""
   text: "A GPU puts the loads of the 32 lanes of a warp together, and loads each sector only once."
   week: 42
+- en: "collective"
+  fi: ""
+  text: "A pattern of messages in which all GPUs of a group take part, for example a broadcast or an all-reduce."
+  week: 48
 - en: "collision"
   fi: "törmäys"
   text: "Two keys get the same place in a hash table."
   week: 4
+- en: "communicator"
+  fi: ""
+  text: "The GPUs that work together in NCCL. Each of them has a number in the communicator, its rank."
+  week: 48
 - en: "compaction"
   fi: "tiivistys"
   text: "An LSM tree merges some of its sorted tables into new ones, and drops the old versions of the records."
@@ -269,6 +297,10 @@
   fi: "konstruktori"
   text: "The function of a class that runs when a new object is made."
   week: 6
+- en: "copy engine"
+  fi: ""
+  text: "A part of a GPU that only copies data. It doesn't need the cores, so a kernel can run during the copy."
+  week: 48
 - en: "core"
   fi: "ydin"
   text: "A part of the CPU that runs a thread. A CPU has several of them, and they work at the same time."
@@ -465,10 +497,18 @@
   fi: "roskienkeruu"
   text: "We find the data that nobody can reach any more, such as old versions of a row, and free its memory."
   week: 32
+- en: "ghost row"
+  fi: ""
+  text: "A copy of a row that belongs to another GPU. We need it to calculate the rows at the border between the two."
+  week: 48
 - en: "GPU"
   fi: "grafiikkasuoritin"
   text: "A processor that was made for images. It runs tens of thousands of threads at the same time."
   week: 41
+- en: "gradient"
+  fi: "gradientti"
+  text: "It says for each weight of a network in which direction it should change, so that the results get better."
+  week: 48
 - en: "graph"
   fi: "verkko"
   text: "Nodes, and edges between them."
@@ -733,6 +773,10 @@
   fi: ""
   text: "One load from the memory of the GPU that writes the same numbers into the shared memory of several blocks."
   week: 45
+- en: "NCCL"
+  fi: ""
+  text: "A library from NVIDIA with the collectives for GPUs, in one computer or in many."
+  week: 48
 - en: "nearest neighbour"
   fi: "lähin naapuri"
   text: "The place or the vector with the smallest distance to our query."
@@ -753,6 +797,10 @@
   fi: ""
   text: "The mark for a row of a column that has no value. A column has a bitmap that says which of its rows have one."
   week: 47
+- en: "NVLink"
+  fi: ""
+  text: "A connection between GPUs from NVIDIA. It is several times faster than PCI Express."
+  week: 48
 - en: "NVRTC"
   fi: ""
   text: "A library with the CUDA compiler. A program can write a kernel as text, compile it while it runs, and then start it."
@@ -909,6 +957,10 @@
   fi: ""
   text: "The place in a sorted order. The nearest neighbour of a vector has the rank 0, the next one the rank 1, and so on."
   week: 46
+- en: "rank (of a GPU)"
+  fi: ""
+  text: "The number of a GPU in a communicator of NCCL. The first one has the rank 0."
+  week: 48
 - en: "recall"
   fi: "saanti"
   text: "The share of the right results that a search has found."
@@ -921,10 +973,18 @@
   fi: "rekursio"
   text: "A function solves a problem by calling itself for smaller ones."
   week: 7
+- en: "recursive doubling"
+  fi: ""
+  text: "An algorithm for several GPUs. Each GPU exchanges data with one that is 1 place away, then with one that is 2 places away, then 4, and so on."
+  week: 48
 - en: "red-black tree"
   fi: "punamusta puu"
   text: "A balanced search tree whose rule is a little weaker than the one of an AVL tree. A `std::set` and a `std::map` are usually such trees."
   week: 12
+- en: "reduce-scatter"
+  fi: ""
+  text: "A collective that adds up the arrays of all GPUs, but at the end, each GPU has only one piece of the sums. It is the first half of an all-reduce in a ring."
+  week: 48
 - en: "reduction"
   fi: "reduktio"
   text: "An algorithm that turns many values into one, such as their sum or the smallest of them."
@@ -965,6 +1025,10 @@
   fi: "kierto"
   text: "A small change in a search tree. A child and its parent change places, and the elements stay in the same order."
   week: 12
+- en: "run (of a sort)"
+  fi: ""
+  text: "A part of the data that is already sorted. If the data is too large for the memory, we first make runs and then merge them."
+  week: 35
 - en: "sanitizer"
   fi: ""
   text: "An option of the compiler that adds checks to a program. For example, the program then stops at the first wrong access to memory."
@@ -1073,6 +1137,10 @@
   fi: "tilakone"
   text: "A program that always is in one of a few states, and each character of the input tells it which state comes next."
   week: 42
+- en: "stencil"
+  fi: ""
+  text: "A calculation in which each new value depends on a few old values around it, for example a step of the heat equation."
+  week: 48
 - en: "stream"
   fi: ""
   text: "A queue of work for a GPU. The host puts copies and kernels into it, and they're done one after the other."
@@ -1165,6 +1233,10 @@
   fi: "suuntaamaton verkko"
   text: "A graph whose edges go in both directions."
   week: 13
+- en: "unified memory"
+  fi: ""
+  text: "Memory that the host and the GPU can both use. The driver moves its pages when one of them needs them."
+  week: 48
 - en: "union–find"
   fi: "union-find-rakenne"
   text: "A data structure with groups of elements. It joins two groups, and it tells whether two elements are in the same one."

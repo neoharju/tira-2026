@@ -279,3 +279,11 @@ week47:
     43: hash tables and sorts
     44: the search for the owner
     46: the vote of a warp
+week48:
+  short: several GPUs
+  needs:
+    35: the runs of an external sort
+    41: pinned memory and streams
+    43: the radix sort and the merge
+    44: the breadth-first search
+    46: k-means

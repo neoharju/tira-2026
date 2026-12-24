@@ -80,6 +80,8 @@ For weeks 41–48, you need this equipment in addition to GCC 16:
   for Windows.
 * CUDA 13.5 or newer. Older versions do not accept GCC 16 and C++23.
 * CMake 3.25 or newer, as for the other weeks.
+* Only for task 6 of week 48: the library NCCL, version 2.30 or newer (see
+  below).
 
 NVIDIA's [installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/)
 tells you how to install CUDA for the full system. You can also install it from
@@ -89,6 +91,20 @@ the same micromamba as for GCC 16:
 ```bash
 ./bin/micromamba create -y -p ~/cuda13 -c conda-forge cuda-nvcc-impl=13.5 cuda-cudart-dev=13.5 cccl=3.5 cuda-sanitizer-api=13.5 cuda-gdb=13.5 cuda-cuobjdump=13.5
 ```
+
+Task 6 of week 48 uses the library
+[NCCL](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html).
+This command puts it into the same folder (about 220 MB), and CMake finds it
+there:
+
+```bash
+./bin/micromamba install -y -p ~/cuda13 -c conda-forge "nccl>=2.30"
+```
+
+If NCCL is in a different folder, give the name of this folder in the variable
+`NCCL_HOME`. It must contain `include/nccl.h` and `lib/libnccl.so`. If you
+install NCCL later than the first configuration, configure the preset again
+with the option `--fresh`. Without NCCL, only task 6 does not operate.
 
 The profilers Nsight Systems and Nsight Compute are not in this folder. They
 are parts of the full CUDA Toolkit. You can also download them from
@@ -214,6 +230,20 @@ you cannot run them.
   call, for example at `stream.sync()`. The preset `gpu-debug` shows the
   correct line.
 * `w41_costs` measures the time of a launch and of a copy (chapter 41).
+* `w48_links` measures the time of a copy and of messages with different sizes
+  (chapter 48). If the computer has two GPUs, the messages go from one GPU to
+  the other.
+* The tasks of week 48 use a list of GPUs. If the computer has fewer GPUs than
+  the list, the list contains the same GPU more than one time. Thus one GPU is
+  sufficient for all tests. The benchmarks of tasks 4, 5, 7 and 8 calculate the
+  time of the messages with a model of the links, and this does not need two
+  GPUs. Three goals (tasks 3, 6 and 7) need two GPUs. On a computer with one
+  GPU, the benchmark shows "no goal" for them.
+* If your Linux computer has two GPUs, read what NVIDIA's
+  [guide](https://docs.nvidia.com/cuda/cuda-programming-guide/03-advanced/multi-gpu-systems.html)
+  tells about the IOMMU before you start week 48. On a computer without a
+  virtual machine, an active IOMMU can cause incorrect data in a direct copy
+  between two GPUs, and there is no error message.
 * Nsight Compute reads hardware counters. On Linux, only the administrator can
   use them at first. The error is then `ERR_NVGPUCTRPERM`, and
   [this page](https://developer.nvidia.com/ERR_NVGPUCTRPERM) tells how the
@@ -328,6 +358,8 @@ your task files in it. It runs the copy in a sandbox on the course machine.
 | 45 | 5, 7 | `week45/task5_fp8.hpp`, `week45/task7_layout.hpp` (functions for the host, the GPU and the compiler) |
 | 46 | 1–8 | `week46/task1_nearest.cu` … `week46/task8_index.cu`, and `week46/task_helpers.hpp` for functions that several tasks use |
 | 47 | 1–8 | `week47/task1_filter.cu` … `week47/task8_query.cu`, and `week47/task_helpers.hpp` for functions that several tasks use |
+| 48 | 1–7 | `week48/task1_parts.cu` … `week48/task7_sort_keys.cu`, and `week48/task_helpers.hpp` for functions that several tasks use |
+| 48 | 8 | `week48/task8_plan.cpp` (it runs on the host) |
 
 `tasks.hpp` in the folder of each week tells what each function must do. Some
 weeks also have a header with code that the tasks use, for example

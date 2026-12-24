@@ -596,6 +596,8 @@
       while (walk.nextNode()) {
         const node = walk.currentNode, before = node.previousSibling;
         let text = node.data.replace(UNIT, "$1\u00a0");
+        // A provisional number has a mark in a comment behind it, and then its unit is in a text node of its own.
+        if (before?.nodeType === Node.COMMENT_NODE && /\d$/.test(before.previousSibling?.data ?? "")) text = `0${text}`.replace(UNIT, "$1\u00a0").slice(1);
         const formula = before instanceof Element && $(":scope > .katex", before);
         const tail = formula && $$(".katex-base", formula).length < 3 && /^(?:-|[^\s-]+)/.exec(text);
         if (tail) {
