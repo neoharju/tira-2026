@@ -75,7 +75,7 @@ function(tira_gpu_week week)
   set_tests_properties(${tests} PROPERTIES RESOURCE_LOCK gpu TIMEOUT 300)
 endfunction()
 
-foreach(week 41 42 43 44 45 46 47 48)
+foreach(week 41 42 43 44 45 46 47 48 49)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/week${week})
     add_subdirectory(week${week})
   endif()
