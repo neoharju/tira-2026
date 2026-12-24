@@ -43,6 +43,7 @@ inline Vector full_product(const Gate& gate, const Vector& v) {
 // The same product for larger states. Each row has at most two elements that aren't 0.
 inline Vector product(const Gate& gate, const Vector& v) {
     Vector result(v.size());
+#pragma omp parallel for if (v.size() > 4096)
     for (std::size_t i = 0; i < v.size(); ++i) {
         const std::size_t partner = i ^ bit(gate.target);
         result[i] = element(gate, i, i) * v[i] + element(gate, i, partner) * v[partner];

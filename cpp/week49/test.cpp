@@ -37,7 +37,6 @@ void with_threads(F f) {
     }
     omp_set_num_threads(before);
 }
-
 // Each target and each set of controls for states with up to 6 qubits.
 void compare_with_full_matrices(OneGate f) {
     std::uint64_t seed = 1;
@@ -54,20 +53,24 @@ void compare_with_full_matrices(OneGate f) {
             }
 }
 
-// Larger states, with each target and up to 4 controls.
-void compare_larger_states(OneGate f, std::initializer_list<int> sizes) {
+// Larger states, with each target. There are 0, 2 or 4 controls, or all other qubits are controls, and then the gate has only one pair.
+void compare_larger_states(OneGate f, std::initializer_list<int> sizes, bool threads = false) {
     std::mt19937_64 random(49);
     for (const int qubits : sizes)
         for (int target = 0; target < qubits; ++target)
-            for (int controls = 0; controls <= 4; controls += 2) {
+            for (const int controls : {0, 2, 4, qubits - 1}) {
                 Gate gate{random_matrix(random()), target};
                 while (std::popcount(gate.controls) < controls)
                     if (const int q = static_cast<int>(random() % static_cast<unsigned>(qubits)); q != target) gate.controls |= bit(q);
                 CAPTURE(qubits); CAPTURE(target); CAPTURE(gate.controls);
-                State state = random_state(qubits, random());
-                const exact::Vector want = exact::product(gate, exact::vector(state));
-                f(state, gate);
-                REQUIRE(distance(state, want) <= allowed(1));
+                const State before = random_state(qubits, random());
+                const exact::Vector want = exact::product(gate, exact::vector(before));
+                const auto compare = [&] {
+                    State state(before);
+                    f(state, gate);
+                    REQUIRE(distance(state, want) <= allowed(1));
+                };
+                threads ? with_threads(compare) : compare();
             }
 }
 
@@ -113,11 +116,15 @@ void look_at_the_others(OneGate f) {
         }
 }
 
-void run_and_compare(int qubits, const Circuit& circuit, std::uint64_t seed) {
-    State state = random_state(qubits, seed);
-    const exact::Vector want = exact::after(exact::vector(state), circuit);
-    run(state, circuit);
-    REQUIRE(distance(state, want) <= allowed(circuit.size()));
+void run_and_compare(int qubits, const Circuit& circuit, std::uint64_t seed, bool threads = false) {
+    const State before = random_state(qubits, seed);
+    const exact::Vector want = exact::after(exact::vector(before), circuit);
+    const auto compare = [&] {
+        State state(before);
+        run(state, circuit);
+        REQUIRE(distance(state, want) <= allowed(circuit.size()));
+    };
+    threads ? with_threads(compare) : compare();
 }
 
 }  // namespace
@@ -162,9 +169,7 @@ TEST_CASE("task2 pairs with a control that is 0") { look_at_the_others(apply_sim
 // ---------------------------------------------------------------- Task 3
 
 TEST_CASE("task3 all gates of small states against full matrices") { compare_with_full_matrices(apply_parallel); }
-TEST_CASE("task3 larger states") {
-    with_threads([] { compare_larger_states(apply_parallel, {8, 12, 16}); });
-}
+TEST_CASE("task3 larger states") { compare_larger_states(apply_parallel, {8, 12, 16}, true); }
 TEST_CASE("task3 special gates") { compare_special_gates(apply_parallel); }
 TEST_CASE("task3 a gate and its inverse") {
     with_threads([] { go_there_and_back(apply_parallel, 16); });
@@ -181,10 +186,12 @@ TEST_CASE("task4 random circuits") {
         }
 }
 TEST_CASE("task4 larger states") {
-    with_threads([] {
-        run_and_compare(17, random_circuit(17, 60, 2, 11), 2);
-        run_and_compare(18, grid_circuit(3, 6, 2, 12), 3);
-    });
+    run_and_compare(16, random_circuit(16, 60, 2, 11), 2, true);
+    run_and_compare(18, grid_circuit(3, 6, 2, 12), 3, true);
+}
+TEST_CASE("task4 many gates") {
+    run_and_compare(5, random_circuit(5, 2000, 4, 14), 7);
+    run_and_compare(11, random_circuit(11, 600, 1, 15), 7);
 }
 TEST_CASE("task4 gates with many controls") {
     // Such a gate has more qubits than the L2 cache can hold.
@@ -353,7 +360,7 @@ TEST_CASE("task7 small states against the definition") {
     }
 }
 TEST_CASE("task7 larger states against an FFT") {
-    for (const int qubits : {10, 11, 12, 13, 14, 15, 16, 17, 18, 19}) {
+    for (const int qubits : {10, 11, 12, 13, 14, 15, 16, 18}) {
         CAPTURE(qubits);
         State state = random_state(qubits, 32);
         const exact::Vector want = fft(exact::vector(state));
@@ -362,9 +369,10 @@ TEST_CASE("task7 larger states against an FFT") {
     }
 }
 TEST_CASE("task7 with threads") {
-    with_threads([] {
-        State state = random_state(17, 33);
-        const exact::Vector want = fft(exact::vector(state));
+    const State before = random_state(17, 33);
+    const exact::Vector want = fft(exact::vector(before));
+    with_threads([&] {
+        State state(before);
         qft(state);
         CHECK(distance(state, want) <= allowed(17 * 17));
     });

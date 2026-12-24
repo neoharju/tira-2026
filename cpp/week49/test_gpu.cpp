@@ -71,7 +71,7 @@ TEST_CASE("task5 one gate on larger states") {
     std::mt19937_64 random(49);
     for (const int qubits : tira::checked ? std::vector{9, 13} : std::vector{8, 9, 10, 11, 12, 13, 16, 19})
         for (int target = 0; target < qubits; ++target)
-            for (int controls = 0; controls <= 3; controls += 3) {
+            for (const int controls : {0, 3, qubits - 1}) {
                 Gate gate{random_matrix(random()), target};
                 while (std::popcount(gate.controls) < controls)
                     if (const int q = static_cast<int>(random() % static_cast<unsigned>(qubits)); q != target) gate.controls |= bit(q);
@@ -120,6 +120,10 @@ TEST_CASE("task5 circuits on larger states") {
     run_and_compare(16, grid_circuit(4, 4, 8, 11), 2);
     run_and_compare(20, grid_circuit(4, 5, 2, 12), 3);
     run_and_compare(21, random_circuit(21, 40, 2, 13), 4);
+}
+TEST_CASE("task5 many gates") {
+    run_and_compare(5, random_circuit(5, 2000, 4, 14), 7);
+    run_and_compare(12, random_circuit(12, tira::checked ? 300 : 1500, 1, 15), 7);
 }
 TEST_CASE("task5 gates with many controls") {
     const int qubits = tira::checked ? 15 : 18;
