@@ -28,6 +28,7 @@ hash:
   /assets/js/viz-lists.js: b3d2c5ec27
   /assets/js/viz-loops.js: 2a7841b301
   /assets/js/viz-lsm.js: fb62c8be64
+  /assets/js/viz-matrix.js: 55fb9ee889
   /assets/js/viz-memory.js: 924803f3db
   /assets/js/viz-mvcc.js: 0f586306fc
   /assets/js/viz-pages.js: 07b867c1cf
@@ -79,6 +80,7 @@ viz:
   blink-tree: mvcc
   block-barrier: lanes
   block-histograms: buckets
+  block-scale: matrix
   bloom-fpr: lsm
   bm25-curve: web
   bplus-ops: memory
@@ -189,16 +191,20 @@ viz:
   kruskal: union
   label-wave: frontier
   lane-branch: lanes
+  lane-elements: matrix
+  lane-order: matrix
   lane-refill: lanes
   largest-sum: loops
   latch-crabbing: mvcc
   launch-queue: lanes
+  layout-function: matrix
   levels: flow
   linked-list: lists
   linked-stack: classes
   list-memory: lists
   little-area: service
   load: tables
+  load-pieces: matrix
   lock-syscall: service
   look-back: scan
   loser-tree: sort
@@ -213,6 +219,7 @@ viz:
   mask-compress: simd
   masks: choices
   matching: flow
+  matrix-unit: matrix
   maxscore: web
   maze: search
   maze-tree: union
@@ -256,6 +263,8 @@ viz:
   prefix-sum: hardware
   prefix-sums: loops
   prim: union
+  product-cube: matrix
+  product-roof: matrix
   projects: flow
   pshufb-popcount: simd
   push-pull: web
@@ -311,6 +320,7 @@ viz:
   sliding-window: loops
   slotted-page: pages
   sm-fit: lanes
+  small-floats: matrix
   sort-cloud: sort
   sort-race: sort
   sort-tree: sorting
@@ -341,6 +351,8 @@ viz:
   thread-caches: heap
   thread-place: lanes
   thread-scaling: memory
+  tile-cluster: matrix
+  tile-loads: matrix
   tile-order: buckets
   topdown-slots: perf
   topo: directed
@@ -353,6 +365,7 @@ viz:
   tree-graph: union
   tree-recursion: recursion
   tree-sizes: balance
+  two-buffers: matrix
   two-directions: frontier
   two-floors: weights
   two-networks: frontier
