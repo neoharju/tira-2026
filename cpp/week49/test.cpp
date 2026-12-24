@@ -299,22 +299,29 @@ TEST_CASE("task6 random states") {
 }
 TEST_CASE("task6 the probability to find a marked number") {
     // With M marked numbers out of N and sin(t)^2 = M / N, it's sin((2 * steps + 1) * t)^2.
-    with_threads([] {
-        for (const int qubits : {10, 16})
-            for (const std::size_t many : {1, 3}) {
-                const double t = std::asin(std::sqrt(static_cast<double>(many) / static_cast<double>(bit(qubits))));
-                const std::vector<std::uint64_t> marked = random_marks(qubits, many, 25);
-                for (const int steps : {1, 10, 24}) {
-                    CAPTURE(qubits); CAPTURE(many); CAPTURE(steps);
-                    State state = equal_amplitudes(qubits);
-                    grover(state, marked, steps);
-                    double found = 0;
-                    for (const std::uint64_t i : marked) found += probability(state[i]);
-                    const double want = std::pow(std::sin((2 * steps + 1) * t), 2);
-                    CHECK(std::abs(found - want) < 1e-3);
-                    CHECK(total_probability(state) == doctest::Approx(1).epsilon(1e-3));
-                }
+    for (const int qubits : {8, 12})
+        for (const std::size_t many : {1, 3}) {
+            const double t = std::asin(std::sqrt(static_cast<double>(many) / static_cast<double>(bit(qubits))));
+            const std::vector<std::uint64_t> marked = random_marks(qubits, many, 25);
+            for (const int steps : {1, 10, 24}) {
+                CAPTURE(qubits); CAPTURE(many); CAPTURE(steps);
+                State state = equal_amplitudes(qubits);
+                grover(state, marked, steps);
+                double found = 0;
+                for (const std::uint64_t i : marked) found += probability(state[i]);
+                CHECK(std::abs(found - std::pow(std::sin((2 * steps + 1) * t), 2)) < 1e-3);
+                CHECK(total_probability(state) == doctest::Approx(1).epsilon(1e-3));
             }
+        }
+}
+TEST_CASE("task6 with threads") {
+    const std::vector<std::uint64_t> marked = random_marks(15, 3, 26);
+    const State before = random_state(15, 27);
+    const exact::Vector want = exact_grover(exact::vector(before), marked, 3);
+    with_threads([&] {
+        State state(before);
+        grover(state, marked, 3);
+        CHECK(distance(state, want) <= allowed(180));
     });
 }
 
@@ -493,4 +500,14 @@ TEST_CASE("task8 a ring with one layer cuts three quarters of the edges") {
     State state(16);
     CHECK(qaoa(state, ring(16), gammas, betas) == doctest::Approx(12).epsilon(1e-5));
     CHECK(total_probability(state) == doctest::Approx(1).epsilon(1e-4));
+}
+TEST_CASE("task8 the best angles for a ring") {
+    // For p layers and a ring with more than 2 p vertices, the best expected cut is (2 p + 1) / (2 p + 2) of all edges.
+    const Graph graph = ring(10);
+    State state(10);
+    for (const int layers : {1, 2, 3}) {
+        CAPTURE(layers);
+        const Angles best = best_angles(layers, [&](auto gammas, auto betas) { return qaoa(state, graph, gammas, betas); });
+        CHECK(best.expected == doctest::Approx(10.0 * (2 * layers + 1) / (2 * layers + 2)).epsilon(1e-3));
+    }
 }

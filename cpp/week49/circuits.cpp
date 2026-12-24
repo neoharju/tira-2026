@@ -163,4 +163,33 @@ Circuit qaoa_circuit(const Graph& graph, std::span<const double> gammas, std::sp
     return circuit;
 }
 
+Angles best_angles(int layers, const std::function<double(std::span<const double>, std::span<const double>)>& expected) {
+    Angles best{{}, {}, 0, 1};
+    // In good solutions, the gammas become larger from layer to layer, and the betas become smaller.
+    for (int layer = 0; layer < layers; ++layer) {
+        const double part = (layer + 0.5) / layers;
+        best.gammas.push_back(0.4 + 0.5 * part);
+        best.betas.push_back(0.6 - 0.4 * part);
+    }
+    best.expected = expected(best.gammas, best.betas);
+    for (double step = 0.1; step > 0.001; step /= 2) {
+        for (bool better = true; better;) {
+            better = false;
+            for (std::vector<double>* angles : {&best.gammas, &best.betas})
+                for (double& angle : *angles)
+                    for (const double change : {step, -step}) {
+                        const double before = angle;
+                        angle += change;
+                        ++best.calls;
+                        if (const double now = expected(best.gammas, best.betas); now > best.expected + 1e-6) {
+                            best.expected = now, better = true;
+                            break;
+                        }
+                        angle = before;
+                    }
+        }
+    }
+    return best;
+}
+
 }  // namespace w49

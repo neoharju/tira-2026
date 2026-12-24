@@ -1,6 +1,7 @@
 // The circuits of week 49: random ones for the tests and the benchmarks, and the circuits of the algorithms in the tasks 6 to 8.
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -53,5 +54,14 @@ int cut(const Graph& graph, std::uint64_t sides);
 
 // QAOA with one layer for each pair of a gamma and a beta. The circuit begins with the state whose first amplitude is 1.
 Circuit qaoa_circuit(const Graph& graph, std::span<const double> gammas, std::span<const double> betas);
+
+// Looks for angles with a large expected cut. `expected` gets the gammas and the betas and returns the expected cut. The function changes one
+// angle after the other by a small step, as long as this helps, and then it makes the step smaller.
+struct Angles {
+    std::vector<double> gammas, betas;
+    double expected;
+    int calls;  // of the function `expected`
+};
+Angles best_angles(int layers, const std::function<double(std::span<const double>, std::span<const double>)>& expected);
 
 }  // namespace w49

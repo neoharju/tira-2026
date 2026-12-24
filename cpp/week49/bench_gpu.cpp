@@ -48,13 +48,13 @@ bool bench_gates() {
     };
     const auto simple = [](cuda::stream_ref stream, cuda::std::span<Amplitude> state, const Gate& gate) { baseline::apply(stream, state, gate); };
     const auto yours = [](cuda::stream_ref stream, cuda::std::span<Amplitude> state, const Gate& gate) { apply(stream, state, gate); };
-    return compare_circuits("task5 apply, 25 qubits", one_by_one(simple), one_by_one(yours), circuit, 7, 4951, 1.2);  // provisional
+    return compare_circuits("task5 apply, 25 qubits", one_by_one(simple), one_by_one(yours), circuit, 7, 4951, 1.5);  // provisional
 }
 
 bool bench_circuit() {
     const auto simple = [](cuda::stream_ref stream, cuda::std::span<Amplitude> state, const Circuit& circuit) { baseline::run(stream, state, circuit); };
     const auto yours = [](cuda::stream_ref stream, cuda::std::span<Amplitude> state, const Circuit& circuit) { run(stream, state, circuit); };
-    return compare_circuits("task5 run, 25 qubits, 280 gates", simple, yours, [](std::uint64_t seed) { return grid_circuit(5, 5, 8, seed); }, 5, 4952, 5.0);  // provisional
+    return compare_circuits("task5 run, 25 qubits, 280 gates", simple, yours, [](std::uint64_t seed) { return grid_circuit(5, 5, 8, seed); }, 5, 4952, 8.0);  // provisional
 }
 
 bool both() {

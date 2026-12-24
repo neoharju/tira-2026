@@ -58,8 +58,8 @@ bool bench_gates_in_cache(std::string_view name, Yours yours, std::uint64_t salt
     };
     return compare_on_states(name, qubits, [&](State& s, std::uint64_t seed) { all(s, seed, baseline::apply); }, [&](State& s, std::uint64_t seed) { all(s, seed, yours); }, 9, salt, goal);
 }
-bool bench_gate() { return bench_gates_in_cache("task1 apply, 14 qubits", apply, 491, 1.5); }                // provisional
-bool bench_gate_simd() { return bench_gates_in_cache("task2 apply_simd, 14 qubits", apply_simd, 492, 5.0); }  // provisional
+bool bench_gate() { return bench_gates_in_cache("task1 apply, 14 qubits", apply, 491, 1.4); }                // provisional
+bool bench_gate_simd() { return bench_gates_in_cache("task2 apply_simd, 14 qubits", apply_simd, 492, 4.5); }  // provisional
 
 // A state that's much larger than all caches.
 bool bench_gate_parallel() {
@@ -67,24 +67,24 @@ bool bench_gate_parallel() {
         for (const int target : {0, 6, 12, 18, 23}) one_gate(state, Gate{random_matrix(seed + static_cast<std::uint64_t>(target)), target});
     };
     return compare_on_states("task3 apply_parallel, 24 qubits", 24, [&](State& s, std::uint64_t seed) { all(s, seed, baseline::apply); },
-                             [&](State& s, std::uint64_t seed) { all(s, seed, apply_parallel); }, 5, 493, 5.0);  // provisional
+                             [&](State& s, std::uint64_t seed) { all(s, seed, apply_parallel); }, 5, 493, 4.5);  // provisional
 }
 
 bool bench_circuit() {
     const auto circuit = [](std::uint64_t seed) { return grid_circuit(4, 6, 8, seed); };
     return compare_on_states("task4 run, 24 qubits, 268 gates", 24, [&](State& s, std::uint64_t seed) { baseline::run(s, circuit(seed)); },
-                             [&](State& s, std::uint64_t seed) { run(s, circuit(seed)); }, 3, 494, 5.0);  // provisional
+                             [&](State& s, std::uint64_t seed) { run(s, circuit(seed)); }, 3, 494, 10.0);  // provisional
 }
 
 bool bench_grover() {
     const int qubits = 22, steps = 5;
     const auto marked = [](std::uint64_t seed) { return std::vector<std::uint64_t>{seed % bit(qubits)}; };
     return compare_on_states("task6 grover, 22 qubits, 5 steps", qubits, [&](State& s, std::uint64_t seed) { baseline::grover(s, marked(seed), steps); },
-                             [&](State& s, std::uint64_t seed) { grover(s, marked(seed), steps); }, 3, 496, 20.0);  // provisional
+                             [&](State& s, std::uint64_t seed) { grover(s, marked(seed), steps); }, 3, 496, 50.0);  // provisional
 }
 
 bool bench_qft() {
-    return compare_on_states("task7 qft, 23 qubits", 23, [](State& s, std::uint64_t) { baseline::qft(s); }, [](State& s, std::uint64_t) { qft(s); }, 3, 497, 20.0);  // provisional
+    return compare_on_states("task7 qft, 23 qubits", 23, [](State& s, std::uint64_t) { baseline::qft(s); }, [](State& s, std::uint64_t) { qft(s); }, 3, 497, 50.0);  // provisional
 }
 
 bool bench_maxcut() {
