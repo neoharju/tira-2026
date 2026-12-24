@@ -10,6 +10,7 @@
   if (!V || !V.kit) return;
   const { register, reduced } = V;
   const PLATE = new URL("plate-worker.js?v=1", document.currentScript.src);      // the worker of border-rows
+  const COLOURS = new URL("colours-worker.js?v=1", document.currentScript.src);  // the worker of k-means-on-gpus
   const noGpu = /[?&]gpu=off\b/.test(location.search);                           // to test the pictures without a GPU
   const { Board, Points, Lines, tools, facts, film, swap, plural, comma, fixed, nb, range, rng, shuffle, ramp, chart, curve } = V.kit;
   // In a caption, a number and its unit stay on the same line.
@@ -1134,6 +1135,157 @@
       sheet = h("canvas");
       canvas.style.display = "none"; own.append(sheet);
       window.TiraPlate.paper(sheet, { ...size(), dpr: 2 }, tint(), p);
+    }, true);
+    addEventListener("afterprint", () => { if (!sheet) return; sheet.remove(); sheet = null; canvas.style.display = ""; });
+  });
+
+  /* --------------------------------------------------------- k-means-on-gpus */
+  /* The pixels of an image choose the nearest colour of a palette, and each GPU makes a table with the sums of its own pixels. Only these
+     tables go through the all-reduce. Everything except the texts comes from colours-worker.js. */
+  register("k-means-on-gpus", (fig) => {
+    const NW = 400, NH = 300, ROUNDS = 10, small = narrow(fig), W = small ? 430 : 860, H = small ? 564 : 376, ui = frame(fig, { title: "The colours of an image" }), board = new Board(ui, W, H), show = facts(ui.stage), { h } = V;
+    const PLACE = small
+      ? { small, image: [54, 22, 368, 69, 12], cards: [[8, 387], [112, 387], [8, 474], [112, 474]], card: [96, 64], pad: [6, 4], chip: 9, row: 14, cube: [322, 458, 122], lens: 34 }
+      : { small, image: [64, 30, 360, 67.5, 14], cards: range(4, (g) => [440, 27 + g * 81.5]), card: [182, 73.5], pad: [8, 5], chip: 13, row: 15, cube: [742, 186, 142], lens: 40 };
+    const [ix, iy, iw, ih, gap] = PLACE.image, [cw, ch] = PLACE.card, c0 = PLACE.pad[0] + PLACE.chip + 7, pitch = (cw - c0 - PLACE.pad[0] + 4) / 4, bottom = iy + 4 * ih + 3 * gap;
+    let canvas = h("canvas", { "aria-hidden": "true" });
+    const own = h("div", { class: "bd-own" }, canvas), touch = !matchMedia("(hover: hover)").matches;
+    own.style.setProperty("--w", W); own.style.setProperty("--h", H);
+    board.wrap.append(own);
+    const byHand = noGpu || !canvas.transferControlToOffscreen || !window.Worker;
+    let image = 0, k = 8, seed = 0, off = null, on = false, handle = null, waiting = [], sheet = null, worker = null, player = null;
+    const tell = (m) => { if (handle) handle(m); else waiting.push(m); };
+
+    /* --- the film: two rounds with all three parts, and then whole rounds */
+    const FILM = [{ to: 0, hold: 5 }, { to: 1, seconds: 2.8, hold: 6 }, { to: 2, seconds: 2.6, hold: 6 }, { to: 3, seconds: 1.6, hold: 6 }, { to: 4, seconds: 2.2, hold: 4.4 }, { to: 5, seconds: 2, hold: 3 }, { to: 6, seconds: 1.4, hold: 3 }, ...range(ROUNDS - 2, (i) => ({ to: 9 + 3 * i, seconds: 2.5, hold: i === ROUNDS - 3 ? 6 : 3 }))];
+    const bytes = () => comma(32 * k), pixels = comma(4 * NW * NH);
+    const SAY = [
+      () => `Every GPU has a quarter of the image and its own copy of the palette, which begins with the colours of ${word(k)} random pixels.`,
+      () => "Each pixel takes the nearest colour of the palette. In the table of its GPU, its red, green and blue are added to the row of this colour, where the pixels are also counted.",
+      () => `The all-reduce adds up the four tables, after which every GPU has the sums of the whole image. No other data has to leave a GPU.`,
+      () => "Each colour becomes the average of its pixels, that is, a sum divided by the number of pixels. As all tables are equal, the four palettes remain equal, too.",
+      () => "With the new palette, another colour may be the nearest one, which is why the pixels have to choose again.",
+      () => `The second all-reduce is as small as the first one, since a table has ${nb("32 bytes")} for each colour, no matter how many pixels there are.`,
+      () => "In the cube, a colour moves to the middle of its pixels. The white lines show how far it has come in this round.",
+    ];
+    function text(f) {
+      if (f.to <= 6) return SAY[f.to]();
+      if (f.to < 3 * ROUNDS) return "From now on, the film shows a whole round in each step. The colours move less and less, and fewer pixels change to another one.";
+      return `Ten rounds have needed ten all-reduces with ${bytes()} bytes each, whereas the pixels, with ${pixels} bytes, have never left their GPUs.`;
+    }
+    function numbers(f) {
+      const r = Math.max(0, Math.ceil(f.to / 3) - 1);
+      show([["round", small ? String(r + 1) : `${r + 1} of ${ROUNDS}`], [small ? "distance²" : "average square of the distance", off && f.to ? comma(off[r]) : "–"], [small ? "all-reduce" : "bytes in an all-reduce", small ? size(32 * k) : bytes()], [small ? "pixels" : "bytes of the pixels", small ? "480 KB" : pixels]]);
+    }
+    function draw(f, instant) {
+      tell({ type: "go", to: f.to, seconds: instant || reduced.matches ? 0 : f.seconds / pace(player) });
+      ui.setCaption(text(f)); numbers(f);
+    }
+
+    /* --- texts */
+    const hue = (g) => ({ c: `is-strong is-c${[5, 0, 2, 1][g]}` });
+    {
+      const L = [], T = (key, x, y, t, m) => L.push({ k: key, t: "text", x, y, s: t, a: "start", f: 12, ...m });
+      range(4, (g) => { const y = iy + g * (ih + gap) + ih / 2; T(`g${g}`, ix - 13, y - 8, `GPU ${g}`, { a: "end", f: 13, ...hue(g) }); T(`r${g}`, ix - 13, y + 9, "75 rows", { a: "end", f: small ? 11 : 12 }); });
+      if (small) {
+        range(4, (g) => T(`t${g}`, PLACE.cards[g][0], PLACE.cards[g][1] - 10, `GPU ${g}`, hue(g)));
+        for (const g of [2, 3]) ["r", "g", "b", "n"].forEach((s, c) => T(`h${g}${c}`, PLACE.cards[g][0] + c0 + c * pitch, PLACE.cards[g][1] + ch + 13, s));
+      } else {
+        T("a", ix - 3, 12, "the image, a quarter on each GPU");
+        ["red", "green", "blue", "pixels"].forEach((s, c) => T(`h${c}`, PLACE.cards[0][0] + c0 + c * pitch + (pitch - 4) / 2, 12, s, { a: "middle" }));
+        T("b", PLACE.cube[0], 12, "the same pixels, placed by colour", { a: "middle" });
+      }
+      T("i1", ix - 3, bottom + (small ? 16 : 22), touch ? "Your finger shows the original." : "The pointer shows the original.", { c: "is-screen" });
+      if (!small) { T("i2", PLACE.cards[0][0], bottom + 22, "A row shows its pixels.", { c: "is-screen" }); T("i3", PLACE.cube[0], bottom + 22, "You can turn the cube.", { a: "middle", c: "is-screen" }); }
+      board.draw(L);
+    }
+
+    /* --- the worker, or the same functions in the page */
+    const measure = () => ({ type: "size", w: own.clientWidth, h: own.clientHeight, dpr: Math.min(2, devicePixelRatio || 1), W, H, ...PLACE });
+    const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const rgb = (name) => { probe.fillStyle = "#888"; probe.fillStyle = getComputedStyle(ui.stage).getPropertyValue(name).trim(); probe.fillRect(0, 0, 1, 1); return [...probe.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v / 255); };
+    const tint = () => { const dark = document.documentElement.classList.contains("dark"); return { type: "tint", hues: ["--vz-c5", "--vz-c0", "--vz-c2", "--vz-c1"].map(rgb), ground: rgb("--fig"), card: dark ? [0.07, 0.09, 0.15] : [1, 1, 1], strong: dark ? [1, 1, 1] : [0.1, 0.12, 0.2], line: rgb("--fg-mute"), dark: dark ? 1 : 0 }; };
+    const seen = () => tell({ type: "visible", on: on && !document.hidden });
+    const load = () => new Promise((done, fail) => { if (window.TiraColours) { done(); return; } const s = document.createElement("script"); s.src = COLOURS; s.onload = done; s.onerror = fail; document.head.append(s); });
+    function begin(fn) {
+      handle = fn;
+      for (const m of [measure(), tint(), { type: "still", on: reduced.matches }, { type: "data", image, k, seed }]) handle(m);
+      seen(); waiting.forEach(handle); waiting = [];
+    }
+    function heard(m) {
+      if (m.type === "ready") {
+        if (m.image !== image || m.k !== k || m.seed !== seed) return;       // an answer to an older question
+        const first = !off;
+        off = m.off; numbers(FILM[player.i]);
+        if (first) player.playWhenVisible();
+      } else if (m.type === "error") {
+        if (m.message) console.warn("k-means-on-gpus:", m.message);
+        if (!worker) return;
+        worker.terminate(); worker = null; handle = null;
+        const fresh = h("canvas", { "aria-hidden": "true" });      // the old one belongs to the worker
+        canvas.replaceWith(fresh); canvas = fresh;
+        waiting.push({ type: "go", to: FILM[player.i].to, seconds: 0 });
+        load().then(() => begin(window.TiraColours.plain(canvas, heard)), () => {});
+      }
+    }
+    function again() { off = null; tell({ type: "data", image, k, seed }); change(player, FILM); off ||= null; }
+
+    /* --- the reader */
+    const spot = (e) => { const r = own.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
+    // A part of the drawing that answers to the pointer and to the arrow keys.
+    function zone([x, y, w, tall], label, { cls = "", at, leave, key, held }) {
+      const hit = h("div", { class: `own-hit ${cls}`, tabindex: 0, role: "application", "aria-label": label });
+      Object.assign(hit.style, { left: `${(100 * x) / W}%`, top: `${(100 * y) / H}%`, width: `${(100 * w) / W}%`, height: `${(100 * tall) / H}%` });
+      let down = null, timer = 0;
+      const go = (e, was) => { clearTimeout(timer); const p = spot(e); if (held) { if (was) held(p[0] - was[0], p[1] - was[1]); } else at(p); return p; };
+      hit.addEventListener("pointerdown", (e) => { try { hit.setPointerCapture(e.pointerId); } catch { /* the pointer is gone */ } down = go(e, null); if (held) hit.classList.add("is-held"); });
+      hit.addEventListener("pointermove", (e) => { if (!held) go(e); else if (down) down = go(e, down); });
+      const up = (e) => { hit.classList.remove("is-held"); down = null; if (held) leave(); else if (e.pointerType === "touch") { clearTimeout(timer); timer = setTimeout(leave, 1200); } };
+      hit.addEventListener("pointerup", up); hit.addEventListener("pointercancel", up);
+      hit.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch" && !held) leave(); });
+      hit.addEventListener("keydown", (e) => {
+        const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if ((!d && e.key !== "Escape") || e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault(); e.stopPropagation();
+        if (d) key(d); else leave();
+      });
+      hit.addEventListener("blur", leave);
+      own.append(hit);
+    }
+    let point = null, row = -1;
+    zone([ix - 3, iy - 3, iw + 6, bottom - iy + 6], "The image. The arrow keys move the place where the original is shown.", { cls: "is-cross", at: (p) => tell({ type: "pointer", at: (point = p) }), leave: () => tell({ type: "pointer", at: (point = null) }),
+      key: ([a, b]) => { const [x, y] = point || [ix + iw / 2, iy + ih * 1.5]; tell({ type: "pointer", at: (point = [clamp(x + 12 * a, ix, ix + iw), clamp(y + 12 * b, iy, bottom)]) }); } });
+    const lines = () => { const tall = ch - 2 * PLACE.pad[1], d = Math.min(tall / k, PLACE.row); return [PLACE.pad[1] + (tall - d * k) / 2, d]; };
+    PLACE.cards.forEach(([x, y], g) => zone([x, y, cw, ch], `The table of GPU ${g}. The up and down keys choose a colour, and the image shows its pixels.`, { cls: "is-near", at: (p) => tell({ type: "pointer", row: [g, p[1] - y] }), leave: () => { row = -1; tell({ type: "pointer" }); },
+      key: ([a, b]) => { const [top, d] = lines(); row = clamp(row + (a || b), 0, k - 1); tell({ type: "pointer", row: [g, top + (row + 0.5) * d] }); } }));
+    const [mx, my, side] = PLACE.cube;
+    zone([mx - 0.74 * side, my - 0.95 * side, 1.48 * side, 1.9 * side], "The cube of all colours. The arrow keys turn it.", { held: (a, b) => tell({ type: "turn", x: a / 95, y: b / 95, held: true }), leave: () => tell({ type: "turn", held: false }), key: ([a, b]) => tell({ type: "turn", x: 0.12 * a, y: 0.12 * b }) });
+    const T = tools(ui);
+    T.toggle("Colours", ["2", "4", "8", "16", "64"].map((q) => [q, q]), "8", (v) => { k = +v; again(); });
+    T.toggle("Image", [["0", "Evening"], ["1", "Fruit"]], "0", (v) => { image = +v; again(); });
+    T.button("New start colours", () => { seed = (seed + 1) % 8; again(); });
+
+    /* --- the beginning */
+    player = film(fig, FILM, 1000, draw);
+    if (byHand) load().then(() => begin(window.TiraColours.plain(canvas, heard)), () => {});
+    else {
+      worker = new Worker(COLOURS);
+      worker.onmessage = ({ data }) => heard(data);
+      worker.onerror = (e) => { e.preventDefault(); heard({ type: "error", message: e.message || "the worker didn't start" }); };
+      const other = canvas.transferControlToOffscreen(), w = worker;
+      w.postMessage({ type: "init", canvas: other }, [other]);
+      begin((m) => w.postMessage(m));
+      if (window.requestIdleCallback) requestIdleCallback(() => load().catch(() => {}), { timeout: 4000 });       // for paper
+    }
+    new ResizeObserver(() => tell(measure())).observe(own);
+    new IntersectionObserver((es) => { on = es[es.length - 1].isIntersecting; seen(); }, { rootMargin: "40px 0px" }).observe(own);
+    document.addEventListener("visibilitychange", seen);
+    new MutationObserver(() => tell(tint())).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    V.onPaper(() => {
+      if (!window.TiraColours || sheet) return;
+      sheet = h("canvas");
+      canvas.style.display = "none"; own.append(sheet);
+      window.TiraColours.paper(sheet, { ...measure(), dpr: 2 }, tint(), { image, k, seed, to: FILM[player.i].to });
     }, true);
     addEventListener("afterprint", () => { if (!sheet) return; sheet.remove(); sheet = null; canvas.style.display = ""; });
   });

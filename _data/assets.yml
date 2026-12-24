@@ -3,6 +3,7 @@ hash:
   /assets/css/main.css: 4d20c19f22
   /assets/css/viz.css: e80ef61548
   /assets/js/boot.js: 6cf79a7692
+  /assets/js/colours-worker.js: 80247fde33
   /assets/js/cutout-worker.js: 577110e83e
   /assets/js/floors-worker.js: ff2f71e1a5
   /assets/js/galaxy-worker.js: 529fd7c7d0
@@ -23,7 +24,7 @@ hash:
   /assets/js/viz-columns.js: a983bc9d3e
   /assets/js/viz-core.js: c5d981d6ea
   /assets/js/viz-course.js: e054815a76
-  /assets/js/viz-devices.js: 1b269f60fa
+  /assets/js/viz-devices.js: 4a3c092bcb
   /assets/js/viz-directed.js: 987a60b73a
   /assets/js/viz-flow.js: f2af8f7080
   /assets/js/viz-frontier.js: 0ccb72b55c
@@ -215,6 +216,7 @@ viz:
   join-passes: columns
   join-slots: columns
   json-index: parse
+  k-means-on-gpus: devices
   karatsuba: lists
   kdtree: vector
   kmeans: vector
