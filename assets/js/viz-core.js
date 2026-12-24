@@ -837,9 +837,12 @@
       });
       head.appendChild(box);
     }
-    if (document.fullscreenEnabled && fig.requestFullscreen) {        // for a lecture hall: the figure alone on the screen
+    if (fig.requestFullscreen) {        // for a lecture hall: the figure alone on the screen
       const full = h("button", { type: "button", class: "viz-btn is-bare viz-full", "aria-label": T.full, title: T.full, html: icon("expand") });
       full.addEventListener("click", () => { if (document.fullscreenElement === fig) document.exitFullscreen(); else fig.requestFullscreen().catch(() => {}); });
+      // While a page loads, Firefox says that full screen isn't allowed. So the question comes after that.
+      const late = () => setTimeout(() => { if (!document.fullscreenEnabled) full.remove(); });
+      if (document.readyState === "complete") late(); else window.addEventListener("pageshow", late, { once: true });
       fig.addEventListener("fullscreenchange", () => { const on = document.fullscreenElement === fig; full.innerHTML = icon(on ? "shrink" : "expand"); full.title = on ? T.fullEnd : T.full; full.setAttribute("aria-label", full.title); });
       head.appendChild(full);
     }
