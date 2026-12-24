@@ -6,16 +6,20 @@ This file is the agreed plan for new 5-credit courses. The courses continue
 *Tietorakenteet ja algoritmit* (Osa I–II) on this site, in English, as weeks
 17–40. Part VI (GPUs) comes after them.
 
-**Status (November 2026):**
+**Status (December 2026):**
 
+* Parts I and II (weeks 1–16) are in English and in C++23, and a switch shows
+  each example in Python (section 13). The Finnish version is at `/fi/`.
 * Parts III and IV (weeks 17–32) are complete. They have 16 chapters with
   interactive figures and 128 tasks. Each task has starting code, tests, a
   benchmark and a calibrated goal in `cpp/`.
-* Part V (weeks 33–40) is in work. Weeks 33 and 34 are complete: 2 chapters
-  with 15 interactive figures, and 16 tasks with starting code, tests,
-  benchmarks and goals. Section 7 gives the plan of weeks 35–40.
-* Section 8 gives the plan of Part VI.
-* Parts I–II will change to English and to C++ (section 13).
+* Part V (weeks 33–40) has all its chapters, figures and tasks (section 7).
+  Two things must come from a quiet machine: the goals of weeks 37–40, which
+  are provisional, and the times in the tables of chapters 38–40.
+* Part VI (weeks 41–48) has the chapters, figures and tasks of weeks 41–47
+  (section 8). Their goals are provisional too. Weeks 48 and 49 are in work.
+* The course pages are written, but they have no dates, rooms or names of
+  teachers (section 14).
 
 ## 1. Overview
 
@@ -207,8 +211,9 @@ This table shows what GCC 16.2 (libstdc++, `-std=c++26`) has for Part V:
 **The C++ self-study chapter** comes before the first part. It is C++ for
 Python programmers. It teaches values and references, RAII, `std::vector`,
 `std::span`, `std::string_view`, simple templates, undefined behaviour and
-CMake. It has exercises, but no tasks with points. When Parts I–II change to
-C++ (section 13), this chapter becomes a part of Part I.
+CMake. It has exercises, but no tasks with points. Now Parts I–II are in C++
+(section 13), and Part I teaches this content from week 1. Thus there is no
+separate chapter.
 
 ## 4. Assessment
 
@@ -237,9 +242,11 @@ the same as in Osa I–II: 40 points → 1, 45 → 2, 50 → 3, 55 → 4, 60 →
   copies of the grader. The grader also makes a list of code for a person to
   examine: code that reads the environment, files or the state of the
   benchmark, and code that runs before `main()`.
-* Osa I–II use CSES. CSES accepts C++. Thus tasks that only must give a
-  correct output in a time limit can stay on CSES. Tasks with a speed ratio,
-  parallel tasks and AVX-512 tasks must use the grader on the course machine.
+* The tasks of Parts I–II are in `cpp/` too. They have tests with a time
+  limit of 10 seconds, and no speed goals. (The Finnish original uses CSES.
+  CSES accepts C++, thus such tasks can also be on CSES.) Tasks with a speed
+  ratio, parallel tasks and AVX-512 tasks must use the grader on the course
+  machine.
 
 **Variants for each student:** The grader gives each student different
 inputs. For the fixed runs, `TIRA_SEED` comes from the student number. For the
@@ -381,14 +388,20 @@ project. Measurement becomes a topic in week 33.
 | 39 | Memory Allocators and Real I/O | — | caches for each thread, asynchronous I/O |
 | 40 | Capstone Project | as the project must have | as the project must have |
 
-Weeks 33 and 34 are complete. These are the tasks of the chapters:
+These are the tasks of the chapters:
 
 | Week | Tasks |
 |---|---|
 | 33 | A stable measurement · A latency histogram without coordinated omission · The sum with more than one accumulator · A partition without branches · The transpose of 8 × 8 floats · The transpose in cache blocks · The training run of a profile · A polynomial at the roof |
 | 34 | Count bits with a table in a register · Decode hexadecimal text · A filter with compress · Values back between the nulls · A dictionary column with a gather · A query on columns · The smallest and the largest value with std::simd · The query with std::simd |
+| 35 | An LSD radix sort · A parallel radix sort · A network for 16 values · A partition from a table · A partition in place, two times · A vectorized quicksort · A parallel samplesort · A merge with a loser tree |
+| 36 | A filter with a selection vector · The filter with SIMD · Add two columns with nulls · Group numbers from a hash table · GROUP BY with an array · A hash join in batches · A radix join · GROUP BY with morsels |
+| 37 | The separators of a CSV text · Strings and backslashes · The structural index of a JSON text · Integers with eight digits at a time · The nearest double · Unpack integers and add up gaps · A Stream VByte decoder · A CSV table on all cores |
+| 38 | A ring for one producer and one consumer · A queue for many producers and many consumers · A deque for work stealing · A scheduler that steals work · Epochs · Readers that write nothing · Was this history possible? · Scenarios that find the bugs |
+| 39 | An arena · A heap with size classes · A heap for many threads · Fragmentation · Any range of a file with direct I/O · A log with group commit · Read many pages with io_uring · A buffer pool on io_uring |
+| 40 | Find the bottleneck · Reach the goal · Keep it correct · The report and the talk |
 
-These are the changes against the plan of the two weeks:
+These are the changes against the plan of weeks 33 and 34:
 
 * Week 33 has 8 tasks of 1 point. The transpose is two tasks: the block of
   8 × 8 floats in registers, and the cache blocks.
@@ -417,6 +430,22 @@ The goals of the two weeks come from two virtual machines with 4 cores: an
 Intel Xeon of the Granite Rapids generation, and one of the Emerald Rapids
 generation. Each goal is the lower one of the two calibrations. Calibrate
 them again on the course machine (`cpp/CALIBRATION.md`).
+
+These are the changes against the plan of weeks 35–40:
+
+* Weeks 35 and 36 have the 8 tasks of 1 point that the table shows. The goals
+  come from a laptop with AVX2. It has no AVX-512, thus the two goals for
+  AVX-512 (35.5 and 36.2) are provisional.
+* In week 38, the eighth task gives scenarios to a small model checker, and
+  each scenario must find a bug. It is not a stress test, because the model
+  checker finds the same bug in each run. The tests of the other tasks use
+  many threads.
+* Week 38 gives the code of the hazard pointers in its bonus section. The
+  students implement the epochs. The insert of the tree with optimistic
+  latches is also given.
+* In week 40, the services have a restart request, and the course has a small
+  profiler of its own for students who cannot use `perf`. The 3 points for
+  the goal count only if all tests pass.
 
 ### Week 33 — The CPU in Depth and How to Measure (complete)
 
@@ -483,7 +512,7 @@ compress filter 2 · gathers and a struct of arrays 2 · a portable version with
 
 **Read:** simdjson; Highway; the `std::simd` proposal (P1928).
 
-### Week 35 — Sort Algorithms
+### Week 35 — Sort Algorithms (complete)
 
 This week has the content of the two weeks on sort algorithms in the first
 plan.
@@ -506,7 +535,7 @@ external merge sort 1
 **Read:** x86-simd-sort (NumPy); vqsort of Highway; pdqsort; the
 descriptions of driftsort and ipnsort.
 
-### Week 36 — Vectorized Query Execution (new)
+### Week 36 — Vectorized Query Execution (new, complete)
 
 Databases and data frames execute their queries as loops over columns. In
 this week, the students build the core of the engines of DuckDB, ClickHouse,
@@ -539,7 +568,7 @@ aggregation with morsels 1
 Always Wanted to Know About Compiled and Vectorized Queries* (VLDB 2018); the
 execution engine of DuckDB; the columnar format of Apache Arrow.
 
-### Week 37 — Fast Parsers and Compression
+### Week 37 — Fast Parsers and Compression (complete)
 
 Parsers and decompressors both change a stream of bytes into values at the
 speed of memory. They use the same tools: masks, `pshufb` tables and prefix
@@ -569,7 +598,7 @@ with SWAR 1 · a floating-point parser (Eisel–Lemire) 1 · SIMD bit unpacking 
 **Read:** simdjson; simdutf; Daniel Lemire, *Number Parsing at a Gigabyte per
 Second* (2021) and fast_float; Lemire et al., Stream VByte; LZ4; zstd.
 
-### Week 38 — Concurrency and Lock-Free Code
+### Week 38 — Concurrency and Lock-Free Code (complete)
 
 **Content:**
 
@@ -603,7 +632,7 @@ LeanStore; Chase & Lev, *Dynamic Circular Work-Stealing Deque* (SPAA 2005); the
 hazard pointers of Folly; crossbeam-epoch; Herlihy & Wing, *Linearizability*
 (1990); Knossos of Jepsen, and Porcupine.
 
-### Week 39 — Memory Allocators and Real I/O (new)
+### Week 39 — Memory Allocators and Real I/O (new, complete)
 
 Each server controls two resources that Parts III–IV used without a look
 inside: the memory from `new`, and the disk. (Part IV simulates the disk in
@@ -644,7 +673,7 @@ and How to Exploit It* (VLDB 2023).
 can use for `O_DIRECT` and `io_uring`. The sandbox must allow `io_uring`
 (section 9).
 
-### Week 40 — Capstone Project (new)
+### Week 40 — Capstone Project (new, complete)
 
 Real performance work starts from a full program and a target, not from one
 function. In the capstone, each student (or pair of students) receives a full
@@ -692,6 +721,23 @@ one chapter, a bonus section, figures and 8 tasks of 1 point.
 | 47 | Query Execution | columns, filters, joins (36), bit packing (37) | two-pass output, strings, fused kernels |
 | 48 | More Than One GPU | external sort (35), asynchronous I/O (39) | streams, copies during kernels, collectives |
 
+These are the tasks of the chapters:
+
+| Week | Tasks |
+|---|---|
+| 41 | Blend two images · Which thread computes which pixel? · Busy lanes · The Mandelbrot set · How many blocks fit? · Three bugs · Many small sums · Bodies that attract each other |
+| 42 | Count the sectors · The transpose with tiles · The sum of an array · The largest sum of a sublist · A scan in three steps · A scan in one pass · A filter in one pass · The depth of brackets |
+| 43 | Histograms of four bytes · One step of a radix sort · The keys of a tile in order · The whole radix sort · Merge two sorted arrays · Insert millions of pairs · Search with buckets · Count the groups |
+| 44 | One step of PageRank · Breadth-first search with pull · One round with a frontier · A thread for each edge · A search in both directions · The algorithm of Bellman and Ford · Near and far · Components |
+| 45 | A product with tiles · A product with the matrix unit · The elements of a lane · Two buffers · Numbers in 8 bits · A scale for each block · A layout is a function · The fastest product |
+| 46 | The nearest vector · The k best results · The new centroids · A search in lists · A search in codes · A search in a graph · The edges of the graph · An index of your choice |
+| 47 | A filter and a sum · Copy the rows that stay · Copy strings · Unpack a column · Groups · A join · Search in strings · The full query |
+
+The chapters were written on a laptop with an RTX 2060 (compute capability
+7.5), and all tasks operate on it. Its clock is not stable. Thus the goals of
+these weeks are provisional until the calibration on the GPU node. The code
+for newer GPUs in the bonus of week 45 was compiled, but it did not run.
+
 ### The tools of Part VI
 
 * **CUDA 13.5 with GCC 16 as the host compiler and `-std=c++23`.** CUDA 13.5
@@ -724,7 +770,7 @@ one chapter, a bonus section, figures and 8 tasks of 1 point.
 * The GPU nodes of the course must have compute capability 8.9 or newer. With
   9.0 or newer, the students can also try the code of the bonus sections.
 
-### Week 41 — The GPU Model
+### Week 41 — The GPU Model (complete)
 
 **Content:** a processor for throughput: streaming multiprocessors, registers,
 memory, and Little's law for the memory requests; the first program (buffers,
@@ -743,7 +789,7 @@ pairs of bodies
 Aila & Laine, *Understanding the Efficiency of Ray Traversal on GPUs* (2009);
 the CUDA Programming Guide.
 
-### Week 42 — Reductions and Scans
+### Week 42 — Reductions and Scans (complete)
 
 **Content:** the memory requests of a warp and the sectors; an array of
 structs against a struct of arrays; shared memory as a buffer; reductions
@@ -761,7 +807,7 @@ in one pass · a stable filter · the depth of brackets with CUB
 Sengupta & Owens, *Parallel Prefix Sum (Scan) with CUDA* (2007); Merrill &
 Garland, *Single-pass Parallel Prefix Scan with Decoupled Look-back* (2016).
 
-### Week 43 — Sort Algorithms and Hash Tables
+### Week 43 — Sort Algorithms and Hash Tables (complete)
 
 **Content:** histograms with atomics and with one histogram for each block;
 one digit of radix sort: count, scan, scatter; the order in a block before the
@@ -778,7 +824,7 @@ groups
 Merge Path* (2012); Jünger et al., *WarpCore* (2020); Awad et al., *Better GPU
 Hash Tables* (2021).
 
-### Week 44 — Graphs
+### Week 44 — Graphs (complete)
 
 **Content:** a graph in CSR on the GPU, and the nodes with many neighbours;
 BFS over all nodes and with a frontier; the balance of the edges with a scan
@@ -798,7 +844,7 @@ Davidson et al., *Work-Efficient Parallel GPU Methods for Single-Source
 Shortest Paths* (2014); Wang et al., *Gunrock* (2016); Delling et al., *PHAST*
 (2011).
 
-### Week 45 — Matrix Units
+### Week 45 — Matrix Units (complete)
 
 **Content:** the matrix product and its roof; tiles in shared memory; the
 tensor core and WMMA; the instruction with 16 × 8 × 8 elements, and which lane
@@ -815,7 +861,7 @@ Accelerator.
 **Read:** the documentation of CUTLASS and CuTe; Micikevicius et al., *FP8
 Formats for Deep Learning* (2022).
 
-### Week 46 — Vector Search
+### Week 46 — Vector Search (complete)
 
 **Content:** exact search as a matrix product; the k best of each row;
 k-means; inverted lists and the balance of the lists; product quantization
@@ -831,7 +877,7 @@ from the lists · the recall goal
 **Read:** Johnson, Douze & Jégou, *Billion-scale similarity search with GPUs*
 (2017); Ootomo et al., *CAGRA* (2024); the documentation of cuVS and of FAISS.
 
-### Week 47 — Query Execution
+### Week 47 — Query Execution (complete)
 
 **Content:** columns in the memory of the GPU, bitmaps for nulls; a filter and
 the copy of the rows that stay; strings; compressed columns and the link to
@@ -995,10 +1041,13 @@ checks, because no course uses the template yet.
 ## 10. Site integration
 
 * **Complete:**
-  * the collections `_material_3`–`_material_5` with `lang: en`;
+  * the collections `_material_1`–`_material_6` with `lang: en`, and the
+    Finnish original in `_osa_1` and `_osa_2`;
   * the English interface (navigation, chapter header, search, code blocks,
     zen mode, figure player);
-  * chapters 17–34 with their figures;
+  * chapters 1–47 with their figures;
+  * a renderer for the figures that draws in a worker with WebGL 2, and an SVG
+    version for browsers without it;
   * each page loads only the figure scripts of its figures, and the URL of an
     asset contains a hash of its content (`_scripts/asset-data.py`).
 * **Chapter files:** each chapter is a file, for example `_material_5/33.md`:
@@ -1014,9 +1063,8 @@ checks, because no course uses the template yet.
   ---
   ```
 
-* **Figures:** Part V has a module for each chapter: `viz-perf.js` (week 33)
-  and `viz-simd.js` (week 34) are complete, and the next ones follow (for
-  example `viz-query.js`). Each figure registers itself as before.
+* **Figures:** each chapter has a module, for example `viz-perf.js` (week 33)
+  or `viz-columns.js` (week 47). Each figure registers itself.
   `_data/assets.yml` connects each figure to its module. Each chapter also has
   a glyph `c-weekNN` in `_includes/icons.html`.
 * **New pages:** see section 14.
@@ -1026,13 +1074,14 @@ checks, because no course uses the template yet.
 1. Prepare the course machine and the grader: the queue, the sanitizers, Intel
    SDE and bubblewrap (`cpp/grader/`).
 2. Calibrate the goals of weeks 17–32 again on the course machine.
-3. Write Part V in sequence. Write week 33 first, because it gives the
-   measurement method of the part. Then write weeks 34–39, and then the
-   capstone (40). The starting systems of the capstone are the reference
-   solutions of earlier weeks.
-4. Write Part VI (section 8) after Part V.
+3. Write Part V in sequence (complete). Week 33 was first, because it gives
+   the measurement method of the part. The starting systems of the capstone
+   are the reference solutions of earlier weeks.
+4. Write Part VI (section 8) after Part V (weeks 41–47 are complete).
 5. At the same time as steps 3–4, translate Parts I–II (section 13) and write
-   the course pages (section 14).
+   the course pages (section 14). Both are complete.
+6. Measure the numbers that the chapters of weeks 38–47 still need, and
+   calibrate the goals of weeks 37–48, on a quiet machine.
 
 Each week gives:
 
@@ -1048,11 +1097,13 @@ Each week gives:
 * Do students do the capstone alone or in pairs?
 * Which variants does each task get (section 4)?
 
-## 13. Translation of Parts I–II to English and C++
+## 13. Translation of Parts I–II to English and C++ (complete)
 
-Parts I–II (*Osa I–II*, weeks 1–16) will change to English and to C++. Then
-the full course uses one language and one programming language. This is the
-plan:
+Parts I–II (*Osa I–II*, weeks 1–16) are now in English and in C++. Thus the
+full course uses one language and one programming language. A switch above each
+code block and in each figure with code shows the Python version. All 128
+tasks have starting code and tests in `cpp/week01/`–`cpp/week16/`. This was
+the plan:
 
 * **Language:** The chapters, the tasks, the exam and the pages will be in
   English. The chapters have the voice of a lecturer, as in Parts III–V
@@ -1079,9 +1130,12 @@ plan:
 
 ## 14. Course logistics (for Parts III–V, and later Part VI)
 
-The Finnish front page has course pages for Osa I–II. Parts III–V must have
-English course pages too. The front page now shows only Osa I–II (2 × 5 op,
-16 weeks, 128 tasks, Python). It must show all parts. Write these pages:
+The English front page shows all parts, and the English course pages are
+complete (`pages/`). The Finnish front page and its pages are in `fi/`. The
+teachers must still give the dates, the rooms, the names, the Discord channels
+and the addresses of the machines (`_data/schedule.yml` has the dates). The
+teachers must also accept the rules, the points and the grades. These are the
+pages:
 
 * **Completion:** the points for each week (8), the minimum of 5 points for
   each week, the grade limits, the exam, and what each grade must have
