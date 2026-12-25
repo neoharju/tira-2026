@@ -5,7 +5,8 @@
   "use strict";
   const V = window.TiraViz;
   if (!V || !V.kit) return;
-  const { Board, Lines, Points, Pool, Program, inPython, t, tools, facts, crown, graph, film, replay, swap, comma, plural, num, nb, range } = V.kit;
+  const { Board, Lines, Points, Pool, Program, inPython, t, tools, facts, crown, graph, film, replay, swap, comma, plural, num, nb, range, workerStage } = V.kit;
+  const QUEENS_WORKER = new URL("queens-worker.js?v=1", document.currentScript.src).href;
 
   const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${t("and", "ja")} ${xs[xs.length - 1]}`);
   // The mouse shows a part when it moves there. A mouse that rests, or that only crosses the stage during the film, changes nothing.
@@ -617,10 +618,68 @@ def subtree_sizes(parent):
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = phone ? 252 : 376;
     let view = "two", n = 8, mine = [[0, 2], [2, 1]], player = null;
     const ui = V.frame(fig, { title: TITLE.two, tabs: [["two", t("Two solutions", "Kaksi ratkaisua")], ["own", t("Your own board", "Oma ruudukko")]], tab: view, onTab: (key) => { view = key; show(); player.touched = true; if (key === "two") swap(player, STEPS, 0); else swap(player, [{ own: true }]); } });
-    const board = new Board(ui, W, H, { min: phone ? 340 : 640 }), list = facts(ui.stage);
+    const board = new Board(ui, W, H, { min: phone ? 300 : 640 }), list = facts(ui.stage);
     const dots = new Points(board, [0, 0, W, 600], { palette: ["var(--vz-c3)", "color-mix(in srgb, var(--vz-c7) 45%, transparent)"], size: 1, arc: 0 });
     const ALL = new Map(range(5, (i) => [i + 4, searchTree(i + 4).filter((b) => b.columns.length === i + 4).map((b) => b.columns)]));
     const TWO = ALL.get(4).map((c) => c.map((x, row) => [row, x]));
+    let forPaper = false;
+    const gpu = workerStage(fig, board.wrap, QUEENS_WORKER, {
+      id: "queens", plain: false,
+      label: t("3D chessboard with queens. Drag to orbit, double-click to reset, click a square to place or inspect a queen.", "3D-shakkilauta kuningattarineen. Pyöritä vetämällä, kaksoisklikkaa palauttaaksesi, klikkaa ruutua."),
+      onMessage(m) {
+        if (m.type === "hovered" && view === "two" && m.hit && (!player.playing || !player.i)) {
+          const { b, r, c } = m.hit, row = TWO[b].findIndex((z) => z[0] === r && z[1] === c);
+          if (row >= 0) point(`p${b}-${row}`);
+        } else if (m.type === "picked" && m.hit) {
+          const { b, r, c } = m.hit;
+          if (view === "two") {
+            const row = TWO[b].findIndex((z) => z[0] === r && z[1] === c);
+            if (row >= 0) point(`p${b}-${row}`);
+          } else {
+            const i = mine.findIndex((z) => z[0] === r && z[1] === c);
+            if (i < 0) mine = [...mine, [r, c]]; else mine = mine.filter((_, j) => j !== i);
+            swap(player, [{ own: true }]);
+          }
+        }
+      },
+      onFail() { if (player) { const f = player.frames[player.i]; if (f) (f.own ? drawOwn : drawTwo)(f, true); } },
+    });
+    if (gpu) {
+      let held = null;
+      gpu.hit.addEventListener("pointerdown", (e) => { if (e.button) return; try { gpu.hit.setPointerCapture(e.pointerId); } catch {} held = { x: e.clientX, y: e.clientY, far: false }; gpu.hit.classList.add("is-held"); });
+      gpu.hit.addEventListener("pointermove", (e) => {
+        const rect = gpu.own.getBoundingClientRect();
+        if (held) {
+          const dx = e.clientX - held.x, dy = e.clientY - held.y;
+          if (!held.far && Math.hypot(dx, dy) < 5) return;
+          Object.assign(held, { x: e.clientX, y: e.clientY, far: true });
+          gpu.tell({ type: "turn", by: [-dx / 230, dy / 230] });
+        } else if (e.pointerType === "mouse") {
+          gpu.tell({ type: "hover", at: [e.clientX - rect.left, e.clientY - rect.top] });
+        }
+      });
+      const drop = (e) => {
+        if (!held) return;
+        if (!held.far && e.type === "pointerup") {
+          const rect = gpu.own.getBoundingClientRect();
+          gpu.tell({ type: "pick", at: [e.clientX - rect.left, e.clientY - rect.top] });
+        }
+        held = null; gpu.hit.classList.remove("is-held");
+      };
+      gpu.hit.addEventListener("pointerup", drop); gpu.hit.addEventListener("pointercancel", drop);
+      gpu.hit.addEventListener("pointerleave", () => { if (!held) gpu.tell({ type: "hover", at: null }); });
+      gpu.hit.addEventListener("dblclick", () => gpu.tell({ type: "home" }));
+      gpu.hit.addEventListener("keydown", (e) => {
+        const d = { ArrowLeft: [0.16, 0], ArrowRight: [-0.16, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key];
+        if (!d && e.key !== "Escape") return;
+        if (!d && document.fullscreenElement) return;
+        e.preventDefault(); e.stopPropagation();
+        gpu.tell(d ? { type: "turn", by: d } : { type: "home" });
+      });
+      V.onPaper(() => { forPaper = true; const f = player && player.frames[player.i]; if (f) (f.own ? drawOwn : drawTwo)(f, true); }, true);
+      addEventListener("afterprint", () => { forPaper = false; const f = player && player.frames[player.i]; if (f) (f.own ? drawOwn : drawTwo)(f, true); });
+    }
+    const use3D = () => !!(gpu && gpu.alive && !forPaper);
 
     // The squares of a board in two tones, with the numbers of the rows and of the columns.
     const spot = ([x, y, side, m], [row, column]) => [x + (side * (column + 0.5)) / m, y + (side * (row + 0.5)) / m];
@@ -646,6 +705,28 @@ def subtree_sizes(parent):
     ];
     function drawTwo(f, instant) {
       const L = [], { see, mirror } = f, wait = (x) => (instant ? 0 : x);
+      if (use3D()) {
+        const boards3D = TWO.map((Q, b) => {
+          const at = see && see[0] === b ? Q[see[1]] : null, dim = see && !at ? 0.85 : 0;
+          const tiles = [], rays = [];
+          if (at) {
+            tiles.push({ r: at[0], c: at[1], kind: "gold" });
+            for (const q of reach(at, 4)) tiles.push({ r: q[0], c: q[1], kind: "cur" });
+            WAYS.forEach(([dr, dc]) => {
+              let m = 0;
+              while (at[0] + dr * (m + 1) >= 0 && at[0] + dr * (m + 1) < 4 && at[1] + dc * (m + 1) >= 0 && at[1] + dc * (m + 1) < 4) m++;
+              if (m) rays.push({ r0: at[0], c0: at[1], r1: at[0] + dr * m, c1: at[1] + dc * m, bad: false });
+            });
+          }
+          const queens3D = Q.map(([r, c]) => ({ r, c, glow: at && at[0] === r && at[1] === c ? 1 : 0.18, state: at && at[0] === r && at[1] === c ? 1 : 0, dim }));
+          return { n: 4, dim, queens: queens3D, tiles, rays, pairs: [] };
+        });
+        gpu.tell({ type: "scene", scene: { mode: "two", n: 4, phone, mirror: mirror ? 1 : 0, boards: boards3D }, instant });
+        dots.clear();
+        board.draw([], true);
+        ui.setCaption(f.cap);
+        return;
+      }
       TWO.forEach((Q, b) => {
         const B = PAIR[b], k = "ab"[b], at = see && see[0] === b ? Q[see[1]] : null, far = (q) => Math.max(Math.abs(q[0] - at[0]), Math.abs(q[1] - at[1])), lit = new Set(at ? reach(at, 4).map(String) : []), o = see && !at ? 0.5 : 1;
         L.push(...squares(k, B, (q) => (at && String(q) === String(at) ? { c: "is-c3", g: 0.3, z: 0.8 } : lit.has(String(q)) ? { c: "is-cur", g: 0.06, delay: wait(0.07 * far(q)) } : { o })));
@@ -676,10 +757,25 @@ def subtree_sizes(parent):
       const free = every(n).filter((p) => !on(p) && !mine.some((z) => meets(z, p)));
       const left = all.map((c) => mine.every(([row, column]) => c[row] === column)), possible = left.filter(Boolean).length, done = k === n && !pairs.length;
       const open = new Set(free.map(String));
-      L.push(...squares("a", B, (p) => (bad.has(String(p)) ? { c: "is-bad", g: 0.1 } : on(p) ? { c: done ? "is-ok" : "is-c3", g: 0.08 } : { o: open.has(String(p)) ? 1 : 0.34 })));
-      pairs.forEach(([a, b]) => { const [x1, y1] = spot(B, a), [x3, y3] = spot(B, b), m = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])), dx = (0.38 * (x3 - x1)) / m, dy = (0.38 * (y3 - y1)) / m, [x, y, x2, y2] = [x1 + dx, y1 + dy, x3 - dx, y3 - dy]; L.push({ k: `x${a}-${b}`, t: "line", x, y, x2, y2, c: "is-bad is-wide", g: 0.3, start: [x, y], time: 0.3 }); });
-      mine.forEach((p) => L.push(...queen(`q${p[0]}-${p[1]}-`, B, p)));
-      range(n, (row) => range(n, (column) => { const [x, y] = spot(B, [row, column]); L.push({ k: `h${row}-${column}`, t: "area", x: x - q / 2, y: y - q / 2, w: q, h: q, r: 5, c: "is-pick is-line is-soft", say: t(`row ${row}, column ${column}${on([row, column]) ? ", a queen" : ""}`, `rivi ${row}, sarake ${column}${on([row, column]) ? ", kuningatar" : ""}`) }); }));
+      if (use3D()) {
+        const tiles = [];
+        range(n, (r) => range(n, (c) => {
+          const p = [r, c], key = String(p);
+          if (bad.has(key)) tiles.push({ r, c, kind: "bad" });
+          else if (on(p)) tiles.push({ r, c, kind: done ? "ok" : "gold" });
+          else if (!open.has(key)) tiles.push({ r, c, dim: 0.72 });
+        }));
+        const queens3D = mine.map(([r, c]) => {
+          const isBad = bad.has(`${r},${c}`);
+          return { r, c, glow: isBad ? 1.0 : done ? 0.9 : 0.35, state: isBad ? 2 : done ? 3 : 0, dim: 0 };
+        });
+        gpu.tell({ type: "scene", scene: { mode: "own", n, phone, mirror: 0, boards: [{ n, dim: 0, queens: queens3D, tiles, rays: [], pairs }] }, instant });
+      } else {
+        L.push(...squares("a", B, (p) => (bad.has(String(p)) ? { c: "is-bad", g: 0.1 } : on(p) ? { c: done ? "is-ok" : "is-c3", g: 0.08 } : { o: open.has(String(p)) ? 1 : 0.34 })));
+        pairs.forEach(([a, b]) => { const [x1, y1] = spot(B, a), [x3, y3] = spot(B, b), m = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])), dx = (0.38 * (x3 - x1)) / m, dy = (0.38 * (y3 - y1)) / m, [x, y, x2, y2] = [x1 + dx, y1 + dy, x3 - dx, y3 - dy]; L.push({ k: `x${a}-${b}`, t: "line", x, y, x2, y2, c: "is-bad is-wide", g: 0.3, start: [x, y], time: 0.3 }); });
+        mine.forEach((p) => L.push(...queen(`q${p[0]}-${p[1]}-`, B, p)));
+        range(n, (row) => range(n, (column) => { const [x, y] = spot(B, [row, column]); L.push({ k: `h${row}-${column}`, t: "area", x: x - q / 2, y: y - q / 2, w: q, h: q, r: 5, c: "is-pick is-line is-soft", say: t(`row ${row}, column ${column}${on([row, column]) ? ", a queen" : ""}`, `rivi ${row}, sarake ${column}${on([row, column]) ? ", kuningatar" : ""}`) }); }));
+      }
 
       // All solutions as small boards.
       const [bx, by, bw, bh] = SMALL;
@@ -721,7 +817,15 @@ def subtree_sizes(parent):
       ui.head.querySelector(".viz-title").textContent = TITLE[view];
       size.el.hidden = clear.hidden = view !== "own";
       if (view === "two") list([]);
-      board.size(W, view === "own" && phone ? 570 : H);
+      const curH = view === "own" && phone ? 570 : H;
+      board.size(W, curH);
+      if (gpu && gpu.alive) {
+        gpu.own.style.setProperty("--w", W);
+        gpu.own.style.setProperty("--h", curH);
+        gpu.own.classList.toggle("is-queens-own", view === "own");
+        gpu.own.classList.toggle("is-phone", phone);
+        gpu.resize();
+      }
     }
     show();
     const point = (key) => { const [b, row] = key.slice(1).split("-").map(Number), at = TWO[b][row], c = reach(at, 4).length; player.touched = true; player.pause(); drawTwo({ see: [b, row], cap: t(`The queen in row ${at[0]} and column ${at[1]} can reach **${c} squares**, and there's no other queen on them.`, `Rivin ${at[0]} ja sarakkeen ${at[1]} kuningatar uhkaa **${c} ruutua**, eikä niissä ole toista kuningatarta.`) }, false); };
@@ -1040,6 +1144,158 @@ for col in range(n):
     field.input.addEventListener("keydown", (e) => { if (e.key === "Enter" && fits) replay(player, run()); });
     pointed(board, player, (key) => point(+key.slice(1)));
     board.pick((key) => point(+key.slice(1)));
+    player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------------------ tree-depths
+     Information flows in two directions in tree recursion: parameters (`depth`) travel DOWN from the root,
+     and return values (`height`) travel UP from the leaves. Also shows `collect_depths` filling & sorting `depths`. */
+  V.register("tree-depths", (fig) => {
+    const phone = fig.clientWidth < 560, W = phone ? 430 : 820, H = phone ? 392 : 368;
+    const { parent, name } = EXAMPLE, { kids, depth, height } = family(parent), N = parent.length;
+    const subH = Array(N).fill(0);
+    for (let v = N - 1; v >= 0; v--) subH[v] = kids[v].length ? 1 + Math.max(...kids[v].map((u) => subH[u])) : 0;
+    let mode = "collect", player = null, picked = -1;
+    const ui = V.frame(fig, {
+      title: t("What flows down, and what flows back up?", "Mikä kulkee alas ja mikä palaa ylös?"), split: true,
+      tabs: [["collect", t("Collect depths", "Kerää syvyydet")], ["both", t("Down & up", "Alas ja ylös")]],
+      tab: mode,
+      onTab(k) { mode = k; picked = -1; program.show(k); replay(player, make()); },
+    });
+    const board = new Board(ui, W, H, { min: phone ? 340 : 600 }), show = facts(ui.stage);
+    const program = new Program(ui, {
+      cpp: {
+        collect: `
+void collect_depths(const Node& node, int depth, std::vector<int>& depths) {
+    depths.push_back(depth);  §push
+    for (const Node& child : node.children) {
+        collect_depths(child, depth + 1, depths);  §down
+    }
+}
+std::ranges::sort(depths);  §sort`,
+        both: `
+int walk(const Node& node, int depth) {  §down
+    int h = 0;
+    for (const Node& child : node.children) {
+        h = std::max(h, walk(child, depth + 1) + 1);  §up
+    }
+    return h;  §up
+}`,
+      },
+      python: {
+        collect: `
+def collect_depths(node, depth, depths):
+    depths.append(depth)  §push
+    for child in node.children:
+        collect_depths(child, depth + 1, depths)  §down
+depths.sort()  §sort`,
+        both: `
+def walk(node, depth):  §down
+    h = 0
+    for child in node.children:
+        h = max(h, walk(child, depth + 1) + 1)  §up
+    return h  §up`,
+      },
+    });
+    const BOX = phone ? [78, 36, 306, 198] : [188, 48, 444, 224];
+    const AT = places(parent, BOX), R = phone ? 20 : 25;
+    const G = graph({ at: AT, edges: edgesOf(parent), r: R, f: phone ? 16 : 20, name: (v) => String(name[v]) });
+
+    function make() {
+      const F = [], seen = [], returned = [], list = [];
+      (function dfs(v) {
+        seen.push(v);
+        list.push({ id: v, d: depth[v] });
+        F.push({
+          p: "down", v, from: parent[v], seen: seen.slice(), returned: returned.slice(), list: list.slice(),
+          code: mode === "collect" ? (v ? ["down", "push"] : ["push"]) : ["down"],
+          hold: v === 0 ? 2.4 : 1.25,
+          cap: v === 0
+            ? t("At the root we pass `depth = 0` down as a parameter.", "Juurelle annetaan parametriksi `depth = 0`.")
+            : t(`Moving **down** from node ${name[parent[v]]} to node ${name[v]} adds 1 to the parameter: \`depth = ${depth[v]}\`.`, `Siirryttäessä **alas** solmusta ${name[parent[v]]} solmuun ${name[v]} parametri kasvaa yhdellä: \`depth = ${depth[v]}\`.`),
+        });
+        for (const u of kids[v]) dfs(u);
+        returned.push(v);
+        if (mode === "both") {
+          F.push({
+            p: "up", v, to: parent[v], seen: seen.slice(), returned: returned.slice(), list: list.slice(),
+            code: ["up"], hold: 1.2,
+            cap: parent[v] >= 0
+              ? t(`Node ${name[v]} returns its subtree height **${subH[v]}** **up** to parent ${name[parent[v]]}.`, `Solmu ${name[v]} palauttaa alipuunsa korkeuden **${subH[v]}** **ylös** vanhemmalle ${name[parent[v]]}.`)
+              : t(`The root receives all return values and finishes with tree height **${height}**.`, `Juuri saa kaikki paluuarvot, ja puun korkeus on **${height}**.`),
+          });
+        }
+      })(0);
+      if (mode === "collect") {
+        const sorted = [...list].sort((a, b) => a.d - b.d || a.id - b.id);
+        F.push({
+          p: "sort", v: -1, seen: seen.slice(), returned: returned.slice(), list: sorted,
+          code: ["sort"], paper: true, hold: 4.5,
+          cap: t("Every call appended into the same reference `depths`, and sorting turns `[0, 1, 2, 2, 1, 1, 2]` into **`[0, 1, 1, 1, 2, 2, 2]`**. Click any node to inspect.", "Kaikki kutsut lisäsivät samaan `depths`-listaan, ja järjestäminen antaa **`[0, 1, 1, 1, 2, 2, 2]`**. Klikkaa solmua tutkiaksesi sitä."),
+        });
+      } else {
+        F[F.length - 1].paper = true;
+      }
+      return F;
+    }
+
+    function draw(f, instant) {
+      const L = [], seen = new Set(f.seen), ret = new Set(f.returned), focus = picked >= 0 ? picked : f.v;
+      const LEVEL = ["is-c5", "is-c1", "is-c6"];
+      // Faint horizontal depth guides (clear of node depth badges on the left)
+      const gLeft = BOX[0] - R - (phone ? 26 : 32), gRight = BOX[0] + BOX[2] + R + (phone ? 26 : 32);
+      for (let d = 0; d <= height; d++) {
+        const y = BOX[1] + (BOX[3] * d) / Math.max(1.6, height);
+        L.push({ k: `dl${d}`, t: "line", x: gLeft, y, x2: gRight, y2: y, c: "is-c7 is-dash", o: 0.35, g: 0 });
+        L.push({ k: `dt${d}`, t: "text", x: gLeft - 6, y, a: "end", s: `d=${d}`, f: 11.5, c: "is-code" });
+      }
+      L.push(...G.edges(() => ({ c: "is-c7", o: 0.65 })));
+      if (f.p === "down" && f.from >= 0) {
+        L.push(...G.way("dn", [f.from, f.v], { c: "is-cur is-wide is-flow", g: 0.3, time: 0.45 }));
+      } else if (f.p === "up" && f.to >= 0) {
+        L.push(...G.way("up", [f.v, f.to], { c: "is-c1 is-wide is-flow", g: 0.3, time: 0.45 }));
+      }
+      L.push(...G.nodes((v) => {
+        const now = v === focus, on = seen.has(v);
+        return { c: `is-pick ${now ? "is-cur is-f" : on ? LEVEL[depth[v]] : ""}`, g: now ? 0.3 : 0, z: now ? 0.9 : 0.45, say: t(`node ${name[v]}, depth ${depth[v]}, height ${subH[v]}`, `solmu ${name[v]}, syvyys ${depth[v]}`) };
+      }));
+      // Parameter pills (blue, left of node) and return pills (violet, right of node)
+      for (let v = 0; v < N; v++) {
+        const [x, y] = AT[v];
+        if (seen.has(v)) {
+          L.push({ k: `dp${v}`, t: "cell", x: x - R - 13, y: y - 10, w: 22, h: 20, r: 6, s: String(depth[v]), f: 12, c: "is-cur is-f", g: v === f.v && f.p === "down" ? 0.25 : 0.04, z: 0.8, start: parent[v] >= 0 ? AT[parent[v]] : [x, y - 24] });
+        }
+        if (mode === "both" && ret.has(v)) {
+          L.push({ k: `hp${v}`, t: "cell", x: x + R + 13, y: y + 10, w: 22, h: 20, r: 6, s: String(subH[v]), f: 12, c: "is-c1 is-f", g: v === f.v && f.p === "up" ? 0.25 : 0.04, z: 0.8, start: [x, y + 24] });
+        }
+      }
+
+      // Bottom/right `depths` list (in collect mode) or Legend (in both mode)
+      if (mode === "collect") {
+        const cw = phone ? 44 : 48, gap = 6, ly = phone ? 326 : 326, lx0 = (W - (N * cw + (N - 1) * gap)) / 2 + cw / 2;
+        L.push({ k: "dn-lbl", t: "text", x: lx0 - cw / 2 - 12, y: ly, a: "end", s: "depths", f: 13.5, c: "is-code" });
+        for (let i = 0; i < N; i++) L.push({ k: `ds${i}`, t: "cell", x: lx0 + i * (cw + gap), y: ly, w: cw, h: 36, r: 8, c: "is-slot" });
+        f.list.forEach((item, i) => {
+          L.push({ k: `dv${item.id}`, t: "cell", x: lx0 + i * (cw + gap), y: ly, w: cw - 4, h: 32, r: 7, s: String(item.d), f: 16, c: `${LEVEL[item.d]} is-f`, g: item.id === f.v ? 0.25 : 0.04, z: 0.6, start: AT[item.id], hop: 16, time: 0.55, ease: "io" });
+        });
+      } else {
+        const ly = 326, lx1 = phone ? 28 : 196, lx2 = phone ? 28 : 444, ly2 = phone ? 358 : 326;
+        L.push({ k: "leg1", t: "cell", x: lx1 + 12, y: ly, w: 24, h: 20, r: 6, s: "d", f: 12, c: "is-cur is-f" });
+        L.push({ k: "leg1t", t: "text", x: lx1 + 32, y: ly, a: "start", s: t("parameter (flows down ↓)", "parametri (alas ↓)"), f: 13.5, c: "is-cur" });
+        L.push({ k: "leg2", t: "cell", x: lx2 + 12, y: ly2, w: 24, h: 20, r: 6, s: "h", f: 12, c: "is-c1 is-f" });
+        L.push({ k: "leg2t", t: "text", x: lx2 + 32, y: ly2, a: "start", s: t("return value (flows up ↑)", "paluuarvo (ylös ↑)"), f: 13.5, c: "is-c1" });
+      }
+
+      board.draw(L, instant);
+      program.set(...(f.code || []));
+      show(picked >= 0
+        ? [[t("node", "solmu"), name[picked]], [t("depth ↓", "syvyys ↓"), depth[picked], "is-cur"], [t("height ↑", "korkeus ↑"), subH[picked]]]
+        : [[t("visited", "käyty"), `${f.seen.length} / ${N}`], [t("max depth", "suurin syvyys"), height]]);
+      ui.setCaption(picked >= 0 ? t(`Node **${name[picked]}** receives **depth = ${depth[picked]}** from above, and returns **height = ${subH[picked]}** to its parent.`, `Solmu **${name[picked]}** saa ylhäältä arvon **depth = ${depth[picked]}** ja palauttaa korkeuden **${subH[picked]}**.`) : f.cap);
+    }
+
+    player = film(fig, make(), 1000, (f, instant) => { picked = -1; draw(f, instant); });
+    board.pick((key) => { if (key[0] !== "n") return; picked = +key.slice(1); player.touched = true; player.pause(); draw(player.frames[player.i], false); });
     player.playWhenVisible();
   });
 })();

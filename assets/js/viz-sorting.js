@@ -6,7 +6,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { reduced } = V;
-  const { Board, Program, t, tools, facts, film, swap, replay, chart, curve, comma, fixed, plural, nb, ramp, range, rng, shuffle } = V.kit;
+  const { Board, Program, t, tools, facts, film, swap, replay, chart, curve, pointer, comma, fixed, plural, nb, ramp, range, rng, shuffle } = V.kit;
 
   const listed = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} ${t("and", "ja")} ${list[list.length - 1]}`);
 
@@ -1095,6 +1095,251 @@ return low  §return`,
     T.toggle(t("List", "Lista"), [["random", t("random", "satunnainen")], ["sorted", t("sorted", "järjestetty")], ["opposite", t("opposite order", "käänteinen")], ["bad", t("bad", "huono")]], "random", (key) => { kind = key; replay(player, frames()); });
     T.toggle(t("Counter", "Laskuri"), [[true, t("on", "käytössä")], [false, t("off", "pois")]], true, (key) => { counter = key; replay(player, frames()); });
     if (reduced.matches) player.go(player.frames.length - 1, true);
+    player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------------------ counting-sort
+     Counts occurrences of integers 0..k into buckets with zero comparisons, then writes them back in order. */
+  V.register("counting-sort", (fig) => {
+    const phone = fig.clientWidth < 560, W = phone ? 430 : 820, H = phone ? 390 : 370, K = 5;
+    const FIRST = [3, 1, 0, 3, 5, 1, 1], rand = rng(51);
+    let items = FIRST.slice(), player = null;
+    const ui = V.frame(fig, { title: t("How can we sort without comparing?", "Miten voi järjestää vertailematta?"), split: true });
+    const board = new Board(ui, W, H, { min: phone ? 340 : 600 }), show = facts(ui.stage);
+    const program = new Program(ui, {
+      cpp: `
+std::vector<int> counts(k + 1);  §init
+for (int x : numbers) {  §count
+    counts[x] += 1;  §count
+}
+int i = 0;  §write
+for (int x = 0; x <= k; x++) {  §loop
+    for (int j = 0; j < counts[x]; j++) {  §put
+        numbers[i] = x;  §put
+        i += 1;  §put
+    }
+}`,
+      python: `
+counts = [0] * (k + 1)  §init
+for x in numbers:  §count
+    counts[x] += 1  §count
+i = 0  §write
+for x in range(k + 1):  §loop
+    for j in range(counts[x]):  §put
+        numbers[i] = x  §put
+        i += 1  §put`,
+    });
+
+    function make() {
+      const a = items, n = a.length, F = [], counts = Array(K + 1).fill(0), stacks = range(K + 1, () => []), out = Array(n).fill(null);
+      const snap = (p, more) => F.push({ p, a: a.slice(), counts: counts.slice(), stacks: stacks.map((s) => s.slice()), out: out.slice(), ...more });
+      snap("init", { code: ["init"], hold: 2.6, cap: t("Every number is an integer from 0 to 5. Instead of comparing elements, we create one counter bucket for each possible value.", "Jokainen luku on kokonaisluku väliltä 0–5. Vertailun sijaan luomme laskurin jokaiselle mahdolliselle arvolle.") });
+      a.forEach((x, idx) => {
+        counts[x]++;
+        stacks[x].push({ id: idx, v: x });
+        snap("count", { idx, x, code: ["count"], hold: idx < 2 ? 1.5 : 0.85, cap: idx === 0 ? t(`Read ${x} from \`numbers\`: increment \`counts[${x}]\` directly in O(1) time. No two elements are compared.`, `Luetaan ${x} listasta: kasvatetaan suoraan kohtaa \`counts[${x}]\`. Alkioita ei vertailla keskenään.`) : t(`Element ${x} drops straight into bucket ${x}, raising \`counts[${x}]\` to ${counts[x]}.`, `Alkio ${x} menee suoraan lokeroon ${x}, joten \`counts[${x}]\` on nyt ${counts[x]}.`) });
+      });
+      snap("mid", { code: ["write"], hold: 2.4, cap: t("All counts are ready. Now we walk `x` from 0 to 5 and write each value `counts[x]` times into the result.", "Kaikki määrät on laskettu. Nyt käydään arvot 0–5 läpi ja kirjoitetaan kukin arvo `counts[x]` kertaa.") });
+      let i = 0;
+      for (let x = 0; x <= K; x++) {
+        if (!counts[x]) {
+          snap("empty", { x, i, code: ["loop"], hold: 0.75, cap: t(`\`counts[${x}]\` is 0, so value ${x} is skipped.`, `\`counts[${x}]\` on 0, joten arvo ${x} ohitetaan.`) });
+          continue;
+        }
+        while (stacks[x].length) {
+          const tok = stacks[x].shift();
+          out[i] = tok;
+          snap("put", { x, i, tok, code: ["loop", "put"], hold: i < 2 ? 1.4 : 0.8, cap: t(`Write ${x} from bucket ${x} into \`numbers[${i}]\`.`, `Kirjoitetaan ${x} lokerosta ${x} paikkaan \`numbers[${i}]\`.`) });
+          i++;
+        }
+      }
+      snap("end", { i, code: [], paper: true, hold: 5, cap: t(`Sorted in **O(n + k)** time with **0 comparisons**. Click any top tile to change its value (0–5).`, `Järjestetty ajassa **O(n + k)** tekemättä **ainoatakaan vertailua**. Klikkaa ylintä solua muuttaaksesi sen arvoa.`) });
+      return F;
+    }
+
+    function draw(f, instant) {
+      const L = [], n = f.a.length;
+      const inW = phone ? 44 : 58, inGap = phone ? 8 : 14, inX0 = (W - (n * inW + (n - 1) * inGap)) / 2 + inW / 2, topY = 48;
+      const bkW = phone ? 56 : 92, bkGap = phone ? 10 : 18, bkX0 = (W - ((K + 1) * bkW + K * bkGap)) / 2 + bkW / 2, bkY = 206, outY = 320;
+      const inX = (j) => inX0 + j * (inW + inGap), bkX = (x) => bkX0 + x * (bkW + bkGap);
+
+      // Section labels
+      L.push({ k: "l-in", t: "text", x: phone ? 12 : inX(0) - inW / 2 - 14, y: phone ? 14 : topY, a: phone ? "start" : "end", s: "numbers", f: 13.5, c: "is-code" });
+      L.push({ k: "l-cnt", t: "text", x: phone ? 12 : bkX(0) - bkW / 2 - 14, y: phone ? 102 : bkY, a: phone ? "start" : "end", s: "counts", f: 13.5, c: "is-code" });
+      L.push({ k: "l-out", t: "text", x: phone ? 12 : inX(0) - inW / 2 - 14, y: phone ? 276 : outY, a: phone ? "start" : "end", s: t("sorted", "järjestetty"), f: 13.5, c: "is-strong" });
+
+      // Input slots and tokens still waiting in input
+      const placedIn = new Set();
+      for (const st of f.stacks) for (const tok of st) placedIn.add(tok.id);
+      for (const tok of f.out) if (tok) placedIn.add(tok.id);
+
+      f.a.forEach((v, j) => {
+        L.push({ k: `is${j}`, t: "cell", x: inX(j), y: topY, w: inW, h: 42, r: 9, s: placedIn.has(j) ? String(v) : "", f: 16, c: "is-slot is-pick", sub: String(j), say: t(`index ${j}, value ${v}, click to change`, `indeksi ${j}, arvo ${v}`) });
+        if (!placedIn.has(j)) {
+          L.push({ k: `tok${j}`, t: "cell", x: inX(j), y: topY, w: inW - 4, h: 38, r: 8, s: String(v), f: 18, v: v / K, c: "is-pick", g: 0.08, z: 0.5, say: t(`index ${j}, value ${v}`, `indeksi ${j}, arvo ${v}`) });
+        }
+      });
+
+      // Output slots
+      for (let j = 0; j < n; j++) {
+        L.push({ k: `os${j}`, t: "cell", x: inX(j), y: outY, w: inW, h: 42, r: 9, c: "is-slot", sub: String(j) });
+      }
+
+      // Count buckets & stacked tokens
+      for (let x = 0; x <= K; x++) {
+        const hot = (f.p === "count" && f.x === x) || ((f.p === "put" || f.p === "empty") && f.x === x);
+        L.push({ k: `bk${x}`, t: "cell", x: bkX(x), y: bkY, w: bkW, h: 40, r: 10, s: String(f.counts[x]), f: 19, c: `is-mono ${hot ? "is-cur is-f" : f.counts[x] ? "is-c7" : "is-slot"}`, sub: String(x), g: hot ? 0.25 : 0, z: hot ? 0.6 : 0.25 });
+        f.stacks[x].forEach((tok, hIdx) => {
+          const isNew = f.p === "count" && tok.id === f.idx;
+          L.push({ k: `tok${tok.id}`, t: "cell", x: bkX(x), y: bkY - 34 - hIdx * 24, w: Math.min(46, bkW - 16), h: 20, r: 6, s: String(tok.v), f: 13.5, v: tok.v / K, g: isNew ? 0.28 : 0.05, z: 0.7 + hIdx * 0.08, hop: 16, time: 0.55, ease: "io" });
+        });
+      }
+
+      // Tokens already written to output
+      f.out.forEach((tok, j) => {
+        if (!tok) return;
+        const isNow = f.p === "put" && j === f.i;
+        L.push({ k: `tok${tok.id}`, t: "cell", x: inX(j), y: outY, w: inW - 4, h: 38, r: 8, s: String(tok.v), f: 18, v: tok.v / K, g: isNow ? 0.3 : 0.06, z: isNow ? 0.9 : 0.45, hop: 18, time: 0.55, ease: "io" });
+      });
+
+      if (f.p === "count") L.push(...pointer("x", inX(f.idx), topY + 34, "is-cur"));
+      if (f.p === "put" || f.p === "empty") L.push(...pointer("x", bkX(f.x), bkY + 34, "is-cur"));
+
+      board.draw(L, instant);
+      program.set(...(f.code || []));
+      const writes = f.out.filter(Boolean).length;
+      show([[t("comparisons", "vertailuja"), "0", "is-ok"], ["n", n], ["k", K], [t("written", "kirjoitettu"), `${writes} / ${n}`]]);
+      ui.setCaption(f.cap);
+    }
+
+    player = film(fig, make(), 1000, draw);
+    board.pick((key) => {
+      const m = /^(?:is|tok)(\d+)$/.exec(key);
+      if (!m) return;
+      const idx = +m[1];
+      items = items.map((v, j) => (j === idx ? (v + 1) % (K + 1) : v));
+      swap(player, make());
+    });
+    const T = tools(ui);
+    T.button(t("Other numbers", "Toiset luvut"), () => { items = range(7, () => Math.floor(rand() * (K + 1))); replay(player, make()); });
+    T.button(t("Example list", "Esimerkkilista"), () => { items = FIRST.slice(); replay(player, make()); });
+    player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------------------ print-search
+     Binary search on the answer: three printers [4, 3, 7] printing `pages` pages. */
+  V.register("print-search", (fig) => {
+    const phone = fig.clientWidth < 560, W = phone ? 430 : 820, H = phone ? 390 : 368;
+    const SPEEDS = [4, 3, 7];
+    let pages = 10, ownT = null, player = null;
+    const ui = V.frame(fig, { title: t("How do we binary search for an answer?", "Miten vastaus etsitään binäärihaulla?"), split: true });
+    const board = new Board(ui, W, H, { min: phone ? 340 : 600 }), show = facts(ui.stage);
+    const program = new Program(ui, {
+      cpp: `
+long long low = 0, high = pages * std::ranges::min(seconds);  §init
+while (low < high) {
+    long long middle = low + (high - low) / 2;  §mid
+    long long ready = 0;
+    for (int s : seconds) ready += middle / s;  §count
+    if (ready < pages) low = middle + 1;  §low
+    else high = middle;  §high
+}
+return low;  §ret`,
+      python: `
+low, high = 0, pages * min(seconds)  §init
+while low < high:
+    middle = low + (high - low) // 2  §mid
+    ready = sum(middle // s for s in seconds)  §count
+    if ready < pages: low = middle + 1  §low
+    else: high = middle  §high
+return low  §ret`,
+    });
+    const produced = (t0) => SPEEDS.reduce((sum, s) => sum + Math.floor(t0 / s), 0);
+
+    function make() {
+      let low = 0, high = pages * Math.min(...SPEEDS), steps = 0;
+      const F = [];
+      F.push({ p: "init", low, high, mid: null, ready: null, maxT: high, steps: 0, code: ["init"], hold: 2.6, cap: t(`The fastest printer (3 s/page) could print all ${pages} pages alone in ${high} s, so the answer lies in **[0, ${high}]**.`, `Nopein tulostin (3 s/sivu) tulostaisi ${pages} sivua yksin ajassa ${high} s, joten vastaus on välillä **[0, ${high}]**.`) });
+      while (low < high) {
+        const mid = low + Math.floor((high - low) / 2), ready = produced(mid), ok = ready >= pages;
+        steps++;
+        const parts = SPEEDS.map((s) => Math.floor(mid / s));
+        F.push({
+          p: "check", low, high, mid, ready, ok, maxT: pages * Math.min(...SPEEDS), steps,
+          code: ["mid", "count", ok ? "high" : "low"], hold: 2.5,
+          cap: ok
+            ? t(`At **t = ${mid} s**, the printers finish ${parts.join(" + ")} = **${ready} ≥ ${pages}** pages (enough!). Every larger time also works, so \`high\` moves to ${mid}.`, `Aikana **t = ${mid} s** valmistuu ${parts.join(" + ")} = **${ready} ≥ ${pages}** sivua. Kaikki suuremmatkin ajat riittävät, joten \`high = ${mid}\`.`)
+            : t(`At **t = ${mid} s**, the printers finish only ${parts.join(" + ")} = **${ready} < ${pages}** pages (too few). Every smaller time is also too short, so \`low\` moves to ${mid + 1}.`, `Aikana **t = ${mid} s** valmistuu vain ${parts.join(" + ")} = **${ready} < ${pages}** sivua. Aika ei riitä, joten \`low = ${mid + 1}\`.`),
+        });
+        if (ok) high = mid; else low = mid + 1;
+      }
+      F.push({ p: "end", low, high, mid: low, ready: produced(low), ok: true, maxT: pages * Math.min(...SPEEDS), steps, code: ["ret"], paper: true, hold: 5, cap: t(`\`low\` and \`high\` meet at **${low} seconds** in only **${steps} checks**. Click any time on the axis below to test it.`, `\`low\` ja \`high\` kohtaavat ajassa **${low} sekuntia** vain **${steps} tarkistuksella**. Klikkaa mitä tahansa aikaa alla testataksesi sitä.`) });
+      return F;
+    }
+
+    function draw(f, instant) {
+      const L = [], maxT = f.maxT, T0 = ownT != null ? ownT : f.mid;
+      const x0 = phone ? 62 : 108, x1 = W - 26, span = x1 - x0, X = (v) => x0 + (span * v) / Math.max(1, maxT);
+      const laneY = (i) => 56 + i * 54, axisY = 264;
+
+      // Printer timelines
+      L.push({ k: "hdr", t: "text", x: x0, y: 18, a: "start", s: t(`Printers (target: ${pages} pages)`, `Tulostimet (tavoite: ${pages} sivua)`), f: 13.5, c: "is-strong" });
+      SPEEDS.forEach((s, i) => {
+        const y = laneY(i), count = T0 != null ? Math.floor(T0 / s) : 0;
+        L.push({ k: `pl${i}`, t: "text", x: x0 - 10, y, a: "end", s: `${s} s/p`, f: 13, c: "is-code" });
+        L.push({ k: `tr${i}`, t: "area", x: x0, y: y - 16, w: span, h: 32, r: 8, c: "is-slot" });
+        const maxBlocks = Math.floor(maxT / s);
+        for (let b = 0; b < maxBlocks; b++) {
+          const bx0 = X(b * s) + 1.5, bx1 = X((b + 1) * s) - 1.5, bw = Math.max(2, bx1 - bx0);
+          const done = b < count, ok = T0 != null && produced(T0) >= pages;
+          L.push({ k: `pg${i}-${b}`, t: "cell", x: (bx0 + bx1) / 2, y, w: bw, h: 26, r: Math.min(6, bw / 3), s: bw > 20 ? String(b + 1) : "", f: 12, c: done ? (ok ? "is-ok is-f" : "is-cur is-f") : "is-ghost", o: done ? 1 : 0.35, g: done ? 0.12 : 0, z: done ? 0.5 : 0.1 });
+        }
+        if (T0 != null) L.push({ k: `pc${i}`, t: "text", x: x1 + 4, y, a: "start", s: String(count), f: 13, c: "is-num" });
+      });
+
+      // Vertical probe line at T0
+      if (T0 != null) {
+        const tx = X(T0), ok = produced(T0) >= pages;
+        L.push({ k: "probe", t: "line", x: tx, y: 30, x2: tx, y2: axisY + 12, c: `${ok ? "is-ok" : "is-bad"} is-bold`, g: 0.25 });
+        L.push({ k: "ptag", t: "cell", x: Math.max(x0 + 36, Math.min(x1 - 36, tx)), y: 20, w: 94, h: 24, r: 9, s: `t=${T0} → ${produced(T0)}p`, f: 12.5, c: `is-mono ${ok ? "is-ok" : "is-bad"} is-f`, g: 0.25, z: 1 });
+      }
+
+      // Monotone Yes/No search strip
+      L.push({ k: "al", t: "text", x: x0 - 10, y: axisY, a: "end", s: t("time t", "aika t"), f: 13, c: "is-code" });
+      if (f.low > 0) L.push({ k: "nozone", t: "area", x: x0, y: axisY - 12, w: Math.max(0, X(f.low) - x0), h: 24, r: 6, c: "is-bad" });
+      if (f.high < maxT) L.push({ k: "yeszone", t: "area", x: X(f.high), y: axisY - 12, w: Math.max(0, x1 - X(f.high)), h: 24, r: 6, c: "is-ok" });
+      L.push({ k: "open", t: "area", x: X(f.low), y: axisY - 12, w: Math.max(6, X(f.high) - X(f.low)), h: 24, r: 6, c: "is-cur" });
+      const tickStep = maxT <= 30 ? 5 : maxT <= 60 ? 10 : 20;
+      for (let t0 = 0; t0 <= maxT; t0 += tickStep) {
+        L.push({ k: `tk${t0}`, t: "text", x: X(t0), y: axisY + 22, s: String(t0), f: 11.5, c: "is-tick" });
+      }
+      // Clickable invisible strip across time axis to probe any t
+      const buckets = Math.min(maxT + 1, 32);
+      for (let b = 0; b < buckets; b++) {
+        const tv = Math.round((b * maxT) / Math.max(1, buckets - 1)), bx = X(tv), bw = span / buckets;
+        L.push({ k: `hit${tv}`, t: "area", x: bx - bw / 2, y: axisY - 18, w: bw, h: 36, r: 0, c: "is-pick is-line is-soft", say: t(`test time ${tv} seconds`, `testaa aikaa ${tv} s`) });
+      }
+
+      // low / high pointers
+      L.push(...pointer("low", X(f.low), axisY + 34, "is-bad"));
+      if (f.high !== f.low) L.push(...pointer("high", X(f.high), axisY + 34, "is-ok"));
+
+      board.draw(L, instant);
+      program.set(...(f.code || []));
+      const rdy = T0 != null ? produced(T0) : 0;
+      show([[t("interval", "väli"), `[${f.low}, ${f.high}]`], [t("tested t", "testattu t"), T0 == null ? "–" : `${T0} s`], [t("pages ready", "valmiita sivuja"), T0 == null ? "–" : `${rdy} / ${pages}`, T0 != null ? (rdy >= pages ? "is-ok" : "is-bad") : ""], [t("checks", "tarkistuksia"), f.steps]]);
+      ui.setCaption(ownT != null ? t(`At **t = ${ownT} s**, the three printers finish ${SPEEDS.map((s) => Math.floor(ownT / s)).join(" + ")} = **${rdy} pages** (${rdy >= pages ? "enough!" : "not enough yet"}).`, `Aikana **t = ${ownT} s** valmistuu ${SPEEDS.map((s) => Math.floor(ownT / s)).join(" + ")} = **${rdy} sivua**.`) : f.cap);
+    }
+
+    player = film(fig, make(), 1000, (f, instant) => { ownT = null; draw(f, instant); });
+    board.pick((key) => {
+      if (!key.startsWith("hit")) return;
+      ownT = +key.slice(3);
+      player.touched = true; player.pause();
+      draw(player.frames[player.i], false);
+    });
+    const T = tools(ui);
+    T.slider(t("Pages", "Sivuja"), { min: 5, max: 35, value: pages }, (v) => { pages = v; ownT = null; replay(player, make()); });
     player.playWhenVisible();
   });
 })();

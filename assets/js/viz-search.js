@@ -6,7 +6,8 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
-  const { Board, Pool, Program, graph, t, tools, facts, film, swap, plural, range, num, pointer, Lines, rng, ramp, replay, Points, comma, onView } = V.kit;
+  const { Board, Pool, Program, graph, t, tools, facts, film, swap, plural, range, num, pointer, Lines, rng, ramp, replay, Points, comma, onView, workerStage } = V.kit;
+  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=1", document.currentScript.src).href;
 
   const name = (v) => t(v, v + 1);
   const and = t("and", "ja");
@@ -757,7 +758,53 @@ for y, x in queue:
     const light = new Lines(board, [["color-mix(in srgb, var(--vz-ok) 45%, var(--vz-floor))", q - 4], ["var(--vz-ok)", 3.6]], { fade: 1.5, light: 0.8 });
     const read = (rows) => ({ rows: rows.length, cols: rows[0].length, floor: rows.join("").split("").map((c) => c === ".") });
     const two = { few: { M: read(MAZE), start: 9, end: 38 }, many: null };
-    let tab = "few", deep = fi, player = null, held = false, S = null;
+    let tab = "few", deep = fi, player = null, held = false, S = null, forPaper = false;
+    const gpu = workerStage(fig, board.wrap, LABYRINTH_WORKER, {
+      id: "maze", plain: false,
+      label: t("3D stone labyrinth. Drag to orbit, double-click to reset, click a wall to open or close it, click a floor square to move the end.", "3D-kivilabyrintti. Pyöritä vetämällä, klikkaa seinää avataksesi tai sulkeaksesi sen."),
+      onMessage(m) {
+        if (m.type === "picked" && tab === "many" && m.hit) {
+          const N = now(), { M, start, end } = N, p = m.hit.p, y = Math.floor(p / M.cols), x = p % M.cols;
+          if (y < 1 || x < 1 || y > M.rows - 2 || x > M.cols - 2) return;
+          if (!M.floor[p] || m.tag === "wall") { toggle(p); return; }
+          if (m.tag === "start") { if (p !== end) { N.start = p; result(); } }
+          else if (p !== start) { N.end = p; result(); }
+        }
+      },
+      onFail() { if (tab === "many" && player) { S.painted = false; draw(player.frames[player.i], true); } },
+    });
+    if (gpu) {
+      gpu.setActive(false);
+      let drag = null;
+      gpu.hit.addEventListener("pointerdown", (e) => { if (e.button) return; try { gpu.hit.setPointerCapture(e.pointerId); } catch {} drag = { x: e.clientX, y: e.clientY, far: false, shift: e.shiftKey }; gpu.hit.classList.add("is-held"); });
+      gpu.hit.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.far && Math.hypot(dx, dy) < 5) return;
+        Object.assign(drag, { x: e.clientX, y: e.clientY, far: true });
+        gpu.tell({ type: "turn", by: [-dx / 230, dy / 230] });
+      });
+      const drop = (e) => {
+        if (!drag) return;
+        if (!drag.far && e.type === "pointerup") {
+          const rect = gpu.own.getBoundingClientRect();
+          gpu.tell({ type: "pick", at: [e.clientX - rect.left, e.clientY - rect.top], tag: drag.shift ? "start" : "click" });
+        }
+        drag = null; gpu.hit.classList.remove("is-held");
+      };
+      gpu.hit.addEventListener("pointerup", drop); gpu.hit.addEventListener("pointercancel", drop);
+      gpu.hit.addEventListener("dblclick", () => gpu.tell({ type: "home" }));
+      gpu.hit.addEventListener("keydown", (e) => {
+        const d = { ArrowLeft: [0.16, 0], ArrowRight: [-0.16, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key];
+        if (!d && e.key !== "Escape") return;
+        if (!d && document.fullscreenElement) return;
+        e.preventDefault(); e.stopPropagation();
+        gpu.tell(d ? { type: "turn", by: d } : { type: "home" });
+      });
+      V.onPaper(() => { forPaper = true; if (tab === "many" && player && S) { S.painted = false; draw(player.frames[player.i], true); } }, true);
+      addEventListener("afterprint", () => { forPaper = false; if (tab === "many" && player && S) { S.painted = false; draw(player.frames[player.i], true); } });
+    }
+    const use3D = () => !!(gpu && gpu.alive && tab === "many" && !forPaper);
     const large = (seed) => { const M = read(small ? corridors(37, 27, seed) : corridors(25, 55, seed)); return { M, start: M.cols + 1, end: M.floor.length - M.cols - 2 }; };
     const now = () => two[tab], X = (p) => (tab === "few" ? (W - 8 * Q) / 2 + Q / 2 : (W - now().M.cols * q) / 2 + q / 2) + (p % now().M.cols) * (tab === "few" ? Q : q), Y = (p) => (tab === "few" ? 12 + Q / 2 : 26 + q / 2) + Math.floor(p / now().M.cols) * (tab === "few" ? Q : q);
 
@@ -780,7 +827,7 @@ for y, x in queue:
 
     function draw(f, instant) {
       const { M, start, end } = now(), way = f.p === "way" ? S.way(end) : [], L = tab === "few" ? drawFew(f, instant, M, start, end, way) : drawMany(f, instant, M, start, end, way);
-      for (const [k, p] of [["start", start], ["end", end]]) L.push(...flag(k, Math.max(25, Math.min(W - 25, X(p))), Y(p) + (tab === "few" ? -Q / 2 - 3 : (q + 6) * (p < M.floor.length / 2 ? -1 : 1))));
+      if (!use3D()) for (const [k, p] of [["start", start], ["end", end]]) L.push(...flag(k, Math.max(25, Math.min(W - 25, X(p))), Y(p) + (tab === "few" ? -Q / 2 - 3 : (q + 6) * (p < M.floor.length / 2 ? -1 : 1))));
       board.draw(L, instant);
       const done = f.p === "way", seen = tab === "many" ? (done ? S.order.length : f.count) : deep || done ? f.k : S.order.filter((p) => S.steps.get(p) <= f.d).length;
       show([[t("squares visited", "ruutuja käyty"), seen], [t("steps to the end", "askelia loppuun"), done ? (way.length ? way.length - 1 : "–") : "–", done && way.length ? "is-ok" : ""]]);
@@ -836,6 +883,27 @@ for y, x in queue:
       S.painted = true;
     }
     function drawMany(f, instant, M, start, end) {
+      if (use3D()) {
+        if (!S.painted3D) {
+          const { cols, rows, floor } = M, n = cols * rows, { order, steps, far } = S, oLen = order.length;
+          const wallOpenT = new Float32Array(n), cellWhen = new Float32Array(n).fill(-1), cellVal = new Float32Array(n);
+          for (let p = 0; p < n; p++) wallOpenT[p] = floor[p] ? -1 : 1e9;
+          order.forEach((p, i) => {
+            cellWhen[p] = deep ? (100 * i) / Math.max(1, oLen - 1) : (100 * steps.get(p)) / Math.max(1, far);
+            cellVal[p] = steps.get(p) / Math.max(1, far);
+          });
+          gpu.tell({
+            type: "scene", mode: "search", cols, rows, wallOpenT, cellWhen, cellVal,
+            way: S.way(end), wayFrom: 101, wayTo: 111,
+            beacons: [{ p: start, kind: "start" }, { p: end, kind: "end" }],
+            clock: instant || f.quick ? (f.p === "way" ? 126 : 100 * f.u) : 0,
+          });
+          S.painted3D = true;
+        }
+        gpu.tell({ type: "clock", to: f.p === "way" ? 126 : 100 * f.u, seconds: instant || f.quick ? 0 : f.p === "way" ? 2.1 : 0.52 });
+        f.count = deep ? Math.max(1, Math.round(f.u * S.order.length)) : S.order.filter((p) => S.steps.get(p) <= f.u * S.far + 1e-9).length;
+        return [];
+      }
       if (!S.painted) paint();
       board.clock(f.p === "way" ? 126 : 100 * f.u, instant || f.quick ? 0 : f.p === "way" ? 2.4 : 0.52);
       f.count = deep ? Math.max(1, Math.round(f.u * S.order.length)) : S.order.filter((p) => S.steps.get(p) <= f.u * S.far + 1e-9).length;
@@ -861,8 +929,14 @@ for y, x in queue:
     function turn() {
       if (tab === "many" && !two.many) two.many = large(7);
       const clear = { ends: [] };
-      if (tab === "few") { ground.set(clear); flood.set(clear); light.set(clear); }
-      board.size(W, tab === "few" ? 6 * Q + 18 : now().M.rows * q + 52);
+      if (tab === "few" || use3D()) { ground.set(clear); flood.set(clear); light.set(clear); }
+      const curH = tab === "few" ? 6 * Q + 18 : now().M.rows * q + 52;
+      board.size(W, curH);
+      if (gpu && gpu.alive) {
+        gpu.own.style.setProperty("--w", W);
+        gpu.own.style.setProperty("--h", curH);
+        gpu.setActive(tab === "many" && !forPaper);
+      }
       fresh.style.display = tab === "many" ? "" : "none";
       code();
       replay(player, film1());
@@ -1115,5 +1189,109 @@ for y, x in queue:
     pick.el.style.display = "none";
     onView(fig, function piece() { if (!explorePuzzle(6000)) setTimeout(piece, 8); }, 0.1);
     player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------ adjacency list vs adjacency matrix */
+  register("graph-repr", (fig) => {
+    const small = narrow(fig), W = small ? 430 : 840, H = small ? 560 : 356, N = 5;
+    let edges = EDGES.map((e) => [...e]), sel = 3, query = "neighbours", edgePair = [0, 3], first = -1;
+    const ui = frame(fig, {
+      title: t("Adjacency list or adjacency matrix?", "Vieruslista vai vierusmatriisi?"),
+      tabs: [["neighbours", t("Find neighbours", "Etsi naapurit")], ["check", t("Check one edge", "Tarkista yksi kaari")]],
+      tab: query,
+      onTab(k) { query = k; first = -1; render(false); },
+    });
+    const board = new Board(ui, W, H, { min: small ? 340 : 620 }), show = facts(ui.stage);
+    const hasEdge = (a, b) => edges.some(([u, v]) => (u === a && v === b) || (u === b && v === a));
+
+    function render(instant) {
+      const G = small ? five(54, 46, 260, 118, { r: 21, f: 17 }) : five(44, 72, 224, 174, { r: 23, f: 18 });
+      // Rebuild adjacency from current `edges`
+      const adj = range(N, () => []);
+      for (const [a, b] of edges) { adj[a].push(b); adj[b].push(a); }
+      adj.forEach((l) => l.sort((x, y) => x - y));
+      const Gcur = graph({ at: G.at, edges, r: small ? 21 : 23, f: small ? 17 : 18, name: (v) => String(name(v)) });
+      const L = [];
+      const checkMode = query === "check", [qa, qb] = edgePair, exists = hasEdge(qa, qb);
+
+      // Left: Graph
+      L.push({ k: "t-g", t: "text", x: small ? 184 : 156, y: 20, s: t("Graph", "Verkko"), f: 14, c: "is-strong" });
+      L.push(...Gcur.edges((e, a, b) => {
+        const hit = checkMode ? ((a === qa && b === qb) || (a === qb && b === qa)) : (a === sel || b === sel);
+        return { c: hit ? (checkMode ? "is-ok is-wide is-flow" : "is-cur is-bold") : "is-c7", o: hit ? 1 : 0.45, g: hit ? 0.25 : 0 };
+      }));
+      if (checkMode && !exists) {
+        const l = Gcur.line(qa, qb);
+        L.push({ k: "miss", t: "line", x: l.x, y: l.y, x2: l.x2, y2: l.y2, c: "is-bad is-bold is-dash", g: 0.15 });
+      }
+      L.push(...Gcur.nodes((v) => {
+        const lit = checkMode ? (v === qa || v === qb) : (v === sel);
+        const near = !checkMode && adj[sel].includes(v);
+        return { c: `is-pick ${v === first ? "is-c0 is-f" : lit ? "is-cur is-f" : near ? "is-ok" : ""}`, g: lit || v === first ? 0.28 : 0, z: lit ? 0.8 : 0.4, say: t(`node ${name(v)}`, `solmu ${name(v)}`) };
+      }));
+
+      // Middle: Adjacency lists
+      const lx = small ? 34 : 336, ly0 = small ? 244 : 74, rowH = small ? 34 : 44, chip = small ? 28 : 34;
+      L.push({ k: "t-l", t: "text", x: lx + (small ? 72 : 96), y: small ? 210 : 20, s: t("Adjacency lists", "Vieruslistat"), f: 14, c: "is-strong" });
+      for (let v = 0; v < N; v++) {
+        const y = ly0 + v * rowH, active = checkMode ? v === qa : v === sel;
+        L.push({ k: `lh${v}`, t: "cell", x: lx, y, w: 30, h: 30, r: 8, s: String(name(v)), f: 14, c: `is-pick ${active ? "is-cur is-f" : "is-c7"}`, z: 0.4, say: t(`row ${name(v)}`, `rivi ${name(v)}`) });
+        L.push({ k: `la${v}`, t: "line", x: lx + 17, y, x2: lx + 30, y2: y, head: 6, c: active ? "is-cur" : "is-c7", o: active ? 1 : 0.5 });
+        adj[v].forEach((u, j) => {
+          const hit = checkMode ? (v === qa && u === qb) : (v === sel);
+          const scan = checkMode && v === qa && !hit && (!exists || j < adj[v].indexOf(qb));
+          L.push({ k: `lc${v}-${u}`, t: "cell", x: lx + 50 + j * (chip + 5), y, w: chip, h: 30, r: 7, s: String(name(u)), f: 14.5, c: hit ? "is-ok is-f" : scan ? "is-cur" : active ? "is-cur" : "", g: hit ? 0.25 : 0, z: hit ? 0.7 : 0.3 });
+        });
+      }
+
+      // Right: Adjacency matrix (5 x 5)
+      const cell = small ? 28 : 40, mx = small ? 258 : 602, my = small ? 230 : 68;
+      L.push({ k: "t-m", t: "text", x: mx + (N * cell) / 2, y: small ? 210 : 20, s: t("Adjacency matrix", "Vierusmatriisi"), f: 14, c: "is-strong" });
+      for (let i = 0; i < N; i++) {
+        L.push({ k: `mr${i}`, t: "text", x: mx - 12, y: my + (i + 0.5) * cell, a: "end", s: String(name(i)), f: 12.5, c: (checkMode ? i === qa : i === sel) ? "is-cur is-num" : "is-code" });
+        L.push({ k: `mc${i}`, t: "text", x: mx + (i + 0.5) * cell, y: my - 12, s: String(name(i)), f: 12.5, c: checkMode && i === qb ? "is-cur is-num" : "is-code" });
+        for (let j = 0; j < N; j++) {
+          const on = hasEdge(i, j);
+          const isQ = checkMode && i === qa && j === qb, inRow = !checkMode && i === sel;
+          const c = isQ ? (on ? "is-ok is-f" : "is-bad is-f") : inRow ? (on ? "is-ok is-f" : "is-cur") : on ? "is-c5" : "is-slot";
+          L.push({
+            k: `mx${i}-${j}`, t: "cell", x: mx + (j + 0.5) * cell, y: my + (i + 0.5) * cell, w: cell - 4, h: cell - 4, r: 6,
+            s: on ? "1" : "0", f: small ? 12.5 : 15, c: `is-pick is-mono ${c}`, g: isQ || (inRow && on) ? 0.25 : 0, z: isQ ? 0.8 : on ? 0.4 : 0.15,
+            say: t(`edge between ${name(i)} and ${name(j)}: ${on ? "yes" : "no"}`, `kaari ${name(i)}–${name(j)}`),
+          });
+        }
+      }
+
+      board.draw(L, instant);
+      const listCost = checkMode ? adj[qa].length : adj[sel].length;
+      show([
+        [t("list entries (2m)", "listan alkioita (2m)"), 2 * edges.length, "is-ok"],
+        [t("matrix cells (n²)", "matriisin soluja (n²)"), N * N],
+        [t("list steps", "lista-askelia"), listCost, !checkMode ? "is-ok" : ""],
+        [t("matrix steps", "matriisi-askelia"), checkMode ? 1 : N, checkMode ? "is-ok" : ""],
+      ]);
+      ui.setCaption(checkMode
+        ? t(`Checking edge (${name(qa)}, ${name(qb)}): the matrix looks up **1 cell** (\`M[${name(qa)}][${name(qb)}] = ${exists ? 1 : 0}\`) in O(1), while the list scans ${adj[qa].length} entries. Click any cell in the matrix to toggle that edge.`, `Kaaren (${name(qa)}, ${name(qb)}) tarkistus: matriisista katsotaan **1 solu** ajassa O(1), listasta ${adj[qa].length} alkiota.`)
+        : t(`Listing neighbours of node **${name(sel)}**: the adjacency list visits only its **${adj[sel].length} neighbours**, while the matrix must scan all **${N} columns** of row ${name(sel)}. Click a node to inspect, or click a matrix cell to toggle an edge.`, `Solmun **${name(sel)}** naapurit: vieruslista käy läpi vain **${adj[sel].length} naapuria**, kun taas matriisissa käydään läpi koko ${N}-alkioinen rivi.`));
+    }
+
+    board.pick((key) => {
+      if (key.startsWith("mx")) {
+        const [a, b] = key.slice(2).split("-").map(Number);
+        if (a === b) return;
+        if (query === "check" && !(a === edgePair[0] && b === edgePair[1])) { edgePair = [a, b]; render(false); return; }
+        const idx = edges.findIndex(([u, v]) => (u === a && v === b) || (u === b && v === a));
+        if (idx >= 0) edges.splice(idx, 1); else edges.push([Math.min(a, b), Math.max(a, b)]);
+        render(false);
+        return;
+      }
+      const v = +key.replace(/^\D+/, "");
+      if (query === "neighbours") { sel = v; render(false); return; }
+      if (first < 0) { first = v; render(false); }
+      else { if (v !== first) edgePair = [first, v]; first = -1; render(false); }
+    });
+    const T = tools(ui);
+    T.button(t("Reset graph", "Alkuperäinen verkko"), () => { edges = EDGES.map((e) => [...e]); sel = 3; edgePair = [0, 3]; first = -1; render(false); });
+    render(true);
   });
 })();

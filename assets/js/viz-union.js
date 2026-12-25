@@ -7,7 +7,8 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
-  const { Board, Lines, Points, Pool, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed } = V.kit;
+  const { Board, Lines, Points, Pool, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed, workerStage } = V.kit;
+  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=1", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;
@@ -1885,7 +1886,7 @@ return total  §end`,
      corridors are wide lines in a block of stone. The light comes from the upper left, so each corridor has a shadow at this
      side and a bright edge at the other one. */
   register("maze-tree", (fig) => {
-    const small = narrow(fig), W = small ? 420 : 760, ROWS = small ? 40 : 24, COLS = small ? 24 : 40, Q = small ? 13.2 : 17.4, WIDE = 0.68 * Q, DARK = 0.11 * Q, FLOOR = WIDE - DARK, X0 = (W - Q * COLS) / 2 + Q / 2, Y0 = 10 + Q / 2, H = Math.ceil(Q * ROWS + 22), B = 14, at = (v) => [X0 + Q * (v % COLS), Y0 + Q * Math.floor(v / COLS)];
+    const small = narrow(fig), W = small ? 420 : 760, ROWS = small ? 26 : 18, COLS = small ? 16 : 28, Q = small ? 18 : 23.2, WIDE = 0.68 * Q, DARK = 0.11 * Q, FLOOR = WIDE - DARK, X0 = (W - Q * COLS) / 2 + Q / 2, Y0 = 10 + Q / 2, H = Math.ceil(Q * ROWS + 22), B = 14, at = (v) => [X0 + Q * (v % COLS), Y0 + Q * Math.floor(v / COLS)];
     const ui = frame(fig, { title: "Which walls can fall?" }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), HUES = [0, 1, 2, 3, 5, 6].map((i) => `var(--vz-c${i})`), floor = (c, share) => mix(c, share, "var(--vz-floor)");
     const stone = new Lines(board, [["var(--vz-stone-dark)", Q + 2.2], ["var(--vz-stone-lit)", Q + 1.4], ["var(--vz-stone)", Q + 1]], { light: 0 });
     const flash = new Lines(board, [[mix("var(--vz-stone-lit)", 35, "#fff"), 0.19 * Q]], { fade: 26, light: 0.8 }), cover = new Lines(board, [["var(--vz-stone)", 0.25 * Q]], { light: 0 });
@@ -1894,7 +1895,129 @@ return total  §end`,
     const ground = new Lines(board, range(B, (i) => [i < 6 ? floor(HUES[i], 52) : "var(--vz-floor)", FLOOR]), { fade: 7, light: 0.3, order: true });
     const wood = new Lines(board, [[mix("var(--fg)", 78, "transparent"), small ? 1.1 : 1.4], ["var(--fg)", small ? 3.2 : 4.2]], { light: 0 });
     const thread = new Lines(board, [["var(--fig)", 0.42 * Q], ["var(--fg)", 0.23 * Q]], { fade: 16, light: 0.8 });
-    let deep = false, seed = 5, M = null, tree = false, ends = [], open = false, player = null;
+    let deep = false, seed = 5, M = null, tree = false, ends = [], open = false, player = null, forPaper = false;
+    const GCOLS = 2 * COLS + 1, GROWS = 2 * ROWS + 1;
+    const roomToGrid = (v) => (2 * Math.floor(v / COLS) + 1) * GCOLS + (2 * (v % COLS) + 1);
+    const gpu = workerStage(fig, board.wrap, LABYRINTH_WORKER, {
+      id: "maze-tree", plain: true,
+      label: "3D stone maze carving. Drag to orbit, double-click to reset, click any two rooms to see the unique path between them.",
+      onMessage(m) {
+        if (m.type === "picked" && m.hit && M) {
+          const r = Math.max(0, Math.min(ROWS - 1, Math.floor((m.hit.r - 1) / 2)));
+          const c = Math.max(0, Math.min(COLS - 1, Math.floor((m.hit.c - 1) / 2)));
+          const v = r * COLS + c;
+          last();
+          if (open && v !== ends[0]) { ends = [ends[0], v]; open = false; } else { ends = [v]; open = true; }
+          wind(M.end);
+          draw(player.frames[player.i], false);
+        }
+      },
+      onFail() { if (player) { paint(); draw(player.frames[player.i], true); } },
+    });
+    if (gpu) {
+      gpu.own.style.setProperty("--w", W);
+      gpu.own.style.setProperty("--h", H);
+      gpu.resize();
+      let drag = null;
+      gpu.hit.addEventListener("pointerdown", (e) => { if (e.button) return; try { gpu.hit.setPointerCapture(e.pointerId); } catch {} drag = { x: e.clientX, y: e.clientY, far: false }; gpu.hit.classList.add("is-held"); });
+      gpu.hit.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.far && Math.hypot(dx, dy) < 5) return;
+        Object.assign(drag, { x: e.clientX, y: e.clientY, far: true });
+        gpu.tell({ type: "turn", by: [-dx / 230, dy / 230] });
+      });
+      const drop = (e) => {
+        if (!drag) return;
+        if (!drag.far && e.type === "pointerup") {
+          const rect = gpu.own.getBoundingClientRect();
+          gpu.tell({ type: "pick", at: [e.clientX - rect.left, e.clientY - rect.top] });
+        }
+        drag = null; gpu.hit.classList.remove("is-held");
+      };
+      gpu.hit.addEventListener("pointerup", drop); gpu.hit.addEventListener("pointercancel", drop);
+      gpu.hit.addEventListener("dblclick", () => gpu.tell({ type: "home" }));
+      gpu.hit.addEventListener("keydown", (e) => {
+        const d = { ArrowLeft: [0.16, 0], ArrowRight: [-0.16, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key];
+        if (!d && e.key !== "Escape") return;
+        if (!d && document.fullscreenElement) return;
+        e.preventDefault(); e.stopPropagation();
+        gpu.tell(d ? { type: "turn", by: d } : { type: "home" });
+      });
+      V.onPaper(() => { forPaper = true; if (M && player) { paint(); draw(player.frames[player.i], true); } }, true);
+      addEventListener("afterprint", () => { forPaper = false; if (M && player) { paint(); draw(player.frames[player.i], true); } });
+    }
+    const use3D = () => !!(gpu && gpu.alive && !forPaper);
+
+    function wayGridCells() {
+      if (ends.length !== 2) return [];
+      const rooms = wayTo(M.next, ...ends), out = [];
+      for (let i = 0; i < rooms.length; i++) {
+        const g = roomToGrid(rooms[i]);
+        if (i) {
+          const prev = roomToGrid(rooms[i - 1]);
+          out.push((prev + g) >> 1);
+        }
+        out.push(g);
+      }
+      return out;
+    }
+    function treeSegments3D() {
+      if (!tree) return [];
+      const out = [];
+      for (const [a, b, i] of M.doors) {
+        out.push(2 * (a % COLS) + 1, 2 * Math.floor(a / COLS) + 1, 2 * (b % COLS) + 1, 2 * Math.floor(b / COLS) + 1, i, i + 7);
+      }
+      return out;
+    }
+    function upload3D() {
+      const { n, doors, stay, J, end } = M, gn = GCOLS * GROWS;
+      const wallOpenT = new Float32Array(gn).fill(1e9);
+      const wallFlashT = new Float32Array(gn).fill(-1);
+      for (let v = 0; v < n; v++) wallOpenT[roomToGrid(v)] = -1;
+      for (const [a, b, i] of doors) wallOpenT[(roomToGrid(a) + roomToGrid(b)) >> 1] = i;
+      for (const [a, b, i] of stay) wallFlashT[(roomToGrid(a) + roomToGrid(b)) >> 1] = i;
+
+      const ev = [];
+      if (deep) {
+        ev.push(roomToGrid(0), 0, -1);
+        doors.forEach(([a, b, i], j) => {
+          const v = j / Math.max(1, n - 1), ga = roomToGrid(a), gb = roomToGrid(b);
+          ev.push((ga + gb) >> 1, v, i - 0.5, gb, v, i);
+        });
+      } else {
+        const own = colours(n, M.walls, J, 6, M.rand), lastH = own[J.number[0]], hue = own.map((h) => (h === lastH ? 1 : h === 1 ? lastH : h));
+        const number = range(n), size = Array(n).fill(1), next = range(n, () => []);
+        for (const s of J.steps) {
+          const [a, b] = M.walls[s.e], from = number[a] === s.large ? a : b, to = from === a ? b : a, h = hue[s.large];
+          const t0 = s.e + 1;
+          if (size[s.large] === 1) ev.push(roomToGrid(from), h, t0);
+          ev.push((roomToGrid(from) + roomToGrid(to)) >> 1, h, t0);
+          const each = Math.min(4.5, 42 / Math.sqrt(Math.max(1, s.nodes.length)));
+          const q = [[to, t0 + 3]], seen = new Set([from, to]);
+          for (let qi = 0; qi < q.length; qi++) {
+            const [u, tu] = q[qi];
+            ev.push(roomToGrid(u), h, tu);
+            for (const [w] of next[u]) if (!seen.has(w)) {
+              seen.add(w);
+              ev.push((roomToGrid(u) + roomToGrid(w)) >> 1, h, tu + each * 0.5);
+              q.push([w, tu + each]);
+            }
+          }
+          for (const v of s.nodes) number[v] = s.large;
+          size[s.large] += size[s.small];
+          next[a].push([b, 0]); next[b].push([a, 0]);
+        }
+      }
+      gpu.tell({
+        type: "scene", mode: "carve", cols: GCOLS, rows: GROWS, deep,
+        wallOpenT, wallFlashT, colorEvents: new Float32Array(ev),
+        treeSegs: treeSegments3D(),
+        way: wayGridCells(), wayFrom: end + 20, wayTo: end + 120,
+        beacons: ends.map((v, i) => ({ p: roomToGrid(v), kind: i ? "end" : "start" })),
+        clock: 0, snapWalls: true,
+      });
+    }
 
     function FILM() {
       M = carve(ROWS, COLS, deep, seed);
@@ -1906,6 +2029,7 @@ return total  §end`,
     }
     const give = (lines, list) => lines.set({ ends: list.flatMap((q) => q.slice(0, 4)), kind: list.map((q) => q[4]), from: list.map((q) => q[5]), to: list.map((q) => q[6]) });
     function paint() {
+      if (use3D()) { upload3D(); return; }
       const { n, doors, stay, J, end } = M, P = range(n, at), S = [], R = [], G = [];
       ground.kinds = [...paintOf(), ...range(B, () => "var(--vz-floor)")].slice(0, B).map((c) => [c, FLOOR]);
       for (const [k, off] of [[0, 0.9], [1, -0.3], [2, 0.5]]) {
@@ -1942,16 +2066,31 @@ return total  §end`,
     }
     // The only way between the two ends, as a light that runs from the first one to the second one.
     function wind(from, quick = false) {
+      if (use3D()) {
+        gpu.tell({
+          type: "way", way: wayGridCells(),
+          from: quick ? -1 : from + 20, to: quick ? -1 : from + 120,
+          beacons: ends.map((v, i) => ({ p: roomToGrid(v), kind: i ? "end" : "start" })),
+          treeSegs: treeSegments3D(),
+        });
+        return ends.length === 2 ? wayTo(M.next, ...ends).length - 1 : 0;
+      }
       const way = ends.length === 2 ? wayTo(M.next, ...ends).map(at) : [], m = Math.max(1, way.length - 1);
       give(thread, [0, 1].flatMap((k) => way.slice(1).map((p, i) => [...way[i], ...p, k, quick ? -1 : from + 20 + (100 * i) / m, quick ? -1 : from + 20 + (100 * (i + 1)) / m])));
       return m;
     }
     function draw(f, instant) {
       const done = f.p === "way", L = [], fallen = M.doors.filter((d) => d[2] <= f.at).length, areas = M.n - fallen;
-      if (done && !instant) board.clock(M.end + 12, 0);
-      board.clock(done ? M.end + 190 : f.at, instant ? 0 : done ? 1.7 : 0.42);
-      if (done) ends.forEach((v, i) => { const [x, y] = at(v); L.push({ k: `end${i}`, t: "dot", x, y, r: 0.4 * Q, c: `is-grab is-f ${i ? "is-ok" : "is-cur"}`, g: 0.3, z: 0.6, say: `${i ? "end" : "start"} of the way, row ${Math.floor(v / COLS) + 1}, column ${(v % COLS) + 1}` }); });
-      board.draw(L, instant);
+      if (use3D()) {
+        if (done && !instant) gpu.tell({ type: "clock", to: M.end + 12, seconds: 0 });
+        gpu.tell({ type: "clock", to: done ? M.end + 190 : f.at, seconds: instant ? 0 : done ? 1.7 : 0.42 });
+        board.draw([], true);
+      } else {
+        if (done && !instant) board.clock(M.end + 12, 0);
+        board.clock(done ? M.end + 190 : f.at, instant ? 0 : done ? 1.7 : 0.42);
+        if (done) ends.forEach((v, i) => { const [x, y] = at(v); L.push({ k: `end${i}`, t: "dot", x, y, r: 0.4 * Q, c: `is-grab is-f ${i ? "is-ok" : "is-cur"}`, g: 0.3, z: 0.6, say: `${i ? "end" : "start"} of the way, row ${Math.floor(v / COLS) + 1}, column ${(v % COLS) + 1}` }); });
+        board.draw(L, instant);
+      }
       const steps = done && ends.length === 2 ? wayTo(M.next, ...ends).length - 1 : 0;
       show([[deep ? "rooms visited" : "areas", comma(deep ? fallen + 1 : areas)], ["walls that fell", `${comma(fallen)} of ${comma(M.walls.length)}`], ["dead ends", done ? M.dead : "–", done ? "is-ok" : ""], ["steps on the way", steps || "–"]]);
       ui.setCaption(f.p === "start" ? (deep ? `Here are ${comma(M.n)} rooms with walls between them. Depth-first search begins in the first one and opens a wall to a neighbour that it hasn't visited yet.` : `Here are ${comma(M.n)} rooms with ${comma(M.walls.length)} walls between them. The program goes through the walls in a random order.`)
@@ -1992,7 +2131,7 @@ return total  §end`,
     const T = tools(ui);
     T.toggle("", [["kruskal", "Kruskal"], ["deep", "Depth-first search"]], "kruskal", (k) => { deep = k === "deep"; replay(player, FILM()); });
     T.button("Another maze", () => { seed = 1 + Math.floor(1e6 * Math.random()); replay(player, FILM()); });
-    const show2 = T.button("Tree", (b) => { tree = !tree; b.setAttribute("aria-pressed", String(tree)); paint(); player.go(player.i, true); });
+    const show2 = T.button("Tree", (b) => { tree = !tree; b.setAttribute("aria-pressed", String(tree)); if (use3D()) wind(M.end, true); else { paint(); player.go(player.i, true); } });
     show2.setAttribute("aria-pressed", "false");
     player.playWhenVisible();
   });

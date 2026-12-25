@@ -6,7 +6,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { reduced } = V;
-  const { Board, Points, Program, t, tools, facts, swap, story, bracket, comma, fixed, plural, nb, range, onView } = V.kit;
+  const { Board, Points, Program, t, tools, facts, film, swap, replay, story, bracket, pointer, comma, fixed, plural, nb, range, rng, onView } = V.kit;
 
   /* ------------------------------------------------------------------------ count-steps
      The lines of the function are the rows, and the numbers of the list are the columns. Each run of a line puts one
@@ -900,6 +900,193 @@ def add_zero_2(numbers):  §call
     field.input.addEventListener("focus", () => { player.touched = true; player.pause(); });
     for (const type of ["keyup", "pointerup"]) field.input.addEventListener(type, () => setTimeout(sync));      // the cursor may have moved
     if (reduced.matches) player.go(player.frames.length - 1, true);
+    player.playWhenVisible();
+  });
+
+  /* ---------------------------------------------------------------------------- max-diff
+     Three algorithms for the largest difference between two numbers in a list:
+     (1) all n^2 pairs in an n x n grid, (2) sort and subtract first from last,
+     (3) one linear scan tracking running min and max. */
+  V.register("max-diff", (fig) => {
+    const phone = fig.clientWidth < 560, W = phone ? 430 : 840, H = phone ? 448 : 352;
+    const FIRST = [3, 2, 6, 5, 8, 5], rand = rng(1337);
+    let alg = "pairs", nums = FIRST.slice(), player = null;
+    const TITLE = {
+      pairs: t("Algorithm 1: trying every pair", "Algoritmi 1: kaikki parit"),
+      sort: t("Algorithm 2: sorting first", "Algoritmi 2: ensin järjestäminen"),
+      scan: t("Algorithm 3: scanning once for min and max", "Algoritmi 3: yksi läpikäynti"),
+    };
+    const ui = V.frame(fig, {
+      title: TITLE.pairs, split: true,
+      tabs: [["pairs", t("All pairs", "Kaikki parit")], ["sort", t("Sort first", "Järjestä")], ["scan", t("Min & max", "Pienin ja suurin")]],
+      tab: alg,
+      onTab(k) { alg = k; ui.head.querySelector(".viz-title").textContent = TITLE[k]; program.show(k); replay(player, make()); },
+    });
+    const board = new Board(ui, W, H, { min: phone ? 340 : 620 }), show = facts(ui.stage);
+    const program = new Program(ui, {
+      cpp: {
+        pairs: `
+int result = 0;  §init
+for (int x : numbers) {  §outer
+    for (int y : numbers) {  §inner
+        result = std::max(result, std::abs(x - y));  §check
+    }
+}
+return result;  §ret`,
+        sort: `
+std::ranges::sort(numbers);  §sort
+return numbers.back() - numbers.front();  §sub`,
+        scan: `
+return std::ranges::max(numbers)  §scan
+     - std::ranges::min(numbers);  §sub`,
+      },
+      python: {
+        pairs: `
+result = 0  §init
+for x in numbers:  §outer
+    for y in numbers:  §inner
+        result = max(result, abs(x - y))  §check
+return result  §ret`,
+        sort: `
+numbers = sorted(numbers)  §sort
+return numbers[-1] - numbers[0]  §sub`,
+        scan: `
+return max(numbers) - min(numbers)  §scan,sub`,
+      },
+    });
+
+    function make() {
+      const a = nums, n = a.length, F = [];
+      const mn = Math.min(...a), mx = Math.max(...a), ans = mx - mn;
+      if (alg === "pairs") {
+        let best = 0, bestPair = [0, 0], steps = 0;
+        F.push({ p: "init", a, best: 0, bestPair: null, steps: 0, done: new Map(), code: ["init"], hold: 2.2, cap: t("Algorithm 1 checks every pair `(x, y)` in the list and keeps the largest `|x − y|`.", "Algoritmi 1 käy läpi kaikki lukuparit `(x, y)` ja pitää suurimman erotuksen `|x − y|`.") });
+        const done = new Map();
+        for (let i = 0; i < n; i++) {
+          for (let j = 0; j < n; j++) {
+            const d = Math.abs(a[i] - a[j]);
+            steps++;
+            const improved = d > best;
+            if (improved) { best = d; bestPair = [i, j]; }
+            done.set(`${i},${j}`, d);
+            // Show early steps individually, then step row-by-row when n > 6
+            if (n <= 6 || i < 2 || improved || j === n - 1) {
+              F.push({
+                p: "pair", a, i, j, d, best, bestPair: [...bestPair], steps, improved,
+                done: new Map(done), code: ["outer", "inner", "check"],
+                hold: improved ? 1.35 : steps < 8 ? 0.55 : 0.22,
+                cap: improved ? t(`New largest difference: ` + nb(`|${a[i]} − ${a[j]}| = **${d}**`) + `.`, `Uusi suurin erotus: ` + nb(`|${a[i]} − ${a[j]}| = **${d}**`) + `.`)
+                  : t(`Comparing ` + nb(`${a[i]} and ${a[j]}`) + ` gives ${d}. Every cell of the ${n} × ${n} grid is checked.`, `Vertailu ` + nb(`${a[i]} ja ${a[j]}`) + ` antaa ${d}. Koko ${n} × ${n} -taulukko käydään läpi.`),
+              });
+            }
+          }
+        }
+        F.push({ p: "end", a, best, bestPair, steps, done, code: ["ret"], paper: true, hold: 4.5, cap: t(`After **${steps} pair checks** (${n}²), the largest difference is **${ans}** (between ${mn} and ${mx}).`, `**${steps} paritarkistuksen** (${n}²) jälkeen suurin erotus on **${ans}** (${mn} ja ${mx}).`) });
+      } else if (alg === "sort") {
+        const idx = a.map((v, k) => ({ v, id: k })), sorted = [...idx].sort((p, q) => p.v - q.v || p.id - q.id);
+        const est = Math.round(n * Math.log2(n) * 1.4);
+        F.push({ p: "unsorted", items: idx, steps: 0, code: ["sort"], hold: 2.6, cap: t("Algorithm 2 starts by sorting a copy of the list so the extremes move to both ends.", "Algoritmi 2 järjestää ensin listan kopion, jolloin ääriarvot siirtyvät päihin.") });
+        F.push({ p: "sorted", items: sorted, steps: est, code: ["sort"], hold: 2.8, cap: t(`Now the smallest number (**${sorted[0].v}**) is at the front and the largest (**${sorted[n - 1].v}**) is at the back.`, `Nyt pienin luku (**${sorted[0].v}**) on alussa ja suurin (**${sorted[n - 1].v}**) lopussa.`) });
+        F.push({ p: "sub", items: sorted, steps: est + 1, ans, code: ["sub"], paper: true, hold: 4.5, cap: t(`One subtraction at the two ends gives ` + nb(`${mx} − ${mn} = **${ans}**`) + ` in O(n log n) time.`, `Yksi vähennyslasku päissä antaa ` + nb(`${mx} − ${mn} = **${ans}**`) + ` ajassa O(n log n).`) });
+      } else {
+        let curMin = 0, curMax = 0;
+        F.push({ p: "start", a, at: -1, curMin: 0, curMax: 0, steps: 0, code: ["scan"], hold: 2.0, cap: t("Algorithm 3 doesn't sort at all — it scans the list once, keeping track of the smallest and largest numbers seen so far.", "Algoritmi 3 ei järjestä listaa lainkaan, vaan etsii pienimmän ja suurimman yhden läpikäynnin aikana.") });
+        for (let i = 0; i < n; i++) {
+          let note = "";
+          if (i === 0) { curMin = curMax = 0; note = t(`Start with both \`min\` and \`max\` at ${a[0]}.`, `Alussa sekä \`min\` että \`max\` ovat ${a[0]}.`); }
+          else if (a[i] < a[curMin]) { curMin = i; note = t(`${a[i]} is smaller than before, so \`min\` becomes **${a[i]}**.`, `${a[i]} on aiempaa pienempi, joten \`min\` on nyt **${a[i]}**.`); }
+          else if (a[i] > a[curMax]) { curMax = i; note = t(`${a[i]} is larger than before, so \`max\` becomes **${a[i]}**.`, `${a[i]} on aiempaa suurempi, joten \`max\` on nyt **${a[i]}**.`); }
+          else note = t(`${a[i]} lies between ${a[curMin]} and ${a[curMax]}, so neither extreme changes.`, `${a[i]} on lukujen ${a[curMin]} ja ${a[curMax]} välissä, joten ääriarvot pysyvät ennallaan.`);
+          F.push({ p: "step", a, at: i, curMin, curMax, steps: i + 1, code: ["scan"], hold: 1.15, cap: note });
+        }
+        F.push({ p: "done", a, at: n - 1, curMin, curMax, steps: n, ans, code: ["sub"], paper: true, hold: 4.5, cap: t(`After just **${n} steps** (O(n) time), ` + nb(`${mx} − ${mn} = **${ans}**`) + `.`, `Vain **${n} askeleen** jälkeen (O(n)), ` + nb(`${mx} − ${mn} = **${ans}**`) + `.`) });
+      }
+      return F;
+    }
+
+    function draw(f, instant) {
+      const L = [], a = nums, n = a.length, maxV = Math.max(9, ...a), mn = Math.min(...a), mx = Math.max(...a);
+      if (alg === "pairs") {
+        // Left: bar chart of numbers; Right (or bottom on phone): n x n pair matrix
+        const bx = phone ? 28 : 28, bw = phone ? 374 : 368, base = phone ? 156 : 272, unit = (phone ? 112 : 194) / maxV, pitch = bw / n, colW = Math.min(44, pitch - 8);
+        const X = (k) => bx + (k + 0.5) * pitch;
+        L.push({ k: "ax", t: "line", x: bx - 6, y: base + 1, x2: bx + bw + 6, y2: base + 1, c: "is-axis" });
+        a.forEach((v, k) => {
+          const isI = f.i === k, isJ = f.j === k, win = f.p === "end" && f.bestPair && (k === f.bestPair[0] || k === f.bestPair[1]);
+          const h = Math.max(12, v * unit);
+          const c = win ? "is-ok is-f" : isI && isJ ? "is-cur is-f" : isI ? "is-cur is-f" : isJ ? "is-c0 is-f" : "";
+          L.push({ k: `b${k}`, t: "cell", x: X(k), y: base - h / 2, w: colW, h, r: 7, s: String(v), f: phone ? 13 : 16, c, g: isI || isJ || win ? 0.25 : 0.02, z: isI || isJ || win ? 0.7 : 0.35 });
+          L.push({ k: `bi${k}`, t: "text", x: X(k), y: base + 15, s: String(k), f: 12, c: "is-code" });
+        });
+        if (f.p === "pair") {
+          L.push(...pointer("x", X(f.i), base + 30, "is-cur"));
+          if (f.j !== f.i) L.push(...pointer("y", X(f.j), base + 30, "is-c0"));
+        }
+        // n x n pair matrix
+        const gx = phone ? 92 : 464, gy = phone ? 214 : 46, gSize = phone ? 204 : 264, cell = gSize / n;
+        L.push({ k: "gt", t: "text", x: gx + gSize / 2, y: gy - 18, s: t(`all ${n} × ${n} pairs |x − y|`, `kaikki ${n} × ${n} paria |x − y|`), f: 13, c: "is-strong" });
+        for (let r = 0; r < n; r++) {
+          L.push({ k: `mr${r}`, t: "text", x: gx - 12, y: gy + (r + 0.5) * cell, a: "end", s: String(a[r]), f: 12, c: r === f.i ? "is-cur is-num" : "is-code" });
+          L.push({ k: `mc${r}`, t: "text", x: gx + (r + 0.5) * cell, y: gy + gSize + 13, s: String(a[r]), f: 12, c: r === f.j ? "is-c0 is-num" : "is-code" });
+          for (let c = 0; c < n; c++) {
+            const key = `${r},${c}`, seen = f.done.has(key), val = seen ? f.done.get(key) : "";
+            const now = f.p === "pair" && r === f.i && c === f.j, bestCell = seen && f.best > 0 && val === f.best && (f.p === "end" || (f.bestPair && r === f.bestPair[0] && c === f.bestPair[1]));
+            L.push({
+              k: `m${r}-${c}`, t: "cell", x: gx + (c + 0.5) * cell, y: gy + (r + 0.5) * cell, w: cell - 3.5, h: cell - 3.5, r: 6,
+              s: seen ? String(val) : "", f: cell > 34 ? 14 : 11,
+              c: now ? "is-cur is-f" : bestCell ? "is-ok is-f" : seen ? "is-c7" : "is-slot",
+              g: now || bestCell ? 0.25 : 0, z: now || bestCell ? 0.6 : 0.2,
+            });
+          }
+        }
+        show([[t("pair checks", "paritarkistuksia"), `${f.steps} / ${n * n}`, f.p === "end" ? "is-bad" : ""], [t("largest so far", "suurin tähän asti"), f.best, f.p === "end" ? "is-ok" : ""]]);
+      } else if (alg === "sort") {
+        const bx = phone ? 30 : 96, bw = phone ? 370 : 648, base = phone ? 304 : 266, unit = (phone ? 210 : 196) / maxV, pitch = bw / n, colW = Math.min(62, pitch - 12);
+        const X = (k) => bx + (k + 0.5) * pitch;
+        L.push({ k: "ax", t: "line", x: bx - 10, y: base + 1, x2: bx + bw + 10, y2: base + 1, c: "is-axis" });
+        f.items.forEach((it, pos) => {
+          const h = Math.max(16, it.v * unit), end = f.p !== "unsorted" && (pos === 0 || pos === n - 1);
+          const c = !end ? "" : pos === 0 ? "is-cur is-f" : "is-c0 is-f";
+          L.push({ k: `s${it.id}`, t: "cell", x: X(pos), y: base - h / 2, w: colW, h, r: 8, s: String(it.v), f: phone ? 15 : 19, c, g: end ? 0.28 : 0.03, z: end ? 0.8 : 0.35, hop: 22, time: 0.72, ease: "io" });
+          L.push({ k: `si${pos}`, t: "text", x: X(pos), y: base + 16, s: String(pos), f: 12.5, c: "is-code" });
+        });
+        if (f.p === "sub") {
+          const y0 = base - f.items[0].v * unit, y1 = base - f.items[n - 1].v * unit;
+          L.push({ k: "d1", t: "line", x: X(0), y: y0, x2: X(n - 1), y2: y0, c: "is-cur is-dash" });
+          L.push({ k: "d2", t: "line", x: X(n - 1) + colW / 2 + 16, y: y0, x2: X(n - 1) + colW / 2 + 16, y2: y1, c: "is-ok is-wide is-flow", g: 0.3, start: [X(n - 1) + colW / 2 + 16, y0], time: 0.55 });
+          L.push({ k: "dval", t: "cell", x: X(n - 1) + colW / 2 + 16, y: (y0 + y1) / 2, w: 46, h: 30, r: 10, s: String(f.ans), f: 17, c: "is-ok is-f", g: 0.3, z: 1 });
+        }
+        show([[t("sort work", "järjestäminen"), `~${f.steps}`], [t("result", "tulos"), f.ans ?? "–", f.ans != null ? "is-ok" : ""]]);
+      } else {
+        const bx = phone ? 30 : 96, bw = phone ? 370 : 620, base = phone ? 304 : 266, unit = (phone ? 200 : 192) / maxV, pitch = bw / n, colW = Math.min(62, pitch - 12);
+        const X = (k) => bx + (k + 0.5) * pitch;
+        L.push({ k: "ax", t: "line", x: bx - 10, y: base + 1, x2: bx + bw + 10, y2: base + 1, c: "is-axis" });
+        a.forEach((v, k) => {
+          const seen = k <= f.at, isMin = seen && k === f.curMin, isMax = seen && k === f.curMax, now = f.p === "step" && k === f.at;
+          const h = Math.max(16, v * unit);
+          const c = isMin && isMax ? "is-cur is-f" : isMin ? "is-cur is-f" : isMax ? "is-c0 is-f" : now ? "is-done" : seen ? "is-c7" : "";
+          L.push({ k: `n${k}`, t: "cell", x: X(k), y: base - h / 2, w: colW, h, r: 8, s: String(v), f: phone ? 15 : 19, c, o: seen || f.at < 0 ? 1 : 0.45, g: isMin || isMax || now ? 0.25 : 0, z: isMin || isMax ? 0.8 : 0.35 });
+          L.push({ k: `ni${k}`, t: "text", x: X(k), y: base + 16, s: String(k), f: 12.5, c: now ? "is-cur is-num" : "is-code" });
+        });
+        if (f.at >= 0) {
+          const yMin = base - a[f.curMin] * unit, yMax = base - a[f.curMax] * unit, rx = bx + bw + (phone ? -6 : 26);
+          L.push({ k: "lmin", t: "line", x: bx - 6, y: yMin, x2: rx, y2: yMin, c: "is-cur is-dash", o: 0.8 });
+          L.push({ k: "lmax", t: "line", x: bx - 6, y: yMax, x2: rx, y2: yMax, c: "is-c0 is-dash", o: 0.8 });
+          L.push({ k: "gap", t: "line", x: rx, y: yMin, x2: rx, y2: yMax, c: "is-ok is-wide is-flow", g: 0.3 });
+          L.push({ k: "gapv", t: "cell", x: rx, y: (yMin + yMax) / 2, w: 42, h: 28, r: 9, s: String(a[f.curMax] - a[f.curMin]), f: 16, c: "is-ok is-f", g: 0.28, z: 1 });
+          if (f.p === "step") L.push(...pointer("x", X(f.at), base + 32, "is-done"));
+        }
+        show([[t("steps", "askelia"), `${f.steps} / ${n}`, f.p === "done" ? "is-ok" : ""], ["min", f.at >= 0 ? a[f.curMin] : "–", "is-cur"], ["max", f.at >= 0 ? a[f.curMax] : "–"], [t("difference", "erotus"), f.at >= 0 ? a[f.curMax] - a[f.curMin] : "–", f.p === "done" ? "is-ok" : ""]]);
+      }
+      board.draw(L, instant);
+      program.set(...(f.code || []));
+      ui.setCaption(f.cap);
+    }
+
+    player = film(fig, make(), 1000, draw);
+    const T = tools(ui);
+    T.button(t("Other numbers", "Toiset luvut"), () => { nums = range(nums.length, () => 1 + Math.floor(rand() * 9)); replay(player, make()); });
+    T.button(t("Example list", "Esimerkkilista"), () => { nums = FIRST.slice(); replay(player, make()); });
     player.playWhenVisible();
   });
 })();

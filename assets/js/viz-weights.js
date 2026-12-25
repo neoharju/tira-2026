@@ -7,7 +7,8 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
-  const { Board, Points, Lines, Program, inPython, t, tools, facts, graph, film, swap, replay, story, plural, comma, fixed, num, nb, range, rng, ramp, onView } = V.kit;
+  const { Board, Points, Lines, Program, inPython, t, tools, facts, graph, film, swap, replay, story, plural, comma, fixed, num, nb, range, rng, ramp, onView, workerStage } = V.kit;
+  const FLOORS_WORKER = new URL("floors-worker.js?v=1", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;
@@ -675,11 +676,85 @@ while len(queue) > 0:
     const small = narrow(fig), W = small ? 430 : 780, H = small ? 500 : 430, N = 5, STAIR = 0.3, wide = small ? 7.5 : 9, R = small ? 14.5 : 18;
     const PLACE = [[0.1, 0.15], [0.56, 0.15], [0.1, 0.85], [0.56, 0.85], [0.91, 0.5]], weights = EDGES.map((e) => e[2]);
     const ui = frame(fig, { title: t("Where do we use the voucher?", "Missä kuponki kannattaa käyttää?") });
+    const floorsLayout = V.h("div", { class: "floors-layout" }), floorsView = V.h("div", { class: "floors-view" }), floorsPanel = V.h("div", { class: "floors-panel" });
+    floorsLayout.append(floorsView, floorsPanel);
+    ui.stage.append(floorsLayout);
     const board = new Board(ui, W, H);
     const room = new Lines(board, [[mix("var(--vz-c5)", 24), 0.8], [mix("var(--vz-c5)", 62), 1.5], [mix("var(--vz-edge)", 60), 0.9]], { light: 0 }), pipes = new Pipes(board, [mix("var(--vz-cur)", 82), mix("var(--vz-cur)", 40)], { wide });
     const stairs = new Lines(board, [["var(--vz-edge)", 1.5], ["var(--vz-cur)", 2], ["var(--vz-ok)", 3], [mix("var(--fg)", 62), 1.7]], { fade: 0.25, light: 0.6 }), ways = new Lines(board, [["var(--vz-c0)", wide - 3], ["var(--vz-ok)", wide - 3], ["var(--vz-c0)", (wide - 3) / 2], ["var(--vz-ok)", (wide - 3) / 2]], { fade: 0.2, light: 0.5 });
     for (const q of [stairs, ways]) q.set({ ends: [], kind: [], from: [], to: [] });
-    let vouchers = 1, to = 4, fresh = true, hurry = 1.3, player = null, own = null, now = null, S = null, until = 0, run = [0, 0, 0, 0], held = false;
+    let vouchers = 1, to = 4, fresh = true, hurry = 1.3, player = null, own = null, now = null, S = null, until = 0, run = [0, 0, 0, 0], held = false, forPaper = false;
+
+    const gpu = workerStage(fig, floorsView, FLOORS_WORKER, {
+      id: "two-floors", plain: true,
+      label: t("3D multi-storey glass graph. Drag to orbit, double-click to reset, click any node to choose the destination.", "3D-kerrosverkko. Pyöritä vetämällä, klikkaa solmua valitaksesi kohteen."),
+      onMessage(m) {
+        if (m.type === "picked" && m.v != null && m.v !== to) { to = m.v; change(); }
+      },
+      onFail() { floorsLayout.hidden = true; board.wrap.hidden = false; if (player && now) paint(true); },
+    });
+    const use3D = () => !!(gpu && gpu.alive && !forPaper);
+    if (gpu) {
+      gpu.own.classList.add("is-worker-fill");
+      board.wrap.hidden = true;
+      let orb = null;
+      gpu.hit.addEventListener("pointerdown", (e) => { if (e.button) return; try { gpu.hit.setPointerCapture(e.pointerId); } catch {} orb = { x: e.clientX, y: e.clientY, far: false }; gpu.hit.classList.add("is-held"); });
+      gpu.hit.addEventListener("pointermove", (e) => {
+        const rect = gpu.own.getBoundingClientRect();
+        if (orb) {
+          const dx = e.clientX - orb.x, dy = e.clientY - orb.y;
+          if (!orb.far && Math.hypot(dx, dy) < 5) return;
+          Object.assign(orb, { x: e.clientX, y: e.clientY, far: true });
+          gpu.tell({ type: "turn", by: [-dx / 220, dy / 220] });
+        } else if (e.pointerType === "mouse" && !reduced.matches) {
+          const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+          const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+          gpu.tell({ type: "lean", x: Math.max(-1, Math.min(1, nx)), y: Math.max(-1, Math.min(1, ny)) });
+        }
+      });
+      const drop = (e) => {
+        if (!orb) return;
+        if (!orb.far && e.type === "pointerup") {
+          const rect = gpu.own.getBoundingClientRect();
+          gpu.tell({ type: "pick", at: [e.clientX - rect.left, e.clientY - rect.top] });
+        }
+        orb = null; gpu.hit.classList.remove("is-held");
+      };
+      gpu.hit.addEventListener("pointerup", drop); gpu.hit.addEventListener("pointercancel", drop);
+      gpu.hit.addEventListener("pointerleave", () => { if (!orb && !reduced.matches) gpu.tell({ type: "lean", x: 0, y: 0 }); });
+      gpu.hit.addEventListener("dblclick", () => gpu.tell({ type: "home" }));
+      gpu.hit.addEventListener("keydown", (e) => {
+        const d = { ArrowLeft: [0.16, 0], ArrowRight: [-0.16, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key];
+        if (!d && e.key !== "Escape") return;
+        if (!d && document.fullscreenElement) return;
+        e.preventDefault(); e.stopPropagation();
+        gpu.tell(d ? { type: "turn", by: d } : { type: "home" });
+      });
+      V.onPaper(() => { forPaper = true; floorsLayout.hidden = true; board.wrap.hidden = false; if (now) paint(true); }, true);
+      addEventListener("afterprint", () => { forPaper = false; if (gpu && gpu.alive) { floorsLayout.hidden = false; board.wrap.hidden = true; } });
+    } else {
+      floorsLayout.hidden = true;
+    }
+
+    function renderPriceTable(f) {
+      const end = f.p === "end", moment = f.now;
+      floorsPanel.textContent = "";
+      const head = V.h("div", { class: "ft-head" }, V.h("span", { class: "ft-title", text: t("Price to node", "Hinta solmuun") }));
+      for (let v = 0; v < N; v++) {
+        const b = V.h("button", { type: "button", class: `ft-node${v === to ? " is-ok" : ""}`, text: name(v), "aria-label": t(`the trip to node ${name(v)}`, `matka solmuun ${name(v)}`) });
+        b.addEventListener("click", () => { if (v !== to) { to = v; change(); } });
+        head.append(b);
+      }
+      floorsPanel.append(head);
+      for (let k = 0; k <= vouchers; k++) {
+        const rowEl = V.h("div", { class: "ft-row" }, V.h("span", { class: `ft-lbl${end && k === 0 ? " is-c0" : end && k === vouchers ? " is-ok" : ""}`, text: k ? t(`${plural(k, "voucher")}`, `${k} kup.`) : t("no voucher", "ei kup.") }));
+        for (let v = 0; v < N; v++) {
+          const idx = S.best(v, k), T0 = S.at[idx], known = end || T0 <= moment, mine = end && v === to && (k === 0 || k === vouchers);
+          rowEl.append(V.h("span", { class: `ft-cell${v === to ? " is-col" : ""}${mine ? (k ? " is-ok" : " is-c0") : known && !end ? " is-cur" : ""}`, text: known ? String(S.price[idx]) : "·" }));
+        }
+        floorsPanel.append(rowEl);
+      }
+    }
 
     /* The building in perspective. A place on a floor is (u, v): u goes to the right, and v comes to the front. The camera
        looks down by `pitch` and stands on the side by `yaw`. `top` is the height of the highest floor in floors. */
@@ -729,6 +804,21 @@ while len(queue) > 0:
       now = f;
       run = [f.before, f.now, performance.now(), performance.now() + 1000 * seconds];
       until = run[3];
+      if (use3D()) {
+        const end = f.p === "end", W0 = end ? S.path(S.best(to, 0)) : [], W1 = end && vouchers ? S.path(S.best(to, vouchers)) : [];
+        const labels = range(vouchers + 1, (j) => {
+          const left = vouchers - j;
+          return vouchers > 2 ? t(`${left || "0"} left`, `${left} jälj.`) : left ? t(`${plural(left, "voucher")} left`, `${plural(left, "kuponki", "kuponkia")}`) : t("no voucher left", "ei kuponkia");
+        });
+        gpu.tell({
+          type: "scene",
+          scene: { vouchers, to, weights: weights.slice(), at: S.at, price: S.price, w0: W0, w1: W1, end, endT: S.end, fi: FI, labels },
+          from: seconds ? f.before : f.now, to: f.now, seconds, instant: !!instant,
+        });
+        renderPriceTable(f);
+        ui.setCaption(say(f));
+        return;
+      }
       board.clock(seconds ? f.before : f.now, 0);
       if (seconds) board.clock(f.now, seconds);
       paint(instant || !!raf, seconds);
@@ -827,8 +917,8 @@ while len(queue) > 0:
       raf = far >= 0.0006 || performance.now() < until ? requestAnimationFrame(tick) : 0;
       paint(true);
     }
-    const turn = () => { if (reduced.matches) { Object.assign(cam, goal); paint(true); } else if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
-    const lean = (x, y) => { const rest = look(vouchers); goal.yaw = rest.yaw + 0.12 * x; goal.pitch = rest.pitch - 0.05 * y; turn(); };
+    const turn = () => { if (use3D()) return; if (reduced.matches) { Object.assign(cam, goal); paint(true); } else if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+    const lean = (x, y) => { if (use3D()) return; const rest = look(vouchers); goal.yaw = rest.yaw + 0.12 * x; goal.pitch = rest.pitch - 0.05 * y; turn(); };
     ui.stage.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse" || held || reduced.matches) return; const [x, y] = board.at(e); lean(Math.max(-1, Math.min(1, (x - CX) / 300)), Math.max(-1, Math.min(1, (y - CY) / 200))); });
     ui.stage.addEventListener("pointerleave", () => { if (!held && !reduced.matches) lean(0, 0); });
 
@@ -1533,4 +1623,111 @@ for k in range(n):  §k
     draw(false);
     onView(fig, () => setTimeout(() => { if (!reduced.matches) draw(true); }, 700));
   }
+
+  /* -------------------------------------------- negative weights & negative cycle detection */
+  register("negative-weights", (fig) => {
+    const small = narrow(fig), W = small ? 430 : 780, H = small ? 426 : 368, N = 4;
+    let backW = -2, player = null;
+    const ui = frame(fig, { title: t("How does Bellman–Ford catch a negative cycle?", "Miten Bellman–Ford tunnistaa negatiivisen syklin?"), split: true });
+    const board = new Board(ui, W, H, { min: small ? 340 : 580 }), show = facts(ui.stage);
+    const program = new Program(ui, {
+      cpp: `
+std::vector<long long> distance = bellman_ford(n, edges, start);  §bf
+for (auto [a, b, weight] : edges) {  §check
+    if (distance[a] != infinity && distance[a] + weight < distance[b]) {  §check
+        return true;  §bad
+    }
+}
+return false;  §ok`,
+      python: `
+distance = bellman_ford(n, edges, start)  §bf
+for a, b, weight in edges:  §check
+    if distance[a] != infinity and distance[a] + weight < distance[b]:  §check
+        return True  §bad
+return False  §ok`,
+    });
+    const AT = small ? [[54, 96], [174, 96], [286, 48], [362, 134]] : [[114, 96], [298, 96], [492, 48], [646, 128]];
+    const edgesOf = () => [[0, 1, 1], [1, 2, 1], [2, 1, backW], [1, 3, 1]];
+
+    function make() {
+      const E = edgesOf(), d = Array(N).fill(Infinity), hist = [], F = [];
+      d[0] = 0;
+      hist.push({ label: t("start", "alku"), d: d.slice(), changed: [0] });
+      F.push({ p: "start", round: 0, d: d.slice(), hist: hist.map((r) => ({ ...r })), edge: -1, code: ["bf"], hold: 2.4, cap: t(`Start at node 0 with distance 0. The cycle 1 → 2 → 1 has total weight ` + nb(`1 + (${num(backW)}) = **${num(1 + backW)}**`) + `.`, `Aloitetaan solmusta 0 etäisyydellä 0. Syklin 1 → 2 → 1 kokonaispaino on ` + nb(`1 + (${num(backW)}) = **${num(1 + backW)}**`) + `.`) });
+      // n - 1 = 3 standard Bellman-Ford rounds + 1 extra detection round
+      for (let r = 1; r <= N; r++) {
+        const extra = r === N, changed = [];
+        let hitEdge = -1;
+        for (let ei = 0; ei < E.length; ei++) {
+          const [a, b, w] = E[ei];
+          if (d[a] < Infinity && d[a] + w < d[b]) {
+            d[b] = d[a] + w;
+            changed.push(b);
+            if (hitEdge < 0) hitEdge = ei;
+          }
+        }
+        hist.push({ label: extra ? t("round 4 (check)", "kierros 4 (tark.)") : t(`round ${r}`, `kierros ${r}`), d: d.slice(), changed, extra });
+        F.push({
+          p: extra ? (changed.length ? "cycle" : "safe") : "round",
+          round: r, d: d.slice(), hist: hist.map((q) => ({ ...q })), edge: hitEdge, changed,
+          code: extra ? ["check", changed.length ? "bad" : "ok"] : ["bf"],
+          paper: extra,
+          hold: extra ? 5 : 2.1,
+          cap: extra
+            ? (changed.length
+              ? t(`In the **4th round** (after n − 1 = 3 rounds), a distance **still drops**! That proves there is a reachable **negative cycle**, so \`has_negative_cycle\` returns \`true\`.`, `**4. kierroksella** etäisyys **pienenee yhä**! Se todistaa negatiivisen syklin, joten funktio palauttaa \`True\`.`)
+              : t(`In the **4th round**, **no distance changes** (cycle sum is ${num(1 + backW)} ≥ 0). All shortest paths are final, so \`has_negative_cycle\` returns \`false\`.`, `**4. kierroksella** mikään etäisyys ei enää muutu, joten negatiivista sykliä ei ole.`))
+            : changed.length
+              ? t(`Round ${r} relaxes all edges. Distances updated for ${changed.length > 1 ? "nodes" : "node"} ${changed.join(", ")}.`, `Kierros ${r} käy läpi kaikki kaaret.`)
+              : t(`Round ${r}: no distance improves anymore.`, `Kierros ${r}: mikään etäisyys ei enää pienene.`),
+        });
+      }
+      return F;
+    }
+
+    function draw(f, instant) {
+      const L = [], E = edgesOf(), G = graph({ at: AT, edges: E, r: small ? 21 : 25, f: small ? 16 : 19, directed: true });
+      const negCycle = 1 + backW < 0, caught = f.p === "cycle";
+      L.push(...G.edges((e, a, b) => {
+        const isLoop = (a === 1 && b === 2) || (a === 2 && b === 1);
+        const c = caught && isLoop ? "is-bad is-wide is-flow" : e === 2 && backW < 0 ? "is-c0 is-bold" : f.edge === e ? "is-cur is-bold" : "";
+        return { c, g: caught && isLoop ? 0.3 : 0.04 };
+      }));
+      L.push(...G.weights((e) => ({
+        s: num(E[e][2]), c: e === 2 ? (backW < 0 ? "is-bad is-f" : "is-ok") : "", g: e === 2 && backW < 0 ? 0.25 : 0,
+      })));
+      L.push(...G.nodes((v) => {
+        const hit = f.changed && f.changed.includes(v);
+        const c = caught && hit ? "is-bad is-f" : f.p === "safe" ? "is-ok" : hit ? "is-cur is-f" : v === 0 ? "is-cur" : "";
+        return { c, g: hit ? 0.28 : 0, z: hit ? 0.8 : 0.4, sub: f.d[v] === Infinity ? "∞" : num(f.d[v]) };
+      }));
+
+      // Round-by-round distance history table below graph
+      const tx = small ? 116 : 210, ty = 192, cw = small ? 72 : 120, rh = 32;
+      for (let v = 0; v < N; v++) L.push({ k: `nh${v}`, t: "text", x: tx + (v + 0.5) * cw, y: ty - 14, s: `node ${v}`, f: 12, c: "is-code" });
+      f.hist.forEach((row, r) => {
+        const y = ty + (r + 0.5) * rh;
+        L.push({ k: `rl${r}`, t: "text", x: tx - 10, y, a: "end", s: row.label, f: small ? 11 : 12.5, c: row.extra ? (row.changed.length ? "is-bad is-strong" : "is-ok is-strong") : "is-code" });
+        for (let v = 0; v < N; v++) {
+          const val = row.d[v], ch = row.changed.includes(v);
+          const c = row.extra ? (ch ? "is-bad is-f" : "is-ok") : ch ? "is-cur" : "is-slot";
+          L.push({ k: `rc${r}-${v}`, t: "cell", x: tx + (v + 0.5) * cw, y, w: cw - 8, h: rh - 5, r: 7, s: val === Infinity ? "∞" : num(val), f: 14.5, c: `is-mono ${c}`, g: row.extra && ch ? 0.28 : 0, z: ch ? 0.5 : 0.15 });
+        }
+      });
+
+      board.draw(L, instant);
+      program.set(...(f.code || []));
+      show([
+        [t("cycle 1 → 2 → 1", "sykli 1 → 2 → 1"), num(1 + backW), negCycle ? "is-bad" : "is-ok"],
+        [t("round", "kierros"), `${f.round} / ${N}`],
+        [t("negative cycle?", "neg. sykli?"), f.p === "cycle" ? "true" : f.p === "safe" ? "false" : "…", f.p === "cycle" ? "is-bad" : f.p === "safe" ? "is-ok" : ""],
+      ]);
+      ui.setCaption(f.cap);
+    }
+
+    player = film(fig, make(), 1000, draw);
+    const T = tools(ui);
+    T.toggle(t("Weight of 2 → 1", "Kaaren 2 → 1 paino"), [[-2, "−2 (cycle −1)"], [-1, "−1 (cycle 0)"], [0, "0 (cycle +1)"], [1, "+1 (cycle +2)"]], -2, (v) => { backW = v; replay(player, make()); });
+    player.playWhenVisible();
+  });
 })();
