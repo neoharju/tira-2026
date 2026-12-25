@@ -1,86 +1,64 @@
 # Tietorakenteet ja algoritmit (unofficial)
 
-This file is written in ASD-STE100 Simplified Technical English (Issue 9).
+An extended, unofficial edition of the University of Helsinki course *Tietorakenteet ja algoritmit*, originally written by Antti Laaksonen ([pllk](https://github.com/pllk)) at <https://tira.mooc.fi/kevat-2026/>. This is a private, non-commercial fork created with Antti Laaksonen's permission.
 
-This site uses the course material of *Tietorakenteet ja algoritmit*. The
-original material is at <https://tira.mooc.fi/kevat-2026/>. Antti Laaksonen
-<https://github.com/pllk> wrote it.
+Live site: <https://neoharju.github.io/tira-2026>
 
-This repository is a private fork. Antti Laaksonen gave permission for the
-changes. The fork is not for commercial use.
+## Overview
 
-The English course has six parts. Parts I and II have the topics of the
-original course, but the text, the examples and the tasks are new, and the code
-is in C++23. A switch shows each example in Python. Parts III to VI continue
-the course, and they teach performance optimization. Part VI is not complete.
+The English course spans six parts:
 
-The original course is also here, in Finnish and with Python. The site has two
-front pages: `/` is in English and `/fi/` is in Finnish. The button `FI` or
-`EN` in the top bar opens the page in the other language.
+- **Parts I–II** cover the core topics of the original course with newly written prose, examples, and exercises in **C++23** (with an interactive toggle to view every example in **Python**).
+- **Parts III–VI** extend the course into systems and performance engineering—memory hierarchy, storage engines, concurrency, SIMD, and GPU programming in CUDA (Part VI is still in progress).
 
-The site is at <https://neoharju.github.io/tira-2026>.
+The original Finnish Python course is included alongside it. The site has two entry points—`/` (English) and `/fi/` (Finnish)—and the `FI` / `EN` button in the top bar switches directly between corresponding pages.
 
-Jekyll builds the site with the `github-pages` gem. Thus the build is the same
-on GitHub Pages and on your computer. The site has no custom plugins. It loads
-nothing from third-party servers: the fonts, KaTeX and all scripts are in
-`assets/`.
+The site is built with Jekyll via the `github-pages` gem (no custom plugins), so local builds match GitHub Pages. Everything is self-hosted under `assets/` (Geist fonts, KaTeX, scripts, and styles), with zero third-party network requests.
 
 ## Local preview
 
-### With Docker
+### Docker
 
 ```bash
 docker compose up
 ```
 
-Open <http://localhost:4000/tira-2026/>. When you change the Markdown, the
-layouts or the assets, Jekyll builds the site again, and the browser loads the
-page again. On Windows, or if Jekyll does not see the changes, use the
-`--force_polling` command in `docker-compose.yml`.
+Then open <http://localhost:4000/tira-2026/>. Edits to Markdown, layouts, or assets trigger automatic rebuilds and browser live-reloading. On Windows—or whenever file watching misses updates—switch to the `--force_polling` command commented in `docker-compose.yml`.
 
-### With Ruby
+### Ruby
 
-You must have Ruby 3.3 and Bundler:
+Requires Ruby 3.3 and Bundler:
 
 ```bash
 bundle install
-```
-
-```bash
 LC_ALL=C.UTF-8 bundle exec jekyll serve --livereload
 ```
 
-The UTF-8 locale is necessary. Without it, Jekyll stops at the first
-character that is not ASCII.
+A UTF-8 locale is required; without `LC_ALL=C.UTF-8`, Jekyll will fail on the first non-ASCII character.
 
-## Publication
+## Deployment
 
-The site works with the classic build of GitHub Pages ("Deploy from a
-branch"). `.github/workflows/pages.yml` builds the site for each push and each
-pull request, with the same gem versions, and it does a check of the output.
-Thus a build that does not work stops before publication.
+The site works out of the box with classic GitHub Pages ("Deploy from a branch"). On every push and pull request, `.github/workflows/pages.yml` builds the site using the pinned `github-pages` gem versions and validates the generated output (`_data/assets.yml`, search index, and unrendered Liquid) before anything goes live.
 
-To publish from the workflow, not from the classic build, do these steps:
+To deploy through GitHub Actions instead of classic branch publishing:
 
-1. Set *Settings → Pages → Source* to *GitHub Actions*.
-2. Add the repository variable `DEPLOY_WITH_ACTIONS` with the value `true`.
+1. Set **Settings → Pages → Source** to **GitHub Actions**.
+2. Add a repository variable `DEPLOY_WITH_ACTIONS` set to `true`.
 
-`baseurl` in `_config.yml` is `/tira-2026`. If the site is at the root of a
-domain, set `baseurl` to `""`.
+`baseurl` in `_config.yml` is set to `/tira-2026`. If hosting at a domain root, change it to `""`.
 
-## How to write material
+## Authoring course material
 
-Each part of the course has a folder with one file for each chapter:
+Each course part lives in its own collection directory with one Markdown file per chapter:
 
-| Folder | Contents | Language |
+| Directory | Contents | Language |
 | --- | --- | --- |
-| `_material_1`, `_material_2` | Parts I–II with C++ and Python | English |
-| `_material_3`, `_material_4`, `_material_5` | Parts III–V with C++ | English |
-| `_material_6` | Part VI with CUDA | English |
-| `_osa_1`, `_osa_2` | Parts I–II with Python: the original course | Finnish |
+| `_material_1`, `_material_2` | Parts I–II (C++23 and Python) | English |
+| `_material_3`, `_material_4`, `_material_5` | Parts III–V (C++23) | English |
+| `_material_6` | Part VI (CUDA) | English |
+| `_osa_1`, `_osa_2` | Original course (Python) | Finnish |
 
-The front matter of a chapter lists its sections. The navigation and the
-search show them:
+Chapter front matter declares the section list used by the sidebar navigation and site search:
 
 ```yaml
 ---
@@ -92,193 +70,138 @@ sections:
 ---
 ```
 
-`_config.yml` gives the name, the description and the language (`lang`) of
-each part. The front page shows a part as soon as its folder has chapters.
+Part titles, descriptions, and default `lang` settings are configured in `_config.yml`. A part appears on the home page automatically once its collection contains at least one chapter.
 
-The other pages are Markdown files: the English pages are in `pages/`, and the
-Finnish pages are in `fi/`. Each page has its address in `permalink`. The
-navigation shows a page if its front matter has a number `nav`, and the number
-gives the position. `nav_title` is a shorter title for the navigation. `other`
-is the address of the same page in the other language.
+Standalone pages live in `pages/` (English) and `fi/` (Finnish). Each sets its URL with `permalink`, opts into top-level navigation by setting a numeric `nav` sort order (optionally with a shorter `nav_title`), and links to its translated counterpart via `other`.
 
-`_config.yml` sets `lang` for the folders under `defaults`. The language
-selects the interface strings: `_data/ui.yml`, and the tables at the top of
-`assets/js/site.js`, `assets/js/viz-core.js` and `assets/js/home.js`. The
-default quotation marks are Finnish. An English page must have this line after
-its front matter:
+### Language & smart quotes
+
+The `lang` front-matter defaults in `_config.yml` drive UI strings from `_data/ui.yml` and the string tables in `assets/js/site.js`, `assets/js/viz-core.js`, and `assets/js/home.js`. Because kramdown defaults to Finnish quotation marks here, English pages include this directive right after front matter:
 
 ```liquid
 {::options smart_quotes="lsquo,rsquo,ldquo,rdquo" /}
 ```
 
-These files give the data of some pages:
+### Data files & chapter icons
 
-| File | Page |
+| File | Purpose |
 | --- | --- |
-| `_data/schedule.yml` | `/schedule/`: the dates of the course. If it has no dates, the page tells this. |
-| `_data/glossary.yml` | `/glossary/`: the words in English and Finnish. Each word has the week of its chapter. |
-| `_data/course_map.yml` | the map of the chapters on the front page: what each chapter uses from earlier weeks |
+| `_data/schedule.yml` | Course dates rendered on `/schedule/` (shows a placeholder notice when empty) |
+| `_data/glossary.yml` | Bilingual English/Finnish glossary rendered on `/glossary/`, tagged by week |
+| `_data/course_map.yml` | Prerequisite graph on the home page showing how chapters build on earlier weeks |
 
-When you change a chapter or the map, run `python3 _scripts/course-map.py`. It
-compares the map with the text of the chapters, and it shows each week that
-the map names and the text does not.
+After editing chapters or `_data/course_map.yml`, run `python3 _scripts/course-map.py` to check for mismatches between map references and chapter prose.
 
-The icon of a chapter on the front page is `#c-<slug>` from
-`_includes/icons.html`. For a new chapter, set `glyph:` to one of the icons
-that exist, for example `glyph: osa14`.
+Home-page chapter icons reference `#c-<slug>` in `_includes/icons.html`. For new chapters without a dedicated icon, point `glyph:` at an existing symbol (e.g., `glyph: osa14`).
 
-The tasks are C++ code in `cpp/`: starting code, tests and, from week
-17 on, benchmarks (see `cpp/README.md`). The `cpp/` folder is not a part of the
-website.
+Programming exercises—starter code, test suites, and benchmarks from week 17 onward—live in `cpp/` (excluded from the Jekyll site; see `cpp/README.md`).
 
-These are the format conventions (kramdown, GFM input):
+### Markdown & kramdown conventions
 
-| Item | Format |
+| Element | Syntax |
 | --- | --- |
-| Mathematics | `$$...$$` in a line, and as a paragraph alone (KaTeX shows it) |
-| Title of a code block | `{: .code-title }` on the line before a title of one line, immediately above the code block |
-| Output of a program | a fence without a language (or `console`) after the code block |
-| Note box | a `{: .note-title }` paragraph and `<div class="note" markdown="1">…</div>` |
-| Task with points | a note box with the title `Task N: name (1 point)`. The box is closed at the start, and its title opens it (`site.js`). |
-| Table of a memory layout | `{: .memory }` on the line before the table |
-| Table with the names of its rows in the first column | `{: .grid-head }` on the line before the table. If the table has no header, its first row becomes the header. |
-| Table with cells that can wrap, so that it fits a narrow page | `{: .fit }` on the line before the table. (Without it, a table is as wide as its longest lines, and it scrolls.) |
+| Display & inline math | `$$...$$` inline or as a standalone paragraph (rendered with KaTeX) |
+| Code block title | `{: .code-title }` on the line before a single-line title, directly above the fenced block |
+| Program output | Unlabelled (or `console`) code fence immediately following the code block |
+| Note callout | `{: .note-title }` heading paragraph followed by `<div class="note" markdown="1">…</div>` |
+| Graded task | Note callout titled `Task N: name (1 point)` — collapsed by default and toggled via its title (`site.js`) |
+| Memory layout table | `{: .memory }` on the line before the table |
+| Row-header table | `{: .grid-head }` on the line before the table (promotes the first row to header if omitted) |
+| Wrapping narrow table | `{: .fit }` on the line before the table (prevents horizontal overflow on narrow viewports) |
 
-### C++ and Python in one chapter
+### Dual-language examples (Parts I–II)
 
-The chapters of Parts I and II show each example in the two languages. Write a
-fence with `cpp`, and write the fence with `python` directly after it. The page
-puts the two into one box with a switch. The reader selects the language one
-time, and the page keeps it for all chapters.
+Place a `cpp` fence immediately followed by a `python` fence; the site merges them into a single tabbed block. The reader's language choice persists across chapters.
 
-If a part of the text is for only one language, use one of these formats:
+For inline or block prose specific to one language:
 
-| Item | Format |
+| Scope | Syntax |
 | --- | --- |
-| Words in code | `` `push_back`{: .in-cpp }`append`{: .in-py } `` |
-| A part of a sentence | `<span class="in-cpp">…</span>` or `<span class="in-py">…</span>` |
-| A paragraph or a table | `{: .in-cpp }` or `{: .in-py }` on the line before it |
-| Output of a program | `{: .in-cpp }` or `{: .in-py }` on the line after the fence |
+| Inline code | `` `push_back`{: .in-cpp }`append`{: .in-py } `` |
+| Inline text | `<span class="in-cpp">…</span>` or `<span class="in-py">…</span>` |
+| Paragraph or table | `{: .in-cpp }` or `{: .in-py }` on the preceding line |
+| Program output | `{: .in-cpp }` or `{: .in-py }` on the line after the closing fence |
 
-When you change an example, run this command. It compiles and runs all examples
-of a chapter in the two languages, and it compares the outputs with the text:
+Whenever you edit an example, verify that both the C++ and Python versions compile, run, and match the output shown in the text:
 
 ```bash
 CXX=$HOME/gcc16/bin/g++ python3 _scripts/chapter-code.py _material_1/05.md
 ```
 
-The start of the script tells which notes a block can have, for example for a
-program that must stop with an error.
+Check the docstring at the top of `_scripts/chapter-code.py` for comment directives (such as examples expected to fail or produce nondeterministic output).
 
 ### Interactive figures
 
-To add a figure, use:
+Embed a figure in any chapter with:
 
 ```liquid
 {% include viz.html id="graph-bfs" alt="Description for screen readers." %}
 {% include viz.html id="bst" mode="search" alt="…" fallback="img/bhp_2.png" %}
 ```
 
-* `id` selects the figure. `mode` selects a variant of it. Each figure
-  registers itself in `assets/js/viz-*.js` with `register("id", …)`. The start
-  of each registration does the modes.
-* `alt` is necessary. It is the text alternative of the figure.
-* `fallback` is an image. The page shows it when JavaScript is off.
+- `id` identifies the figure registered via `register("id", …)` in `assets/js/viz-*.js`; `mode` selects an optional variant handled by that registration.
+- `alt` is required and supplies the accessible text description.
+- `fallback` specifies a static image displayed when JavaScript is disabled.
 
-A page with figures loads `assets/js/viz-core.js` and only the figure scripts
-of its figures. `_data/assets.yml` gives the script of each figure. It also
-gives a short hash of each script and each stylesheet. `head.html` puts the
-hash in the URL of the asset. Thus a URL changes only when its file changes,
-and browsers keep the other files in their cache.
+Pages load `assets/js/viz-core.js` plus only the figure modules referenced on that page. `_data/assets.yml` maps every figure ID to its module and records content hashes for every script and stylesheet so `_includes/head.html` can cache-bust only the files that actually changed.
 
-When you change a file in `assets/js` or `assets/css`, or when you add a
-figure, do these steps:
+After adding a figure or modifying anything under `assets/js/` or `assets/css/`:
 
-1. Run this command:
+```bash
+python3 _scripts/asset-data.py
+```
 
-   ```bash
-   python3 _scripts/asset-data.py
-   ```
+Then commit the updated `_data/assets.yml`—CI runs `python3 _scripts/asset-data.py --check` and fails if it is stale.
 
-2. Commit `_data/assets.yml`. If the file is not up to date, the Pages
-   workflow fails.
+If a figure is missing from `_data/assets.yml`, the page falls back to loading every module listed in that part's `viz` default in `_config.yml`:
 
-If a figure is not in `_data/assets.yml`, the page loads all the figure
-scripts of its part. The `viz` front matter in `_config.yml` names these
-scripts:
+- **Parts I–II** (shared by English and Finnish chapters): `lists`, `loops`, `hashing`, `sorting`, `classes`, `recursion`, `search`, `choices`, `tables`, `queues`, `balance`, `directed`, `weights`, `union`, `flow`
+- **Part III**: `hardware`, `paths`, `speedups`, `web`, `vector`
+- **Part IV**: `memory`, `pages`, `indexes`, `lsm`, `mvcc`
+- **Part V**: `perf`, `simd`, `sort`, `query`, `parse`, `atomic`, `heap`, `service`
+- **Part VI**: `lanes`, `scan`, `buckets`, `frontier`, `matrix`, `nearest`, `columns`, `devices`
 
-* Parts I–II: `lists`, `loops`, `hashing`, `sorting`, `classes`, `recursion`,
-  `search`, `choices`, `tables`, `queues`, `balance`, `directed`, `weights`,
-  `union` and `flow` (one script for one or two chapters; the Finnish chapters
-  use the same scripts);
-* Part III: `hardware`, `paths`, `speedups`, `web` and `vector`;
-* Part IV: `memory`, `pages`, `indexes`, `lsm` and `mvcc`;
-* Part V: `perf`, `simd`, `sort`, `query`, `parse`, `atomic`, `heap` and
-  `service`.
+Figure code panels syntax-highlight C++ or Python and follow the page's language switch in Parts I–II (Finnish pages always show Python). Figures execute the exact algorithms, edge orders, and loop structures from the chapters so every visualized state matches the text—keep them in sync when updating examples.
 
-The code panels show C++ or Python with colours. The figures of Parts I and II
-have the program in the two languages, and the switch of the page selects one
-of them. The Finnish pages show only Python.
+Core figure architecture:
 
-The figures replay the code of the course, with the same edge sequence and
-the same loops. Thus the states that they show agree with the outputs in the
-material. When an example in the text changes, change its figure too.
+- `assets/js/viz-core.js` — figure chrome, step playback controls (`←`/`→`, `Space`, `Home`/`End`), and synced code, output, and variable panels.
+- `assets/js/viz-kit.js` — `Board` scene primitives (cells, edges, labels, curves), UI controls, charts, point clouds, and off-main-thread WebGL 2 worker stage helpers.
+- `assets/js/viz-gpu.js` & `assets/js/gpu-worker.js` — shared WebGL 2 worker renderer backing standard figures. The underlying SVG stays mounted for hit-testing, print output, and automatic fallback when WebGL 2 is unavailable. Dedicated `*-worker.js` workers render bespoke 3D/GPU figures on their own `OffscreenCanvas`.
+- `assets/js/home.js` & `assets/js/home-worker.js` — standalone interactive hero animation on the home page.
 
-These files have the shared parts of the figures:
+## Reader features
 
-* `assets/js/viz-core.js`: the frame of a figure, the step player (←/→, space,
-  Home/End), and the panels for the code, the output and the variables;
-* `assets/js/viz-kit.js`: the `Board`, on which a figure draws cells, lines,
-  texts and curves, and the controls, charts and point clouds;
-* `assets/js/viz-gpu.js` and `assets/js/gpu-worker.js`: the renderer. One
-  worker draws all figures of a page with WebGL 2. The SVG of the board stays
-  in the page: it finds clicks, it is the picture on paper, and the page shows
-  it if the browser has no WebGL 2.
+- **C++ / Python toggle** on every example and figure in Parts I–II.
+- **Light and dark themes**, following system preference until manually overridden, styled with slate neutrals and a single blue accent (shared with [intro-to-ai](https://github.com/neoharju/intro-to-ai)).
+- **Adjustable text size** (normal, large, extra large) via the `Aa` menu in the top bar without scaling the header itself.
+- **Zen mode** (`Z` or the lotus button; `Esc` to exit) hides navigation, softens the background, and collapses interactive figures behind expandable toggles.
+- **Collapsible graded tasks**, closed by default and toggled from their titles.
+- **Full-text search** via `/` or `Ctrl+K` / `⌘K`.
+- **Reading ergonomics**: scroll-spy table of contents, reading progress bar, heading anchor links, and one-click code copy buttons.
 
-The picture at the top of the front page is separate: `assets/js/home.js` has
-its controls, and `assets/js/home-worker.js` does the algorithms and draws.
+## Repository layout
 
-## Features for the reader
-
-* A switch between C++ and Python above each example of Parts I and II.
-* A light theme and a dark theme. The theme follows the system setting until
-  the reader selects one. The colours are those of the
-  [intro-to-ai](https://github.com/neoharju/intro-to-ai) site: slate greys and
-  one blue accent colour.
-* Text size: normal, large or extra large, from the `Aa` menu in the top bar.
-  The text of the page becomes larger. The top bar keeps its size.
-* Zen mode (`Z` or the lotus button). It hides the navigation and shows the
-  text on a calm background. The interactive figures fold behind a thin line
-  with an arrow. The arrow opens a figure. `Esc` stops zen mode.
-* Tasks with points are closed at the start. The arrow on the title of a task
-  opens it, as in intro-to-ai.
-* Search: `/` or `Ctrl K` / `⌘ K`.
-* A table of contents that shows the current section, a bar that shows how
-  much of the page you read, links on the headings, and copy buttons on the
-  code blocks.
-
-## Structure
-
-| Path | Contents |
+| Path | Description |
 | --- | --- |
-| `_layouts/` | `base` (the frame of a page), `default` (a chapter or a page), `home`, `collection` (all chapters of a part on one page), `404` |
-| `_includes/` | top bar, navigation, page header, pager, footer, search dialog, icon sprite, `viz.html` |
-| `_data/` | interface strings, dates, glossary, map of the chapters, hashes of the assets |
-| `pages/`, `fi/` | the English and the Finnish pages |
-| `_scripts/asset-data.py` | makes `_data/assets.yml`: the script of each figure, and the hashes of the assets |
-| `_scripts/chapter-code.py` | compiles and runs the examples of Parts I and II, and compares the outputs with the text |
-| `_scripts/course-map.py` | compares the map of the chapters with their texts |
-| `assets/css/main.css` | the theme: colours, typography, layout, code, tables, zen mode, print |
-| `assets/css/viz.css` | the interactive figures |
-| `assets/js/boot.js` | sets the theme and zen mode before the browser shows the page |
-| `assets/js/site.js` | navigation, table of contents, search, code blocks, KaTeX, search field of the glossary |
-| `zz-search.json` | the search index (`/search.json`). Its name makes Jekyll build it after the pages. |
+| `_layouts/` | Page templates: `base`, `default` (chapters & pages), `home`, `collection` (full-part view), `404` |
+| `_includes/` | Top bar, navigation, header, pager, footer, search modal, SVG icon sprite, `viz.html` |
+| `_data/` | UI translations, schedule, glossary, course prerequisite map, generated asset manifest |
+| `pages/`, `fi/` | Standalone English and Finnish pages |
+| `_scripts/asset-data.py` | Generates and verifies `_data/assets.yml` (figure-to-module map and asset hashes) |
+| `_scripts/chapter-code.py` | Compiles, runs, and output-checks all C++ and Python examples in Parts I–II |
+| `_scripts/course-map.py` | Validates `_data/course_map.yml` against cross-chapter references in the prose |
+| `assets/css/main.css` | Core site theme: colors, typography, layout, code blocks, tables, zen mode, and print styles |
+| `assets/css/viz.css` | Styles for interactive figures and GPU viewports |
+| `assets/js/boot.js` | Early theme and zen-mode bootstrap before first paint |
+| `assets/js/site.js` | Navigation, TOC, search, code toggles/copying, KaTeX rendering, and glossary filtering |
+| `zz-search.json` | Builds `/search.json` (prefixed with `zz-` so Jekyll renders it after all pages) |
 
-In production builds (`JEKYLL_ENV=production`, as on GitHub Pages), each page
-has a Content Security Policy. The policy allows only resources from the site.
+Production builds (`JEKYLL_ENV=production`, including GitHub Pages) emit a strict self-hosted Content Security Policy blocking all external origins.
 
-`CORRECTIONS.md` lists the corrections to the content in 2026.
+Content errata and updates from 2026 are tracked in `CORRECTIONS.md`.
 
-These are the licences of the third-party files in the repository: the Geist
-fonts (SIL Open Font License, `assets/fonts/OFL-Geist.txt`) and KaTeX (MIT,
-`assets/katex/LICENSE`).
+Third-party licenses bundled in this repository:
+
+- **Geist** fonts — SIL Open Font License (`assets/fonts/OFL-Geist.txt`)
+- **KaTeX** — MIT License (`assets/katex/LICENSE`)

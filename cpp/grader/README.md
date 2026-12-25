@@ -1,119 +1,53 @@
-# The grader
+# Course grader
 
-This file is written in ASD-STE100 Simplified Technical English (Issue 9).
-
-`grade.sh` grades one week of one submission on the course machine:
+`grade.sh` evaluates one week of a single student submission on the course machine:
 
 ```bash
 grader/grade.sh --week 17 --submission /srv/submissions/student42 --out /srv/results/student42/week17
 ```
 
-It shows a summary. It writes the summary and the output of each step to the
-`--out` folder.
+It prints a concise summary and saves both the summary and full per-step logs under `--out`.
 
-## Procedure of the grader
+## Grading pipeline
 
-1. The grader copies its own template (`--template`) to a new temporary
-   folder. The default template is the folder above this folder.
-2. It takes **only the task files** of the week from the submission:
-   * the files `task*`, but not `tasks.hpp`;
-   * the other files that the tasks tell students to change: `heap4.hpp`,
-     `workspace.hpp` and `dijkstra.hpp` in week 18, `astar.hpp` in week 19,
-     `witness.hpp` and `query.hpp` in week 20, and `lpm.hpp` in week 29;
-   * in week 40, the code in the folder `systems` (`store`, `search`,
-     `routes`, `sales` and `solutions`, also new files) and `my-system.txt`.
-     The template needs the starting systems in `week40/systems`. They are not
-     in the public repository.
+1. **Clean template copy** — Copies the grader's clean reference tree (`--template`, defaulting to the parent directory of `grader/`) into a fresh temporary workspace.
+2. **Allow-listed file import** — Copies **only** the permitted student files for that week:
+   - `task*` files (excluding `tasks.hpp`);
+   - designated editable headers: `heap4.hpp`, `workspace.hpp`, and `dijkstra.hpp` (week 18); `astar.hpp` (week 19); `witness.hpp` and `query.hpp` (week 20); `lpm.hpp` (week 29);
+   - for week 40, files under `systems/` (`store`, `search`, `routes`, `sales`, and `solutions`, including newly added files) plus `my-system.txt`. The template must contain the instructor-supplied starter services in `week40/systems`, which are omitted from the public repo.
 
-   The tests, the benchmarks, the baselines, the input generators, the CMake
-   files and `common/` are always the copies of the grader. The summary lists
-   the changed files that the grader does not take. Thus students know why.
-3. It makes a list of code for a person to examine. This is code that reads
-   the environment, files, `/proc` or the state of the benchmark, inline
-   assembly, and code that runs before `main()`. This code is not an error by
-   itself.
-4. In weeks 1–16, the grader builds and runs the tests in the sandbox, first
-   in the `debug` preset and then in the `release` preset. A task passes if its
-   tests pass in the two presets. These weeks have no `tsan` tests and no
-   benchmark, thus steps 5 to 8 are only for the later weeks. The time limit of
-   10 seconds for each task shows if an algorithm is too slow.
-5. In weeks 17–40, in the sandbox, on the cores of `--cpus`, with a time limit
-   for each step:
-   1. It builds and runs the tests of the week in the `debug` preset (GCC 16,
-      AddressSanitizer and UndefinedBehaviorSanitizer).
-   2. It builds and runs the tests in the `tsan` preset (ThreadSanitizer).
-   3. It builds the `release` preset, and it runs the benchmark `--runs`
-      times with `TIRA_SEED=random`. If the program stops before a task has a
-      result, the grader runs this task again, alone. A task that has no
-      result then did not reach its goal, and the summary tells it.
-6. A task passes if its tests pass in the two presets and if more than half of
-   the runs reach its speed goal.
-7. Week 40 has one goal for a complete system. A service has 8 threads, and
-   the client needs a core of its own, thus give at least 9 cores (`--cpus`).
-   The script gives at most 4 of the 8 points: 3 for the goal and 1 for the
-   tests. A person reads the profile and the report for the other 4.
-8. Week 39 measures a disk. Set `TIRA_SCRATCH` to a folder on an SSD with
-   1.5 GB of free space. The grader makes a new folder in it for each
-   submission, and it removes this folder at the end.
+   Tests, reference baselines, benchmarks, input generators, CMake files, and `common/` always come from the grader's own tree. Any ignored modifications in the submission are listed in the summary for transparency.
+3. **Static review audit** — Flags patterns for human review: reading environment variables, filesystem or `/proc` access, touching benchmark state, inline assembly, and pre-`main()` constructors. Flags are informational and do not automatically fail a submission.
+4. **Weeks 1–16** — Builds and runs tests inside the sandbox under `debug` (ASan+UBSan) and `release`. A task passes if both presets pass within the 10-second per-task timeout. (`tsan` and benchmarks are skipped for these weeks.)
+5. **Weeks 17–40** — Inside the sandbox, pinned to `--cpus` with per-step timeouts:
+   1. Build and test with `debug` (GCC 16, ASan + UBSan).
+   2. Build and test with `tsan` (Clang + ThreadSanitizer).
+   3. Build `release` and run the benchmark `--runs` times with `TIRA_SEED=random`. If a crash or abort stops the suite early, remaining tasks are re-run individually; any task still producing no result is marked as missing its target.
+6. **Pass criterion** — A task passes when all tests pass across required presets and more than half of the benchmark runs meet its speedup target.
+7. **Week 40 scoring** — Grades a single complete service. Because a service spawns 8 worker threads and the load generator needs its own core, allocate at least 9 cores via `--cpus`. The script awards up to 4 of 8 points (3 for hitting the performance target, 1 for tests); the remaining 4 points come from manual review of the profile and report.
+8. **Week 39 scratch disk** — Point `TIRA_SCRATCH` to an SSD directory with at least 1.5 GB free. The grader creates an isolated per-submission subdirectory and deletes it upon completion.
+9. **Weeks 41–48 (GPU)** — Builds and tests with `gpu-debug` (running each test twice under `compute-sanitizer`: `memcheck` and `racecheck`) and `gpu`, then runs the `gpu` benchmark with the same pass criteria as steps 5–6.
 
-9. Weeks 41–48 run on a GPU. The grader builds and runs the tests in the preset
-   `gpu-debug`, where each test runs in `compute-sanitizer` two times
-   (`memcheck` and `racecheck`), and then in the preset `gpu`. After this, it
-   runs the benchmark of the preset `gpu` as in step 5. The rule for a task is
-   the same as in step 6.
+## Sandbox isolation
 
-## The sandbox
+Every build and execution step runs inside a [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`) sandbox:
 
-Each build and each run occurs in a
-[bubblewrap](https://github.com/containers/bubblewrap) sandbox:
+- **Namespaces**: Isolated network, PID, IPC, UTS, user, and cgroup namespaces—**no network access** and no visibility into host processes.
+- **Filesystem**: System paths (`/usr`, `/etc`, toolchains) are mounted **read-only**. `/home` and all unmounted host directories do not exist inside the sandbox.
+- **GPU devices**: `/dev/nvidia*` devices are exposed only during weeks 41–48.
+- **Writable paths**: Restricted to the temporary workspace copy, a private `/tmp`, and (for week 39) the submission's SSD scratch subdirectory. Reference datasets (`TIRA_DATA`) are mounted read-only.
+- **Privileges & lifecycle**: Runs as `nobody` with all capabilities dropped, in a new session (detached from the controlling terminal), and terminates automatically if the grader exits.
+- **Resource limits**: `timeout` caps wall time per step and `taskset` pins execution to `--cpus`. Memory can be capped via `TIRA_MEMORY` (e.g., `24G`) using `systemd-run` cgroups—never use `ulimit -v`, as ASan/TSan reserve terabytes of virtual address space.
 
-* It has new namespaces for the network, the processes, IPC, the host name,
-  the users and the cgroups. Thus there is **no network**, and the code in the
-  sandbox cannot see other processes.
-* The system (`/usr`, `/etc`, the compilers) is **read-only**. `/home` and all
-  other folders that the sandbox does not mount do not exist in it.
-* In weeks 41–48, the sandbox also has the device files of the GPU
-  (`/dev/nvidia*`). In the other weeks, they do not exist in it.
-* The code can write only to the temporary copy of the template, to a private
-  `/tmp`, and in week 39 to its folder on the SSD. The data sets
-  (`TIRA_DATA`) are read-only.
-* The code has no capabilities, it is in a new session (no access to the
-  terminal), it is the user `nobody`, and the sandbox stops when the grader
-  stops.
-* `timeout` limits the time of each step, and `taskset` pins each step to the
-  cores of the job. With `TIRA_MEMORY` (for example `24G`) and `systemd-run`, a
-  cgroup limits the memory. Do not use `ulimit -v`, because the sanitizers
-  reserve terabytes of address space.
+Run `grade.sh` under a dedicated unprivileged service account. Although student code maps to `nobody` inside the user namespace, its host-level processes remain owned by the invoking user.
 
-Run the grader as a dedicated user without privileges. In the sandbox, the
-code of the student is `nobody`. But outside the sandbox, its processes belong
-to the user that started the grader.
+The sandbox isolates the host and other submissions, but cannot prevent student code linked into the benchmark binary from inspecting in-process benchmark memory. Step 3 flags suspicious constructs for review, and `TIRA_SEED=random` (see `CALIBRATION.md`) defeats input memorization.
 
-The sandbox protects the machine and the other submissions. It cannot protect
-the benchmark from the code of the student in the same process, because that
-code can read the memory of the benchmark. The list of step 3 makes such code
-visible. The new inputs of `TIRA_SEED=random` (see `CALIBRATION.md`) make it
-useless.
+## Host requirements
 
-## Requirements of the course machine
-
-* GCC 16 (`TIRA_GCC`), Clang with the OpenMP runtime of LLVM (`TIRA_CLANG`),
-  CMake, bubblewrap, `taskset` (util-linux) and Python 3.
-* For weeks 41–48: a GPU with compute capability 8.9 or newer, the NVIDIA driver
-  (version 580 or newer) and CUDA 13.5 (`TIRA_NVCC` is the path of `nvcc`). Use
-  a computer with no other programs on the GPU, and run only one grader for
-  each GPU. If students can log in to the computer, let them read the hardware
-  counters of the driver, because Nsight Compute needs them.
-* For task 6 of week 48: NCCL 2.30 or newer, in the folder of CUDA (the folder
-  above `bin/nvcc`) or in `/usr`. The sandbox contains only these folders, and
-  it does not have the variable `NCCL_HOME`. One GPU is sufficient. With two
-  GPUs of the same type, the benchmark also has the goals of tasks 3, 6 and 7
-  that need two GPUs.
-* For week 39: a kernel that lets a program use io_uring
-  (`kernel.io_uring_disabled=0`), and an SSD.
-* The sandbox does not download doctest. The grader downloads `doctest.h` one
-  time, does a check of its SHA-256, keeps it in `TIRA_CACHE`, and copies it
-  into the build folders.
-* The kernel must allow user namespaces for users without privileges
-  (`kernel.unprivileged_userns_clone=1` on Debian and Ubuntu). On Ubuntu 24.04,
-  an AppArmor profile for `bwrap` is also necessary.
+- **Core tools**: GCC 16 (`TIRA_GCC`), Clang with LLVM's OpenMP runtime (`TIRA_CLANG`), CMake, `bubblewrap`, `taskset` (`util-linux`), and Python 3.
+- **GPU weeks (41–48)**: NVIDIA GPU with compute capability **8.9+** (Ada Lovelace or newer), driver **580+**, and CUDA **13.5** (`TIRA_NVCC` pointing to `nvcc`). Dedicate the GPU exclusively to one grader instance at a time. If students have shell access on the host, enable non-root access to GPU performance counters for Nsight Compute.
+- **Week 48 task 6**: NCCL **2.30+** installed either inside the CUDA prefix (parent of `bin/nvcc`) or under `/usr`. The sandbox only mounts those trees and strips `NCCL_HOME`. One GPU suffices for correctness; two identical GPUs enable the multi-GPU targets on tasks 3, 6, and 7.
+- **Week 39**: SSD storage and kernel support for `io_uring` (`kernel.io_uring_disabled=0`).
+- **Offline `doctest.h`**: Because sandboxed builds have no network access, `grade.sh` downloads `doctest.h` once on the host, verifies its SHA-256, caches it in `TIRA_CACHE`, and stages it into each build directory.
+- **Unprivileged user namespaces**: Kernel must permit unprivileged user namespaces (`kernel.unprivileged_userns_clone=1` on Debian/Ubuntu). On Ubuntu 24.04, configure an AppArmor profile permitting `bwrap`.
