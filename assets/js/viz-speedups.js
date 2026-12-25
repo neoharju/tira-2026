@@ -363,11 +363,42 @@
     return { N, lines: { ends, kind, from, to } };
   }
 
+  const inWords = (n) => (n < 13 ? "no,one,two,three,four,five,six,seven,eight,nine,ten,eleven,twelve".split(",")[n] : comma(n));
+  // Sets a caption only when it changes. One that stays for many steps is then read out only once.
+  const captions = (ui) => { let last = null; return (text) => { if (text !== last) ui.setCaption((last = text)); }; };
+  /* Each caption `say` stays long enough to be read. `hold` is the time of a step, in intervals of the player. If several steps share a caption,
+     the last of them waits for the rest of the time. */
+  function readable(frames, interval) {
+    for (let i = 0, j = 0; i < frames.length; i = j) {
+      let time = 0;
+      for (; j < frames.length && frames[j].say === frames[i].say; j++) time += frames[j].hold || 1;
+      const last = frames[j - 1];
+      last.hold = (last.hold || 1) + Math.max(0, (900 + 36 * last.say.length) / interval - time);
+    }
+    return frames;
+  }
+  /* The longest text of a list gets its place at once. Otherwise, the buttons below the caption would move while a film plays, or when the reader
+     switches to another one. */
+  function roomy(caption) {
+    let says = [], wide = 0;
+    const reserve = () => {
+      const probe = V.h("div", { class: "viz-caption", "aria-hidden": "true" });
+      Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: `${caption.offsetWidth}px` });
+      caption.after(probe);
+      const most = Math.max(0, ...[...new Set(says)].map((s) => { probe.textContent = s; return Math.ceil(probe.getBoundingClientRect().height); }));
+      probe.remove();
+      if (most > caption.offsetHeight) caption.style.minHeight = `${most}px`;
+    };
+    // With a new width, viz-core.js starts again from the present caption. That happens in the next frame, so this comes in the one after it.
+    new ResizeObserver(([e]) => { if (Math.abs(e.contentRect.width - wide) < 1) return; wide = e.contentRect.width; requestAnimationFrame(() => requestAnimationFrame(reserve)); }).observe(caption);
+    return (list) => { says = list; reserve(); };
+  }
+
   register("route-race", (fig, { mode }) => {
     const keys = RACES[mode] || RACES.all, four = keys.length === 4, C = theCity(), W = 872, FRAMES = 52, high = keys.map((q) => q === "ch");
     let weights = mode === "intro" ? "len" : "time", G = C[weights], ready = !high[1] || !!HIGH.result, built = 0;
     let [s, t] = mode === "intro" ? [C.at(0.5, 0.45), C.at(0.95, 0.4)] : four ? [C.at(0.52, 0.47), C.at(0.05, 0.06)] : [C.at(0.06, 0.86), C.at(0.93, 0.13)];
-    const ui = frame(fig, { title: four ? "Four searches for the same route" : high[1] ? "Only the important nodes" : "How much of the city does each search look at?" });
+    const ui = frame(fig, { title: four ? "Four searches for the same route" : high[1] ? "The same route with and without a hierarchy" : "How much of the city does each search look at?" });
     const MW = four ? 300 : 424, k = MW / C.W, MH = C.H * k, top = four ? 4 : 34;
     const boxes = keys.map((_, i) => (four ? [i % 2 ? W / 2 + 7 : W / 2 - 7 - MW, top + (i >> 1) * (MH + 14), k] : [i ? W - MW : 0, top, k]));
     const board = new Board(ui, W, Math.round(top + (four ? 2 * MH + 14 : MH) + 4), { min: 640, grow: 1.12 });
@@ -381,11 +412,17 @@
       N = q.N;
       wave.set(q.lines);
     }
-    const clock = (i) => (i / (FRAMES - 1)) * 1.12;
+    const clock = (i) => (i / (FRAMES - 1)) * 1.12, caption = captions(ui);
+    // The captions of chapter 20, which compares Dijkstra's algorithm with a query in the hierarchy.
+    const WAITS = "Your browser is still preparing the city for the second search.", RATE = "Both searches settle nodes at the same rate.", SHORT = "On such a short route, the hierarchy doesn't save us any work.";
+    const JUMPS = "jump over less important nodes until they ", meets = (d, how) => `The travel time is ${comma(d)} either way. In the hierarchy, the searches from s and t ${how}meet at the most important node of the route (ring).`;
+    const work = () => { const q = runs[1].order.length / runs[0].order.length; return `${RATE} ${q < 1 ? `In the hierarchy, however, there's ${q <= 0.1 ? "hardly anything" : "less"} to do.` : SHORT}`; };
+    const meeting = () => { const { order, side, parent } = runs[1]; return meets(runs[0].length, order.some((v, i) => { const u = parent[side[i]][v]; return u >= 0 && HIGH.result.middle.get(side[i] ? v * LOW + u : u * LOW + v) >= 0; }) ? JUMPS : ""); };
+    if (high[1]) roomy(ui.caption)([WAITS, `${RATE} ${SHORT}`, meets(1760, JUMPS)]);
     function result() {
       const n = keys.map((_, i) => runs[i].order.length), times = (a, b) => (a / b < 20 ? (a / b).toFixed(1) : Math.round(a / b)), what = weights === "len" ? "length" : "travel time", d = runs[0].length;
       if (four) return `All four searches find a route with the same ${what}, ${comma(d)}. ALT settles ${times(n[0], n[2])} times fewer nodes than Dijkstra's algorithm, and the straight line ${times(n[0], n[1])} times fewer. The two searches that start from both ends meet at the ring.`;
-      if (high[1]) return `Both searches find the same travel time, ${comma(d)}. The hierarchy needs only ${comma(n[1])} nodes (the dots), and the thin lines are the edges between them. Most of these are shortcuts. The ring is the top node, where the two searches meet.`;
+      if (high[1]) return meeting();
       return `Both searches find the same ${what}, ${comma(d)}, but A* settles **${times(n[0], n[1])} times fewer nodes**. ${weights === "len" ? "The weights are lengths, and many roads lead almost straight to the target, so the bound is good." : "The weights are travel times, so the bound has to assume the speed of a highway on every street. This makes it weak."}`;
     }
     function draw(_, i, instant) {
@@ -397,13 +434,13 @@
         if (four) {
           const at = { x: left ? bx - 14 : bx + MW + 14, a: left ? "end" : "start" };
           list.push({ k: `n${j}`, t: "text", ...at, y: my - 27, s: name[0], c: "is-strong", f: 15 }, { k: `m${j}`, t: "text", ...at, y: my - 8, s: name[1] || "", f: 12 }, { ...number, ...at, y: my + 17, f: 20 }, { k: `u${j}`, t: "text", ...at, y: my + 37, s: "nodes", f: 12 });
-        } else if (high[j] && !ready) list.push({ k: `n${j}`, t: "text", x: bx + 4, y: 15, s: name[0], c: "is-strong", f: 14.5, a: "start" }, { k: "wait", t: "text", x: bx + MW - 4, y: 15, s: `${Math.floor((100 * built) / C.n)} % of the nodes contracted`, a: "end", f: 12 });
+        } else if (high[j] && !ready) list.push({ k: `n${j}`, t: "text", x: bx + 4, y: 15, s: name[0], c: "is-strong", f: 14.5, a: "start" }, { k: "wait", t: "text", x: bx + MW - 4, y: 15, s: `${Math.floor((100 * built) / C.n)} % of the city prepared`, a: "end", f: 12 });
         else list.push({ k: `n${j}`, t: "text", x: bx + 4, y: 15, s: RACERS[keys[j]].full || name[0], c: "is-strong", f: 14.5, a: "start" }, { ...number, x: bx + MW - 50, y: 15, f: 17, a: "end" }, { k: `u${j}`, t: "text", x: bx + MW - 4, y: 15, s: "nodes", a: "end", f: 12 });
         if (over && r.side && r.meet >= 0) list.push({ k: `r${j}`, t: "dot", x: bx + C.x[r.meet] * k, y: by + C.y[r.meet] * k, r: four ? 9 : 11, c: "is-ok is-ring", z: 0, g: 0.4, start: [bx + C.x[r.meet] * k, by + C.y[r.meet] * k] });
         for (const [q, v, tone] of [["s", s, "is-c5"], ["t", t, "is-c0"]]) list.push({ k: `${q}${j}`, t: "dot", x: bx + C.x[v] * k, y: by + C.y[v] * k, r: four ? 8.5 : 10, s: q, f: 12, c: `is-f is-grab ${tone}`, z: 0.8, g: 0.35, say: q === "s" ? "the start s" : "the target t" });
       });
       board.draw(list, instant);
-      ui.setCaption(!ready ? "First the hierarchy of the city is built. Your browser contracts its nodes one after another." : i === FRAMES - 1 ? result() : "Each search settles the same number of nodes per second, so the one with less work finishes first.");
+      caption(!ready ? WAITS : i === FRAMES - 1 ? result() : high[1] ? work() : "Each search settles the same number of nodes per second, so the one with less work finishes first.");
     }
     solve();
     const player = new Player(fig, { frames: range(FRAMES), interval: 100, apply: draw });
@@ -1025,34 +1062,43 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
 
   register("ch-contract", (fig) => {
     const W = 872, H = 372, STEP = 26;
-    const ui = frame(fig, { title: "Contracting the nodes one by one" });
-    const board = new Board(ui, W, H, { min: 700, grow: 1.12 });
-    let order = SMALL.order.slice(), own = 0;                          // the reader has chosen the first `own` nodes
+    const ui = frame(fig, { title: "Contracting a small map" });
+    const caption = captions(ui), board = new Board(ui, W, H, { min: 700, grow: 1.12 });
+    let order = SMALL.order.slice();                                   // the reader can change it
+    // In the order of the chapter, several nodes share a caption. All other orders have a single one.
+    const STORY = [
+      [[0, 10], "We can simply remove nodes 0 and 10 because the direct road between their neighbours (green) is shorter than the path through them (blue)."],
+      [[4, 6], "Removing nodes 4 and 6 leaves two gaps in the highway (yellow). Since any way around would be longer, we close the gaps with shortcuts (violet)."],
+      [[8], "Node 8 has three neighbours, giving us three pairs to check. The shortcut through node 4 (green) already takes care of one pair, but the other two need shortcuts of their own."],
+      [[9], "Although node 9 has three neighbours as well, we don't need any more shortcuts: the paths over the existing ones (green) are always shorter."],
+      [[1, 11, 2, 3, 7], "The rest is easy: by the time we get to the remaining nodes, they have only one neighbour left and no path can run through them."],
+      [[5], "Node 5 in the middle of the highway comes last and ends up at the top. Every edge on the right now leads from a less important node to a more important one."]];
+    const RULE = "If there's a path around the node (green) that isn't longer than the one through it (blue), we don't need a shortcut. Otherwise we add one (violet).";
+    const needs = (n) => { const all = n === 1 ? "one shortcut" : `${inWords(n)} shortcuts`; return n > 4 ? `Your order needs ${all}. The one in the chapter gets by with four.` : n === 4 ? `Your order needs ${all}, just like the one in the chapter.` : `Your order needs only ${all}. That's better than the one in the chapter, which needs four.`; };
     function steps() {
       const K = new Contraction(SMALL.g), frames = [], level = new Array(12).fill(-1), low = [];
       let made = 0;
       const snap = (say, more) => frames.push({ edges: rest(K), level: [...level], low: low.slice(), n: low.n || 0, made, say, ...more });
-      snap(`The highway from 3 to 7 is yellow. We contract the nodes in the order ${order.join(", ")}. If you click on a node, we take this one next.`);
+      const given = order.every((v, i) => v === SMALL.order[i]), about = (v) => (given ? STORY.find(([nodes]) => nodes.includes(v))[1] : RULE);
+      snap("On the right, the whole map still lies at the bottom. Whenever we contract a node, it stays behind while the rest of the map moves up.");
       order.forEach((v, r) => {
-        const list = pairs(K, v), near = [...K.out[v].keys()], add = [];
-        list.forEach((p, i) => {
-          const say = `${i ? "" : `The next node is ${v}. `}The way ${walk([p.a, v, p.b])} has the length ${p.len}`;
+        const add = [];
+        for (const p of pairs(K, v)) {
           if (!p.other) add.push([p.a, p.b, p.len]);
-          snap(p.other ? `${say}, ${p.other.length < p.len ? "but there's a shorter way without this node" : "and there's a way without this node that isn't longer"}, ${walk(p.other.path)} with ${p.other.length}. So this pair doesn't need a shortcut.` : `${say}, and every other way is longer. So we add the **shortcut ${p.a}–${p.b}** with the weight ${p.len}.`, { v, pair: p, way: legs(K, [p.a, v, p.b]), other: p.other && legs(K, p.other.path), add: add.slice() });
-        });
-        for (const x of near) low.push([v, x, ...K.out[v].get(x)]);
+          snap(about(v), { v, pair: p, way: legs(K, [p.a, v, p.b]), other: p.other && legs(K, p.other.path), add: add.slice() });
+        }
+        for (const x of K.out[v].keys()) low.push([v, x, ...K.out[v].get(x)]);
         K.remove(v);
         for (const [a, b, len] of add) if (K.arc(a, b, len, v)) { K.arc(b, a, len, v); made++; }
         level[v] = r;
         low.n = r + 1;
-        snap(r === 11 ? `Node ${v} is the last one, and it gets the highest rank, 11. We needed **${plural(made, "shortcut")}**${own && made !== 4 ? `, and with the order of the chapter it's only 4` : own ? ", as many as with the order of the chapter" : ""}. Every edge of the hierarchy goes from a lower node to a higher one.`
-          : `${near.length < 2 ? `Node ${v} has only one neighbour left, so there's no pair to check. ` : ""}We take out node ${v}. It stays behind with the rank ${r}, and its ${near.length > 1 ? "edges go" : "edge goes"} up to ${and(near.sort((a, b) => a - b))}.`, { v, out: true });
+        snap(given || r < 11 ? about(v) : needs(made), { v, out: true });
       });
-      return frames;
+      return readable(frames, 2100);
     }
     function draw(f, i, instant) {
       const list = [], here = (v) => f.level[v] < 0, near = f.pair ? [f.pair.a, f.pair.b] : [], node = (v) => ({ c: v === f.v ? "is-f is-cur" : near.includes(v) ? "is-cur" : here(v) ? "" : "is-slot", g: v === f.v ? 0.8 : 0 });
-      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "the map", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "the same from the side", a: "start", c: "is-strong", f: 14 }, { k: "count", t: "text", x: 424, y: 14, s: plural(f.made, "shortcut"), a: "end", c: f.made ? "is-c1" : "", f: 13 });
+      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "the map from above", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "the map from the side", a: "start", c: "is-strong", f: 14 }, { k: "count", t: "text", x: 424, y: 14, s: plural(f.made, "shortcut"), a: "end", c: f.made ? "is-c1" : "", f: 13 });
       const nodes = drawMap(list, { edges: f.edges, here, node, pick: true });
       if (f.way) f.way.forEach(([a, b, mid], j) => list.push(link(`y${j}`, onMap, a, b, mid, "is-c5 is-wide", { start: onMap(a), delay: 0.2 * j, time: 0.25, g: 0.4 })));
       if (f.other) f.other.forEach(([a, b, mid], j) => list.push(link(`z${j}`, onMap, a, b, mid, "is-ok is-wide", { start: onMap(a), delay: 0.5 + 0.16 * j, time: 0.2, g: 0.5 })));
@@ -1061,20 +1107,20 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       drawSide(list, { edges: f.edges, low: f.low, level: f.level, now: f.n, step: STEP, top: 11, node: (v) => ({ c: v === f.v ? "is-f is-cur" : f.level[v] < 0 ? "" : "is-c7", g: v === f.v ? 0.7 : 0 }) });
       if (f.pair) drawPair(list, f.pair);
       board.draw(list, instant);
-      ui.setCaption(f.say);
+      caption(f.say);
     }
     const player = new Player(fig, { frames: steps(), interval: 2100, apply: draw });
     board.pick((key) => {
       const v = +key.slice(1), f = player.frames[player.i], done = order.slice(0, f.n);
       if (key[0] !== "n" || done.includes(v)) return;
-      own = done.length + 1;
       order = [...done, v, ...[...SMALL.order, ...[]].filter((x) => x !== v && !done.includes(x))];
       const frames = steps(), at = frames.findIndex((q) => q.v === v);
       player.setFrames(frames, true);
       player.go(at);
       player.play();
     });
-    tools(ui).button("The order of the chapter", () => { order = SMALL.order.slice(); own = 0; player.setFrames(steps()); player.play(); });
+    tools(ui).button("The order of the chapter", () => { order = SMALL.order.slice(); player.setFrames(steps()); player.play(); });
+    roomy(ui.caption)([...STORY.map(([, text]) => text), RULE]);
     player.playWhenVisible();
   });
 
@@ -1096,46 +1142,70 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   }
   const above = (g, v) => range(g.offset[v + 1] - g.offset[v], (i) => [g.target[g.offset[v] + i], g.weight[g.offset[v] + i]]);
 
+  const meetAt = (n, v, gives) => `The two searches have settled ${inWords(n)} nodes when they meet at node ${v}. We add up the distances and get ${gives}.`, OPEN = "a first value for mu, but there may still be a shorter path";
   function climbSteps(s, t) {
     const { up, mid } = tower(), dist = [infinite(12), infinite(12)], parent = [nobody(12), nobody(12)], done = [new Uint8Array(12), new Uint8Array(12)], heap = [new Heap(), new Heap()], frames = [], WHO = ["forward", "backward"];
-    let mu = Infinity, top = -1, settled = 0, stop = [false, false];
-    const snap = (say, more) => frames.push({ dist: dist.map((d) => [...d]), parent: parent.map((p) => [...p]), done: done.map((d) => [...d]), key: heap.map((q) => (q.size ? distOf(q.top) : -1)), stop: [...stop], mu, s, t, say, u: -1, ...more });
+    let mu = Infinity, top = -1, settled = 0, stop = [false, false], say = "", met = "", found = "the shortest path";
+    const snap = (more) => frames.push({ dist: dist.map((d) => [...d]), parent: parent.map((p) => [...p]), done: done.map((d) => [...d]), key: heap.map((q) => (q.size ? distOf(q.top) : -1)), stop: [...stop], mu, s, t, say, u: -1, ...more });
     dist[0][s] = dist[1][t] = 0;
     heap[0].push(0, s);
     heap[1].push(0, t);
-    snap(`We want the shortest way from ${s} to ${t}. The forward search (blue) starts at ${s} and the backward search (orange) at ${t}, and both of them only go **up**. If you click on another node, it becomes the target.`);
+    // The caption changes only when the two searches meet, when one of them stops, and after the search.
+    say = "The forward search (blue) and the backward search (orange) take turns. Both only go up and never look at the nodes below.";
+    snap();
     for (let dir = 0; heap[0].size || heap[1].size; dir ^= 1) {
       const q = heap[dir];
       if (!q.size) continue;
-      if (distOf(q.top) >= mu) { const k = distOf(q.top); q.a.length = 0; stop[dir] = true; snap(`The smallest key of the ${WHO[dir]} search is ${k}, and mu is ${mu}. This search can't find anything better any more, so it stops.`); continue; }
+      if (distOf(q.top) >= mu) {
+        q.a.length = 0;
+        say = stop[1 - dir] ? `Now we can stop the ${WHO[dir]} search as well, which means that mu is the length of the shortest path.` : `We can stop the ${WHO[dir]} search because all of its remaining nodes are at least mu away.`;
+        stop[dir] = true;
+        snap();
+        continue;
+      }
       const key = q.pop(), u = nodeOf(key);
       if (distOf(key) !== dist[dir][u]) continue;
       done[dir][u] = 1;
       settled++;
-      let meet = "";
-      if (dist[0][u] + dist[1][u] < mu) { mu = dist[0][u] + dist[1][u]; top = u; meet = ` The other search has also reached this node, so there's a way with the length ${dist[0][u]} + ${dist[1][u]} = ${mu}, and we set mu to **${mu}**.`; }
-      const next = above(up, u);
-      for (const [v, w] of next) { const d = dist[dir][u] + w; if (d < dist[dir][v]) { dist[dir][v] = d; parent[dir][v] = u; q.push(d, v); } }
-      snap(`The ${WHO[dir]} search settles node ${u} with the distance ${dist[dir][u]}.${next.length ? ` From there, it can go up to ${and(next.map(([v]) => v).sort((a, b) => a - b))}.` : " There's no higher node to go to."}${meet}`, { u, dir, meet: !!meet });
+      const meet = dist[0][u] + dist[1][u] < mu;
+      if (meet) {
+        mu = dist[0][u] + dist[1][u];
+        top = u;
+      }
+      for (const [v, w] of above(up, u)) { const d = dist[dir][u] + w; if (d < dist[dir][v]) { dist[dir][v] = d; parent[dir][v] = u; q.push(d, v); } }
+      if (meet) {
+        say = met ? `The two searches meet again at node ${u}. This path is shorter, giving us a smaller value for mu.` : meetAt(settled, u, heap.some((h) => h.size && distOf(h.top) < mu) ? OPEN : "a first value for mu");
+        met = met || meetAt(settled, u, "mu, the length of the shortest path");
+      }
+      snap({ u, dir, meet });
     }
     let path = [...chain(parent[0], top).reverse(), ...chain(parent[1], top).slice(1)];
-    snap(path.length < 2 ? `The start and the target are the same node, so the length is 0.` : `Both searches are finished after **${settled} nodes**, and the shortest way has the length ${mu}. In the hierarchy, it's ${walk(path)}, and its highest node is ${top}.`, { path: path.slice() });
+    // If the search ended with the first meeting, there was no time for a shorter path.
+    const end = frames[frames.length - 1];
+    if (end.meet && frames.filter((f) => f.meet).length === 1) { end.say = met; found = "this path"; }
+    const jumps = path.slice(1).map((v, i) => mid(path[i], v)).filter((m) => m >= 0).sort((a, b) => a - b), n = jumps.length;      // on this map, never more than two
+    const edges = ["", " One of its edges is a shortcut (violet).", " Two of its edges are shortcuts (violet)."][n], using = ["", ", using one shortcut (violet) on the way", ", using two shortcuts (violet) on the way"][n];
+    say = path.length === 2 ? `In the hierarchy, ${found} is a single edge${n ? `: the shortcut from ${s} to ${t} (violet)` : ""}.`
+      : top === t ? `In the hierarchy, ${found} only climbs, because the target is its highest node.${edges}` : top === s ? `In the hierarchy, ${found} only descends, because the start is its highest node.${edges}`
+        : `In the hierarchy, ${found} climbs to node ${top} and then descends to the target${using}.`;
+    snap({ path: path.slice() });
+    say = n ? `Replacing the ${n > 1 ? "shortcuts" : "shortcut"} by real roads brings back the ${n > 1 ? "valleys at nodes" : "valley at node"} ${and(jumps)}. The path is still exactly as long as before.` : `There are no shortcuts to replace: ${path.length > 2 ? "all edges of this path are" : "this edge is a"} real road${path.length > 2 ? "s" : ""}.`;
     for (;;) {
       const i = path.findIndex((v, j) => j + 1 < path.length && mid(v, path[j + 1]) >= 0);
       if (i < 0) break;
       const a = path[i], b = path[i + 1], m = mid(a, b);
       path = [...path.slice(0, i + 1), m, ...path.slice(i + 1)];
-      snap(`The edge ${a}–${b} is a shortcut with the middle node ${m}, so we replace it by ${walk([a, m, b])}.`, { path: path.slice(), u: m, open: [a, m, b] });
+      snap({ path: path.slice(), u: m, open: [a, m, b] });
     }
-    if (path.length > 1) snap(`Now all the edges are real roads: ${walk(path)}, with the length ${mu}.`, { path: path.slice(), end: true });
-    return frames;
+    snap({ path: path.slice(), end: true });
+    return readable(frames, 2100);
   }
 
   register("ch-query", (fig) => {
     const W = 872, H = 384, STEP = 26, { level, low, mid } = tower();
     let s = 0, t = 11;
-    const ui = frame(fig, { title: "Two searches that only go up" });
-    const board = new Board(ui, W, H, { min: 700, grow: 1.12 });
+    const ui = frame(fig, { title: "A query in the hierarchy" });
+    const caption = captions(ui), board = new Board(ui, W, H, { min: 700, grow: 1.12 });
     function draw(f, i, instant) {
       const list = [], tone = ["is-c5", "is-c0"], P = f.path, on = (v) => P && P.includes(v);
       const node = (v) => {
@@ -1168,40 +1238,41 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
         if (f.mu < Infinity) list.push({ k: "mu", t: "line", x: X + f.mu * U, y: 308, x2: X + f.mu * U, y2: 360, c: "is-ok is-bold is-dash" }, { k: "mut", t: "text", x: X + f.mu * U, y: 372, s: `mu = ${f.mu}`, c: "is-strong is-ok", f: 13 });
       } else list.push({ k: "sum", t: "text", x: 219, y: 336, s: `length ${f.mu}`, c: "is-strong is-ok", f: 15 });
       board.draw(list, instant);
-      ui.setCaption(f.say);
+      caption(f.say);
     }
     const player = new Player(fig, { frames: climbSteps(s, t), interval: 2100, apply: draw });
     const run = () => { player.setFrames(climbSteps(s, t)); player.play(); };
     board.pick((key) => { const v = +key.slice(1); if (v === t) return; if (v === s) s = t; t = v; run(); });
     tools(ui).button("Swap the start and the target", () => { [s, t] = [t, s]; run(); });
+    roomy(ui.caption)([meetAt(11, 10, OPEN)]);
     player.playWhenVisible();
   });
 
   /* ------------------------------------------------------------ a table of distances */
   register("ch-table", (fig) => {
-    const W = 872, H = 428, { level, low, up, mid } = tower(), SOURCES = [0, 1, 2], TARGETS = [4, 5, 6, 7, 8, 9, 10, 11], CX = 404, CW = 60, BY = 62, RH = 25, SY = BY + 9 * RH + 14, DY = SY + 46;
+    const W = 872, H = 428, { level, low, up, mid } = tower(), SOURCES = [0, 1, 2], TARGETS = [4, 5, 6, 7, 8, 9, 10, 11], CX = 404, CW = 60, BY = 62, RH = 25, SY = BY + 9 * RH + 14, DY = SY + 52;
     const space = (v) => { const run = astar(up, v, -1, null); return run.order.map((k) => [k, run.dist[k]]); };
     const rows = [], B = new Map();
     TARGETS.forEach((t, j) => space(t).forEach(([k, d]) => { if (!B.has(k)) { B.set(k, new Array(8).fill(Infinity)); rows.push(k); } B.get(k)[j] = d; }));
     rows.sort((a, b) => a - b);
     const D = SOURCES.map(() => new Array(8).fill(null)), frames = [];      // D[s][j]: [distance, the node k that gave it]
     const snap = (say, more) => frames.push({ D: D.map((r) => r.slice()), si: -1, k: -1, say, won: [], ...more });
-    snap(`We want the distances from ${and(SOURCES)} to 8 targets. The backward searches have filled the matrix B. It has a row for each node k that they reach, and a column for each target. A dot stands for ∞.`);
+    snap("We've already run the backward searches and put the distances into the matrix B, one column per target. A dot (∞) means that the search didn't reach the node.");
     SOURCES.forEach((v, si) => {
-      const F = space(v), skip = F.filter(([k]) => !B.has(k)).map(([k]) => k).sort((a, b) => a - b), use = F.filter(([k]) => B.has(k));
-      snap(`The upward search from ${v} reaches ${and(F.map(([k]) => k))}. No backward search has reached ${and(skip)}, so only ${and(use.map(([k]) => k))} ${use.length > 1 ? "have rows" : "has a row"} in B.`, { si, F });
-      for (const [k, d] of use) {
+      const F = space(v), others = "The searches from nodes 1 and 2 lead to the same two rows. Only the distances that we add are different.";
+      snap(si ? others : "Now we search from node 0 and reach five nodes, but only 3 and 5 have a row in B. We can forget about the others because no backward search ever gets there.", { si, F });
+      for (const [k, d] of F.filter(([q]) => B.has(q))) {
         const won = [];
         B.get(k).forEach((b, j) => { if (b < Infinity && (!D[si][j] || d + b < D[si][j][0])) won.push(j); });
         const old = D[si].slice();
         for (const j of won) D[si][j] = [d + B.get(k)[j], k];
-        const min = `then take the minimum with the row s = ${v} of the table`;
-        snap(`Node ${k} has the distance ${d}. We add ${d} to all 8 lanes of its row, and ${min}. ${!won.length ? "Nothing gets smaller." : won.length === 8 ? "All 8 lanes get a new value." : `${won.length === 1 ? "One lane gets" : `${won.length} lanes get`} smaller.`}`, { si, F, k, d, won, old });
+        snap(si ? others : "We add the distances of nodes 3 and 5 to their rows, all eight entries at once. A sum enters the table D if it's smaller than what was there before.", { si, F, k, d, won, old });
       }
     });
-    snap("The table is finished. For example, the distance from 0 to 11 is 26, as in the query above. Each step has worked on 8 targets at once.", { end: true });
-    const ui = frame(fig, { title: "Eight targets at once" });
-    const board = new Board(ui, W, H, { min: 740, grow: 1.12 });
+    snap("Handling eight targets at a time, we've computed all 24 distances in only six steps. The distance from 0 to 11 (dark green) is the one that we already know from the query.", { end: true });
+    readable(frames, 2400);
+    const ui = frame(fig, { title: "Filling a distance table" });
+    const caption = captions(ui), board = new Board(ui, W, H, { min: 740, grow: 1.12 });
     const X = (j) => CX + j * CW, small = (v) => { const [x, y] = fromSide(v, level[v], 26, true); return [28 + (x - 492) * 0.77, 48 + (y - 66) * 0.76]; };
     const show = (b) => (b === Infinity ? "·" : b);
     function draw(f, i, instant) {
@@ -1224,7 +1295,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
         list.push({ k: `S${f.k}`, t: "text", x: CX - 42, y: SY, s: `+ ${f.d}`, a: "end", c: "is-strong is-cur", f: 14 });
         B.get(f.k).forEach((b, j) => list.push({ k: `S${f.si}-${f.k}-${j}`, t: "cell", x: X(j), y: SY, w: CW - 5, h: RH, r: 5, s: b === Infinity ? "·" : b + f.d, f: 12.5, c: `is-mono ${f.won.includes(j) ? "is-ok" : "is-slot"}`, g: 0, start: [X(j), BY + rows.indexOf(f.k) * RH], delay: 0.025 * j, time: 0.5 }));
       }
-      list.push({ k: "nd", t: "text", x: CX - 42, y: DY - 23, s: "D: the table", a: "end", c: "is-strong", f: 14 });
+      list.push({ k: "nd", t: "text", x: CX - 88, y: DY - 26, s: "D: distances d(s, t)", a: "start", c: "is-strong", f: 14 });
       SOURCES.forEach((v, si) => {
         const y = DY + si * 28, on = si === f.si;
         list.push({ k: `V${v}`, t: "text", x: CX - 42, y, s: `s = ${v}`, a: "end", c: on ? "is-strong is-c5" : "is-c5", f: 12.5 });
@@ -1236,9 +1307,10 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
         });
       });
       board.draw(list, instant);
-      ui.setCaption(f.say);
+      caption(f.say);
     }
     const player = new Player(fig, { frames, interval: 2400, apply: draw });
+    roomy(ui.caption)(frames.map((f) => f.say));
     player.playWhenVisible();
   });
 
@@ -1249,25 +1321,24 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     let made = 0, r = 0;
     SMALL.order.forEach((v, i) => { place[v] = i; });
     const snap = (say, more) => frames.push({ edges: rest(K), level: [...level], low: low.slice(), n: r, made, now: [], say, place, ...more });
-    snap("The small number above a node is its place in the order. A node joins the round if its number is smaller than the numbers of all its neighbours, so two neighbours are never in the same round.");
+    const LATER = "We don't need any more shortcuts from here on. However, the rounds are now so small that most of the threads have nothing to do.";
+    snap("The small numbers show the order. Which nodes come before all of their neighbours?", { hold: 2 });
     while (level.some((q) => q < 0)) {
       const now = range(12).filter((v) => level[v] < 0 && [...K.out[v].keys()].every((x) => place[x] > place[v])), skip = new Uint8Array(12), best = new Map();
       for (const v of now) skip[v] = 1;
-      let note = "";
       for (const v of now) for (const p of pairs(K, v, skip)) if (!p.other) {
         const k = key2(p.a, p.b), old = best.get(k);
-        if (old) note = ` The nodes ${old.v} and ${p.v} both want the shortcut ${p.a}–${p.b}, because their witness searches have to skip each other. We keep the shorter one, through node ${old.len <= p.len ? old.v : p.v}.`;
         if (!old || p.len < old.len) best.set(k, p);
       }
       const add = [...best.values()].filter(({ a, b, len }) => { const e = K.out[a].get(b); return !e || e[0] > len; });
-      snap(now.length > 1 ? `In round ${r + 1}, the nodes ${and(now)} come before all of their neighbours. They don't touch each other, so ${now.length} threads can work on them at the same time.` : `In round ${r + 1}, only node ${now[0]} is left to do, so one thread works and all the others wait.`, { now });
+      snap(r ? LATER : "There are five (blue). Since no two are neighbours, we can give each one to a different thread.", { now });
       for (const v of now) { K.out[v].forEach((a, x) => low.push([v, x, ...a])); K.remove(v); level[v] = r; }
       for (const { a, b, len, v } of add) { K.arc(a, b, len, v); K.arc(b, a, len, v); made++; }
       r++;
-      snap(level.some((q) => q < 0) ? `They ${add.length ? `leave ${plural(add.length, "new shortcut")} behind` : "don't need a shortcut"}, and the rest of the map goes on to the next round.${note}`.replace(/^They/, now.length > 1 ? "They" : `Node ${now[0]}`).replace(/^(Node \d+) leave/, "$1 leaves").replace(/^(Node \d+) don't/, "$1 doesn't")
-        : `After ${r} rounds all 12 nodes are in the hierarchy, with ${plural(made, "shortcut")}. This is as many as when we contracted them one by one.`, { now, out: true, fresh: add });
+      snap(level.every((q) => q >= 0) ? "We end up with the same four shortcuts as when we contracted the nodes one by one."
+        : r > 1 ? LATER : "Two of the threads have found a shortcut from 3 to 5 because their witness searches skip all nodes of the round. We keep the shorter one, which goes through node 4.", { now, out: true, fresh: add });
     }
-    return frames;
+    return readable(frames, 2600);
   }
 
   // The same on the city. Each round keeps the lines that are left before it, for the drawing.
@@ -1291,11 +1362,11 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   register("ch-rounds", (fig) => {
     const W = 872, H = 384, small = smallRounds(), THREADS = 8;
     let tab = "small", city = null, done = 0, started = false, C = null, streets = null, web = null, cloud = null;
-    const ui = frame(fig, { title: "Many nodes at the same time", tabs: [["small", "Small map"], ["city", "City"]], tab, onTab: (q) => { tab = q; open(); } });
-    const board = new Board(ui, W, H, { min: 700, grow: 1.12 }), k = 0.905, box = [4, 8, k], CX = 618, CY = 178, CH = 126;
+    const ui = frame(fig, { title: "Contracting the nodes in rounds", tabs: [["small", "Small map"], ["city", "City"]], tab, onTab: (q) => { tab = q; open(); } });
+    const caption = captions(ui), board = new Board(ui, W, H, { min: 700, grow: 1.12 }), k = 0.905, box = [4, 8, k], CX = 618, CY = 178, CH = 126;
     function drawSmall(f, i, instant) {
       const list = [], here = (v) => f.level[v] < 0, on = (v) => f.now.includes(v), node = (v) => ({ c: on(v) ? "is-f is-cur" : here(v) ? "" : "is-slot", g: on(v) ? 0.7 : 0 });
-      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "the map", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "the same from the side", a: "start", c: "is-strong", f: 14 }, { k: "count", t: "text", x: 424, y: 14, s: plural(f.made, "shortcut"), a: "end", c: f.made ? "is-c1" : "", f: 13 });
+      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "the map from above", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "the map from the side", a: "start", c: "is-strong", f: 14 }, { k: "count", t: "text", x: 424, y: 14, s: plural(f.made, "shortcut"), a: "end", c: f.made ? "is-c1" : "", f: 13 });
       const nodes = drawMap(list, { edges: f.edges, here, node, plain: true });
       if (f.fresh) for (const { a, b, v } of f.fresh) { const e = list.find((q) => q.k === `m${a}-${b}`); if (e) Object.assign(e, { start: onMap(a), time: 0.6, g: 0.9 }); }
       nodes();
@@ -1303,7 +1374,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       drawSide(list, { edges: f.edges, low: f.low, level: f.level, now: f.n, step: 60, top: 4, name: "round", first: 1, node: (v) => ({ c: on(v) ? "is-f is-cur" : here(v) ? "" : "is-c7", g: on(v) ? 0.6 : 0 }) });
       list.push(...threads(219, 340, f.out ? 0 : f.now.length));
       board.draw(list, instant);
-      ui.setCaption(f.say);
+      caption(f.say);
     }
     // Eight threads, and how many of them have something to do.
     const threads = (x, y, n) => [{ k: "th", t: "text", x: x - 92, y, s: `${THREADS} threads`, a: "end", f: 12.5 }, ...range(THREADS, (j) => ({ k: `th${j}`, t: "area", x: x - 80 + j * 24, y: y - 9, w: 19, h: 18, r: 5, c: j < n ? "bd-solid is-ok" : "", g: 0 }))];
@@ -1319,17 +1390,24 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       }
       cloud.set({ x: drawCity.x, y: drawCity.y, c, size }, { instant: true });
       list.push({ k: "c1", t: "text", x: CX, y: 18, s: end ? `${n} rounds` : `round ${i + 1} of ${n}`, a: "start", c: "is-strong", f: 15 });
-      list.push({ k: "c2", t: "text", x: CX, y: 46, s: `${comma(end ? C.n : R.now.length)}`, a: "start", c: "is-num is-c3", f: 22 }, { k: "c3", t: "text", x: CX + 14 + 13.5 * comma(end ? C.n : R.now.length).length, y: 48, s: end ? "nodes contracted" : "nodes in this round", a: "start", f: 12.5 });
+      list.push({ k: "c2", t: "text", x: CX, y: 46, s: `${comma(end ? C.n : R.now.length)}`, a: "start", c: "is-num is-c3", f: 22 }, { k: "c3", t: "text", x: CX + 14 + 13.5 * comma(end ? C.n : R.now.length).length, y: 48, s: end ? "nodes contracted" : R.now.length === 1 ? "node in this round" : "nodes in this round", a: "start", f: 12.5 });
       city.forEach((q, j) => { const hh = Math.max(1.5, (CH * q.now.length) / most); list.push({ k: `b${j}`, t: "area", x: CX + j * bw, y: CY + 12 - hh, w: Math.max(1.5, bw - 1.2), h: hh, r: 1.5, c: `bd-solid ${j === i ? "is-c3" : j < i ? "is-c5" : "is-c7"}`, o: j <= i ? 1 : 0.4, g: j === i ? 0.6 : 0 }); });
-      list.push({ k: "base", t: "line", x: CX, y: CY + 13, x2: W - 8, y2: CY + 13, c: "is-axis" }, { k: "x1", t: "text", x: CX, y: CY + 27, s: "1", c: "is-tick", a: "start" }, { k: "x2", t: "text", x: W - 8, y: CY + 27, s: n, c: "is-tick", a: "end" }, { k: "x3", t: "text", x: (CX + W - 8) / 2, y: CY + 27, s: "nodes in each round", f: 11.5 });
-      const rows = [["contracted", `${comma(gone)} of ${comma(C.n)}`], ["shortcuts so far", comma(end ? city[n - 1].added : i ? city[i - 1].added : 0)]];
+      list.push({ k: "base", t: "line", x: CX, y: CY + 13, x2: W - 8, y2: CY + 13, c: "is-axis" }, { k: "x1", t: "text", x: CX, y: CY + 27, s: "1", c: "is-tick", a: "start" }, { k: "x2", t: "text", x: W - 8, y: CY + 27, s: n, c: "is-tick", a: "end" }, { k: "x3", t: "text", x: (CX + W - 8) / 2, y: CY + 27, s: "nodes per round", f: 11.5 });
+      const rows = [["contracted", `${comma(gone)} of ${comma(C.n)}`], [end ? "shortcuts in rounds" : "shortcuts so far", comma(end ? city[n - 1].added : i ? city[i - 1].added : 0)]];
+      if (end) rows.push(["shortcuts one by one", comma(ONE_BY_ONE)]);
       rows.forEach(([a, b], j) => list.push({ k: `r${j}`, t: "text", x: CX, y: 240 + 24 * j, s: a, a: "start", f: 12.5 }, { k: `v${j}`, t: "text", x: W - 8, y: 240 + 24 * j, s: b, a: "end", c: "is-num", f: 13 }));
-      if (!end) { list.push({ k: "th", t: "text", x: CX, y: 312, s: `${THREADS} threads: ${R.now.length >= THREADS ? "all of them have work" : `${THREADS - R.now.length} of them wait`}`, a: "start", f: 12.5 }); range(THREADS, (j) => list.push({ k: `th${j}`, t: "area", x: CX + j * 30.5, y: 326, w: 25, h: 18, r: 5, c: j < R.now.length ? "bd-solid is-ok" : "", g: 0 })); }
+      if (!end) { list.push({ k: "th", t: "text", x: CX, y: 312, s: `${THREADS} threads, ${R.now.length >= THREADS ? "all of them busy" : `${THREADS - R.now.length} of them idle`}`, a: "start", f: 12.5 }); range(THREADS, (j) => list.push({ k: `th${j}`, t: "area", x: CX + j * 30.5, y: 326, w: 25, h: 18, r: 5, c: j < R.now.length ? "bd-solid is-ok" : "", g: 0 })); }
       board.draw(list, instant);
-      const few = city.filter((q) => q.now.length < THREADS).length, { late, all } = drawCity;
-      ui.setCaption(end ? `The colour of a node is its round, from blue (early) to yellow (late). Of the last 100 nodes in the order, ${late} lie on an avenue or a highway, and of all nodes only ${all} %. The rounds added ${comma(city[n - 1].added)} shortcuts, and the sequential contraction adds ${comma(ONE_BY_ONE)}.` : i === 0 ? `All the yellow nodes come before their neighbours in the order, so the first round can contract ${comma(R.now.length)} nodes at the same time.` : R.now.length >= 64 ? `The streets disappear, and the shortcuts (violet) take their place.` : `There are ${comma(C.n - R.before)} nodes left, and most of their edges are shortcuts now. The rounds get small, and ${few} of the ${n} rounds don't have enough nodes for ${THREADS} threads.`);
+      caption(f.say);
     }
-    const waiting = () => { board.draw([{ k: "wait", t: "text", x: W / 2, y: H / 2, s: `${Math.floor((100 * done) / C.n)} % of the city contracted`, f: 14 }], true); ui.setCaption("Your browser contracts the city in rounds, and then you can watch it."); };
+    const waiting = () => { board.draw([{ k: "wait", t: "text", x: W / 2, y: H / 2, s: `${Math.floor((100 * done) / C.n)} % of the city contracted`, f: 14 }], true); caption("Your browser is contracting the city, which takes a moment."); };
+    // One caption for each part of the film. The first round with too few nodes for the threads starts the last part.
+    function cityFrames() {
+      const n = city.length, few = city.filter((q) => q.now.length < THREADS).length, thin = city.findIndex((q) => q.now.length < THREADS), { late, all } = drawCity;
+      return readable(range(n + 1).map((i) => ({ say: i === n ? `The colour shows the round, from blue (first) to yellow (last). Of the 100 most important nodes, ${late} lie on an avenue or a highway, compared to ${all} % of all nodes.`
+        : i === 0 ? "There are so many nodes in the first round (yellow) that all threads have plenty to do." : i < thin ? "Round by round, the streets give way to shortcuts (violet), until hardly anything else is left."
+          : `Unfortunately, the rounds also become smaller. In ${few} of the ${n}, there aren't enough nodes for all ${inWords(THREADS)} threads.` })), 420);
+    }
     function open() {
       const isCity = tab === "city";
       if (isCity && !streets) {
@@ -1342,6 +1420,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       }
       if (streets) { streets.set(isCity ? ground(C, [box]) : { ends: [], kind: [] }); if (!isCity) { web.set({ ends: [], kind: [] }); cloud.set({ x: drawCity.x, y: drawCity.y, c: new Array(C.n).fill(0), size: new Float32Array(C.n) }, { instant: true }); } }
       if (isCity && !city) {
+        fig.style.minHeight = `${fig.offsetHeight}px`;      // there is no bar while the browser works, and the text below should not move
         player.setFrames([0]);
         waiting();
         if (started) return;
@@ -1350,13 +1429,18 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
         return;
       }
       player.interval = isCity ? 420 : 2600;
-      player.setFrames(isCity ? range(city.length + 1) : small);
+      const frames = isCity ? cityFrames() : small;
+      player.setFrames(frames);
+      fig.style.minHeight = "";
+      room(frames.map((f) => f.say));      // after setFrames, because a caption without the bar of the player has more space below it
       player.play();
     }
+    const room = roomy(ui.caption);
+    room(small.map((f) => f.say));
     const player = new Player(fig, { frames: small, interval: 2600, apply: (f, i, instant) => { if (tab === "small") drawSmall(f, i, instant); else if (city) drawCity(f, i, instant); else waiting(); } });
     player.playWhenVisible();
   });
 
   // The city, the small map and the hierarchy, for the figures of viz-hierarchy.js.
-  V.roads = { theCity, theHierarchy, hierarchyNow, orderOf, astar, upwards, csr, Contraction, Heap, LOW, SMALL };
+  V.roads = { theCity, theHierarchy, hierarchyNow, orderOf, astar, upwards, csr, Contraction, Heap, LOW, SMALL, inWords, readable, roomy };
 })();

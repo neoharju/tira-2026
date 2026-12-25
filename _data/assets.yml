@@ -34,7 +34,7 @@ hash:
   /assets/js/viz-hardware.js: cf84bf5084
   /assets/js/viz-hashing.js: 61d9b7716b
   /assets/js/viz-heap.js: f424ff1a0b
-  /assets/js/viz-hierarchy.js: d70cf28e91
+  /assets/js/viz-hierarchy.js: 34e5eb7356
   /assets/js/viz-indexes.js: b1e484015e
   /assets/js/viz-kit.js: af7e09eed6
   /assets/js/viz-lanes.js: 6c2b57b312
@@ -58,7 +58,7 @@ hash:
   /assets/js/viz-simd.js: d3051e1a0e
   /assets/js/viz-sort.js: abf2c48374
   /assets/js/viz-sorting.js: 8b74a92be0
-  /assets/js/viz-speedups.js: 3f7a8f8e82
+  /assets/js/viz-speedups.js: 3c47ab7783
   /assets/js/viz-tables.js: a46e277e76
   /assets/js/viz-union.js: 7e0965ac43
   /assets/js/viz-vector.js: dc281deaa1

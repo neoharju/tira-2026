@@ -160,27 +160,8 @@
 
   /* A step stays until its move is over and its caption is read. If several steps have the same caption, the film goes on while it's read.
      Each step has the text `say`, and `ms` for the move that leads to it. */
-  function reel(list) {
-    const out = list.map((f) => ({ ...f, hold: ((f.ms || 900) + 350) / 1000 }));
-    for (let i = 0; i < out.length; ) { let j = i, sum = 0; while (j < out.length && out[j].say === out[i].say) sum += out[j++].hold; out[j - 1].hold += Math.max(0, 0.9 + 0.036 * out[i].say.length - sum); i = j; }
-    return out;
-  }
-  /* The longest text of a list gets its place at once. Otherwise, the buttons below the caption would move while a film plays, or when the reader
-     switches to another one. */
-  function roomy(caption) {
-    let says = [], wide = 0;
-    const reserve = () => {
-      const probe = h("div", { class: "viz-caption", "aria-hidden": "true" });
-      Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: `${caption.offsetWidth}px` });
-      caption.after(probe);
-      const most = Math.max(0, ...[...new Set(says)].map((s) => { probe.textContent = s; return Math.ceil(probe.getBoundingClientRect().height); }));
-      probe.remove();
-      if (most > caption.offsetHeight) caption.style.minHeight = `${most}px`;
-    };
-    // With a new width, viz-core.js starts again from the present caption. That happens in the next frame, so this comes in the one after it.
-    new ResizeObserver(([e]) => { if (Math.abs(e.contentRect.width - wide) < 1) return; wide = e.contentRect.width; requestAnimationFrame(() => requestAnimationFrame(reserve)); }).observe(caption);
-    return (list) => { says = list; reserve(); };
-  }
+  const reel = (list) => Q().readable(list.map((f) => ({ ...f, hold: ((f.ms || 900) + 350) / 1000 })), 1000);
+  const roomy = (caption) => Q().roomy(caption), count = (n) => Q().inWords(n);
   /* A film for a theatre. `numbers` writes the numbers of a step. The steps may come later: until then, the controls are already there, so the
      figure keeps its height. `show` plays the first film when the reader sees the figure, and each film after it at once. */
   function run(fig, ui, stage, numbers) {
@@ -215,7 +196,6 @@
     return player;
   }
   const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
-  const count = (n) => (n < 13 ? "no,one,two,three,four,five,six,seven,eight,nine,ten,eleven,twelve".split(",")[n] : comma(n));
   const phrase = (n, one, many) => `${comma(n)} ${n === 1 ? one : many}`;
   /* The hierarchy of the city. The first figure that needs it builds it in short slices, and until then the caption says how far it is. */
   function hierarchy(ui, then) {
