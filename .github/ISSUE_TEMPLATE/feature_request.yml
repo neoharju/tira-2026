@@ -1,0 +1,39 @@
+name: Feature or figure request
+description: Propose a new interactive visualization, course enhancement, or tooling improvement.
+title: "feat(scope): "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - New interactive figure
+        - Upgrade existing figure
+        - Course content / exercises
+        - Site UX / accessibility
+        - CI / DevOps / tooling
+    validations:
+      required: true
+
+  - type: input
+    id: chapter
+    attributes:
+      label: Related chapter or week (optional)
+      placeholder: "e.g. Week 14 — Negative weights"
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Problem or motivation
+      description: What concept is hard to see or what workflow would this improve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed design
+      description: Describe the desired interaction, visual behavior, or implementation details.
+    validations:
+      required: true

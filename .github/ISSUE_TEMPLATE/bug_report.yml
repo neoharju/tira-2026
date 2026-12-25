@@ -1,0 +1,60 @@
+name: Bug report
+description: Report a broken page, interactive figure, C++ test/benchmark, or grader bug.
+title: "fix(scope): "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Interactive figure (WebGL 2 / SVG)
+        - Course site (layout, navigation, search, math)
+        - C++ starter code / tests / benchmarks
+        - Grader / sandbox
+        - CI / build workflow
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: Chapter, figure ID, or file path
+      placeholder: "e.g. Week 10 / seam, cpp/week18/task2_dijkstra.cpp, or page URL"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Description & reproduction steps
+      description: Clear steps to reproduce the issue.
+      placeholder: |
+        1. Open ...
+        2. Click / run ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual behavior
+      placeholder: What you expected to happen and what actually happened.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser & GPU (for figures), or GCC / Clang / CUDA version (for C++).
+      placeholder: "e.g. Ubuntu 24.04, Chrome 135, RTX 2060 / GCC 16.2, CMake 3.28"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console errors, compiler output, or screenshots
+      description: Paste relevant browser console errors, sanitizer traces, or drag-and-drop screenshots.
+      render: text

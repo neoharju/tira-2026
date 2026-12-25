@@ -1,0 +1,38 @@
+name: Chapter errata & typo
+description: Report a typo, math mistake, broken code example, or unclear passage in a chapter.
+title: "docs(week NN): "
+labels: ["documentation"]
+body:
+  - type: input
+    id: chapter
+    attributes:
+      label: Chapter & section
+      placeholder: "e.g. Week 7 — Depths (_material_1/07.md)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: track
+    attributes:
+      label: Language / code track
+      options:
+        - English (C++)
+        - English (Python)
+        - English (general prose / math)
+        - Finnish (Python)
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: What is wrong or unclear?
+      description: Quote the sentence, formula, or code snippet if possible.
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested correction (optional)
+      placeholder: Proposed wording, formula, or code fix.
