@@ -550,6 +550,7 @@ html:not(.dark) .bd-text:is(.is-c0, .is-c2, .is-c4, .is-c5) { fill: color-mix(in
 html:not(.dark) .bd-text.is-c3 { fill: color-mix(in srgb, var(--tone) 57%, #1a1206); }
 html:not(.dark) .is-f:is(.is-c0, .is-c2, .is-c3) > .bd-t, html:not(.dark) .is-v.is-pale > .bd-t { fill: #1a1206; }
 .bd-line, .bd-path { fill: none; stroke: var(--vz-edge); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.bd-line.is-butt { stroke-linecap: butt; }   /* a bar: its end is exactly at its value */
 .bd-line:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done, .is-v),
 .bd-path:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done, .is-v) { stroke: var(--tone); }
 .bd-line.is-hair, .bd-path.is-hair { stroke-width: .8; }
