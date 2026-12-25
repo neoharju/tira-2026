@@ -27,7 +27,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
       # Jekyll reads the Markdown as UTF-8 only with a UTF-8 locale.
@@ -72,7 +72,7 @@ jobs:
   deploy:
     needs: build
     if: env.DEPLOY == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       pages: write
