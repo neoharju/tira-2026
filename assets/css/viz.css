@@ -690,6 +690,39 @@ html.dark .viz { --vz-window: #1f2a3f; }
 .own-button:hover { background: rgb(40 52 96 / .9); }
 .own-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media print { .own-zoom { display: none; } .bd-own > canvas { mix-blend-mode: multiply; } }   /* on paper, a canvas has a white ground */
+/* The city of manhattan-distance (city-worker.js). The picture goes from edge to edge of the figure. --w and --h are its size in
+   the units of the drawing, and --u is the size of such a unit. Two round handles without a colour lie on the points A and B. */
+.viz-stage:has(> .city) { padding-inline: 0; }
+.city { position: relative; aspect-ratio: var(--w) / var(--h); margin-inline: auto; }
+.viz:fullscreen .city { max-width: calc((100vh - 15.5rem) * var(--w) / var(--h)); }
+@media (max-height: 540px) and (min-width: 600px) { .viz:fullscreen .city { max-width: calc((100vh - 6.6rem) * var(--w) / var(--h)); } }
+@media print { .city { max-width: 691px; } }
+.city > :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.city > canvas { transition: opacity .7s; }
+.city > canvas:not(.is-on) { opacity: 0; }
+.city-hold { --s: max(44px, calc(46px * var(--u))); position: absolute; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%; cursor: grab; touch-action: none; }
+.city-hold.is-held { cursor: grabbing; }
+.city-hold:focus { outline: none; }      /* the picture has a ring for the focus, below its texts */
+.city-sum { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem .34em; padding: .55rem 1rem 0; color: var(--fg); font-size: min(1.02rem * clamp(1, var(--u), 1.7), 5.3cqi); white-space: nowrap; }
+.city-x { color: color-mix(in srgb, var(--vz-cur) 76%, #000); fill: color-mix(in srgb, var(--vz-cur) 76%, #000); }
+.city-y { color: color-mix(in srgb, var(--vz-c0) 76%, #000); fill: color-mix(in srgb, var(--vz-c0) 76%, #000); }
+html.dark .city-x { color: color-mix(in srgb, var(--vz-cur) 60%, #fff); fill: color-mix(in srgb, var(--vz-cur) 60%, #fff); }
+html.dark .city-y { color: color-mix(in srgb, var(--vz-c0) 60%, #fff); fill: color-mix(in srgb, var(--vz-c0) 60%, #fff); }
+/* the flat map, for a browser without WebGL 2 */
+.city > svg :is(.is-x, .is-y) { --tone: var(--vz-cur); fill: none; stroke: var(--tone); stroke-linejoin: round; stroke-linecap: round; }
+.city > svg .is-y { --tone: var(--vz-c0); }
+.city > svg text { paint-order: stroke; stroke: var(--fig); stroke-width: 4px; stroke-linejoin: round; }
+.city-block { fill: color-mix(in srgb, var(--fg) 6%, var(--fig)); }
+.city-street { fill: none; stroke: color-mix(in srgb, var(--vz-cur) 26%, transparent); }
+.city-axis { fill: none; stroke: var(--fg-mute); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.city-way { stroke-width: 7; }
+.city-brace { stroke-width: 1.7; }
+.city-foot { stroke-width: 2; }
+.city > svg .city-point { fill: var(--tone); stroke: var(--fig); stroke-width: 2.5; }
+.city-ring { fill: none; stroke: var(--fg); stroke-width: 2.6; }
+.city-ink { fill: var(--fg); }
+.city-mute { fill: var(--fg-mute); }
+.city > svg .city-on { fill: var(--vz-on); stroke: none; }
 .is-town > .bd-r { fill: var(--fg-soft); stroke: var(--fig); stroke-width: 1.5; }
 .bd-click { cursor: pointer; }
 .bd-paper { position: absolute; inset: 0; pointer-events: none; }

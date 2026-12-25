@@ -1,5 +1,5 @@
-/* Figures for chapters 19 and 20: A*, reduced costs, landmarks, the search from both ends, and contraction
-   hierarchies. The small graphs are the ones of the chapters, and their figures run the C++ code of the chapter
+/* Figures for chapters 19 and 20: A*, reduced costs, landmarks, the search from both ends, the Manhattan distance, and
+   contraction hierarchies. The small graphs are the ones of the chapters, and their figures run the C++ code of the chapter
    step by step, with the same order for equal keys (the smaller distance first, then the smaller node), so their
    numbers are the numbers of the text. The large map is a generated city. The same algorithms run on it in the
    browser each time the reader moves an end of the route. */
@@ -809,6 +809,132 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     const player = new Player(fig, { frames: endSteps(false), interval: 2100, apply: draw });
     player.playWhenVisible();
   });
+
+  /* ================================================================ the Manhattan distance */
+  /* A city whose streets are a grid, and a way of light from A to B. A worker of its own draws it with WebGL 2 (city-worker.js).
+     The page writes the formula and has a handle on each point, which the reader can drag or move with the arrow keys. Without
+     WebGL 2, the same file draws a flat map in the page. */
+  const STREETS = new URL("city-worker.js?v=1", document.currentScript.src);
+  let cityScript = null;
+  const loadCity = () => (cityScript ||= new Promise((done, fail) => { const e = document.createElement("script"); e.src = STREETS; e.onload = done; e.onerror = fail; document.head.append(e); }));
+  register("manhattan-distance", (fig) => {
+    fig.dataset.plain = "1";      // the renderer of the other figures has nothing to draw here
+    const { h, s } = V, ui = frame(fig, { title: "Manhattan distance (L1 norm)" }), box = h("div", { class: "city" }), lines = [h("span"), h("span")], voice = h("div", { class: "bd-voice", "aria-live": "polite" });
+    const at = { a: [1, 2], b: [4, 6] }, name = { a: "A", b: "B" }, pair = (p) => `(${p[0]}, ${p[1]})`, holds = {};
+    let canvas = h("canvas", { "aria-hidden": "true" }), worker = null, handle = null, waiting = [], on = false, asked = 0, paper = null, sheet = null, last = "";
+    const tell = (m) => { if (handle) handle(m); else waiting.push(m); };
+    box.append(canvas);
+    for (const k of ["a", "b"]) box.append((holds[k] = h("div", { class: "city-hold", tabindex: 0, role: "application" })));
+    ui.stage.append(box, h("div", { class: "city-sum" }, ...lines), voice);
+    ui.setCaption("This is the distance you'd travel on a grid, moving only horizontally or vertically (like city blocks). You can drag A and B.");
+
+    /* --- the formula */
+    function write(moved) {
+      const [ax, ay] = at.a, [bx, by] = at.b, dx = Math.abs(bx - ax), dy = Math.abs(by - ay), bars = (k, t) => `\\htmlClass{city-${k}}{\\lvert ${t} \\rvert}`, is = (k, n) => `\\htmlClass{city-${k}}{${n}}`;
+      const parts = window.katex ? [`d_{\\text{Manhattan}}(A, B) = ${bars("x", "x_2 - x_1")} + ${bars("y", "y_2 - y_1")}`, `= ${bars("x", `${bx} - ${ax}`)} + ${bars("y", `${by} - ${ay}`)} = ${is("x", dx)} + ${is("y", dy)} = ${dx + dy}`]
+        : ["d(A, B) = |x₂ − x₁| + |y₂ − y₁|", `= |${bx} − ${ax}| + |${by} − ${ay}| = ${dx} + ${dy} = ${dx + dy}`];
+      parts.forEach((t, i) => { if (lines[i].dataset.t === t) return; lines[i].dataset.t = t; if (window.katex) window.katex.render(t, lines[i], { throwOnError: false, strict: false, trust: (c) => c.command === "\\htmlClass" }); else lines[i].textContent = t; });
+      for (const k of ["a", "b"]) holds[k].setAttribute("aria-label", `${name[k]} ${pair(at[k])}. The arrow keys move it.`);
+      if (moved) voice.textContent = `${name[moved]} ${pair(at[moved])}. The distance is ${dx} + ${dy} = ${dx + dy}.`;
+    }
+
+    /* --- the worker, or the flat map in the page */
+    // The picture is drawn in units that are CSS pixels on a usual page. In full screen everything grows with it. If the figure is
+    // narrow (or a full screen is higher than wide), there are fewer streets, and the camera looks more from above.
+    const set = (w, h, u = 1) => { for (const [key, v] of [["--w", w], ["--h", h], ["--u", u]]) ui.stage.style.setProperty(key, v); };
+    function size() {
+      const room = ui.stage.clientWidth || 691, full = document.fullscreenElement === fig, high = full ? innerHeight - (innerHeight > 540 ? 248 : 106) : Infinity, small = full ? room < 1.2 * high : room < 540;
+      const nx = !small || room >= 452 ? 7 : room >= 400 ? 6 : 5, tall = small ? 390 : full ? (high < 400 ? 360 : 440) : Math.min(440, Math.round(0.579 * Math.max(660, room)));
+      const w = Math.round(small ? 51 * (nx + 2.05) : full ? Math.min(2.4 * tall, Math.max(tall / 0.579, (tall * room) / high)) : Math.max(660, room));
+      set(w, tall);
+      const wide = box.clientWidth || w;
+      set(w, tall, wide / w);
+      return { type: "size", w, h: tall, nx, small, unit: wide / w, dpr: (Math.min(3, devicePixelRatio || 1) * wide) / w };
+    }
+    const fitted = () => { if (sheet) return; const m = size(), key = JSON.stringify(m); if (key !== last) { last = key; tell(m); } };
+    const rgb = (v) => { const n = parseInt(v.trim().slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }, of = (key) => rgb(getComputedStyle(fig).getPropertyValue(key));
+    const theme = () => ({ type: "theme", dark: document.documentElement.classList.contains("dark"), card: of("--fig"), x: of("--vz-cur"), y: of("--vz-c0") });
+    const seen = () => tell({ type: "visible", on: on && !document.hidden });
+    function begin(fn) {
+      handle = fn;
+      for (const m of [{ type: "calm", on: reduced.matches }, theme(), size(), { type: "points", n: asked, ...at }]) handle(m);
+      seen(); waiting.forEach(handle); waiting = [];
+    }
+    function heard(m) {
+      if (m.type === "ready") canvas.classList.add("is-on");
+      else if (m.type === "points") {
+        if (m.n !== asked) return;      // the reader has already pressed the next key
+        Object.assign(at, { a: m.a, b: m.b });
+        ["a", "b"].forEach((k, i) => Object.assign(holds[k].style, { left: `${100 * m.spots[i][0]}%`, top: `${100 * m.spots[i][1]}%` }));
+        write();
+      } else if (m.type === "error" && worker) { console.warn("manhattan-distance:", m.message); worker.terminate(); worker = handle = null; flat(); }
+    }
+    function flat() {
+      const draw = () => {
+        const map = s("svg", { "aria-hidden": "true" });
+        canvas.replaceWith(map); begin(window.TiraCity.plain(map, heard));
+        Promise.allSettled(['17px "KaTeX_Main"', 'italic 17px "KaTeX_Math"', '14px "Geist"'].map((f) => document.fonts.load(f))).then(() => tell({ type: "fonts" }));      // now the widths of the texts are right
+      };
+      if (window.TiraCity) draw(); else loadCity().then(draw, () => {});
+    }
+
+    /* --- the reader */
+    const spot = (e) => { const r = box.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+    box.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") tell({ type: "pointer", at: spot(e) }); });
+    box.addEventListener("pointerleave", () => tell({ type: "pointer", at: null }));
+    for (const k of ["a", "b"]) {
+      const e_ = holds[k];
+      const ring = (yes) => tell({ type: "focus", key: yes ? k : "" });
+      let held = false;
+      const drop = () => { if (!held) return; held = false; e_.classList.remove("is-held"); tell({ type: "drop" }); };
+      e_.addEventListener("pointerdown", (e) => { if (e.button) return; e_.setPointerCapture(e.pointerId); held = true; e_.classList.add("is-held"); ring(false); tell({ type: "grab", key: k, at: spot(e) }); });
+      e_.addEventListener("pointermove", (e) => { if (held) tell({ type: "drag", at: spot(e) }); });
+      for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) e_.addEventListener(t, drop);
+      e_.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") tell({ type: "hover", key: k }); });
+      e_.addEventListener("pointerleave", () => tell({ type: "hover", key: "" }));
+      e_.addEventListener("focus", () => ring(e_.matches(":focus-visible")));
+      e_.addEventListener("blur", () => ring(false));
+      e_.addEventListener("keydown", (e) => {
+        const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+        if (!d || e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault(); e.stopPropagation();
+        // The points are never on the same crossing, so an arrow key goes over the other point.
+        const { nx } = size(), other = at[k === "a" ? "b" : "a"], go = (n) => [at[k][0] + n * d[0], at[k][1] + n * d[1]], q = pair(go(1)) === pair(other) ? go(2) : go(1);
+        if (q[0] < 0 || q[1] < 0 || q[0] > nx || q[1] > 6) return;
+        at[k] = q; write(k); tell({ type: "points", n: ++asked, ...at }); ring(true);
+      });
+    }
+
+    /* --- the beginning */
+    size(); write();
+    if (/[?&]gpu=off\b/.test(location.search) || !canvas.transferControlToOffscreen || !window.Worker) flat();
+    else {
+      const file = (path) => new URL(`../${path}`, STREETS).href;
+      worker = new Worker(STREETS);
+      worker.onmessage = ({ data }) => heard(data);
+      worker.onerror = (e) => { e.preventDefault(); heard({ type: "error", message: e.message || "the worker didn't start" }); };
+      const off = canvas.transferControlToOffscreen(), w = worker;
+      w.postMessage({ type: "init", canvas: off, fonts: [["Geist", file("fonts/geist-latin-wght-normal.woff2"), { weight: "100 900" }], ["KaTeX_Main", file("katex/fonts/KaTeX_Main-Regular.woff2")], ["KaTeX_Math", file("katex/fonts/KaTeX_Math-Italic.woff2"), { style: "italic" }]] }, [off]);
+      begin((m) => w.postMessage(m));
+    }
+    const eye = new ResizeObserver(() => requestAnimationFrame(fitted));
+    eye.observe(ui.stage); eye.observe(box); addEventListener("resize", fitted);
+    new IntersectionObserver((es) => { on = es[es.length - 1].isIntersecting; seen(); }, { rootMargin: "40px 0px" }).observe(box);
+    document.addEventListener("visibilitychange", seen);
+    new MutationObserver(() => tell(theme())).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    reduced.addEventListener("change", () => tell({ type: "calm", on: reduced.matches }));
+    // On paper, it's a day in the same city, on white, and it always has the same size.
+    V.onPaper(() => {
+      if (sheet || !window.TiraCity || !canvas.isConnected) return;
+      const c = h("canvas", { class: "is-on" });
+      try { paper = window.TiraCity.engine(c, () => {}, true); } catch { return; }
+      for (const m of [{ type: "theme", dark: false, card: [1, 1, 1], x: rgb("#2563eb"), y: rgb("#eb6834") }, { type: "size", w: 691, h: 400, nx: 7, small: false, unit: 1, dpr: 3 }, { type: "points", ...at }, { type: "draw" }]) paper(m);
+      sheet = c; canvas.style.display = "none"; box.prepend(sheet); set(691, 400);
+    }, true);
+    addEventListener("afterprint", () => { if (!sheet) return; paper({ type: "end" }); sheet.remove(); sheet = paper = null; canvas.style.display = ""; size(); });
+  });
+  // The reader can print the page before the figure is in sight, and then there's no time to load the script.
+  addEventListener("load", () => { if (document.querySelector('[data-viz="manhattan-distance"]')) (window.requestIdleCallback || setTimeout)(() => loadCity().catch(() => {}), { timeout: 5000 }); });
 
   /* ======================================================== contraction hierarchies */
   // The map of chapter 20: a highway from 3 to 7, villages on both sides, and a country road through 8 and 9.
