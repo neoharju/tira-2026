@@ -1,13 +1,17 @@
-/* Off-Main-Thread GPU Seam Carving & 3D Energy-Terrain WebGL 2 Worker for Chapter 10 (seam).
-   - Generates the 640×360 dusk Nordic lake & cabin painting + object mask inside the Worker
-     (0 ms main-thread block) and enhances it on GPU with animated water reflections & chimney smoke.
-   - Runs exact dynamic-programming seam carving (importance + cumulative DP table) inside the Worker.
-   - Renders side-by-side seam-carved vs squeezed / importance / DP sums views with volumetric
-     HDR glowing seams, Kawase dual-filter bloom, AND an interactive 3D PBR Energy-Terrain relief
-     view where low-energy valleys form canyons that the optimal seam flows through like a river. */
+/* 2027 Spectral Optics Seam Carving & 3D Crystal Energy-Terrain WebGL 2 Worker (Chapter 10).
+   Pure WebGL 2 cutting-edge optical pipeline inside dedicated OffscreenCanvas worker:
+   - Generates 640x360 dusk Nordic lake & cabin painting + runs exact DP seam carving 100% off main thread.
+   - 2D Picture mode: animated moonlight water ripples with 5-band Cauchy spectral shimmer & prismatic DP seams.
+   - Interactive 3D Energy-Terrain mode: translucent amethyst-obsidian optical crystal heightfield with
+     5-band Cauchy dispersion, Beer-Lambert subsurface scattering, Light-Front / Photon-Grid Jacobian
+     spectral caustics concentrated inside minimum-energy DP canyons (RGBA16F CIE XYZ), WebGL 2
+     Transform-Feedback GPGPU glowing canyon embers (640 particles), and 3x3 YCoCg temporal variance clipping. */
 "use strict";
 
+importScripts("./spectral-lib.js");
+
 (() => {
+  const { SPECTRAL_CORE_GLSL, TEMPORAL_CLIP_FS, createTFParticles } = self.TiraSpectral;
   const W = 640, H = 360, NEXT = 8, LAST = 448, MOST = LAST + NEXT, WATER = 232, SHORE = 249;
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const mix = (a, b, t) => a + (b - a) * t;
@@ -32,11 +36,14 @@
   }
   function lookAt(eye, target, up) {
     const f = norm(sub(target, eye)), s = norm(cross(f, up)), u = cross(s, f);
-    return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]);
+    return {
+      m: new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]),
+      right: s,
+      up: u,
+    };
   }
 
   /* --------------------------------------------------- procedural painting */
-  // Painted ONCE inside the worker (zero main-thread blocking). Produces pix (RGBA8) and who (object mask: 1=island trees, 2=house, 3=moon).
   function paintScene(pix, who) {
     const hash = (x, y) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
     const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
@@ -221,15 +228,14 @@ precision highp int;
 `;
   const FULL_VS = `${HEAD}out vec2 vUV; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 
-  // 2D Side-by-side HDR compositor (carved picture / squeezed / importance / DP sums + animated water ripples + glowing optical seams)
+  // 2D Side-by-side HDR compositor with 5-band Cauchy moonlight water dispersion + prismatic glowing DP seams
   const COMP_FS = `${HEAD}
-uniform sampler2D uCarved, uOrig, uData; // uData: R=imp, G=dpSum, B=seamGlow, A=seamRank(0..1)
+${SPECTRAL_CORE_GLSL}
+uniform sampler2D uCarved, uOrig, uData;
 uniform vec2 uSize;
-uniform vec4 uRectL, uRectR; // x, y, w, h in normalized [0..1] viewport coords (y down)
+uniform vec4 uRectL, uRectR;
 uniform vec3 uEdgeCol;
-uniform float uMode;    // 0=picture, 1=importance, 2=sums
-uniform float uPart;    // w / W
-uniform float uGlow, uReach, uSweep, uTime, uDark, uCalm, uHasR;
+uniform float uMode, uPart, uGlow, uReach, uSweep, uTime, uDark, uCalm, uHasR;
 in vec2 vUV;
 out vec4 o;
 
@@ -247,17 +253,25 @@ float sdRound(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(
 
 vec3 samplePic(sampler2D tex, vec2 uv, float xMax) {
   vec2 q = uv;
-  // Real-time animated moonlight water ripple below waterline (y > 232/360)
   float water = smoothstep(.645, .665, q.y);
   if (water > 0. && uCalm < .5) {
     float d = q.y - .645;
-    float rip = sin(q.y * 145. - uTime * 2.4 + sin(q.x * 24. + uTime * .9)) * (.0014 + .0045 * d);
+    float rip = sin(q.y * 145. - uTime * 2.4 + sin(q.x * 24. + uTime * .9)) * (.0014 + .0046 * d);
     q.x = clamp(q.x + rip * water, 0., xMax);
   }
   vec3 c = toLin(texture(tex, q).rgb);
   if (water > 0. && uCalm < .5) {
-    float spark = pow(max(0., sin(q.x * 92. + uTime * 1.6) * sin(q.y * 210. - uTime * 3.1)), 6.) * exp(-abs(q.x / max(xMax, .01) - .37) * 9.) * water;
-    c += vec3(1.0, .82, .56) * spark * .24;
+    // 5-band Cauchy spectral moonlight micro-caustics across lake ripples
+    vec3 xyz = vec3(0.0);
+    float moonCol = exp(-abs(q.x / max(xMax, .01) - .37) * 7.8) * water;
+    for (int i = 0; i < 5; i++) {
+      float lam = stratifiedLambda(i, 5, 0.5);
+      float nW = cauchyIOR(lam, CAUCHY_WATER);
+      float shift = (nW - 1.333) * 18.0;
+      float sp = pow(max(0., sin(q.x * 92. + uTime * 1.6 + shift) * sin(q.y * 210. - uTime * 3.1 - shift * 0.6)), 6.0);
+      xyz += spectralWeightXYZ(lam, 5.0) * sp;
+    }
+    c += mix(vec3(1.0, .82, .56), xyzToLinearRGB(xyz) * 1.35, 0.55) * moonCol * 0.34;
   }
   return c;
 }
@@ -269,8 +283,10 @@ vec3 addSeamGlow(vec3 c, vec2 uv) {
   if (g <= .004) return c;
   float head = uReach < .999 ? exp(-(uReach - uv.y) * 14.) : 0.;
   float pulse = .86 + .18 * sin(uv.y * 22. - uTime * 6.5);
-  vec3 seamC = mix(vec3(.22, .85, 1.55), vec3(1.4, 1.8, 2.0), d.a) * (1. + 1.35 * head) * pulse;
-  return c + seamC * g * (uDark > .5 ? 1.25 : .95);
+  float lam = 450.0 + fract(uv.y * 1.8 - uTime * 0.25) * 185.0;
+  vec3 prism = xyzToLinearRGB(cie1931XYZ(lam));
+  vec3 seamC = mix(mix(vec3(.22, .85, 1.55), prism * 1.4, 0.28), vec3(1.4, 1.8, 2.0), d.a) * (1. + 1.35 * head) * pulse;
+  return c + seamC * g * (uDark > .5 ? 1.28 : .96);
 }
 
 vec4 drawPanel(vec2 px, vec4 rect, bool isLeft) {
@@ -278,7 +294,6 @@ vec4 drawPanel(vec2 px, vec4 rect, bool isLeft) {
   vec2 mid = r0 + rs * .5, p = px - mid;
   float d = sdRound(p, rs * .5, 10.);
   if (d > 22.) return vec4(0.);
-  // Soft drop shadow behind panel
   float sh = exp(-max(d, 0.) * .16) * (uDark > .5 ? .55 : .22);
   if (d > 0.) return vec4(0., 0., 0., sh);
   vec2 uv = clamp((px - r0) / max(rs, vec2(1.)), 0., 1.);
@@ -299,17 +314,16 @@ vec4 drawPanel(vec2 px, vec4 rect, bool isLeft) {
     col = addSeamGlow(col, uv);
   } else {
     if (uMode < .5) {
-      // Squeezed original image
       col = samplePic(uOrig, uv, 1.);
     } else {
-      // Uncarved/carved picture side-by-side with importance/DP map
       col = samplePic(uCarved, vec2(uv.x * uPart, uv.y), uPart);
       col = addSeamGlow(col, uv);
     }
   }
-  // Subtle crisp glass border rim
-  float border = smoothstep(-2.2, -.4, d);
-  col = mix(col, uDark > .5 ? vec3(.22, .30, .46) : vec3(.62, .68, .78), border * .45);
+  // Dichroic optical glass bevel rim
+  float border = smoothstep(-2.4, -.4, d);
+  vec3 rimCol = uDark > .5 ? mix(vec3(.24, .34, .54), vec3(.48, .72, 1.0), 0.35 + 0.35 * sin(uv.x * 6.28 + uTime)) : vec3(.58, .66, .78);
+  col = mix(col, rimCol, border * .52);
   float aa = clamp(.5 - d, 0., 1.);
   return vec4(col, aa);
 }
@@ -325,7 +339,53 @@ void main() {
   o = vec4(max(c, 0.), 1.);
 }`;
 
-  // 3D Energy-Terrain Relief Mesh Shader (tilts Importance / DP Sums into an interactive 3D mountain & canyon landscape!)
+  /* ---- 3D Terrain Light-Front / Photon-Grid Jacobian Spectral Caustics (RGBA16F CIE XYZ) ---- */
+  const TCAUSTIC_VS = `${HEAD}
+${SPECTRAL_CORE_GLSL}
+layout(location=0) in vec2 aUV;
+uniform sampler2D uData;
+uniform float uMode, uPart, uSweep, uBandIdx;
+out vec3 vOrig, vHit;
+out float vLam;
+float hAt(vec2 uv) {
+  vec4 d = texture(uData, vec2(clamp(uv.x, 0., 1.) * uPart, clamp(uv.y, 0., 1.)));
+  return (uMode > 1.5 && uv.y >= 1. - uSweep) ? d.g : d.r;
+}
+void main() {
+  vec2 eps = vec2(1. / 120., 1. / 70.);
+  float h = hAt(aUV);
+  float hx = (hAt(aUV + vec2(eps.x, 0.)) - hAt(aUV - vec2(eps.x, 0.))) * 2.2;
+  float hz = (hAt(aUV + vec2(0., eps.y)) - hAt(aUV - vec2(0., eps.y))) * 2.2;
+  vec3 N = normalize(vec3(-hx, 1.0, -hz));
+  vec3 L = normalize(vec3(-0.42, 0.88, 0.35));
+
+  float lam = stratifiedLambda(int(uBandIdx), 5, 0.5);
+  vLam = lam;
+  float nC = cauchyIOR(lam, CAUCHY_CRYSTAL);
+  vec3 T;
+  refractSnell(-L, N, 1.0 / nC, T);
+  float tHit = (0.25 + h * 1.15) / max(-T.y, 0.15);
+  vec2 origXZ = (aUV - 0.5) * vec2(5.4 * uPart, 3.15);
+  vec2 hitXZ = origXZ + T.xz * tHit;
+  vOrig = vec3(origXZ.x, 0.0, origXZ.y);
+  vHit = vec3(hitXZ.x, 0.0, hitXZ.y);
+  vec2 ndc = hitXZ / vec2(2.7 * max(uPart, 0.08), 1.575);
+  gl_Position = vec4(ndc, 0.0, 1.0);
+}`;
+  const TCAUSTIC_FS = `${HEAD}
+${SPECTRAL_CORE_GLSL}
+in vec3 vOrig, vHit;
+in float vLam;
+out vec4 o;
+void main() {
+  float oldA = length(cross(dFdx(vOrig), dFdy(vOrig)));
+  float newA = length(cross(dFdx(vHit), dFdy(vHit)));
+  float jac = clamp(oldA / max(newA, 1e-6), 0.0, 5.0);
+  float focus = pow(max(jac - 0.78, 0.0), 1.3);
+  o = vec4(spectralWeightXYZ(vLam, 5.0) * focus * 1.1, 1.0);
+}`;
+
+  // 3D Translucent Dispersive Amethyst-Obsidian Crystal Energy-Terrain Relief Shader
   const TERRAIN_VS = `${HEAD}
 layout(location=0) in vec2 aUV;
 uniform sampler2D uData;
@@ -348,9 +408,10 @@ void main() {
   gl_Position = uVP * vec4(wp, 1.);
 }`;
   const TERRAIN_FS = `${HEAD}
-uniform sampler2D uData, uCarved;
+${SPECTRAL_CORE_GLSL}
+uniform sampler2D uData, uCarved, uCaustic;
 uniform vec3 uEye, uEdgeCol;
-uniform float uMode, uPart, uSweep, uGlow, uReach, uTime, uDark;
+uniform float uMode, uPart, uSweep, uGlow, uReach, uTime, uDark, uFrame;
 in vec2 vUV;
 in vec3 vW;
 in float vH;
@@ -368,24 +429,53 @@ float hAt(vec2 uv) {
   vec4 d = texture(uData, vec2(clamp(uv.x, 0., 1.) * uPart, clamp(uv.y, 0., 1.)));
   return (uMode > 1.5 && uv.y >= 1. - uSweep) ? d.g : d.r;
 }
+vec3 crystalEnv(vec3 d) {
+  vec3 u = normalize(d);
+  float s = pow(max(dot(u, normalize(vec3(-.5, .82, .45))), 0.), 48.);
+  return mix(vec3(.04, .06, .16), vec3(.55, .74, 1.0), clamp(u.y * .5 + .5, 0., 1.)) + vec3(1.85, 1.72, 1.55) * s;
+}
 void main() {
   vec2 eps = vec2(1. / 180., 1. / 100.);
-  float hx = (hAt(vUV + vec2(eps.x, 0.)) - hAt(vUV - vec2(eps.x, 0.))) * 2.4;
-  float hz = (hAt(vUV + vec2(0., eps.y)) - hAt(vUV - vec2(0., eps.y))) * 2.4;
+  float hx = (hAt(vUV + vec2(eps.x, 0.)) - hAt(vUV - vec2(eps.x, 0.))) * 2.5;
+  float hz = (hAt(vUV + vec2(0., eps.y)) - hAt(vUV - vec2(0., eps.y))) * 2.5;
   vec3 N = normalize(vec3(-hx, 1., -hz));
-  vec3 L = normalize(vec3(-.5, .82, .45)), V = normalize(uEye - vW), H = normalize(L + V);
-  float nl = max(dot(N, L), 0.), nh = max(dot(N, H), 0.), fres = pow(1. - max(dot(N, V), 0.), 3.);
+  vec3 L = normalize(vec3(-.5, .82, .45)), V = normalize(uEye - vW), I = -V, H = normalize(L + V);
+  float nl = max(dot(N, L), 0.), nh = max(dot(N, H), 0.);
+  float jitter = specHash(gl_FragCoord.xy, uFrame);
+
+  // 5-band Cauchy translucent volcanic-amethyst crystal shading + Beer-Lambert elevation absorption
   vec3 base = magma(vH);
-  // Subtle contour lines every 0.1 elevation
+  vec3 sigma = tintToAbsorption(mix(base, vec3(0.62, 0.34, 0.85), 0.25), 1.65);
+  vec3 accXYZ = vec3(0.0);
+  const int NB = 5;
+  for (int i = 0; i < NB; i++) {
+    float lam = stratifiedLambda(i, NB, jitter);
+    float nC = cauchyIOR(lam, CAUCHY_CRYSTAL);
+    float F = fresnelDielectric(dot(V, N), 1.0, nC);
+    vec3 R = reflect(I, N);
+    vec3 T;
+    vec3 refr = refractSnell(I, N, 1.0 / nC, T)
+      ? crystalEnv(T) * beerLambert(sigma, 0.45 + vH * 1.10)
+      : crystalEnv(R) * 0.65;
+    vec3 cBand = crystalEnv(R) * F * 0.58 + (base * (.32 + .64 * nl) + refr * 0.26) * (1.0 - F);
+    accXYZ += spectralWeightXYZ(lam, float(NB)) * cBand;
+  }
+  vec3 col = xyzToLinearRGB(accXYZ) + vec3(.24, .30, .44) * pow(nh, 52.) * .42;
+
+  // Refracted light-front Jacobian spectral caustics focused inside the low-energy valleys!
+  vec3 caust = xyzToLinearRGB(texture(uCaustic, vUV).rgb);
+  col += caust * (1.05 - 0.65 * vH) * (uDark > .5 ? 0.36 : 0.20);
+
+  // Iridescent contour lines every 0.1 elevation
   float cont = 1. - smoothstep(.02, .055, abs(fract(vH * 10.) - .5));
-  vec3 col = base * (.42 + .78 * nl) + vec3(.32, .38, .52) * pow(nh, 36.) * .65 + vec3(.22, .35, .65) * fres * .35;
-  col = mix(col, base * 1.45 + vec3(.12), cont * .18);
-  // Glowing cyan river running along the minimum-energy valley
+  col = mix(col, base * 1.32 + vec3(.10, .14, .22), cont * .18);
+
+  // Glowing cyan-diamond minimum-energy seam river flowing down the canyon
   if (uGlow > .005 && vUV.y <= uReach) {
     vec4 d = texture(uData, vec2(vUV.x * uPart, vUV.y));
     float g = d.b * uGlow;
     float pulse = .88 + .18 * sin(vUV.y * 24. - uTime * 6.5);
-    col += mix(vec3(.25, .95, 1.8), vec3(1.5, 1.9, 2.2), d.a) * g * 1.65 * pulse;
+    col += mix(vec3(.25, .95, 1.85), vec3(1.5, 1.9, 2.2), d.a) * g * 1.75 * pulse;
   }
   o = vec4(max(col, 0.), 1.);
 }`;
@@ -410,12 +500,11 @@ void main() {
 }`;
 
   /* ------------------------------------------------------------------ state */
-  let canvas = null, gl = null, progs = null, fbos = null, vaos = null, bufs = null;
+  let canvas = null, gl = null, progs = null, fbos = null, vaos = null, bufs = null, tfParts = null;
   let origTex = null, carvedTex = null, dataTex = null;
   let w = 860, h = 340, dpr = 1, dark = true, calm = false, visible = true, drawn = false, hdr = false;
   let edgeCol = [0.04, 0.06, 0.10];
 
-  // Painting & DP carving data (all off main thread!)
   const pix = new Uint8ClampedArray(4 * W * H), allInt = new Int32Array(pix.buffer), who = new Uint8Array(W * H);
   const orders = [0, 1, 2].map(() => ({ when: new Uint16Array(W * H).fill(MOST), sum: [], ready: 0, begun: false, done: false }));
   const carvedBytes = new Uint8Array(4 * W * H), carvedInt = new Int32Array(carvedBytes.buffer);
@@ -423,15 +512,11 @@ void main() {
   const costBuf = new Int32Array(W * H), sumBuf = new Int32Array((W + 2) * H), nextSeams = new Int16Array(NEXT * H);
   let painted = false, job = null, lastUploadedKey = "";
 
-  // Animation state
-  let mode = 0; // 0=picture, 1=importance, 2=sums
-  let gone = 0; // 0=nothing, 1=trees, 2=house
-  let terrain3D = false, phone = false;
-  let seamsCount = 1;
+  let mode = 0, gone = 0, terrain3D = false, phone = false, seamsCount = 1;
   const now = { k: 0, glow: 0, reach: 1, sweep: 1 };
   const ways = new Map();
   let cam = { yaw: -0.26, pitch: 0.68, dist: 5.8 }, goal = { yaw: -0.26, pitch: 0.68, dist: 5.8 };
-  let raf = 0, lastT = 0, timeSec = 0;
+  let raf = 0, lastT = 0, timeSec = 0, frameId = 0, histIdx = 0, histValid = false;
   const stats = { frames: 0, drawCalls: 0, cpu: [], gaps: [], lastTs: 0 };
 
   function compile(vs, fs) {
@@ -470,9 +555,13 @@ void main() {
       if (dep) { depth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, Math.max(1, rw), Math.max(1, rh)); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth); }
       return { fbo, tex, depth, w: Math.max(1, rw), h: Math.max(1, rh) };
     };
-    const main = mk(tw, th, true), bloom = [mk(tw >> 1, th >> 1, false), mk(tw >> 2, th >> 2, false), mk(tw >> 3, th >> 3, false)];
+    const main = mk(tw, th, true);
+    const hist = [mk(tw, th, false), mk(tw, th, false)];
+    const caustic = mk(256, 160, false);
+    const bloom = [mk(tw >> 1, th >> 1, false), mk(tw >> 2, th >> 2, false), mk(tw >> 3, th >> 3, false)];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    fbos = { main, bloom, all: [main, ...bloom] };
+    fbos = { main, hist, caustic, bloom, all: [main, ...hist, caustic, ...bloom] };
+    histValid = false;
   }
 
   function buildTerrainGrid(gx, gy) {
@@ -500,24 +589,35 @@ void main() {
     }
     progs = {
       comp: compile(FULL_VS, COMP_FS),
+      tcaustic: compile(TCAUSTIC_VS, TCAUSTIC_FS),
       terrain: compile(TERRAIN_VS, TERRAIN_FS),
+      temporal: compile(FULL_VS, TEMPORAL_CLIP_FS),
       down: compile(FULL_VS, DOWN_FS),
       up: compile(FULL_VS, UP_FS),
       out: compile(FULL_VS, OUT_FS),
     };
     const grid = buildTerrainGrid(160, 90);
-    const vBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vBuf); gl.bufferData(gl.ARRAY_BUFFER, grid.vtx, gl.STATIC_DRAW);
-    const iBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, grid.idx, gl.STATIC_DRAW);
-    bufs = { tV: vBuf, tI: iBuf, tCount: grid.idx.length };
-    vaos = { full: gl.createVertexArray(), terrain: gl.createVertexArray() };
+    const cgrid = buildTerrainGrid(64, 40);
+    const mk = (d, t = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); return b; };
+    bufs = {
+      tV: mk(grid.vtx), tI: mk(grid.idx, gl.ELEMENT_ARRAY_BUFFER), tCount: grid.idx.length,
+      cV: mk(cgrid.vtx), cI: mk(cgrid.idx, gl.ELEMENT_ARRAY_BUFFER), cCount: cgrid.idx.length,
+    };
+    vaos = { full: gl.createVertexArray(), terrain: gl.createVertexArray(), tcaustic: gl.createVertexArray() };
     gl.bindVertexArray(vaos.terrain);
-    gl.bindBuffer(gl.ARRAY_BUFFER, vBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.tV); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.tI);
+
+    gl.bindVertexArray(vaos.tcaustic);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.cV); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.cI);
     gl.bindVertexArray(null);
 
     origTex = makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     carvedTex = makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     dataTex = makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    if (tfParts) tfParts.dispose();
+    tfParts = createTFParticles(gl, 640, [-2.7, 0.15, -1.6], [2.7, 1.9, 1.6]);
     resize();
   }
   function resize() {
@@ -527,6 +627,7 @@ void main() {
   }
 
   function ensureOrder(id) {
+    if (!Number.isInteger(id) || id < 0 || id >= orders.length) return;
     const ord = orders[id];
     if (ord.begun) return;
     ord.begun = true;
@@ -573,7 +674,6 @@ void main() {
     gl.bindTexture(gl.TEXTURE_2D, carvedTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, carvedBytes);
 
-    // Populate dataTex: R = importance, G = cumulative DP sums, B = seam glow intensity, A = seam rank brightness
     dataBytes.fill(0);
     if (mode > 0) {
       for (let y = 0; y < H; y++) for (let x = 0; x < cw; x++) {
@@ -586,7 +686,6 @@ void main() {
         if (mode === 2) dataBytes[o + 1] = Math.min(255, Math.round(255 * Math.max(0, sumBuf[y * (W + 2) + 1 + x] / 7200) ** 0.9));
       }
     }
-    // Paint glowing seam energy channels (B = glow falloff, A = core)
     for (let y = 0; y < H; y++) {
       for (let s = 0; s < seamsCount; s++) {
         const x0 = nextSeams[NEXT * y + s];
@@ -604,7 +703,6 @@ void main() {
     }
     gl.bindTexture(gl.TEXTURE_2D, dataTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, dataBytes);
-
     self.postMessage({ type: "metrics", k, w: cw, sum: ord.sum[k] != null ? ord.sum[k] : null });
   }
 
@@ -614,7 +712,6 @@ void main() {
       const pad = 0.03, pw = (1 - 2 * pad) * part, ph = 0.43;
       return { L: [pad, 0.03, pw, ph], R: [pad, 0.52, pw, ph], hasR: 1 };
     }
-    // Side-by-side panels matching the exact width ratio (left = carved, right = squeezed or picture)
     const padX = 0.025, padY = 0.06, gap = 0.028;
     const maxPanelH = 1 - 2 * padY;
     const fullW = Math.min(0.68, (maxPanelH * (h / Math.max(1, w))) * (16 / 9));
@@ -625,23 +722,51 @@ void main() {
     return { L: [x0, padY, pw, maxPanelH], R: [x1, padY, pw, maxPanelH], hasR: x1 < 0.99 ? 1 : 0 };
   }
 
-  function renderFrame() {
+  function renderFrame(dt, moving) {
     if (!gl || !fbos || !painted) return;
     const t0 = performance.now();
     let draws = 0;
+    frameId++;
     const ord = orders[gone], k = Math.min(Math.round(now.k), ord.ready), part = (W - k) / W;
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.main.fbo);
-    gl.viewport(0, 0, fbos.main.w, fbos.main.h);
-    gl.clearColor(edgeCol[0], edgeCol[1], edgeCol[2], 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
+    let finalTex = fbos.main.tex;
     if (terrain3D && mode > 0) {
-      // Interactive 3D Lit Energy-Terrain Relief Landscape
+      // Step Transform-Feedback canyon embers
+      if (tfParts && !calm) {
+        const sx0 = nextSeams[NEXT * 180] >= 0 ? (nextSeams[NEXT * 180] / Math.max(1, W - k) - 0.5) * 5.4 * part : 0;
+        tfParts.step(dt, timeSec, [[sx0, 0.65, 0.0, 1.25], [sx0, 0.55, -0.8, 0.85]], { speed: 0.72, spread: 1.8, height: 1.5 });
+        draws++;
+      }
+
+      // Pass 1: 5-Band Light-Front Jacobian Spectral Caustics through Energy-Terrain relief (additive CIE XYZ)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.caustic.fbo);
+      gl.viewport(0, 0, fbos.caustic.w, fbos.caustic.h);
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(progs.tcaustic.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dataTex); gl.uniform1i(progs.tcaustic.u.uData, 0);
+      gl.uniform1f(progs.tcaustic.u.uMode, mode);
+      gl.uniform1f(progs.tcaustic.u.uPart, part);
+      gl.uniform1f(progs.tcaustic.u.uSweep, now.sweep);
+      gl.bindVertexArray(vaos.tcaustic);
+      for (let b = 0; b < 5; b++) {
+        gl.uniform1f(progs.tcaustic.u.uBandIdx, b);
+        gl.drawElements(gl.TRIANGLES, bufs.cCount, gl.UNSIGNED_INT, 0);
+        draws++;
+      }
+      gl.disable(gl.BLEND);
+
+      // Pass 2: 3D Translucent Dispersive Crystal Energy-Terrain Relief
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.main.fbo);
+      gl.viewport(0, 0, fbos.main.w, fbos.main.h);
+      gl.clearColor(edgeCol[0], edgeCol[1], edgeCol[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
       const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
       const eye = [cam.dist * sy * cp, cam.dist * sp, cam.dist * cy * cp];
-      const vp = matMul(perspective(34 * PI / 180, w / Math.max(1, h), 0.2, 40), lookAt(eye, [0, 0.35, 0], [0, 1, 0]));
+      const camBasis = lookAt(eye, [0, 0.35, 0], [0, 1, 0]);
+      const vp = matMul(perspective(34 * PI / 180, w / Math.max(1, h), 0.2, 40), camBasis.m);
       gl.useProgram(progs.terrain.p);
       gl.uniformMatrix4fv(progs.terrain.u.uVP, false, vp);
       gl.uniform3fv(progs.terrain.u.uEye, eye);
@@ -653,13 +778,45 @@ void main() {
       gl.uniform1f(progs.terrain.u.uReach, now.reach);
       gl.uniform1f(progs.terrain.u.uTime, timeSec);
       gl.uniform1f(progs.terrain.u.uDark, dark ? 1 : 0);
+      gl.uniform1f(progs.terrain.u.uFrame, frameId);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dataTex); gl.uniform1i(progs.terrain.u.uData, 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, carvedTex); gl.uniform1i(progs.terrain.u.uCarved, 1);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, fbos.caustic.tex); gl.uniform1i(progs.terrain.u.uCaustic, 2);
       gl.bindVertexArray(vaos.terrain);
       gl.drawElements(gl.TRIANGLES, bufs.tCount, gl.UNSIGNED_INT, 0);
       draws++;
+
+      if (tfParts) {
+        gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+        tfParts.draw(vp, camBasis.right, camBasis.up, timeSec, dark, [0.28, 0.92, 1.0], [0.95, 0.52, 0.88], 0.042);
+        draws++;
+        gl.depthMask(true); gl.disable(gl.BLEND);
+      }
       gl.disable(gl.DEPTH_TEST);
+
+      // Pass 3: 3x3 YCoCg Temporal Variance Clipping
+      const dstHist = fbos.hist[histIdx], srcHist = fbos.hist[1 - histIdx];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dstHist.fbo);
+      gl.viewport(0, 0, dstHist.w, dstHist.h);
+      gl.useProgram(progs.temporal.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.temporal.u.uCurr, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, srcHist.tex); gl.uniform1i(progs.temporal.u.uHist, 1);
+      gl.uniform2f(progs.temporal.u.uTexel, 1 / fbos.main.w, 1 / fbos.main.h);
+      gl.uniform2f(progs.temporal.u.uMaxUV, 1, 1);
+      gl.uniform1f(progs.temporal.u.uBlend, (!histValid || calm) ? 1.0 : (moving ? 0.65 : 0.25));
+      gl.uniform1f(progs.temporal.u.uGamma, 1.15);
+      gl.bindVertexArray(vaos.full);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      draws++;
+      histValid = true;
+      histIdx = 1 - histIdx;
+      finalTex = dstHist.tex;
     } else {
+      histValid = false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.main.fbo);
+      gl.viewport(0, 0, fbos.main.w, fbos.main.h);
+      gl.clearColor(edgeCol[0], edgeCol[1], edgeCol[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const rects = panelRects();
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
       gl.useProgram(progs.comp.p);
@@ -684,23 +841,23 @@ void main() {
       draws++;
     }
 
-    // Kawase bloom for glowing cyan seams & moon halo
+    // Kawase bloom
     gl.bindVertexArray(vaos.full);
     const bloomK = hdr ? (dark ? 0.36 : 0.22) : 0;
     if (bloomK > 0) {
-      let src = fbos.main;
+      let srcTex = finalTex, srcW = fbos.main.w, srcH = fbos.main.h;
       gl.useProgram(progs.down.p);
       for (let i = 0; i < fbos.bloom.length; i++) {
         const dst = fbos.bloom[i];
         gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
         gl.viewport(0, 0, dst.w, dst.h);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, srcTex);
         gl.uniform1i(progs.down.u.uTex, 0);
-        gl.uniform2f(progs.down.u.uTexel, 1 / src.w, 1 / src.h);
+        gl.uniform2f(progs.down.u.uTexel, 1 / srcW, 1 / srcH);
         gl.uniform1f(progs.down.u.uThresh, i === 0 ? 0.88 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         draws++;
-        src = dst;
+        srcTex = dst.tex; srcW = dst.w; srcH = dst.h;
       }
       gl.useProgram(progs.up.p);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
@@ -720,7 +877,7 @@ void main() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(progs.out.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.out.u.uTex, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, finalTex); gl.uniform1i(progs.out.u.uTex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbos.bloom[0].tex); gl.uniform1i(progs.out.u.uBloom, 1);
     gl.uniform1f(progs.out.u.uBloomK, bloomK);
     gl.uniform1f(progs.out.u.uDark, dark ? 1 : 0);
@@ -747,7 +904,6 @@ void main() {
     const dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016;
     lastT = ts; timeSec += dt;
 
-    // Spend up to 6 ms per frame advancing off-main-thread DP seam carving until ready
     const budget = performance.now() + 6;
     while (job && performance.now() < budget) {
       if (job.next().done) job = null;
@@ -767,8 +923,7 @@ void main() {
     }
 
     uploadCarvedState();
-    renderFrame();
-    // Keep animated water reflections / seam shimmer smooth when not calm
+    renderFrame(dt, moving);
     if (moving || !calm) raf = requestAnimationFrame(tick);
   }
   function wake() { if (!raf && visible && gl && !gl.isContextLost()) { lastT = 0; raf = requestAnimationFrame(tick); } }
@@ -786,7 +941,7 @@ void main() {
         w = Math.max(1, m.w); h = Math.max(1, m.h); dpr = Math.min(2, m.dpr || 1); phone = !!m.phone;
         resize(); wake();
       } else if (m.type === "tint") {
-        dark = !!m.dark; if (m.edge) edgeCol = m.edge; wake();
+        dark = !!m.dark; histValid = false; if (m.edge) edgeCol = m.edge; wake();
       } else if (m.type === "calm") {
         calm = !!m.on; wake();
       } else if (m.type === "visible") {
@@ -794,8 +949,11 @@ void main() {
         if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; stats.lastTs = 0; }
       } else if (m.type === "state") {
         if (m.mode != null) mode = m.mode;
-        if (m.gone != null) { gone = m.gone; ensureOrder(gone); }
-        if (m.terrain3D != null) terrain3D = !!m.terrain3D;
+        if (m.gone != null) {
+          const g = Number(m.gone);
+          if (Number.isInteger(g) && g >= 0 && g < orders.length) { gone = g; ensureOrder(gone); }
+        }
+        if (m.terrain3D != null) { terrain3D = !!m.terrain3D; histValid = false; }
         if (m.seams != null) seamsCount = m.seams;
         if (m.k != null) toVal("k", m.k, m.instant ? 0 : (m.time || 0), !m.even);
         if (m.reach != null) { now.reach = m.instant || calm ? 1 : 0; if (now.reach < 1) toVal("reach", 1, m.reach); } else if (m.resetReach) { ways.delete("reach"); now.reach = 1; }

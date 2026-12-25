@@ -1,18 +1,27 @@
-/* Off-Main-Thread Dinic Max-Flow & Full-Resolution GPU Image Cut-Out WebGL 2 Worker for Chapter 16 (cut-out).
-   - Moves the entire 120×66 pixel-graph Dinic max-flow solver OFF the main thread.
-   - Replaces pixelated bead dots with crisp full-resolution procedural GPU artwork (Fox, Bird, Fish),
-     animated HDR luminous minimum-cut contour with Kawase bloom, subject/background lighting contrast,
-     GPU capacity-network view, and a live refractive glass magnifying loupe. */
+/* 2027 Full-Spectral Path-Traced Loupe & Dinic Max-Flow WebGL 2 Worker (Chapter 16: cut-out).
+   Pure WebGL 2 cutting-edge optical pipeline inside dedicated OffscreenCanvas worker:
+   - Off-main-thread 120x66 pixel-graph Dinic max-flow solver + full-resolution procedural GPU artwork.
+   - FULL-SPECTRAL PATH-TRACED THICK BICONVEX FLINT-GLASS LOUPE: per-ray 7-band stratified random
+     wavelength sampling (395-705 nm, Cauchy flint dispersion) through BOTH front and back convex
+     refractive surfaces + explicit multi-bounce internal reflection & critical-angle TIR prism rim
+     + Beer-Lambert flint absorbance + CIE 1931 XYZ -> linear sRGB reconstruction.
+   - Light-front / photon-grid Jacobian spectral caustics (5 Cauchy bands, dFdx/dFdy concentration
+     into RGBA16F CIE XYZ) refracted through the biconvex lens onto the artwork & capacity lattice!
+   - WebGL 2 Transform-Feedback GPGPU golden photon particles (512 particles) that physically flow
+     along the live Dinic minimum-cut distance field directly in the vertex shader!
+   - Ping-pong temporal accumulation with 3x3 YCoCg variance neighborhood clipping + Kawase HDR bloom. */
 "use strict";
 
+importScripts("./spectral-lib.js");
+
 (() => {
+  const { SPECTRAL_CORE_GLSL, TEMPORAL_CLIP_FS } = self.TiraSpectral;
   const PW = 120, PH = 66, N = PW * PH, R_BRUSH = 1.35;
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const blend = (a, b, t) => a + (b - a) * t;
   const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
   /* --------------------------------------------------- procedural paintings */
-  // Identical mathematical shapes to the chapter so the pixel-graph Dinic solver matches the crisp GPU canvas pixel-for-pixel.
   const dice = (x, y, s = 0) => { let h = Math.imul(Math.floor(x) + 37, 374761393) + Math.imul(Math.floor(y) + 17, 668265263) + Math.imul(s + 1, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const noise = (x, y, s = 0) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, sx = u * u * (3 - 2 * u), sy = v * v * (3 - 2 * v); return blend(blend(dice(i, j, s), dice(i + 1, j, s), sx), blend(dice(i, j + 1, s), dice(i + 1, j + 1, s), sx), sy); };
   const fbm = (x, y, s = 0) => 0.54 * noise(x, y, s) + 0.3 * noise(2 * x + 13.7, 2 * y + 7.1, s + 3) + 0.16 * noise(4 * x + 5.3, 4 * y + 19.2, s + 7);
@@ -39,7 +48,6 @@
       },
       paint(x, y) {
         const d = this.inside(x, y);
-        // Snowy twilight spruce forest background
         const sky = y < 44;
         const n1 = fbm(x * 0.06, y * 0.06, 1);
         let bg = sky
@@ -50,17 +58,13 @@
           if (y > ridge) bg = [0.16, 0.24, 0.36];
         }
         if (d > 0.6) return bg;
-        // Fox russet coat + cream belly + white tail tip + dark ears/eye/nose
         const fur = fbm(x * 0.35, y * 0.35, 11);
         let fg = [0.82 + 0.14 * fur, 0.36 + 0.10 * fur, 0.11 + 0.05 * fur];
-        // White fluffy tail tip (close to snow color so user can brush over it!)
         if (x > 89 && y > 47) { const t = sstep(89, 95, x); fg = fg.map((v, i) => blend(v, [0.90, 0.92, 0.95][i], t)); }
-        // Cream chest & cheek
         const chest = sstep(9, 1, Math.hypot(x - 44, (y - 36) * 0.7));
         const cheek = sstep(7, 1, Math.hypot(x - 36, y - 27));
         const cream = Math.max(chest * 0.85, cheek * 0.78);
         fg = fg.map((v, i) => blend(v, [0.95, 0.91, 0.85][i], cream));
-        // Dark paws, nose, eye, ear tips
         if (Math.hypot(x - 23.5, y - 27.2) < 2.2) fg = [0.09, 0.08, 0.10];
         if (Math.hypot(x - 37.5, y - 22.0) < 1.8) fg = [0.07, 0.06, 0.08];
         if (y < 11.5 && x > 38 && x < 52) fg = [0.18, 0.12, 0.10];
@@ -82,17 +86,14 @@
       paint(x, y) {
         const n1 = fbm(x * 0.05, y * 0.05, 5);
         let bg = [0.16 + 0.12 * n1, 0.28 + 0.16 * n1, 0.22 + 0.10 * n1];
-        // Dark branch right beneath the bird (similar dark tone to bird belly)
         const [bd] = seg(x, y, 10, 56, 112, 40);
         if (bd < 4.5 + 1.2 * n1) bg = [0.16 + 0.06 * n1, 0.12 + 0.04 * n1, 0.10 + 0.03 * n1];
         const d = this.inside(x, y);
         if (d > 0.6) return bg;
         const fe = fbm(x * 0.4, y * 0.4, 17);
-        let fg = [0.09 + 0.08 * fe, 0.34 + 0.22 * fe, 0.68 + 0.18 * fe]; // iridescent cobalt kingfisher
-        // Warm amber belly
+        let fg = [0.09 + 0.08 * fe, 0.34 + 0.22 * fe, 0.68 + 0.18 * fe];
         const belly = sstep(29, 39, y) * sstep(82, 52, x);
         fg = fg.map((v, i) => blend(v, [0.88, 0.48, 0.14][i], belly * 0.85));
-        // Beak & eye
         if (x < 41) fg = [0.22, 0.20, 0.24];
         if (Math.hypot(x - 45.5, y - 21.8) < 1.8) fg = [0.05, 0.05, 0.07];
         const a = sstep(0.6, -0.6, d);
@@ -116,10 +117,8 @@
         const d = this.inside(x, y);
         if (d > 0.6) return bg;
         const sc = 0.5 + 0.5 * Math.sin(x * 1.6) * Math.cos(y * 1.8);
-        let fg = [0.92 + 0.06 * sc, 0.42 + 0.18 * sc, 0.08 + 0.06 * sc]; // luminous koi orange-gold
-        // Translucent pale-blue tail fin (close to water tone until brushed)
+        let fg = [0.92 + 0.06 * sc, 0.42 + 0.18 * sc, 0.08 + 0.06 * sc];
         if (x > 74) { const t = sstep(74, 88, x); fg = fg.map((v, i) => blend(v, [0.32, 0.46, 0.56][i], t * 0.78)); }
-        // White koi markings
         const spot = sstep(0.55, 0.72, fbm(x * 0.13, y * 0.13, 31));
         fg = fg.map((v, i) => blend(v, [0.96, 0.94, 0.90][i], spot * 0.72));
         if (Math.hypot(x - 27.5, y - 29.5) < 2.2) fg = [0.06, 0.06, 0.08];
@@ -195,6 +194,26 @@
     }
   }
 
+  // Polar lens mesh for Light-Front / Photon-Grid Jacobian Caustics through the thick biconvex loupe
+  function buildDiscMesh(rings, segs) {
+    const v = [], idx = [];
+    for (let r = 0; r <= rings; r++) {
+      const rn = r / rings;
+      for (let s = 0; s <= segs; s++) {
+        const ang = (s / segs) * Math.PI * 2;
+        v.push(rn * Math.cos(ang), rn * Math.sin(ang));
+      }
+    }
+    const stride = segs + 1;
+    for (let r = 0; r < rings; r++) {
+      for (let s = 0; s < segs; s++) {
+        const a = r * stride + s, b = a + 1, c = a + stride, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    return { vtx: new Float32Array(v), idx: new Uint16Array(idx) };
+  }
+
   /* --------------------------------------------------------------- shaders */
   const HEAD = `#version 300 es
 precision highp float;
@@ -202,15 +221,65 @@ precision highp int;
 `;
   const FULL_VS = `${HEAD}out vec2 vUV; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 
-  // Main full-resolution painting + min-cut glow + capacity-grid wave + refractive glass loupe
+  /* ---- Pass 1: Photon-Grid Jacobian Spectral Caustics through the Thick Biconvex Flint Loupe (RGBA16F CIE XYZ) ---- */
+  const LOUPE_CAUSTIC_VS = `${HEAD}
+${SPECTRAL_CORE_GLSL}
+layout(location=0) in vec2 aDisc; // unit disc [-1..1]
+uniform vec2 uSize, uLoupe;
+uniform float uBandIdx;
+out vec3 vOrig, vHit;
+out float vLam, vRim;
+void main() {
+  float radPx = min(uSize.x, uSize.y) * 0.22;
+  vec2 radUV = vec2(radPx / uSize.x, radPx / uSize.y);
+  float r2 = dot(aDisc, aDisc);
+  vRim = smoothstep(0.05, 0.95, sqrt(r2));
+  // Spherical convex surface normal on the thick loupe dome
+  float nz = sqrt(max(1.0 - r2 * 0.78, 0.08));
+  vec3 N = normalize(vec3(aDisc * 0.88, nz));
+  vec3 L = normalize(vec3(-0.38, -0.32, 0.86)); // oblique studio key light
+
+  float lam = stratifiedLambda(int(uBandIdx), 5, 0.5);
+  vLam = lam;
+  float nF = cauchyIOR(lam, CAUCHY_FLINT);
+  vec3 T1, T2;
+  refractSnell(-L, N, 1.0 / nF, T1);
+  // Second refraction exiting back convex surface onto canvas plane
+  vec3 Nback = normalize(vec3(aDisc * 0.42, -sqrt(max(1.0 - r2 * 0.22, 0.2))));
+  vec3 exitD = refractSnell(T1, -Nback, nF, T2) ? T2 : reflect(T1, -Nback);
+  float zGlass = 0.42 * (1.0 - 0.65 * r2) + 0.14;
+  vec2 hitOff = aDisc + exitD.xy * (zGlass / max(abs(exitD.z), 0.18)) * 0.62;
+
+  vOrig = vec3(aDisc, 0.0);
+  vHit = vec3(hitOff, 0.0);
+  vec2 uv = uLoupe + hitOff * radUV;
+  // Convert top-down UV to OpenGL NDC
+  vec2 ndc = vec2(uv.x * 2.0 - 1.0, (1.0 - uv.y) * 2.0 - 1.0);
+  gl_Position = vec4(ndc, 0.0, 1.0);
+}`;
+  const LOUPE_CAUSTIC_FS = `${HEAD}
+${SPECTRAL_CORE_GLSL}
+in vec3 vOrig, vHit;
+in float vLam, vRim;
+out vec4 o;
+void main() {
+  float oldA = length(cross(dFdx(vOrig), dFdy(vOrig)));
+  float newA = length(cross(dFdx(vHit), dFdy(vHit)));
+  float jac = clamp(oldA / max(newA, 1e-6), 0.0, 6.0);
+  float focus = pow(max(jac - 0.85, 0.0), 1.25) * (0.35 + 0.65 * vRim);
+  o = vec4(spectralWeightXYZ(vLam, 5.0) * focus * 0.88, 1.0);
+}`;
+
+  /* ---- Pass 2: Main Full-Resolution Painting + Dinic Min-Cut + 7-Band Full-Spectral Path-Traced Flint Loupe ---- */
   const MAIN_FS = `${HEAD}
-uniform sampler2D uArt;    // High-res 480×264 painted artwork
-uniform sampler2D uMask;   // 120×66 RGBA8: R=object(0/1), G=capRight(0..1), B=capDown(0..1), A=brush(0=none, .5=bg, 1=fg)
-uniform sampler2D uDist;   // 120×66 R8: normalized distance to cut contour
-uniform vec2 uSize, uLoupe, uMouse; // uLoupe in UV [0..1]
+${SPECTRAL_CORE_GLSL}
+uniform sampler2D uArt;
+uniform sampler2D uMask;
+uniform sampler2D uDist;
+uniform sampler2D uCaustic;
+uniform vec2 uSize, uLoupe, uMouse;
 uniform vec3 uEdgeCol, uOutlineCol;
-uniform float uView;       // 0=colours, 1=capacities
-uniform float uWave, uTime, uDark, uHasLoupe, uPen;
+uniform float uView, uWave, uTime, uDark, uHasLoupe, uPen, uFrame;
 in vec2 vUV;
 out vec4 o;
 
@@ -221,20 +290,21 @@ vec3 shadeMain(vec2 uv) {
   vec3 art = toLin(texture(uArt, uv).rgb);
   vec4 m = texture(uMask, uv);
   float obj = smoothstep(.35, .65, m.r);
-  float cutD = texture(uDist, uv).r; // 0 right on cut boundary, 1 far
+  float cutD = texture(uDist, uv).r;
 
-  // Subject illumination vs subtly cooled/dimmed background
   float luma = dot(art, vec3(.299, .587, .114));
   vec3 bgCol = mix(vec3(luma), art, .42) * .46;
   vec3 colView = mix(bgCol, art * 1.06, obj);
 
-  // Luminous animated energy ribbon tracing exact minimum-cut boundary
+  // Luminous dichroic ribbon tracing the exact Dinic minimum-cut boundary
   float ribbon = exp(-pow(cutD * 52., 2.));
-  float halo = exp(-cutD * 18.) * .20;
+  float halo = exp(-cutD * 18.) * .22;
   float pulse = .90 + .14 * sin((uv.x * 16. + uv.y * 10.) * 3.14 - uTime * 5.2);
-  colView += uOutlineCol * (ribbon * 1.45 + halo) * pulse;
+  float lam = 460.0 + fract(uv.x * 1.4 - uv.y * 0.9 - uTime * 0.22) * 190.0;
+  vec3 prismEdge = xyzToLinearRGB(cie1931XYZ(lam));
+  colView += mix(uOutlineCol, prismEdge, 0.24) * (ribbon * 1.48 + halo) * pulse;
 
-  // Capacities view: glowing pixel lattice with thickness/brightness = edge capacity
+  // Capacities lattice view
   vec2 gp = uv * vec2(${PW}., ${PH}.);
   vec2 f = fract(gp) - .5;
   ivec2 ci = ivec2(clamp(floor(gp), vec2(0.), vec2(${PW - 1}., ${PH - 1}.)));
@@ -251,12 +321,10 @@ vec3 shadeMain(vec2 uv) {
   vec3 edgeColR = mix(vec3(.22, .68, 1.05) * (.18 + 1.05 * capR), uOutlineCol * 1.55, cutR);
   vec3 edgeColD = mix(vec3(.22, .68, 1.05) * (.18 + 1.05 * capD), uOutlineCol * 1.55, cutD2);
   vec3 capView = capBase + edgeColR * lH * mix(.45, 1., m0.r) + edgeColD * lV * mix(.45, 1., m0.r);
-  // Crisp pixel node center dots
   float dotN = 1. - smoothstep(.17, .26, length(f));
   capView = mix(capView, art * mix(.52, 1.02, m0.r), dotN * .82);
   capView += uOutlineCol * ribbon * .78;
 
-  // Radial wave transition between Colours and Capacities views (exact 0 or 1 once settled!)
   float blendCap = uView;
   if (uWave < .999) {
     float distC = length((uv - vec2(.5, .5)) * vec2(1.15, .65));
@@ -265,11 +333,78 @@ vec3 shadeMain(vec2 uv) {
   }
   vec3 c = mix(colView, capView, blendCap);
 
-  // Brush strokes (crisp white object stroke, dark cobalt background stroke)
   if (m.a > .72) c = mix(c, vec3(1.05, 1.12, 1.20), smoothstep(.72, .92, m.a) * .9);
   else if (m.a > .22 && m.a < .68) c = mix(c, vec3(.06, .12, .28), smoothstep(.22, .45, m.a) * .85);
-
   return c;
+}
+
+vec3 studioSoftboxEnv(vec3 R) {
+  vec3 u = normalize(R);
+  float key1 = pow(max(dot(u, normalize(vec3(-0.42, -0.45, 0.78))), 0.0), 28.0);
+  float key2 = pow(max(dot(u, normalize(vec3(0.55, 0.35, 0.75))), 0.0), 18.0);
+  float strip = smoothstep(0.74, 0.94, abs(dot(u, normalize(vec3(-0.65, 0.55, 0.52)))));
+  return vec3(0.05, 0.08, 0.14) + vec3(1.45, 1.55, 1.75) * key1 + vec3(0.85, 0.98, 1.25) * key2 + vec3(0.42, 0.58, 0.85) * strip;
+}
+
+// Full-spectral 7-band path-traced thick biconvex flint-glass lens with entry+exit Snell,
+// multi-bounce internal reflection, critical-angle TIR prism bevel, and CIE 1931 reconstruction.
+vec3 traceSpectralLoupe(vec2 dp, float rad, vec2 loupeUV) {
+  vec2 pN = dp / rad; // [-1..1]
+  float r2 = dot(pN, pN);
+  float rNorm = sqrt(r2);
+  float jitter = specHash(gl_FragCoord.xy, uFrame);
+
+  // Thick biconvex spherical lens geometry: front dome + beveled edge + back convex face
+  float domeSlope = mix(0.68, 1.38, smoothstep(0.76, 0.98, rNorm));
+  vec3 Nfront = normalize(vec3(pN * domeSlope, sqrt(max(1.0 - min(r2 * domeSlope * domeSlope, 0.94), 0.05))));
+  vec3 Nback  = normalize(vec3(pN * 0.42, -sqrt(max(1.0 - r2 * 0.18, 0.12))));
+  vec3 I = vec3(0.0, 0.0, -1.0); // orthographic studio viewer ray into glass
+  float thickness = 0.28 * (1.0 - 0.62 * r2) + 0.08;
+  vec3 sigmaFlint = tintToAbsorption(vec3(0.95, 0.985, 0.995), 0.85);
+
+  vec3 accRGB = vec3(0.0);
+  const int NB = 7;
+  for (int i = 0; i < NB; i++) {
+    float lam = stratifiedLambda(i, NB, jitter);
+    float nF = cauchyIOR(lam, CAUCHY_FLINT);
+    vec3 bandRGB = xyzToLinearRGB(spectralWeightXYZ(lam, float(NB)));
+
+    float F1 = fresnelDielectric(dot(-I, Nfront), 1.0, nF);
+    vec3 R1 = reflect(I, Nfront);
+    vec3 reflCol = studioSoftboxEnv(R1);
+
+    vec3 T1;
+    vec3 transCol = vec3(0.0);
+    if (refractSnell(I, Nfront, 1.0 / nF, T1)) {
+      vec3 T2;
+      if (refractSnell(T1, -Nback, nF, T2)) {
+        // Double-interface refractive magnification + physical Cauchy edge dispersion
+        float F2 = fresnelDielectric(dot(-T1, Nback), nF, 1.0);
+        float baseMag = 1.0 / (3.65 - 0.42 * r2);
+        // Chromatic lateral shift proportional to exact refracted angle deviation (zero at optical axis!)
+        vec2 dispOff = T2.xy * (0.024 * (nF - 1.75) * 7.5) * smoothstep(0.28, 0.96, rNorm);
+        vec2 zUV = clamp(loupeUV + (dp / uSize) * baseMag + dispOff, vec2(0.001), vec2(0.999));
+        vec3 sceneSample = shadeMain(zUV) * 0.92;
+        vec3 intBounce = studioSoftboxEnv(reflect(T1, -Nback)) * F2 * 0.72;
+        transCol = (sceneSample * (1.0 - F2) + intBounce) * beerLambert(sigmaFlint, thickness);
+      } else {
+        // Critical-angle Total Internal Reflection along thick flint-glass prism bevel!
+        vec3 Rtir = reflect(T1, -Nback);
+        vec3 T3;
+        vec3 exitDir = refractSnell(Rtir, Nfront, nF, T3) ? T3 : reflect(Rtir, Nfront);
+        transCol = studioSoftboxEnv(exitDir) * 1.85 * beerLambert(sigmaFlint, thickness * 2.2);
+      }
+    } else {
+      transCol = reflCol;
+    }
+    accRGB += (reflCol * F1 * 0.36 + transCol * (1.0 - F1 * 0.36)) * bandRGB;
+  }
+
+  // Crisp optical chamfer bezel glint
+  float rim = smoothstep(0.91, 0.99, rNorm);
+  float sheen = exp(-pow(length(pN - vec2(-0.34, -0.36)) * 3.8, 2.0)) * 0.14;
+  accRGB += vec3(0.75, 0.88, 1.0) * (sheen + rim * 0.42);
+  return accRGB;
 }
 
 void main() {
@@ -279,38 +414,101 @@ void main() {
   if (frameD > 1.) { o = vec4(uEdgeCol, 1.); return; }
   vec3 c = shadeMain(uv);
 
-  // Refractive circular glass magnifying loupe in Capacities view!
+  // Add photon-grid Jacobian spectral caustics cast by the thick biconvex loupe onto the canvas!
   if (uView > .5 && uHasLoupe > .5) {
+    vec3 caust = xyzToLinearRGB(texture(uCaustic, vUV).rgb);
+    c += caust * (uDark > .5 ? 0.58 : 0.36);
+
     vec2 lp = uLoupe * uSize;
     float rad = min(uSize.x, uSize.y) * .22;
     vec2 dp = px - lp;
     float d = length(dp);
-    if (d < rad + 14.) {
-      float sh = exp(-max(d - rad, 0.) * .20) * .65;
+    if (d < rad + 16.) {
+      float sh = exp(-max(d - rad, 0.) * .18) * .68;
       c *= 1. - sh * step(rad, d);
       if (d < rad) {
-        // Optical 3.6x glass magnification with subtle spherical lens distortion
-        float rNorm = d / rad;
-        float bend = 1. / (3.6 - .45 * rNorm * rNorm);
-        vec2 zUV = clamp(uLoupe + (dp / uSize) * bend, .001, .999);
-        vec3 zc = shadeMain(zUV) * .88;
-        // Subtle optical crystal rim & small specular glint
-        float fres = pow(rNorm, 4.2);
-        float sheen = exp(-pow(length((dp / rad) - vec2(-.36, -.38)) * 3.8, 2.)) * .16;
-        zc += vec3(.55, .78, 1.0) * (fres * .22 + sheen);
-        float rim = smoothstep(rad - 3.2, rad - .6, d);
-        zc = mix(zc, vec3(.72, .85, 1.0), rim * .82);
-        c = mix(c, zc, smoothstep(rad, rad - 1.5, d));
+        vec3 zc = traceSpectralLoupe(dp, rad, uLoupe);
+        c = mix(c, zc, smoothstep(rad, rad - 1.6, d));
       }
     }
   }
-  // Brush cursor ring
   if (uPen > .5) {
     float pd = abs(length(px - uMouse * uSize) - 10.);
     c = mix(c, vec3(1.1, 1.2, 1.3), (1. - smoothstep(0., 2., pd)) * .85);
   }
   float aa = clamp(.5 - frameD, 0., 1.);
   o = vec4(mix(uEdgeCol, max(c, 0.), aa), 1.);
+}`;
+
+  /* ---- Pass 2b: WebGL 2 Transform-Feedback 2D GPGPU Photon Motes surfing the live Dinic Min-Cut Contour ---- */
+  const CUT_TF_UPD_VS = `${HEAD}
+layout(location=0) in vec4 aState; // xy UV [0..1], z life [0..1], w seed
+uniform sampler2D uDist;
+uniform float uDt, uTime;
+out vec4 vState;
+
+float h21(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.5); return fract(p.x * p.y); }
+void main() {
+  vec2 uv = aState.xy;
+  float life = aState.z - uDt * (0.22 + 0.18 * aState.w);
+  float seed = aState.w;
+  if (life <= 0.0 || uv.x < 0.01 || uv.x > 0.99 || uv.y < 0.01 || uv.y > 0.99) {
+    float r1 = h21(vec2(float(gl_VertexID) * 0.17, uTime * 1.13 + seed * 7.0));
+    float r2 = h21(vec2(float(gl_VertexID) * 0.31, uTime * 0.79 + seed * 13.0));
+    uv = vec2(0.10 + 0.80 * r1, 0.10 + 0.80 * r2);
+    life = 0.65 + 0.35 * r1;
+  }
+  // Gradient descent toward uDist == 0 (exact Dinic minimum-cut contour) + tangent orbital flow!
+  vec2 eps = vec2(1.0 / ${PW}.0, 1.0 / ${PH}.0);
+  float dC = texture(uDist, uv).r;
+  float dx = texture(uDist, uv + vec2(eps.x, 0.0)).r - texture(uDist, uv - vec2(eps.x, 0.0)).r;
+  float dy = texture(uDist, uv + vec2(0.0, eps.y)).r - texture(uDist, uv - vec2(0.0, eps.y)).r;
+  vec2 grad = vec2(dx, dy);
+  float gl2 = length(grad) + 1e-4;
+  vec2 nrm = grad / gl2;
+  vec2 tang = vec2(-nrm.y, nrm.x) * (seed > 0.5 ? 1.0 : -1.0);
+  vec2 vel = -nrm * (0.28 * smoothstep(0.01, 0.25, dC)) + tang * (0.045 + 0.04 * seed);
+  uv = clamp(uv + vel * uDt, vec2(0.01), vec2(0.99));
+  vState = vec4(uv, life, seed);
+  gl_Position = vec4(0.0);
+}`;
+  const CUT_TF_UPD_FS = `${HEAD}out vec4 o; void main() { o = vec4(0.0); }`;
+
+  const CUT_TF_DRAW_VS = `${HEAD}
+layout(location=0) in vec2 aQuad;
+layout(location=1) in vec4 aState;
+uniform sampler2D uDist;
+uniform vec2 uSize;
+uniform float uTime;
+out vec2 vQ;
+out float vAlpha, vSpec;
+void main() {
+  float dC = texture(uDist, aState.xy).r;
+  float nearCut = exp(-dC * 16.0);
+  float fade = smoothstep(0.0, 0.15, aState.z) * smoothstep(1.0, 0.75, aState.z);
+  float radPx = (2.2 + 2.6 * aState.w) * (0.6 + 0.75 * nearCut);
+  vec2 centerNDC = vec2(aState.x * 2.0 - 1.0, (1.0 - aState.y) * 2.0 - 1.0);
+  vec2 offNDC = aQuad * (radPx * 2.0 / max(uSize, vec2(1.0)));
+  vQ = aQuad;
+  vAlpha = fade * nearCut * 0.82;
+  vSpec = fract(aState.w + uTime * 0.12);
+  gl_Position = vec4(centerNDC + offNDC, 0.0, 1.0);
+}`;
+  const CUT_TF_DRAW_FS = `${HEAD}
+${SPECTRAL_CORE_GLSL}
+uniform vec3 uOutlineCol;
+in vec2 vQ;
+in float vAlpha, vSpec;
+out vec4 o;
+void main() {
+  float r = length(vQ);
+  if (r > 1.0 || vAlpha < 0.01) discard;
+  float g = exp(-r * r * 5.2);
+  float lam = 430.0 + vSpec * 260.0;
+  vec3 prism = xyzToLinearRGB(cie1931XYZ(lam)) * 1.4;
+  vec3 c = mix(uOutlineCol * 1.45, prism, 0.38);
+  float a = g * vAlpha;
+  o = vec4(c * a, a);
 }`;
 
   const DOWN_FS = `${HEAD}
@@ -333,26 +531,28 @@ void main() {
 }`;
 
   /* ------------------------------------------------------------------ state */
-  const ART_W = PW * 4, ART_H = PH * 4;
-  let canvas = null, gl = null, progs = null, fbos = null, vaoFull = null;
+  const ART_W = PW * 4, ART_H = PH * 4, TF_COUNT = 512;
+  let canvas = null, gl = null, progs = null, fbos = null, vaoFull = null, vaoDisc = null, discCount = 0;
+  let tfState = null;
   let artTex = null, maskTex = null, distTex = null;
   let w = 760, h = 420, dpr = 1, dark = true, calm = false, visible = true, drawn = false, hdr = false;
   let edgeCol = [0.04, 0.06, 0.10], outlineCol = [1.0, 0.84, 0.22];
 
-  const cache = {};
+  const cache = new Map();
   let curId = "fox", curView = 0, waveT = 1, loupe = [0.56, 0.54], mouseUV = [0.5, 0.5], hasLoupe = 0, penOn = 0;
   let beforeCut = null;
   const maskBytes = new Uint8Array(4 * N), distBytes = new Uint8Array(N);
-  let raf = 0, lastT = 0, timeSec = 0;
+  let raf = 0, lastT = 0, timeSec = 0, frameId = 0, histIdx = 0, histValid = false;
   const stats = { frames: 0, drawCalls: 0, cpu: [], gaps: [], lastTs: 0 };
 
-  function compile(vs, fs) {
+  function compile(vs, fs, tfVars) {
     const p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
       const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(sh) || "shader err");
       gl.attachShader(p, sh); gl.deleteShader(sh);
     }
+    if (tfVars) gl.transformFeedbackVaryings(p, tfVars, gl.SEPARATE_ATTRIBS);
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p) || "link err");
     const u = {};
@@ -378,9 +578,44 @@ void main() {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       return { fbo, tex, w: Math.max(1, rw), h: Math.max(1, rh) };
     };
-    const main = mk(tw, th), bloom = [mk(tw >> 1, th >> 1), mk(tw >> 2, th >> 2), mk(tw >> 3, th >> 3)];
+    const main = mk(tw, th);
+    const hist = [mk(tw, th), mk(tw, th)];
+    const caustic = mk(384, 256);
+    const bloom = [mk(tw >> 1, th >> 1), mk(tw >> 2, th >> 2), mk(tw >> 3, th >> 3)];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    fbos = { main, bloom, all: [main, ...bloom] };
+    fbos = { main, hist, caustic, bloom, all: [main, ...hist, caustic, ...bloom] };
+    histValid = false;
+  }
+
+  function setupCutTF() {
+    const init = new Float32Array(TF_COUNT * 4);
+    let s = 4242;
+    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    for (let i = 0; i < TF_COUNT; i++) {
+      init[i * 4 + 0] = 0.1 + 0.8 * rnd();
+      init[i * 4 + 1] = 0.1 + 0.8 * rnd();
+      init[i * 4 + 2] = rnd();
+      init[i * 4 + 3] = rnd();
+    }
+    const mkB = (d, u = gl.DYNAMIC_COPY) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, u); return b; };
+    const quad = mkB(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const bufs = [mkB(init), mkB(init)];
+    const tf = gl.createTransformFeedback();
+    const updVAO = [gl.createVertexArray(), gl.createVertexArray()];
+    const drwVAO = [gl.createVertexArray(), gl.createVertexArray()];
+    for (let k = 0; k < 2; k++) {
+      gl.bindVertexArray(updVAO[k]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufs[k]);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+
+      gl.bindVertexArray(drwVAO[k]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufs[k]);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(1, 1);
+    }
+    gl.bindVertexArray(null);
+    tfState = { bufs, quad, tf, updVAO, drwVAO, idx: 0 };
   }
 
   function setupGL() {
@@ -393,8 +628,27 @@ void main() {
       hdr = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(pf); gl.deleteTexture(pt);
     }
-    progs = { main: compile(FULL_VS, MAIN_FS), down: compile(FULL_VS, DOWN_FS), up: compile(FULL_VS, UP_FS), out: compile(FULL_VS, OUT_FS) };
+    progs = {
+      caustic: compile(LOUPE_CAUSTIC_VS, LOUPE_CAUSTIC_FS),
+      main: compile(FULL_VS, MAIN_FS),
+      tfUpd: compile(CUT_TF_UPD_VS, CUT_TF_UPD_FS, ["vState"]),
+      tfDrw: compile(CUT_TF_DRAW_VS, CUT_TF_DRAW_FS),
+      temporal: compile(FULL_VS, TEMPORAL_CLIP_FS),
+      down: compile(FULL_VS, DOWN_FS),
+      up: compile(FULL_VS, UP_FS),
+      out: compile(FULL_VS, OUT_FS),
+    };
     vaoFull = gl.createVertexArray();
+    const disc = buildDiscMesh(20, 48);
+    discCount = disc.idx.length;
+    vaoDisc = gl.createVertexArray();
+    gl.bindVertexArray(vaoDisc);
+    const dv = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, dv); gl.bufferData(gl.ARRAY_BUFFER, disc.vtx, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const di = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, di); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, disc.idx, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+
+    setupCutTF();
     artTex = makeTex(ART_W, ART_H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     maskTex = makeTex(PW, PH, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     distTex = makeTex(PW, PH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
@@ -407,8 +661,9 @@ void main() {
   }
 
   function ensureScene(id) {
-    if (!cache[id]) {
-      const sc = SCENES[id];
+    const key = typeof id === "string" && Object.hasOwn(SCENES, id) ? id : "fox";
+    if (!cache.has(key)) {
+      const sc = SCENES[key];
       const art = new Uint8Array(4 * ART_W * ART_H);
       for (let y = 0; y < ART_H; y++) for (let x = 0; x < ART_W; x++) {
         const c = sc.paint((x + 0.5) / 4, (y + 0.5) / 4), o = 4 * (y * ART_W + x);
@@ -422,9 +677,9 @@ void main() {
       }
       const far = (p, q) => Math.min(9, Math.round(8 * Math.hypot(px[3 * p] - px[3 * q], px[3 * p + 1] - px[3 * q + 1], px[3 * p + 2] - px[3 * q + 2])));
       const net = new PixelCut((p, q) => Math.floor(100 / (1 + far(p, q) ** 2)));
-      cache[id] = { sc, art, real, net, strokes: sc.strokes.map((s) => s.map((q) => (Array.isArray(q) ? [...q] : q))) };
+      cache.set(key, { sc, art, real, net, strokes: sc.strokes.map((s) => s.map((q) => (Array.isArray(q) ? [...q] : q))) });
     }
-    return cache[id];
+    return cache.get(key);
   }
 
   const isRim = (p) => p < PW || p >= PW * (PH - 1) || p % PW === 0 || p % PW === PW - 1;
@@ -446,7 +701,6 @@ void main() {
     net.start();
     const on = net.solve();
 
-    // Measure cut stats & build mask + BFS distance-to-cut texture
     let edges = 0, size = 0, both = 0, all = 0;
     const dist = new Uint8Array(N).fill(255), q = [];
     for (let p = 0; p < N; p++) {
@@ -484,6 +738,7 @@ void main() {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RED, gl.UNSIGNED_BYTE, distBytes);
     }
+    histValid = false;
     if (isInitial || beforeCut == null) beforeCut = net.flow;
     self.postMessage({
       type: "solved", id, cut: net.flow, before: beforeCut, edges, size,
@@ -492,10 +747,55 @@ void main() {
     });
   }
 
-  function renderFrame() {
+  function renderFrame(dt) {
     if (!gl || !fbos) return;
     const t0 = performance.now();
     let draws = 0;
+    frameId++;
+
+    // Step Transform-Feedback 2D golden photons along live Dinic min-cut distance field
+    if (tfState && !calm) {
+      const next = 1 - tfState.idx;
+      gl.useProgram(progs.tfUpd.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, distTex); gl.uniform1i(progs.tfUpd.u.uDist, 0);
+      gl.uniform1f(progs.tfUpd.u.uDt, Math.min(dt, 0.04));
+      gl.uniform1f(progs.tfUpd.u.uTime, timeSec);
+      gl.bindVertexArray(tfState.updVAO[tfState.idx]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tfState.tf);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, tfState.bufs[next]);
+      gl.enable(gl.RASTERIZER_DISCARD);
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArrays(gl.POINTS, 0, TF_COUNT);
+      gl.endTransformFeedback();
+      gl.disable(gl.RASTERIZER_DISCARD);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+      gl.bindVertexArray(null);
+      tfState.idx = next;
+      draws++;
+    }
+
+    // Pass 1: Photon-Grid Jacobian Spectral Caustics cast by the thick flint-glass loupe (RGBA16F CIE XYZ)
+    if (curView > 0.5 && hasLoupe > 0.5) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.caustic.fbo);
+      gl.viewport(0, 0, fbos.caustic.w, fbos.caustic.h);
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(progs.caustic.p);
+      gl.uniform2f(progs.caustic.u.uSize, fbos.main.w, fbos.main.h);
+      gl.uniform2fv(progs.caustic.u.uLoupe, loupe);
+      gl.bindVertexArray(vaoDisc);
+      for (let b = 0; b < 5; b++) {
+        gl.uniform1f(progs.caustic.u.uBandIdx, b);
+        gl.drawElements(gl.TRIANGLES, discCount, gl.UNSIGNED_SHORT, 0);
+        draws++;
+      }
+      gl.disable(gl.BLEND);
+    }
+
+    // Pass 2: Main Full-Res Artwork + Min-Cut + 7-Band Full-Spectral Path-Traced Loupe
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.main.fbo);
     gl.viewport(0, 0, fbos.main.w, fbos.main.h);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
@@ -503,6 +803,7 @@ void main() {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.uniform1i(progs.main.u.uArt, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.uniform1i(progs.main.u.uMask, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, distTex); gl.uniform1i(progs.main.u.uDist, 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, fbos.caustic.tex); gl.uniform1i(progs.main.u.uCaustic, 3);
     gl.uniform2f(progs.main.u.uSize, fbos.main.w, fbos.main.h);
     gl.uniform2fv(progs.main.u.uLoupe, loupe);
     gl.uniform2fv(progs.main.u.uMouse, mouseUV);
@@ -514,13 +815,46 @@ void main() {
     gl.uniform1f(progs.main.u.uDark, dark ? 1 : 0);
     gl.uniform1f(progs.main.u.uHasLoupe, hasLoupe);
     gl.uniform1f(progs.main.u.uPen, penOn);
+    gl.uniform1f(progs.main.u.uFrame, frameId);
     gl.bindVertexArray(vaoFull);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     draws++;
 
+    // Pass 2b: Draw Transform-Feedback golden photons surfing the Dinic min-cut contour
+    if (tfState) {
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(progs.tfDrw.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, distTex); gl.uniform1i(progs.tfDrw.u.uDist, 0);
+      gl.uniform2f(progs.tfDrw.u.uSize, fbos.main.w, fbos.main.h);
+      gl.uniform1f(progs.tfDrw.u.uTime, timeSec);
+      gl.uniform3fv(progs.tfDrw.u.uOutlineCol, outlineCol);
+      gl.bindVertexArray(tfState.drwVAO[tfState.idx]);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, TF_COUNT);
+      draws++;
+      gl.disable(gl.BLEND);
+    }
+
+    // Pass 3: 3x3 YCoCg Temporal Variance Clipping (converges stochastic 7-band flint lens sampling)
+    gl.bindVertexArray(vaoFull);
+    const dstHist = fbos.hist[histIdx], srcHist = fbos.hist[1 - histIdx];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dstHist.fbo);
+    gl.viewport(0, 0, dstHist.w, dstHist.h);
+    gl.useProgram(progs.temporal.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.temporal.u.uCurr, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, srcHist.tex); gl.uniform1i(progs.temporal.u.uHist, 1);
+    gl.uniform2f(progs.temporal.u.uTexel, 1 / fbos.main.w, 1 / fbos.main.h);
+    gl.uniform2f(progs.temporal.u.uMaxUV, 1, 1);
+    gl.uniform1f(progs.temporal.u.uBlend, (!histValid || calm || waveT < 0.99 || penOn > 0.5) ? 1.0 : 0.28);
+    gl.uniform1f(progs.temporal.u.uGamma, 1.15);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    draws++;
+    histValid = true;
+    histIdx = 1 - histIdx;
+
+    // Pass 4: Kawase HDR Bloom
     const bloomK = hdr ? (dark ? 0.36 : 0.22) : 0;
     if (bloomK > 0) {
-      let src = fbos.main;
+      let src = dstHist;
       gl.useProgram(progs.down.p);
       for (let i = 0; i < fbos.bloom.length; i++) {
         const dst = fbos.bloom[i];
@@ -543,7 +877,7 @@ void main() {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(progs.out.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.out.u.uTex, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dstHist.tex); gl.uniform1i(progs.out.u.uTex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbos.bloom[0].tex); gl.uniform1i(progs.out.u.uBloom, 1);
     gl.uniform1f(progs.out.u.uBloomK, bloomK); gl.uniform1f(progs.out.u.uDark, dark ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3); draws++;
@@ -562,7 +896,7 @@ void main() {
     lastT = ts; timeSec += dt;
     let moving = false;
     if (waveT < 1) { waveT = Math.min(1, waveT + dt * 1.45); moving = true; }
-    renderFrame();
+    renderFrame(dt);
     if (moving || !calm) raf = requestAnimationFrame(tick);
   }
   function wake() { if (!raf && visible && gl && !gl.isContextLost()) { lastT = 0; raf = requestAnimationFrame(tick); } }
@@ -580,7 +914,7 @@ void main() {
         w = Math.max(1, m.w); h = Math.max(1, m.h); dpr = Math.min(2, m.dpr || 1);
         resize(); wake();
       } else if (m.type === "tint") {
-        dark = !!m.dark;
+        dark = !!m.dark; histValid = false;
         if (m.edge) edgeCol = m.edge;
         if (m.outline) outlineCol = m.outline;
         wake();
@@ -590,6 +924,7 @@ void main() {
         visible = !!m.on;
         if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; stats.lastTs = 0; }
       } else if (m.type === "picture") {
+        if (typeof m.id !== "string" || !Object.hasOwn(SCENES, m.id)) return;
         curId = m.id; beforeCut = null;
         const P = ensureScene(curId);
         P.strokes = P.sc.strokes.map((s) => s.map((q) => (Array.isArray(q) ? [...q] : q)));
@@ -597,7 +932,7 @@ void main() {
         solveAndUpload(curId, true); wake();
       } else if (m.type === "view") {
         const next = m.view === "rooms" ? 1 : 0;
-        if (next !== curView) { curView = next; waveT = calm ? 1 : 0; hasLoupe = next; }
+        if (next !== curView) { curView = next; waveT = calm ? 1 : 0; hasLoupe = next; histValid = false; }
         wake();
       } else if (m.type === "strokeStart") {
         const P = ensureScene(curId);
