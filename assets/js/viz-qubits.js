@@ -55,6 +55,11 @@
   /* ------------------------------------------------------------- pictures */
   // The index of an amplitude in binary, with a letter for each bit, so that the bits of one qubit can have their own colour.
   const index = (k, i, n, x, y, look = () => "", f = 13) => range(n, (q) => ({ k: `${k}${i}-${q}`, t: "text", x: x + ((n - 1) / 2 - q) * 0.66 * f, y, s: String((i >> q) & 1), f, c: `is-code ${look(q, i)}` }));
+  // Shows another film from its beginning. The shapes that both films have move to their new places.
+  function change(player, frames, i = 0) {
+    player.touched = true; player.soft = true; player.i = i; player.setFrames(frames, true); player.soft = false;
+    if (reduced.matches) player.go(frames.length - 1, true); else player.play();
+  }
   // Buttons with a common name that stay together on a narrow screen: [[text, function], …]
   function group(T, name, list) {
     const box = V.h("span", { class: "ix-ctl is-wrap" });
@@ -306,6 +311,269 @@
     const base = player.apply; player.apply = function (f, i, instant) { base.call(this, f, i, instant); sync(); };
     board.pick((k) => { over = +k.slice(1); player.touched = true; player.pause(); draw(now(), false); });
     board.hover((k, moved) => { if (moved === false || !k || k[0] !== "h") return; const i = +k.slice(1); if (i !== over) { over = i; draw(now(), false); } });
+    player.playWhenVisible();
+  });
+
+  /* --------------------------------------------------------- register-pairs */
+  /* Registers with four amplitudes. For the qubits 2 and 3, the partners are in a second register. For the qubits 0 and 1, they're in the same
+     one, so the second register is a copy with other places. The other view is the function `times` of the chapter, with exact numbers. */
+  register("register-pairs", (fig) => {
+    const n = 4, N = 16, small = narrow(fig), W = small ? 430 : 860, H = small ? 448 : 420, F = small ? 12.5 : 13;
+    let view = "pairs", target = 2, control = null, player = null, state = null;
+    const ui = frame(fig, { title: "Pairs in the registers", tabs: [["pairs", "The pairs"], ["product", "One product"]], tab: view, onTab: (v) => { view = v; [goal, held, more].forEach((t) => (t.el.hidden = v !== "pairs")); change(player, film_()); } });
+    const board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board);
+    const matrix = GATE.random(rng(21)), first = () => { const rand = rng(4), s = new Float64Array(2 * N); range(N, (i) => { const a = 2 * Math.PI * rand(), l = 0.17 + 0.16 * rand(); s[2 * i] = l * Math.cos(a); s[2 * i + 1] = l * Math.sin(a); }); return s; }, UNIT = 0.4;
+    const r = small ? 18 : 19, X = (i) => (small ? 34 + (i % 8) * 50 + ((i % 8) >> 2) * 12 : 57 + i * 47 + (i >> 2) * 14), Y = (i) => (small ? 32 + (i >> 3) * 70 : 48);
+    const lane = small ? 48 : 66, LEFT = small ? 34 : 74, RIGHT = small ? 252 : 588, ROW = small ? { reg: 216, by: 265, prod: 306, sum: 390 } : { reg: 164, by: 217, prod: 268, sum: 358 };
+
+    /* One use of the registers, beginning at the place i: x and y with their factors, and the results. With a control on the qubit 0 or 1, the
+       lanes in which its bit is 0 get the factors 1 and 0. */
+    const starts = (t, c) => range(4, (i) => 4 * i).filter((i) => (t < 2 || !((i >> t) & 1)) && (c == null || c < 2 || (i >> c) & 1));
+    function use(s, t, c, i0) {
+      const far = 1 << t, xs = range(4, (j) => i0 + j), ys = xs.map((i) => i ^ far), on = (i) => c == null || (i >> c) & 1, get = (l) => l.map((i) => [s[2 * i], s[2 * i + 1]]), E = { a: [matrix[0], matrix[1]], b: [matrix[2], matrix[3]], c: [matrix[4], matrix[5]], d: [matrix[6], matrix[7]], 1: [1, 0], 0: [0, 0] };
+      const own = (i) => (on(i) ? ((i >> t) & 1 ? "d" : "a") : "1"), other = (i) => (on(i) ? ((i >> t) & 1 ? "c" : "b") : "0"), times = ([a, b], [p, q]) => [a * p - b * q, a * q + b * p], add = (p, q) => p.map((z, j) => [z[0] + q[j][0], z[1] + q[j][1]]);
+      const xv = get(xs), yv = get(ys), f1 = xs.map(own), g1 = xs.map(other), p1 = xv.map((z, j) => times(E[f1[j]], z)), q1 = yv.map((z, j) => times(E[g1[j]], z)), f2 = ys.map(other), g2 = ys.map(own), p2 = xv.map((z, j) => times(E[f2[j]], z)), q2 = yv.map((z, j) => times(E[g2[j]], z));
+      const o = { t, c, i0, xs, ys, xv, yv, f1, g1, p1, q1, f2, g2, p2, q2, r1: add(p1, q1), r2: add(p2, q2), before: s, after: Float64Array.from(s) };
+      xs.forEach((i, j) => o.after.set(o.r1[j], 2 * i)); if (t > 1) ys.forEach((i, j) => o.after.set(o.r2[j], 2 * i));
+      return o;
+    }
+    const load = (t, c) => (c != null && c > 1 ? `With a control on the qubit ${c}, half of the registers contain no pair of this gate. We don't even load them.`
+      : t > 1 ? `For the qubit ${t}, the partners of four neighbours are four neighbours as well. We load both groups and get a complete pair in every lane.`
+        : t === 1 ? "For the qubit 1, the partners sit in the other half of the same register. We take a copy and exchange its halves, which brings both amplitudes of a pair into the same lane."
+          : "For the qubit 0, both amplitudes of a pair sit in the same register. We take a copy and exchange the neighbours, which brings the partners into the same lane.");
+    const work = (t, c) => (c != null && c < 2 ? `The gate now has a control on the qubit ${c}. Where this bit is 0, we use the factors 1 and 0 and the amplitude comes out unchanged. This costs us nothing.`
+      : t > 1 ? "Every lane multiplies its two amplitudes by a and b and adds the results. These are the new values of the first register."
+        : "Where the bit of the target is 0, an amplitude gets the factor a and its partner b. Where it's 1, the factors are d and c.");
+    const steps = (s, t, c, i0, short) => {
+      const o = use(s, t, c, i0), make = (phase, say, ms) => ({ view: "pairs", o, phase, say, ms: short ? 0.55 * ms : ms });
+      return t > 1 ? [make("load", load(t, c), 4200), make("mul", work(t, c), 2600), make("add", work(t, c), 3400), make("mul2", "With c and d in place of a and b, the same two registers also give us the partners. Then both results go back to the array.", 2400), make("add2", "With c and d in place of a and b, the same two registers also give us the partners. Then both results go back to the array.", 1800), make("store", "With c and d in place of a and b, the same two registers also give us the partners. Then both results go back to the array.", 2600)]
+        : [make("load", load(t, c), 2600), make("swap", load(t, c), 4400), make("mul", work(t, c), 3000), make("add", work(t, c), 2200), make("store", work(t, c), 3200)];
+    };
+    const last = (l) => l[l.length - 1].o.after;
+    // The film of the pairs goes through three cases. With a setting of the reader, it goes through all registers.
+    let own = false;
+    function pairs() {
+      if (!own) { const a = steps(first(), 2, null, 0), b = steps(last(a), 0, null, 0), c = steps(last(b), 0, 1, 0); return [...a, ...b, ...c.slice(1)]; }
+      let s = state || first(); const l = [];
+      starts(target, control).forEach((i0, k) => { const a = steps(s, target, control, i0, k > 0); s = last(a); l.push(...a); });
+      return l;
+    }
+
+    /* The product of four amplitudes with r + is. All numbers have at most two decimals, so nothing is rounded. */
+    const R = 0.6, S = 0.8, A = [0.5, 0.2, -0.3, 0.4, 0.1, -0.6, 0.2, 0.3], turned = A.map((_, k) => A[k ^ 1]), cross = A.map((_, k) => (k & 1 ? S : -S)), part = turned.map((v, k) => v * cross[k]), same = A.map((v) => v * R), result = same.map((v, k) => v + part[k]);
+    const product = () => [["x", "We want to multiply four amplitudes by the same number r + is. In the register, their real and imaginary parts take turns.", 4200], ["turned", "For the terms with s, we need the two parts of every amplitude in the opposite order.", 3400], ["cross", "They are multiplied by \u2212s and s in turn, where the minus sign comes from i\u00b2 = \u22121.", 3800],
+      ["same", "A single FMA does the rest. It multiplies the first register by r and adds what we already have.", 2400], ["sum", "A single FMA does the rest. It multiplies the first register by r and adds what we already have.", 5000]].map(([phase, say, ms], i) => ({ view: "product", phase, at: i, say, ms }));
+    const film_ = () => (view === "pairs" ? pairs() : product());
+
+    function drawPairs(f, instant) {
+      const { o, phase } = f, { t, c } = o, L = [], D = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, f: F, ...m }), at = ["load", "swap", "mul", "add", "mul2", "add2", "store"].indexOf(phase), two = t > 1, stored = phase === "store", s = stored ? o.after : o.before;
+      const xl = (j) => LEFT + j * lane, xr = (j) => RIGHT + j * lane, look = (q) => (q === t ? `is-strong ${TARGET}` : q === c ? `is-strong ${CONTROL}` : ""), far = (1 << t) & 3;
+      const never = (i) => c != null && c > 1 && !((i >> c) & 1), now = new Set(two ? [...o.xs, ...o.ys] : o.xs);
+      range(N, (i) => { D.push({ k: i, x: X(i), y: Y(i), r, re: s[2 * i] / UNIT, im: s[2 * i + 1] / UNIT, o: never(i) ? 0.22 : now.has(i) ? 1 : 0.5, delay: stored && now.has(i) ? 0.55 : 0, time: stored ? 0.3 : 0.5 }); L.push(...index("i", i, n, X(i), Y(i) + r + 13, look, small ? 11.5 : 12.5).map((q) => ({ ...q, o: never(i) ? 0.4 : 1 }))); });
+      const box = (k, l, x0, x1, y, h, hue, more) => L.push({ k, t: "area", x: x0 - l, y: y - h / 2, w: x1 - x0 + 2 * l, h, r: 9, c: hue, ...more });
+      box("bx", small ? 23 : 25, X(o.i0), X(o.i0 + 3), Y(o.i0) + 8, small ? 66 : 74, "is-line is-cur");
+      if (two) box("by", small ? 23 : 25, X(o.ys[0]), X(o.ys[3]), Y(o.ys[0]) + 8, small ? 66 : 74, "is-line is-c1");
+      // The registers, the factors, the products and the sums.
+      const pad = lane / 2 + 4, name = two ? "the register y" : phase === "load" ? "a copy of x" : t === 0 ? "neighbours exchanged" : "halves exchanged";
+      box("rx", pad, xl(0), xl(3), ROW.reg, small ? 66 : 70, "is-cur"); box("ry", pad, xr(0), xr(3), ROW.reg, small ? 66 : 70, two ? "is-c1" : "");
+      text("nx", xl(0) - pad + 2, ROW.reg - (small ? 44 : 48), "the register x", { a: "start", c: "is-strong" }); text("ny", xr(0) - pad + 2, ROW.reg - (small ? 44 : 48), name, { a: "start", c: "is-strong" });
+      const second = phase === "mul2" || phase === "add2" || (stored && two), fac = second ? [o.f2, o.g2] : [o.f1, o.g1], works = at >= 2;
+      const order = phase === "load" && !two ? o.xs : o.ys, place = (i) => order.indexOf(i);
+      range(4, (j) => {
+        const lab = (k, i, x) => L.push(...index(k, i, n, x, ROW.reg + (small ? 24 : 26), look, small ? 11 : 12).map((q) => ({ ...q, time: 0.8, ease: "io" })));
+        D.push({ k: `x${j}`, x: xl(j), y: ROW.reg - 8, r, re: o.xv[j][0] / UNIT, im: o.xv[j][1] / UNIT, ...(phase === "load" ? {} : {}) });
+        const i = o.ys[j], jr = place(i); D.push({ k: `y${i}`, x: xr(jr), y: ROW.reg - 8, r, re: o.yv[j][0] / UNIT, im: o.yv[j][1] / UNIT, hop: phase === "swap" ? (jr % 2 ? 12 : -12) : 0 });
+        lab("lx", o.xs[j], xl(j)); lab("ly", i, xr(jr));
+        if (works) for (const [k, x, v] of [["f", xl(j), fac[0][j]], ["g", xr(j), fac[1][j]]]) L.push({ k: `${k}${j}`, t: "cell", x, y: ROW.by, w: small ? 26 : 32, h: small ? 22 : 24, r: 6, s: `\u00b7 ${v}`, f: small ? 12 : 13, c: v === "0" || v === "1" ? `is-mono ${CONTROL}` : "is-mono", delay: 0.05 * j });
+      });
+      const goal = (list, side, y) => range(4, (j) => [side(j), y, list[j]]), put = (k, list, o_ = 1, more) => list.forEach(([x, y, v], j) => D.push({ k: `${k}${j}`, x, y, r, re: v[0] / UNIT, im: v[1] / UNIT, o: o_, ...more }));
+      const reg = ROW.reg - 8, home = (l, v) => l.map((i, j) => [X(i), Y(i), v[j]]);
+      if (at < 2) { put("p", goal(o.xv, xl, reg), 0); put("q", goal(o.ys.map((i, j) => o.yv[j]), xr, reg), 0); }
+      if (phase === "mul") { put("p", goal(o.p1, xl, ROW.prod)); put("q", goal(o.q1, xr, ROW.prod)); }
+      if (at >= 3 && !stored) { put("p", goal(o.r1, xl, ROW.sum)); if (phase === "add") put("q", goal(o.r1, xl, ROW.sum), 0); }
+      if (two && phase === "add") { put("P", goal(o.xv, xl, reg), 0); put("Q", goal(o.yv, xr, reg), 0); }
+      if (phase === "mul2") { put("P", goal(o.p2, xl, ROW.prod)); put("Q", goal(o.q2, xr, ROW.prod)); }
+      if (phase === "add2") { put("P", goal(o.r2, xr, ROW.sum), 0); put("Q", goal(o.r2, xr, ROW.sum)); }
+      if (stored) { put("p", home(o.xs, o.r1), 1, { time: 0.8 }); if (two) put("Q", home(o.ys, o.r2), 1, { time: 0.8 }); }
+      const sum1 = at >= 3, sum2 = at >= 5 && two;
+      box("sx", pad, xl(0), xl(3), ROW.sum, small ? 48 : 52, sum1 ? "is-cur" : "", { o: at >= 2 ? 1 : 0.4 }); text("tx", xl(0) - pad + 2, ROW.sum - (small ? 35 : 38), two ? "the new x" : "the new x", { a: "start", c: sum1 ? "is-strong" : "", o: at >= 2 ? 1 : 0.4 });
+      if (two) { box("sy", pad, xr(0), xr(3), ROW.sum, small ? 48 : 52, sum2 ? "is-c1" : "", { o: at >= 2 ? 1 : 0.4 }); text("ty", xr(0) - pad + 2, ROW.sum - (small ? 35 : 38), "the new y", { a: "start", c: sum2 ? "is-strong" : "", o: at >= 2 ? 1 : 0.4 }); }
+      if (works && !small) text("plus", (xl(3) + xr(0)) / 2, ROW.prod, "+", { f: 20, c: "is-strong", o: phase === "mul" || phase === "mul2" ? 1 : 0 });
+      dials.set(D, { instant, time: 0.8 }); board.draw(L, instant);
+      const used = starts(t, c).length * (two ? 2 : 1);
+      show([["pairs in one step", two ? "4" : "2"], [small ? "registers" : "registers that the gate loads", used === 4 ? "4" : `${used} of 4`]]);
+    }
+
+    function drawProduct(f, instant) {
+      const L = [], q = small ? { x: 29, w: 45, h: 27, step: 49, gap: 5, y: [52, 118, 172, 232, 312, 388], left: 6 } : { x: 236, w: 66, h: 32, step: 72, gap: 10, y: [44, 112, 164, 216, 290, 364], left: 24 }, x = (k) => q.x + k * q.step + (k >> 1) * q.gap, cell = (k, i, y, v, c, more) => L.push({ k: `${k}${i}`, t: "cell", x: x(i), y, w: q.w, h: q.h, r: 6, s: num(fixed(v, 2).replace(/^-?0\.00$/, "0.00")), f: small ? 11.5 : 13, c: `is-mono ${c}`, ...more });
+      const label = (k, y, s, on) => L.push({ k, t: "text", x: q.left, y: small ? y - 24 : y, s, a: "start", f: F, c: on ? "is-strong" : "" }), at = f.at, imag = (i) => (i & 1 ? "is-c6" : "is-c5");
+      label("l0", q.y[0], small ? "x: real and imaginary parts" : "four amplitudes x", at === 0);
+      A.forEach((v, i) => cell("a", i, q.y[0], v, imag(i)));
+      if (at >= 1) { label("l1", q.y[1], small ? "the two parts exchanged" : "the two parts exchanged", at === 1); A.forEach((v, i) => cell("t", i ^ 1, q.y[1], v, imag(i), { k: `t${i}`, ...(instant ? {} : { start: [x(i), q.y[0]], time: 0.9, ease: "io" }) })); }
+      if (at >= 2) { label("l2", q.y[2] + (small ? 6 : 0), small ? "" : "times \u2212s and s", at === 2); cross.forEach((v, i) => L.push({ k: `c${i}`, t: "text", x: x(i), y: q.y[2], s: `\u00b7 ${num(v)}`, f: small ? 11.5 : 13, c: "is-code" })); label("l3", q.y[3], small ? "times \u2212s and s" : "", at === 2); part.forEach((v, i) => cell("p", i, q.y[3], v, "", instant ? {} : { start: [x(i), q.y[1]], time: 0.7, ease: "io" })); }
+      if (at >= 3) { label("l4", q.y[4], small ? `x times r = ${R}` : `x times r = ${R}`, at === 3); same.forEach((v, i) => cell("s", i, q.y[4], v, "", instant ? {} : { start: [x(i), q.y[0]], time: 0.9, ease: "io" })); }
+      if (at >= 4) { label("l5", q.y[5], small ? "the sum: (r + is) x" : "the sum: (r + is) x", true); result.forEach((v, i) => cell("r", i, q.y[5], v, `is-f ${imag(i)}`, { g: 0.12, delay: instant ? 0 : 0.05 * i })); }
+      dials.set([], { instant: true }); board.draw(L, instant);
+      show([["r", String(R)], ["s", String(S)], ["exchanges", at >= 1 ? "1" : "0"], ["multiplications", at >= 3 ? "2" : at === 2 ? "1" : "0"], [small ? "with FMA" : "of these with an FMA", at >= 3 ? "1" : "0"]]);
+    }
+    // The buttons follow the film.
+    const draw = (f, instant) => { (f.view === "pairs" ? drawPairs : drawProduct)(f, instant); ui.setCaption(f.say); if (f.o) { goal.set(f.o.t); held.set(f.o.c == null ? "none" : f.o.c); } };
+    const T = tools(ui), renew = () => { own = true; state = first(); change(player, film_()); };
+    const goal = T.toggle("Target", range(4, (q) => [q, String(q)]), target, (v) => { target = +v; if (control === target) { control = null; held.set("none"); } renew(); });
+    const held = T.toggle("Control", [["none", "none"], ...range(4, (q) => [q, String(q)])], "none", (v) => { control = v === "none" ? null : +v; if (control === target) { target = (target + 1) % 4; goal.set(target); } renew(); });
+    const more = { el: T.button("Next register", () => { const f = player.frames[player.i], i = player.frames.findIndex((g, k) => k > player.i && g.o !== f.o); if (i < 0) player.go(0); else player.go(i); player.touched = true; player.play(); }) };
+    player = story(fig, film_(), draw, 2000);
+    player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------ pairs-for-threads */
+  /* The 16 pairs of a gate and four threads, in two versions of the loop. Whole blocks are divided as in OpenMP with a static schedule. With
+     numbers, a thread gets four pairs for every target, and it finds them by putting a 0 between the bits of the number. */
+  register("pairs-for-threads", (fig) => {
+    const n = 5, N = 32, P = 16, TH = 4, small = narrow(fig), W = small ? 430 : 860, H = small ? 532 : 424, F = small ? 12.5 : 13;
+    let view = "blocks", target = 4, chosen = 13, own = false, player = null;
+    const ui = frame(fig, { title: "Who gets which pairs?", tabs: [["blocks", "Whole blocks"], ["pairs", "Numbered pairs"]], tab: view, onTab: (v) => { view = v; own = false; change(player, film_()); } });
+    const board = new Board(ui, W, H), show = facts(ui.stage), hue = (t) => `var(--vz-c${t})`;
+    const step = small ? 26 : 26, X = (i) => (small ? 7 + ((i % 16) + 0.5) * step : 14 + (i + 0.5) * step), Y = (i) => (small ? 92 + (i >> 4) * 86 : 118);
+    // Without the bits of a number, the lines of the threads have more room.
+    const room = (v) => (small ? { x: 72, y: 254, w: 22, ...(v === "blocks" ? { d: 50, h: 30 } : { d: 26, h: 18 }) } : { x: 104, w: 45, ...(v === "blocks" ? { y: 206, d: 50, h: 32 } : { y: 190, d: 27, h: 19 }) });
+    const lowOf = (j, t) => ((j >> t) << (t + 1)) | (j & ((1 << t) - 1));                 // the first index of the pair j
+    // The pairs of each thread, in the order in which it works on them.
+    function plan(t, v) {
+      if (v === "pairs") return range(TH, (w) => range(P / TH, (k) => (w * P) / TH + k));
+      const size = 1 << t, blocks = P / size, most = Math.ceil(blocks / TH), l = range(TH, () => []);
+      range(blocks, (b) => { const w = blocks >= TH ? Math.floor(b / most) : b; range(size, (k) => l[w].push(b * size + k)); });
+      return l;
+    }
+    const BLOCKS = [(b) => "For the qubit 0, a block is just a single pair and every thread gets four of them.", () => "For the qubit 1, there are eight blocks with two pairs each. Dividing them among four threads is still easy.", () => "A loop over the blocks can be divided among the threads. For the qubit 2, every thread gets one block and all of them finish together.",
+      () => "For the qubit 3, there are only two blocks left. Two of the threads get nothing at all and wait for the others (red).", () => "The highest qubit leaves us with a single block, which means that one thread does all the work. The other three wait (red)."];
+    const PAIRS = (t, k) => (k === 0 ? "We number the pairs and divide the numbers. Every thread gets four of them, no matter which qubit is the target." : k === 1 ? "But where is the pair with a given number? We open a gap between its bits, at the place of the target, and put a 0 into it (yellow). This is the index of the first amplitude." : "Another target only moves the gap (yellow). With a 0 in it we get the first amplitude of the pair, with a 1 its partner.");
+    function film_() {
+      const L = [], list = own ? [target] : view === "blocks" ? [2, 3, 4] : [2, 3, 4];
+      list.forEach((t, k) => {
+        const p = plan(t, view), end = Math.max(...p.map((l) => l.length));
+        if (view === "blocks") { L.push({ view, t, p, end, now: 0, say: BLOCKS[t](), hold: 1.6 }); range(end, (i) => L.push({ view, t, p, end, now: i + 1, say: BLOCKS[t](), hold: i + 1 < end ? (end > 8 ? 0.26 : 0.42) : 2.6 })); }
+        else {
+          if (!k && !own) { L.push({ view, t, p, end, now: 0, say: PAIRS(t, 0), hold: 1.6 }); range(end, (i) => L.push({ view, t, p, end, now: i + 1, say: PAIRS(t, 0), hold: i + 1 < end ? 0.5 : 2.4 })); }
+          for (const gap of [0, 1]) L.push({ view, t, p, end, now: end, j: chosen, gap, say: PAIRS(t, k && !own ? 2 : 1), hold: gap ? (k || own ? 3.6 : 5) : 1.6 });
+        }
+      });
+      return L;
+    }
+    function draw(f, instant) {
+      const { t, p, now, end } = f, C = room(f.view), half = 1 << t, L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), live = !instant, who = new Map(), when = new Map();
+      p.forEach((l, w) => l.forEach((j, k) => { who.set(j, w); when.set(j, k); }));
+      const pairOf = (i) => { const low = i & ~half; return ((low >> (t + 1)) << t) | (low & (half - 1)); }, mark = f.j != null ? f.j : null;
+      text("t0", small ? 8 : 14, 13, "a state with 32 amplitudes", { c: "is-strong" });
+      // The pairs as arcs. On a phone, the two halves of the state are below each other.
+      range(P, (j) => {
+        const a = lowOf(j, t), b = a | half, w = who.get(j), k = when.get(j), done = k < now, hot = k === now - 1 && now <= end && mark == null, same = Y(a) === Y(b), far = X(b) - X(a), on = mark == null || mark === j, rise = same ? 8 + 0.155 * far : 0, y = Y(a) - 14;
+        const more = { c: `is-c${w}${on && mark === j ? " is-bold" : ""}`, o: mark != null ? (on ? 1 : 0.16) : done ? 0.95 : 0.26, g: hot || mark === j ? 0.35 : 0, time: 0.6, ease: "io" };
+        L.push(same ? { k: `a${j}`, t: "line", x: X(a), y, x2: X(b), y2: y, q: [(X(a) + X(b)) / 2, y - 2 * rise], ...more } : { k: `a${j}`, t: "line", x: X(a), y: Y(a) + 28, x2: X(b), y2: Y(b) - 14, q: [X(a), (Y(a) + Y(b)) / 2 + 7], ...more });
+      });
+      range(N, (i) => {
+        const j = pairOf(i), w = who.get(j), k = when.get(j), done = k < now, hot = k === now - 1 && mark == null, on = mark == null || mark === j;
+        L.push({ k: `c${i}`, t: "cell", x: X(i), y: Y(i), w: step - 3, h: 22, r: 5, c: `is-thin ${done || mark === j ? "is-f " : ""}is-c${w}`, o: mark != null ? (on ? 1 : 0.3) : 1, g: hot || mark === j ? 0.4 : 0 });
+        text(`n${i}`, X(i), Y(i) + 20, String(i), { a: "middle", f: small ? 10.5 : 11, c: mark === j ? "is-num is-strong" : "is-tick" });
+        L.push({ k: `h${i}`, t: "area", x: X(i) - step / 2, y: Y(i) - 13, w: step, h: 42, r: 4, c: "is-soft is-pick", o: 0.01, say: `the amplitude ${i}` });
+      });
+      // One line of time for each thread, with a place for each pair.
+      text("t1", small ? 8 : 14, C.y - C.h / 2 - 12, "time", { c: "is-strong" });
+      p.forEach((l, w) => {
+        const y = C.y + w * C.d;
+        text(`w${w}`, small ? 8 : 14, y + 0.5, `thread ${w}`, { c: `is-c${w}` });
+        L.push({ k: `r${w}`, t: "area", x: C.x, y: y - C.h / 2, w: P * C.w, h: C.h, r: 4, c: "is-soft" });
+        range(P, (k) => { const j = l[k], on = j != null && k < now; L.push({ k: `s${w}-${k}`, t: "area", x: C.x + k * C.w + 1, y: y - C.h / 2, w: C.w - 2, h: C.h, r: 4, c: "bd-solid", tone: hue(w), o: on ? 1 : 0.001, g: on && k === now - 1 && mark == null ? 0.3 : 0 }); });
+        const idle = Math.max(0, now - l.length);
+        L.push({ k: `i${w}`, t: "area", x: C.x + l.length * C.w + 1, y: y - C.h / 2, w: Math.max(0.01, idle * C.w - 2), h: C.h, r: 4, c: "is-bad", o: idle ? 1 : 0, time: 0.25, ease: "lin" });
+        if (idle * C.w > 60) text(`v${w}`, C.x + l.length * C.w + 9, y + 0.5, "waits", { f: 11.5, c: "is-bad" });
+      });
+      // The number of a pair, and the index of its first amplitude.
+      if (mark != null) {
+        const B = small ? { x: 62, y: 400, d: 40, w: 32 } : { x: 430, y: 340, d: 46, w: 36 }, bx = (q) => B.x + (n - 1 - q) * B.d, open = f.gap, i = lowOf(mark, t);
+        const yb = B.y + (small ? 62 : 0), xb = small ? 0 : 0, tone = `is-c${who.get(mark)}`;
+        text("m0", small ? 8 : 14, B.y - (small ? 32 : 0), small ? `the pair number ${mark}` : `the pair number ${mark} and its bits`, { c: "is-strong" });
+        range(4, (q) => { const up = open && q >= t; L.push({ k: `b${q}`, t: "cell", x: bx(q + (up ? 1 : 0)), y: B.y, w: B.w, h: B.w, r: 6, s: String((mark >> q) & 1), f: 16, c: `is-mono ${tone}`, time: 0.7, ease: "io" }); });
+        L.push({ k: "gap", t: "cell", x: bx(t), y: B.y, w: B.w, h: B.w, r: 6, s: "0", f: 16, c: "is-mono is-f is-c3", o: open ? 1 : 0, g: open ? 0.4 : 0, delay: live && open ? 0.55 : 0, ...(live ? { start: [bx(t), B.y - 40] } : {}) });
+        text("m1", small ? 8 : 700, small ? B.y + 46 : B.y - 11, open ? `first amplitude: ${i}` : "", { c: "is-strong", delay: live ? 0.8 : 0 }); text("m2", small ? 200 : 700, small ? B.y + 46 : B.y + 11, open ? `partner: ${i} + ${half} = ${i + half}` : "", { delay: live ? 0.8 : 0 });
+        if (!small) text("m3", 14, B.y + 38, "Click on an amplitude to see the number of its pair.", { f: 12, c: "is-screen" });
+      }
+      board.draw(L, instant);
+      goal.set(t);                                                      // the buttons follow the film
+      show([["target", `qubit ${t}`], ...(view === "blocks" ? [["blocks", String(P >> t)]] : []), [small ? "slowest thread" : "pairs of the slowest thread", String(end)], ["waiting", `${p.filter((l) => l.length < end).length} threads`]]);
+      ui.setCaption(f.say);
+    }
+    const T = tools(ui);
+    const goal = T.toggle("Target", range(5, (q) => [q, String(q)]), null, (v) => { target = +v; own = true; change(player, film_()); });
+    player = film(fig, film_(), 1000, draw);
+    board.pick((k) => { const i = +k.slice(1), f = player.frames[player.i], t = f.t, low = i & ~(1 << t); chosen = ((low >> (t + 1)) << t) | (low & ((1 << t) - 1)); if (view !== "pairs") return; target = t; own = true; const l = film_(); player.touched = true; player.pause(); swap(player, l, l.length - 1); });
+    player.playWhenVisible();
+  });
+
+  /* ----------------------------------------------------------- fused-matrix */
+  /* A circuit with 4 qubits and 17 gates. The gates that only have marked qubits are multiplied into one matrix, up to the first gate that
+     connects a marked qubit with another one. Then each group of amplitudes goes through this matrix once. */
+  register("fused-matrix", (fig) => {
+    const n = 4, N = 16, small = narrow(fig), W = small ? 430 : 860, H = small ? 520 : 420, F = small ? 12.5 : 13;
+    const ui = frame(fig, { title: "Many gates in one matrix" }), board = new Board(ui, W, H), show = facts(ui.stage), cells = new Dials(board, { plain: true }), dials = new Dials(board);
+    const rand = rng(12), U = (...l) => l.map((q) => gate("U", GATE.random(rand), q)), Z = (a, b) => [gate("Z", GATE.Z(), a, [b])], gates = [...U(0, 1, 2, 3), ...Z(0, 1), ...Z(1, 2), ...U(0, 1, 2), ...Z(0, 1), ...U(0, 1), ...Z(2, 3), ...U(0, 1, 2, 3)];
+    const C = small ? { x: 48, y: 40, w: 57, d: 27, box: 20 } : { x: 62, y: 44, w: 63, d: 34, box: 25 }, y = (q) => C.y + q * C.d;
+    const X = (() => { const free = range(n, () => 0); return gates.map((g) => { const [a, b] = [qubitsOf(g)[0], qubitsOf(g).at(-1)], l = range(b - a + 1, (i) => a + i), at = Math.max(...l.map((q) => free[q])); l.forEach((q) => (free[q] = at + 1)); return C.x + at * C.w; }); })();
+    const Q = small ? { x: 10, y: 292, s: 164 } : { x: 40, y: 212, s: 184 }, V1 = small ? 198 : 262, V2 = small ? 236 : 336;
+    const place = (i) => (small ? [289 + (i % 4) * 37, 304 + (i >> 2) * 46] : [462 + (i % 8) * 51, 244 + (i >> 3) * 92]), r = small ? 14 : 19;
+    const start = (() => { const q = rng(15), s = new Float64Array(2 * N); range(N, (i) => { const a = 2 * Math.PI * q(), l = 0.14 + 0.2 * q(); s[2 * i] = l * Math.cos(a); s[2 * i + 1] = l * Math.sin(a); }); return s; })(), UNIT = 0.42;
+    const marked = new Set([0, 1, 2]);
+    let player = null, plan = null;
+
+    function build() {
+      const M = [...marked].sort((a, b) => a - b), m = M.length, size = 1 << m, taken = []; let stop = null;
+      for (let i = 0; i < gates.length && stop == null; i++) { const own = qubitsOf(gates[i]).filter((q) => marked.has(q)).length; if (own === qubitsOf(gates[i]).length) taken.push(i); else if (own) stop = i; }
+      // The columns of the matrix are the results for the unit vectors, so each gate changes all of them.
+      const local = (g) => ({ ...g, t: M.indexOf(g.t), mask: sum(g.c.map((q) => 1 << M.indexOf(q))) }), mats = [range(size, (c) => begin(m, c))];
+      taken.forEach((i) => mats.push(mats[mats.length - 1].map((col) => run(col, [local(gates[i])]))));
+      const outer = range(n).filter((q) => !marked.has(q)), groups = range(N / size, (g) => range(size, (l) => sum(M.map((q, k) => ((l >> k) & 1) << q)) + sum(outer.map((q, k) => ((g >> k) & 1) << q))));
+      const states = [start]; groups.forEach((g) => { const s = Float64Array.from(states[states.length - 1]), M_ = mats[mats.length - 1]; g.forEach((i, row) => { let a = 0, b = 0; g.forEach((j, c) => { const [p, q] = [M_[c][2 * row], M_[c][2 * row + 1]], [u, v] = [start[2 * j], start[2 * j + 1]]; a += p * u - q * v; b += p * v + q * u; }); s[2 * i] = a; s[2 * i + 1] = b; }); states.push(s); });
+      const random = taken.filter((i) => gates[i].u === "U").length;
+      plan = { M, m, size, taken, stop, mats, groups, states, ops: [14 * random, 8 * size - 2], bytes: [16 * taken.length, 16], full: mats.map((q) => sum(q.map((c) => chances(c).filter((p) => p > 1e-18).length))) };
+    }
+    function film_() {
+      build();
+      const { taken, groups, size, ops } = plan, k = taken.length, rows = word(size), ratio = ops[1] / ops[0];
+      const s1 = `We have marked ${word(plan.m)} qubits. As long as a gate has no other qubits, we can multiply it into a single matrix with ${rows} rows.`, s2 = plan.stop == null ? s1 : `${nameOf(gates[plan.stop]).replace(/^t/, "T")} connects a marked qubit with another one. This is where we have to stop.`;
+      const s3 = `Now the state goes through the matrix, ${rows} amplitudes at a time. Their indices only differ in the marked bits (yellow).`;
+      const s4 = `A single pass over the memory now does the work of ${word(k)}. ${ratio < 0.9 ? "It even saves some of the arithmetic." : ratio < 1.15 ? "The arithmetic stays about the same." : "The price is a little more arithmetic."}`;
+      return [{ k: 0, say: s1, hold: 2.6 }, ...taken.map((_, i) => ({ k: i + 1, say: s1, hold: i < 2 ? 1.1 : k > 5 ? 0.7 : 1.1 })), { k, stop: true, say: s2, hold: 3.6 },
+        ...groups.flatMap((_, g) => [{ k, g, phase: "pick", say: s3, hold: g ? 0.9 : 2.2 }, { k, g, phase: "times", say: s3, hold: g ? 0.8 : 1.8 }]), { k, g: groups.length, phase: "end", say: s4, hold: 5 }];
+    }
+    function draw(f, instant) {
+      const L = [], { M, m, size, taken, groups, states } = plan, text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), end = f.phase === "end", busy = f.phase === "pick" || f.phase === "times";
+      // The circuit. The marked lines are yellow, and the gates in the matrix are blue.
+      range(n, (q) => { const on = marked.has(q); L.push({ k: `w${q}`, t: "line", x: C.x - 26, y: y(q), x2: C.x + 6 * C.w + 26, y2: y(q), c: on ? TARGET : "is-axis", w: on ? 2.2 : 1, o: on ? 0.8 : 1 }); text(`n${q}`, C.x - 34, y(q) + 0.5, String(q), { a: "end", c: on ? `is-code ${TARGET}` : "is-code", f: on ? 15 : 13 }); });
+      gates.forEach((g, i) => { const k = taken.indexOf(i), on = k >= 0 && k < f.k, now = k >= 0 && k === f.k - 1 && !f.stop && f.g == null, stop = f.stop && i === plan.stop, later = plan.stop != null && i >= plan.stop; drawGate(L, `g${i}`, g, X[i], y, { size: C.box, r: small ? 4 : 4.8, c: on ? "is-f is-c5" : "", o: on || stop ? 1 : k >= 0 ? 0.9 : later || (f.k && k < 0) ? 0.45 : 0.75, light: now ? 0.6 : 0 });
+        if (stop) { const q = qubitsOf(g), e = C.box / 2 + 2; L.push({ k: "stop", t: "area", x: X[i] - e, y: y(q[0]) - e, w: 2 * e, h: y(q.at(-1)) - y(q[0]) + 2 * e, r: 8, c: "is-line is-cur", g: 0.4 }); } });
+      // What the gates cost for each amplitude, one by one and together.
+      const B = small ? { x: 92, w: 268, y: [178, 196, 236, 254], t: [160, 218], h: 12, left: 10 } : { x: 606, w: 196, y: [48, 70, 124, 146], t: [28, 104], h: 15, left: 520 }, done = taken.slice(0, f.k).filter((i) => gates[i].u === "U").length, vals = [14 * done, f.k ? plan.ops[1] : 0, 16 * f.k, f.k ? 16 : 0], most = [Math.max(...plan.ops), 0, Math.max(...plan.bytes)];
+      text("b0", B.left, B.t[0], "operations for each amplitude", { c: "is-strong" }); text("b1", B.left, B.t[1], "bytes for each amplitude", { c: "is-strong" });
+      vals.forEach((v, i) => { const w = (B.w * v) / most[i & 2]; text(`bn${i}`, B.left, B.y[i], i & 1 ? "one matrix" : "one by one", { f: 12 }); L.push({ k: `bb${i}`, t: "area", x: B.x, y: B.y[i] - B.h / 2, w: Math.max(w, 0.01), h: B.h, r: 3, c: "bd-solid", tone: i & 1 ? "var(--vz-c5)" : BAR, time: 0.5, ease: "io" }); text(`bv${i}`, B.x + w + 7, B.y[i], String(v), { c: "is-num", o: f.k ? 1 : 0, time: 0.5, ease: "io" }); });
+      // The matrix.
+      const A = plan.mats[f.k], q = Q.s / size;
+      text("t1", Q.x - 2, Q.y - 17, "the matrix", { c: "is-strong" }); L.push({ k: "qb", t: "area", x: Q.x - 4, y: Q.y - 4, w: Q.s + 8, h: Q.s + 8, r: 7, c: "is-soft" });
+      cells.set(range(size * size, (i) => { const row = Math.floor(i / size), c = i % size, re = A[c][2 * row], im = A[c][2 * row + 1], l = Math.hypot(re, im); return { k: `${m}-${i}`, x: Q.x + (c + 0.5) * q, y: Q.y + (row + 0.5) * q, r: q / 2 - 0.6, re, im, o: l > 1e-9 ? 1 : 0 }; }), { instant, time: 0.45 });
+      // The state, and the group that goes through the matrix.
+      const g = f.g ?? -1, s = states[Math.max(0, Math.min(g + (f.phase === "times" ? 1 : 0), groups.length))], now = busy ? groups[g] : [], vy = (row) => Q.y + (row + 0.5) * q, vr = Math.min(q / 2 - 1.5, r);
+      text("t2", small ? 270 : 440, Q.y - (small ? 17 : 17), "the state", { c: "is-strong" });
+      dials.set(range(N, (i) => { const row = now.indexOf(i), [x, yy] = row < 0 ? place(i) : [f.phase === "pick" ? V1 : V2, vy(row)]; return { k: i, x, y: yy, r: row < 0 ? r : vr, re: s[2 * i] / UNIT, im: s[2 * i + 1] / UNIT, o: busy && row < 0 ? 0.75 : 1, g: row >= 0 ? 0.25 : 0 }; }), { instant, time: 0.8 });
+      range(N, (i) => { const [x, yy] = place(i); L.push(...index("i", i, n, x, yy + r + (small ? 11 : 14), (b) => (marked.has(b) ? `is-strong ${TARGET}` : ""), small ? 10.5 : 12.5)); if (now.includes(i)) L.push({ k: `h${i}`, t: "dot", x, y: yy, r: r - 1, c: "is-ghost" }); });
+      if (busy && !small) text("eq", (V1 + V2) / 2, Q.y + Q.s / 2, "\u2192", { a: "middle", f: 17, c: "is-strong", o: f.phase === "times" ? 1 : 0.3 });
+      board.draw(L, instant);
+      show([[small ? "gates in the matrix" : "gates in the matrix", String(f.k)], [small ? "not 0" : "elements that aren't 0", `${plan.full[f.k]} of ${size * size}`], ["passes", end ? `1 instead of ${taken.length}` : "0"]]);
+      ui.setCaption(f.say);
+    }
+    const T = tools(ui), off = () => [0, 1, 2, 3].filter((q) => (marked.size > 2 ? !marked.has(q) : marked.has(q)));
+    const pick = flags(T, "Marked qubits", [0, 1, 2, 3], marked, () => { pick.show(off()); change(player, film_()); });
+    pick.show(off());
+    T.button("Fuse", () => { player.go(0); player.touched = true; player.play(); });
+    player = film(fig, film_(), 1000, draw);
     player.playWhenVisible();
   });
 

@@ -49,7 +49,7 @@ hash:
   /assets/js/viz-parse.js: 405f611e07
   /assets/js/viz-paths.js: 1e6cddc062
   /assets/js/viz-perf.js: 28690368ba
-  /assets/js/viz-qubits.js: a5eac0c359
+  /assets/js/viz-qubits.js: cefb395fc9
   /assets/js/viz-query.js: ef41caa988
   /assets/js/viz-queues.js: c7d43141d8
   /assets/js/viz-recursion.js: 616a12de94
@@ -186,6 +186,7 @@ viz:
   fma-accumulators: vector
   ford-fulkerson: flow
   forward-push: web
+  fused-matrix: qubits
   fused-query: columns
   fuzz-loop: memory
   gap-buffer: lists
@@ -300,6 +301,7 @@ viz:
   page-cache: heap
   page-shards: service
   pair-forces: lanes
+  pairs-for-threads: qubits
   parentheses: choices
   parse-race: parse
   partition-inplace: sort
@@ -337,6 +339,7 @@ viz:
   reduce-levels: scan
   reduced-costs: speedups
   register-list: nearest
+  register-pairs: qubits
   relabel: union
   residual: flow
   restaurant: sorting
