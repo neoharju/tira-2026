@@ -12,6 +12,8 @@
 
    All positions are CSS pixels of the figure. Colours are linear. */
 "use strict";
+importScripts("./spectral-lib.js");
+const SPEC_GLSL = self.TiraSpectral.SPECTRAL_CORE_GLSL;
 
 /* ----------------------------------------------------------------- shaders */
 const HEAD = `#version 300 es
@@ -52,13 +54,18 @@ layout(location=3) in vec4 aFill;
 layout(location=4) in vec4 aStroke;
 layout(location=5) in vec4 aMisc;    // kind, opacity, flat, pulse
 layout(location=6) in vec4 aMove;    // the way back to its place a moment ago, and the speed (0 to 1)
-uniform float uMode;                 // 0: picture, 1: shadow, 2: light
+uniform float uMode;                 // 0: optical crystal, 1: shadow, 2: floor light, 3: spectral XYZ caustics
 out vec2 vP; out vec2 vWorld;
 flat out vec4 vRect; flat out vec4 vShape; flat out vec4 vFill; flat out vec4 vStroke; flat out vec4 vMisc; flat out vec3 vMove;
 void main() {
   float pad = 2. + aShape.y;
   vec2 c = aRect.xy, more = vec2(0.);
-  if (uMode > 1.5) { pad = 3.2 * (20. + .55 * min(aRect.z, aRect.w) + .1 * max(aRect.z, aRect.w)); more = aMove.xy * .5; }
+  if (uMode > 2.5) {
+    // Spectral photon-grid caustic footprint shifted away from overhead lamp
+    pad = 22. + 32. * aShape.z + 18. * aShape.w;
+    c += normalize(aRect.xy - uLight.xy + vec2(.001, 90.)) * (5. + 18. * aShape.z);
+  }
+  else if (uMode > 1.5) { pad = 3.2 * (20. + .55 * min(aRect.z, aRect.w) + .1 * max(aRect.z, aRect.w)); more = aMove.xy * .5; }
   else if (uMode > .5) { pad = 10. + 34. * aShape.z; c += normalize(aRect.xy - uLight.xy + vec2(.001, 90.)) * (1.5 + 13. * aShape.z); }
   else c.y -= 2.4 * aShape.z;        // a token that is higher moves up a little
   vP = aQuad * (aRect.zw + pad + abs(more)) + more;
@@ -66,14 +73,63 @@ void main() {
   vRect = aRect; vShape = aShape; vFill = aFill; vStroke = aStroke; vMisc = aMisc;
   gl_Position = toClip(vWorld);
 }`;
-const SHAPE_FS = `${HEAD}${COMMON}${SHAPE_SDF}
+const SHAPE_FS = `${HEAD}${COMMON}${SPEC_GLSL}${SHAPE_SDF}
+uniform sampler2D uBackdrop;
+uniform vec2 uBackUV;
 in vec2 vP; in vec2 vWorld;
 flat in vec4 vRect; flat in vec4 vShape; flat in vec4 vFill; flat in vec4 vStroke; flat in vec4 vMisc; flat in vec3 vMove;
 uniform float uMode;
 out vec4 o;
 float sd(vec2 p) { return sdShape(p, vRect.zw, vShape.x, vMisc.x); }
+vec2 sdGrad(vec2 p) {
+  vec2 e = vec2(.65, 0.);
+  vec2 g = vec2(sd(p + e.xy) - sd(p - e.xy), sd(p + e.yx) - sd(p - e.yx));
+  return g / max(length(g), 1e-4);
+}
 void main() {
   float d = sd(vP), op = vMisc.y, z = vShape.z, glow = vShape.w;
+  if (uMode > 2.5) {
+    // Pass 2b: Multi-band Spectral Photon-Grid Jacobian Caustics (additive CIE 1931 XYZ)
+    if (vMisc.z > .5 || vFill.a < .12) discard;
+    float minS = min(vRect.z, vRect.w);
+    if (minS < 5.) discard;
+    vec2 toL = normalize(uLight.xy - vRect.xy + vec2(.001, -90.));
+    vec2 away = -toL;
+    float bevel = clamp(minS * .45, 3., 12.);
+    float chromaS = max(max(vFill.r, vFill.g), vFill.b) - min(min(vFill.r, vFill.g), vFill.b);
+    float act = clamp(glow * 1.15 + smoothstep(.14, .45, chromaS) * .55, 0., 1.);
+    if (act < .06) discard;
+    vec3 tint = chromaS > .06 ? normalize(vFill.rgb + .08) : (vStroke.a > .2 ? normalize(vStroke.rgb + .15) : vec3(.82, .90, 1.));
+    float energy = act * (.55 + .45 * z) * op * smoothstep(3., 9., minS);
+    float jitter = specHash(gl_FragCoord.xy, floor(uTime * 30.));
+    vec3 xyz = vec3(0.);
+    // Trace 5 stratified Cauchy wavelengths [395..705 nm] and accumulate CIE 1931 XYZ
+    for (int i = 0; i < 5; i++) {
+      float lam = stratifiedLambda(i, 5, jitter);
+      float ior = cauchyIOR(lam, CAUCHY_CRYSTAL);
+      // Dispersion shifts focal crescent outward proportionally to (n(λ) - 1)
+      float dispShift = (ior - 1.56) * (11. + 14. * z);
+      vec2 q = vP - away * (dispShift + 2.8 * z);
+      float dq = sd(q);
+      vec2 g = sdGrad(q);
+      // Curved bevel acts as a cylindrical converging lens concentrating light along the opposite rim
+      float rimFocus = exp(-pow((dq + bevel * .28) / (4.0 + 2.8 * z), 2.));
+      float dirAlign = smoothstep(-.10, .95, dot(g, away));
+      // Jacobian area concentration factor (1 / |det J|) peaks at the focal caustic crescent
+      float curv = 1. / max(minS * .075 + abs(dq) * .14, .32);
+      float caustic = rimFocus * (.26 + 1.15 * dirAlign) * clamp(curv, .4, 1.9);
+      // Subtle internal lens hotspot near center
+      float coreFocus = exp(-pow(length(q - away * (minS * .22)) / max(minS * .52, 7.), 2.)) * .32;
+      float bandI = (caustic + coreFocus) * energy;
+      xyz += spectralWeightXYZ(lam, 5.) * bandI;
+    }
+    vec3 rgb = xyzToLinearRGB(xyz);
+    // Modulate weakly by Beer-Lambert glass tint so chromatic fringes remain vivid and ordered
+    rgb *= mix(vec3(1.), tint * 1.15, .45);
+    float fade = smoothstep(24. + 22. * z, 0., max(d, 0.));
+    o = vec4(rgb * fade * (uDark > .5 ? .34 : .20), 0.);
+    return;
+  }
   if (uMode > 1.5) {                                        // the light that this token gives to the floor
     float t = vMove.z > 0. ? sat(dot(vP, vMove.xy) / max(dot(vMove.xy, vMove.xy), 1e-3)) : 0.;   // a flying token leaves a trail
     if (glow + vMove.z < .003) discard;
@@ -100,36 +156,102 @@ void main() {
   float ring = sw > 0. ? sat(.5 + (d + sw * .5) / px) * vStroke.a : 0.;
   vec3 fill = vFill.rgb, line = vStroke.rgb;
   float a = vFill.a;
-  if (vMisc.z < .5) {                                       // a token: a bevel, a lamp and the sky
-    float bevel = clamp(min(vRect.z, vRect.w) * .5, 2., 9.);
+  if (vMisc.z < .5) {
+    // 2027 Physical Optical Glass & Crystal Token:
+    // Multi-interface Cauchy spectral refraction + explicit internal bounce & TIR + Beer-Lambert absorbance
+    float minS = min(vRect.z, vRect.w);
+    float bevel = clamp(minS * .46, 2.5, 11.);
     float t = sat(-d / bevel);
-    vec2 e = vec2(.6, 0.);
-    vec2 g = vec2(sd(vP + e.xy) - sd(vP - e.xy), sd(vP + e.yx) - sd(vP - e.yx));
-    g = g / max(length(g), 1e-4);
+    vec2 g = sdGrad(vP);
     float edge = 1. - t;
-    vec3 n = normalize(vec3(g * edge * edge, sqrt(max(1. - edge * edge * .92, .05))));
-    vec3 l = normalize(vec3(uLight.xy - vWorld, uLight.z));
-    vec3 hv = normalize(l + vec3(0., 0., 1.));
-    float nl = sat(dot(n, l)), nh = sat(dot(n, hv));
-    float fres = pow(1. - n.z, 2.5);
-    float sky = .5 - .5 * n.y;
+    float edge2 = edge * edge;
+    vec3 N = normalize(vec3(g * edge2 * 1.08, sqrt(max(1. - edge2 * .94, .04))));
+    vec3 V = vec3(0., 0., 1.);
+    vec3 L = normalize(vec3(uLight.xy - vWorld, uLight.z));
+    vec3 H = normalize(L + V);
+    float nl = sat(dot(N, L)), nh = sat(dot(N, H));
+    float nv = sat(N.z);
+    float sky = .5 - .5 * N.y;
     float up = -vP.y / max(vRect.w, 1.);
-    float spec = pow(nh, 90.) * .55 + pow(nh, 14.) * .07;
+
+    // Studio IBL specular reflection with dual overhead softboxes
+    vec3 R = reflect(-V, N);
+    float envSoft1 = smoothstep(.55, .96, dot(R, normalize(vec3(-.35, -.55, .75))));
+    float envSoft2 = smoothstep(.62, .97, dot(R, normalize(vec3(.55, .35, .75))));
+    vec3 envCol = uDark > .5
+      ? mix(vec3(.02, .035, .07), vec3(.48, .66, .98), sky) + vec3(1.1, 1.02, .92) * envSoft1 * .75 + vec3(.45, .75, 1.1) * envSoft2 * .45
+      : mix(vec3(.82, .87, .94), vec3(1.05, 1.07, 1.12), sky) + vec3(1.0) * envSoft1 * .45;
+
+    // Thickness profile through beveled optical prism
+    float thick = clamp(minS * .35, 3., 18.) * (.35 + .65 * sqrt(max(t, .01)));
+    vec3 sigma = tintToAbsorption(mix(vec3(.82), max(fill, vec3(.06)), uDark > .5 ? .72 : .55), .075);
+    vec3 absorb = beerLambert(sigma, thick);
+
+    // 5-band Cauchy spectral refraction + internal reflection + TIR edge dispersion
+    vec2 screenUV = vec2(vWorld.x / uSize.x, 1. - vWorld.y / uSize.y);
+    float jitter = specHash(gl_FragCoord.xy, floor(uTime * 30.));
+    vec3 refrXYZ = vec3(0.), tirXYZ = vec3(0.);
+    float fresSum = 0.;
+    for (int i = 0; i < 5; i++) {
+      float lam = stratifiedLambda(i, 5, jitter);
+      float ior = cauchyIOR(lam, CAUCHY_CRYSTAL);
+      float F = fresnelDielectric(nv, 1.0, ior);
+      fresSum += F;
+      vec3 T1;
+      refractSnell(-V, N, 1.0 / ior, T1);
+      // Multi-interface: exit refraction into backdrop OR internal reflection + TIR at steep bevel
+      vec3 backN = normalize(vec3(-g * edge * .55, -sqrt(max(1. - edge * edge * .32, .1))));
+      vec3 T2;
+      bool escaped = refractSnell(T1, -backN, ior, T2);
+      vec2 dispPx = T1.xy * thick * (1.25 + .65 * edge);
+      vec2 suv = clamp((screenUV + vec2(dispPx.x, -dispPx.y) / uSize) * uBackUV, vec2(.001), uBackUV - vec2(.001));
+      vec3 bg = texture(uBackdrop, suv).rgb;
+      vec3 wXYZ = spectralWeightXYZ(lam, 5.);
+      if (escaped) {
+        refrXYZ += wXYZ * (dot(bg, vec3(.299, .587, .114)) * .55 + .45 * max(max(bg.r, bg.g), bg.b));
+      } else {
+        // Explicit Total Internal Reflection (TIR): bounce internally & catch bright studio highlight
+        vec3 Rint = reflect(T1, backN);
+        float glnt = pow(sat(dot(Rint, L)), 14.) * 1.4 + smoothstep(.2, .9, -Rint.y) * .55;
+        tirXYZ += wXYZ * (.45 + glnt);
+      }
+    }
+    fresSum *= .2;
+    vec3 refrRGB = xyzToLinearRGB(refrXYZ) * absorb;
+    vec3 tirRGB  = xyzToLinearRGB(tirXYZ) * mix(vec3(1.), max(fill, line * .8), .35);
+
+    // Preserve clear semantic body color in the center so text remains 100% legible,
+    // while giving beveled crystal walls physical refraction, dispersion, and TIR sparkle.
+    float actSpec = clamp(glow * 1.1 + (max(max(fill.r, fill.g), fill.b) - min(min(fill.r, fill.g), fill.b)) * 1.8, 0., 1.);
+    float glassMix = (uDark > .5 ? .24 : .18) + edge2 * (uDark > .5 ? .44 : .34);
+    float spec = pow(nh, 110.) * .72 + pow(nh, 18.) * .11;
+    vec3 body = fill;
     if (uDark > .5) {
-      fill = fill * (.68 + .44 * nl) + fill * .13 * up;
-      fill += fres * mix(vec3(.012, .018, .04), vec3(.42, .52, .78), sky) * .5;
-      fill += spec * vec3(.75, .85, 1.) * (.35 + .65 * edge);
+      body = body * (.70 + .42 * nl) + body * .14 * up;
+      body = mix(body, refrRGB * 1.25 + body * .58, glassMix * .56);
+      body += fresSum * envCol * (.38 + .72 * edge);
+      body += tirRGB * edge2 * (.18 + .92 * actSpec);
+      body += spec * vec3(.82, .91, 1.05) * (.32 + .78 * edge);
     } else {
-      fill = fill * (.86 + .17 * nl) + fill * .03 * up;
-      fill -= fres * (1. - sky) * vec3(.13, .11, .07);
-      fill += spec * .5 * edge;
+      body = body * (.88 + .15 * nl) + body * .03 * up;
+      body = mix(body, refrRGB * .95 + body * .58, glassMix * .45);
+      body += fresSum * (envCol - vec3(.78)) * (.35 + .55 * edge);
+      body += tirRGB * edge2 * (.12 + .42 * actSpec);
+      body += spec * (.45 + .45 * edge);
     }
     float core = 1. - smoothstep(0., 1., length(vP / max(vRect.zw, vec2(1.))));
-    vec3 hot = max(fill, line * vStroke.a * .6);
-    fill += hot * glow * (uDark > .5 ? .04 + .26 * core : .05);
-    line = mix(line, line * (.75 + .6 * sky), .6) * (1. + glow * (uDark > .5 ? .55 : .06));
-    float pulse = vMisc.w;                                  // a wave of light just after a change
-    if (pulse > 0. && pulse < 1.) fill += hot * (uDark > .5 ? .9 : .16) * exp(-14. * abs(length(vP / vRect.zw) - pulse * 1.6)) * (1. - pulse);
+    vec3 hot = max(body, line * vStroke.a * .65);
+    body += hot * glow * (uDark > .5 ? .06 + .28 * core : .06);
+    // Dichroic spectral rim along stroke (subtle smoked edge on inactive cells, rich prism on active tokens)
+    vec3 rimPrism = xyzToLinearRGB(spectralWeightXYZ(455. + 185. * sky, 1.)) * (.10 + .28 * actSpec);
+    line = mix(line, line * (.78 + .58 * sky) + rimPrism * (uDark > .5 ? .55 : .22), .62) * (1. + glow * (uDark > .5 ? .62 : .08));
+    float pulse = vMisc.w;
+    if (pulse > 0. && pulse < 1.) {
+      float ringW = exp(-14. * abs(length(vP / vRect.zw) - pulse * 1.6)) * (1. - pulse);
+      vec3 pSpec = xyzToLinearRGB(spectralWeightXYZ(420. + 260. * pulse, 1.)) * .65;
+      body += (hot + pSpec) * (uDark > .5 ? .95 : .22) * ringW;
+    }
+    fill = body;
   }
   vec3 c = mix(fill * a, line, ring);
   float alpha = mix(a, 1., ring);
@@ -163,7 +285,7 @@ void main() {
   vLen = len; vColor = aColor; vDash = aDash; vWG = aB.zw; vWorld = pos; vHead = aHead;
   gl_Position = toClip(pos);
 }`;
-const LINK_FS = `${HEAD}${COMMON}
+const LINK_FS = `${HEAD}${COMMON}${SPEC_GLSL}
 in vec2 vUV; flat in float vLen; flat in vec4 vColor; flat in vec4 vDash; flat in vec2 vWG; in vec2 vWorld; flat in vec4 vHead;
 uniform float uMode;
 out vec4 o;
@@ -174,7 +296,7 @@ void main() {
     float back = vLen - vUV.x, e = max((abs(vUV.y) * vHead.x - vHead.y * back) / length(vHead.xy), back - vHead.x) - .5;
     if (e < d) { d = e; tip = true; }
   }
-  if (uMode > 1.5) { o = vec4(vColor.rgb * vWG.y * vDash.w * .55 * exp(-max(d, 0.) / 11.), 0.); return; }
+  if (uMode > 1.5) { o = vec4(vColor.rgb * vWG.y * vDash.w * .68 * exp(-max(d, 0.) / 13.), 0.); return; }
   float px = 1. / uDpr, a = sat(.5 - d / px) * (tip ? 1. : min(1., vWG.x / px));
   if (mod(vHead.w, 2.) > .5) a *= sat(vUV.x / px + .5);                // a piece of a smooth curve ends where the next one starts
   if (vHead.w > 1.5) a *= sat((vLen - vUV.x) / px + .5);
@@ -185,15 +307,25 @@ void main() {
   }
   if (a <= 0.) discard;
   vec3 c = vColor.rgb;
-  if (vWG.x > 2.1 && !tip) {                        // a round tube
-    float across = sat(abs(vUV.y) / max(r, .5));
-    c *= 1.12 - .38 * across * across;
-    c += (uDark > .5 ? .22 : .12) * pow(sat(1. - abs(vUV.y / max(r, .5) + .35) * 1.6), 3.);
+  if (vWG.x > 2.1 && !tip) {
+    // Optical glass fiber conduit with Fresnel rim + internal spectral core
+    float u = clamp(vUV.y / max(r, .5), -1., 1.);
+    float across = abs(u);
+    float fres = pow(across, 2.6);
+    float spec = pow(sat(1. - abs(u + .38) * 1.9), 4.5);
+    c *= 1.14 - .34 * across * across;
+    c += (uDark > .5 ? .34 : .18) * spec + fres * mix(c, vec3(.75, .9, 1.1), .5) * (uDark > .5 ? .32 : .14);
+    if (vWG.y > .15) {
+      vec3 prism = xyzToLinearRGB(spectralWeightXYZ(430. + 240. * (.5 + .5 * u), 1.));
+      c += prism * fres * vWG.y * (uDark > .5 ? .45 : .18);
+    }
   }
-  c *= 1. + vWG.y * (uDark > .5 ? 1.1 : .06);
-  if (vDash.z > 0. && vDash.y <= 0.) {              // pulses that run along the link
-    float s = fract((way - uTime * 95.) / 120.);
-    c += vColor.rgb * (uDark > .5 ? 2.6 : .35) * exp(-60. * s * s) * vWG.y;
+  c *= 1. + vWG.y * (uDark > .5 ? 1.2 : .08);
+  if (vDash.z > 0. && vDash.y <= 0.) {              // luminous spectral photon packets along active flows
+    float s = fract((way - uTime * 105.) / 120.);
+    float pkt = exp(-52. * s * s);
+    vec3 pCol = mix(vColor.rgb, xyzToLinearRGB(spectralWeightXYZ(450. + 210. * s, 1.)), .35);
+    c += pCol * (uDark > .5 ? 3.0 : .48) * pkt * vWG.y;
   }
   o = vec4(c, 1.) * a * vColor.a * vDash.w;
 }`;
@@ -220,8 +352,96 @@ vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.
 void main() { float a = texture(uAtlas, vUV).r * vColor.a; if (a < .004) discard; o = vec4(srgb(vColor.rgb) * a, a); }`;
 const FULL_VS = `${HEAD}
 out vec2 vUV; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+// Pass 3: Optical-Depth / Illuminated-Mass Volumetric Light Shafts (quarter-res HDR)
+const SHAFT_FS = `${HEAD}${COMMON}${SPEC_GLSL}
+uniform sampler2D uGlow, uCaustic;
+uniform vec2 uGlowUV, uCausticUV;
+in vec2 vUV; out vec4 o;
+void main() {
+  vec2 lampUV = vec2(uLight.x / uSize.x, 1. - uLight.y / uSize.y);
+  vec2 delta = (lampUV - vUV) / 12.;
+  vec2 p = vUV;
+  float jitter = specHash(gl_FragCoord.xy, floor(uTime * 30.));
+  p += delta * jitter;
+  vec3 acc = vec3(0.);
+  float trans = 1.;
+  // Henyey-Greenstein forward scattering from overhead lamp
+  vec3 toLamp = normalize(vec3(lampUV - vUV, .42));
+  float phase = hgPhase(toLamp.z, .58) * 1.85;
+  for (int i = 0; i < 12; i++) {
+    vec2 sp = clamp(p, vec2(.001), vec2(.999));
+    vec3 g = texture(uGlow, sp * uGlowUV).rgb;
+    vec3 cs = texture(uCaustic, sp * uCausticUV).rgb;
+    vec3 illum = g * .72 + cs * .55;
+    float dens = .09 + .18 * max(max(illum.r, illum.g), illum.b);
+    acc += illum * trans * phase * .14;
+    trans *= exp(-dens * .34);
+    p += delta;
+  }
+  o = vec4(acc * (uDark > .5 ? .55 : .14), 1.);
+}`;
+// Transform-Feedback 2D Curl-Noise Photon Sparkles (react dynamically to caustic & shaft intensity)
+const SPARK_N = 384;
+const SPARK_UPD_VS = `${HEAD}
+layout(location=0) in vec4 aState; // x, y in [0,1], life, seed
+uniform float uDt, uTime;
+out vec4 vNext;
+vec2 hash22(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.5); return fract(vec2(p.x * p.y, p.x + p.y)); }
+float vn(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash22(i).x, hash22(i + vec2(1,0)).x, f.x), mix(hash22(i + vec2(0,1)).x, hash22(i + vec2(1,1)).x, f.x), f.y);
+}
+void main() {
+  vec2 p = aState.xy;
+  float life = aState.z - uDt * (.16 + .22 * aState.w);
+  float seed = aState.w;
+  if (life <= 0. || p.x < -.05 || p.x > 1.05 || p.y < -.05 || p.y > 1.05) {
+    vec2 r = hash22(vec2(float(gl_VertexID) * .173 + seed * 19., uTime * .37));
+    p = r;
+    life = .65 + .35 * hash22(r + seed).y;
+  } else {
+    float e = .015;
+    vec2 q = p * 5.5 + vec2(uTime * .08, -uTime * .06);
+    float dndy = (vn(q + vec2(0., e)) - vn(q - vec2(0., e))) / (2. * e);
+    float dndx = (vn(q + vec2(e, 0.)) - vn(q - vec2(e, 0.))) / (2. * e);
+    vec2 curl = vec2(dndy, -dndx);
+    p += (curl * .022 + vec2(0., -.008)) * uDt;
+  }
+  vNext = vec4(p, life, seed);
+  gl_Position = vec4(0.);
+}`;
+const SPARK_DRAW_VS = `${HEAD}${COMMON}
+layout(location=0) in vec2 aQuad;
+layout(location=1) in vec4 aState;
+uniform sampler2D uGlow, uCaustic;
+uniform vec2 uGlowUV, uCausticUV;
+out vec2 vQ; out vec3 vCol; out float vAlpha;
+void main() {
+  vec2 uv = clamp(aState.xy, vec2(.002), vec2(.998));
+  vec3 g = texture(uGlow, uv * uGlowUV).rgb + texture(uCaustic, uv * uCausticUV).rgb * 1.15;
+  float lum = max(max(g.r, g.g), g.b);
+  if (lum < .14) { gl_Position = vec4(2., 2., 0., 1.); return; }
+  float fade = smoothstep(0., .2, aState.z) * smoothstep(1., .7, aState.z);
+  float twk = .55 + .45 * sin(uTime * (4. + 5. * aState.w) + aState.w * 42.);
+  float rad = (1.0 + 1.45 * aState.w) * (0.7 + 0.45 * min(lum, 1.4)) * twk;
+  vec2 css = vec2(uv.x, 1. - uv.y) * uSize;
+  vQ = aQuad;
+  vCol = mix(g / max(lum, 1e-4), vec3(.9, .96, 1.1), .45) * (uDark > .5 ? 2.4 : .95);
+  vAlpha = fade * smoothstep(.04, .35, lum) * twk * (uDark > .5 ? .72 : .28);
+  gl_Position = toClip(css + aQuad * rad);
+}`;
+const SPARK_DRAW_FS = `${HEAD}
+in vec2 vQ; in vec3 vCol; in float vAlpha; out vec4 o;
+void main() {
+  float r = length(vQ);
+  if (r > 1.) discard;
+  float star = exp(-r * r * 6.5) + exp(-abs(vQ.x) * 9.) * exp(-abs(vQ.y) * 2.5) * .35 + exp(-abs(vQ.y) * 9.) * exp(-abs(vQ.x) * 2.5) * .35;
+  float a = star * vAlpha;
+  o = vec4(vCol * a, a);
+}`;
 const FLOOR_FS = `${HEAD}${COMMON}
-uniform sampler2D uShadow, uGlow; uniform vec2 uShadowUV, uGlowUV;
+uniform sampler2D uShadow, uGlow, uCaustic, uShaft;
+uniform vec2 uShadowUV, uGlowUV, uCausticUV, uShaftUV;
 uniform vec3 uFloorA, uFloorB, uDot, uEdge; uniform float uFade, uRound; uniform vec4 uRipple[6]; uniform vec3 uRippleColor[6]; uniform vec3 uPointer; uniform float uGrid;
 in vec2 vUV; out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -229,10 +449,13 @@ void main() {
   vec2 p = vec2(vUV.x, 1. - vUV.y) * uSize;
   vec3 glow = texture(uGlow, vUV * uGlowUV).rgb;
   glow /= 1. + .9 * max(max(glow.r, glow.g), glow.b);   // many lights together do not burn out
+  vec3 caustic = texture(uCaustic, vUV * uCausticUV).rgb;
+  caustic /= 1. + .65 * max(max(caustic.r, caustic.g), caustic.b);
+  vec3 shaft = texture(uShaft, vUV * uShaftUV).rgb;
   float sh = texture(uShadow, vUV * uShadowUV).r;
   float fall = length((p - uLight.xy) / vec2(max(uSize.x, 500.), max(uSize.y, 320.) * 1.35));
   vec3 c = mix(uFloorA, uFloorB, smoothstep(.0, 1.25, fall));
-  float lum = dot(glow, vec3(.3, .5, .2)), wave = 0.; vec3 tint = vec3(0.);
+  float lum = dot(glow + caustic * .8, vec3(.3, .5, .2)), wave = 0.; vec3 tint = vec3(0.);
   for (int i = 0; i < 6; i++) {
     float t = uRipple[i].z; if (t <= 0. || t >= 1.) continue;
     float r = uRipple[i].w * (1. + 5. * (1. - pow(1. - t, 2.2))), w = exp(-pow((distance(p, uRipple[i].xy) - r) / 7., 2.)) * pow(1. - t, 1.6);
@@ -240,15 +463,17 @@ void main() {
   }
   float hover = uPointer.z * exp(-pow(distance(p, uPointer.xy) / 95., 2.));
   vec2 cell = abs(fract(p / 22. + .5) - .5) * 22.;
-  float dotR = .75 + .9 * sat(lum * 1.6 + wave + hover * .6), dotA = sat(.5 - (length(cell) - dotR) * uDpr) * uGrid;
+  float dotR = .75 + .95 * sat(lum * 1.6 + wave + hover * .6), dotA = sat(.5 - (length(cell) - dotR) * uDpr) * uGrid;
   if (uDark > .5) {
     c *= 1. - .78 * sh;
-    c += glow * .46 + tint * .32;
-    c += dotA * (uDot * (1. + 2.5 * hover) + glow * 1.1 + tint * 1.4) * (1. - .6 * sh);
+    c += glow * .46 + caustic * .72 + shaft * .52 + tint * .34;
+    c += dotA * (uDot * (1. + 2.5 * hover) + (glow + caustic * 1.2) * 1.1 + tint * 1.4) * (1. - .55 * sh);
   } else {
-    c = mix(c, c * vec3(.52, .59, .76), .72 * sh);
+    c = mix(c, c * vec3(.52, .59, .76), .68 * sh);
+    // Physically ordered white-plus-prismatic rainbow caustics on sunlit gallery stone
+    c += caustic * .42 * (1. - .25 * sh) + shaft * .18;
     vec3 t = glow + tint * .8; float k = max(max(t.r, t.g), t.b);
-    if (k > .001) c = mix(c, c * mix(vec3(1.), t / k, .55), min(k * .8, .5));
+    if (k > .001) c = mix(c, c * mix(vec3(1.), t / k, .52), min(k * .75, .45));
     c = mix(c, mix(uDot, uDot * .5, hover), dotA * (.75 + .25 * hover));
   }
   // Near its edges the floor fades into the surface of the figure (the background of the page element).
@@ -369,7 +594,7 @@ const BAKE_FS = `${HEAD}
 out vec4 o; void main() { o = vec4(0.); }`;
 
 /* ------------------------------------------------------------------- state */
-let canvas, gl, prog, vaos, buffers, targets = null, atlas, halfFloat = false, lost = false;
+let canvas, gl, prog, vaos, buffers, targets = null, atlas, halfFloat = false, lost = false, sparks = null;
 let fontReport = [], theme = null, reduced = false, looping = false, fontsReady = false, last = 0;
 const figures = new Map();
 const stats = { frames: 0, cpu: [], gaps: [], lastFrame: 0 };
@@ -403,7 +628,9 @@ function setup() {
   halfFloat = true;
   prog = {
     shape: compile(SHAPE_VS, SHAPE_FS), link: compile(LINK_VS, LINK_FS), poly: compile(POLY_VS, POLY_FS), text: compile(TEXT_VS, TEXT_FS),
-    floor: compile(FULL_VS, FLOOR_FS), down: compile(FULL_VS, DOWN_FS), up: compile(FULL_VS, UP_FS), out: compile(FULL_VS, OUT_FS),
+    floor: compile(FULL_VS, FLOOR_FS), shaft: compile(FULL_VS, SHAFT_FS),
+    sparkUpd: compile(SPARK_UPD_VS, BAKE_FS, ["vNext"]), sparkDraw: compile(SPARK_DRAW_VS, SPARK_DRAW_FS),
+    down: compile(FULL_VS, DOWN_FS), up: compile(FULL_VS, UP_FS), out: compile(FULL_VS, OUT_FS),
     point: compile(POINT_VS, POINT_FS), bake: compile(BAKE_VS, BAKE_FS, ["vOut"]), mesh: compile(MESH_VS, MESH_FS),
   };
   const quad = gl.createBuffer();
@@ -424,6 +651,28 @@ function setup() {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8);
   gl.bindVertexArray(null);
+  // Transform-Feedback GPGPU curl-noise sparkles (100% GPU-resident ping-pong buffers)
+  const spInit = new Float32Array(SPARK_N * 4);
+  for (let i = 0, s = 918273; i < SPARK_N; i++) {
+    const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    spInit[i * 4] = r(); spInit[i * 4 + 1] = r(); spInit[i * 4 + 2] = r(); spInit[i * 4 + 3] = r();
+  }
+  const spBuf = [gl.createBuffer(), gl.createBuffer()];
+  for (const b of spBuf) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, spInit, gl.DYNAMIC_COPY); }
+  const spUpdV = [gl.createVertexArray(), gl.createVertexArray()];
+  const spDrwV = [gl.createVertexArray(), gl.createVertexArray()];
+  for (let k = 0; k < 2; k++) {
+    gl.bindVertexArray(spUpdV[k]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, spBuf[k]);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(spDrwV[k]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, spBuf[k]);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(1, 1);
+  }
+  gl.bindVertexArray(null);
+  sparks = { buf: spBuf, updV: spUpdV, drwV: spDrwV, tf: gl.createTransformFeedback(), idx: 0, lastNow: 0 };
   targets = null;
   atlas = new Atlas();
   for (const f of figures.values()) { for (const q of f.clouds.values()) q.upload(); for (const q of f.meshes.values()) q.upload(); f.dirty = true; }
@@ -453,8 +702,8 @@ function ensureTargets(w, h) {
   const W = Math.max(w, targets ? targets.w : 0), H = Math.max(h, targets ? targets.h : 0);
   if (targets) for (const t of targets.all) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); }
   const at = (k, hdr = true) => target(Math.ceil(W / k), Math.ceil(H / k), hdr);
-  const t = { w: W, h: H, main: at(1), shadow: at(2, false), glow: at(4), glow2: at(8), glow3: at(16), bloom: [at(2), at(4), at(8), at(16)] };
-  t.all = [t.main, t.shadow, t.glow, t.glow2, t.glow3, ...t.bloom];
+  const t = { w: W, h: H, main: at(1), floorBuf: at(1), shadow: at(2, false), caustic: at(2), shaft: at(4), glow: at(4), glow2: at(8), glow3: at(16), bloom: [at(2), at(4), at(8), at(16)] };
+  t.all = [t.main, t.floorBuf, t.shadow, t.caustic, t.shaft, t.glow, t.glow2, t.glow3, ...t.bloom];
   targets = t;
   canvas.width = W;
   canvas.height = H;
@@ -980,7 +1229,7 @@ function draw(fig, now) {
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   if (data.nS) { gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); common(prog.shape, fig, now, 1); drawShapes(0, data.nS); gl.blendEquation(gl.FUNC_ADD); }
 
-  // 2. light on the floor, and two steps of blur
+  // 2. light on the floor + multi-band spectral photon-grid Jacobian caustics
   [sw, sh] = size(4);
   into(T.glow, sw, sh);
   gl.clear(gl.COLOR_BUFFER_BIT);
@@ -990,6 +1239,16 @@ function draw(fig, now) {
   if (data.nS) { common(prog.shape, fig, now, 2); drawShapes(0, data.nS); }
   for (const c of fig.clouds.values()) if (!c.ground) drawCloud(c, fig, now, 2);
   for (const q of fig.meshes.values()) if (q.timed) drawMesh(q, fig, now, 2);
+
+  // 2b. Half-res additive spectral CIE XYZ caustic accumulation pass
+  const [cw, ch] = size(2);
+  into(T.caustic, cw, ch);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  if (data.nS) {
+    gl.blendFunc(gl.ONE, gl.ONE);
+    common(prog.shape, fig, now, 3);
+    drawShapes(0, data.nS);
+  }
   gl.disable(gl.BLEND);
   const filter = (pr, from, fw, fh, to, tw, th, threshold) => {
     into(to, tw, th);
@@ -1005,31 +1264,88 @@ function draw(fig, now) {
   filter(prog.up, T.glow3, ...size(16), T.glow2, ...size(8));
   filter(prog.up, T.glow2, ...size(8), T.glow, ...size(4));
 
-  // 3. the picture
-  into(T.main, w, h);
+  // 2c. Optical-depth / illuminated-mass volumetric light shafts
+  into(T.shaft, ...size(4));
+  common(prog.shaft, fig, now);
+  bindTex(0, T.glow.tex, prog.shaft.u.uGlow);
+  bindTex(1, T.caustic.tex, prog.shaft.u.uCaustic);
+  gl.uniform2f(prog.shaft.u.uGlowUV, size(4)[0] / T.glow.w, size(4)[1] / T.glow.h);
+  gl.uniform2f(prog.shaft.u.uCausticUV, cw / T.caustic.w, ch / T.caustic.h);
+  full();
+
+  // 3. floor backdrop (with shadows, spectral caustics, and volumetric shafts)
+  into(T.floorBuf, w, h);
   const fl = prog.floor;
   common(fl, fig, now);
   bindTex(0, T.shadow.tex, fl.u.uShadow); bindTex(1, T.glow.tex, fl.u.uGlow);
+  bindTex(2, T.caustic.tex, fl.u.uCaustic); bindTex(3, T.shaft.tex, fl.u.uShaft);
   gl.uniform2f(fl.u.uShadowUV, size(2)[0] / T.shadow.w, size(2)[1] / T.shadow.h);
   gl.uniform2f(fl.u.uGlowUV, size(4)[0] / T.glow.w, size(4)[1] / T.glow.h);
+  gl.uniform2f(fl.u.uCausticUV, cw / T.caustic.w, ch / T.caustic.h);
+  gl.uniform2f(fl.u.uShaftUV, size(4)[0] / T.shaft.w, size(4)[1] / T.shaft.h);
   gl.uniform3fv(fl.u.uFloorA, theme.floorA); gl.uniform3fv(fl.u.uFloorB, theme.floorB); gl.uniform3fv(fl.u.uDot, theme.dot); gl.uniform3fv(fl.u.uEdge, theme.edge); gl.uniform1f(fl.u.uFade, Math.min(110, fig.h * 0.36)); gl.uniform1f(fl.u.uRound, Math.min(190, fig.h * 0.5, fig.w * 0.5));
   gl.uniform3f(fl.u.uPointer, p.x, p.y, p.on); gl.uniform1f(fl.u.uGrid, fig.grid);
   const rip = new Float32Array(24), ripC = new Float32Array(18);
   fig.ripples.slice(0, 6).forEach((r, i) => { rip.set([r.x, r.y, r.t, r.r], 4 * i); ripC.set([r.c[0], r.c[1], r.c[2]], 3 * i); });
   gl.uniform4fv(fl.u.uRipple, rip); gl.uniform3fv(fl.u.uRippleColor, ripC);
   full();
+
+  // Copy floor backdrop into T.main so optical crystal shapes can refract T.floorBuf with zero feedback hazard
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.floorBuf.fbo);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.main.fbo);
+  gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  into(T.main, w, h);
+
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  // From the ground up: clouds on the ground, lines, clouds under the shapes, the shapes, and the other clouds.
+  // From the ground up: clouds on the ground, lines, clouds under the shapes, the optical crystal shapes, and the other clouds.
   for (const c of fig.clouds.values()) if (c.ground) drawCloud(c, fig, now, 0);
   for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0);
   for (const c of fig.clouds.values()) if (c.under && !c.ground) drawCloud(c, fig, now, 0);
   for (const r of data.runs) {
-    if (r.kind === "shape") { common(prog.shape, fig, now, 0); drawShapes(r.first, r.count); }
+    if (r.kind === "shape") {
+      common(prog.shape, fig, now, 0);
+      bindTex(0, T.floorBuf.tex, prog.shape.u.uBackdrop);
+      gl.uniform2f(prog.shape.u.uBackUV, w / T.floorBuf.w, h / T.floorBuf.h);
+      drawShapes(r.first, r.count);
+    }
     else if (r.kind === "link") { common(prog.link, fig, now, 0); drawLinks(r.first, r.count); }
     else if (r.kind === "poly") { common(prog.poly, fig, now); gl.bindVertexArray(vaos.poly); gl.drawArrays(gl.TRIANGLES, r.first, r.count); }
   }
   for (const c of fig.clouds.values()) if (!c.under && !c.ground) drawCloud(c, fig, now, 0);
+
+  // 3b. Transform-Feedback GPGPU curl-noise micro-sparkles reacting to active caustics & glow
+  if (sparks && !reduced) {
+    const dtSp = sparks.lastNow ? Math.min(0.04, Math.max(0.001, now - sparks.lastNow)) : 0.016;
+    if (dtSp > 0.004) {
+      sparks.lastNow = now;
+      const next = 1 - sparks.idx;
+      gl.useProgram(prog.sparkUpd.p);
+      gl.uniform1f(prog.sparkUpd.u.uDt, dtSp);
+      gl.uniform1f(prog.sparkUpd.u.uTime, now);
+      gl.bindVertexArray(sparks.updV[sparks.idx]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, sparks.tf);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, sparks.buf[next]);
+      gl.enable(gl.RASTERIZER_DISCARD);
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArrays(gl.POINTS, 0, SPARK_N);
+      gl.endTransformFeedback();
+      gl.disable(gl.RASTERIZER_DISCARD);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+      sparks.idx = next;
+    }
+    gl.blendFunc(gl.ONE, gl.ONE);
+    common(prog.sparkDraw, fig, now);
+    bindTex(0, T.glow.tex, prog.sparkDraw.u.uGlow);
+    bindTex(1, T.caustic.tex, prog.sparkDraw.u.uCaustic);
+    gl.uniform2f(prog.sparkDraw.u.uGlowUV, size(4)[0] / T.glow.w, size(4)[1] / T.glow.h);
+    gl.uniform2f(prog.sparkDraw.u.uCausticUV, cw / T.caustic.w, ch / T.caustic.h);
+    gl.bindVertexArray(sparks.drwV[sparks.idx]);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, SPARK_N);
+    gl.bindVertexArray(null);
+  }
   gl.disable(gl.BLEND);
 
   // 4. bloom

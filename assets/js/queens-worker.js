@@ -4,8 +4,10 @@
    volumetric HDR laser threat rays, Kawase dual-filter bloom, and worker-side spring physics.
    Zero main-thread per-frame work; gracefully falls back to SVG when WebGL 2 is unavailable. */
 "use strict";
+importScripts("./spectral-lib.js");
 
 (() => {
+  const { SPECTRAL_CORE_GLSL, TEMPORAL_CLIP_FS, createTFParticles } = self.TiraSpectral;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const mix = (a, b, t) => a + (b - a) * t;
   const PI = Math.PI, TAU = 2 * PI;
@@ -165,7 +167,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2DShadow;
 `;
-  const PBR_LIB = `
+  const PBR_LIB = `${SPECTRAL_CORE_GLSL}
 const float PI = 3.14159265;
 float sat(float x) { return clamp(x, 0., 1.); }
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -183,9 +185,17 @@ float G_Smith(float nv, float nl, float r) { float k = (r + 1.) * (r + 1.) * .12
 vec3 F_Schlick(float ct, vec3 F0) { return F0 + (1. - F0) * pow(sat(1. - ct), 5.); }
 
 uniform sampler2DShadow uShadow;
+uniform sampler2D uCausticMap;
 uniform mat4 uLightVP;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uGroundCol, uEye, uEdgeCol;
-uniform float uDark, uTime;
+uniform float uDark, uTime, uFrame;
+
+vec3 sampleBoardCaustic(vec3 wp) {
+  vec2 uv = wp.xz / vec2(10.8, 7.2) + 0.5;
+  if (uv.x < 0.002 || uv.x > 0.998 || uv.y < 0.002 || uv.y > 0.998) return vec3(0.);
+  vec3 xyz = texture(uCausticMap, uv).rgb;
+  return xyzToLinearRGB(xyz);
+}
 
 // Analytical studio IBL reflection (overhead softbox + horizon studio bands)
 vec3 envLight(vec3 R, float rough) {
@@ -239,6 +249,55 @@ vec3 shadePBR(vec3 wp, vec3 N, vec3 albedo, float metal, float rough, float ao, 
   return (direct + fill + (iblDiff + iblSpec) * ao);
 }
 `;
+
+  // Multi-Band Photon-Grid Jacobian Caustics Pass:
+  // Refracts light rays through the 3D lathe crystal queens per wavelength (Cauchy n(λ)),
+  // projects exit points onto the chessboard plane y=0.14, computes Jacobian area concentration
+  // via dFdx/dFdy, and additively splats CIE 1931 XYZ energy into an RGBA16F caustic texture.
+  const CAUSTIC_VS = `${HEAD}${SPECTRAL_CORE_GLSL}
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+layout(location=2) in vec4 aInst0; // pos.xyz, scale
+layout(location=3) in vec4 aInst1; // glow, state, opacity, hover
+uniform vec3 uSunDir;
+uniform float uLambdaNm;
+out vec3 vOrigPos;
+out vec3 vHitPos;
+flat out vec4 vInfo;
+void main() {
+  vec3 wp = aPos * aInst0.w + aInst0.xyz;
+  vec3 N = normalize(aNrm);
+  vec3 I = normalize(-uSunDir);
+  float ior = cauchyIOR(uLambdaNm, CAUCHY_DIAMOND);
+  // Entry refraction + simulated second-interface bend through curved lathe cross-section
+  vec3 T1;
+  refractSnell(I, dot(I, N) < 0. ? N : -N, 1.0 / ior, T1);
+  vec3 exitN = normalize(vec3(-N.x * .65, -0.55, -N.z * .65));
+  vec3 T2;
+  if (!refractSnell(T1, exitN, ior, T2)) T2 = normalize(T1 + vec3(0., -0.5, 0.));
+  float tHit = max((0.14 - wp.y) / min(T2.y, -0.18), 0.0);
+  vec3 hit = wp + T2 * min(tHit, 3.8);
+  vOrigPos = wp;
+  vHitPos = hit;
+  vInfo = aInst1;
+  vec2 ndc = (hit.xz / vec2(5.4, 3.6));
+  gl_Position = vec4(ndc, 0.0, 1.0);
+}`;
+  const CAUSTIC_FS = `${HEAD}${SPECTRAL_CORE_GLSL}
+uniform float uLambdaNm, uBands, uDark;
+in vec3 vOrigPos;
+in vec3 vHitPos;
+flat in vec4 vInfo;
+out vec4 o;
+void main() {
+  float oldArea = length(cross(dFdx(vOrigPos), dFdy(vOrigPos)));
+  float newArea = length(cross(dFdx(vHitPos), dFdy(vHitPos)));
+  // Explicit photon-grid Jacobian concentration ratio (incident area / exit area)
+  float conc = clamp(oldArea / max(newArea, 1e-4), 0.0, 5.5);
+  float energy = conc * (0.28 + 0.52 * vInfo.x + 0.25 * vInfo.w) * vInfo.z;
+  vec3 xyz = spectralWeightXYZ(uLambdaNm, uBands) * energy * (uDark > .5 ? 1.45 : 0.85);
+  o = vec4(xyz, 0.0);
+}`;
 
   // Shadow depth shader (supports instanced boxes and instanced queens)
   const SH_VS = `${HEAD}
@@ -305,8 +364,11 @@ void main() {
   float sh = sampleShadow(vW, N);
   float edgeAO = mix(.82, 1., smoothstep(0., .16, vLocal.y));
   vec3 col = shadePBR(vW, N, albedo, metal, rough, edgeAO, sh);
-  // Luminous backlit tile glow (threat / hover / conflict / solution)
+  // Physically ordered multi-band spectral caustics projected from crystal queens onto marble/obsidian tiles
   float topMask = smoothstep(.45, .95, N.y);
+  vec3 caust = sampleBoardCaustic(vW) * topMask * mix(1., .35, dim);
+  col += caust * (uDark > .5 ? 1.15 : .58);
+  // Luminous backlit tile glow (threat / hover / conflict / solution)
   float rim = smoothstep(.18, .48, max(abs(vLocal.x), abs(vLocal.z)));
   float gAmt = vGlow.a;
   if (gAmt > .005) {
@@ -339,20 +401,82 @@ flat in vec4 vInfo;
 out vec4 o;
 void main() {
   vec3 N = normalize(vN);
-  float glow = vInfo.x, state = vInfo.y, op = vInfo.z, hov = vInfo.w;
-  // Sculpted 24k satin gold (dark) / champagne bronze (light), shifting on conflict or victory
-  vec3 gold = uDark > .5 ? vec3(.96, .74, .28) : vec3(.84, .60, .18);
-  if (state > 1.5 && state < 2.5) gold = mix(gold, vec3(1.0, .24, .22), .72);
-  else if (state > 2.5) gold = mix(gold, vec3(.22, .92, .54), .48);
-  float sh = sampleShadow(vW, N);
-  float hAO = mix(.62, 1., smoothstep(0., .55, vW.y));
-  vec3 col = shadePBR(vW, N, gold, .90, .20, hAO, sh);
   vec3 V = normalize(uEye - vW);
+  vec3 L = normalize(uSunDir);
+  float glow = vInfo.x, state = vInfo.y, op = vInfo.z, hov = vInfo.w;
+  float sh = sampleShadow(vW, N);
+  float hAO = mix(.66, 1., smoothstep(0., .55, vW.y));
+
+  // Optical Crystal / Champagne-Gold Diamond Queens:
+  // Full stratified spectral Cauchy dispersion (395-705 nm -> CIE 1931 XYZ)
+  // + explicit 2-bounce internal reflection + critical-angle TIR + Beer-Lambert absorbance
+  vec3 glassTint = uDark > .5 ? vec3(.98, .82, .44) : vec3(.92, .74, .34);
+  if (state > 0.5 && state < 1.5) glassTint = vec3(.48, .84, 1.0);       // active sapphire crystal
+  else if (state > 1.5 && state < 2.5) glassTint = vec3(1.0, .28, .26);  // conflict ruby crystal
+  else if (state > 2.5) glassTint = vec3(.34, .96, .62);                 // victory emerald crystal
+
+  vec3 sigma = tintToAbsorption(glassTint, uDark > .5 ? 0.92 : 1.15);
+  float jitter = specHash(gl_FragCoord.xy, uFrame);
+  vec3 xyzAcc = vec3(0.);
+  vec3 reflSpec = vec3(0.);
+
+  for (int i = 0; i < 5; i++) {
+    float lam = stratifiedLambda(i, 5, jitter);
+    float ior = cauchyIOR(lam, CAUCHY_DIAMOND);
+    float F1 = fresnelDielectric(max(dot(N, V), 0.001), 1.0, ior);
+    vec3 wXYZ = spectralWeightXYZ(lam, 5.0);
+
+    // Primary surface specular reflection (diamond dispersion sparkle)
+    vec3 R0 = reflect(-V, N);
+    vec3 env0 = envLight(R0, 0.06);
+    float sunSpec0 = pow(sat(dot(R0, L)), 140.0) * 3.8 * sh;
+    xyzAcc += wXYZ * F1 * (dot(env0, vec3(.299, .587, .114)) + sunSpec0);
+
+    // Entry refraction into sculpted lathe volume
+    vec3 T1;
+    refractSnell(-V, N, 1.0 / ior, T1);
+    // Approximate chord length across lathe cross-section + opposite facet normal
+    float chord = 0.22 + 0.36 * (1.0 - abs(N.y));
+    vec3 backN = normalize(vec3(-N.x * 0.92 - T1.x * 0.25, -N.y * 0.42 + 0.22, -N.z * 0.92 - T1.z * 0.25));
+    vec3 T2;
+    bool exit1 = refractSnell(T1, -backN, ior, T2);
+    float pathLen = chord;
+    vec3 finalDir = T2;
+
+    if (!exit1) {
+      // Explicit Total Internal Reflection (TIR) bounce #1 inside the crystal!
+      vec3 B1 = reflect(T1, backN);
+      pathLen += chord * 0.85;
+      vec3 backN2 = normalize(vec3(N.z, -0.35, -N.x));
+      vec3 T3;
+      if (!refractSnell(B1, -backN2, ior, T3)) {
+        // Bounce #2 TIR: deep internal diamond fire catching overhead softboxes
+        finalDir = reflect(B1, backN2);
+        pathLen += chord * 0.65;
+      } else {
+        finalDir = T3;
+      }
+    }
+    vec3 envIn = envLight(finalDir, 0.10);
+    float sunFire = pow(sat(dot(finalDir, L)), 48.0) * 3.2 * (0.4 + 0.6 * sh);
+    // Floor bounce when refracted ray aims downward onto the marble board
+    float floorHit = smoothstep(0.05, -0.65, finalDir.y);
+    float radI = mix(dot(envIn, vec3(.299, .587, .114)) * 1.15 + sunFire, (uDark > .5 ? 0.45 : 0.92), floorHit * 0.55);
+    if (!exit1) radI *= 1.55; // TIR facets blaze with prismatic fire
+    xyzAcc += wXYZ * (1.0 - F1) * radI;
+  }
+
+  vec3 spectralCrystal = xyzToLinearRGB(xyzAcc) * beerLambert(sigma, 0.52) * hAO;
+  // Blend crystal interior with subtle satin gold filigree base so silhouette reads crisply in both themes
+  vec3 baseMetal = shadePBR(vW, N, glassTint, 0.65, 0.14, hAO, sh);
+  vec3 col = mix(baseMetal, spectralCrystal, uDark > .5 ? 0.78 : 0.68);
+  // Add crisp GGX crown specular highlight + Fresnel spectral rim
+  vec3 H = normalize(V + L);
+  float spec = pow(sat(dot(N, H)), 180.0) * 1.8 * sh;
   float fres = pow(1. - sat(dot(N, V)), 3.0);
-  // Subtle emissive rim on active/hovered/conflicting queen
-  vec3 rimCol = state > 1.5 && state < 2.5 ? vec3(1.4, .25, .2) : state > 2.5 ? vec3(.25, 1.2, .62) : vec3(.45, .85, 1.5);
-  col += rimCol * fres * (glow * 1.4 + hov * .85) * (uDark > .5 ? 1.3 : .55);
-  col += gold * glow * (uDark > .5 ? .28 : .10);
+  vec3 rimCol = state > 1.5 && state < 2.5 ? vec3(1.5, .28, .24) : state > 2.5 ? vec3(.25, 1.3, .65) : vec3(.55, .92, 1.6);
+  col += vec3(spec) + rimCol * fres * (0.25 + glow * 1.45 + hov * .9) * (uDark > .5 ? 1.25 : .55);
+  col += glassTint * glow * (uDark > .5 ? .26 : .08);
   o = vec4(max(col, 0.), op);
 }`;
 
@@ -448,8 +572,8 @@ void main() {
   vW = vec3(0., mix(.02, 2.05 * uRise, q.y), mix(-2.15, 2.15, q.x));
   gl_Position = uVP * vec4(vW, 1.);
 }`;
-  const MIRROR_FS = `${HEAD}
-uniform vec3 uEye;
+  const MIRROR_FS = `${HEAD}${SPECTRAL_CORE_GLSL}
+uniform vec3 uEye, uSunDir;
 uniform float uDark, uRise, uTime;
 in vec2 vUV;
 in vec3 vW;
@@ -457,12 +581,15 @@ out vec4 o;
 void main() {
   if (uRise < .01) discard;
   vec3 V = normalize(uEye - vW);
-  float fres = pow(1. - abs(V.x), 2.2);
-  float border = smoothstep(.44, .50, max(abs(vUV.x - .5), abs(vUV.y - .5)));
-  float sheen = exp(-pow((vUV.x * .7 + vUV.y * .5 - .62 - .06 * sin(uTime * .9)) * 7., 2.)) * .32;
-  vec3 tint = uDark > .5 ? vec3(.52, .62, 1.15) : vec3(.40, .48, .92);
-  float a = uRise * (.14 + .28 * fres + .48 * border + sheen * .45);
-  vec3 c = tint * (.55 + 1.45 * border + sheen * 1.4);
+  float fres = fresnelDielectric(abs(V.x), 1.0, 1.58);
+  float border = smoothstep(.445, .50, max(abs(vUV.x - .5), abs(vUV.y - .5)));
+  // Volumetric caustic light shaft & Cauchy prismatic sheen across the glass prism mirror
+  float sheen = exp(-pow((vUV.x * .72 + vUV.y * .48 - .60 - .08 * sin(uTime * .9)) * 6.5, 2.)) * .48;
+  float shaft = hgPhase(dot(V, normalize(uSunDir)), .52) * smoothstep(0., .4, vUV.y) * smoothstep(1., .2, vUV.y) * .85;
+  vec3 prism = xyzToLinearRGB(spectralWeightXYZ(420. + 260. * fract(vUV.x * 1.4 + vUV.y * .6 + uTime * .04), 1.));
+  vec3 tint = uDark > .5 ? vec3(.46, .62, 1.15) : vec3(.38, .48, .92);
+  float a = uRise * (.15 + .36 * fres + .52 * border + sheen * .45);
+  vec3 c = tint * (.55 + 1.45 * border) + prism * (border * 1.1 + sheen * 1.25 + shaft * .65) * (uDark > .5 ? 1.25 : .55);
   o = vec4(c * a, a);
 }`;
 
@@ -496,13 +623,14 @@ void main() {
 }`;
 
   /* ------------------------------------------------------------------ state */
-  let canvas = null, gl = null, progs = null, meshes = null, bufs = null, vaos = null, fbos = null;
+  let canvas = null, gl = null, progs = null, meshes = null, bufs = null, vaos = null, fbos = null, particles = null;
   let w = 860, h = 376, dpr = 1, dark = true, calm = false, visible = true, drawn = false, hdr = false;
   let edgeCol = [0.04, 0.06, 0.10], accentCur = [0.22, 0.56, 1.0], accentBad = [0.95, 0.24, 0.24], accentOk = [0.16, 0.80, 0.45], accentGold = [0.98, 0.72, 0.18];
   let scene = { mode: "two", n: 4, boards: [], mirror: 0, hover: null, phone: false };
   let cam = { yaw: 0, pitch: 0.74, dist: 10.6, tx: 0, tz: 0.2 };
   let goal = { yaw: 0, pitch: 0.74, dist: 10.6, tx: 0, tz: 0.2 };
-  let mirrorVal = 0;
+  let mirrorVal = 0, frameIdx = 0, histIdx = 0, histValid = false;
+  let prevCam = [0, 0, 0, 0, 0];
   let queenSprings = new Map(); // key -> { y, vy, glow, x, z, op }
   let tileGlows = new Map();    // key -> [r, g, b, a]
   let lastVP = null, lastInvVP = null, lastEye = [0, 7, 8];
@@ -579,9 +707,12 @@ void main() {
     gl.readBuffer(gl.NONE);
 
     const main = makeRT(W, H, true);
+    const caustic = makeRT(512, 512, false);
+    const hist = [makeRT(W, H, false), makeRT(W, H, false)];
     const bloom = [makeRT(W >> 1, H >> 1, false), makeRT(W >> 2, H >> 2, false), makeRT(W >> 3, H >> 3, false), makeRT(W >> 4, H >> 4, false)];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    fbos = { w: W, h: H, main, shadow: { fbo: shFbo, tex: shTex, w: 1024, h: 1024 }, bloom, all: [main, { fbo: shFbo, tex: shTex }, ...bloom] };
+    histValid = false;
+    fbos = { w: W, h: H, main, caustic, hist, shadow: { fbo: shFbo, tex: shTex, w: 1024, h: 1024 }, bloom, all: [main, caustic, ...hist, { fbo: shFbo, tex: shTex }, ...bloom] };
   }
 
   function setupGL() {
@@ -600,15 +731,18 @@ void main() {
     }
     progs = {
       shadow: compile(SH_VS, SH_FS),
+      caustic: compile(CAUSTIC_VS, CAUSTIC_FS),
       box: compile(BOX_VS, BOX_FS),
       queen: compile(QUEEN_VS, QUEEN_FS),
       floor: compile(FLOOR_VS, FLOOR_FS),
       beam: compile(BEAM_VS, BEAM_FS),
       mirror: compile(MIRROR_VS, MIRROR_FS),
+      temporal: compile(FULL_VS, TEMPORAL_CLIP_FS),
       down: compile(FULL_VS, DOWN_FS),
       up: compile(FULL_VS, UP_FS),
       out: compile(FULL_VS, OUT_FS),
     };
+    particles = createTFParticles(gl, 768, [-4.5, 0.22, -2.5], [4.5, 2.3, 2.5]);
     const qMesh = buildQueenMesh(), bMesh = buildBevelBox();
     const mkBuf = (data, target = gl.ARRAY_BUFFER, usage = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, usage); return b; };
     bufs = {
@@ -739,7 +873,9 @@ void main() {
     if (u.uEdgeCol) gl.uniform3fv(u.uEdgeCol, edgeCol);
     if (u.uDark) gl.uniform1f(u.uDark, dark ? 1 : 0);
     if (u.uTime) gl.uniform1f(u.uTime, timeSec);
+    if (u.uFrame) gl.uniform1f(u.uFrame, frameIdx);
     if (u.uShadow) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.shadow.tex); gl.uniform1i(u.uShadow, 0); }
+    if (u.uCausticMap) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbos.caustic.tex); gl.uniform1i(u.uCausticMap, 1); }
   }
 
   function stepPhysics(dt) {
@@ -906,6 +1042,28 @@ void main() {
       draws++;
     }
 
+    /* ---- Pass 1b: Multi-Band Spectral Photon-Grid Jacobian Caustics (RGBA16F XYZ) ---- */
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.caustic.fbo);
+    gl.viewport(0, 0, fbos.caustic.w, fbos.caustic.h);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (queenN) {
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(progs.caustic.p);
+      gl.uniform3fv(progs.caustic.u.uSunDir, sunDir);
+      gl.uniform1f(progs.caustic.u.uBands, 5);
+      gl.uniform1f(progs.caustic.u.uDark, dark ? 1 : 0);
+      gl.bindVertexArray(vaos.queen);
+      const jit = ((frameIdx * 0.6180339887) % 1);
+      for (let b = 0; b < 5; b++) {
+        gl.uniform1f(progs.caustic.u.uLambdaNm, 395 + (b + jit) * (310 / 5));
+        gl.drawElementsInstanced(gl.TRIANGLES, bufs.qCount, gl.UNSIGNED_SHORT, 0, queenN);
+        draws++;
+      }
+      gl.disable(gl.BLEND);
+    }
+    gl.enable(gl.DEPTH_TEST);
+
     /* ---- Pass 2: Main HDR Scene ---- */
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.main.fbo);
     gl.viewport(0, 0, fbos.main.w, fbos.main.h);
@@ -958,7 +1116,7 @@ void main() {
       draws++;
     }
 
-    // Frosted glass mirror plane (Two solutions mode)
+    // Frosted glass prism mirror plane (Two solutions mode)
     if (scene.mode === "two" && mirrorVal > 0.01) {
       gl.disable(gl.CULL_FACE);
       gl.depthMask(false);
@@ -966,6 +1124,7 @@ void main() {
       gl.useProgram(progs.mirror.p);
       gl.uniformMatrix4fv(progs.mirror.u.uVP, false, vp);
       gl.uniform3fv(progs.mirror.u.uEye, eye);
+      gl.uniform3fv(progs.mirror.u.uSunDir, sunDir);
       gl.uniform1f(progs.mirror.u.uDark, dark ? 1 : 0);
       gl.uniform1f(progs.mirror.u.uRise, mirrorVal);
       gl.uniform1f(progs.mirror.u.uTime, timeSec);
@@ -974,12 +1133,51 @@ void main() {
       draws++;
     }
 
-    /* ---- Pass 3: Kawase Dual-Filter HDR Bloom ---- */
+    // Transform-Feedback GPGPU Curl-Noise Diamond Sparkles orbiting active queens
+    if (particles && !calm) {
+      const atts = [];
+      for (const sp of queenSprings.values()) {
+        if (sp.op > 0.2 && (sp.glow > 0.25 || sp.hover > 0.1 || sp.state > 0)) {
+          atts.push([sp.x, sp.y + 0.72, sp.z, 0.75 + sp.glow]);
+          if (atts.length === 4) break;
+        }
+      }
+      if (!atts.length) {
+        for (const sp of queenSprings.values()) {
+          if (sp.op > 0.3) { atts.push([sp.x, sp.y + 0.65, sp.z, 0.35]); if (atts.length === 4) break; }
+        }
+      }
+      particles.step(dt, timeSec, atts, { speed: 0.75, spread: 1.4, height: 1.5 });
+      const camRight = [view[0], view[4], view[8]], camUp = [view[1], view[5], view[9]];
+      gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      particles.draw(vp, camRight, camUp, timeSec, dark, accentGold, accentCur, 0.042);
+      draws++;
+    }
+
+    /* ---- Pass 2b: Temporal Accumulation with 3×3 YCoCg Variance Clipping ---- */
     gl.disable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(vaos.full);
-    const bloomK = dark ? 0.42 : 0.14;
+    const camMoved = Math.abs(cam.yaw - prevCam[0]) + Math.abs(cam.pitch - prevCam[1]) + Math.abs(cam.dist - prevCam[2]) + Math.abs(cam.tx - prevCam[3]) + Math.abs(cam.tz - prevCam[4]) > 1e-4;
+    prevCam = [cam.yaw, cam.pitch, cam.dist, cam.tx, cam.tz];
+    const nextHist = 1 - histIdx;
+    const dstHist = fbos.hist[nextHist], prevHist = fbos.hist[histIdx];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dstHist.fbo);
+    gl.viewport(0, 0, dstHist.w, dstHist.h);
+    gl.useProgram(progs.temporal.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.temporal.u.uCurr, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, prevHist.tex); gl.uniform1i(progs.temporal.u.uHist, 1);
+    gl.uniform2f(progs.temporal.u.uTexel, 1 / fbos.main.w, 1 / fbos.main.h);
+    gl.uniform2f(progs.temporal.u.uMaxUV, 1, 1);
+    gl.uniform1f(progs.temporal.u.uBlend, (!histValid || camMoved) ? 1.0 : 0.24);
+    gl.uniform1f(progs.temporal.u.uGamma, 1.15);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    draws++;
+    histIdx = nextHist; histValid = true; frameIdx++;
+
+    /* ---- Pass 3: Kawase Dual-Filter HDR Bloom ---- */
+    const bloomK = dark ? 0.44 : 0.16;
     if (hdr && bloomK > 0) {
-      let src = fbos.main;
+      let src = dstHist;
       gl.useProgram(progs.down.p);
       for (let i = 0; i < fbos.bloom.length; i++) {
         const dst = fbos.bloom[i];
@@ -1012,7 +1210,7 @@ void main() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(progs.out.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.out.u.uTex, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dstHist.tex); gl.uniform1i(progs.out.u.uTex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbos.bloom[0].tex); gl.uniform1i(progs.out.u.uBloom, 1);
     gl.uniform1f(progs.out.u.uBloomK, hdr ? bloomK : 0);
     gl.uniform1f(progs.out.u.uDark, dark ? 1 : 0);
@@ -1038,11 +1236,7 @@ void main() {
 
   function hasLiveFX() {
     if (calm) return false;
-    if (scene.mirror > 0.01) return true;
-    for (const b of scene.boards || []) {
-      if ((b.rays && b.rays.length) || (b.pairs && b.pairs.length)) return true;
-    }
-    return false;
+    return true; // Continuous stochastic spectral convergence + GPU curl-noise sparkles
   }
 
   function tick(ts) {

@@ -1,11 +1,20 @@
-/* 3D Architectural Twilight Skyline & Monotonic Stack WebGL 2 Worker for Chapter 11 (skyline).
-   Sibling to city-worker.js: renders sculpted 3D buildings with warm PBR interior window grids
-   controlled by the monotonic stack, volumetric cyan laser sightlines with facade impact flares,
-   translucent descending stack staircase curtain, 3D floating stack pyramid, wet reflective
-   avenue, directional PCF soft shadows, Kawase HDR bloom, and 3D rooftop drag hit-testing. */
+/* 2027 Spectral Architectural Twilight Skyline & Monotonic Stack WebGL 2 Worker (Chapter 11).
+   Pure WebGL 2 cutting-edge optical pipeline inside dedicated OffscreenCanvas worker:
+   - Multi-volume hollow-form analytic AABB ray tracing inside glass towers & monotonic-stack
+     crystal slabs (exterior shell + hollow interior cavity + 3D parallax office interiors).
+   - 5-band stratified Cauchy optical dispersion with explicit 2-bounce internal reflection,
+     critical-angle Total Internal Reflection (TIR), Beer-Lambert absorbance, and CIE 1931 XYZ
+     to linear sRGB reconstruction.
+   - Real planar mirror avenue reflections + multi-band spectral water-ripple caustics.
+   - Volumetric participating-media sightline shafts with Henyey-Greenstein phase scattering.
+   - WebGL 2 Transform-Feedback GPGPU curl-noise atmospheric motes (768 particles).
+   - Ping-pong temporal accumulation with 3x3 YCoCg variance neighborhood clipping + Kawase HDR bloom. */
 "use strict";
 
+importScripts("./spectral-lib.js");
+
 (() => {
+  const { SPECTRAL_CORE_GLSL, MULTI_VOLUME_GLSL, TEMPORAL_CLIP_FS, createTFParticles } = self.TiraSpectral;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const PI = Math.PI;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -33,7 +42,11 @@
   }
   function lookAt(eye, target, up) {
     const f = norm(sub(target, eye)), s = norm(cross(f, up)), u = cross(s, f);
-    return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]);
+    return {
+      m: new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]),
+      right: s,
+      up: u,
+    };
   }
   function invert4(m) {
     const o = new Float32Array(16);
@@ -84,12 +97,29 @@ precision highp int;
 precision highp sampler2DShadow;
 `;
   const LIB = `
+${SPECTRAL_CORE_GLSL}
+${MULTI_VOLUME_GLSL}
 float sat(float x) { return clamp(x, 0., 1.); }
 float hash21(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 41.3); return fract(p.x * p.y); }
 uniform sampler2DShadow uShadow;
 uniform mat4 uVP, uLightVP;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uEye, uEdgeCol, uCurCol, uOkCol, uGoldCol;
-uniform float uDark, uTime, uMirror;
+uniform float uDark, uTime, uMirror, uFrame;
+
+vec3 envSky(vec3 d) {
+  vec3 u = normalize(d);
+  vec3 top = uDark > .5 ? vec3(.025, .045, .13) : vec3(.58, .72, .94);
+  vec3 hor = uDark > .5 ? vec3(.14, .21, .38) : vec3(.94, .96, 1.0);
+  vec3 grd = uDark > .5 ? vec3(.018, .026, .055) : vec3(.62, .66, .74);
+  vec3 c = u.y >= 0. ? mix(hor, top, pow(u.y, .55)) : mix(hor * .55, grd, pow(-u.y, .5));
+  float sun = pow(max(dot(u, normalize(uSunDir)), 0.), 42.);
+  float studioStrip = smoothstep(.78, .98, abs(dot(u, normalize(vec3(.55, .72, .42)))));
+  float cityRim = exp(-abs(u.y) * 9.0) * (.5 + .5 * sin(atan(u.z, u.x) * 6.0));
+  c += uSunCol * sun * 1.45 + vec3(.85, .94, 1.15) * studioStrip * (uDark > .5 ? .55 : .42);
+  c += mix(uCurCol, uGoldCol, .45) * cityRim * (uDark > .5 ? .28 : .08);
+  return c;
+}
+
 float sampleShadow(vec3 wp, vec3 n) {
   if (uMirror > .5) return 1.;
   vec4 lp = uLightVP * vec4(wp + n * .02, 1.);
@@ -106,8 +136,8 @@ float sampleShadow(vec3 wp, vec3 n) {
 
   const SH_VS = `${HEAD}
 layout(location=0) in vec3 aPos;
-layout(location=2) in vec4 aI0; // x, y, z, w
-layout(location=3) in vec4 aI1; // h, d, lit, state
+layout(location=2) in vec4 aI0;
+layout(location=3) in vec4 aI1;
 uniform mat4 uLightVP;
 void main() {
   vec3 wp = vec3(aPos.x * aI0.w + aI0.x, aPos.y * aI1.x + aI0.y, aPos.z * aI1.y + aI0.z);
@@ -115,7 +145,7 @@ void main() {
 }`;
   const SH_FS = `${HEAD}void main() {}`;
 
-  // Architectural 3D Buildings + Floating Monotonic Stack Slabs
+  // Architectural 3D Glass Towers with Hollow-Volume Parallax Rooms + Spectral Hollow Crystal Stack Slabs
   const BLDG_VS = `${HEAD}${LIB}
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
@@ -124,6 +154,7 @@ layout(location=3) in vec4 aI1; // h, d, lit (0..1), state (0=normal, 1=cur, 2=h
 layout(location=4) in vec4 aI2; // floors, cols, seed, opacity
 out vec3 vW, vN, vLoc;
 flat out vec4 vMeta, vWin;
+flat out vec3 vScale;
 void main() {
   vec3 s = vec3(aI0.w, aI1.x, aI1.y);
   vec3 wp = aPos * s + aI0.xyz;
@@ -133,12 +164,104 @@ void main() {
   vLoc = aPos;
   vMeta = vec4(aI1.z, aI1.w, aI0.w, aI1.x);
   vWin = aI2;
+  vScale = s;
   gl_Position = uVP * vec4(wp, 1.);
 }`;
+
   const BLDG_FS = `${HEAD}${LIB}
 in vec3 vW, vN, vLoc;
 flat in vec4 vMeta, vWin;
+flat in vec3 vScale;
 out vec4 o;
+
+// Multi-volume hollow-form analytic AABB ray tracer with 5-band Cauchy dispersion,
+// interior hollow cavity, explicit 2-bounce internal reflection + critical-angle TIR,
+// Beer-Lambert absorption, and CIE 1931 XYZ -> linear sRGB reconstruction.
+vec3 traceHollowCrystalSlab(vec3 locPos, vec3 Nworld, vec3 Vworld, vec3 scale, vec3 tint, vec3 cauchyABC, float glowBoost) {
+  vec3 invS = 1.0 / max(scale, vec3(0.05));
+  vec3 Iworld = -Vworld;
+  float jitter = specHash(gl_FragCoord.xy, uFrame);
+  vec3 sigma = tintToAbsorption(tint, uDark > .5 ? 1.55 : 1.15);
+  vec3 outerMin = vec3(-0.5, 0.0, -0.5);
+  vec3 outerMax = vec3( 0.5, 1.0,  0.5);
+  vec3 innerMin = vec3(-0.30, 0.16, -0.30);
+  vec3 innerMax = vec3( 0.30, 0.84,  0.30);
+
+  vec3 accXYZ = vec3(0.0);
+  const int NBANDS = 5;
+  for (int b = 0; b < NBANDS; b++) {
+    float lam = stratifiedLambda(b, NBANDS, jitter);
+    float nGlass = cauchyIOR(lam, cauchyABC);
+    vec3 wXYZ = spectralWeightXYZ(lam, float(NBANDS));
+
+    float F0 = fresnelDielectric(dot(Vworld, Nworld), 1.0, nGlass);
+    vec3 reflDir = reflect(Iworld, Nworld);
+    vec3 reflCol = envSky(reflDir);
+
+    vec3 T1;
+    bool ok1 = refractSnell(Iworld, Nworld, 1.0 / nGlass, T1);
+    vec3 transCol = vec3(0.0);
+    if (ok1) {
+      vec3 roL = locPos + (T1 * invS) * 0.004;
+      vec3 rdL = normalize(T1 * invS);
+      vec3 nInNear, nInFar, nOutNear, nOutFar;
+      vec2 hitIn  = intersectAABB(roL, rdL, innerMin, innerMax, nInNear, nInFar);
+      vec2 hitOut = intersectAABB(roL, rdL, outerMin, outerMax, nOutNear, nOutFar);
+
+      float pathGlass = max(hitOut.y, 0.04) * length(rdL * scale);
+      vec3 coreEmissive = vec3(0.0);
+      if (hitIn.x > 0.0 && hitIn.x < hitIn.y && hitIn.x < hitOut.y) {
+        // Hollow interior chamber interface: subtract hollow air path & add inner optical filament glow
+        float airLen = (hitIn.y - hitIn.x) * length(rdL * scale);
+        pathGlass = max(pathGlass - airLen, 0.02);
+        vec3 pCav = roL + rdL * (0.5 * (hitIn.x + hitIn.y));
+        float fil = exp(-length(pCav.xz) * 7.5) * (0.65 + 0.35 * sin(uTime * 3.0 + lam * 0.02));
+        coreEmissive = tint * (uDark > .5 ? 1.55 : 0.72) * fil * glowBoost;
+      }
+
+      // Exit / internal bounce 1 -> bounce 2 against outer AABB shell with explicit TIR test
+      vec3 exitNworld = normalize(nOutFar * invS);
+      vec3 T2;
+      float thru = 1.0;
+      vec3 att = beerLambert(sigma, pathGlass);
+      if (refractSnell(T1, -exitNworld, nGlass, T2)) {
+        float Fex = fresnelDielectric(dot(-T1, exitNworld), nGlass, 1.0);
+        // 1 internal reflection bounce contribution
+        vec3 Rint = reflect(T1, -exitNworld);
+        vec3 b2N0, b2N1;
+        vec2 hit2 = intersectAABB(roL + rdL * hitOut.y - normalize(Rint * invS) * 0.004, normalize(Rint * invS), outerMin, outerMax, b2N0, b2N1);
+        float len2 = max(hit2.y, 0.05) * length(normalize(Rint * invS) * scale);
+        vec3 envEx = envSky(T2);
+        vec3 envInt = envSky(reflect(Rint, -normalize(b2N1 * invS)));
+        transCol = (envEx * (1.0 - Fex) + envInt * Fex * beerLambert(sigma, len2)) * att + coreEmissive;
+      } else {
+        // Critical-angle Total Internal Reflection (TIR): vivid internal diamond-amber fire!
+        vec3 Rtir = reflect(T1, -exitNworld);
+        vec3 b2N0, b2N1;
+        vec2 hit2 = intersectAABB(roL + rdL * hitOut.y + normalize(Rtir * invS) * 0.003, normalize(Rtir * invS), outerMin, outerMax, b2N0, b2N1);
+        vec3 exitN2 = normalize(b2N1 * invS);
+        vec3 T3;
+        vec3 dir3 = refractSnell(Rtir, -exitN2, nGlass, T3) ? T3 : reflect(Rtir, -exitN2);
+        float len2 = max(hit2.y, 0.05) * length(normalize(Rtir * invS) * scale);
+        transCol = envSky(dir3) * 1.48 * beerLambert(sigma, pathGlass + len2) + coreEmissive * 1.35;
+      }
+      thru = 1.0 - F0;
+      vec3 bandCol = reflCol * F0 + transCol * thru;
+      // Modulate CIE XYZ weight by perceptual luminance of physical radiance at this wavelength
+      float lum = dot(bandCol, vec3(0.2126, 0.7152, 0.0722));
+      vec3 satMix = mix(vec3(lum), bandCol, 0.58);
+      accXYZ += wXYZ * satMix;
+    } else {
+      accXYZ += wXYZ * reflCol;
+    }
+  }
+  vec3 c = xyzToLinearRGB(accXYZ);
+  // Crisp beveled architectural edge fire
+  float edge = smoothstep(.40, .495, max(abs(locPos.x), abs(locPos.z))) + smoothstep(.90, .995, locPos.y);
+  c += tint * sat(edge) * (uDark > .5 ? .55 : .22) * glowBoost;
+  return c;
+}
+
 void main() {
   if (uMirror > .5 && vW.y > 0.) discard;
   vec3 N = normalize(vN), L = normalize(uSunDir), V = normalize(uEye - vW), H = normalize(L + V);
@@ -146,68 +269,92 @@ void main() {
   float sh = sampleShadow(vW, N), nl = sat(dot(N, L)), nh = sat(dot(N, H)), fres = pow(1. - sat(dot(N, V)), 3.2);
 
   if (st > 3.5) {
-    // Rooftop observer beacon
-    vec3 bc = uCurCol * (uDark > .5 ? 2.2 : 1.15);
-    o = vec4(bc * (.7 + .5 * nl), op);
+    // Rooftop observer crystal beacon (5-band Cauchy diamond hollow prism)
+    vec3 bc = traceHollowCrystalSlab(vLoc, N, V, vScale, mix(uCurCol, vec3(.55, .92, 1.0), .4), CAUCHY_DIAMOND, 1.45);
+    bc += uCurCol * (uDark > .5 ? 1.15 : 0.45);
+    o = vec4(max(bc, 0.), op);
     return;
   }
   if (st > 2.5) {
-    // 3D Monotonic Stack Pyramid Slab (beveled glowing amber glass/gold block)
-    vec3 base = mix(uGoldCol, vec3(1.0, .86, .42), .25);
-    vec3 c = base * (.55 + .55 * nl * sh) + vec3(.75) * pow(nh, 48.) * .5 + base * fres * (uDark > .5 ? .95 : .35);
-    c += base * (uDark > .5 ? .32 : .10);
+    // 3D Monotonic Stack Pyramid Slab: multi-volume hollow optical amber crystal
+    vec3 slabTint = mix(uGoldCol, vec3(1.0, .86, .46), .28);
+    vec3 c = traceHollowCrystalSlab(vLoc, N, V, vScale, slabTint, CAUCHY_CRYSTAL, 1.25);
+    c += slabTint * (.18 + .25 * nl * sh) + vec3(.85) * pow(nh, 64.) * .55;
     o = vec4(max(c, 0.), op);
     return;
   }
 
-  // Architectural skyscraper facade (dark obsidian-slate vs warm white architectural model)
-  vec3 wall = uDark > .5 ? vec3(.075, .105, .17) : vec3(.82, .85, .90);
-  if (st > .5 && st < 1.5) wall = mix(wall, uCurCol, uDark > .5 ? .24 : .16);
-  else if (st > 1.5) wall = mix(wall, uOkCol, uDark > .5 ? .26 : .18);
+  // Architectural glass-curtain skyscraper facade with parallax hollow-room AABB ray tracing
+  vec3 wall = uDark > .5 ? vec3(.062, .092, .155) : vec3(.80, .84, .90);
+  if (st > .5 && st < 1.5) wall = mix(wall, uCurCol, uDark > .5 ? .26 : .18);
+  else if (st > 1.5) wall = mix(wall, uOkCol, uDark > .5 ? .28 : .20);
 
-  float ao = mix(.62, 1., smoothstep(0., .25, vLoc.y));
-  vec3 col = wall * (uDark > .5 ? (.32 + .72 * nl * sh) : (.62 + .42 * nl * sh)) * ao;
-  col += uSkyCol * fres * (uDark > .5 ? .28 : .14) + vec3(pow(nh, 42.) * .22 * sh);
+  float ao = mix(.58, 1., smoothstep(0., .24, vLoc.y));
+  vec3 col = wall * (uDark > .5 ? (.30 + .72 * nl * sh) : (.60 + .44 * nl * sh)) * ao;
+  col += envSky(reflect(-V, N)) * fres * (uDark > .5 ? .34 : .22) + vec3(pow(nh, 52.) * .26 * sh);
 
-  // Recessed interior window grid on front/side walls
   float sideFace = step(.4, abs(N.z) + abs(N.x)) * (1. - step(.4, abs(N.y)));
   if (sideFace > .5 && floors > .5) {
     float uCoord = abs(N.z) > .5 ? (vLoc.x + .5) : (vLoc.z + .5);
     float fCol = abs(N.z) > .5 ? cols : max(1., floor(cols * .7));
     float cx = fract(uCoord * fCol), cy = fract(vLoc.y * floors);
-    float wMask = step(.18, cx) * step(cx, .82) * step(.20, cy) * step(cy, .78) * step(.04, vLoc.y) * step(vLoc.y, .94);
+    float wMask = step(.15, cx) * step(cx, .85) * step(.16, cy) * step(cy, .82) * step(.04, vLoc.y) * step(vLoc.y, .94);
     if (wMask > .5) {
       vec2 cellId = vec2(floor(uCoord * fCol) + seed * 19., floor(vLoc.y * floors) + seed * 7.);
       float rnd = hash21(cellId);
-      vec3 darkPane = uDark > .5 ? vec3(.03, .05, .095) + uSkyCol * fres * .35 : vec3(.32, .38, .48);
-      vec3 warmRoom = mix(vec3(1.15, .74, .22), vec3(1.45, 1.05, .52), rnd) * (.82 + .35 * (1. - cy));
-      float litWin = lit * (.75 + .25 * step(.12, rnd));
-      col = mix(darkPane, warmRoom * (uDark > .5 ? 1.55 : .98), litWin);
+      // Analytic parallax interior room box ray intersection (depth = 0.65)
+      vec3 T_x = abs(N.z) > .5 ? vec3(sign(N.z), 0., 0.) : vec3(0., 0., -sign(N.x));
+      vec3 T_y = vec3(0., 1., 0.);
+      vec3 rdRoom = normalize(vec3(dot(-V, T_x), dot(-V, T_y), -abs(dot(-V, N)) * 0.72));
+      vec3 roRoom = vec3((cx - .15) / .70, (cy - .16) / .66, 0.001);
+      vec3 rn0, rn1;
+      vec2 rHit = intersectAABB(roRoom, rdRoom, vec3(0., 0., -0.68), vec3(1., 1., 0.0), rn0, rn1);
+      vec3 hitP = roRoom + rdRoom * max(rHit.y, 0.02);
+      float ceilingLight = smoothstep(0.68, 0.96, hitP.y) * smoothstep(-0.55, -0.15, hitP.z);
+      float floorShade = mix(0.55, 1.05, hitP.y);
+      float depthAtt = exp(hitP.z * 0.95);
+
+      // Glass window pane Fresnel + subtle Cauchy dispersion reflection
+      float paneF = fresnelDielectric(dot(V, N), 1.0, 1.52);
+      vec3 rSky = envSky(reflect(-V, N));
+      vec3 darkPane = (uDark > .5 ? vec3(.025, .048, .095) : vec3(.30, .38, .50)) * depthAtt + rSky * paneF * (uDark > .5 ? .58 : .42);
+      vec3 warmBase = mix(vec3(1.18, .72, .22), vec3(1.48, 1.08, .56), rnd);
+      vec3 warmRoom = warmBase * (0.65 * floorShade + 0.95 * ceilingLight) * depthAtt;
+      float litWin = lit * (.74 + .26 * step(.10, rnd));
+      col = mix(darkPane, warmRoom * (uDark > .5 ? 1.52 : 1.02) + rSky * paneF * .25, litWin);
     }
   }
-  // Crisp highlight rim around active (cyan) or blocking (emerald) building
+
+  // Dichroic spectral glass fins on active (cyan) or blocking (emerald) skyscrapers
   float edgeRim = smoothstep(.42, .495, max(abs(vLoc.x), abs(vLoc.z))) + smoothstep(.93, .995, vLoc.y);
-  if (st > .5 && st < 1.5) col += uCurCol * sat(edgeRim) * (uDark > .5 ? 1.45 : .72);
-  else if (st > 1.5) col += uOkCol * sat(edgeRim) * (uDark > .5 ? 1.35 : .68);
+  if (st > .5) {
+    float lam = 430.0 + fract(vLoc.y * 1.4 + dot(N, V) * 0.6) * 240.0;
+    vec3 specEdge = xyzToLinearRGB(cie1931XYZ(lam)) * .65;
+    vec3 accent = (st < 1.5) ? uCurCol : uOkCol;
+    col += mix(accent, specEdge, 0.30) * sat(edgeRim) * (uDark > .5 ? 1.55 : .78);
+  }
   o = vec4(max(col, 0.), op);
 }`;
 
-  // Atmospheric twilight / sunlit architectural sky backdrop
+  // Atmospheric twilight / sunlit architectural sky backdrop with subtle horizon scattering
   const SKY_FS = `${HEAD}
 uniform vec3 uEdgeCol;
 uniform float uDark;
 in vec2 vUV;
 out vec4 o;
 void main() {
-  vec3 top = uDark > .5 ? vec3(.018, .026, .062) : vec3(.84, .89, .96);
-  vec3 hor = uDark > .5 ? vec3(.055, .078, .145) : vec3(.95, .96, .98);
-  vec3 c = mix(hor, top, smoothstep(.22, .95, vUV.y));
+  vec3 top = uDark > .5 ? vec3(.014, .022, .058) : vec3(.83, .89, .97);
+  vec3 hor = uDark > .5 ? vec3(.062, .088, .168) : vec3(.96, .97, .99);
+  vec3 c = mix(hor, top, smoothstep(.20, .94, vUV.y));
+  // Subtle spectral twilight glow band near skyline horizon
+  float band = exp(-pow((vUV.y - .34) * 5.2, 2.));
+  c += (uDark > .5 ? vec3(.055, .075, .145) : vec3(.04, .03, .01)) * band;
   vec2 rim = min(vUV, 1. - vUV) * vec2(16., 10.);
   float inside = smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   o = vec4(mix(uEdgeCol, c, inside), 1.);
 }`;
 
-  // Reflective wet granite avenue with real planar mirror reflection texture
+  // Reflective wet granite boulevard with planar mirror reflection + multi-band spectral caustics
   const AVE_VS = `${HEAD}
 layout(location=0) in vec2 aQuad;
 uniform mat4 uVP;
@@ -219,20 +366,51 @@ void main() {
   const AVE_FS = `${HEAD}${LIB}
 uniform sampler2D uRefl;
 uniform vec2 uSize;
+uniform vec3 uStackPos;
+uniform vec3 uCurPos;
 in vec3 vW;
 out vec4 o;
+
+// Analytic wet-puddle / glass-tower multi-band Cauchy caustic shimmer pooled tightly under crystal stack & active tower
+vec3 spectralBoulevardCaustic(vec2 xz) {
+  vec3 xyz = vec3(0.0);
+  float dStack = length(xz - uStackPos.xz);
+  float dCur   = length(xz - uCurPos.xz);
+  float env = exp(-dStack * 1.15) * 0.95 + exp(-dCur * 1.10) * 0.55;
+  if (env < 0.025) return vec3(0.0);
+  const int NB = 5;
+  for (int i = 0; i < NB; i++) {
+    float lam = stratifiedLambda(i, NB, 0.5);
+    float n = cauchyIOR(lam, CAUCHY_CRYSTAL);
+    float disp = (n - 1.66) * 2.2;
+    vec2 p = xz * vec2(2.6, 3.8) + vec2(disp * 0.55, disp * 0.38);
+    float w1 = sin(p.x * 2.1 + uTime * 1.15 + cos(p.y * 1.7 - uTime * 0.85));
+    float w2 = cos(p.y * 2.6 - uTime * 0.95 + sin(p.x * 1.9 + uTime * 0.72));
+    float focus = pow(max(0.0, 1.0 - abs(w1 + w2) * 0.60), 6.5);
+    xyz += spectralWeightXYZ(lam, float(NB)) * focus;
+  }
+  return xyzToLinearRGB(xyz) * env * (uDark > .5 ? 0.34 : 0.14);
+}
+
 void main() {
   vec3 N = vec3(0., 1., 0.), V = normalize(uEye - vW);
   float sh = sampleShadow(vW, N), nl = sat(dot(N, normalize(uSunDir)));
   vec2 scr = gl_FragCoord.xy / uSize;
-  vec2 rUV = scr + vec2(sin(vW.z * 28. + uTime * .8) * .0014, 0.);
-  vec3 refl = texture(uRefl, clamp(rUV, .002, .998)).rgb;
-  vec3 base = uDark > .5 ? vec3(.022, .030, .052) : vec3(.84, .87, .91);
-  // Subtle boulevard lane line
+  float rip = sin(vW.z * 26. + uTime * 1.2) * cos(vW.x * 6.5 - uTime * .75);
+  vec2 rUV = scr + vec2(rip * .0016, abs(rip) * .0006);
+  // Subtle chromatic dispersion in wet mirror reflection
+  vec3 refl = vec3(
+    texture(uRefl, clamp(rUV + vec2(.0009, 0.), .002, .998)).r,
+    texture(uRefl, clamp(rUV, .002, .998)).g,
+    texture(uRefl, clamp(rUV - vec2(.0009, 0.), .002, .998)).b
+  );
+  vec3 base = uDark > .5 ? vec3(.018, .026, .048) : vec3(.84, .87, .91);
   float lane = exp(-pow((vW.z - .72) * 18., 2.)) * .28;
-  vec3 col = base * (.55 + .45 * nl * sh) + (uDark > .5 ? vec3(.14, .18, .32) : vec3(-.06)) * lane;
-  float fres = mix(.18, .58, pow(1. - sat(dot(N, V)), 2.8));
-  col = mix(col, refl, fres * (uDark > .5 ? .72 : .28));
+  vec3 col = base * (.52 + .48 * nl * sh) + (uDark > .5 ? vec3(.14, .18, .32) : vec3(-.06)) * lane;
+  float fres = mix(.20, .66, pow(1. - sat(dot(N, V)), 2.6));
+  col = mix(col, refl, fres * (uDark > .5 ? .76 : .32));
+  col += spectralBoulevardCaustic(vW.xz) * (.35 + .65 * sh);
+
   vec2 rim = min(scr, 1. - scr) * uSize / 40.;
   float inside = smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   float rad = 1. - smoothstep(4.2, 11.5, length(vW.xz * vec2(.65, 1.3)));
@@ -240,41 +418,56 @@ void main() {
   o = vec4(max(col, 0.), 1.);
 }`;
 
-  // Volumetric cyan laser sightlines & glowing stepped monotonic-stack envelope
+  // Volumetric Participating-Media Laser Sightlines & Stack Envelope with Henyey-Greenstein Scattering
   const RAY_VS = `${HEAD}
 layout(location=0) in vec2 aQuad;
 layout(location=1) in vec4 aA; // x0, y0, z0, halfW
-layout(location=2) in vec4 aB; // x1, y1, z1, flareEnd (1 if hits building)
+layout(location=2) in vec4 aB; // x1, y1, z1, flareEnd
 layout(location=3) in vec4 aC; // r, g, b, alpha
 uniform mat4 uVP;
 uniform vec3 uEye;
 out vec2 vUV;
+out vec3 vW, vDir;
 flat out vec4 vCol;
 flat out float vFlare;
 void main() {
   vec3 p = mix(aA.xyz, aB.xyz, aQuad.x);
   vec3 tang = normalize(aB.xyz - aA.xyz + vec3(1e-5, 0., 0.));
   vec3 side = normalize(cross(tang, normalize(uEye - p)));
-  vec3 wp = p + side * (aQuad.y * aA.w);
+  vec3 wp = p + side * (aQuad.y * aA.w * 1.45);
   vUV = vec2(aQuad.x, aQuad.y);
+  vW = wp;
+  vDir = tang;
   vCol = aC; vFlare = aB.w;
   gl_Position = uVP * vec4(wp, 1.);
 }`;
   const RAY_FS = `${HEAD}
+${SPECTRAL_CORE_GLSL}
+uniform vec3 uEye;
 uniform float uTime, uDark;
 in vec2 vUV;
+in vec3 vW, vDir;
 flat in vec4 vCol;
 flat in float vFlare;
 out vec4 o;
 void main() {
-  float core = exp(-abs(vUV.y) * 5.0), halo = exp(-abs(vUV.y) * 1.8) * .45;
-  float wave = .84 + .26 * sin(vUV.x * 18. - uTime * 8.5);
-  float hitFlare = vFlare > .5 ? exp(-pow((1. - vUV.x) * 14., 2.)) * 1.45 : 0.;
-  float a = clamp((core + halo + hitFlare) * vCol.a, 0., 1.);
-  if (a < .006) discard;
+  float ay = abs(vUV.y);
+  float core = exp(-ay * 5.8);
+  float shaft = exp(-ay * 1.65) * .48;
+  // Henyey-Greenstein forward scattering + optical depth mist modulation
+  vec3 V = normalize(uEye - vW);
+  float hg = 0.65 + 2.2 * hgPhase(dot(-V, normalize(vDir)), 0.45);
+  float mist = 0.78 + 0.22 * sin(vUV.x * 16.0 - uTime * 5.2) * cos(vUV.y * 5.0 + uTime * 2.1);
+  float hitFlare = vFlare > .5 ? exp(-pow((1. - vUV.x) * 14., 2.)) * 1.65 : 0.;
+  float a = clamp((core + shaft * mist + hitFlare) * vCol.a, 0., 1.);
+  if (a < .005) discard;
+  // Subtle spectral dispersion prism fringes on beam edges
+  float edgeLam = 435.0 + clamp(vUV.y * 0.5 + 0.5, 0.0, 1.0) * 255.0;
+  vec3 edgeSpec = xyzToLinearRGB(cie1931XYZ(edgeLam));
+  vec3 tint = mix(vCol.rgb, edgeSpec, smoothstep(0.28, 0.92, ay) * 0.42);
   vec3 c = uDark > .5
-    ? vCol.rgb * 1.85 * wave + vec3(core * .55 + hitFlare * .85)
-    : mix(vCol.rgb * .62, vec3(.06, .34, .88), .45) * (.92 + .12 * wave);
+    ? tint * 1.85 * hg * mist + vec3(core * .58 + hitFlare * .92)
+    : mix(tint * .62, vec3(.06, .34, .88), .40) * (.92 + .14 * mist);
   o = vec4(c * a, a);
 }`;
 
@@ -303,12 +496,12 @@ void main() {
 }`;
 
   /* ------------------------------------------------------------------ state */
-  let canvas = null, gl = null, progs = null, bufs = null, vaos = null, fbos = null;
+  let canvas = null, gl = null, progs = null, bufs = null, vaos = null, fbos = null, tfParts = null;
   let w = 860, h = 372, dpr = 1, dark = true, calm = false, visible = true, drawn = false, hdr = false;
   let edgeCol = [0.04, 0.06, 0.10], curCol = [0.22, 0.62, 1.0], okCol = [0.16, 0.82, 0.48], goldCol = [0.96, 0.68, 0.16];
   let scene = { H: [3, 5, 2, 4, 1, 4, 6], stack: [], result: [], cur: null, target: null, end: false, top: 7, few: true };
   let curH = [], curLit = [], cam = { yaw: -0.14, pitch: 0.25, dist: 11.4 }, goal = { yaw: -0.14, pitch: 0.25, dist: 11.4 };
-  let lastInvVP = null, raf = 0, lastT = 0, timeSec = 0;
+  let lastInvVP = null, raf = 0, lastT = 0, timeSec = 0, frameId = 0, histIdx = 0, histValid = false;
   const stats = { frames: 0, drawCalls: 0, cpu: [], gaps: [], lastTs: 0 };
 
   function compile(vs, fs) {
@@ -351,9 +544,11 @@ void main() {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shTex, 0);
     gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
     const main = mk(W, H, true), refl = mk(W >> 1, H >> 1, true);
+    const hist = [mk(W, H, false), mk(W, H, false)];
     const bloom = [mk(W >> 1, H >> 1, false), mk(W >> 2, H >> 2, false), mk(W >> 3, H >> 3, false), mk(W >> 4, H >> 4, false)];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    fbos = { main, refl, shadow: { fbo: shFbo, tex: shTex }, bloom, all: [main, refl, { fbo: shFbo, tex: shTex }, ...bloom] };
+    fbos = { main, refl, hist, shadow: { fbo: shFbo, tex: shTex }, bloom, all: [main, refl, ...hist, { fbo: shFbo, tex: shTex }, ...bloom] };
+    histValid = false;
   }
 
   function setupGL() {
@@ -369,6 +564,7 @@ void main() {
     progs = {
       shadow: compile(SH_VS, SH_FS), bldg: compile(BLDG_VS, BLDG_FS), sky: compile(FULL_VS, SKY_FS),
       ave: compile(AVE_VS, AVE_FS), ray: compile(RAY_VS, RAY_FS),
+      temporal: compile(FULL_VS, TEMPORAL_CLIP_FS),
       down: compile(FULL_VS, DOWN_FS), up: compile(FULL_VS, UP_FS), out: compile(FULL_VS, OUT_FS),
     };
     const bx = buildBox();
@@ -398,6 +594,9 @@ void main() {
     gl.bindBuffer(gl.ARRAY_BUFFER, bufs.rInst);
     for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(1 + i); gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(1 + i, 1); }
     gl.bindVertexArray(null);
+
+    if (tfParts) tfParts.dispose();
+    tfParts = createTFParticles(gl, 768, [-5.0, 0.15, -1.8], [4.6, 4.2, 1.8]);
     resize();
   }
   function resize() {
@@ -411,11 +610,10 @@ void main() {
     const n = scene.H.length, few = scene.few;
     const leftX = -4.2, rightX = 1.95, span = rightX - leftX, pitch = span / n;
     const unitY = 3.25 / (scene.top || 7);
-    const sx = 3.45; // 3D monotonic stack plinth X
+    const sx = 3.45;
     return { n, few, leftX, rightX, pitch, wide: pitch * (few ? 0.72 : 0.80), depth: few ? 0.76 : 0.36, unitY, sx };
   }
 
-  // Raycast pointer onto the z=0 vertical boulevard plane to find building index & height
   function rayAt(px, py) {
     if (!lastInvVP) return null;
     const nx = (px / w) * 2 - 1, ny = 1 - (py / h) * 2;
@@ -454,46 +652,46 @@ void main() {
     return moving;
   }
 
-  function renderFrame() {
+  function renderFrame(dt, moving) {
     if (!gl || !fbos) return;
     const t0 = performance.now();
     let draws = 0;
+    frameId++;
     const G = geo(), { H, stack, result, cur, target, end, few } = scene;
     const X = (j) => G.leftX + (j + 0.5) * G.pitch;
 
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
     const lookTarget = [-0.25, 1.48, 0];
     const eye = [lookTarget[0] + cam.dist * sy * cp, lookTarget[1] + cam.dist * sp, lookTarget[2] + cam.dist * cy * cp];
-    const vp = matMul(perspective(32 * PI / 180, w / Math.max(1, h), 0.3, 50), lookAt(eye, lookTarget, [0, 1, 0]));
+    const camBasis = lookAt(eye, lookTarget, [0, 1, 0]);
+    const vp = matMul(perspective(32 * PI / 180, w / Math.max(1, h), 0.3, 50), camBasis.m);
     lastInvVP = invert4(vp);
 
     const sunDir = norm(dark ? [-0.45, 0.78, 0.52] : [-0.42, 0.85, 0.48]);
     const sunCol = dark ? [1.75, 1.62, 1.50] : [2.15, 2.08, 1.98];
     const skyCol = dark ? [0.22, 0.36, 0.68] : [0.74, 0.82, 0.94];
-    const lightVP = matMul(ortho(-6.6, 6.6, -4.5, 4.5, 2.0, 26.0), lookAt([sunDir[0] * 12, sunDir[1] * 12, sunDir[2] * 12], [0, 1.2, 0], [0, 1, 0]));
+    const lightVP = matMul(ortho(-6.6, 6.6, -4.5, 4.5, 2.0, 26.0), lookAt([sunDir[0] * 12, sunDir[1] * 12, sunDir[2] * 12], [0, 1.2, 0], [0, 1, 0]).m);
 
-    // Build instances: skyscrapers + rooftop beacon + 3D monotonic stack pyramid slabs
     const bData = [], rData = [];
+    let curWorld = [0, 1.5, 0];
     for (let j = 0; j < G.n; j++) {
       const hY = curH[j] * G.unitY;
       const st = j === cur ? 1 : j === target ? 2 : 0;
       bData.push(X(j), 0, 0, G.wide, hY, G.depth, curLit[j], st, Math.max(1, Math.round(H[j])), few ? 3 : 1, (j * 0.37) % 1, 1);
-      // Architectural rooftop crown parapet for the 7 hero towers
       if (few) bData.push(X(j), hY, 0, G.wide * 0.72, 0.09, G.depth * 0.72, curLit[j], st, 0, 0, 0, 1);
       if (j === cur) {
-        bData.push(X(j), hY + (few ? 0.14 : 0.08), 0, few ? 0.14 : 0.08, few ? 0.22 : 0.14, few ? 0.14 : 0.08, 1, 4, 0, 0, 0, 1);
+        curWorld = [X(j), hY + 0.25, 0];
+        bData.push(X(j), hY + (few ? 0.14 : 0.08), 0, few ? 0.16 : 0.10, few ? 0.26 : 0.16, few ? 0.16 : 0.10, 1, 4, 0, 0, 0, 1);
       }
     }
-    // 3D Monotonic Stack Pyramid on the right side
     const maxS = stack.length, slabH = few ? 0.34 : Math.min(0.24, 3.0 / Math.max(1, maxS));
-    // Plinth base for the stack
     bData.push(G.sx, 0, 0, 1.85, 0.08, 0.95, 0, 0, 0, 0, 0.5, 1);
     stack.forEach((j, q) => {
       const wSlab = 0.42 + (1.28 * H[j]) / (scene.top || 7);
       bData.push(G.sx, 0.10 + q * (slabH + 0.05), 0, wSlab, slabH, 0.68, 1, 3, 0, 0, j * 0.13, 1);
     });
+    const stackTopY = 0.18 + maxS * (slabH + 0.05);
 
-    // Volumetric laser sightlines
     const pushRay = (j, to, strong, alpha) => {
       const y = curH[j] * G.unitY + (few ? 0.22 : 0.10);
       const x0 = X(j) - (few ? 0.08 : 0.03);
@@ -509,7 +707,6 @@ void main() {
     } else if (cur != null && scene.out == null) {
       pushRay(cur, target != null ? target : -1, true, 1.0);
     }
-    // Glowing monotonic-stack staircase line along rooftops
     if (stack.length >= 2) {
       for (let q = 0; q < stack.length - 1; q++) {
         const a = stack[q], b = stack[q + 1], ya = curH[a] * G.unitY + 0.06, yb = curH[b] * G.unitY + 0.06;
@@ -523,6 +720,17 @@ void main() {
     const rArr = new Float32Array(rData), rN = rData.length / 12;
     gl.bindBuffer(gl.ARRAY_BUFFER, bufs.bInst); gl.bufferData(gl.ARRAY_BUFFER, bArr, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufs.rInst); gl.bufferData(gl.ARRAY_BUFFER, rArr, gl.DYNAMIC_DRAW);
+
+    // Step Transform-Feedback GPGPU atmospheric motes toward active beacon + crystal stack pyramid
+    if (tfParts && !calm) {
+      const atts = [
+        [G.sx, Math.max(0.6, stackTopY * 0.7), 0, 1.1],
+        [curWorld[0], curWorld[1], 0.15, cur != null ? 1.35 : 0.4],
+      ];
+      if (target != null && target >= 0) atts.push([X(target), curH[target] * G.unitY * 0.85, 0.15, 0.9]);
+      tfParts.step(dt, timeSec, atts, { speed: 0.72, spread: 2.2, height: 2.6 });
+      draws++;
+    }
 
     const setU = (u, mirror) => {
       if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, vp);
@@ -538,6 +746,7 @@ void main() {
       if (u.uDark) gl.uniform1f(u.uDark, dark ? 1 : 0);
       if (u.uTime) gl.uniform1f(u.uTime, timeSec);
       if (u.uMirror) gl.uniform1f(u.uMirror, mirror);
+      if (u.uFrame) gl.uniform1f(u.uFrame, frameId);
       if (u.uShadow) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.shadow.tex); gl.uniform1i(u.uShadow, 0); }
     };
 
@@ -552,7 +761,7 @@ void main() {
     gl.drawElementsInstanced(gl.TRIANGLES, bufs.bCount, gl.UNSIGNED_SHORT, 0, bN);
     draws++;
 
-    /* Pass 2: Planar reflection FBO (inverted Y buildings for wet avenue reflection) */
+    /* Pass 2: Planar reflection FBO */
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.refl.fbo);
     gl.viewport(0, 0, fbos.refl.w, fbos.refl.h);
     gl.clearColor(edgeCol[0], edgeCol[1], edgeCol[2], 1);
@@ -581,6 +790,8 @@ void main() {
     setU(progs.ave.u, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbos.refl.tex); gl.uniform1i(progs.ave.u.uRefl, 1);
     gl.uniform2f(progs.ave.u.uSize, fbos.main.w, fbos.main.h);
+    gl.uniform3f(progs.ave.u.uStackPos, G.sx, 0, 0);
+    gl.uniform3fv(progs.ave.u.uCurPos, curWorld);
     gl.bindVertexArray(vaos.ave);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     draws++;
@@ -606,12 +817,37 @@ void main() {
       gl.depthMask(true);
     }
 
-    /* Pass 4: Kawase HDR Bloom */
+    // Transform-Feedback GPGPU bokeh sparks around active tower & crystal stack
+    if (tfParts) {
+      gl.disable(gl.CULL_FACE); gl.depthMask(false);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      tfParts.draw(vp, camBasis.right, camBasis.up, timeSec, dark, curCol, goldCol, 0.052);
+      draws++;
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+
+    /* Pass 4: Temporal accumulation with 3x3 YCoCg variance neighborhood clipping */
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(vaos.full);
+    const dstHist = fbos.hist[histIdx], srcHist = fbos.hist[1 - histIdx];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dstHist.fbo);
+    gl.viewport(0, 0, dstHist.w, dstHist.h);
+    gl.useProgram(progs.temporal.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.temporal.u.uCurr, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, srcHist.tex); gl.uniform1i(progs.temporal.u.uHist, 1);
+    gl.uniform2f(progs.temporal.u.uTexel, 1 / fbos.main.w, 1 / fbos.main.h);
+    gl.uniform2f(progs.temporal.u.uMaxUV, 1, 1);
+    gl.uniform1f(progs.temporal.u.uBlend, (!histValid || calm) ? 1.0 : (moving ? 0.62 : 0.24));
+    gl.uniform1f(progs.temporal.u.uGamma, 1.15);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    draws++;
+    histValid = true;
+    histIdx = 1 - histIdx;
+
+    /* Pass 5: Kawase HDR Bloom */
     const bloomK = hdr ? (dark ? 0.44 : 0.14) : 0;
     if (bloomK > 0) {
-      let src = fbos.main;
+      let src = dstHist;
       gl.useProgram(progs.down.p);
       for (let i = 0; i < fbos.bloom.length; i++) {
         const dst = fbos.bloom[i];
@@ -635,7 +871,7 @@ void main() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(progs.out.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.out.u.uTex, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dstHist.tex); gl.uniform1i(progs.out.u.uTex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbos.bloom[0].tex); gl.uniform1i(progs.out.u.uBloom, 1);
     gl.uniform1f(progs.out.u.uBloomK, bloomK); gl.uniform1f(progs.out.u.uDark, dark ? 1 : 0);
     gl.uniform2f(progs.out.u.uSize, canvas.width, canvas.height);
@@ -655,7 +891,7 @@ void main() {
     const dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016;
     lastT = ts; timeSec += dt;
     const moving = stepPhysics(dt);
-    renderFrame();
+    renderFrame(dt, moving);
     if (moving || !calm) raf = requestAnimationFrame(tick);
   }
   function wake() { if (!raf && visible && gl && !gl.isContextLost()) { lastT = 0; raf = requestAnimationFrame(tick); } }
@@ -671,7 +907,7 @@ void main() {
         w = Math.max(1, m.w); h = Math.max(1, m.h); dpr = Math.min(2, m.dpr || 1);
         resize(); wake();
       } else if (m.type === "tint") {
-        dark = !!m.dark;
+        dark = !!m.dark; histValid = false;
         if (m.edge) edgeCol = m.edge; if (m.cur) curCol = m.cur; if (m.ok) okCol = m.ok; if (m.gold) goldCol = m.gold;
         wake();
       } else if (m.type === "calm") {
@@ -681,7 +917,7 @@ void main() {
         if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; stats.lastTs = 0; }
       } else if (m.type === "scene") {
         scene = { ...m.scene };
-        if (m.instant) { curH = scene.H.slice(); const s = new Set(scene.stack || []); curLit = scene.H.map((_, j) => (s.has(j) ? 1 : 0)); }
+        if (m.instant) { curH = scene.H.slice(); const s = new Set(scene.stack || []); curLit = scene.H.map((_, j) => (s.has(j) ? 1 : 0)); histValid = false; }
         wake();
       } else if (m.type === "turn") {
         goal.yaw = clamp(goal.yaw + m.by[0], -0.75, 0.75);
