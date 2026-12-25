@@ -7,7 +7,7 @@ hash:
   /assets/js/floors-worker.js: 1bc7502f6a
   /assets/js/galaxy-worker.js: 529fd7c7d0
   /assets/js/gpu-worker.js: b80faa110b
-  /assets/js/home-worker.js: 355ad06940
+  /assets/js/home-worker.js: 2fb53905d7
   /assets/js/home.js: 45ba24da68
   /assets/js/labyrinth-worker.js: e3e15a6d3c
   /assets/js/queens-worker.js: 5992e41da2
@@ -22,7 +22,7 @@ hash:
   /assets/js/viz-classes.js: 56eabe76ff
   /assets/js/viz-columns.js: a983bc9d3e
   /assets/js/viz-core.js: c5d981d6ea
-  /assets/js/viz-course.js: e054815a76
+  /assets/js/viz-course.js: 0361840d78
   /assets/js/viz-devices.js: 62bc4a69e7
   /assets/js/viz-directed.js: 987a60b73a
   /assets/js/viz-flow.js: f2af8f7080

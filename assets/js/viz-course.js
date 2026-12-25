@@ -65,8 +65,12 @@
       board.draw(list, instant);
     }
 
+    const safeUrl = (u) => {
+      if (typeof u !== "string" || !/^\/(?!\/)[A-Za-z0-9/._-]*$/.test(u)) return "#";
+      return new URL(u, location.origin).pathname;
+    };
     const and = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
-    const link = h("a", { class: "viz-btn is-text", href: WEEKS[0].url, text: "" });
+    const link = h("a", { class: "viz-btn is-text", href: safeUrl(WEEKS[0].url), text: "" });
     T.box.append(link);
     const back = T.button("Show all lines", () => choose(null));
     function choose(n) {
@@ -75,7 +79,7 @@
       link.style.display = back.style.display = w ? "" : "none";
       if (!w) ui.setCaption("Each line goes from a chapter to a later one that uses it. Choose a chapter, and the map shows what it needs.");
       else {
-        link.href = w.url; link.textContent = `Open week ${n}`;
+        link.setAttribute("href", safeUrl(w.url)); link.textContent = `Open week ${n}`;
         const uses = list.map((k) => `${w.needs[k]} of week ${k}`);
         const all = uses.length > 1 && uses.some((u) => / and /.test(u)) ? `${uses.slice(0, -1).join(", ")}, and ${uses[uses.length - 1]}` : and(uses);
         const first = n === TOOLS ? `**Week ${n}** introduces the tools, and it shows how a CPU works.${all ? ` It uses ${all}.` : ""}` : all ? `**Week ${n}** uses ${all}.` : `**Week ${n}** ${n > TOOLS ? "only needs the tools and the model of the CPU from week 17" : "doesn't need an earlier chapter"}.`;

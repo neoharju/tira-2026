@@ -60,7 +60,8 @@ public:
             munmap(base_, bytes_);
             throw std::bad_alloc();
         }
-        data_ = reinterpret_cast<T*>(side == Side::begin ? base_ + page : base_ + page + data_bytes - n * sizeof(T));
+        const std::size_t byte_offset = side == Side::begin ? page : page + data_bytes - n * sizeof(T);
+        data_ = reinterpret_cast<T*>(base_ + byte_offset);
         std::uninitialized_value_construct_n(data_, n);
     }
     template <class Range>

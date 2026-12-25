@@ -257,7 +257,8 @@
   }
 
   const SCENES = { sort, tree, map, pages, queue, threads };
-  const FIRST = { sort: 5, tree: 3, map: 1, pages: 5, queue: 9, threads: 0 };
+  const SCENE_MAP = new Map(Object.entries(SCENES));
+  const FIRST = new Map([["sort", 5], ["tree", 3], ["map", 1], ["pages", 5], ["queue", 9], ["threads", 0]]);
 
   /* ================================================================ camera */
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -562,10 +563,12 @@ in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uShow; void main(
     }
     let round = 0;
     function play(which, pick) {
+      const makeScene = SCENE_MAP.get(which);
+      if (!makeScene) return;
       const again = which === name && pick, first = !scene;
       if (!first) freeze();
       name = which; round++;
-      const next = SCENES[which](FIRST[which] + 100 * (pick ? round : 0), pick && pick.length ? pick : null);
+      const next = makeScene(FIRST.get(which) + 100 * (pick ? round : 0), pick && pick.length ? pick : null);
       if (first) {
         const rand = rng(1);
         for (let i = 0; i < N; i++) { const a = rand() * 6.2832, r = 3 + 9 * rand(); cpu.go[4 * i + 3] = rand(); cpu.from.set([r * Math.cos(a), 0.6 * r * Math.sin(a), 0.5 + 4 * rand(), QUIET], 4 * i); cpu.mark[4 * i] = -1; }
@@ -762,7 +765,9 @@ in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uShow; void main(
   /* ------------------------------------------- a browser without WebGL 2 */
   // The last state of a scene as a drawing on a flat canvas.
   function flat(canvas, which, theme, w, h, dpr) {
-    const scene = SCENES[which](FIRST[which]), x = canvas.getContext("2d"), cam = camera(fit(scene, w, h), w / h), at = [], c = new Float32Array(N), s = new Float32Array(N);
+    const makeScene = SCENE_MAP.get(which);
+    if (!makeScene) return null;
+    const scene = makeScene(FIRST.get(which)), x = canvas.getContext("2d"), cam = camera(fit(scene, w, h), w / h), at = [], c = new Float32Array(N), s = new Float32Array(N);
     let to = null, plain = null;
     for (const a of scene.acts) { if (a.to) { to = a.to; plain = a; } if (a.to || a.mark) { c.set(plain.c); s.set(plain.s); } if (a.mark) for (let i = 0; i < N; i++) if (a.mark.at[i] >= 0) { c[i] = a.mark.c[i]; s[i] = a.mark.s[i]; } }
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
