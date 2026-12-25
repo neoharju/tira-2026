@@ -22,9 +22,6 @@ concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  DEPLOY: ${{ vars.DEPLOY_WITH_ACTIONS == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
-
 jobs:
   build:
     runs-on: ubuntu-26.04
@@ -61,17 +58,17 @@ jobs:
           # C++ code can have "{{", so this only counts outside of code. "{%" is always an error.
           ruby -e 'bad = Dir["_site/**/*.html"].select { |f| t = File.read(f); t.include?("{%") || t.gsub(%r{<(pre|code)\b.*?</\1>}m, "").include?("{{") }; abort("unrendered Liquid in:\n#{bad.join("\n")}") if bad.any?'
 
-      - if: env.DEPLOY == 'true'
+      - if: ${{ vars.DEPLOY_WITH_ACTIONS == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
 
-      - if: env.DEPLOY == 'true'
+      - if: ${{ vars.DEPLOY_WITH_ACTIONS == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: _site
 
   deploy:
     needs: build
-    if: env.DEPLOY == 'true'
+    if: ${{ vars.DEPLOY_WITH_ACTIONS == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

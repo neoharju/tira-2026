@@ -367,7 +367,12 @@ jobs:
           ccache -s
 
       - name: ThreadSanitizer tests that the starting code must pass
-        run: ctest --preset tsan -R "^w17\." --timeout 900
+        run: |
+          CLANG_VER=$(clang++ --version | sed -n 's/.*version \([0-9]*\)\..*/\1/p')
+          if [ -f "/usr/lib/llvm-${CLANG_VER}/lib/libarcher.so" ]; then
+            export OMP_TOOL_LIBRARIES="/usr/lib/llvm-${CLANG_VER}/lib/libarcher.so"
+          fi
+          ctest --preset tsan -R "^w17\." --timeout 900
 
   examples:
     needs: [changes, toolchain]

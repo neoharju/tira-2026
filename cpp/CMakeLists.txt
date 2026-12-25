@@ -140,6 +140,26 @@ add_library(common INTERFACE)
 target_include_directories(common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common)
 target_link_libraries(common INTERFACE OpenMP::OpenMP_CXX Threads::Threads)
 
+# Under Clang ThreadSanitizer, link LLVM Archer (libarcher.so) so libomp reports
+# OpenMP fork/join/barrier happens-before edges to TSan via OMPT and avoids false positives.
+if("thread" IN_LIST TIRA_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  string(REGEX MATCH "^[0-9]+" _tira_clang_major "${CMAKE_CXX_COMPILER_VERSION}")
+  find_library(TIRA_ARCHER_LIB
+    NAMES archer
+    HINTS "/usr/lib/llvm-${_tira_clang_major}/lib" "/usr/lib/x86_64-linux-gnu"
+  )
+  if(TIRA_ARCHER_LIB)
+    get_filename_component(_tira_archer_dir "${TIRA_ARCHER_LIB}" DIRECTORY)
+    message(STATUS "Using LLVM Archer for OpenMP ThreadSanitizer support: ${TIRA_ARCHER_LIB}")
+    target_link_options(common INTERFACE
+      "SHELL:-Wl,--push-state,--no-as-needed ${TIRA_ARCHER_LIB} -Wl,--pop-state"
+      "LINKER:-rpath,${_tira_archer_dir}"
+    )
+  else()
+    message(WARNING "libarcher not found: OpenMP barriers may trigger ThreadSanitizer false positives.")
+  endif()
+endif()
+
 # Code compiled without automatic vectorization, for scalar baselines.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   set(TIRA_NO_VECTORIZE -fno-vectorize -fno-slp-vectorize)
