@@ -627,6 +627,7 @@ void main() {
   }
 
   function ensureOrder(id) {
+    if (!Number.isInteger(id) || id < 0 || id >= orders.length) return;
     const ord = orders[id];
     if (ord.begun) return;
     ord.begun = true;
@@ -948,7 +949,10 @@ void main() {
         if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; stats.lastTs = 0; }
       } else if (m.type === "state") {
         if (m.mode != null) mode = m.mode;
-        if (m.gone != null) { gone = m.gone; ensureOrder(gone); }
+        if (m.gone != null) {
+          const g = Number(m.gone);
+          if (Number.isInteger(g) && g >= 0 && g < orders.length) { gone = g; ensureOrder(gone); }
+        }
         if (m.terrain3D != null) { terrain3D = !!m.terrain3D; histValid = false; }
         if (m.seams != null) seamsCount = m.seams;
         if (m.k != null) toVal("k", m.k, m.instant ? 0 : (m.time || 0), !m.even);

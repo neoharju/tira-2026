@@ -538,7 +538,7 @@ void main() {
   let w = 760, h = 420, dpr = 1, dark = true, calm = false, visible = true, drawn = false, hdr = false;
   let edgeCol = [0.04, 0.06, 0.10], outlineCol = [1.0, 0.84, 0.22];
 
-  const cache = {};
+  const cache = new Map();
   let curId = "fox", curView = 0, waveT = 1, loupe = [0.56, 0.54], mouseUV = [0.5, 0.5], hasLoupe = 0, penOn = 0;
   let beforeCut = null;
   const maskBytes = new Uint8Array(4 * N), distBytes = new Uint8Array(N);
@@ -661,8 +661,9 @@ void main() {
   }
 
   function ensureScene(id) {
-    if (!cache[id]) {
-      const sc = SCENES[id];
+    const key = typeof id === "string" && Object.hasOwn(SCENES, id) ? id : "fox";
+    if (!cache.has(key)) {
+      const sc = SCENES[key];
       const art = new Uint8Array(4 * ART_W * ART_H);
       for (let y = 0; y < ART_H; y++) for (let x = 0; x < ART_W; x++) {
         const c = sc.paint((x + 0.5) / 4, (y + 0.5) / 4), o = 4 * (y * ART_W + x);
@@ -676,9 +677,9 @@ void main() {
       }
       const far = (p, q) => Math.min(9, Math.round(8 * Math.hypot(px[3 * p] - px[3 * q], px[3 * p + 1] - px[3 * q + 1], px[3 * p + 2] - px[3 * q + 2])));
       const net = new PixelCut((p, q) => Math.floor(100 / (1 + far(p, q) ** 2)));
-      cache[id] = { sc, art, real, net, strokes: sc.strokes.map((s) => s.map((q) => (Array.isArray(q) ? [...q] : q))) };
+      cache.set(key, { sc, art, real, net, strokes: sc.strokes.map((s) => s.map((q) => (Array.isArray(q) ? [...q] : q))) });
     }
-    return cache[id];
+    return cache.get(key);
   }
 
   const isRim = (p) => p < PW || p >= PW * (PH - 1) || p % PW === 0 || p % PW === PW - 1;
@@ -923,6 +924,7 @@ void main() {
         visible = !!m.on;
         if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; stats.lastTs = 0; }
       } else if (m.type === "picture") {
+        if (typeof m.id !== "string" || !Object.hasOwn(SCENES, m.id)) return;
         curId = m.id; beforeCut = null;
         const P = ensureScene(curId);
         P.strokes = P.sc.strokes.map((s) => s.map((q) => (Array.isArray(q) ? [...q] : q)));
