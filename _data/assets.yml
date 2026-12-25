@@ -49,7 +49,7 @@ hash:
   /assets/js/viz-parse.js: 405f611e07
   /assets/js/viz-paths.js: 1e6cddc062
   /assets/js/viz-perf.js: 28690368ba
-  /assets/js/viz-qubits.js: e92eb5237f
+  /assets/js/viz-qubits.js: 39c370d918
   /assets/js/viz-query.js: ef41caa988
   /assets/js/viz-queues.js: c7d43141d8
   /assets/js/viz-recursion.js: 616a12de94
@@ -273,6 +273,7 @@ viz:
   matching: flow
   matrix-unit: matrix
   max-diff: lists
+  maxcut-qaoa: qubits
   maxscore: web
   maze: search
   maze-tree: union
@@ -326,6 +327,7 @@ viz:
   projects: flow
   pshufb-popcount: simd
   push-pull: web
+  qft-circuit: qubits
   qubit-limit: qubits
   queens: recursion
   queue-depth: heap
@@ -365,6 +367,7 @@ viz:
   search-layouts: memory
   search-lengths: buckets
   search-on-gpus: devices
+  search-work: qubits
   select-heuristic: vector
   select-simd: query
   selection-vector: query
@@ -440,6 +443,7 @@ viz:
   two-buffers: matrix
   two-directions: frontier
   two-floors: weights
+  two-gpus: qubits
   two-networks: frontier
   two-tables: nearest
   two-teams: union

@@ -942,4 +942,286 @@
     player = story(fig, film_(), draw, 1300);
     player.playWhenVisible();
   });
+
+  /* ------------------------------------------------------------ search-work */
+  /* The steps of Grover's algorithm, the calls of a simple loop, and the amplitudes that a simulation of Grover's algorithm changes. */
+  register("search-work", (fig) => {
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 536 : 392, F = small ? 12.5 : 13, LO = 4, HI = 40;
+    let n = 20, player = null;
+    const ui = frame(fig, { title: "Three ways to find a number" }), board = new Board(ui, W, H), show = facts(ui.stage);
+    const steps = (q) => Math.max(1, Math.round((Math.PI / 4) * Math.sqrt(2 ** q))), KIND = [
+      { name: "steps of a quantum computer", of: steps, line: (q) => (Math.PI / 4) * 2 ** (q / 2), hue: "is-c1", tone: "var(--vz-c1)" }, { name: "calls in a simple loop", of: (q) => 2 ** q, line: (q) => 2 ** q, hue: "is-c2", tone: "var(--vz-c2)" }, { name: "amplitudes in our simulation", of: (q) => steps(q) * 2 ** q, line: (q) => (Math.PI / 4) * 2 ** (1.5 * q), hue: "is-c5", tone: "var(--vz-c5)" }];
+    const big = (v) => (v < 1e7 ? comma(v) : v < 1e9 ? `${comma(v / 1e6)} million` : v < 1e12 ? `${v < 1e10 ? fixed(v / 1e9, 1) : comma(v / 1e9)} billion` : v < 1e15 ? `${v < 1e13 ? fixed(v / 1e12, 1) : comma(v / 1e12)} trillion` : `${comma(v / 1e12)} trillion`);
+    const G = small ? { x: 66, y: 34, w: 350, h: 236 } : { x: 74, y: 40, w: 424, h: 296 }, ax = chart({ k: "ax", x: G.x, y: G.y, w: G.w, h: G.h, xs: [LO, HI], ys: [1, 1e18], logy: true, xt: [4, 10, 20, 30, 40], yt: [1, 1e3, 1e6, 1e9, 1e12, 1e15], yf: (v) => ({ 1: "1", 1e3: "1,000", 1e6: "1 million", 1e9: "1 billion", 1e12: "1 trillion", 1e15: "" })[v], xname: "qubits" });
+    const P = small ? { x: 12, y: 358, w: 404, d: 62 } : { x: 560, y: 86, w: 286, d: 88 };
+    const SAY = { 10: "The lowest line counts the steps of a quantum computer. Nobody knows yet how long such a step will take, so this isn't a time.", 20: "A simple loop has more to do, but our simulation has even more. For every step of the quantum computer, it goes through all amplitudes.", 30: "Simulating the fast search (blue) is by far the slowest way to find the number. The lowest line only counts steps, and nobody knows yet how long one of them will take." };
+    const own = () => (n <= 9 ? "With so few qubits, there's still room for all three numbers in a picture with a linear scale." : n < 14 ? "With a linear scale, our simulation leaves hardly any room for the other two." : "With a linear scale, only the simulation is left. The other two bars are much too short to be seen.");
+    function draw(f, instant) {
+      const L = [...ax.shapes], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), X = ax.X(n), most = KIND[2].of(n);
+      KIND.forEach((q, i) => L.push(...curve(`l${i}`, [LO, 10, 16, 22, 28, 34, HI].map((v) => [ax.X(v), ax.Y(q.line(v))]), q.hue, { w: 2.6 })));
+      L.push({ k: "now", t: "line", x: X, y: G.y - 6, x2: X, y2: G.y + G.h, c: "is-dash is-v", tone: "var(--fg-mute)", w: 1.5 }); text("nowt", X, G.y - 15, plural(n, "qubit"), { a: "middle", c: "is-strong" });
+      KIND.forEach((q, i) => L.push({ k: `d${i}`, t: "dot", x: X, y: ax.Y(Math.max(1, q.of(n))), r: 5.6, c: `is-f ${q.hue}`, g: 0.28 }));
+      range(HI - LO + 1, (i) => L.push({ k: `h${LO + i}`, t: "area", x: ax.X(LO + i) - G.w / 72, y: G.y - 8, w: G.w / 36, h: G.h + 8, r: 2, c: "is-soft is-pick", o: 0.01, say: plural(LO + i, "qubit") }));
+      text("lin", P.x, P.y - 42, "the same with a linear scale", { c: "is-strong" });
+      KIND.forEach((q, i) => { const y = P.y + i * P.d, v = q.of(n), w = (P.w * v) / most; text(`n${i}`, P.x, y, q.name, { c: q.hue }); L.push({ k: `r${i}`, t: "area", x: P.x, y: y + 12, w: P.w, h: 16, r: 4, c: "is-soft" }, { k: `b${i}`, t: "area", x: P.x, y: y + 12, w: Math.max(w, 0.01), h: 16, r: Math.min(4, w / 2), c: "bd-solid", tone: q.tone, o: w >= 0.3 ? 1 : 0 }); text(`v${i}`, small ? P.x + P.w : P.x, small ? y : y + 42, big(v), { a: small ? "end" : "start", c: "is-num is-strong" }); });
+      board.draw(L, instant);
+      show([["qubits", String(n)], ["numbers", big(2 ** n)]]);
+      ui.setCaption(f.say || own());
+    }
+    const T = tools(ui), take = (v) => { n = v; slide.set(n); player.touched = true; player.pause(); draw({}, false); };
+    const slide = T.slider("Qubits", { min: LO, max: HI, value: n }, take);
+    player = film(fig, [10, 20, 30].map((q) => ({ q, say: SAY[q], hold: 6 })), 1000, (f, instant) => { n = f.q; slide.set(n); draw(f, instant); });
+    board.pick((k) => take(+k.slice(1)));
+    player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------ qft-circuit */
+  /* The quantum Fourier transform with 4 qubits as a circuit, the same as an FFT, and a state with a period. The places of the gates and
+     the columns of the FFT have the same scale, so an H with its phases is above its stage. */
+  register("qft-circuit", (fig) => {
+    const n = 4, N = 16, small = narrow(fig), W = small ? 430 : 860, F = small ? 12.5 : 13, H = small ? 500 : 424;
+    let view = "circuit", start = "wave", at = 3, q = 8, from = 0, player = null, shown = null;
+    const ui = frame(fig, { title: "The Fourier transform as a circuit", tabs: [["circuit", "Gate by gate"], ["fft", "The FFT"], ["period", "A period"]], tab: view, onTab: (v) => { view = v; mode(); change(player, film_()); } });
+    const board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board);
+    const gates = (() => { const l = []; for (let t = n - 1; t >= 0; t--) { l.push(gate("H", GATE.H(), t, [], { stage: n - 1 - t })); for (let c = t - 1; c >= 0; c--) l.push(gate("P", GATE.phase(Math.PI / 2 ** (t - c)), t, [c], { stage: n - 1 - t, part: 2 ** (t - c) })); } for (const [a, b] of [[0, 3], [1, 2]]) for (const [c, t] of [[a, b], [b, a], [a, b]]) l.push(gate("X", GATE.X(), t, [c], { stage: n })); return l; })();
+    const STAGES = range(n + 1, (s) => gates.filter((g) => g.stage === s)), ends = STAGES.reduce((l, s) => [...l, l[l.length - 1] + s.length], [0]);
+    const initial = () => { const s = new Float64Array(2 * N); if (start === "wave") range(N, (x) => { const a = (2 * Math.PI * x * 3) / N; s[2 * x] = Math.cos(a) / 4; s[2 * x + 1] = Math.sin(a) / 4; }); else s[2 * at] = 1; return s; };
+    const full = (s) => 1 / Math.sqrt(Math.max(...chances(s))), rev = (i) => sum(range(n, (b) => ((i >> b) & 1) << (n - 1 - b)));
+    const C = small ? { x: 38, d: 24, y: 30, dy: 27, size: 18 } : { x: 70, d: 47, y: 34, dy: 30, size: 25 }, gx = (i) => C.x + (i + 0.5) * C.d, gy = (b) => C.y + b * C.dy;
+
+    const SAY = {
+      wave: ["At the beginning, the state is a wave. The hands turn by the same angle from each amplitude to the next, and all probabilities are equal.", "The `H` adds and subtracts the two halves of the state. For a wave, half of the results are zero.", "The phases turn the hands of the upper half, until the state is a shorter wave again.", "Each further `H` halves the number of amplitudes once more, and its phases prepare the next one.", "A single amplitude is left, but it's in the wrong place. The last gates reverse the order of the qubits, and with it the bits of the index."],
+      one: ["At the beginning, there's a single amplitude. A measurement would always give us this number.", "The `H` divides the amplitude into two halves of the state.", "The phases turn the hands of the upper half. The angle depends on the lower bits of the index.", "Each further `H` doubles the number of amplitudes, and its phases turn some of them.", "All probabilities are equal now, but the hands aren't in the right order yet. The last gates reverse the order of the qubits, and with it the bits of the index."],
+      fft: ["The same transform once more, now as an FFT. Every column has all 16 amplitudes, and the first one is the state at the beginning.", "An `H` with its phases is one stage. It connects pairs of amplitudes, and the distance between them becomes smaller from one stage to the next.", "The last gates don't calculate anything. They only bring the amplitudes into their usual order."],
+    };
+    function film_() {
+      if (view === "period") return [{ view, q: 8, from: 0, say: "Only a few amplitudes aren't zero, and they all have the same distance. The transform turns this distance into the number of peaks.", hold: 5 }, ...[1, 2, 3].map((a) => ({ view, q: 8, from: a, say: "If we move the amplitudes to other places, only the hands of the result turn. No measurement can see this.", hold: a < 3 ? 1.6 : 3.4 })), ...[4, 16].map((v) => ({ view, q: v, from: 3 % v, say: "The transform turns the distance of the amplitudes into the number of peaks. This is how one can find a period.", hold: 3 })), { view, q: 10, from: 3, say: "Here the distance isn't a divisor of 64, meaning that the peaks would lie between two numbers. They become a little wider instead.", hold: 5 }, { view, q: 8, from: 3, say: "The transform turns the distance of the amplitudes into the number of peaks. Moving the amplitudes only turns the hands, and the probabilities stay the same.", hold: 5 }];
+      let s = initial(); const L = [], states = [s]; gates.forEach((g) => { s = apply(s, g.m, g.t, g.mask); states.push(s); });
+      if (view === "fft") return range(n + 2, (k) => ({ view, k, states, say: SAY.fft[k === 0 ? 0 : k <= n ? 1 : 2], hold: k === 0 || k === 1 || k > n ? 4.4 : 2.2 }));
+      const say = SAY[start], of = (i) => { const g = gates[i]; return g.stage === n ? 4 : g.stage ? 3 : g.u === "H" ? 1 : 2; };
+      return [{ view, i: -1, s: states[0], states, say: say[0], hold: 4.6 }, ...gates.map((g, i) => ({ view, i, s: states[i + 1], old: states[i], states, say: say[of(i)], hold: i === 0 || i === 1 || i === 4 ? 3.6 : g.stage === n ? (i === gates.length - 1 ? 5 : 1.5) : 1.5 }))];
+    }
+    // The circuit. `lit` says which gates are done, and `hot` which ones run now.
+    function circuit(L, text, lit, hot) {
+      range(n, (b) => { L.push({ k: `w${b}`, t: "line", x: C.x - 12, y: gy(b), x2: gx(15) + C.d / 2, y2: gy(b), c: "is-axis" }); text(`q${b}`, C.x - 20, gy(b) + 0.5, String(b), { a: "end", c: "is-code" }); });
+      gates.forEach((g, i) => drawGate(L, `g${i}`, g, gx(i), gy, { size: C.size, r: small ? 4 : 5, c: hot(i) ? "is-f is-c5" : lit(i) ? "is-c5" : "", v: g.u, o: lit(i) || hot(i) ? 1 : 0.72, light: hot(i) ? 0.3 : 0 }));
+      gates.forEach((g, i) => { if (g.part && !small) text(`a${i}`, gx(i), gy(g.t) + (g.t === 3 ? 18 : 15), `\u03c0/${g.part}`, { a: "middle", f: 11, o: hot(i) ? 1 : 0.65 }); });
+    }
+    function drawCircuit(f, instant) {
+      const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), { s, i } = f, g = gates[i], big = full(s), r = small ? 20 : 21, px = (x) => (small ? 28 + (x % 8) * 53.4 : 32 + x * 53), py = (x) => (small ? 232 + (x >> 3) * 104 : 262);
+      circuit(L, text, (k) => k < i, (k) => k === i);
+      text("t1", small ? 8 : 12, small ? 176 : 200, "the 16 amplitudes", { c: "is-strong" });
+      dials.set(range(N, (x) => ({ k: x, x: px(x), y: py(x), r, re: s[2 * x] * big, im: s[2 * x + 1] * big, ...(g && g.part ? { turn: undefined } : {}) })), { instant, time: 0.8 });
+      const p = chances(s), mark = (b) => (g && b === g.t ? `is-strong ${TARGET}` : g && g.c.includes(b) ? `is-strong ${CONTROL}` : "");
+      range(N, (x) => { L.push(...index("i", x, n, px(x), py(x) + r + 14, mark, 12.5)); const h = (small ? 34 : 70) * p[x], y = py(x) + r + 26; L.push({ k: `b${x}`, t: "area", x: px(x) - 11, y, w: 22, h: Math.max(h, 0.01), r: 3, c: "bd-solid", tone: BAR, o: h > 0.2 ? 1 : 0 }, { k: `h${x}`, t: "area", x: px(x) - 25, y: py(x) - r - 4, w: 50, h: 2 * r + 30, r: 6, c: "is-soft is-pick", o: 0.01, say: `the amplitude ${x}` }); });
+      text("t2", small ? 8 : 12, small ? 448 : 408, small ? "bars: the probabilities" : "The bars are the probabilities. You can click on an amplitude to begin with it.", { f: 12, c: "is-screen" });
+      // The pairs of an H, and the places that an X exchanges.
+      if (g && !g.diag && !small) range(N, (x) => { const y = x | (1 << g.t); if (x & (1 << g.t) || (x & g.mask) !== g.mask) return; const rise = 12 + 0.055 * (px(y) - px(x)); L.push({ k: `arc${g.t}-${x}`, t: "line", x: px(x), y: py(x) - r - 4, x2: px(y), y2: py(y) - r - 4, q: [(px(x) + px(y)) / 2, py(x) - r - 4 - 2 * rise], c: "is-c5", o: 0.8 }); });
+      board.draw(L, instant);
+      show([["gates", `${i + 1} of ${gates.length}`], ["amplitudes that aren't 0", String(p.filter((v) => v > 1e-9).length)]]);
+    }
+    function drawFFT(f, instant) {
+      const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), { k, states } = f, X = (c) => (c ? C.x + ends[c] * C.d : C.x - 4) + (small ? 2 : 0), top = small ? 156 : 172, Y = (i) => top + i * (small ? 20.6 : 16), r = small ? 7 : 7.2, D = [];
+      circuit(L, text, (i) => gates[i].stage < k - 1, (i) => gates[i].stage === k - 1);
+      range(n + 1, (s) => {                                                            // the lines between two columns
+        const half = 1 << (n - 1 - s), on = s < k, hot = s === k - 1, more = { c: "is-v", tone: hot ? "var(--vz-c5)" : on ? mix("var(--vz-c5)", 55) : mix("var(--fg-mute)", 34), w: hot ? 1.7 : 1.1 };
+        range(N, (i) => { const ends_ = s < n ? [i, i ^ half] : [rev(i)]; ends_.forEach((j, e) => L.push({ k: `l${s}-${i}-${e}`, t: "line", x: X(s) + r + 1, y: Y(i), x2: X(s + 1) - r - 1, y2: Y(j), ...more })); });
+        L.push({ k: `s${s}`, t: "area", x: gx(ends[s]) - C.d / 2 + 2, y: C.y - 17, w: STAGES[s].length * C.d - 4, h: 3 * C.dy + 34, r: 8, c: "is-line is-c5", o: hot ? 1 : 0 });
+      });
+      range(n + 2, (c) => { const s = states[ends[c]], b = full(s); range(N, (i) => { const on = c <= k; if (on) D.push({ k: `${c}-${i}`, x: X(c), y: Y(i), r, re: s[2 * i] * b, im: s[2 * i + 1] * b, delay: c === k && !instant ? 0.35 : 0 }); else L.push({ k: `o${c}-${i}`, t: "dot", x: X(c), y: Y(i), r: 2.4, c: "is-soft" }); }); });
+      dials.set(D, { instant });
+      range(N, (i) => { text(`x${i}`, X(0) - r - 7, Y(i), String(i), { a: "end", f: 11, c: "is-tick" }); if (!small) text(`y${i}`, X(n + 1) + r + 7, Y(i), String(i), { f: 11, c: "is-tick" }); });
+      board.draw(L, instant);
+      show([["stages", `${Math.min(k, n)} of ${n}`], [small ? "distance" : "distance between the partners", k && k <= n ? String(1 << (n - k)) : "\u2013"]]);
+    }
+    /* A state with 64 amplitudes that isn't 0 at every q-th place, and its transform. */
+    const M = 64;
+    function transform(q, a) { const places = range(M).filter((x) => x >= a && (x - a) % q === 0), l = 1 / Math.sqrt(places.length), s = new Float64Array(2 * M); range(M, (y) => places.forEach((x) => { const t = (2 * Math.PI * x * y) / M; s[2 * y] += (l * Math.cos(t)) / 8; s[2 * y + 1] += (l * Math.sin(t)) / 8; })); return { places, l, s }; }
+    function drawPeriod(f, instant) {
+      const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), { places, l, s } = transform(f.q, f.from), p = chances(s), top = Math.max(...p), set = new Set(places), d = small ? 6.45 : 13, x0 = small ? 9 : 14, X = (i) => x0 + (i + 0.5) * d, wide = d - (small ? 1.4 : 3), A = small ? { a: 96, b: 300, h: 62, hp: 112 } : { a: 104, b: 300, h: 66, hp: 118 };
+      text("t1", x0, small ? 14 : 16, "64 amplitudes at the beginning", { c: "is-strong" }); text("t2", x0, A.b - A.hp - 26, "the probabilities after the transform", { c: "is-strong" });
+      for (const [k, y] of [["za", A.a], ["zb", A.b]]) L.push({ k, t: "line", x: x0, y, x2: x0 + M * d, y2: y, c: "is-axis" });
+      range(M, (i) => { const on = set.has(i), h = on ? A.h : 0, hp = (A.hp * p[i]) / top; L.push({ k: `a${i}`, t: "area", x: X(i) - wide / 2, y: A.a - h, w: wide, h: Math.max(h, 0.01), r: 2.5, c: "bd-solid", tone: "var(--vz-c5)", o: on ? 1 : 0 }, { k: `p${i}`, t: "area", x: X(i) - wide / 2, y: A.b - hp, w: wide, h: Math.max(hp, 0.01), r: 2.5, c: "bd-solid", tone: BAR, o: hp > 0.3 ? 1 : 0 }); });
+      range(9, (j) => { const i = Math.min(63, 8 * j); for (const [k, y] of [["ta", A.a], ["tb", A.b]]) if (8 * j < M) text(`${k}${i}`, X(i), y + 13, String(i), { a: "middle", f: 11, c: "is-tick" }); });
+      const big = 1 / Math.sqrt(top), hand = (i) => (small ? [16 + (i % 32) * 12.9, A.b + 66 + (i >> 5) * 30] : [X(i), A.b + 78]);
+      text("t3", x0, A.b + 38, "the amplitudes after the transform", { c: "is-strong" });
+      dials.set(range(M, (i) => { const [x, y] = hand(i); const on = p[i] > 1e-9; return { k: i, x, y, r: M % f.q ? (small ? 6 : 6.1) : on ? Math.min(small ? 13 : 19, (d * M) / f.q / (small ? 1 : 2) - 1.5) : 2, re: s[2 * i] * big, im: s[2 * i + 1] * big, o: on ? 1 : 0.35 }; }), { instant, time: 0.8 });
+      board.draw(L, instant);
+      show([["distance", String(f.q)], ["first place", String(f.from)], ["largest probability", fixed(top, 3)]]);
+    }
+    function draw(f, instant) {
+      if (shown && shown !== f.view) dials.set([], { instant: true });
+      shown = f.view; (f.view === "circuit" ? drawCircuit : f.view === "fft" ? drawFFT : drawPeriod)(f, instant); ui.setCaption(f.say);
+      if (f.view === "period") { q = f.q; from = f.from; far.set(q); first.input.max = q - 1; first.set(from); }
+    }
+    const T = tools(ui), again = () => change(player, film_());
+    const kind = T.toggle("Begin with", [["wave", "a wave"], ["one", "one amplitude"]], start, (v) => { start = v; again(); });
+    const next = T.button("Next gate", () => { player.touched = true; player.pause(); player.go(player.i + 1 < player.frames.length ? player.i + 1 : 0); });
+    const mine = (moved) => { player.touched = true; player.pause(); from = Math.min(from, q - 1); draw({ view, q, from, say: M % q ? "This distance isn't a divisor of 64, meaning that the peaks would lie between two numbers. They become a little wider instead." : moved ? "Moving the amplitudes only turns the hands of the result. The probabilities stay the same." : "The transform turns the distance of the amplitudes into the number of peaks." }, false); };
+    const far = T.slider("Distance", { min: 2, max: 32, value: q }, (v) => { q = v; mine(false); }), first = T.slider("First place", { min: 0, max: q - 1, value: from }, (v) => { from = v; mine(true); });
+    const mode = () => { kind.el.hidden = view === "period"; next.hidden = view !== "circuit"; far.el.hidden = first.el.hidden = view !== "period"; };
+    mode();
+    player = film(fig, film_(), 1000, draw);
+    board.pick((k) => { if (view !== "circuit") return; at = +k.slice(1); start = "one"; kind.set("one"); again(); });
+    player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------ maxcut-qaoa */
+  /* QAOA for a graph with 8 vertices. All 256 divisions are really in the state. A layer has two parts: a phase for each edge that is cut, and
+     a rotation for each vertex. The map shows the expected cut for all angles of the last layer. */
+  register("maxcut-qaoa", (fig) => {
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 640 : 396, F = small ? 12.5 : 13, n = 8, N = 256, GRID = 40;
+    const EDGES = [[0, 3], [1, 5], [0, 2], [3, 6], [5, 6], [1, 7], [4, 7], [1, 6], [0, 7], [3, 4], [2, 4], [2, 5]], cut = range(N, (z) => EDGES.filter(([a, b]) => ((z >> a) ^ (z >> b)) & 1).length), BEST = Math.max(...cut);
+    const FOUND = { 1: [[0.598], [0.375]], 2: [[0.467, 0.85], [0.528, 0.291]], 3: [[0.451, 0.831, 1.018], [0.546, 0.423, 0.224]] };
+    let gammas = [...FOUND[1][0]], betas = [...FOUND[1][1]], z0 = 0b01100011, player = null, trail = [];
+    const ui = frame(fig, { title: "A cut from two angles" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board), rand = rng(77);
+    const begin_ = () => { const s = new Float64Array(2 * N); range(N, (z) => (s[2 * z] = 1 / 16)); return s; };
+    const phases = (s, g) => { const r = Float64Array.from(s); for (let z = 0; z < N; z++) { const c = Math.cos(g * cut[z]), d = -Math.sin(g * cut[z]); r[2 * z] = s[2 * z] * c - s[2 * z + 1] * d; r[2 * z + 1] = s[2 * z] * d + s[2 * z + 1] * c; } return r; };
+    // rotate_x(2 beta) on the vertex v, in place: cos and −i · sin
+    const turn = (s, b, v) => { const c = Math.cos(b), d = Math.sin(b), half = 1 << v; for (let z = 0; z < N; z++) if (!(z & half)) { const i = 2 * z, j = 2 * (z | half), [p, q, x, y] = [s[i], s[i + 1], s[j], s[j + 1]]; s[i] = c * p + d * y; s[i + 1] = c * q - d * x; s[j] = c * x + d * q; s[j + 1] = c * y - d * p; } return s; };
+    const layer = (s, g, b) => { const r = phases(s, g); for (let v = 0; v < n; v++) turn(r, b, v); return r; };
+    const after = (gs, bs) => gs.reduce((s, g, l) => layer(s, g, bs[l]), begin_()), expect = (s) => { let e = 0; for (let z = 0; z < N; z++) e += (s[2 * z] ** 2 + s[2 * z + 1] ** 2) * cut[z]; return e; }, lucky = (s) => sum(range(N, (z) => (cut[z] === BEST ? s[2 * z] ** 2 + s[2 * z + 1] ** 2 : 0)));
+
+    // The places: the graph as a ring, one column of points for each number of cut edges, and the map.
+    const A = small ? { x: 104, y: 132, r: 80 } : { x: 124, y: 176, r: 92 }, RING = [0, 3, 4, 7, 1, 6, 5, 2], spot = range(n, (v) => { const a = -Math.PI / 2 + (2 * Math.PI * RING.indexOf(v)) / n; return [A.x + A.r * Math.cos(a), A.y + A.r * Math.sin(a)]; });
+    const D = small ? { x: 10, w: 37.2, y: 594, p: 11.4, r: 5.2 } : { x: 268, w: 29.6, y: 318, p: 9.4, r: 4.4 }, order = (() => { const seen = Array(13).fill(0); return range(N, (z) => seen[cut[z]]++); })(), place = (z) => [D.x + cut[z] * D.w + D.w / 2 + ((order[z] % 3) - 1) * D.p, D.y - D.r - 2 - Math.floor(order[z] / 3) * D.p], X = (c) => D.x + (c + 0.5) * D.w;
+    const K = small ? { x: 238, y: 52, s: 168 } : { x: 636, y: 66, s: 206 }, pitch = K.s / GRID, SHADES = 16, map = new Points(board, [K.x, K.y, K.s, K.s], { palette: [...range(SHADES, (i) => mix("var(--vz-c1)", 88 - (76 * i) / SHADES)), ...range(SHADES, (i) => mix("var(--vz-c2)", 12 + (76 * (i + 1)) / SHADES))], size: pitch - 0.5, arc: 0, under: true });
+    const gAt = (u) => u * Math.PI, bAt = (v) => (v * Math.PI) / 2, onMap = (g, b) => [K.x + (K.s * g) / Math.PI, K.y + K.s - (K.s * b) / (Math.PI / 2)];
+    let drawn = "";
+    function paintMap() {
+      const key = JSON.stringify([gammas.slice(0, -1), betas.slice(0, -1)]); if (key === drawn) return; drawn = key;
+      const s0 = after(gammas.slice(0, -1), betas.slice(0, -1)), x = [], y = [], v = [];
+      range(GRID, (i) => { const p = phases(s0, gAt((i + 0.5) / GRID)); range(GRID, (j) => { const s = Float64Array.from(p); for (let q = 0; q < n; q++) turn(s, bAt((j + 0.5) / GRID), q); x.push((i + 0.5) / GRID); y.push(1 - (j + 0.5) / GRID); v.push(expect(s)); }); });
+      const lo = Math.min(...v), hi = Math.max(...v); map.set({ x, y, c: v.map((e) => (e < 6 ? Math.min(SHADES - 1, Math.floor((SHADES * (e - lo)) / (6 - lo + 1e-9))) : SHADES + Math.min(SHADES - 1, Math.floor((SHADES * (e - 6)) / (hi - 6 + 1e-9))))) }, { instant: true });
+    }
+
+    const SAY = { start: "Each point is one way to divide the graph, in the column for the number of edges that it cuts. At the beginning, all of them are equally likely.", phase: "The first part only turns the hands, a little further for every edge that is cut. No probability changes.", mix: "Now each vertex changes its side in turn, mixing the amplitudes of two divisions. With good angles, the ones that cut many edges grow.", end: "The expected cut (the line) has moved to the right. The map tells us what other angles would have given.", next: "The second layer does the same with two angles of its own, and most of the probability moves on to the best divisions.", };
+    const state = (more) => ({ gammas: [...gammas], betas: [...betas], z: z0, ...more });
+    function film_() {
+      let s = begin_(); const L = [state({ s, say: SAY.start, ms: 5000 })];
+      gammas.forEach((g, l) => { const say = l ? SAY.next.replace("second", ["", "second", "third"][l]) : null; s = phases(s, g); L.push(state({ s, part: "phase", g, l, say: say || SAY.phase, ms: l ? 1800 : 3600 })); range(n, (v) => { s = turn(Float64Array.from(s), betas[l], v); L.push(state({ s, part: "mix", v, l, say: say || SAY.mix, ms: l ? 450 : v ? 800 : 1800 })); }); });
+      L.push(state({ s, part: "end", say: SAY.end, ms: 5000 }), measured(s));
+      return L;
+    }
+    function measured(s) { const p = chances(s); let t = rand(), z = 0; while (z < N - 1 && (t -= p[z]) > 0) z++; const c = cut[z]; z0 = z; return state({ s, part: "measure", z, say: c === BEST ? "The measurement gives us a single division, and this one is as good as it gets. There's no better cut in this graph." : `The measurement gives us a single division. This one isn't the best, but we can simply prepare the state once more and measure again.`, ms: 4000 }); }
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), { s, z } = f, g = f.gammas.at(-1), b = f.betas.at(-1), top = Math.sqrt(Math.max(...chances(s))), side = (v) => (z >> v) & 1, E = expect(s);
+      gammas = [...f.gammas]; betas = [...f.betas]; paintMap(); sg.set(g); sb.set(b); lay.set(gammas.length);
+      // The graph with one division.
+      text("t0", small ? 8 : 12, 14, "one of the divisions", { c: "is-strong" }); text("t0b", A.x, small ? 238 : 304, `it cuts ${cut[z]} of the ${EDGES.length} edges`, { a: "middle", f: 12.5 });
+      EDGES.forEach(([p, q], i) => { const on = side(p) !== side(q); L.push({ k: `e${i}`, t: "line", x: spot[p][0], y: spot[p][1], x2: spot[q][0], y2: spot[q][1], c: on ? "is-cur" : "is-soft", w: on ? 3 : 1.4, o: on ? 1 : 0.75 }); });
+      range(n, (v) => L.push({ k: `v${v}`, t: "dot", x: spot[v][0], y: spot[v][1], r: small ? 13 : 15, s: String(v), f: 13, c: `is-f ${side(v) ? "is-c0" : "is-c3"} is-pick`, say: `the vertex ${v}`, g: f.part === "mix" && f.v === v ? 0.3 : 0 }));
+      if (f.part === "mix") L.push({ k: "ring", t: "dot", x: spot[f.v][0], y: spot[f.v][1], r: small ? 18 : 21, c: "is-line is-cur", w: 2 });
+      // All divisions.
+      text("t1", D.x, small ? 292 : 14, small ? "all 256 divisions" : "all 256 divisions, sorted by their cut", { c: "is-strong" }); L.push({ k: "base", t: "line", x: D.x, y: D.y, x2: D.x + 11 * D.w, y2: D.y, c: "is-axis" }); range(BEST + 1, (c) => text(`c${c}`, X(c), D.y + 14, String(c), { a: "middle", c: "is-tick", f: 12 })); text("xn", D.x + 11 * D.w, D.y + 32, "edges that are cut", { a: "end", f: 12 });
+      dials.set(range(N, (q) => { const [x, y] = place(q); return { k: q, x, y, r: D.r, re: s[2 * q] / top, im: s[2 * q + 1] / top, ...(f.part === "phase" && !instant ? { turn: -f.g * cut[q] } : {}) }; }), { instant, time: f.part === "phase" ? (f.l ? 1.3 : 2.4) : f.part === "mix" ? (f.l ? 0.35 : 0.6) : f.fast ? 0.2 : 0.6 });
+      const [mx, my] = place(z); L.push({ k: "me", t: "dot", x: mx, y: my, r: D.r + 2.6, c: "is-line is-cur", w: 2, g: f.part === "measure" ? 0.3 : 0 });
+      if (f.part === "mix") { const [nx, ny] = place(z ^ (1 << f.v)); L.push({ k: "to", t: "line", x: mx, y: my, x2: nx, y2: ny, c: "is-cur", w: 2 }, { k: "you", t: "dot", x: nx, y: ny, r: D.r + 2.6, c: "is-line is-cur", w: 2 }); }
+      const ex = X(E); L.push({ k: "ex", t: "line", x: ex, y: small ? 322 : 48, x2: ex, y2: D.y + 3, c: "is-c2", w: 2.4 }); text("ext", ex + (E > 7 ? -7 : 7), small ? 324 : 52, `expected cut ${fixed(E, 2)}`, { a: E > 7 ? "end" : "start", c: "is-c2 is-strong is-over" });
+      for (let q = 0; q < N; q++) { const [x, y] = place(q); L.push({ k: `h${q}`, t: "dot", x, y, r: D.p / 2, c: "is-soft is-pick", o: 0.01, say: `a division that cuts ${cut[q]} edges` }); }
+      // The map, with the angles of the last layer and the way of the search.
+      text("t2", K.x - 2, 14, small ? "expected cut" : "the expected cut for all angles", { c: "is-strong" }); text("t2b", K.x - 2, small ? 31 : 33, gammas.length > 1 ? (small ? "last layer" : "of the last layer") : "", { f: 12 });
+      text("g0", K.x, K.y + K.s + 15, "0", { a: "middle", c: "is-tick" }); text("g1", K.x + K.s, K.y + K.s + 15, "\u03c0", { a: "middle", c: "is-tick" }); text("gn", K.x + K.s / 2, K.y + K.s + 15, "\u03b3", { a: "middle", c: "is-strong", f: 15 }); text("b0", K.x - 8, K.y + K.s - 4, "0", { a: "end", c: "is-tick" }); text("b1", K.x - 8, K.y + 6, "\u03c0/2", { a: "end", c: "is-tick" }); text("bn", K.x - 8, K.y + K.s / 2, "\u03b2", { a: "end", c: "is-strong", f: 15 });
+      const way = f.way || []; way.slice(1).forEach((p, i) => { const [x, y] = onMap(...way[i]), [x2, y2] = onMap(...p); L.push({ k: `y${i}`, t: "line", x, y, x2, y2, c: "is-v is-over", tone: "var(--fg)", w: 1.8 }); });
+      const [px, py] = onMap(g, b); L.push({ k: "at", t: "dot", x: px, y: py, r: 7, c: "is-line is-cur", w: 2.6, time: f.fast ? 0.2 : 0.5 }, { k: "map", t: "area", x: K.x, y: K.y, w: K.s, h: K.s, r: 2, c: "is-soft is-grab", o: 0.01, say: "the two angles", grip: [px, py] });
+      board.draw(L, instant);
+      show([["expected cut", fixed(E, 2)], ["best cut", `${BEST} of ${EDGES.length}`], ["probability of a best cut", fixed(lucky(s), 3)]]);
+      ui.setCaption(f.say);
+    }
+    const T = tools(ui), own = (E) => (E > 6.02 ? "With these angles, we get a better cut than by putting every vertex on a random side." : E < 5.98 ? "These angles do harm. The expected cut is smaller than for vertices on random sides." : "With these angles, we could as well put every vertex on a random side.");
+    // The angles of the last layer. The figure shows the result at once.
+    function set(g, b) { gammas[gammas.length - 1] = clamp(g, 0, Math.PI); betas[betas.length - 1] = clamp(b, 0, Math.PI / 2); player.touched = true; player.pause(); const s = after(gammas, betas); draw(state({ s, part: "end", say: own(expect(s)), fast: true }), false); }
+    const sg = T.slider("\u03b3", { min: 0, max: 3.14, step: 0.01, value: gammas[0], format: (v) => fixed(v, 2) }, (v) => set(v, betas.at(-1))), sb = T.slider("\u03b2", { min: 0, max: 1.57, step: 0.01, value: betas[0], format: (v) => fixed(v, 2) }, (v) => set(gammas.at(-1), v));
+    const lay = T.toggle("Layers", [[1, "1"], [2, "2"], [3, "3"]], 1, (v) => { [gammas, betas] = FOUND[+v].map((l) => [...l]); trail = []; change(player, film_()); });
+    /* The search of the chapter: change one angle after the other by a small step, as long as this helps, and then make the step smaller. With
+       a single layer, it begins at the present angles, or far away if they are the best ones already. */
+    T.button("Look for the best angles", () => {
+      const p = gammas.length, near = Math.hypot(gammas[0] - FOUND[1][0][0], betas[0] - FOUND[1][1][0]) < 0.06; let gs = p > 1 ? range(p, (l) => 0.4 + (0.5 * (l + 0.5)) / p) : near ? [0.12] : [...gammas], bs = p > 1 ? range(p, (l) => 0.6 - (0.4 * (l + 0.5)) / p) : near ? [0.08] : [...betas];
+      const way = [], note = () => way.push([[...gs], [...bs]]); let best = expect(after(gs, bs)); note();
+      for (let step = 0.1; step > 0.001; step /= 2) for (let better = true; better;) { better = false; for (const l of [gs, bs]) for (let i = 0; i < p; i++) for (const d of [step, -step]) { const old = l[i]; l[i] += d; const e = expect(after(gs, bs)); if (e > best + 1e-6) { best = e; better = true; note(); break; } l[i] = old; } }
+      const frames = way.map(([g, b], i) => { const s = after(g, b); return { gammas: g, betas: b, z: z0, s, part: "end", fast: true, way: way.slice(0, i + 1).map(([x, y]) => [x.at(-1), y.at(-1)]), ms: 260, say: "The search changes one angle after the other by a small step, as long as the expected cut grows. Then it takes a smaller step." }; });
+      frames[frames.length - 1].ms = 4000; player.add(frames);
+    });
+    T.button("Measure", () => { const f = player.frames[player.i], s = after(gammas, betas); player.add([{ ...measured(s), way: f.way }]); });
+    player = story(fig, film_(), draw, 1500);
+    board.pick((k) => { const f = player.frames[player.i]; player.touched = true; player.pause(); z0 = k[0] === "v" ? z0 ^ (1 << +k.slice(1)) : +k.slice(1); draw({ ...f, gammas: [...gammas], betas: [...betas], z: z0, part: "look", s: f.part === "mix" || f.part === "phase" ? f.s : after(gammas, betas), say: `This division cuts ${cut[z0] === BEST ? "as many edges as possible" : `${word(cut[z0])} ${cut[z0] === 1 ? "edge" : "edges"}`}. You can also click on a vertex to put it on the other side.` }, false); });
+    board.drag((k, x, y) => { if (k === "map") set(((x - K.x) / K.s) * Math.PI, ((K.y + K.s - y) / K.s) * (Math.PI / 2)); });
+    player.playWhenVisible();
+  });
+
+  /* --------------------------------------------------------------- two-gpus */
+  /* A state with 4 qubits on two GPUs. The highest bit of a place is the number of the GPU. Each amplitude keeps its key, so it really flies
+     to its new place when two bits are exchanged. */
+  register("two-gpus", (fig) => {
+    const n = 4, N = 16, small = narrow(fig), W = small ? 430 : 860, H = small ? 588 : 432, F = small ? 12.5 : 13;
+    let way = "late", player = null;
+    const ui = frame(fig, { title: "Which qubit becomes global?" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board);
+    const gates = grid(2, 2, 4), first = (() => { const r = rng(8), s = new Float64Array(2 * N); range(N, (i) => { const a = 2 * Math.PI * r(), l = 0.15 + 0.2 * r(); s[2 * i] = l * Math.cos(a); s[2 * i + 1] = l * Math.sin(a); }); const k = Math.sqrt(sum(chances(s))); return s.map((v) => v / k); })();
+    const groups = groupsOf(gates, 3, true, 0), WAYS = [["back", "back at once"], ["late", "needed the latest"], ["groups", "groups first"]];
+    const order = (w) => (w === "groups" ? groups.flatMap((g, j) => g.taken.map((i) => ({ i, j }))) : gates.map((_, i) => ({ i, j: 0 })));
+    const place = (i, pos) => sum(range(n, (q) => ((i >> q) & 1) << pos[q])), swapped = (pos, a, b) => { const p = [...pos]; [p[a], p[b]] = [p[b], p[a]]; return p; }, global = (pos) => pos.indexOf(n - 1);
+    // The next gate after k that changes the qubit q. The best qubit to give away is the one that is changed again the latest.
+    const nextUse = (list, k, q) => { const i = list.findIndex((x, l) => l > k && changes(gates[x.i]) === 1 << q); return i < 0 ? 1e9 : i; };
+    const latest = (list, k, pos) => range(n).filter((q) => pos[q] < n - 1).reduce((a, q) => (nextUse(list, k, q) > nextUse(list, k, a) ? q : a));
+
+    const SAY = {
+      start: "A state with 4 qubits is divided between two GPUs. The highest bit of a place (yellow) is the number of the GPU.", local: "The target is local. Both GPUs have complete pairs, and each of them does the gate with its own half.", read: "This `Z` only reads the global qubit. No amplitude has to move, but only the GPU with the number 1 has something to do.", readLocal: "Both qubits of this `Z` are local, so each GPU changes the signs in its own half.",
+      swap: "This gate changes the global qubit. We exchange it with a local one, and the amplitudes whose two bits are different fly to the other GPU.", then: "The qubit is local now, and the gate is an ordinary one. The table remembers which qubit is at which bit.",
+      back: "Exchanging the qubits back at once keeps the usual order. However, the link is then needed twice for each of these gates.", late: "We give away the qubit that is changed again the latest. It can stay global for as long as possible.", groups: "Within a group (one colour), no gate changes the global qubit. An exchange is only needed between two groups.",
+    };
+    function plan(w) {
+      const list = order(w), L = []; let pos = range(n), s = first, count = 0, seen = new Set(); const once = (k, a, b) => { if (seen.has(k)) return b; seen.add(k); return a; }, own = SAY[w];
+      list.forEach(({ i, j }, k) => {
+        const g = gates[i], G = global(pos), old = pos;
+        const need = w === "groups" ? k === 0 || list[k - 1].j !== j ? groups[j].taken.some((x) => changes(gates[x]) === 1 << G) : false : changes(g) === 1 << G;
+        if (need) { const all = w === "groups" ? range(n).filter((q) => q !== G && !groups[j].taken.some((x) => changes(gates[x]) === 1 << q)) : null, q = w === "groups" ? all[0] : w === "back" ? old.indexOf(n - 2) : latest(list, k, pos); pos = swapped(pos, G, q); count++; L.push({ k, i, j, phase: "swap", pair: [G, q], pos, s, count, say: once("swap", SAY.swap, own), hold: L.length < 12 ? 3.6 : 2.4 }); }
+        const inner = pos; s = apply(s, g.m, g.t, g.mask); const reads = g.diag && qubitsOf(g).includes(global(pos));
+        L.push({ k, i, j, phase: "gate", pos, s, count, say: need ? once("then", SAY.then, own) : seen.has("swap") ? own : g.diag ? (reads ? SAY.read : SAY.readLocal) : SAY.local, hold: need ? 2.2 : k === 0 ? 3.6 : g.diag && !seen.has("swap") ? 2.6 : 1.1 });
+        if (need && w === "back") { pos = old; count++; L.push({ k, i, j, phase: "swap", pair: [G, inner.indexOf(n - 1)], pos, s, count, say: own, hold: 2.6 }); }
+      });
+      return L;
+    }
+    const PLANS = Object.fromEntries(WAYS.map(([w]) => [w, plan(w)])), total = (w) => PLANS[w][PLANS[w].length - 1].count;
+    const END = { back: `Exchanging the qubits back at once is simple, but the link is needed twice for every gate that changes the global qubit.`, late: "If the qubit that is changed again the latest becomes global, we need fewer exchanges. The table remembers where each qubit is.", groups: "Dividing the gates into groups first saves most of the exchanges, since all gates of a group (one colour) are local." };
+    const film_ = () => [{ k: -1, i: -1, j: 0, phase: "start", pos: range(n), s: first, count: 0, say: SAY.start, hold: 4.4 }, ...PLANS[way], { ...PLANS[way][PLANS[way].length - 1], k: gates.length, phase: "end", say: END[way], hold: 6 }];
+
+    const C = small ? { x: 34, y: 26, d: 25, w: 54, box: 19 } : { x: 46, y: 28, d: 29, w: 54, box: 24 }, y = (q) => C.y + q * C.d;
+    const X = (() => { const free = range(n, () => 0); return gates.map((g) => { const qs = qubitsOf(g), l = range(qs[qs.length - 1] - qs[0] + 1, (i) => qs[0] + i), at = Math.max(...l.map((q) => free[q])); l.forEach((q) => (free[q] = at + 1)); return C.x + (at + 0.5) * C.w; }); })();
+    const B = small ? { x: 48, y: 186, d: 34, h: 28 } : { x: 484, y: 62, d: 38, h: 32 }, Q = small ? { x: 322, y: 160, d: 23, s: 9.5 } : { x: 750, y: 38, d: 29, s: 10.5 }, NAME = small ? 220 : 640;
+    const R = small ? { w: 414, h: 138, x: [8, 8], y: [246, 446], row: 92, r: 18, p: 49, x0: 35 } : { w: 390, h: 214, x: [8, 462], y: [192, 192], row: 158, r: 19, p: 46.5, x0: 32 };
+    const at = (p) => { const u = p >> 3, l = p & 7; return [R.x[u] + R.x0 + l * R.p, R.y[u] + R.row]; }, most = 0.62;
+    function draw(f, instant) {
+      const L = [], text = (k, x, yy, s, m) => L.push({ k, t: "text", x, y: yy, s, a: "start", f: F, ...m }), g = f.i >= 0 && f.phase !== "end" ? gates[f.i] : null, { pos, s } = f, swap_ = f.phase === "swap", run = f.phase === "gate", list = order(way), done = new Set(list.slice(0, f.phase === "end" ? gates.length : Math.max(0, f.k)).map((x) => x.i));
+      // The circuit. With groups, each group has its colour.
+      range(n, (q) => { const on = pos[q] === n - 1; L.push({ k: `w${q}`, t: "line", x: C.x - 6, y: y(q), x2: C.x + 7 * C.w + 4, y2: y(q), c: on ? TARGET : "is-axis", w: on ? 2.4 : 1 }); text(`q${q}`, C.x - 14, y(q) + 0.5, String(q), { a: "end", c: on ? `is-code ${TARGET} is-strong` : "is-code" }); });
+      const hue = (i) => (way === "groups" ? HUE[groups.findIndex((x) => x.taken.includes(i))] : "is-c5");
+      gates.forEach((x, i) => { const now = i === f.i && f.phase !== "end", on = done.has(i); drawGate(L, `g${i}`, x, X[i], y, { size: C.box, r: small ? 4 : 4.8, c: now ? `is-f ${hue(i)}` : on || way === "groups" ? hue(i) : "", o: now || on ? 1 : 0.6, light: now ? 0.3 : 0 }); });
+      // The table: which qubit is at which bit?
+      text("bt", small ? 8 : B.x - 18, B.y - (small ? 40 : 48), "the qubit at each bit", { c: "is-strong" });
+      range(n, (b) => { const x = B.x + (n - 1 - b) * B.d + (b === n - 1 ? -10 : 0); L.push({ k: `bs${b}`, t: "area", x: x - B.d / 2 + 2, y: B.y - B.h / 2, w: B.d - 4, h: B.h, r: 6, c: b === n - 1 ? "is-line is-c3" : "is-soft" }); text(`bn${b}`, x, B.y - B.h / 2 - 9, String(b), { a: "middle", c: "is-tick", f: 11.5 }); });
+      range(n, (q) => { const b = pos[q]; L.push({ k: `bq${q}`, t: "cell", x: B.x + (n - 1 - b) * B.d + (b === n - 1 ? -10 : 0), y: B.y, w: B.d - 10, h: B.h - 6, r: 5, s: String(q), f: 15, c: b === n - 1 ? "is-mono is-f is-c3" : "is-mono", hop: swap_ && f.pair.includes(q) ? (f.pair[0] === q ? 16 : -16) : 0 }); });
+      text("bg", B.x - 10, B.y + B.h / 2 + 12, "GPU", { a: "middle", f: 11.5, c: TARGET }); text("bl", B.x + 2 * B.d, B.y + B.h / 2 + 12, "place in the GPU", { a: "middle", f: 11.5 });
+      // One square for each exchange.
+      text("ct", NAME, small ? Q.y - 14 : 14, "exchanges", { c: "is-strong" });
+      WAYS.forEach(([w, name], r) => { const yy = Q.y + r * Q.d + (small ? 8 : 0), mine = w === way; text(`cn${r}`, NAME, yy, name, { f: small ? 11.5 : 12, c: mine ? "is-cur is-strong" : "" }); range(total(w), (i) => L.push({ k: `cs${r}-${i}`, t: "area", x: Q.x + (small ? 6 : 0) + i * (Q.s + 2.5), y: yy - Q.s / 2, w: Q.s, h: Q.s, r: 3, c: "bd-solid", tone: mine ? (i < f.count ? "var(--vz-c5)" : mix("var(--vz-c5)", 26)) : mix("var(--fg-mute)", 42), g: mine && swap_ && i === f.count - 1 ? 0.3 : 0 })); });
+      // The two GPUs and the link between them.
+      const reads = g && g.diag, idle = run && reads && qubitsOf(g).includes(global(pos));
+      range(2, (u) => { L.push({ k: `gpu${u}`, t: "area", x: R.x[u], y: R.y[u], w: R.w, h: R.h, r: 12, c: "is-line", o: idle && !u ? 0.45 : 1 }); text(`gn${u}`, R.x[u] + 14, R.y[u] + 18, `GPU ${u}`, { c: "is-strong", o: idle && !u ? 0.5 : 1 }); if (idle && !u) text("idle", R.x[u] + R.w - 14, R.y[u] + 18, "has nothing to do", { a: "end", f: 12 }); });
+      const K = small ? [R.x[0] + R.w / 2 - 74, R.y[0] + R.h, 148, R.y[1] - R.y[0] - R.h] : [R.x[0] + R.w, R.y[0] + R.row - 32, R.x[1] - R.x[0] - R.w, 64];
+      L.push({ k: "link", t: "area", x: K[0], y: K[1], w: K[2], h: K[3], r: 2, c: swap_ ? "is-cur" : "is-soft", g: swap_ ? 0.3 : 0 }); text("linkt", K[0] + K[2] / 2, small ? K[1] + K[3] / 2 : K[1] - 11, "link", { a: "middle", f: 12, c: swap_ ? "is-cur is-strong" : "" });
+      const look = (b) => (b === n - 1 ? `is-strong ${TARGET}` : "");
+      range(N, (p) => { const [x, yy] = at(p); L.push(...index("p", p, n, x, yy + R.r + 14, look, small ? 11.5 : 12.5)); });
+      const both = (p) => g && qubitsOf(g).every((q) => (p >> pos[q]) & 1), far = swap_ ? (i) => ((i >> f.pair[0]) & 1) !== ((i >> f.pair[1]) & 1) : () => false;
+      dials.set(range(N, (i) => { const p = place(i, pos), [x, yy] = at(p), sign = run && reads && both(p); return { k: i, x, y: yy, r: R.r, re: s[2 * i] / most, im: s[2 * i + 1] / most, o: idle && p < 8 ? 0.4 : 1, g: sign ? 0.5 : 0, hop: far(i) ? (small ? 0 : p > 7 ? 13 : -13) : 0 }; }), { instant, time: swap_ ? 1.5 : 0.8 });
+      if (run && !reads) { const b = pos[g.t], half = 1 << b; range(N, (p) => { if (p & half) return; const [x1, y1] = at(p), [x2] = at(p | half), top = y1 - R.r - 4, rise = 9 + 0.14 * (x2 - x1); L.push({ k: `a${b}-${p}`, t: "line", x: x1, y: top, x2, y2: top, q: [(x1 + x2) / 2, top - 2 * rise], c: "is-c5", w: 1.8 }); }); }
+      board.draw(L, instant);
+      show([["gates", `${f.phase === "end" ? gates.length : f.k + (run ? 1 : 0) < 0 ? 0 : f.k + (run ? 1 : 0)} of ${gates.length}`], ["exchanges", String(f.count)]]);
+      ui.setCaption(f.say);
+    }
+    const T = tools(ui);
+    T.toggle("The global qubit", [["back", "Exchange back at once"], ["late", "Needed the latest"], ["groups", "Groups first"]], way, (v) => { way = v; change(player, film_()); });
+    T.button("Next gate", () => { const i = player.frames.findIndex((f, k) => k > player.i && (f.phase === "gate" || f.phase === "end")); player.touched = true; player.pause(); player.go(i < 0 ? 0 : i); });
+    player = film(fig, film_(), 1000, draw);
+    player.playWhenVisible();
+  });
 })();
