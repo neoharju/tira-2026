@@ -6,6 +6,7 @@
             it, the board does it.
    Points   a cloud of many thousand points in a part of a board
    Lines    thousands of straight lines that stay where they are: the streets of a map
+   Dials    complex numbers as the hands of clocks, which turn from one value to the next
    Program  the same program in C++ and in Python, with one switch for the whole site. It can have several versions,
             light the lines that run now, and cross out a line that isn't possible.
    inPython   true if the code of the page is in Python now: inPython() ? "_first" : "first_". inPython(fn) also calls fn
@@ -559,6 +560,68 @@
     }
   }
 
+  /* --------------------------------------------------------------- dials */
+  /* Complex numbers as the hands of clocks. A positive real number points to the right, and a growing angle turns against the clock.
+     The circle has the length 1. set() gets a list of { k, x, y, r, re, im } with the key, the middle, the radius of the circle and the
+     number, and with these, if they're needed:
+       o            the opacity, from 0 to 1
+       turn         the angle of this step in radians. Without it, the hand takes the shorter way.
+       delay, time  in seconds
+       hop, g       how far the dial rises on its way, and the light that it gives
+     With `plain`, there are cells without hands, for hundreds of numbers: the hue is the angle, and the brightness is the length.
+     hue(angle) is the colour of an angle as a text for a style. */
+  const HUES = ["var(--vz-c5)", "var(--vz-c1)", "var(--vz-c6)", "color-mix(in srgb, var(--vz-c6) 45%, var(--vz-c0))", "var(--vz-c0)", "var(--vz-c3)", "var(--vz-c2)", "color-mix(in srgb, var(--vz-c2) 50%, var(--vz-c5))"];
+  class Dials {
+    constructor(board, { plain = false, under = false, face = "color-mix(in srgb, var(--vz-c7) 9%, var(--fig))", rim = "color-mix(in srgb, var(--vz-c7) 58%, var(--fig))" } = {}) {
+      Object.assign(this, { board, plain, under, face, rim, now: null, first: true });
+      this.stage = board.layer(this);
+      this.id = board.layers.length;
+      this.paths = s("g", { class: "bd-sample" });
+    }
+    static hue(angle) { const t = (((angle / (2 * Math.PI)) % 1) + 1) % 1 * 8, i = Math.floor(t) % 8, u = Math.round(100 * (t - Math.floor(t))); return u ? `color-mix(in srgb, ${HUES[(i + 1) % 8]} ${u}%, ${HUES[i]})` : HUES[i]; }
+    box() { const [x, y, w] = this.board.px([0, 0, 1, 1]); return [x, y, w, w]; }
+    look() { return this.board.resolve([...HUES, this.face, this.rim]); }
+    frame() { if (this.stage && this.now) this.stage.tell({ type: "dials-frame", layer: this.id, frame: this.box() }); }
+    repaint() { if (this.stage && this.now) this.stage.tell({ type: "dials-colors", layer: this.id, palette: this.look() }); else this.sample(); }
+    set(list, { time = 0.8, instant = false } = {}) {
+      const old = this.now || new Map(), now = new Map(), to = new Float32Array(10 * list.length), prev = new Int16Array(list.length), half = Math.PI;
+      list.forEach((d, i) => {
+        const k = d.k ?? i, was = old.get(k), len = Math.hypot(d.re, d.im);
+        let angle = len > 1e-3 ? Math.atan2(d.im, d.re) : was ? was.angle : 0;
+        if (was && was.len > 1e-3 && len > 1e-3) {
+          const way = (((angle - was.angle + half) % (2 * half)) + 2 * half) % (2 * half) - half;       // between -1/2 and 1/2 of a turn
+          angle = was.angle + (d.turn != null ? d.turn + (((way - d.turn + half) % (2 * half)) + 2 * half) % (2 * half) - half : way < -half + 1e-4 ? half : way);
+        }
+        now.set(k, { i, len, angle, d });
+        prev[i] = was ? was.i : -1;
+        to.set([d.x, d.y, d.r, d.o ?? 1, len, angle, d.delay || 0, d.time ?? time, d.hop || 0, d.g || 0], 10 * i);
+      });
+      this.now = now;
+      if (!this.stage) { this.sample(); return; }
+      this.stage.tell({ type: "dials", layer: this.id, to, prev, instant: instant || reduced.matches, frame: this.box(), ...(this.first ? { palette: this.look(), under: this.under, plain: this.plain } : {}) });
+      this.first = false;
+    }
+    // For paper, and for a browser without the renderer.
+    sample(force) {
+      if (!this.now || (this.stage && !force)) return;
+      this.paths.textContent = "";
+      const add = (tag, at, style) => s(tag, { ...at, style }, this.paths);
+      for (const { len, angle, d } of this.now.values()) {
+        const o = d.o ?? 1, c = Dials.hue(angle), x = r2(d.x), y = r2(d.y);
+        if (o <= 0.002) continue;
+        if (this.plain) { const q = r2(0.9 * d.r); add("rect", { x: r2(x - q), y: r2(y - q), width: 2 * q, height: 2 * q, rx: r2(0.3 * d.r) }, `stroke:none;fill:color-mix(in srgb, ${c} ${Math.round(100 * Math.min(1, (len > 0.004 ? 0.1 : 0) + 0.9 * len ** 0.72))}%, ${this.face});opacity:${o}`); continue; }
+        const g = s("g", { style: `opacity:${o}` }, this.paths), part = (tag, at, style) => s(tag, { ...at, style }, g), w = Math.min(3.4, Math.max(1.5, 0.12 * d.r)), tx = r2(x + d.r * len * Math.cos(angle)), ty = r2(y - d.r * len * Math.sin(angle));
+        part("circle", { cx: x, cy: y, r: r2(d.r - 0.5) }, `fill:${this.face};stroke:${this.rim};stroke-width:1`);
+        if (len > 0.004) {
+          part("circle", { cx: x, cy: y, r: r2(d.r * len) }, `fill:${c};fill-opacity:.24;stroke:none`);
+          part("path", { d: `M${x} ${y}L${tx} ${ty}` }, `stroke:${c};stroke-width:${r2(w)};fill:none`);
+          part("circle", { cx: tx, cy: ty, r: r2(0.85 * w) }, `fill:${c};stroke:none`);
+        } else part("circle", { cx: x, cy: y, r: r2(0.6 * w) }, `fill:${this.rim};stroke:none`);
+      }
+      if (!this.paths.isConnected) this.board.paper(this.paths, this.under);
+    }
+  }
+
   /* --------------------------------------------------------------- tools */
   function tools(ui) {
     const box = h("div", { class: "viz-tools" });
@@ -848,5 +911,160 @@
   const num = (x) => String(x).replace("-", "\u2212");
   const minus = (a, b) => nb(`${num(a)} \u2212 ${b < 0 ? `(${num(b)})` : b}`);
 
-  V.kit = { Board, Points, Lines, Program, inPython, t, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, pointer, crown, graph, Pool, onView, film, swap, replay, story, plural, comma, fixed, num, minus, nb, range };
+  /* --------------------------------------------------- off-main-thread WebGL 2 worker stages */
+  const OFFSCREEN_OK = "OffscreenCanvas" in window && "transferControlToOffscreen" in HTMLCanvasElement.prototype
+    && "Worker" in window && "ResizeObserver" in window && "IntersectionObserver" in window
+    && !/[?&]gpu=off\b/.test(location.search);
+  const linRgb = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  let eyeProbe = null;
+  function cssLinear(css) {
+    if (!eyeProbe) { const c = h("canvas", { width: 1, height: 1 }); eyeProbe = c.getContext("2d", { willReadFrequently: true }); }
+    eyeProbe.fillStyle = "#888888";
+    eyeProbe.fillStyle = (css || "").trim() || "#888888";
+    eyeProbe.fillRect(0, 0, 1, 1);
+    const d = eyeProbe.getImageData(0, 0, 1, 1).data;
+    return [linRgb(d[0] / 255), linRgb(d[1] / 255), linRgb(d[2] / 255)];
+  }
+  function preTone(rgb, dark) {
+    return rgb.map((y) => {
+      if (dark) {
+        const a = 2.51 - 2.43 * y, b = 0.03 - 0.59 * y, c = -0.14 * y;
+        const disc = Math.max(0, b * b - 4 * a * c);
+        return Math.max(0, (-b + Math.sqrt(disc)) / (2 * a)) / 1.06;
+      }
+      return y > 0.85 ? (y * 0.813) / Math.max(0.05, 1 - 0.22 * y) : y;
+    });
+  }
+  const WORKER_REGISTRY = (window.TiraWorkers = window.TiraWorkers || new Map());
+  let statsTok = 0;
+
+  /* Mounts a standalone WebGL 2 OffscreenCanvas worker onto `host`.
+     - Automatically syncs size, DPR, dark/light theme linear palette, visibility, and reduced motion.
+     - Exposes `tell`, `active`, `setActive`, `own`, `hit`, `canvas`, `stats`, and graceful error fallback. */
+  function workerStage(fig, host, url, { id, plain = true, hitClass = "own-hit", label = "", onMessage, onFail, onReady } = {}) {
+    if (!OFFSCREEN_OK) return null;
+    if (plain) fig.dataset.plain = "1";
+    const own = h("div", { class: "bd-own is-worker-stage" });
+    const canvas = h("canvas", { "aria-hidden": "true" });
+    const hit = h("div", { class: hitClass });
+    Object.assign(hit.style, { left: 0, top: 0, width: "100%", height: "100%" });
+    Object.assign(canvas.style, { opacity: 0, transition: "opacity .35s ease-out" });
+    own.append(canvas, hit);
+    host.append(own);
+
+    let worker = null, alive = false, visible = false, active = true, lastW = 0, lastH = 0, lastDpr = 0;
+    const pendingStats = new Map();
+    const regKey = id || `${fig.dataset.viz || "fig"}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const palette = () => {
+      const dark = document.documentElement.classList.contains("dark");
+      const st = getComputedStyle(fig);
+      const of = (v, fb) => cssLinear(st.getPropertyValue(v) || fb);
+      const edgeRaw = of("--fig", dark ? "#0a0f1a" : "#f0f4f9");
+      return {
+        type: "tint", dark,
+        edge: preTone(edgeRaw, dark),
+        cur: of("--vz-cur", dark ? "#60a5fa" : "#2563eb"),
+        ok: of("--vz-ok", dark ? "#4ade80" : "#15803d"),
+        bad: of("--vz-bad", dark ? "#f87171" : "#dc2626"),
+        gold: of("--vz-c3", dark ? "#f2b632" : "#eda100"),
+        c0: of("--vz-c0", dark ? "#f2814f" : "#eb6834"),
+        outline: of("--vz-outline", "#ffd23f"),
+        ramp: range(5, (i) => of(`--vz-r${i}`, "#2a78d6")),
+        hues: [0, 1, 2, 3, 5, 6].map((i) => of(`--vz-c${i}`, "#2a78d6")),
+      };
+    };
+    const send = (m, transfer) => { if (worker && alive) worker.postMessage(m, transfer || []); };
+    const syncSize = () => {
+      if (!alive || !active) return;
+      const rect = own.getBoundingClientRect();
+      const rw = Math.round(rect.width), rh = Math.round(rect.height), dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (rw < 2 || rh < 2) return;
+      if (rw === lastW && rh === lastH && dpr === lastDpr) return;
+      lastW = rw; lastH = rh; lastDpr = dpr;
+      send({ type: "size", w: rw, h: rh, dpr, phone: fig.clientWidth < 560 });
+    };
+    const syncVis = () => send({ type: "visible", on: active && visible && !document.hidden });
+
+    const fail = (why) => {
+      if (!alive) return;
+      alive = false;
+      console.warn(`TiraWorker [${regKey}]: falling back to 2D/SVG:`, why);
+      if (worker) { try { worker.terminate(); } catch { /* ignore */ } worker = null; }
+      own.remove();
+      host.classList.remove("has-worker-gpu");
+      if (plain) delete fig.dataset.plain;
+      WORKER_REGISTRY.delete(regKey);
+      if (onFail) onFail(why);
+    };
+
+    try {
+      worker = new Worker(url);
+      const off = canvas.transferControlToOffscreen();
+      alive = true;
+      worker.onerror = (e) => { e.preventDefault(); fail(e.message || "worker error"); };
+      worker.onmessage = ({ data: m }) => {
+        if (m.type === "error") { fail(m.message || "WebGL worker error"); return; }
+        if (m.type === "stats") {
+          const res = pendingStats.get(m.token);
+          if (res) { pendingStats.delete(m.token); res(m); }
+          return;
+        }
+        if (m.type === "drawn") {
+          canvas.style.opacity = 1;
+          if (active) host.classList.add("has-worker-gpu");
+          if (onReady) onReady();
+        }
+        if (onMessage) onMessage(m);
+      };
+      worker.postMessage({ type: "init", canvas: off }, [off]);
+      send({ type: "calm", on: reduced.matches });
+      send(palette());
+      syncSize();
+      syncVis();
+    } catch (err) {
+      fail(err && err.message || err);
+      return null;
+    }
+
+    const ro = new ResizeObserver(() => syncSize());
+    ro.observe(own);
+    const io = new IntersectionObserver((es) => { visible = es[es.length - 1].isIntersecting; syncVis(); }, { rootMargin: "120px 0px" });
+    io.observe(own);
+    document.addEventListener("visibilitychange", syncVis);
+    reduced.addEventListener("change", () => send({ type: "calm", on: reduced.matches }));
+    new MutationObserver(() => send(palette())).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+    const api = {
+      own, canvas, hit,
+      get alive() { return alive; },
+      tell: (m, transfer) => send(m, transfer),
+      resize: () => { lastW = lastH = 0; syncSize(); },
+      setActive(on) {
+        active = !!on;
+        own.hidden = !active;
+        host.classList.toggle("has-worker-gpu", alive && active && canvas.style.opacity === "1");
+        if (active) { lastW = lastH = 0; syncSize(); }
+        syncVis();
+      },
+      stats(reset = false) {
+        if (!alive || !worker) return Promise.resolve(null);
+        return new Promise((resolve) => {
+          const token = ++statsTok;
+          pendingStats.set(token, resolve);
+          send({ type: "stats", token, reset });
+          setTimeout(() => { if (pendingStats.has(token)) { pendingStats.delete(token); resolve(null); } }, 1500);
+        });
+      },
+    };
+    if (label) {
+      hit.tabIndex = 0;
+      hit.setAttribute("role", "application");
+      hit.setAttribute("aria-label", label);
+    }
+    WORKER_REGISTRY.set(regKey, api);
+    return api;
+  }
+
+  V.kit = { Board, Points, Lines, Dials, Program, inPython, t, tools, rng, shuffle, ramp, facts, row, chart, curve, bracket, pointer, crown, graph, Pool, onView, film, swap, replay, story, plural, comma, fixed, num, minus, nb, range, workerStage };
 })();

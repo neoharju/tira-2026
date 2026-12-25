@@ -6,7 +6,8 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
-  const { Board, Lines, Points, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed, nb, onView } = V.kit;
+  const { Board, Lines, Points, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed, nb, onView, workerStage } = V.kit;
+  const CUTOUT_WORKER = new URL("cutout-worker.js?v=1", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;
@@ -1456,7 +1457,59 @@ def add_flow(self, node, sink, most):
     };
     const ui = frame(fig, { title: "How does a cut find an outline?" }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     const LW = small ? 4 : 5, LH = small ? 3 : 4, LU = small ? [35, 31] : [53, 42];      // the magnifying glass: its pixels, and their distance
-    let P = null, view = "colours", side = 1, now = null, held = null, wide = null, work = 0, end = 0, before = null, glass = null;
+    let P = null, view = "colours", side = 1, now = null, held = null, wide = null, work = 0, end = 0, before = null, glass = null, forPaper = false, curPicId = "fox", wSolved = null;
+    const gpu = workerStage(fig, board.wrap, CUTOUT_WORKER, {
+      id: "cut-out", plain: true, hitClass: "own-hit is-cross",
+      label: "Interactive image cut-out. Paint white strokes for the object and blue strokes for the background.",
+      onMessage(m) {
+        if (m.type === "solved") {
+          wSolved = m;
+          show([["minimum cut", comma(m.cut)], ["edges in the cut", comma(m.edges)], ["pixels of the object", comma(m.size)]]);
+          if (!held) ui.setCaption(sayWorker(m));
+        }
+      },
+      onFail() { load(curPicId); finish(); paint({ instant: true }); },
+    });
+    const useGPU = () => !!(gpu && gpu.alive && !forPaper);
+    function sayWorker(m) {
+      const pic = PICTURES[m.id] || PICTURES.fox;
+      if (!m.hasObj) return "Nothing is marked as the object, so the minimum cut is 0, and everything belongs to the background.";
+      if (view !== "colours") return "Each line is an edge between two pixels. If their colours are similar, the capacity is large, and the line is bright. The minimum cut is yellow, and the refractive loupe magnifies the pixel capacity grid below the pointer.";
+      if (m.strokes === 1 && m.cut === m.before) return pic.first;
+      if (m.extra > 50) return "A piece of the background is inside of the line. You can draw over it with the brush for the background.";
+      if (m.found < pic.least) return `A part of the ${pic.of.name.toLowerCase()} is outside of the line. You can draw over it with the brush for the object.`;
+      if (m.cut > m.before) return `${pic.then} the minimum cut has grown from ${comma(m.before)} to **${comma(m.cut)}**.`;
+      return `The minimum cut between the strokes is now **${comma(m.cut)}**. It goes through ${plural(m.edges, "edge")} between the pixels.`;
+    }
+    if (gpu) {
+      gpu.own.style.setProperty("--w", W);
+      gpu.own.style.setProperty("--h", H);
+      gpu.resize();
+      const uvOf = (e) => {
+        const r = gpu.own.getBoundingClientRect();
+        return [clamp((e.clientX - r.left) / Math.max(1, r.width)), clamp((e.clientY - r.top) / Math.max(1, r.height))];
+      };
+      gpu.hit.addEventListener("pointerdown", (e) => {
+        if (e.button) return;
+        try { gpu.hit.setPointerCapture(e.pointerId); } catch {}
+        held = { gpu: true };
+        const [u, v] = uvOf(e);
+        gpu.tell({ type: "strokeStart", side, u, v });
+      });
+      gpu.hit.addEventListener("pointermove", (e) => {
+        const [u, v] = uvOf(e);
+        if (held && held.gpu) gpu.tell({ type: "strokeMove", u, v });
+        else if (e.pointerType === "mouse") gpu.tell({ type: "hover", on: true, u, v });
+      });
+      for (const ev of ["pointerup", "pointercancel"]) gpu.hit.addEventListener(ev, () => {
+        if (!held || !held.gpu) return;
+        held = null;
+        gpu.tell({ type: "strokeEnd" });
+        if (wSolved) ui.setCaption(sayWorker(wSolved));
+      });
+      V.onPaper(() => { forPaper = true; if (!P) load(curPicId); finish(); paint({ instant: true }); }, true);
+      addEventListener("afterprint", () => { forPaper = false; });
+    }
     const beads = new Points(board, [X, Y, PW * U, PH * U], { palette: ["#070c17"], size: U, ground: true, arc: 0 });
     const net = new Lines(board, [...ROOMS.map(([c, w]) => [c, w * (small ? 0.55 : 1)]), ...ROOMS.map(([c, w]) => [mix(c, 34, "#070c17"), w * (small ? 0.55 : 1)]), ["var(--vz-outline)", small ? 1.6 : 2.6]], { light: 0, fade: 0.02 });
     const trace = new Lines(board, [["var(--vz-outline)", small ? 2 : 2.8]], { fade: 0.05 });
@@ -1646,15 +1699,19 @@ def add_flow(self, node, sink, most):
     const T = tools(ui);
     const again = (o) => { finish(); paint(o); };
     T.toggle("Brush", [[1, "Object"], [-1, "Background"]], 1, (k) => { side = k; });
-    T.toggle("Picture", Object.entries(PICTURES).map(([k, q]) => [k, q.of.name]), "fox", (k) => { glass = null; load(k); again({ run: true }); });
-    T.toggle("View", [["colours", "Colours"], ["rooms", "Capacities"]], "colours", (k) => { if (k === view) return; const old = view; view = k; paint({ old }); });
-    T.button("Remove the last stroke", () => { if (!P.strokes.length) return; const b = before; reset(P.strokes.slice(0, -1)); before = b; again({ run: true }); });
-    T.button("Back to the start", () => { reset(P.start); again({ run: true }); });
-    load("fox");
-    finish();
-    paint({ instant: true });
-    onView(fig, () => { if (P.strokes.length === 1 && !held) paint({ run: true }); }, 0.6);
-    V.onPaper(() => paint({ instant: true }));
+    T.toggle("Picture", Object.entries(PICTURES).map(([k, q]) => [k, q.of.name]), "fox", (k) => { curPicId = k; if (useGPU()) { gpu.tell({ type: "picture", id: k }); return; } glass = null; load(k); again({ run: true }); });
+    T.toggle("View", [["colours", "Colours"], ["rooms", "Capacities"]], "colours", (k) => { if (k === view) return; const old = view; view = k; if (useGPU()) { gpu.tell({ type: "view", view: k }); if (wSolved) ui.setCaption(sayWorker(wSolved)); return; } paint({ old }); });
+    T.button("Remove the last stroke", () => { if (useGPU()) { gpu.tell({ type: "undo" }); return; } if (!P.strokes.length) return; const b = before; reset(P.strokes.slice(0, -1)); before = b; again({ run: true }); });
+    T.button("Back to the start", () => { if (useGPU()) { gpu.tell({ type: "reset" }); return; } reset(P.start); again({ run: true }); });
+    if (!useGPU()) {
+      load("fox");
+      finish();
+      paint({ instant: true });
+      onView(fig, () => { if (P.strokes.length === 1 && !held) paint({ run: true }); }, 0.6);
+    } else {
+      board.draw([], true);
+    }
+    V.onPaper(() => { if (!P) { load(curPicId); finish(); } paint({ instant: true }); });
   });
 
 })();

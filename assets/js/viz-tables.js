@@ -5,7 +5,8 @@
   "use strict";
   const V = window.TiraViz;
   if (!V || !V.kit) return;
-  const { Board, Lines, Points, Program, inPython, t, tools, facts, crown, film, swap, replay, plural, comma, nb, range, rng, ramp } = V.kit;
+  const { Board, Lines, Points, Program, inPython, t, tools, facts, crown, film, swap, replay, plural, comma, nb, range, rng, ramp, workerStage } = V.kit;
+  const SEAM_WORKER = new URL("seam-worker.js?v=1", document.currentScript.src).href;
 
   const list = (xs, word) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${word} ${xs[xs.length - 1]}`);
   const and = (xs) => list(xs, t("and", "ja")), or = (xs) => list(xs, t("or", "tai"));
@@ -971,25 +972,85 @@ return memory[missing, depth]  §back` },
   V.register("seam", (fig) => {
     const W = 640, H = 360, NEXT = 8, LAST = 448, MOST = LAST + NEXT, END = 256, view = { key: "picture" }, still = () => V.reduced.matches;
     const TABS = [["picture", t("Picture", "Kuva")], ["importance", t("Importance", "Tärkeys")], ["sums", t("Sums", "Summat")]];
-    const ui = V.frame(fig, { title: t("Which pixels would nobody miss?", "Mitä pikseleitä kukaan ei jäisi kaipaamaan?"), tabs: TABS, tab: "picture", onTab: (key) => { view.key = key; gone = 0; first.set("0"); order = plain; replay(player, make()); if (!still()) left.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 420, easing: "ease-out" }); } });
+    const ui = V.frame(fig, { title: t("Which pixels would nobody miss?", "Mitä pikseleitä kukaan ei jäisi kaipaamaan?"), tabs: TABS, tab: "picture", onTab: (key) => { view.key = key; gone = 0; if (key === "picture") { terrain3D = false; terrainBtn.setAttribute("aria-pressed", "false"); } terrainBtn.hidden = key === "picture" || !useGPU(); first.set("0"); order = plain; replay(player, make()); if (!useGPU() && !still()) left.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 420, easing: "ease-out" }); } });
     const el = (tag, cls, ...inner) => V.h(tag, { class: cls }, ...inner), canvas = () => { const c = el("canvas", ""); c.width = W; c.height = H; c.setAttribute("aria-hidden", "true"); return c; };
     const left = canvas(), right = canvas(), grip = el("span", "pic-grip"), names = [el("div", "pic-name"), el("div", "pic-name")], pics = [el("div", "pic", el("div", "pic-frame", left), names[0], grip), el("div", "pic", el("div", "pic-frame", right), names[1])], row = el("div", "pic-row", ...pics);
-    ui.stage.append(el("div", "pic-box", row));
+    const picBox = el("div", "pic-box", row);
+    const gpuHost = el("div", "seam-gpu-host"), gpuGrip = el("span", "seam-gpu-grip"), gpuCapL = el("span", "seam-gpu-cap"), gpuCapR = el("span", "seam-gpu-cap"), gpuCaps = el("div", "seam-gpu-caps", gpuCapL, gpuCapR);
+    gpuHost.append(gpuGrip);
+    ui.stage.append(gpuHost, gpuCaps, picBox);
     const show = facts(ui.stage), L = left.getContext("2d"), R = right.getContext("2d");
 
-    // The picture, and the order of the seams for each choice of the tool.
+    // Off-main-thread WebGL 2 worker state
+    let terrain3D = false, forPaper = false;
+    const wInfo = { ready: [0, 0, 0], sum0: [0, 0, 0], sumEnd: [0, 0, 0], need: [0, 0, 0], k: 0, w: W, sum: null };
+    const gpu = workerStage(fig, gpuHost, SEAM_WORKER, {
+      id: "seam", plain: true,
+      label: t("Seam carving preview. Drag the vertical handle to resize, or orbit the 3D energy terrain.", "Saumojen poisto. Muuta leveyttä kahvasta tai pyöritä 3D-tärkeysmaastoa."),
+      onMessage(m) {
+        if (m.type === "ready") {
+          wInfo.ready[m.id] = m.ready; wInfo.sum0[m.id] = m.sum0; wInfo.sumEnd[m.id] = m.sumEnd; wInfo.need[m.id] = m.need;
+          tell();
+        } else if (m.type === "metrics") {
+          wInfo.k = m.k; wInfo.w = m.w; wInfo.sum = m.sum;
+          updateGpuLabels(m.k, m.w, m.sum);
+        }
+      },
+      onFail() { gpuHost.hidden = true; gpuCaps.hidden = true; picBox.hidden = false; terrainBtn.hidden = true; if (player) draw(player.frames[player.i], true); },
+    });
+    const useGPU = () => !!(gpu && gpu.alive && !forPaper);
+    if (gpu) {
+      gpu.own.classList.add("is-worker-fill");
+      picBox.hidden = true;
+      let orb = null;
+      gpu.hit.addEventListener("pointerdown", (e) => { if (e.button || !terrain3D) return; try { gpu.hit.setPointerCapture(e.pointerId); } catch {} orb = { x: e.clientX, y: e.clientY }; gpu.hit.classList.add("is-held"); });
+      gpu.hit.addEventListener("pointermove", (e) => { if (!orb) return; const dx = e.clientX - orb.x, dy = e.clientY - orb.y; orb = { x: e.clientX, y: e.clientY }; gpu.tell({ type: "turn", by: [-dx / 220, dy / 220] }); });
+      for (const ev of ["pointerup", "pointercancel"]) gpu.hit.addEventListener(ev, () => { orb = null; gpu.hit.classList.remove("is-held"); });
+      gpu.hit.addEventListener("dblclick", () => { if (terrain3D) gpu.tell({ type: "home" }); });
+      gpu.hit.addEventListener("keydown", (e) => {
+        if (!terrain3D) return;
+        const d = { ArrowLeft: [0.16, 0], ArrowRight: [-0.16, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key];
+        if (!d && e.key !== "Escape") return;
+        e.preventDefault(); e.stopPropagation();
+        gpu.tell(d ? { type: "turn", by: d } : { type: "home" });
+      });
+    } else {
+      gpuHost.hidden = true; gpuCaps.hidden = true;
+    }
+    function updateGpuLabels(k, w, sum) {
+      const map = view.key !== "picture", count = plural(k, t("seam", "sauma"), t("seams", "saumaa"));
+      const phone = fig.clientWidth < 560, part = w / W;
+      gpuGrip.hidden = terrain3D || phone;
+      if (!gpuGrip.hidden) {
+        const rect = gpuHost.getBoundingClientRect(), gw = rect.width || 760, gh = rect.height || 340;
+        const padX = 0.025, padY = 0.06, gap = 0.028, maxPanelH = 1 - 2 * padY;
+        const fullW = Math.min(0.68, (maxPanelH * (gh / Math.max(1, gw))) * (16 / 9));
+        const pw = fullW * part, totalW = 2 * pw + gap;
+        const x0 = totalW < 1 - 2 * padX ? (1 - totalW) * 0.5 : padX;
+        gpuGrip.style.left = `${((x0 + pw) * 100).toFixed(2)}%`;
+      }
+      gpuCapL.textContent = terrain3D ? (view.key === "sums" ? t("3D DP sum valleys (drag to orbit)", "3D-summalaaksot (pyöritä vetämällä)") : t("3D pixel importance terrain (drag to orbit)", "3D-tärkeysmaasto (pyöritä vetämällä)"))
+        : map ? (view.key === "sums" ? t("the smallest sums", "pienimmät summat") : t("the importance of each pixel", "pikselien tärkeys"))
+        : k ? t(`${count} removed`, `${count} poistettu`) : t("the whole picture", "koko kuva");
+      gpuCapR.textContent = terrain3D ? "" : map ? t("the picture", "kuva") : t("squeezed", "puristettu");
+      gpuCapR.hidden = terrain3D;
+      if (slider) slider.set(Math.round((100 * w) / W));
+      show([[t("width", "leveys"), String(w)], [t("sum of the next seam", "seuraavan sauman summa"), sum == null ? "–" : gone && sum < 0 ? t("below 0", "alle 0") : comma(sum)]]);
+    }
+
+    // CPU fallback (only used if WebGL 2 worker is unavailable or when printing)
     const pix = new Uint8ClampedArray(4 * W * H), all = new Int32Array(pix.buffer), who = new Uint8Array(W * H), orders = [0, 1, 2].map(() => ({ when: new Uint16Array(W * H).fill(MOST), sum: [], ready: 0, begun: false })), plain = orders[0];
-    let order = plain, gone = 0, player = null, first = null, slider = null, painted = false, copied = false, said = "", seen = "", job = null, running = false;
+    let order = plain, gone = 0, player = null, first = null, slider = null, terrainBtn = null, painted = false, copied = false, said = "", seen = "", job = null, running = false;
     const tell = () => ui.setCaption(typeof said === "function" ? said() : said);
     const begin = () => {
-      if (order.begun) return;
+      if (useGPU() || order.begun) return;
       order.begun = true;
       const mine = order, id = gone, before = job;
       job = (function* () { if (before) yield* before; if (!painted) { yield* paint(W, H, pix, who); painted = true; } yield* carve(W, H, MOST, all, Int32Array.from(who, (q) => (id && q === id ? -4000 : 0)), mine); })();
     };
     const work = (end) => { while (job && performance.now() < end) if (job.next().done) { job = null; tell(); } };
 
-    // What is on the screen now. Each value goes to its goal in its own time.
+    // What is on the screen now (CPU fallback).
     const now = { k: 0, glow: 0, reach: 1, sweep: 1 }, ways = new Map(), fine = { seams: 1 };
     const to = (name, goal, time, soft = true) => { if (time && !still()) ways.set(name, { from: now[name], goal, begin: performance.now(), time: 1000 * time, soft }); else { ways.delete(name); now[name] = goal; } };
     const tick = () => {
@@ -999,9 +1060,8 @@ return memory[missing, depth]  §back` },
       render();
       if (job || ways.size) requestAnimationFrame(tick); else running = false;
     };
-    const wake = () => { if (!running) { running = true; requestAnimationFrame(tick); } };
+    const wake = () => { if (!useGPU() && !running) { running = true; requestAnimationFrame(tick); } };
 
-    // Colours for the maps: dark is small, and light is large.
     const lut = Int32Array.from({ length: 256 }, (_, i) => { const S = [[0, [7, 10, 26]], [0.22, [30, 32, 104]], [0.45, [124, 58, 190]], [0.68, [240, 100, 130]], [0.86, [255, 184, 92]], [1, [255, 246, 214]]]; let n = 1; while (S[n][0] < i / 255) n++; const q = (i / 255 - S[n - 1][0]) / (S[n][0] - S[n - 1][0]), [r, g, b] = S[n - 1][1].map((v, c) => Math.round(v + (S[n][1][c] - v) * q)); return (255 << 24) | (b << 16) | (g << 8) | r; });
     const imgs = [new ImageData(W, H), new ImageData(W, H)], px = imgs.map((i) => new Int32Array(i.data.buffer)), source = new Int32Array(W * H), next = new Int16Array(NEXT * H), cost = new Int32Array(W * H), sum = new Int32Array((W + 2) * H);
     function light(data, w) {
@@ -1028,7 +1088,7 @@ return memory[missing, depth]  §back` },
       for (let y = 0; y < H; y++) for (let i = y * W, o = i, end = i + W; i < end; i++) { const s = when[i]; if (s < k) continue; if (s < last) next[NEXT * y + s - k] = o - y * W; cur[o] = all[i]; source[o++] = i; }
       if (map) {
         for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) cost[y * W + x] = around(cur, W, w, H, x, y) + (gone && who[source[y * W + x]] === gone ? -4000 : 0);
-        const done = view.key === "sums" ? Math.round(H * (1 - now.sweep)) : H;  // the rows below this one show their sums
+        const done = view.key === "sums" ? Math.round(H * (1 - now.sweep)) : H;
         if (done < H) sums(cost, W, w, H, sum);
         for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) px[0][y * W + x] = lut[Math.max(0, Math.min(255, Math.round(255 * (y < done ? Math.max(0, cost[y * W + x] / 700) ** 0.55 : Math.max(0, sum[y * (W + 2) + 1 + x] / 7200) ** 0.9))))];
         if (done > 0 && done < H) for (let q = -1; q < 2; q++) for (let x = 0; x < w; x++) { const i = 4 * ((done + q) * W + x); if (i >= 0 && i < 4 * W * H) for (let c = 0; c < 3; c++) imgs[0].data[i + c] += (q ? 90 : 220) * [0.7, 0.95, 1][c]; }
@@ -1039,7 +1099,6 @@ return memory[missing, depth]  §back` },
       copied = !map;
       labels(k);
     }
-    // The width, the names and the numbers. They are there before the first picture is ready.
     function labels(k) {
       const w = W - k, map = view.key !== "picture", count = plural(k, t("seam", "sauma"), t("seams", "saumaa"));
       right.parentNode.classList.toggle("is-squeezed", !map);
@@ -1051,12 +1110,16 @@ return memory[missing, depth]  §back` },
       show([[t("width", "leveys"), String(w)], [t("sum of the next seam", "seuraavan sauman summa"), order.sum[k] == null ? "–" : gone && order.sum[k] < 0 ? t("below 0", "alle 0") : comma(order.sum[k])]]);
     }
 
+    const readyOf = (id) => (useGPU() ? wInfo.ready[id] : orders[id].ready);
+    const sum0Of = () => (useGPU() ? wInfo.sum0[0] : plain.sum[0] || 0);
+    const sumEndOf = () => (useGPU() ? wInfo.sumEnd[0] : plain.sum[END] || 0);
+
     function make() {
       const F = [], step = (f) => F.push(f), v = view.key, what = gone === 1 ? t("the trees on the island", "saaren puut") : t("the house", "talo"), whose = gone === 1 ? "saaren puiden" : "talon", them = gone === 1 ? "them" : "it";
-      const some = () => (order.ready < MOST ? t("many seams", "monta saumaa") : t(`${END} seams`, `${END} saumaa`));   // during the calculation, not all of them are gone yet
+      const some = () => (readyOf(gone) < MOST ? t("many seams", "monta saumaa") : t(`${END} seams`, `${END} saumaa`));
       const both = () => fig.clientWidth < 560 ? t(`At the top, **${some()}** are gone, but the house, the trees and the moon have kept their shape. Below, everything is too thin.`, `Ylhäällä on poistettu **${some()}**, mutta talo, puut ja kuu ovat säilyttäneet muotonsa. Alhaalla kaikki on liian kapeaa.`) : t(`On the left, **${some()}** are gone, but the house, the trees and the moon have kept their shape. The picture on the right was squeezed to the same width, and everything in it is too thin.`, `Vasemmasta kuvasta on poistettu **${some()}**, mutta talo, puut ja kuu ovat säilyttäneet muotonsa. Oikea kuva on puristettu yhtä kapeaksi, ja kaikki siinä on liian ohutta.`);
       const during = t(`The seams go through ${what} until nothing is left of ${them}.`, `Saumat kulkevat ${whose} läpi, kunnes ${gone === 1 ? "niistä" : "siitä"} ei ole mitään jäljellä.`);
-      const after = () => { if (order.ready < MOST) return during; const need = who.reduce((most, q, i) => (q === gone && order.when[i] < MOST ? Math.max(most, order.when[i] + 1) : most), 0); return t(`After ${need} seams, ${what} ${gone === 1 ? "were" : "was"} gone. Most of the other ${Math.max(0, END - need)} seams went through empty places, as before.`, `${need} sauman jälkeen ${what} ${gone === 1 ? "olivat" : "oli"} poissa. Loput ${Math.max(0, END - need)} saumaa kulkivat enimmäkseen tyhjien kohtien läpi, kuten ennenkin.`); };
+      const after = () => { if (readyOf(gone) < MOST) return during; const need = useGPU() ? wInfo.need[gone] : who.reduce((most, q, i) => (q === gone && order.when[i] < MOST ? Math.max(most, order.when[i] + 1) : most), 0); return t(`After ${need} seams, ${what} ${gone === 1 ? "were" : "was"} gone. Most of the other ${Math.max(0, END - need)} seams went through empty places, as before.`, `${need} sauman jälkeen ${what} ${gone === 1 ? "olivat" : "oli"} poissa. Loput ${Math.max(0, END - need)} saumaa kulkivat enimmäkseen tyhjien kohtien läpi, kuten ennenkin.`); };
       const fast = (cap) => { for (let k = 16; k <= END; k += 16) step({ k, time: 0.62, seams: NEXT, glow: 1, hold: 0.62, even: true, cap }); };
       if (gone) {
         step({ k: 0, time: 0.7, seams: 1, glow: 1, reach: 1.8, hold: 5, cap: t(`The pixels of ${what} have a very small importance now. So the first seam goes right through ${them}.`, `Nyt ${whose} pikseleillä on hyvin pieni tärkeys. Siksi ensimmäinen sauma kulkee suoraan ${gone === 1 ? "niiden" : "sen"} läpi.`) });
@@ -1074,14 +1137,28 @@ return memory[missing, depth]  §back` },
         step({ k: 0, time: 0.7, seams: 1, glow: 1, hold: 6, paper: true, cap: imp ? t("A pixel is important if the colours around it are very different. So the edges are bright, and the seam goes through dark places.", "Pikseli on tärkeä, jos värit sen ympärillä ovat hyvin erilaisia. Siksi reunat ovat kirkkaita, ja sauma kulkee tummien kohtien läpi.") : t("Here, the colour of a pixel shows the smallest sum of a path from there to the bottom. It is larger above the house and the moonlight than next to them.", "Tässä pikselin väri kertoo, mikä on pienin summa siitä alareunaan kulkevalla polulla. Summa on suurempi talon ja kuun valon yläpuolella kuin niiden vieressä.") });
         if (!imp) {
           step({ k: 0, seams: 1, glow: 0, sweep: 3.4, hold: 4.6, cap: t("The program calculates these sums row by row, from the bottom to the top.", "Ohjelma laskee nämä summat rivi kerrallaan alhaalta ylös.") });
-          step({ k: 0, seams: 1, glow: 1, reach: 2, hold: 4.4, cap: () => t(`The smallest sum in the top row is **${comma(plain.sum[0] || 0)}**, and this is where the best seam begins.`, `Ylimmän rivin pienin summa on **${comma(plain.sum[0] || 0)}**, ja siitä paras sauma alkaa.`) });
+          step({ k: 0, seams: 1, glow: 1, reach: 2, hold: 4.4, cap: () => t(`The smallest sum in the top row is **${comma(sum0Of())}**, and this is where the best seam begins.`, `Ylimmän rivin pienin summa on **${comma(sum0Of())}**, ja siitä paras sauma alkaa.`) });
         }
         fast(imp ? t("After each seam, some pixels have new neighbours, so their importance is calculated again.", "Jokaisen sauman jälkeen joillakin pikseleillä on uudet naapurit, joten niiden tärkeys lasketaan uudelleen.") : t("After each seam, the program calculates the sums again for the narrower picture.", "Jokaisen sauman jälkeen ohjelma laskee summat uudelleen kapeammalle kuvalle."));
-        step({ k: END, seams: 1, glow: 1, hold: 5.4, cap: () => t(`${imp ? "Most of the dark places are gone now, so a seam costs more" : "There are fewer empty places now, so the sums are larger"}. The next seam has the sum ${comma(plain.sum[END] || 0)}, and the first one had ${comma(plain.sum[0] || 0)}.`, `${imp ? "Suurin osa tummista kohdista on nyt poissa, joten sauma maksaa enemmän" : "Tyhjiä kohtia on nyt vähemmän, joten summat ovat suurempia"}. Seuraavan sauman summa on ${comma(plain.sum[END] || 0)}, ja ensimmäisen oli ${comma(plain.sum[0] || 0)}.`) });
+        step({ k: END, seams: 1, glow: 1, hold: 5.4, cap: () => t(`${imp ? "Most of the dark places are gone now, so a seam costs more" : "There are fewer empty places now, so the sums are larger"}. The next seam has the sum ${comma(sumEndOf())}, and the first one had ${comma(sum0Of())}.`, `${imp ? "Suurin osa tummista kohdista on nyt poissa, joten sauma maksaa enemmän" : "Tyhjiä kohtia on nyt vähemmän, joten summat ovat suurempia"}. Seuraavan sauman summa on ${comma(sumEndOf())}, ja ensimmäisen oli ${comma(sum0Of())}.`) });
       }
       return F;
     }
+    const modeNum = () => (view.key === "picture" ? 0 : view.key === "importance" ? 1 : 2);
     const draw = (f, instant) => {
+      said = f.cap;
+      tell();
+      if (useGPU()) {
+        gpu.tell({
+          type: "state", mode: modeNum(), gone, terrain3D, seams: f.seams || 1,
+          k: f.k, time: instant ? 0 : f.time || 0.5, even: !!f.even,
+          reach: f.reach || null, resetReach: !f.reach,
+          sweep: f.sweep || null, resetSweep: !f.sweep,
+          glow: f.glow, glowTime: instant || f.reach ? 0 : 0.4, instant: !!instant,
+        });
+        updateGpuLabels(f.k, W - f.k, wInfo.sum);
+        return;
+      }
       begin();
       fine.seams = f.seams || 1;
       to("k", f.k, instant ? 0 : f.time || 0.5, !f.even);
@@ -1090,37 +1167,58 @@ return memory[missing, depth]  §back` },
       now.sweep = f.sweep && !instant && !still() ? 0 : 1;
       if (now.sweep < 1) to("sweep", 1, f.sweep);
       to("glow", f.glow, instant || f.reach ? 0 : 0.4);
-      said = f.cap;
-      tell();
       render();
       wake();
     };
     player = film(fig, make(), 1000, draw);
 
-    // The reader makes the picture narrower with the slider or at its right edge. The next seams are lit for a moment.
     let calm = 0;
     const narrow = (k, time) => {
       k = Math.max(0, Math.min(LAST, Math.round(k)));
       player.touched = true;
       player.pause();
-      begin();
-      fine.seams = NEXT; now.reach = now.sweep = 1; ways.delete("reach"); ways.delete("sweep");
-      to("k", k, time); to("glow", 1, 0.12);
-      clearTimeout(calm);
-      calm = setTimeout(() => { fine.seams = 1; to("glow", view.key === "picture" ? 0 : 1, 0.6); wake(); }, 700);
+      if (useGPU()) {
+        gpu.tell({ type: "state", mode: modeNum(), gone, terrain3D, seams: NEXT, k, time, even: false, resetReach: true, resetSweep: true, glow: 1, glowTime: 0.12 });
+        clearTimeout(calm);
+        calm = setTimeout(() => { if (useGPU()) gpu.tell({ type: "state", seams: 1, glow: view.key === "picture" ? 0 : 1, glowTime: 0.6 }); }, 700);
+      } else {
+        begin();
+        fine.seams = NEXT; now.reach = now.sweep = 1; ways.delete("reach"); ways.delete("sweep");
+        to("k", k, time); to("glow", 1, 0.12);
+        clearTimeout(calm);
+        calm = setTimeout(() => { fine.seams = 1; to("glow", view.key === "picture" ? 0 : 1, 0.6); wake(); }, 700);
+        wake();
+      }
       const w = W - k, wide = nb(t(`${w} pixels`, `${w} pikseliä`));
       said = !k ? (view.key === "picture" ? t("Nothing is removed yet, so both pictures are the same.", "Mitään ei ole vielä poistettu, joten kuvat ovat samat.") : t("Nothing is removed yet.", "Mitään ei ole vielä poistettu.")) : w > 260 ? t(`After **${k} seams**, the picture is ${wide} wide. The seams go through the places where the colours change least.`, `**${k} sauman** jälkeen kuva on ${wide} leveä. Saumat kulkevat kohdista, joissa värit muuttuvat vähiten.`) : t(`Now only ${wide} are left. There are hardly any empty places any more, so the seams have to go through the house and the trees, too.`, `Nyt leveyttä on enää ${wide}. Tyhjiä kohtia ei juuri ole, joten saumat kulkevat myös talon ja puiden läpi.`);
       tell();
-      wake();
     };
     const X = tools(ui);
     slider = X.slider(t("Width", "Leveys"), { min: 30, max: 100, step: 1, value: 100, format: (v) => `${v} %` }, (v) => narrow(W * (1 - v / 100), 0.16));
     first = X.toggle(t("Remove first", "Poista ensin"), [["0", t("nothing", "ei mitään")], ["1", t("left trees", "vasemmat puut")], ["2", t("house", "talo")]], "0", (key) => { gone = +key; order = orders[gone]; now.k = 0; begin(); if (gone) replay(player, make()); else swap(player, make(), 0); });
+    terrainBtn = X.button(t("3D terrain", "3D-maasto"), (b) => {
+      terrain3D = !terrain3D;
+      b.setAttribute("aria-pressed", String(terrain3D));
+      gpu.hit.classList.toggle("is-orbit", terrain3D);
+      gpu.tell({ type: "state", terrain3D, mode: modeNum() });
+      updateGpuLabels(wInfo.k, wInfo.w, wInfo.sum);
+    });
+    terrainBtn.setAttribute("aria-pressed", "false");
+    terrainBtn.hidden = true;
     let held = null;
     grip.addEventListener("pointerdown", (e) => { held = { x: e.clientX, k: Math.round(now.k), scale: W / left.getBoundingClientRect().width }; grip.setPointerCapture(e.pointerId); e.preventDefault(); });
     grip.addEventListener("pointermove", (e) => { if (held) narrow(held.k - (e.clientX - held.x) * held.scale, 0); });
     for (const name of ["pointerup", "pointercancel"]) grip.addEventListener(name, () => { held = null; });
-    V.onPaper(() => { work(Infinity); ways.clear(); render(); }, true);
+    let gpuHeld = null;
+    gpuGrip.addEventListener("pointerdown", (e) => {
+      const rect = gpuHost.getBoundingClientRect(), maxPanelH = 0.88, fullW = Math.min(0.68, (maxPanelH * (rect.height / Math.max(1, rect.width))) * (16 / 9));
+      gpuHeld = { x: e.clientX, k: wInfo.k, scale: W / Math.max(120, rect.width * fullW) };
+      gpuGrip.setPointerCapture(e.pointerId); e.preventDefault();
+    });
+    gpuGrip.addEventListener("pointermove", (e) => { if (gpuHeld) narrow(gpuHeld.k - (e.clientX - gpuHeld.x) * gpuHeld.scale, 0); });
+    for (const name of ["pointerup", "pointercancel"]) gpuGrip.addEventListener(name, () => { gpuHeld = null; });
+    V.onPaper(() => { forPaper = true; gpuHost.hidden = true; gpuCaps.hidden = true; picBox.hidden = false; begin(); work(Infinity); ways.clear(); now.k = wInfo.k; render(); }, true);
+    addEventListener("afterprint", () => { forPaper = false; if (gpu && gpu.alive) { gpuHost.hidden = false; gpuCaps.hidden = false; picBox.hidden = true; } });
     player.playWhenVisible();
   });
 
@@ -1354,6 +1452,148 @@ else:  §add
       git: [U.slider(t("Changes", "Muutoksia"), { min: 0, max: 40, step: 2, value: amount }, (v) => { amount = v; swap(player, make()); })],
     };
     open();
+    player.playWhenVisible();
+  });
+
+  /* ------------------------------------------------------------------------ bitmask-dp
+     Subset DP (`count_rows`): subproblems are pairs (used bitmask, last number).
+     Shows the bit switches, valid/invalid transitions |last - x| != 1, and the live 2^n x n DP table. */
+  V.register("bitmask-dp", (fig) => {
+    const phone = fig.clientWidth < 560, W = phone ? 430 : 840, H = phone ? 470 : 386;
+    const N = 4, MASKS = 1 << N;
+    let player = null, inspectMask = -1;
+    const ui = V.frame(fig, { title: t("How does a bitmask store a group?", "Miten bittimaski tallentaa joukon?"), split: true });
+    const board = new Board(ui, W, H, { min: phone ? 340 : 620 }), show = facts(ui.stage);
+    const program = new Program(ui, {
+      cpp: `
+for (int x = 0; x < n; x++) count[1 << x][x] = 1;  §base
+for (int used = 1; used < (1 << n); used++) {
+    for (int last = 0; last < n; last++) {
+        for (int x = 0; x < n; x++) {
+            bool is_used = (used >> x) & 1;  §test
+            if (!is_used && std::abs(last - x) != 1) {  §test
+                count[used | (1 << x)][x] += count[used][last];  §add
+            }
+        }
+    }
+}`,
+      python: `
+for x in range(n): count[1 << x][x] = 1  §base
+for used in range(1, 1 << n):
+    for last in range(n):
+        for x in range(n):
+            is_used = (used >> x) & 1  §test
+            if not is_used and abs(last - x) != 1:  §test
+                count[used | (1 << x)][x] += count[used][last]  §add`,
+    });
+    const bits = (m) => m.toString(2).padStart(N, "0");
+    const setStr = (m) => `{${range(N).filter((x) => (m >> x) & 1).join(", ")}}`;
+
+    function make() {
+      const cnt = range(MASKS, () => Array(N).fill(0)), F = [];
+      for (let x = 0; x < N; x++) cnt[1 << x][x] = 1;
+      const clone = () => cnt.map((r) => r.slice());
+      F.push({ p: "base", cnt: clone(), used: 0, last: -1, x: -1, nextMask: -1, code: ["base"], hold: 3.0, cap: t("For each single number `x ∈ {0, 1, 2, 3}`, there is **1** way to start a row: `count[1 << x][x] = 1`.", "Kullekin yksittäiselle luvulle `x ∈ {0, 1, 2, 3}` on **1** tapa aloittaa rivi: `count[1 << x][x] = 1`.") });
+      for (let used = 1; used < MASKS - 1; used++) {
+        for (let last = 0; last < N; last++) {
+          if (!cnt[used][last]) continue;
+          for (let x = 0; x < N; x++) {
+            if ((used >> x) & 1) continue;
+            const ok = Math.abs(last - x) !== 1, nextMask = used | (1 << x);
+            if (ok) {
+              cnt[nextMask][x] += cnt[used][last];
+              F.push({
+                p: "step", cnt: clone(), used, last, x, nextMask, ok: true, ways: cnt[used][last],
+                code: ["test", "add"], hold: F.length < 7 ? 2.1 : 0.72,
+                cap: t(`From group ${setStr(used)} (\`${bits(used)}\`) ending in **${last}**, adding **${x}** is valid (` + nb(`|${last} − ${x}| ≠ 1`) + `): add ${cnt[used][last]} to \`count[${bits(nextMask)}][${x}]\`.`, `Joukosta ${setStr(used)} (viimeinen **${last}**) voidaan jatkaa luvulla **${x}**: lisätään ${cnt[used][last]} kohtaan \`count[${bits(nextMask)}][${x}]\`.`),
+              });
+            } else if (F.length < 5) {
+              F.push({
+                p: "step", cnt: clone(), used, last, x, nextMask, ok: false, ways: 0,
+                code: ["test"], hold: 1.8,
+                cap: t(`Cannot append **${x}** after **${last}**, because ` + nb(`|${last} − ${x}| = 1`) + `.`, `Lukua **${x}** ei voi lisätä luvun **${last}** jälkeen, koska ` + nb(`|${last} − ${x}| = 1`) + `.`),
+              });
+            }
+          }
+        }
+      }
+      const total = cnt[MASKS - 1].reduce((a, b) => a + b, 0);
+      F.push({
+        p: "end", cnt: clone(), used: MASKS - 1, last: -1, x: -1, nextMask: -1, code: [], paper: true, hold: 5,
+        cap: t(`At the full mask \`1111\` ({0, 1, 2, 3}), summing the row gives **${total}** valid rows: **[1, 3, 0, 2]** and **[2, 0, 3, 1]**. Click any mask row to inspect its subset.`, `Täyden maskin \`1111\` rivin summa on **${total}**: **[1, 3, 0, 2]** ja **[2, 0, 3, 1]**. Klikkaa mitä tahansa riviä tutkiaksesi osajoukkoa.`),
+      });
+      return F;
+    }
+
+    function draw(f, instant) {
+      const L = [], mShow = inspectMask >= 0 ? inspectMask : (f.used || 1);
+      // Left panel: bitmask switches + transition visualizer
+      const lx = phone ? 30 : 32, lw = phone ? 370 : 284;
+      L.push({ k: "mt", t: "text", x: lx + lw / 2, y: 24, s: t(`Subset mask: ${bits(mShow)} = ${setStr(mShow)}`, `Maski: ${bits(mShow)} = ${setStr(mShow)}`), f: 14, c: "is-strong" });
+      for (let b = N - 1; b >= 0; b--) {
+        const col = N - 1 - b, bx = lx + 34 + col * ((lw - 68) / (N - 1)), on = !!((mShow >> b) & 1), isLast = f.last === b && inspectMask < 0, isNext = f.x === b && inspectMask < 0;
+        const c = isNext ? (f.ok ? "is-ok is-f" : "is-bad is-f") : isLast ? "is-cur is-f" : on ? "is-c5 is-f" : "is-slot";
+        L.push({ k: `bit${b}`, t: "cell", x: bx, y: 74, w: 50, h: 48, r: 10, s: on ? "1" : "0", f: 20, sub: `x=${b}`, c: `is-mono ${c}`, g: isLast || isNext ? 0.28 : on ? 0.08 : 0, z: on || isNext ? 0.7 : 0.2 });
+      }
+      // Show valid / forbidden next step arrows below bits
+      if (f.p === "step" && inspectMask < 0) {
+        const xOf = (b) => lx + 34 + (N - 1 - b) * ((lw - 68) / (N - 1));
+        const ax = xOf(f.last), bx = xOf(f.x);
+        L.push({ k: "arc", t: "line", x: ax, y: 112, x2: bx, y2: 112, q: [(ax + bx) / 2, 162], head: 9, c: `${f.ok ? "is-ok" : "is-bad is-dash"} is-bold is-flow`, g: 0.28, time: 0.4 });
+        L.push({ k: "albl", t: "text", x: (ax + bx) / 2, y: 162, s: f.ok ? `|${f.last} − ${f.x}| = ${Math.abs(f.last - f.x)} ✓` : `|${f.last} − ${f.x}| = 1 ✗`, f: 13.5, c: f.ok ? "is-ok is-strong" : "is-bad is-strong" });
+      } else if (f.p === "end" && inspectMask < 0) {
+        L.push({ k: "sol0", t: "cell", x: lx + lw / 2, y: 146, w: lw - 36, h: 34, r: 9, s: "[1, 3, 0, 2]  (ends in 2)", f: 14, c: "is-mono is-ok" });
+        L.push({ k: "sol1", t: "cell", x: lx + lw / 2, y: 192, w: lw - 36, h: 34, r: 9, s: "[2, 0, 3, 1]  (ends in 1)", f: 14, c: "is-mono is-ok" });
+      }
+      // Complexity note card on desktop
+      if (!phone) {
+        L.push({ k: "cbox", t: "area", x: lx + 8, y: 244, w: lw - 16, h: 98, r: 12, c: "is-soft" });
+        L.push({ k: "ct1", t: "text", x: lx + lw / 2, y: 270, s: t("Why bitmask DP is faster", "Miksi bittimaski-DP on nopeampi"), f: 13, c: "is-strong" });
+        L.push({ k: "ct2", t: "text", x: lx + lw / 2, y: 296, s: "n = 12:  200M+ calls → 590k steps", f: 12.5, c: "is-code is-ok" });
+        L.push({ k: "ct3", t: "text", x: lx + lw / 2, y: 318, s: "count[used][last]:  2ⁿ · n states", f: 12.5, c: "is-code" });
+      }
+
+      // Right panel: compact 2^4 = 16 rows x 4 cols DP table (split into 2 columns of 8 rows so cells stay large & readable!)
+      const tx0 = phone ? 44 : 396, ty0 = phone ? 226 : 50, cw = phone ? 36 : 44, ch = phone ? 24 : 36, colGap = phone ? 214 : 230;
+      for (let half = 0; half < 2; half++) {
+        const ox = tx0 + half * colGap;
+        for (let last = 0; last < N; last++) {
+          L.push({ k: `th${half}-${last}`, t: "text", x: ox + (last + 0.5) * cw, y: ty0 - 15, s: String(last), f: 12, c: "is-code" });
+        }
+        for (let r = 0; r < 8; r++) {
+          const m = half * 8 + r + 1;
+          if (m >= MASKS) continue;
+          const y = ty0 + (r + 0.5) * ch, isSrc = inspectMask < 0 && f.used === m, isDst = inspectMask < 0 && f.nextMask === m, isEndRow = m === MASKS - 1 && f.p === "end";
+          L.push({ k: `ml${m}`, t: "text", x: ox - 8, y, a: "end", s: bits(m), f: phone ? 10.5 : 12, c: `is-pick is-code ${isSrc ? "is-cur" : isDst || isEndRow ? "is-ok" : m === inspectMask ? "is-c0" : ""}`, say: t(`mask ${bits(m)}`, `maski ${bits(m)}`) });
+          for (let last = 0; last < N; last++) {
+            const val = f.cnt[m][last], inSet = !!((m >> last) & 1);
+            const srcCell = isSrc && last === f.last, dstCell = isDst && last === f.x && f.ok;
+            const c = dstCell ? "is-ok is-f" : srcCell ? "is-cur is-f" : isEndRow && val > 0 ? "is-ok is-f" : val > 0 ? "is-c5" : inSet ? "is-slot" : "is-ghost";
+            L.push({
+              k: `dp${m}-${last}`, t: "cell", x: ox + (last + 0.5) * cw, y, w: cw - 4, h: ch - 4, r: 6,
+              s: val > 0 ? String(val) : (inSet ? "0" : ""), f: phone ? 11.5 : 13.5,
+              c: `is-pick is-mono ${c}`, o: inSet ? 1 : 0.2, g: srcCell || dstCell || (isEndRow && val > 0) ? 0.25 : 0, z: dstCell || srcCell ? 0.7 : val > 0 ? 0.4 : 0.1,
+              say: `count[${bits(m)}][${last}] = ${val}`,
+            });
+          }
+        }
+      }
+
+      board.draw(L, instant);
+      program.set(...(f.code || []));
+      const total = f.cnt[MASKS - 1].reduce((a, b) => a + b, 0);
+      show([[t("mask", "maski"), `${bits(mShow)} ${setStr(mShow)}`], [t("states", "tiloja"), `${MASKS - 1} × ${N}`], [t("total rows", "rivejä yhteensä"), total, f.p === "end" ? "is-ok" : ""]]);
+      ui.setCaption(inspectMask >= 0 ? t(`Subset \`${bits(inspectMask)}\` = ${setStr(inspectMask)}: row values [${f.cnt[inspectMask].join(", ")}].`, `Osajoukko \`${bits(inspectMask)}\` = ${setStr(inspectMask)}: rivin arvot [${f.cnt[inspectMask].join(", ")}].`) : f.cap);
+    }
+
+    player = film(fig, make(), 1000, (f, instant) => { inspectMask = -1; draw(f, instant); });
+    board.pick((key) => {
+      const m = /^(?:ml|dp)(\d+)/.exec(key);
+      if (!m) return;
+      inspectMask = +m[1];
+      player.touched = true; player.pause();
+      draw(player.frames[player.i], false);
+    });
     player.playWhenVisible();
   });
 })();

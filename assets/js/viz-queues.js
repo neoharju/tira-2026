@@ -5,7 +5,8 @@
   "use strict";
   const V = window.TiraViz;
   if (!V || !V.kit) return;
-  const { Board, Lines, Points, Pool, Program, inPython, t, tools, facts, chart, crown, film, swap, replay, story, plural, comma, fixed, num, nb, range, rng, ramp } = V.kit;
+  const { Board, Lines, Points, Pool, Program, inPython, t, tools, facts, chart, crown, film, swap, replay, story, plural, comma, fixed, num, nb, range, rng, ramp, workerStage } = V.kit;
+  const SKYLINE_WORKER = new URL("skyline-worker.js?v=1", document.currentScript.src).href;
 
   const list = (xs, word) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${word} ${xs[xs.length - 1]}`), and = (xs) => list(xs, t("and", "ja"));
   // The mouse shows a part when it moves there. A mouse that rests, or that only crosses the stage during the film, changes nothing.
@@ -232,8 +233,75 @@ self._first = 0  §take` },
     const TITLE = { few: t("Which house blocks the view?", "Mikä talo on näköalan edessä?"), many: t("How often do the lights change?", "Kuinka usein valot vaihtuvat?") };
     let view = "few";
     const ui = V.frame(fig, { title: TITLE.few, split: true, tabs: [["few", t("Seven houses", "Seitsemän taloa")], ["many", t("60 houses", "60 taloa")]], tab: view, onTab: (key) => { view = key; see(); own = null; replay(player, make()); } });
-    const phone = fig.clientWidth < 560, W = phone ? 430 : 860, GROUND = phone ? 252 : 292;
-    const board = new Board(ui, W, phone ? 326 : 372, { min: phone ? 340 : 640 }), show = facts(ui.stage);
+    const phone = fig.clientWidth < 560, W = phone ? 430 : 860, GROUND = phone ? 252 : 292, H0 = phone ? 326 : 372;
+    const board = new Board(ui, W, H0, { min: phone ? 340 : 640 }), skyBar = V.h("div", { class: "sky-result" }), show = facts(ui.stage);
+    ui.stage.insertBefore(skyBar, ui.stage.lastChild);
+    let forPaper = false, dragTower = -1;
+    const gpu = workerStage(fig, board.wrap, SKYLINE_WORKER, {
+      id: "skyline", plain: true,
+      label: t("3D twilight skyline and monotonic stack. Drag a roof vertically to resize a building, or drag the sky to orbit.", "3D-kaupunkisiluetti ja pino. Vedä talon kattoa muuttaaksesi korkeutta tai pyöritä näkymää."),
+      onMessage(m) {
+        if (m.type === "probed" && m.hit) {
+          const { j, hVal } = m.hit;
+          if (m.tag === "down" && view === "few") {
+            dragTower = j;
+            if (player.playing) player.pause();
+          } else if (m.tag === "drag" && dragTower >= 0 && view === "few") {
+            if (hVal !== SETS.few[dragTower]) {
+              SETS.few = SETS.few.map((q, i) => (i === dragTower ? hVal : q));
+              swap(player, make());
+            }
+          } else if (m.tag === "hover") {
+            const f = player.frames[player.i];
+            if (f && f.end && !player.playing && own !== j) { own = j; draw(f, false); }
+          }
+        }
+      },
+      onFail() { skyBar.hidden = true; if (player) draw(player.frames[player.i], true); },
+    });
+    if (gpu) {
+      gpu.own.style.setProperty("--w", W);
+      gpu.own.style.setProperty("--h", H0);
+      gpu.resize();
+      let orb = null;
+      gpu.hit.addEventListener("pointerdown", (e) => {
+        if (e.button) return;
+        try { gpu.hit.setPointerCapture(e.pointerId); } catch {}
+        const rect = gpu.own.getBoundingClientRect();
+        dragTower = -1;
+        orb = { x: e.clientX, y: e.clientY };
+        if (view === "few") gpu.tell({ type: "probe", at: [e.clientX - rect.left, e.clientY - rect.top], tag: "down" });
+        gpu.hit.classList.add("is-held");
+      });
+      gpu.hit.addEventListener("pointermove", (e) => {
+        const rect = gpu.own.getBoundingClientRect(), px = e.clientX - rect.left, py = e.clientY - rect.top;
+        if (orb) {
+          if (dragTower >= 0 && view === "few") {
+            gpu.tell({ type: "probe", at: [px, py], tag: "drag" });
+          } else {
+            const dx = e.clientX - orb.x, dy = e.clientY - orb.y;
+            orb = { x: e.clientX, y: e.clientY };
+            gpu.tell({ type: "turn", by: [-dx / 240, dy / 240] });
+          }
+        } else if (e.pointerType === "mouse") {
+          const f = player && player.frames[player.i];
+          if (f && f.end && !player.playing) gpu.tell({ type: "probe", at: [px, py], tag: "hover" });
+        }
+      });
+      const drop = () => { orb = null; dragTower = -1; gpu.hit.classList.remove("is-held"); };
+      gpu.hit.addEventListener("pointerup", drop); gpu.hit.addEventListener("pointercancel", drop);
+      gpu.hit.addEventListener("dblclick", () => gpu.tell({ type: "home" }));
+      gpu.hit.addEventListener("keydown", (e) => {
+        const d = { ArrowLeft: [0.14, 0], ArrowRight: [-0.14, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key];
+        if (!d && e.key !== "Escape") return;
+        if (!d && document.fullscreenElement) return;
+        e.preventDefault(); e.stopPropagation();
+        gpu.tell(d ? { type: "turn", by: d } : { type: "home" });
+      });
+      V.onPaper(() => { forPaper = true; skyBar.hidden = true; if (player) draw(player.frames[player.i], true); }, true);
+      addEventListener("afterprint", () => { forPaper = false; if (player) draw(player.frames[player.i], true); });
+    } else skyBar.hidden = true;
+    const use3D = () => !!(gpu && gpu.alive && !forPaper);
     const program = new Program(ui, {
       cpp: `
 while (!candidates.empty() && heights[candidates.top()] <= heights[i]) {  §pop
@@ -307,6 +375,28 @@ candidates.append(i)  §push`,
     function draw(f, instant) {
       const { H, stack, result, i, out, top, end } = f, L = [], { few, x0, pitch, wide, unit, sx, sw, sh } = G, X = (j) => x0 + pitch * (j + 0.5), Y = (h) => GROUND - unit * h, lit = new Set(stack), eye = few ? 9 : 4, most = TOP[view];
       const cur = i != null ? i : own, target = i != null ? (top >= 0 ? top : null) : own != null && result[own] >= 0 ? result[own] : null;
+      if (use3D()) {
+        gpu.tell({ type: "scene", scene: { H, stack, result, cur, target, out, end: !!end, top: most, few }, instant });
+        board.draw([], true);
+        skyBar.hidden = !few;
+        if (few) {
+          skyBar.textContent = "";
+          skyBar.append(V.h("span", { class: "sky-label", text: "result" }));
+          H.forEach((_, j) => {
+            const has = j < result.length, val = has ? (result[j] < 0 ? minus1 : String(result[j])) : "·";
+            const cls = `sky-cell${j === cur ? " is-cur" : j === target ? " is-hit" : has && result[j] >= 0 ? " is-ok" : ""}`;
+            const cell = V.h("button", { type: "button", class: cls }, V.h("em", { text: String(j) }), V.h("strong", { text: val }));
+            cell.addEventListener("click", () => { if (end) { own = j; draw(f, false); } });
+            skyBar.append(cell);
+          });
+          skyBar.append(V.h("span", { class: "sky-stack-tag", text: `candidates [${stack.join(", ")}]` }));
+        }
+        program.set(...f.code);
+        show([[t("added to the stack", "lisätty pinoon"), f.added], [t("removed", "poistettu"), f.removed]]);
+        ui.setCaption(own != null && end ? about(own, H, result) : f.cap);
+        return;
+      }
+      skyBar.hidden = true;
 
       // The light below the stairs of the roofs.
       if (stack.length) {
