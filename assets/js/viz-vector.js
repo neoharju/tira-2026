@@ -398,11 +398,12 @@
   });
 
   /* ------------------------------------------------ several accumulators */
-  /* A model of the loop: one FMA can start in each cycle, because the core can only load the values for one, and its
-     result is ready 4 cycles later. An FMA also waits for the FMA before it that adds to the same sum. */
+  /* A model of one FMA unit: one FMA can start in each cycle, and its result is ready 4 cycles later. An FMA also waits
+     for the FMA before it that adds to the same sum. The core has two such units, but it can't load the values fast
+     enough for both. */
   register("fma-accumulators", (fig) => {
     const W = 860, H = 404, N = 16, LAT = 4, MOST = 64;
-    const ui = frame(fig, { title: "Each FMA waits for its sum" });
+    const ui = frame(fig, { title: "Dependency chains in the FMA unit" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const TONE = [0, 5, 2, 6, 1, 3, 4, 7];
     const PLANS = [[1, 524], [2, 269], [4, 162], [8, 165]].map(([k, ns]) => {
@@ -421,13 +422,13 @@
       // The unit: four steps, and a new FMA can come in while the others are still inside.
       L.push({ k: "pipe", t: "area", x: PX, y: PY - 33, w: 4 * PW, h: 66, r: 16, c: "is-c5", g: 0, z: 0.4 });
       range(3).forEach((j) => L.push({ k: `pl${j}`, t: "line", x: PX + (j + 1) * PW, y: PY - 24, x2: PX + (j + 1) * PW, y2: PY + 24, c: "is-hair is-dash" }));
-      L.push({ k: "pn", t: "text", x: PX + 2 * PW, y: PY - 48, s: "the FMA unit: 4 cycles for each FMA", c: "is-strong", f: 13 });
-      L.push({ k: "qn", t: "text", x: 8, y: PY - 48, a: "start", s: started < N ? "FMAs that haven't started" : "all FMAs have started", c: "is-strong", f: 13 });
+      L.push({ k: "pn", t: "text", x: PX + 2 * PW, y: PY - 48, s: "FMA unit: latency 4 cycles, one start per cycle", c: "is-strong", f: 13 });
+      L.push({ k: "qn", t: "text", x: 8, y: PY - 48, a: "start", s: started < N ? "remaining FMAs" : "no FMAs left", c: "is-strong", f: 13 });
       L.push({ k: "sn", t: "text", x: BX, y: 13, a: "start", s: plural(k, "sum"), c: "is-strong", f: 13 });
       // The result goes back to the entrance.
       const wait = started < N && t < end && started >= k && at[started - k] + LAT > t + 1;
       L.push({ k: "back", t: "path", d: `M${BX + BW / 2} ${PY + 85}L${BX + BW / 2} ${PY + 89}Q${BX + BW / 2} ${PY + 97} ${BX + BW / 2 - 8} ${PY + 97}L${PX - 7} ${PY + 97}Q${PX - 15} ${PY + 97} ${PX - 15} ${PY + 89}L${PX - 15} ${PY + 24}`, c: wait ? "is-bad is-dash" : "is-dash", o: wait ? 1 : 0.6, head: 9 });
-      L.push({ k: "bt", t: "text", x: PX + 2, y: PY + 80, a: "start", s: wait ? `the next FMA needs s${started % k}, which is still in the unit` : "the next FMA of this sum needs its result", c: wait ? "is-bad" : "", f: 12.5 });
+      L.push({ k: "bt", t: "text", x: PX + 2, y: PY + 80, a: "start", s: "input of the next FMA in the chain", c: wait ? "is-bad" : "", f: 12.5 });
       // The sums, with a place for each of their FMAs.
       const sums = range(k, (j) => top + j * (bh + 3) + bh / 2), place = (i) => { const w = (BW - 28) / per; return [BX + 28 + (Math.floor(i / k) + 0.5) * w, sums[i % k], w - 1.5, Math.min(bh - 6, 22)]; };
       sums.forEach((y, j) => L.push({ k: `s${k}-${j}`, t: "area", x: BX - 4, y: y - bh / 2, w: BW + 6, h: bh, r: 5, c: "bd-flat is-soft is-line", g: 0, z: 0 }, { k: `sl${k}-${j}`, t: "text", x: BX + 11, y, s: `s${j}`, c: `is-code is-c${TONE[j]}`, f: Math.min(14, bh) }));
@@ -438,7 +439,7 @@
         else { const [x, y, w, h] = place(n); L.push({ k: key, t: "cell", x, y, w, h, r: 2, c, g: 0, z: 0.2, time: instant ? 0 : 0.34, ease: "io" }); }
       });
       // One line of cycles for each number of sums.
-      L.push({ k: "h1", t: "text", x: X0, y: 216, a: "start", s: "a new FMA starts in these cycles", c: "is-strong", f: 13 }, { k: "h2", t: "text", x: W - 8, y: 216, a: "end", s: "measured, 4096 values", c: "is-strong", f: 13 });
+      L.push({ k: "h1", t: "text", x: X0, y: 216, a: "start", s: "cycles in which an FMA starts", c: "is-strong", f: 13 }, { k: "h2", t: "text", x: W - 8, y: 216, a: "end", s: "measured with 4096 values", c: "is-strong", f: 13 });
       PLANS.forEach((q, r) => {
         const y = RY(r), on = r === f.r, upto = on ? t : r < f.r ? q.end : -1;
         L.push({ k: `hit${r}`, t: "area", x: 0, y: y - 19, w: W, h: 38, r: 8, c: on ? "is-soft is-c5 is-pick" : "is-bare is-pick", g: 0, z: 0, say: plural(q.k, "sum") });
@@ -450,14 +451,10 @@
       if (t < end) L.push({ k: "now", t: "line", x: X0 + (t + 0.5) * CW, y: RY(f.r) - 17, x2: X0 + (t + 0.5) * CW, y2: RY(f.r) + 17, c: "is-cur", g: 0.3, ...step });
       board.draw(L, instant);
       if (tool) tool.set(String(k));
-      ui.setCaption(t === end ? [`With one sum, the 16 FMAs take **${end} cycles**. The unit was nearly empty all the time, because each FMA had to wait for the one before.`,
-        `Two sums need **${end} cycles**, nearly half as many. There are two FMAs in the unit now, but still two empty places.`,
-        `With four sums it takes **${end} cycles**. The unit is always full, so a new FMA starts in each cycle.`,
-        `Eight sums take **${end} cycles** too. The unit was already full with four, so more sums can't make the loop faster. The measured times agree with this.`][f.r]
-        : k === 1 ? "A distance of 128 values needs 16 FMAs. If all of them add to the same sum, an FMA can only start when the one before has left the unit."
-          : k === 2 ? "Now the FMAs with even numbers add to s0 and the others to s1. While one sum is in the unit, the other one can go in too."
-            : k === 4 ? "With four sums, s0 comes out of the unit just when the next FMA needs it. So the FMAs never have to wait."
-              : "Eight sums would allow eight FMAs in the unit, but it can only take one new FMA in each cycle, because the core can't load the values any faster.");
+      ui.setCaption(["With a single sum, the 16 FMAs for 128 values form one long chain. An FMA can't start until the previous one has finished, leaving three of the four places in the unit empty.",
+        "Two sums split the chain in two, with the even-numbered FMAs adding to s0 and the others to s1. Since the unit can work on both halves at once, only two places remain empty.",
+        "With four sums, s0 is ready just in time for FMA 4. An FMA can start in every cycle, which keeps the unit full.",
+        "Eight FMAs could now run at once, but the unit has only four places. The measured time doesn't improve either, since the core can't load enough values for its second unit."][f.r]);
     }
     const player = new Player(fig, { frames, interval: 170, apply: draw });
     const jump = (r) => { player.touched = true; player.pause(); player.go(first[r], true); player.play(); };
