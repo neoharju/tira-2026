@@ -365,6 +365,61 @@ void main() {
   vec3 c = vCol.rgb * (uDark > .5 ? .6 + .6 * l + .55 * vCap.x + .5 * uLit : .8 + .26 * l) + pow(l, 24.) * (uDark > .5 ? .45 : .3) * (1. - vCap.x);
   o = vec4(c, 1.) * a * mix(1., spread, vCap.x);
 }`;
+/* A complex number as the hand of a clock, in a circle that stands for the length 1. A hand goes from its old length and
+   angle to the new ones, so it turns and never shrinks through the middle. A large state has plain cells instead: the hue is
+   the angle, and the brightness is the length. */
+const DIAL_VS = `${HEAD}${COMMON}
+layout(location=0) in vec2 aQuad;
+layout(location=1) in vec4 aFrom; layout(location=2) in vec4 aTo;    // x, y, radius, opacity
+layout(location=3) in vec4 aHand;                                    // length and angle before, length and angle after
+layout(location=4) in vec4 aTime;                                    // delay, duration, hop, light
+uniform vec4 uFrame; uniform float uT, uMode;
+flat out vec4 vDial; flat out float vLit; out vec2 vP;               // radius, length, angle, opacity
+float ease(float t) { return t < .5 ? 4. * t * t * t : 1. - pow(-2. * t + 2., 3.) / 2.; }
+void main() {
+  float u = aTime.y > 0. ? clamp((uT - aTime.x) / aTime.y, 0., 1.) : step(aTime.x, uT), k = ease(u);
+  vec4 q = mix(aFrom, aTo, k); vec2 hand = mix(aHand.xy, aHand.zw, k);
+  if (q.z <= 0. || q.w <= .002) { gl_Position = vec4(2., 2., 0., 1.); return; }
+  float r = q.z * uFrame.z, up = 4. * k * (1. - k);
+  vec2 c = uFrame.xy + vec2(q.x, q.y - aTime.z * up) * uFrame.z;
+  vDial = vec4(r, hand.x, hand.y, q.w); vLit = aTime.w;
+  vP = aQuad * (uMode > 1.5 ? 1.6 * r + 16. : max(1., hand.x) * r + 4.);
+  gl_Position = toClip(c + vP);
+}`;
+const DIAL_FS = `${HEAD}${COMMON}
+flat in vec4 vDial; flat in float vLit; in vec2 vP; uniform float uMode, uPlain; uniform vec3 uHue[8]; uniform vec3 uFace, uRim; out vec4 o;
+vec3 hue(float a) { float t = fract(a / 6.2831853) * 8.; int i = int(t) % 8; return mix(uHue[i], uHue[(i + 1) % 8], fract(t)); }
+vec4 over(vec4 below, vec3 c, float a) { return vec4(c, 1.) * a + below * (1. - a); }
+void main() {
+  float R = vDial.x, len = vDial.y, op = vDial.w, d = length(vP), px = 1. / uDpr;
+  vec3 c = hue(vDial.z);
+  if (uMode > 1.5) {                                                 // the light for the floor
+    float reach = 1.6 * R + 16., f = sat(1. - d / reach), much = sat(len) * sat(len);
+    o = vec4(c * op * f * f * (much * (uPlain > .5 ? .16 : .3) + .5 * vLit), 0.); return;
+  }
+  if (uPlain > .5) {                                                 // a cell of a large state
+    vec2 q = abs(vP) - R * .9 + R * .3; float e = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - R * .3, a = sat(.5 - e / px) * op;
+    if (a <= 0.) discard;
+    float much = pow(sat(len), .72);
+    vec3 k = mix(uFace, c, .1 * step(.004, len) + .9 * much) * (1. + uDark * .55 * much);
+    k += pow(sat(1. - length(vP / R + vec2(.42, .5))), 3.) * .16 * much;
+    o = vec4(k, 1.) * a; return;
+  }
+  vec2 tip = vec2(cos(vDial.z), -sin(vDial.z)) * len * R;
+  float show = smoothstep(.004, .03, len), wide = clamp(R * .062, .8, 1.9);
+  vec4 q = vec4(0.);
+  float face = sat(.5 - (d - R) / px), dip = smoothstep(.55 * R, R, d);
+  q = over(q, uFace * (1. - .1 * dip * (.5 - .5 * vP.y / R)), face * .92);
+  float disc = sat(.5 - (d - len * R) / px);                         // how much of the circle the length fills
+  q = over(q, c, disc * show * (.17 + .2 * smoothstep(.2, 1., d / max(len * R, 1.))));
+  q = over(q, mix(uRim, c, .55 * show * sat(len)), sat(.5 - (abs(d - R + .55) - .55) / px));
+  float t = sat(dot(vP, tip) / max(dot(tip, tip), 1e-4)), line = length(vP - tip * t) - wide * mix(1.15, .8, t), ball = length(vP - tip) - wide * 1.75, hub = d - wide * 1.25;
+  float hand = max(sat(.5 - min(line, ball) / px), sat(.5 - hub / px));
+  q = over(q, c * (uDark > .5 ? 1.35 + .5 * vLit : .92), hand * show);
+  q = over(q, uRim, sat(.5 - hub / px) * (1. - show));
+  if (q.a <= .002) discard;
+  o = q * op;
+}`;
 const BAKE_VS = `${HEAD}${POINT_MOVE}
 out vec2 vOut; void main() { vOut = at(uT); gl_Position = vec4(0.); }`;
 const BAKE_FS = `${HEAD}
@@ -406,7 +461,7 @@ function setup() {
   prog = {
     shape: compile(SHAPE_VS, SHAPE_FS), link: compile(LINK_VS, LINK_FS), poly: compile(POLY_VS, POLY_FS), text: compile(TEXT_VS, TEXT_FS),
     floor: compile(FULL_VS, FLOOR_FS), down: compile(FULL_VS, DOWN_FS), up: compile(FULL_VS, UP_FS), out: compile(FULL_VS, OUT_FS),
-    point: compile(POINT_VS, POINT_FS), bake: compile(BAKE_VS, BAKE_FS, ["vOut"]), mesh: compile(MESH_VS, MESH_FS),
+    point: compile(POINT_VS, POINT_FS), bake: compile(BAKE_VS, BAKE_FS, ["vOut"]), mesh: compile(MESH_VS, MESH_FS), dial: compile(DIAL_VS, DIAL_FS),
   };
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -428,7 +483,7 @@ function setup() {
   gl.bindVertexArray(null);
   targets = null;
   atlas = new Atlas();
-  for (const f of figures.values()) { for (const q of f.clouds.values()) q.upload(); for (const q of f.meshes.values()) q.upload(); f.dirty = true; }
+  for (const f of figures.values()) { for (const q of f.clouds.values()) q.upload(); for (const q of f.meshes.values()) q.upload(); for (const q of f.dials.values()) q.upload(); f.dirty = true; }
 }
 
 function texture(w, h, internal, format, type, filter) {
@@ -759,6 +814,43 @@ class Mesh {
   free() { if (!this.b) return; this.b.forEach((b) => gl.deleteBuffer(b)); gl.deleteVertexArray(this.vao); this.b = null; }
 }
 
+/* ------------------------------------------------------------------- dials */
+/* `to` has ten numbers for each dial: x, y, radius, opacity, length, angle, delay, duration, hop, light. `prev` is the number
+   that this dial had in the last list, or -1. */
+class Dials {
+  constructor(m) { this.n = this.t = this.end = 0; this.list = new Float32Array(0); this.set(m); }
+  now(i) {                                                           // where is this dial at the moment?
+    const q = this.list.subarray(16 * i, 16 * i + 16), u = q[13] > 0 ? Math.min(1, Math.max(0, (this.t - q[12]) / q[13])) : +(this.t >= q[12]), k = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2, at = (a, b) => a + (b - a) * k;
+    return [at(q[0], q[4]), at(q[1], q[5]) - q[14] * 4 * k * (1 - k), at(q[2], q[6]), at(q[3], q[7]), at(q[8], q[10]), at(q[9], q[11])];
+  }
+  set(m) {
+    if (m.frame) this.frame = m.frame;
+    if (m.palette) this.colors(m.palette);
+    if (m.under != null) { this.under = m.under; this.plain = m.plain ? 1 : 0; }
+    const n = m.to.length / 10, list = new Float32Array(16 * n);
+    let end = 0;
+    for (let i = 0; i < n; i++) {
+      const q = m.to.subarray(10 * i, 10 * i + 10), p = m.prev[i], old = p >= 0 && p < this.n ? this.now(p) : [q[0], q[1], 0.5 * q[2], 0, q[4], q[5]];
+      let [, , , , len, angle] = q, a = old[5];
+      if (old[4] < 1e-3) a = angle; else if (len < 1e-3) angle = a;  // a hand without a length has no angle
+      list.set([old[0], old[1], old[2], old[3], q[0], q[1], q[2], q[3], old[4], a, len, angle, q[6], q[7], q[8], q[9]], 16 * i);
+      end = Math.max(end, q[6] + q[7]);
+    }
+    Object.assign(this, { n, list, end, t: m.instant ? end + 1 : 0 });
+    if (gl) this.upload();
+  }
+  colors(list) { this.hues = new Float32Array(list.slice(0, 8).flatMap((c) => c.slice(0, 3))); this.face = list[8]; this.rim = list[9]; }
+  upload() {
+    if (!this.vao || !gl.isVertexArray(this.vao)) { this.vao = gl.createVertexArray(); this.b = gl.createBuffer(); }
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers.quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.b); gl.bufferData(gl.ARRAY_BUFFER, this.list, gl.DYNAMIC_DRAW);
+    for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(1 + i); gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 64, 16 * i); gl.vertexAttribDivisor(1 + i, 1); }
+    gl.bindVertexArray(null);
+  }
+  free() { if (this.vao) { gl.deleteVertexArray(this.vao); gl.deleteBuffer(this.b); this.vao = null; } }
+}
+
 /* ----------------------------------------------------------------- figures */
 class Figure {
   constructor(m) {
@@ -768,6 +860,7 @@ class Figure {
     this.items = new Map();
     this.meshes = new Map();
     this.clouds = new Map();
+    this.dials = new Map();
     this.clock = this.goal = this.rate = 0;    // the time of the meshes and of the clouds with moments
     this.visible = false;
     this.dirty = true;
@@ -823,6 +916,7 @@ class Figure {
       if (cl.t < 1 + 0.03 / cl.dur) { cl.t += dt / cl.dur; busy = true; }          // a moment more: the last streak becomes a point
       if (Math.abs(cl.lit - cl.glow) > 0.004) { cl.glow += (cl.lit - cl.glow) * (1 - Math.exp(-dt * 4)); busy = true; } else cl.glow = cl.lit;
     }
+    for (const q of this.dials.values()) if (q.t <= q.end) { q.t += dt; busy = true; }
     let flows = false;
     for (const it of this.items.values()) if (it.s.flow > 0) { flows = true; break; }
     return busy || (flows && !reduced);
@@ -958,6 +1052,16 @@ function drawCloud(c, fig, now, mode) {
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n);
 }
 
+function drawDials(q, fig, now, mode) {
+  if (!q.n) return;
+  const p = prog.dial;
+  common(p, fig, now, mode);
+  gl.uniform4fv(p.u.uFrame, q.frame); gl.uniform1f(p.u.uT, q.t); gl.uniform1f(p.u.uPlain, q.plain);
+  gl.uniform3fv(p.u.uHue, q.hues); gl.uniform3f(p.u.uFace, q.face[0], q.face[1], q.face[2]); gl.uniform3f(p.u.uRim, q.rim[0], q.rim[1], q.rim[2]);
+  gl.bindVertexArray(q.vao);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.n);
+}
+
 function drawMesh(q, fig, now, mode) {
   const p = prog.mesh;
   common(p, fig, now, mode);
@@ -993,6 +1097,7 @@ function draw(fig, now) {
   if (data.nS) { common(prog.shape, fig, now, 2); drawShapes(0, data.nS); }
   for (const c of fig.clouds.values()) if (!c.ground) drawCloud(c, fig, now, 2);
   for (const q of fig.meshes.values()) if (q.timed) drawMesh(q, fig, now, 2);
+  for (const q of fig.dials.values()) drawDials(q, fig, now, 2);
   gl.disable(gl.BLEND);
   const filter = (pr, from, fw, fh, to, tw, th, threshold) => {
     into(to, tw, th);
@@ -1027,11 +1132,13 @@ function draw(fig, now) {
   for (const c of fig.clouds.values()) if (c.ground) drawCloud(c, fig, now, 0);
   for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0);
   for (const c of fig.clouds.values()) if (c.under && !c.ground) drawCloud(c, fig, now, 0);
+  for (const q of fig.dials.values()) if (q.under) drawDials(q, fig, now, 0);
   for (const r of data.runs) {
     if (r.kind === "shape") { common(prog.shape, fig, now, 0); drawShapes(r.first, r.count); }
     else if (r.kind === "link") { common(prog.link, fig, now, 0); drawLinks(r.first, r.count); }
     else if (r.kind === "poly") { common(prog.poly, fig, now); gl.bindVertexArray(vaos.poly); gl.drawArrays(gl.TRIANGLES, r.first, r.count); }
   }
+  for (const q of fig.dials.values()) if (!q.under) drawDials(q, fig, now, 0);
   for (const c of fig.clouds.values()) if (!c.under && !c.ground) drawCloud(c, fig, now, 0);
   gl.disable(gl.BLEND);
 
@@ -1057,7 +1164,7 @@ function draw(fig, now) {
   // The text is the last step: no glow over the letters.
   if (data.nT) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); common(prog.text, fig, now); bindTex(0, atlas.tex, prog.text.u.uAtlas); drawText(0, data.nT); gl.disable(gl.BLEND); }
   fig.cx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
-  if (!fig.shown && fig.items.size + fig.meshes.size + fig.clouds.size > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
+  if (!fig.shown && fig.items.size + fig.meshes.size + fig.clouds.size + fig.dials.size > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
 }
 
 function frame(ms) {
@@ -1113,7 +1220,7 @@ self.onmessage = async ({ data: m }) => {
         post({ type: "ready", halfFloat });
         break;
       case "add": figures.set(m.id, new Figure(m)); break;
-      case "remove": if (fig) { for (const q of fig.clouds.values()) q.free(); for (const q of fig.meshes.values()) q.free(); figures.delete(m.id); } break;
+      case "remove": if (fig) { for (const q of fig.clouds.values()) q.free(); for (const q of fig.meshes.values()) q.free(); for (const q of fig.dials.values()) q.free(); figures.delete(m.id); } break;
       case "resize": if (fig) fig.resize(m); break;
       case "items": if (fig) fig.update(m.items, m.instant); break;
       case "grid": if (fig) { fig.grid = m.value; fig.dirty = true; } break;
@@ -1125,6 +1232,9 @@ self.onmessage = async ({ data: m }) => {
       case "mesh": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.set(m); else fig.meshes.set(m.layer, new Mesh(m)); fig.dirty = true; } break;
       case "mesh-frame": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.frame = m.frame; fig.dirty = true; } break;
       case "mesh-colors": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.colors(m.kinds); fig.dirty = true; } break;
+      case "dials": if (fig) { const q = fig.dials.get(m.layer); if (reduced) m.instant = true; if (q) q.set(m); else fig.dials.set(m.layer, new Dials(m)); fig.dirty = true; } break;
+      case "dials-frame": if (fig) { const q = fig.dials.get(m.layer); if (q) q.frame = m.frame; fig.dirty = true; } break;
+      case "dials-colors": if (fig) { const q = fig.dials.get(m.layer); if (q) q.colors(m.palette); fig.dirty = true; } break;
       case "clock": if (fig) { fig.goal = m.to; if (m.time > 0 && !reduced) fig.rate = Math.abs(m.to - fig.clock) / m.time; else fig.clock = m.to; fig.dirty = true; } break;
       case "pointer": if (fig) { const p = fig.pointer; if (m.on && p.on < 0.02) { p.x = m.x; p.y = m.y; } p.tx = m.x; p.ty = m.y; p.to = m.on && !reduced ? 1 : 0; } break;
       case "visible": if (fig) { fig.visible = m.on; fig.dirty = true; } break;

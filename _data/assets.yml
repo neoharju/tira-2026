@@ -8,7 +8,7 @@ hash:
   /assets/js/cutout-worker.js: 577110e83e
   /assets/js/floors-worker.js: ff2f71e1a5
   /assets/js/galaxy-worker.js: 529fd7c7d0
-  /assets/js/gpu-worker.js: c8dc8b6407
+  /assets/js/gpu-worker.js: f706a1c7ef
   /assets/js/hierarchy-worker.js: 030b749ef4
   /assets/js/home-worker.js: 355ad06940
   /assets/js/home.js: 45ba24da68
@@ -49,6 +49,7 @@ hash:
   /assets/js/viz-parse.js: 405f611e07
   /assets/js/viz-paths.js: 1e6cddc062
   /assets/js/viz-perf.js: 28690368ba
+  /assets/js/viz-qubits.js: a5eac0c359
   /assets/js/viz-query.js: ef41caa988
   /assets/js/viz-queues.js: c7d43141d8
   /assets/js/viz-recursion.js: 616a12de94
@@ -98,6 +99,7 @@ viz:
   block-barrier: lanes
   block-histograms: buckets
   block-scale: matrix
+  blocks-of-gates: qubits
   bloom-fpr: lsm
   bm25-curve: web
   border-rows: devices
@@ -187,6 +189,7 @@ viz:
   fused-query: columns
   fuzz-loop: memory
   gap-buffer: lists
+  gate-pairs: qubits
   gather-dict: simd
   gpu-launch: lanes
   gpu-levels: lanes
@@ -386,6 +389,7 @@ viz:
   spanning: union
   split-node: flow
   spy-reorder: web
+  state-array: qubits
   state-functions: scan
   static-btree: memory
   steal-deque: atomic
