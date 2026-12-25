@@ -41,7 +41,8 @@ public:
             munmap(base_, bytes_);
             throw std::bad_alloc();
         }
-        data_ = reinterpret_cast<T*>(base_ + bytes_ - page - n * sizeof(T));
+        const std::size_t byte_offset = bytes_ - page - n * sizeof(T);
+        data_ = reinterpret_cast<T*>(base_ + byte_offset);
         std::uninitialized_fill_n(data_, n, value);
     }
     ~Guarded() { munmap(base_, bytes_); }

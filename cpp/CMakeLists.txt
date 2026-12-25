@@ -65,7 +65,11 @@ if(NOT doctest_FOUND)
   endif()
   add_library(doctest INTERFACE)
   target_include_directories(doctest SYSTEM INTERFACE ${doctest_dir})
+  # doctest 2.4.12 includes <ciso646> under Clang, which emits a C++20 #warning in libstdc++ 15+.
+  target_compile_options(doctest INTERFACE "$<$<CXX_COMPILER_ID:Clang>:-Wno-#warnings>")
   add_library(doctest::doctest ALIAS doctest)
+else()
+  set_property(TARGET doctest::doctest APPEND PROPERTY INTERFACE_COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang>:-Wno-#warnings>")
 endif()
 
 enable_testing()
@@ -135,6 +139,26 @@ add_compile_options(-march=x86-64-v3)
 add_library(common INTERFACE)
 target_include_directories(common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common)
 target_link_libraries(common INTERFACE OpenMP::OpenMP_CXX Threads::Threads)
+
+# Under Clang ThreadSanitizer, link LLVM Archer (libarcher.so) so libomp reports
+# OpenMP fork/join/barrier happens-before edges to TSan via OMPT and avoids false positives.
+if("thread" IN_LIST TIRA_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  string(REGEX MATCH "^[0-9]+" _tira_clang_major "${CMAKE_CXX_COMPILER_VERSION}")
+  find_library(TIRA_ARCHER_LIB
+    NAMES archer
+    HINTS "/usr/lib/llvm-${_tira_clang_major}/lib" "/usr/lib/x86_64-linux-gnu"
+  )
+  if(TIRA_ARCHER_LIB)
+    get_filename_component(_tira_archer_dir "${TIRA_ARCHER_LIB}" DIRECTORY)
+    message(STATUS "Using LLVM Archer for OpenMP ThreadSanitizer support: ${TIRA_ARCHER_LIB}")
+    target_link_options(common INTERFACE
+      "SHELL:-Wl,--push-state,--no-as-needed ${TIRA_ARCHER_LIB} -Wl,--pop-state"
+      "LINKER:-rpath,${_tira_archer_dir}"
+    )
+  else()
+    message(WARNING "libarcher not found: OpenMP barriers may trigger ThreadSanitizer false positives.")
+  endif()
+endif()
 
 # Code compiled without automatic vectorization, for scalar baselines.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
