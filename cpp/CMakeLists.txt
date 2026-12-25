@@ -65,7 +65,11 @@ if(NOT doctest_FOUND)
   endif()
   add_library(doctest INTERFACE)
   target_include_directories(doctest SYSTEM INTERFACE ${doctest_dir})
+  # doctest 2.4.12 includes <ciso646> under Clang, which emits a C++20 #warning in libstdc++ 15+.
+  target_compile_options(doctest INTERFACE "$<$<CXX_COMPILER_ID:Clang>:-Wno-#warnings>")
   add_library(doctest::doctest ALIAS doctest)
+else()
+  set_property(TARGET doctest::doctest APPEND PROPERTY INTERFACE_COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang>:-Wno-#warnings>")
 endif()
 
 enable_testing()
