@@ -14,6 +14,8 @@
   const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
   const far = (a, b) => Math.sqrt(d2(a, b));
   const pct = (v, d = 0) => `${v.toFixed(d)}\u202f%`;
+  // Sets a caption only when it changes. One that stays for many steps is then read out only once.
+  const captions = (ui) => { let last = null; return (text) => { if (text !== last) ui.setCaption(last = text); }; };
   // The same colour from strong (100) to pale (0), as the renderer wants it.
   const mix = (c, share, base = "var(--fig)") => `color-mix(in srgb, ${c} ${share}%, ${base})`;
   const KINDS = range(8, (i) => `var(--vz-c${i})`);
@@ -95,7 +97,7 @@
   /* ============================================ chapter 23: which points are near? */
   register("vec-metrics", (fig) => {
     const W = 860, H = 400, BOX = [0, 0, W, H], O = [W / 2, H / 2], K = 300, R = 178, N = 4400;
-    const ui = frame(fig, { title: "Which points are the nearest to q?" });
+    const ui = frame(fig, { title: "Three ways to be near" });
     const board = new Board(ui, W, H, { min: 600, grow: 1.15 });
     const show = facts(ui.stage);
     const plain = groups(29, N, W, H, [[0.17, 0.26, 70, 34, 0.5, 5], [0.44, 0.17, 80, 26, 0, 4], [0.76, 0.24, 62, 40, -0.4, 5], [0.9, 0.62, 40, 60, 0, 4], [0.62, 0.8, 95, 32, 0.1, 5], [0.3, 0.72, 60, 40, -0.6, 5], [0.08, 0.6, 30, 60, 0, 3], [0.55, 0.45, 60, 34, 0.7, 4]], 0.22).map(([x, y]) => [x - O[0], y - O[1]]);
@@ -129,11 +131,11 @@
       shapes.push({ k: "o", t: "dot", x: O[0], y: O[1], r: 3.5, c: "is-f is-c7", g: 0, z: 0 }, { k: "o0", t: "text", x: O[0] - 10, y: O[1] + 12, s: "0", c: "is-num", f: 12 });
       shapes.push({ k: "q", t: "dot", x: X(q), y: Y(q), r: 12, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.6, say: "the query q" });
       board.draw(shapes, instant || !move);
-      show([[`of these ${K}, also among the ${K} nearest by distance`, `${top.filter((i) => near.has(i)).length}`, measure === "l2" || unit ? "is-ok" : ""]]);
-      ui.setCaption(unit ? `Now every vector has the length 1, so all the points lie on a circle. The circle around q, the cone and the line cut off the same arc. So the three measures give **the same ${K} points**, in the same order.`
-        : measure === "l2" ? `With the Euclidean distance, the ${K} nearest points (green) fill a circle around q. The colour shows the order of the other points, from yellow (near) to blue (far).`
-          : measure === "cos" ? `The cosine looks only at the direction. The ${K} best points fill a cone, and it doesn't matter how far away from 0 they are.`
-            : `The inner product prefers long vectors. The ${K} best points lie behind a line, farthest out in the direction of q, and a point right next to q loses against them.`);
+      show([["also in the Euclidean circle", `${top.filter((i) => near.has(i)).length}\u00a0of\u00a0${K}`, measure === "l2" || unit ? "is-ok" : ""]]);
+      ui.setCaption(unit ? "With all vectors of length 1, the three measures agree, right down to the order of the points. The circle around q, the cone and the line all cut off the same arc."
+        : measure === "l2" ? `The Euclidean distance is the familiar case: the ${K} points nearest to q (green) fill a circle around it. The other colours show how the rest compare, from yellow to blue.`
+          : measure === "cos" ? `For the cosine, only the direction counts. It doesn't matter how far out a point is: the best ${K} fill a cone.`
+            : `For the inner product, length counts as well. The best ${K} points lie far out in the direction of q, beyond a straight line. A point right next to q may not be one of them.`);
     }
     const tool = tools(ui);
     tool.toggle("Measure", [["l2", "Euclidean"], ["cos", "cosine"], ["ip", "inner product"]], measure, (m) => { measure = m; draw(true); });
@@ -146,21 +148,23 @@
   /* ------------------------------------------------------------ k-means */
   register("kmeans", (fig) => {
     const W = 860, H = 400, PW = 606, BOX = [0, 0, PW, H], N = 9000, ROUNDS = 10, r = rng(77);
-    const ui = frame(fig, { title: "The points choose a centroid, then the centroids move" });
+    const ui = frame(fig, { title: "k-means, round by round" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
+    const tell = facts(ui.stage);
     const P = groups(12, N, PW, H, [[0.15, 0.2, 44, 26, 0.6, 5], [0.42, 0.24, 34, 30, 0, 4], [0.8, 0.17, 60, 24, -0.2, 6], [0.2, 0.68, 34, 48, 0.3, 6], [0.5, 0.62, 52, 26, -0.5, 6], [0.82, 0.56, 30, 34, 0, 4], [0.68, 0.87, 62, 20, 0.1, 5], [0.36, 0.9, 34, 16, 0, 3]], 0.03);
     const xs = P.map((p) => p[0] / PW), ys = P.map((p) => p[1] / H), GREY = 8;
     const cloud = new Points(board, BOX, { palette: [...KINDS, mix("var(--vz-edge)", 80)], size: 1.95, under: true });
-    let k = 6, start = null, film = null, record = {};
+    let k = 6, start = null, film = null, record = {}, opening = true;
     const random = () => range(k, () => P[Math.floor(r() * N)].slice());
 
     // Lloyd's algorithm. The film has the centroids and the groups before and after each step.
     function lloyd(C) {
       const mean = (C, g) => P.reduce((a, p, i) => a + d2(p, C[g[i]]), 0) / N, nearestOf = (C) => Uint8Array.from(P, (p) => nearest(C, p));
-      const frames = [{ C, g: null, at: 0 }], loss = [];
-      let g = null;
+      const frames = [{ C, g: null, round: 0, moved: 0, at: 0, hold: opening ? 3.5 : 1 }], loss = [];
+      let g = null, moved = 0;
       for (let round = 1; round <= ROUNDS; round++) {
-        const now = nearestOf(C), moved = g ? now.reduce((a, c, i) => a + (c !== g[i]), 0) : N;
+        const now = nearestOf(C);
+        moved = g ? now.reduce((a, c, i) => a + (c !== g[i]), 0) : N;
         loss.push(mean(C, now));
         frames.push({ C, g: now, was: g, round, moved, step: "choose", at: loss.length });
         g = now;
@@ -168,18 +172,19 @@
         const sum = C.map(() => [0, 0, 0]);
         P.forEach((p, i) => { const s = sum[g[i]]; s[0] += p[0]; s[1] += p[1]; s[2]++; });
         const next = sum.map(([x, y, n], c) => (n ? [x / n, y / n] : C[c]));
-        frames.push({ C: next, old: C, g, was: g, round, step: "move", at: loss.length });
+        frames.push({ C: next, old: C, g, was: g, round, moved, step: "move", at: loss.length });
         C = next;
       }
       loss.push(mean(C, nearestOf(C)));
-      frames.push({ C, g, was: g, step: "end", at: loss.length });
+      frames.push({ C, g, was: g, round: loss.length - 1, moved, step: "end", at: loss.length });
+      opening = false;
       return { frames, loss };
     }
     function make() {
       film = lloyd(start);
       const last = film.loss[film.loss.length - 1];
-      film.best = Math.min(last, record[k] || Infinity);
-      film.first = !record[k];
+      film.before = record[k] || Infinity;                               // the best end of the earlier starts
+      film.best = Math.min(last, film.before);
       return film.frames;
     }
     const show = (v) => comma(Math.round(v)), CX = PW + 52, CW = W - CX - 14;
@@ -201,15 +206,15 @@
         list.push({ k: "loss", t: "text", x: CX, y: 46, s: show(v), c: "is-num", f: 26, a: "start", ...(instant || f.step !== "choose" ? {} : { from: before, time: 0.8 }) });
         if (pts.length > 1) list.push(...curve("lc", pts, "is-c5 is-line is-bold"));
         pts.forEach(([x, y], j) => list.push({ k: `lp${j}`, t: "dot", x, y, r: j === pts.length - 1 ? 6 : 3.6, c: "is-f is-c5", g: j === pts.length - 1 ? 0.2 : 0, start: j ? [...pts[j - 1]] : [x, y] }));
-        if (!film.first && film.best < Infinity) list.push({ k: "rec", t: "line", x: CX, y: C.Y(film.best), x2: CX + CW, y2: C.Y(film.best), c: "is-ok is-thin is-dash" }, { k: "rect", t: "text", x: CX + CW, y: C.Y(film.best) + 14, s: `best so far: ${show(film.best)}`, a: "end", c: "is-ok", f: 12 });
+        const lead = f.step === "end" ? film.best : film.before;
+        if (film.before < Infinity) list.push({ k: "rec", t: "line", x: CX, y: C.Y(lead), x2: CX + CW, y2: C.Y(lead), c: "is-ok is-thin is-dash" }, { k: "rect", t: "text", x: CX + CW, y: C.Y(lead) + 14, s: `best so far: ${show(lead)}`, a: "end", c: "is-ok", f: 12 });
       }
       board.draw(list, instant);
-      const v = L[f.at - 1];
       if (f.step === "end") record[k] = film.best;
-      ui.setCaption(!f.g ? `${plural(N, "point")}, and ${k} centroids that start at random points. We don't know the groups yet. You can also drag the centroids and choose your own start.`
-        : f.step === "choose" ? (f.round === 1 ? `Round 1: each point goes to its **nearest centroid** and takes its colour. The mean squared distance is ${show(v)}.` : f.moved ? `Round ${f.round}: ${f.moved === 1 ? "1 point has" : `${comma(f.moved)} points have`} another nearest centroid now.` : `Round ${f.round}: no point changes its group any more, so the centroids can't move either.`)
-          : f.step === "move" ? `Now each centroid moves to the **mean** of its points. This makes the squared distances as small as they can be for these groups.`
-            : `After ${plural(film.loss.length - 1, "round")}, the mean squared distance has gone from ${show(L[0])} down to ${show(L[L.length - 1])}, and most of this happened in the first rounds.${film.first ? " Another start can end at another value." : L[L.length - 1] > film.best * 1.004 ? ` An earlier start did better, with ${show(film.best)}.` : " This is the best start so far."}`);
+      tell([["round", String(f.round)], ["points that changed colour", comma(f.moved)]]);
+      const from = show(L[0]), to = show(L[L.length - 1]);
+      caption(f.step !== "end" ? "The points take the colour of their nearest centroid, then the centroids move to the mean of their points. Since this may change which centroid is nearest, we start again."
+        : `After ${f.round} rounds, ${f.moved ? "the" : "nothing changes any more. The"} mean squared distance ${from === to ? `is still ${to}` : `is down from ${from} to ${to}`}. ${film.before === Infinity ? "Another start might do better. You can also drag the centroids to where you'd put them yourself." : to === show(film.best) ? "None of the earlier starts did better." : `An earlier start did better, with ${show(film.best)}.`}`);
     }
     start = [[300, 60], [350, 120], [90, 90], [470, 60], [260, 300], [540, 330]];
     const player = new Player(fig, { frames: make(), interval: 1150, apply: draw });
@@ -228,7 +233,7 @@
   /* -------------------------------------------------- the inverted file */
   register("ivf-probe", (fig) => {
     const W = 860, H = 400, PW = 606, BOX = [0, 0, PW, H], N = 7000, LISTS = 40, K = 100, MOST = 12;
-    const ui = frame(fig, { title: "Search only the cells near the query" });
+    const ui = frame(fig, { title: "Reading only the nearest lists" });
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
     const P = groups(31, N, PW, H, [[0.16, 0.24, 46, 30, 0.5, 5], [0.47, 0.18, 60, 24, 0, 5], [0.8, 0.26, 44, 40, 0.3, 5], [0.27, 0.62, 50, 34, -0.5, 6], [0.58, 0.55, 40, 40, 0, 5], [0.86, 0.7, 36, 46, 0, 5], [0.5, 0.87, 74, 20, 0, 4], [0.1, 0.85, 30, 24, 0, 3]], 0.16);
     // The lists: some rounds of k-means, then each point goes into the list of its nearest centroid.
@@ -282,13 +287,14 @@
       T.forEach(([, i], j) => { const ok = open[list[i]]; L.push({ k: `t${j}`, t: "dot", x: P[i][0], y: P[i][1], r: ok ? 2.4 : 3, c: `${ok ? "is-ok" : "is-bad"} is-f`, g: ok ? 0.06 : 0.14, z: 0.2 }); });
       L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11.5, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
       // The chart: how many lists are enough?
-      const A = chart({ k: "h", x: CX, y: 70, w: CW, h: 250, xs: [1, MOST], ys: [0, 1], xt: [1, 4, 8, 12], yt: [0, 0.5, 1], yf: (v) => `${v * 100}\u202f%`, xname: "nprobe" }), line = (k) => range(MOST, (i) => [A.X(i + 1), A.Y(stat[i + 1][k])]);
+      const A = chart({ k: "h", x: CX, y: 90, w: CW, h: 230, xs: [1, MOST], ys: [0, 1], xt: [1, 4, 8, 12], yt: [0, 0.5, 1], yf: (v) => `${v * 100}\u202f%`, xname: "nprobe" }), line = (k) => range(MOST, (i) => [A.X(i + 1), A.Y(stat[i + 1][k])]);
       L.push(...A.shapes, ...curve("rec", line(0), "is-ok is-line is-bold", { g: 0.1 }), ...curve("read", line(1), "is-c0 is-line is-bold", { g: 0.1 }));
-      L.push({ k: "tr", t: "text", x: CX - 34, y: 18, a: "start", s: `recall@${K}`, c: "is-ok is-strong", f: 13 }, { k: "vr", t: "text", x: W - 16, y: 18, a: "end", s: pct(100 * stat[n][0]), c: "is-ok is-num", f: 15 });
-      L.push({ k: "ts", t: "text", x: CX - 34, y: 42, a: "start", s: "points read", c: "is-c0 is-strong", f: 13 }, { k: "vs", t: "text", x: W - 16, y: 42, a: "end", s: pct(100 * stat[n][1]), c: "is-c0 is-num", f: 15 });
+      L.push({ k: "tq", t: "text", x: CX - 34, y: 12, a: "start", s: `averages of ${QUERIES} queries`, f: 12.5 });
+      L.push({ k: "tr", t: "text", x: CX - 34, y: 38, a: "start", s: `recall@${K}`, c: "is-ok is-strong", f: 13 }, { k: "vr", t: "text", x: W - 16, y: 38, a: "end", s: pct(100 * stat[n][0]), c: "is-ok is-num", f: 15 });
+      L.push({ k: "ts", t: "text", x: CX - 34, y: 62, a: "start", s: "points read", c: "is-c0 is-strong", f: 13 }, { k: "vs", t: "text", x: W - 16, y: 62, a: "end", s: pct(100 * stat[n][1]), c: "is-c0 is-num", f: 15 });
       L.push({ k: "pr", t: "dot", x: A.X(n), y: A.Y(stat[n][0]), r: 6, c: "is-ok is-f", g: 0.3 }, { k: "ps", t: "dot", x: A.X(n), y: A.Y(stat[n][1]), r: 6, c: "is-c0 is-f", g: 0.2 });
       board.draw(L, instant);
-      ui.setCaption(`We read ${n === 1 ? "only the nearest list" : `the ${n} nearest lists`}, with ${plural(read, "point")} of ${comma(N)}, and find **${hit} of the ${K} nearest** (green). ${hit === K ? "None of them lies in a cell that we haven't searched." : `The red ${K - hit === 1 ? "one lies" : "ones lie"} in cells that we haven't searched, on the other side of a border.`} The curves show the averages of ${QUERIES} queries.`);
+      ui.setCaption(`We've read ${n === 1 ? "just one list" : `the ${n} nearest lists`}, with ${comma(read)} of the ${comma(N)} points, and found **${hit === K ? "all" : hit} of the ${K} nearest** (green). ${hit === K ? "There's nothing left to find in the other lists." : `The ${K - hit === 1 ? "last one (red) is" : `other ${K - hit} (red) are`} on the wrong side of a border.`}`);
     }
     board.drag((key, x, y) => { q = [clamp(x, 4, PW - 4), clamp(y, 4, H - 4)]; draw(true); });
     tools(ui).slider("nprobe", { min: 1, max: MOST, value: n, format: (v) => `${v} of ${LISTS}` }, (v) => { n = v; draw(false); });
@@ -300,7 +306,7 @@
      left half of the array, so with each depth the colours sort themselves into smaller and smaller cells. */
   register("kdtree", (fig) => {
     const W = 860, H = 416, PH = 356, BOX = [0, 0, W, PH], N = 3000, LEAF = 12, K = 30, SY = PH + 22, SH = 20;
-    const ui = frame(fig, { title: "Which points can the search skip?" });
+    const ui = frame(fig, { title: "A k-d tree at work" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
     const show = facts(ui.stage);
     const P = groups(5, N, W, PH, [[0.2, 0.3, 90, 50, 0.4, 5], [0.55, 0.65, 110, 50, -0.3, 6], [0.84, 0.3, 60, 60, 0, 4]], 0.45, 5);
@@ -356,7 +362,10 @@
       return steps;
     }
     let q = [352, 214], steps = search(q);
-    const make = () => [...range(DEEP + 1, (d) => ({ t: "build", d })), { t: "ask" }, ...steps];
+    const make = () => {                                               // the first step of each caption stays longer, so there's time to read it
+      const circle = steps.find((s) => s.r);
+      return [...range(DEEP + 1, (d) => ({ t: "build", d, hold: d === 0 ? 2 : d === DEEP ? 2.5 : 1 })), { t: "ask", hold: 6 }, ...steps.map((s) => (s.t === "down" ? { ...s, hold: 2 } : s === circle ? { ...s, hold: 3 } : s))];
+    };
 
     const SW = 120, strip = range(SW), sx = (i) => (i / N) * W;
     function draw(f, i, instant) {
@@ -370,7 +379,7 @@
       const cuts = build ? f.d : DEEP;
       strip.forEach((j) => { const lo = Math.floor((j * N) / SW), hi = Math.floor(((j + 1) * N) / SW), gone = !build && cut.subarray(lo, hi).every((v) => v), some = !build && hot.subarray(lo, hi).some((v) => v); L.push({ k: `s${j}`, t: "cell", x: sx((lo + hi) / 2), y: SY + SH / 2, w: W / SW + 0.4, h: some ? SH + 8 : SH, r: 0, c: `bd-flat ${build && f.d === 0 ? "is-slot" : gone ? "is-done" : "is-v is-f"}`, v: j / (SW - 1), o: gone ? 0.35 : 1, g: some ? 0.25 : 0 }); });
       for (const n of inner) if (n.depth < Math.min(cuts, 5)) L.push({ k: `m${n.lo}-${n.hi}`, t: "line", x: sx(n.mid), y: SY - 7, x2: sx(n.mid), y2: SY + SH + (n.depth < 2 ? 7 : 3), c: n.depth < 2 ? "is-strong" : "is-hair" });
-      L.push({ k: "an", t: "text", x: 0, y: SY - 12, a: "start", s: "the array of points", f: 11.5 });
+      L.push({ k: "an", t: "text", x: 0, y: SY - 12, a: "start", s: "array of points", f: 11.5 });
       if (!build) {
         const n = f.t === "skip" || f.t === "other" ? f.away : f.n || root, [x, y, w, h] = n.box;
         if (f.t !== "ask" && f.t !== "end") L.push({ k: "box", t: "area", x, y, w, h, r: 2, c: f.t === "skip" ? "is-bad is-soft" : "is-cur is-line", g: 0, z: 0, time: 0.45, ease: "io" }, { k: "bar", t: "area", x: sx(n.lo) - 1, y: SY - 5, w: sx(n.hi) - sx(n.lo) + 2, h: SH + 10, r: 3, c: f.t === "skip" ? "is-bad is-line" : "is-cur is-line", g: 0, z: 0, time: 0.45, ease: "io" });
@@ -380,17 +389,11 @@
       }
       board.draw(L, instant);
       const done = (f.read || []).length;
-      show(build ? [["points", comma(N)], ["depth", `${f.d}`], ["cells", comma(2 ** f.d)]] : [["distances computed", `${done} of ${comma(N)}`, "is-ok"], ["share", pct((100 * done) / N, 1)]]);
-      ui.setCaption(build ? (f.d === 0 ? `${plural(N, "point")}, in no order. We want to find the nearest ones to a query without looking at all of them.`
-        : f.d === 1 ? "We cut the points at the median of x, and `std::nth_element` brings the left half of them into the left half of the array. The colour of a point is its place in the array."
-          : f.d === 2 ? "Then we cut each half at the median of y, and the array again in the middle."
-            : f.d < DEEP ? `Depth ${f.d}: x and y take turns. There are ${2 ** f.d} cells now.` : `After ${DEEP} cuts, no cell has more than ${LEAF} points. The tree doesn't need any pointers, because each part of the array is a node.`)
-        : f.t === "ask" ? `Now we look for the ${K} points that are nearest to q.`
-          : f.t === "down" ? "The search goes down to the side of q first. It will come back later to look at the other sides."
-            : f.t === "leaf" ? `In this leaf, it computes the distances to all of the points.${f.r ? ` The circle goes through the ${K}th best point so far.` : ""}`
-              : f.t === "other" ? `The cut is ${Math.round(f.d)} away, but the circle has the radius ${Math.round(f.r)} and crosses it. So there could be a nearer point on the other side, and we have to look there.`
-                : f.t === "skip" ? `The cut is ${Math.round(f.d)} away and the circle has the radius ${Math.round(f.r)}, so no point behind the cut can be nearer. We **skip ${plural(f.away.hi - f.away.lo, "point")}**.`
-                  : `The ${K} nearest points are found, with ${done} distances instead of ${comma(N)}. You can drag q to another place.`);
+      show(build ? [["points", comma(N)], ["depth", `${f.d}`], ["cells", comma(2 ** f.d)]] : [["distances computed", comma(done), "is-ok"], ["points skipped", comma((f.skipped || []).reduce((a, [lo, hi]) => a + hi - lo, 0))]]);
+      caption(build ? `We split the points in half at the median of x, each half at the median of y, and so on, until no cell has more than ${LEAF}. The strip at the bottom is the array. Every cell is one piece of it.`
+        : f.t === "end" ? `These really are the ${K} nearest points, although we've computed only ${comma(done)} of the ${comma(N)} distances. You can drag q to see how much this depends on where we search.`
+          : f.r ? `The circle goes through the ${K}th best point so far. If a split lies outside, so do all points behind it and we can skip them. Otherwise we have to look there as well.`
+            : `Now let's look for the ${K} points nearest to q. We go straight down to the cell of q, compute the distances to all of its points and leave the other side of every split for later.`);
     }
     const player = new Player(fig, { frames: make(), interval: 950, apply: draw });
     board.drag((key, x, y) => { q = [clamp(x, 4, W - 4), clamp(y, 4, PH - 4)]; steps = search(q); player.touched = true; player.pause(); player.setFrames(make()); player.go(player.frames.length - 1, true); });
@@ -403,7 +406,7 @@
      enough for both. */
   register("fma-accumulators", (fig) => {
     const W = 860, H = 404, N = 16, LAT = 4, MOST = 64;
-    const ui = frame(fig, { title: "Dependency chains in the FMA unit" });
+    const ui = frame(fig, { title: "Dependency chains in the FMA unit" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const TONE = [0, 5, 2, 6, 1, 3, 4, 7];
     const PLANS = [[1, 524], [2, 269], [4, 162], [8, 165]].map(([k, ns]) => {
@@ -451,7 +454,7 @@
       if (t < end) L.push({ k: "now", t: "line", x: X0 + (t + 0.5) * CW, y: RY(f.r) - 17, x2: X0 + (t + 0.5) * CW, y2: RY(f.r) + 17, c: "is-cur", g: 0.3, ...step });
       board.draw(L, instant);
       if (tool) tool.set(String(k));
-      ui.setCaption(["With a single sum, the 16 FMAs for 128 values form one long chain. An FMA can't start until the previous one has finished, leaving three of the four places in the unit empty.",
+      caption(["With a single sum, the 16 FMAs for 128 values form one long chain. An FMA can't start until the previous one has finished, leaving three of the four places in the unit empty.",
         "Two sums split the chain in two, with the even-numbered FMAs adding to s0 and the others to s1. Since the unit can work on both halves at once, only two places remain empty.",
         "With four sums, s0 is ready just in time for FMA 4. An FMA can start in every cycle, which keeps the unit full.",
         "Eight FMAs could now run at once, but the unit has only four places. The measured time doesn't improve either, since the core can't load enough values for its second unit."][f.r]);
@@ -466,7 +469,7 @@
   /* ------------------------------------------------ product quantization */
   register("pq-adc", (fig) => {
     const W = 860, H = 442, PARTS = 4, K = 8, N = 520, PW = 197, GAP = 24, PY = 38, PH = 150, UX = 14, UY = (UX * PH) / PW;
-    const ui = frame(fig, { title: "Four small numbers instead of eight values" });
+    const ui = frame(fig, { title: "From 8 numbers to 12 bits" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const left = (j) => j * (PW + GAP), X = (j, v) => left(j) + (v / UX) * PW, Y = (v) => PY + PH - (v / UY) * PH;
     // The part of the training vectors that each plane shows, and k-means on it.
@@ -521,7 +524,7 @@
         const all = [x, ...others].map((v, n) => { const k = encode(v), parts = k.map((c, j) => table[j][c]); return { n, v, k, parts, sum: parts.reduce((a, b) => a + b, 0), exact: true2(v) }; });
         const list = after("more") ? all.slice().sort((a, b) => a.sum - b.sum || a.n - b.n) : all, most = Math.max(...all.map((e) => Math.max(e.sum, e.exact))), scale = 410 / Math.max(120, most), B0 = 180, rh = 25, shown = after("more") ? 6 : after("sum") ? 1 : 0;
         L.push({ k: "h0", t: "text", x: 38, y: 284, a: "start", s: after("code") ? "in memory" : "in memory: x and five other vectors", c: "is-strong", f: 12.5 });
-        if (shown) L.push({ k: "h1", t: "text", x: B0, y: 284, a: "start", s: "sum of the 4 table entries, and the true distance as a line", c: "is-strong", f: 12.5 });
+        if (shown) L.push({ k: "h1", t: "text", x: B0, y: 284, a: "start", s: "sum of the 4 table entries (line: true squared distance)", c: "is-strong", f: 12.5 });
         list.forEach((e, row) => {
           const y = 304 + rh * row, id = NAMES[e.n], fresh = name === "sum" ? now("sum") : now("more") && e.n > 0;
           L.push({ k: `n${id}`, t: "text", x: 14, y, s: id, c: `is-strong ${e.n ? "" : "is-c1"}`, f: 14 });
@@ -536,15 +539,19 @@
         draw.list = list;
       }
       board.draw(L, instant);
-      const list = draw.list, one = list.find((e) => e.n === 0), right = list.filter((e) => list.every((o) => o === e || (o.sum - e.sum) * (o.exact - e.exact) >= 0)).length;
-      ui.setCaption(name === "cut" ? "The vector x has 8 numbers. We cut it into 4 parts of 2 numbers, and draw each part as a point in a plane of its own. The small dots are the parts of many other vectors."
-        : name === "book" ? "In each plane, k-means finds 8 centroids. These four lists of centroids are the codebooks."
-          : name === "code" ? `We replace each part by the number of its nearest centroid. So x becomes the code **${code.join(" ")}**, which has only 4 × 3 bits, and we can throw the 8 numbers away.`
-            : name === "query" ? "Now a query q comes. For each part, we compute the squared distances from q to all 8 centroids (rounded to whole numbers here). This is the distance table, and we need it only once per query."
-              : name === "sum" ? `The code of x chooses one entry in each part of the table. Their sum is **${one.sum}**, and the true squared distance is ${Math.round(one.exact)}. You can drag q and x in each of the planes.`
-                : `For five other vectors we also need only their codes and 4 entries each. The sums aren't exact, but ${right === list.length ? "they put the six vectors in the right order" : "the near vectors are still near the top"}. You can drag q and see how the order changes.`);
+      const list = draw.list, one = list.find((e) => e.n === 0);
+      let swaps = 0;                                                       // pairs that the sums put into the wrong order
+      list.forEach((e, n) => { for (const o of list.slice(n + 1)) swaps += e.exact > o.exact; });
+      const off = one.sum - one.exact, verdict = Math.abs(off) < Math.max(3, 0.1 * one.exact) ? "quite close" : `${Math.abs(off) > 0.5 * one.exact ? "far" : "somewhat"} too ${off > 0 ? "high" : "low"}`;
+      caption(name === "cut" ? "Let's cut the 8 numbers of x into 4 parts of 2, so that we can draw each part as a point in a plane. The small dots are the same parts of many other vectors."
+        : name === "book" ? "Now we run k-means on these dots, with 8 centroids per plane. The result is four small codebooks."
+          : name === "code" ? `We then throw the 8 numbers of x away and only keep the numbers of its nearest centroids, **${code.join(" ")}**. This code takes up just 12 bits.`
+            : name === "query" ? "When a query q comes along, we compute its squared distances to all of the centroids and put them in a table (rounded here). We only have to do this once per query."
+              : name === "sum" ? `To estimate the distance to x, we add up the four entries that its code points to and get **${one.sum}**. This is ${verdict}: the true squared distance is ${Math.round(one.exact)}.`
+                : `The other five vectors take only four lookups each. The estimates aren't exact, ${swaps > 3 ? "and" : "but"} the order of all six is ${swaps > 3 ? "only roughly " : swaps ? "almost " : ""}right. You can drag x and q in any of the planes.`);
     }
-    const player = new Player(fig, { frames: FILM, interval: 3000, apply: draw });
+    const HOLD = [3.2, 2, 2.7, 3, 2.8, 1];                                  // enough time for each caption
+    const player = new Player(fig, { frames: FILM.map((name, n) => ({ name, hold: HOLD[n] })), interval: 3000, apply: (f, i, instant) => draw(f.name, i, instant) });
     board.drag((key, px, py) => {
       const j = +key[1], v = [clamp(((px - left(j)) / PW) * UX, 0.3, UX - 0.3), clamp(((PY + PH - py) / PH) * UY, 0.3, UY - 0.3)];
       if (key[0] === "x") x = x.map((p, n) => (n === j ? v : p)); else q = q.map((p, n) => (n === j ? v : p));
@@ -556,7 +563,7 @@
   /* ---------------------------------------------------------- fast scan */
   register("fast-scan", (fig) => {
     const W = 860, H = 436, M = 4, LW = 24.4, GAP = 14, X0 = 60, BASE = 416, SCALE = 0.27;
-    const ui = frame(fig, { title: "One instruction looks up 32 values" });
+    const ui = frame(fig, { title: "32 lookups at once" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 680, grow: 1.15 });
     const show = facts(ui.stage);
     const r = rng(23), X = (i) => X0 + (i + 0.5) * LW + (i >= 16 ? GAP : 0);
@@ -569,10 +576,10 @@
       const { t, j } = f, L = [], T = tables[j], loaded = t !== "start", done = t === "add" || t === "compare" ? j + 1 : j, now = (s) => t === s && !instant;
       const name = (k, y, s) => L.push({ k, t: "text", x: X0 - 12, y, a: "end", s, c: "is-strong", f: 12.5 });
       const rowC = 122, rowV = 176;
-      name("n0", 40, "table"); name("n1", rowC, "codes"); if (t !== "compare") name("n2", rowV, "result"); name("n3", BASE - 40, "sums");
+      name("n0", 40, "table"); name("n1", rowC, "codes"); if (t !== "compare") name("n2", rowV, "values"); name("n3", BASE - 40, "sums");
       // The register with the table: the same 16 bytes in both halves.
       for (const h of [0, 1]) {
-        L.push({ k: `half${h}`, t: "text", x: X(16 * h + 7.5), y: 11, s: loaded ? `the 16 bytes of part ${j}${h ? ", again" : ""}` : h ? "the high half of the register" : "the low half of the register", f: 12 });
+        L.push({ k: `half${h}`, t: "text", x: X(16 * h + 7.5), y: 11, s: `${h ? "high" : "low"} half${loaded ? `: table of part ${j}` : " of the register"}`, f: 12 });
         T.forEach((v, c) => {
           const x = X(16 * h + c), used = t === "shuffle" && codes[j].slice(16 * h, 16 * h + 16).includes(c);
           L.push({ k: `i${h}-${c}`, t: "text", x, y: 62, s: `${c}`, c: "is-tick", f: 10 });
@@ -596,11 +603,9 @@
       board.draw(L, instant);
       const shuffles = t === "start" ? 0 : t === "load" ? j : j + 1, good = total.filter((v) => v < limit).length;
       show([["lookups", String(32 * shuffles)], ["shuffle instructions", String(shuffles), "is-ok"]]);
-      ui.setCaption(t === "start" ? "A block of 32 vectors, and one lane for each of them. A vector has 4 codes of 4 bits, one for each part."
-        : t === "load" ? (j === 0 ? "Part 0 has a table with 16 distances, one byte each. We put it in both halves of a register. A second register gets the codes of the 32 vectors." : `Then we load the table of part ${j}, and the codes of the 32 vectors for this part.`)
-          : t === "shuffle" ? (j === 0 ? "`vpshufb` uses each code as a place in the table of its half. So **32 lookups** happen in one instruction." : "One instruction for 32 lookups again.")
-            : t === "add" ? (j === 0 ? "We add the 32 values to the sums of the 32 vectors. A short blue piece means that the vector is near to the query in this part." : `The sums have ${plural(j + 1, "part")} now.`)
-              : `At the end, we compare the 32 sums with the worst result that we have so far, which is ${limit} here. Only ${good === 1 ? "1 vector is" : `${good} vectors are`} better, so only ${good === 1 ? "this one goes" : "these go"} into the heap.`);
+      caption(t === "compare" ? `Only ${good} of the 32 sums are below ${limit}, the worst result in the heap so far. We can forget about the other ${32 - good} vectors.`
+        : j ? "We do the same for the other three parts, with a new table and new codes each time. A short blue piece means that the vector is close to the query in this part."
+          : "There are 32 vectors, one per column. With the table of part 0 in both halves of a register, a single `vpshufb` looks up the distances for all 32 codes. We add them to the sums.");
     }
     const player = new Player(fig, { frames: FILM.map((f) => ({ ...f, hold: f.t === "start" || f.t === "compare" ? 1.6 : f.j ? 0.7 : 1.4 })), interval: 2000, apply: draw });
     player.playWhenVisible();
@@ -609,7 +614,7 @@
   /* ------------------------------------------------------------- SimHash */
   register("simhash", (fig) => {
     const W = 860, H = 420, O = [196, 208], R = 176, SETS = 700, B0 = 430, BW = W - B0 - 8, SIZES = [4, 8, 16, 32, 64, 128, 256];
-    const ui = frame(fig, { title: "Count the lines between two arrows" });
+    const ui = frame(fig, { title: "Estimating an angle with random lines" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const r = rng(17);
     let a = -0.42, b = -1.28, size = 3, lines = [], turn = 0;
@@ -626,7 +631,7 @@
 
     function draw(instant) {
       const n = SIZES[size], L = [], th = angle(), p = th / Math.PI, use = lines.slice(0, n), A = use.map((l) => bit(l, a)), B = use.map((l) => bit(l, b)), diff = A.map((v, i) => v !== B[i]), ham = diff.filter(Boolean).length, est = (Math.PI * ham) / n;
-      const tip = (v, l) => [O[0] + l * Math.cos(v), O[1] + l * Math.sin(v)], deg = (v) => `${((v * 180) / Math.PI).toFixed(n > 16 ? 1 : 0)}°`;
+      const tip = (v, l) => [O[0] + l * Math.cos(v), O[1] + l * Math.sin(v)], deg = (v) => `${((v * 180) / Math.PI).toFixed(1)}°`, share = deg(est).replace(".0", "");
       L.push({ k: "disc", t: "dot", x: O[0], y: O[1], r: R, c: "is-ring is-hair", g: 0, z: 0, o: 0.7 });
       // The lines through the origin. A line that separates the arrows is red.
       use.forEach((l, i) => { const u = tip(l, R), v = tip(l + Math.PI, R), w = n > 64 ? "is-hair" : n > 16 ? "is-thin" : "is-line"; L.push({ k: `l${i}`, t: "line", x: u[0], y: u[1], x2: v[0], y2: v[1], c: diff[i] ? `is-bad ${n > 64 ? "is-thin" : ""}` : w, g: diff[i] && n <= 32 ? 0.15 : 0, o: diff[i] ? (n > 64 ? 0.8 : 1) : n > 64 ? 0.35 : 0.7, time: 0.9, ease: "io" }); });
@@ -650,13 +655,14 @@
       const wide = Math.max(1, Math.min(9, Math.floor(((Math.PI / n / SPAN) * HW) / 4.2))), most = Math.max(...range(n + 1, (h) => hs.filter((v) => v === h).length)), up = Math.min(4.2, 132 / Math.ceil(most / wide));
       hs.forEach((h, i) => { const c = heap.get(h) || 0; heap.set(h, c + 1); x[i] = (AX((Math.PI * h) / n) + (h === 0 ? c % wide : h === n ? -(c % wide) : (c % wide) - (wide - 1) / 2) * 4.2) / W; y[i] = (HY - 4 - Math.floor(c / wide) * up) / H; });
       cloud.set({ x, y, c: hs.map((h) => (h === ham ? 0 : 1)), delay: Float32Array.from({ length: SETS }, (_, i) => (i % 97) / 97) }, { time: instant ? 0.1 : 1, instant });
-      row("hh", 204, `the estimates of ${SETS} other sets of ${n} lines`, "");
+      row("hh", 204, `estimates from ${SETS} other sets of ${n} lines`, "");
       L.push({ k: "ax", t: "line", x: HX, y: HY, x2: HX + HW, y2: HY, c: "is-axis" });
       [0, 45, 90, 135, 180].forEach((d) => L.push({ k: `d${d}`, t: "text", x: AX((d * Math.PI) / 180), y: HY + 14, s: `${d}°`, c: "is-tick", a: d === 0 ? "start" : d === 180 ? "end" : "middle" }));
       L.push({ k: "true", t: "line", x: AX(th), y: 222, x2: AX(th), y2: HY + 4, c: "is-ok is-bold", g: 0.2 }, { k: "tt", t: "text", x: AX(th) + (th > 2 ? -8 : 8), y: 226, a: th > 2 ? "end" : "start", s: `true angle ${deg(th)}`, c: "is-ok is-num", f: 12.5 });
-      L.push({ k: "est", t: "line", x: AX(est), y: HY + 24, x2: AX(est), y2: HY + 38, c: "is-bad is-bold", head: 0 }, { k: "et", t: "text", x: clamp(AX(est) + 8, HX, HX + HW - 90), y: HY + 33, a: "start", s: `our estimate ${deg(est)}`, c: "is-bad is-num", f: 12.5 });
+      L.push({ k: "est", t: "line", x: AX(est), y: HY + 24, x2: AX(est), y2: HY + 38, c: "is-bad is-bold", head: 0 }, { k: "et", t: "text", x: clamp(AX(est) + 8, HX, HX + HW - 90), y: HY + 33, a: "start", s: `our estimate ${share}`, c: "is-bad is-num", f: 12.5 });
       board.draw(L, instant);
-      ui.setCaption(`${ham === 0 ? "None" : ham === 1 ? "One" : ham} of the ${n} lines ${ham < 2 ? "lies" : "lie"} between the arrows, so the two hashes ${ham ? `differ in ${ham === 1 ? "one bit" : `${ham} bits`}` : "are the same"}, and the estimate is 180°\u00a0·\u00a0${ham}\u00a0/\u00a0${n}\u00a0=\u00a0**${deg(est)}**. ${n <= 8 ? "With so few lines, the estimate can be far away from the true angle." : n >= 128 ? "With this many lines, almost every set gives a good estimate." : "Another set of lines gives a different estimate, but most of them are near the true angle."}`);
+      const nice = Number.isInteger((1800 * ham) / n);                     // is the estimate exact with one digit?
+      ui.setCaption(`${ham ? `${ham === 1 ? `Only the red line separates the arrows and gives us a single different bit out of ${n}` : ham === n ? `All ${n} lines separate the arrows, which makes every bit different` : `The ${ham} red lines separate the arrows and give us ${ham} different bits out of ${n}`}. Our estimate is 180°\u00a0·\u00a0${ham}\u00a0/\u00a0${n}\u00a0${nice ? "=" : "≈"}\u00a0**${share}**.` : "No line separates the arrows and the two hashes are equal. Our estimate is **0°**."} ${n <= 8 ? "With so few lines, this can be far off." : n >= 128 ? "With this many lines, we're rarely far off." : "The dots on the right show other tries with new lines."}`);
     }
     const tool = tools(ui);
     tool.button("New lines", () => { fresh(); draw(false); }, "is-primary");
