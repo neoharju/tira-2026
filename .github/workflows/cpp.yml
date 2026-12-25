@@ -1,18 +1,29 @@
-# Builds the code of all weeks (cpp/) for each push and pull request that
-# changes it: GCC 16 (the course compiler) with warnings as errors in the
-# release and debug presets, Clang with ThreadSanitizer, and the grader in its
-# sandbox. The task code is the starting code. Thus most task tests fail by
-# design (all of them in weeks 1-16), and the jobs run only the tests that the
-# starting code must pass. The job `examples` compiles and runs the examples in
-# the chapters of Parts I and II, and it compares the outputs with the text.
+# Builds and verifies the C++ course code (cpp/) and the chapter examples
+# (_material_1/, _material_2/) with GCC 16 (Release + Debug ASan/UBSan),
+# Clang ThreadSanitizer, and the sandboxed course grader.
+#
+# A lightweight path-filter job scopes chapter-only PRs to `examples` while
+# running Release, Debug, TSan, and Grader in parallel on C++ changes.
 name: C++
 
 on:
   push:
     branches: [main]
-    paths: ["cpp/**", "_material_1/**", "_material_2/**", "_scripts/chapter-code.py", ".github/workflows/cpp.yml"]
+    paths:
+      - "cpp/**"
+      - "!cpp/**/*.md"
+      - "_material_1/**"
+      - "_material_2/**"
+      - "_scripts/chapter-code.py"
+      - ".github/workflows/cpp.yml"
   pull_request:
-    paths: ["cpp/**", "_material_1/**", "_material_2/**", "_scripts/chapter-code.py", ".github/workflows/cpp.yml"]
+    paths:
+      - "cpp/**"
+      - "!cpp/**/*.md"
+      - "_material_1/**"
+      - "_material_2/**"
+      - "_scripts/chapter-code.py"
+      - ".github/workflows/cpp.yml"
   workflow_dispatch:
 
 permissions:
@@ -20,43 +31,203 @@ permissions:
 
 concurrency:
   group: cpp-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOCTEST_URL: https://raw.githubusercontent.com/doctest/doctest/v2.4.12/doctest/doctest.h
+  DOCTEST_SHA256: 94029a7d32da24a56249658147dbd2b33ff0b9ed665295cbbaf19aafff5b0ced
+  MICROMAMBA_URL: https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-0.tar.bz2
+  MICROMAMBA_SHA256: 9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b
 
 jobs:
-  gcc:
+  changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: cpp
+    timeout-minutes: 5
+    outputs:
+      cpp: ${{ steps.filter.outputs.cpp }}
+      examples: ${{ steps.filter.outputs.examples }}
+      all_examples: ${{ steps.filter.outputs.all_examples }}
+      chapters: ${{ steps.filter.outputs.chapters }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
 
-      - name: The folder of GCC 16
-        # A full path without "..": the cache action cannot save a path with "..",
-        # and the sandbox of the grader cannot follow one.
-        run: echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
+      - name: Classify changed paths
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          cpp=false
+          examples=false
+          all_examples=false
+          chapters=()
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            cpp=true
+            examples=true
+            all_examples=true
+          else
+            if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+              mapfile -t changed < <(git diff --name-only "$PR_BASE_SHA"...HEAD)
+            elif [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+              mapfile -t changed < <(git diff --name-only "$PUSH_BEFORE" HEAD)
+            else
+              cpp=true
+              examples=true
+              all_examples=true
+              changed=()
+            fi
+
+            for f in "${changed[@]}"; do
+              case "$f" in
+                .github/workflows/cpp.yml)
+                  cpp=true
+                  examples=true
+                  all_examples=true
+                  ;;
+                cpp/*.md)
+                  ;;
+                cpp/*)
+                  cpp=true
+                  ;;
+                _scripts/chapter-code.py)
+                  examples=true
+                  all_examples=true
+                  ;;
+                _material_1/*.md|_material_2/*.md)
+                  examples=true
+                  if [[ "$f" =~ ^_material_[12]/[0-9]{2}\.md$ ]] && [ -f "$f" ]; then
+                    chapters+=("$f")
+                  fi
+                  ;;
+              esac
+            done
+
+            if [ "$EVENT_NAME" = "push" ] && [ "$examples" = "true" ]; then
+              all_examples=true
+            fi
+          fi
+
+          {
+            echo "cpp=$cpp"
+            echo "examples=$examples"
+            echo "all_examples=$all_examples"
+            echo "chapters=${chapters[*]}"
+          } >> "$GITHUB_OUTPUT"
+          echo "cpp=$cpp examples=$examples all_examples=$all_examples chapters=${chapters[*]}"
+
+  toolchain:
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true' || needs.changes.outputs.examples == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Set cache paths
+        # Absolute paths without "..": actions/cache rejects ".." and the grader sandbox cannot follow it.
+        run: |
+          echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
+          echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
 
       - name: Cache GCC 16
         id: cache-gcc
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.GCC16 }}
           key: gcc-16.2-${{ runner.os }}-v1
 
-      - name: Install GCC 16 (conda-forge, as in cpp/README.md)
+      - name: Install GCC 16 (conda-forge, verified SHA-256)
         if: steps.cache-gcc.outputs.cache-hit != 'true'
         run: |
-          curl -Ls https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-0.tar.bz2 | tar -xj bin/micromamba
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o micromamba.tar.bz2 "$MICROMAMBA_URL"
+          echo "$MICROMAMBA_SHA256  micromamba.tar.bz2" | sha256sum -c -
+          tar -xjf micromamba.tar.bz2 bin/micromamba
           ./bin/micromamba create -y -p "$GCC16" -c conda-forge gxx=16.2 gcc=16.2 libsanitizer=16.2
-          rm -rf bin
+          rm -rf bin micromamba.tar.bz2
+
+      - name: Cache doctest.h
+        id: cache-doctest
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.TIRA_CACHE }}
+          key: doctest-2.4.12-v1
+
+      - name: Download doctest.h (verified SHA-256)
+        if: steps.cache-doctest.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$TIRA_CACHE"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o "$TIRA_CACHE/doctest-2.4.12.h" "$DOCTEST_URL"
+          echo "$DOCTEST_SHA256  $TIRA_CACHE/doctest-2.4.12.h" | sha256sum -c -
+
+  gcc-release:
+    needs: [changes, toolchain]
+    if: needs.changes.outputs.cpp == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: cpp
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPRESS: "true"
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set cache paths
+        run: |
+          echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
+          echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
+
+      - name: Restore GCC 16
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.GCC16 }}
+          key: gcc-16.2-${{ runner.os }}-v1
+          fail-on-cache-miss: true
+
+      - name: Restore doctest.h
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.TIRA_CACHE }}
+          key: doctest-2.4.12-v1
+          fail-on-cache-miss: true
+
+      - name: Install Ninja and ccache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build ccache
+
+      - name: Cache ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-gcc-release-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-gcc-release-${{ runner.os }}-
+
+      - name: Stage doctest.h
+        run: |
+          mkdir -p build/release/_deps/doctest/doctest
+          cp "$TIRA_CACHE/doctest-2.4.12.h" build/release/_deps/doctest/doctest/doctest.h
 
       - name: Release build (warnings are errors)
         run: |
-          cmake --preset release -DCMAKE_CXX_COMPILER="$GCC16/bin/g++" -DTIRA_WERROR=ON -DTIRA_REQUIRE_ALL=ON
+          ccache -z
+          cmake --preset release -G Ninja \
+            -DCMAKE_CXX_COMPILER="$GCC16/bin/g++" \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DTIRA_WERROR=ON -DTIRA_REQUIRE_ALL=ON
           cmake --build --preset release -j "$(nproc)"
+          ccache -s
 
       - name: Weeks 1-16 have 8 tests each
         run: test "$(ctest --preset release -N -R '^w(0[1-9]|1[0-6])\.' | grep -c 'Test *#')" = 128
@@ -67,48 +238,147 @@ jobs:
       - name: The benchmark harness, with new inputs in each round
         run: TIRA_SEED=random ./build/release/week17/w17_bench | tee bench.txt || true; grep -q "task8 prefix_sum" bench.txt
 
+  gcc-debug:
+    needs: [changes, toolchain]
+    if: needs.changes.outputs.cpp == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: cpp
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPRESS: "true"
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set cache paths
+        run: |
+          echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
+          echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
+
+      - name: Restore GCC 16
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.GCC16 }}
+          key: gcc-16.2-${{ runner.os }}-v1
+          fail-on-cache-miss: true
+
+      - name: Restore doctest.h
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.TIRA_CACHE }}
+          key: doctest-2.4.12-v1
+          fail-on-cache-miss: true
+
+      - name: Install Ninja and ccache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build ccache
+
+      - name: Cache ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-gcc-debug-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-gcc-debug-${{ runner.os }}-
+
+      - name: Stage doctest.h
+        run: |
+          mkdir -p build/debug/_deps/doctest/doctest
+          cp "$TIRA_CACHE/doctest-2.4.12.h" build/debug/_deps/doctest/doctest/doctest.h
+
       - name: Debug build (AddressSanitizer + UndefinedBehaviorSanitizer)
         run: |
-          cmake --preset debug -DCMAKE_CXX_COMPILER="$GCC16/bin/g++" -DTIRA_WERROR=ON -DTIRA_REQUIRE_ALL=ON
+          ccache -z
+          cmake --preset debug -G Ninja \
+            -DCMAKE_CXX_COMPILER="$GCC16/bin/g++" \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DTIRA_WERROR=ON -DTIRA_REQUIRE_ALL=ON
           cmake --build --preset debug -j "$(nproc)"
+          ccache -s
 
       - name: Debug tests that the starting code must pass
         run: ctest --preset debug -R "^w17\.task[2-8]$|loader" --timeout 600
 
   tsan:
+    needs: [changes, toolchain]
+    if: needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: cpp
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPRESS: "true"
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Clang, LLVM's OpenMP and the sanitizer runtimes
+      - name: Set cache path
+        run: echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
+
+      - name: Restore doctest.h
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.TIRA_CACHE }}
+          key: doctest-2.4.12-v1
+          fail-on-cache-miss: true
+
+      - name: Clang, LLVM's OpenMP, sanitizers, Ninja, and ccache
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang libomp-dev libclang-rt-18-dev g++-14
+          sudo apt-get install -y --no-install-recommends clang libomp-dev libclang-rt-18-dev g++-14 ninja-build ccache
+
+      - name: Cache ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-tsan-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-tsan-${{ runner.os }}-
+
+      - name: Stage doctest.h
+        run: |
+          mkdir -p build/tsan/_deps/doctest/doctest
+          cp "$TIRA_CACHE/doctest-2.4.12.h" build/tsan/_deps/doctest/doctest/doctest.h
 
       - name: ThreadSanitizer build (warnings are errors)
         run: |
-          cmake --preset tsan -DTIRA_WERROR=ON -DTIRA_REQUIRE_ALL=ON
+          ccache -z
+          cmake --preset tsan -G Ninja \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DTIRA_WERROR=ON -DTIRA_REQUIRE_ALL=ON
           cmake --build --preset tsan -j "$(nproc)"
+          ccache -s
 
       - name: ThreadSanitizer tests that the starting code must pass
         run: ctest --preset tsan -R "^w17\." --timeout 900
 
   examples:
+    needs: [changes, toolchain]
+    if: needs.changes.outputs.examples == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    needs: gcc
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.14"
 
@@ -116,39 +386,57 @@ jobs:
         run: echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
 
       - name: Restore GCC 16
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.GCC16 }}
           key: gcc-16.2-${{ runner.os }}-v1
           fail-on-cache-miss: true
 
       - name: The examples of the chapters agree with the text
+        env:
+          ALL_EXAMPLES: ${{ needs.changes.outputs.all_examples }}
+          CHANGED_CHAPTERS: ${{ needs.changes.outputs.chapters }}
         run: |
           status=0
-          for chapter in _material_1/*.md _material_2/*.md; do
+          if [ "$ALL_EXAMPLES" = "true" ] || [ -z "$CHANGED_CHAPTERS" ]; then
+            chapters=(_material_1/*.md _material_2/*.md)
+          else
+            read -ra chapters <<< "$CHANGED_CHAPTERS"
+          fi
+          for chapter in "${chapters[@]}"; do
+            [ -f "$chapter" ] || continue
             CXX="$GCC16/bin/g++" python3 _scripts/chapter-code.py "$chapter" || status=1
           done
           exit $status
 
   grader:
+    needs: [changes, toolchain]
+    if: needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    needs: gcc
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: The folder of GCC 16
-        # A full path without "..": the cache action cannot save a path with "..",
-        # and the sandbox of the grader cannot follow one.
-        run: echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
+      - name: Set cache paths
+        # Full paths without "..": the cache action rejects ".." and the grader sandbox cannot follow it.
+        run: |
+          echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
+          echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
 
       - name: Restore GCC 16
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.GCC16 }}
           key: gcc-16.2-${{ runner.os }}-v1
+          fail-on-cache-miss: true
+
+      - name: Restore doctest.h
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.TIRA_CACHE }}
+          key: doctest-2.4.12-v1
           fail-on-cache-miss: true
 
       - name: Clang, bubblewrap, and user namespaces for the sandbox
@@ -159,13 +447,13 @@ jobs:
 
       - name: Grade the starting code of week 1
         run: |
-          TIRA_GCC="$GCC16/bin/g++" cpp/grader/grade.sh --week 1 --submission cpp/week01 --out results-1 --timeout 900 --cpus 0-1 --threads 2
+          TIRA_GCC="$GCC16/bin/g++" TIRA_CACHE="$TIRA_CACHE" cpp/grader/grade.sh --week 1 --submission cpp/week01 --out results-1 --timeout 900 --cpus 0-1 --threads 2
           grep -q "^task8 *failed *failed" results-1/summary.txt
           grep -q "^points: 0" results-1/summary.txt
 
       - name: Grade the starting code of week 17
         run: |
           mkdir -p submission && cp cpp/week17/task*.cpp submission/
-          TIRA_GCC="$GCC16/bin/g++" cpp/grader/grade.sh --week 17 --submission submission --out results --runs 1 --timeout 900 --cpus 0-1 --threads 2
+          TIRA_GCC="$GCC16/bin/g++" TIRA_CACHE="$TIRA_CACHE" cpp/grader/grade.sh --week 17 --submission submission --out results --runs 1 --timeout 900 --cpus 0-1 --threads 2
           grep -q "^task8 " results/summary.txt
           grep -q "^task3 *pass *pass" results/summary.txt

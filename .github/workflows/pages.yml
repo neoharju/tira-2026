@@ -28,23 +28,27 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       # Jekyll reads the Markdown as UTF-8 only with a UTF-8 locale.
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       JEKYLL_ENV: production
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: "3.3"
           bundler-cache: true
 
       - name: The asset hashes and figure modules are up to date
         run: python3 _scripts/asset-data.py --check
+
+      - name: Check course map references
+        run: python3 _scripts/course-map.py
 
       - name: Build
         run: bundle exec jekyll build --strict_front_matter
@@ -58,17 +62,18 @@ jobs:
           ruby -e 'bad = Dir["_site/**/*.html"].select { |f| t = File.read(f); t.include?("{%") || t.gsub(%r{<(pre|code)\b.*?</\1>}m, "").include?("{{") }; abort("unrendered Liquid in:\n#{bad.join("\n")}") if bad.any?'
 
       - if: env.DEPLOY == 'true'
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
 
       - if: env.DEPLOY == 'true'
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: _site
 
   deploy:
     needs: build
-    if: vars.DEPLOY_WITH_ACTIONS == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: env.DEPLOY == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
@@ -77,4 +82,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
