@@ -140,7 +140,7 @@ defaults:
       path: ""
       type: material_3
     values:
-      viz: [hardware, paths, speedups, web, vector]
+      viz: [hardware, paths, speedups, hierarchy, web, vector]
   - scope:
       path: ""
       type: material_4

@@ -1230,4 +1230,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     const player = new Player(fig, { frames: small, interval: 2600, apply: (f, i, instant) => { if (tab === "small") drawSmall(f, i, instant); else if (city) drawCity(f, i, instant); else waiting(); } });
     player.playWhenVisible();
   });
+
+  // The city, the small map and the hierarchy, for the figures of viz-hierarchy.js.
+  V.roads = { theCity, theHierarchy, hierarchyNow, orderOf, astar, upwards, csr, Contraction, Heap, LOW, SMALL };
 })();
