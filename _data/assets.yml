@@ -452,11 +452,12 @@ viz:
   write-streams: sort
   wtinylfu: pages
 scene:
-  beacons: a10c72525c
+  beacons: 1613766ad5
   birch: 819ea2f389
   birds: 9b7eb5386a
   drain: a7a8a9e855
   fern: 67bbd2ac87
+  floes: f1fa003514
   fold: e6d1f34541
   fuses: 58842f424a
   glacier: 0afcf262bd
@@ -467,6 +468,7 @@ scene:
   light: 1aa869e029
   lock: bf82e91e4b
   mobile: 335e855c83
+  orbits: 3bdc1152dd
   river: 8444a859c8
   sticks: 5b085bbe7b
   street: ea7fa801ed

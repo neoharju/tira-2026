@@ -18,4 +18,8 @@
   </span>
   {%- endif %}
 </div>
+{%- elsif page.content contains 'data-scene-id=' or page.content contains 'include scene.html' -%}
+<div class="page-eyebrow">
+  {% include scene-switch.html %}
+</div>
 {%- endif -%}
