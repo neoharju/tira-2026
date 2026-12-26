@@ -10,7 +10,8 @@
      free()             optional
 
    G holds what everybody needs: gl, W and H (CSS pixels), w and h (pixels of the canvas), dpr, q (the share of the resolution that
-   this machine can carry, for expensive passes), dark, calm (reduced motion), speed, lang (of the page: en or fi), now (seconds), c (the colours of the project, linear). */
+   this machine can carry, for expensive passes), dark, calm (reduced motion), speed, lang (of the page: en or fi), now (seconds), c (the colours of the project, linear).
+   A scene that also draws in a loop of its own asks G.full() before each picture and waits if the answer is yes, and it calls G.sent() after each picture. */
 "use strict";
 const G = { gl: null, canvas: null, W: 0, H: 0, w: 0, h: 0, dpr: 1, q: 1, dark: true, calm: false, lang: "en", speed: 1, now: 0, frame: 0, step: 0, c: {}, pointer: { x: 0, y: 0, on: false, down: false } };
 const note = (...m) => postMessage({ type: "note", message: m.join(" ") });
@@ -184,27 +185,38 @@ function Scene(scene) {
   const fail = (e) => { broken = true; postMessage({ type: "error", message: String((e && e.message) || e) }); };
   const wake = () => { if (!raf && seen && !lost && !broken && gl) { last = 0; raf = requestAnimationFrame(frame); } };
   G.wake = wake;
-  /* The time that the GPU needs decides about G.q. Without a timer in this browser, the distance of the frames does. A chip that's far too slow
-     gets less work after four pictures already, and a small difference waits for a good measurement. */
+  /* The time that the GPU needs decides about G.q. A chip that's far too slow gets less work after four pictures already, and a small difference waits for a good measurement. */
   function measure(ms) {
     if (skip > 0) { skip--; return; } spent.push(ms); const n = spent.length, t = spent.slice().sort((a, b) => a - b)[n >> 1]; if (n < 24 && !(n >= 4 && t > 34) && !(n >= 9 && t > 19)) return; spent = []; G.ms = t;
     if (t > 11.5 && G.q > 0.45) { fast = 0; G.q = Math.max(0.45, G.q * Math.max(0.62, Math.min(0.9, Math.sqrt(10.5 / t)))); if (t > 19) max = G.q * 1.1; skip = 3; scene.size && scene.size(); }
     else if (t < 5 && G.q < Math.min(1, max)) { if (++fast > 4) { fast = 0; G.q = Math.min(1, max, G.q * 1.12); skip = 3; scene.size && scene.size(); } }
     else if (t < 5 && max < 1) { if (++fast > 8) { fast = 0; max = Math.min(1, max * 1.15); } } else fast = 0; // after a slow spell, the limit goes up again bit by bit
   }
+  /* Firefox and Safari don't have such a timer. There, a fence after each picture tells us when the GPU is done with it. Firefox needs the fences for another reason too: it takes new pictures from us
+     even if the GPU is far behind, and then the whole page shows everything seconds too late. So a new picture has to wait while two are still under way.
+     gap: the distance to the picture before. As long as the pictures come as fast as the screen shows them, there's no need for less work. 5: Firefox tells us a little late that a picture is done */
+  const away = []; let look = 0, free = 0; // the pictures that aren't done yet, and when the GPU was done with the last one
+  function landed() {
+    look = 0; if (lost) return; const now = performance.now(); let n = 0, from = 0, gap = 0;
+    while (away.length && (gl.clientWaitSync(away[0].sync, gl.SYNC_FLUSH_COMMANDS_BIT, 0) !== gl.TIMEOUT_EXPIRED || now - away[0].at > 2000)) { const p = away.shift(); gl.deleteSync(p.sync); if (!n++) from = Math.max(p.at + 5, free); gap = p.gap; if (p.first) requestAnimationFrame(() => postMessage({ type: "ready" })); }
+    if (n) free = now; if (away.length) look = setTimeout(landed, 2); const q = G.q; if (gap) measure(Math.min(gap, Math.max(0, now - from) / n)); if (G.q !== q) wake(); // a scene at rest shows its picture in the new resolution
+  }
+  G.full = () => !timer && away.length > 1;
+  G.sent = (gap = 0, first = false) => { const sync = timer ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!sync) return; gl.flush(); away.push({ sync, at: performance.now(), gap, first }); if (!look) look = setTimeout(landed, 2); };
   function frame(ms) {
-    raf = 0; if (!seen || lost || broken) return; const dt = last ? Math.min(scene.longest || 0.05, (G.speed * (ms - last)) / 1000) : 1 / 60; if (last && !timer) measure((ms - last) * 0.62); last = ms; G.now += dt; G.frame++;
+    raf = 0; if (!seen || lost || broken) return; if (G.full()) { raf = requestAnimationFrame(frame); return; }
+    const gap = last ? (ms - last) * 0.62 : 0, dt = last ? Math.min(scene.longest || 0.05, (G.speed * (ms - last)) / 1000) : 1 / 60; last = ms; G.now += dt; G.frame++;
     if (query && gl.getQueryParameter(query.q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) measure(gl.getQueryParameter(query.q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(query.q); query = null; }
     let mine = false, on = false; if (timer && !query && (G.frame % 3 === 0 || spent.length < 9)) { query = { q: gl.createQuery() }; gl.beginQuery(timer.TIME_ELAPSED_EXT, query.q); mine = true; }
     try { on = scene.draw(dt); } catch (e) { fail(e); }
     if (mine) gl.endQuery(timer.TIME_ELAPSED_EXT);
-    if (!told) { told = true; requestAnimationFrame(() => postMessage({ type: "ready" })); } // one picture later, because only then the first one is on the screen
+    G.sent(gap, !told); if (!told) { told = true; if (timer) requestAnimationFrame(() => postMessage({ type: "ready" })); } // one picture later, because only then the first one is on the screen
     if (on) raf = requestAnimationFrame(frame); else last = 0;
   }
   function begin() {
     gl = G.gl = G.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false }); if (!gl) throw new Error("no WebGL 2");
     for (const e of ["EXT_color_buffer_float", "EXT_color_buffer_half_float", "OES_texture_float_linear", "EXT_float_blend"]) gl.getExtension(e);
-    timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); kill = gl.getExtension("WEBGL_lose_context"); programs.clear(); targets.clear(); query = null; empty = gl.createVertexArray(); Type.start(); scene.build();
+    timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); kill = gl.getExtension("WEBGL_lose_context"); programs.clear(); targets.clear(); query = null; clearTimeout(look); away.length = look = free = 0; empty = gl.createVertexArray(); Type.start(); scene.build();
   }
   const sized = (m) => { G.W = m.w; G.H = m.h; G.dpr = m.dpr; G.w = Math.round(m.w * m.dpr); G.h = Math.round(m.h * m.dpr); G.canvas.width = G.w; G.canvas.height = G.h; }, themed = (t) => { G.dark = t !== "light"; G.c = COLOURS[G.dark ? "dark" : "light"]; };
   let ready = null;

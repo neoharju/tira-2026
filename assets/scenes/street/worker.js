@@ -38,7 +38,7 @@ const Rest = {
   begin() { if (!this.on && !this.wait) this.wait = setTimeout(() => { this.wait = 0; this.on = true; Kit.moved(); this.go(); }, 100); },
   go() { if (this.on && !this.raf) { this.last = 0; this.raf = requestAnimationFrame((ms) => this.draw(ms)); } },
   end() { clearTimeout(this.wait); cancelAnimationFrame(this.raf); this.on = false; this.wait = this.raf = 0; Kit.moved(); },
-  draw(ms) { this.raf = 0; if (!this.on || gl.isContextLost()) return; moment += this.last ? Math.min(0.1, (ms - this.last) / 1000) : 1 / 60; this.last = ms; const S = state(); if (!S.still) { if (!S.soft) { this.end(); G.wake(); return; } Kit.moved(); } if (picture(S) || !S.still) this.raf = requestAnimationFrame((t) => this.draw(t)); },
+  draw(ms) { this.raf = 0; if (!this.on || gl.isContextLost()) return; if (G.full()) { this.raf = requestAnimationFrame((t) => this.draw(t)); return; } moment += this.last ? Math.min(0.1, (ms - this.last) / 1000) : 1 / 60; this.last = ms; const S = state(); if (!S.still) { if (!S.soft) { this.end(); G.wake(); return; } Kit.moved(); } const more = picture(S); G.sent(); if (more || !S.still) this.raf = requestAnimationFrame((t) => this.draw(t)); },
 };
 const state = () => (now = story(step, moment, jump));
 
