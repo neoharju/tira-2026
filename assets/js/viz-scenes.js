@@ -23,7 +23,7 @@
 
   class Stage {
     constructor(fig, meta) {
-      const own = (fi && meta.fi) || meta, steps = own.steps.map((s, i) => ({ say: s.say, hold: s.hold || meta.steps[i].hold || 4.5 }));
+      const own = (fi && meta.fi) || meta, steps = meta.steps.map((s, i) => ({ say: own === meta ? s.say : own.steps[i], hold: s.hold || 4.5 }));      // in fi, the steps are only texts
       Object.assign(this, { fig, meta, version: /^[0-9a-f]{4,64}$/.test(fig.dataset.v || "") ? fig.dataset.v : "0", part: 0, near: false, first: true });
       fig.setAttribute("aria-label", own.alt || own.title);
       const ui = (this.ui = K.frame(fig, { title: own.title })), hide = K.h("button", { type: "button", class: "viz-btn is-bare is-text scene-hide", title: T.hideAll, "aria-label": T.hideAll, text: T.hide });

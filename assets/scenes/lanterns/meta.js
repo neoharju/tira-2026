@@ -3,6 +3,20 @@
   title: "A heap of sky lanterns",
   alt: "Ten paper lanterns hang in a blue winter night over a frozen lake, and they are a binary heap. Each lantern has a flame inside and a number on its paper, and its colour goes from blue for 1 to yellow for 9. The places form a tree with four rows, and thin threads tie each place to the two places below it. Row by row the numbers are 1, then 3 and 5, then 4, 5, 8 and 9, and then 7, 8 and 5. In the second step a new lantern with the number 2 is lit on the ice and rises to the next free place in the last row. Then it changes places with the 5 above it and with the 3 above that, and it stays below the 1. After that the 1 flies away into the night, and the last lantern, a 5, rises through the middle to the empty place at the top. It is too heavy there, so it sinks: first the 2 and then the 3 change places with it. In the next step a soft light goes from the last row to the top, row by row. At the end a click on the top lantern takes it away, and a click into the sky sends up a new one.",
   tall: (w) => Math.min(w * 0.5, 640),
+  fi: {
+    title: "Keko on parvi taivaslyhtyjä",
+    alt: "Kymmenen paperilyhtyä leijuu sinisessä talviyössä jäätyneen järven yllä, ja ne muodostavat binäärikeon. Jokaisen lyhdyn sisällä on liekki ja paperissa luku, ja väri kertoo luvun: 1 on sininen ja 9 keltainen. Paikat muodostavat puun, jossa on neljä riviä, ja ohuet langat yhdistävät jokaisen paikan kahteen sen alla olevaan paikkaan. Rivien luvut ovat 1, sitten 3 ja 5, sitten 4, 5, 8 ja 9 ja lopuksi 7, 8 ja 5. Toisessa vaiheessa jäällä syttyy uusi lyhty, jonka luku on 2, ja se nousee alimman rivin seuraavaan vapaaseen paikkaan. Sitten se vaihtaa paikkaa yläpuolellaan olevan luvun 5 ja sen jälkeen luvun 3 kanssa ja jää luvun 1 alapuolelle. Seuraavaksi 1 lentää pois yöhön, ja viimeinen lyhty, 5, nousee ylimpään paikkaan. Se on siihen liian painava, joten se vajoaa: ensin 2 ja sitten 3 vaihtaa paikkaa sen kanssa. Sen jälkeen pehmeä valo kulkee rivi kerrallaan alhaalta ylös. Lopuksi voit poistaa ylimmän lyhdyn klikkaamalla sitä ja lisätä uuden klikkaamalla taivasta.",
+    steps: [
+      "Jokaisessa lyhdyssä on luku, ja pieni luku on kevyt. Mikään lyhty ei ole painavampi kuin kaksi sen alla olevaa, joten kevyin on aina ylimpänä.",
+      "Kekoon tulee uusi lyhty, jonka luku on 2. Se saa alimmalta riviltä seuraavan vapaan paikan.",
+      "Se on kevyempi kuin sen yläpuolella oleva 5, joten ne vaihtavat paikkaa. Sama tapahtuu luvun 3 kanssa. Nyt yläpuolella on enää 1, ja se on kevyempi.",
+      "Keosta otetaan aina ylin lyhty, koska siinä on pienin luku. Se lentää pois yötaivaalle.",
+      "Viimeisen lyhdyn pitää täyttää aukko. Se on 5, ja se on tälle paikalle aivan liian painava.",
+      "Siksi se vajoaa, ja joka kerta kahdesta sen alla olevasta lyhdystä kevyempi nousee. Kahden vaihdon jälkeen kaikki on taas järjestyksessä.",
+      "Vaihtoja ei voi koskaan olla enempää kuin rivejä, ja miljoona lyhtyä mahtuu 20 riville. Siksi keko on niin nopea.",
+      "Ota itse ylin lyhty tai klikkaa taivasta, niin kekoon tulee uusi.",
+    ],
+  },
   steps: [
     { say: "Each lantern carries a number, and a small number is light. No lantern is ever heavier than the two below it, so the lightest one is always at the top.", hold: 8 },
     { say: "A new one with the number 2 comes in. It gets the next free place in the last row.", hold: 6 },

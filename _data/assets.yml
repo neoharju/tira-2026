@@ -50,7 +50,7 @@ hash:
   /assets/js/viz-queues.js: 05d656545b
   /assets/js/viz-recursion.js: cd7977c71f
   /assets/js/viz-scan.js: 0563da4b1f
-  /assets/js/viz-scenes.js: e3a3f4c294
+  /assets/js/viz-scenes.js: 3018422f98
   /assets/js/viz-search.js: 1363dfa265
   /assets/js/viz-service.js: 9ffa251f60
   /assets/js/viz-simd.js: f1853f946e
@@ -449,21 +449,21 @@ viz:
   wtinylfu: pages
 scene:
   beacons: a10c72525c
-  birch: 100e6118d7
+  birch: 819ea2f389
   drain: a7a8a9e855
-  fern: da663931bb
+  fern: 67bbd2ac87
   fold: e6d1f34541
-  fuses: baed1183b7
+  fuses: 58842f424a
   glacier: 0afcf262bd
   hike: fba5cd697b
-  islands: 9b279496cb
-  lanterns: 24065d5d70
-  lasers: 7d90ea645b
+  islands: e5a24124ae
+  lanterns: ce18d52a11
+  lasers: 00a5fb7900
   light: 1aa869e029
   lock: bf82e91e4b
-  mobile: e8850a9a6c
-  river: 2c5da28c50
-  sticks: 9d2b3d7648
-  street: d2c1413500
-  strings: 02a2f5dba9
-  thread: f35f2dba81
+  mobile: 335e855c83
+  river: 8444a859c8
+  sticks: 45387eac43
+  street: ea7fa801ed
+  strings: d52466da59
+  thread: 51f2917deb

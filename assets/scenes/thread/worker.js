@@ -69,7 +69,7 @@ Scene({
     let on = false; age += dt; for (const o of over) if (o.go(dt)) on = true;
     if (hop) { hop.t += dt; on = true; const u = hop.t / hop.long; keep = J === hop.to ? smooth(0.55, 1, u) : 1 - smooth(0, 0.45, u); if (u >= 0.5 && J !== hop.to) { J = hop.to; s = hop.at; keep = 0; } if (u >= 1) { const h = hop; hop = null; keep = 1; trip = h.then ? { r: ride(J, 0, J.long, h.then), t: -0.25 } : null; } }
     if (trip) { trip.t += dt; s = trip.r.at(trip.t); on = true; if (trip.t >= trip.r.long) { s = trip.r.at(1e9); trip = null; } }
-    if (G.step === 6 && !hop && !trip && !told && J !== MAIN && s >= J.long - 1e-3) { told = true; postMessage({ type: "say", text: `If we start at ${J.start}, the order is ${J.order.join(", ")}. Try another room.` }); }
+    if (G.step === 6 && !hop && !trip && !told && J !== MAIN && s >= J.long - 1e-3) { told = true; postMessage({ type: "say", text: G.lang === "fi" ? `Kun aloitetaan huoneesta ${J.start}, järjestys on ${J.order.join(", ")}. Kokeile toista huonetta.` : `If we start at ${J.start}, the order is ${J.order.join(", ")}. Try another room.` }); }
     if (G.step === 2 && age < 5.2) on = true; if (G.step === 3 && age < 1.6) on = true; if (G.step === 5 && age < 4.2) on = true;
     const b = ball(); look.x.to = b.x; look.y.to = b.y; if (G.calm || age > 90) { look.x.set(b.x); look.y.set(b.y); if (age > 90) age = 98; } if (look.x.go(dt)) on = true; if (look.y.go(dt)) on = true; if (on) Kit.moved(); if (!baked) bake();
     /* the thread, the track, and the two ways that step 5 compares */

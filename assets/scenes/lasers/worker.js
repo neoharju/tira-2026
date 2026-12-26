@@ -51,8 +51,15 @@ function under(x, y) {
   if (best) return best; const g = c.ground(x, y, 0), k = Math.floor(g[0] + 4), r = Math.floor(4 - g[1]); return k >= 0 && k < 8 && r >= 0 && r < 8 ? [r, k] : null;
 }
 const WORDS = ["", "one queen", "two queens", "three queens", "four queens", "five queens", "six queens", "seven queens", "eight queens"], cells = () => play.list.map((q) => [q.r, q.c]);
+const SANAT = ["", "yksi kuningatar", "kaksi kuningatarta", "kolme kuningatarta", "neljä kuningatarta", "viisi kuningatarta", "kuusi kuningatarta", "seitsemän kuningatarta"];
+function kerro(n, d) {
+  if (n === 8) return "Löysit yhden 92 ratkaisusta. Mikään kahdeksasta kuningattaresta ei ole säteessä.";
+  if (!n) return "Lauta on taas tyhjä. Klikkaa mitä tahansa ruutua, niin siihen tulee kuningatar."; if (!d) return `Säteet osuvat nyt jokaiseen ruutuun, mutta laudalla on vasta ${SANAT[n]}. Klikkaa kuningatarta, niin se lähtee pois.`;
+  return `Laudalla on ${SANAT[n]}, ja ${d === 1 ? "yksi ruutu on" : `${d} ruutua on`} vielä pimeänä.`;
+}
 function told() {
-  const n = play.list.length, d = dark(8, cells()).length; if (n === 8) return "You've found one of the 92 solutions. None of the eight queens stands in a beam.";
+  const n = play.list.length, d = dark(8, cells()).length; if (G.lang === "fi") return kerro(n, d);
+  if (n === 8) return "You've found one of the 92 solutions. None of the eight queens stands in a beam.";
   if (!n) return "The board is empty again. Click on any square to put a queen there."; if (!d) return `Every square is hit now, but there ${n === 1 ? "is" : "are"} only ${WORDS[n]}. Click on one of them to take it away.`;
   return `That's ${WORDS[n]}, and ${d === 1 ? "one square is" : `${d} squares are`} still dark.`;
 }
@@ -63,7 +70,7 @@ Scene({
   step(i, instant) { Kit.moved(); play = i === 7 ? begin() : null; if (instant || G.calm) { age = 99; snap = true; } else age = 0; },
   pointer(p) {
     if (G.step !== 7 || !play) return; const at = p.on || p.click ? under(p.x, p.y) : null, own = at && play.list.find((q) => q.r === at[0] && q.c === at[1]), free = at && !own && !play.list.some((q) => hits([q.r, q.c], at)), over = own || free ? at : null; if (String(over) !== String(play.over)) { play.over = over; Kit.moved(); } if (!p.click || !at) return;
-    if (own) play.list = play.list.filter((q) => q !== own); else if (free) { const k = [0, 1, 2, 3, 4, 5, 6, 7].filter((j) => !play.list.some((q) => q.k === j)).sort((a, b) => Q[a].up.x - Q[b].up.x)[0]; play.list.push({ k, r: at[0], c: at[1] }); play.over = null; } else { play.no = { at, t: G.now }; postMessage({ type: "say", text: "A beam hits this square, so no queen can stand here. Take a dark one." }); Kit.moved(); return; }
+    if (own) play.list = play.list.filter((q) => q !== own); else if (free) { const k = [0, 1, 2, 3, 4, 5, 6, 7].filter((j) => !play.list.some((q) => q.k === j)).sort((a, b) => Q[a].up.x - Q[b].up.x)[0]; play.list.push({ k, r: at[0], c: at[1] }); play.over = null; } else { play.no = { at, t: G.now }; postMessage({ type: "say", text: G.lang === "fi" ? "Säde osuu tähän ruutuun, joten kuningatar ei voi olla siinä. Valitse pimeä ruutu." : "A beam hits this square, so no queen can stand here. Take a dark one." }); Kit.moved(); return; }
     postMessage({ type: "say", text: told() }); Kit.moved(); if (G.calm) snap = true;
   },
   draw(dt) {

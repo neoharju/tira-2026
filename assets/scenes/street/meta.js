@@ -2,6 +2,21 @@
   id: "street", opens: true,
   title: "A hash table is a street with parking places",
   alt: "A one-way street at night after rain, seen from above. Ten parking places lie side by side, with the numbers 0 to 9 painted on the wet ground in front of them. Cars come from the left, and each car has a two-digit number on its roof. The last digit is the place where the car belongs, and all cars that belong to the same place have the same colour. 23 parks at place 3 and 47 at place 7. 33 finds place 3 taken and parks at 4, 24 finds 4 taken and parks at 5, and 63 has to go on to 6. Now the places from 3 to 7 are full. Light flows over the ground under these five cars, and then the lamp over the empty place 8 gets bright. Then a cone of white light from above looks for 63: it stops at 3, 4 and 5 and turns green at 6. When it looks for 53, it goes on to the empty place 8 and turns red. After car 33 has left, the same search for 63 stops at the empty place 4 and turns red, although 63 still stands at 6 and blinks with its lamps. With a glowing traffic cone in place 4, the light goes on over it and finds 63. At the end you can send more cars and let them drive away.",
+  fi: {
+    title: "Hajautustaulu on katu, jolla on parkkiruutuja",
+    alt: "Yksisuuntainen katu yöllä sateen jälkeen ylhäältä katsottuna. Vierekkäin on kymmenen parkkiruutua, ja niiden eteen märkään maahan on maalattu numerot 0–9. Autot tulevat vasemmalta, ja jokaisen katolla on kaksinumeroinen luku. Viimeinen numero on ruutu, johon auto kuuluu, ja samaan ruutuun kuuluvat autot ovat samanvärisiä. 23 pysäköi ruutuun 3 ja 47 ruutuun 7. Ruutu 3 on varattu, kun 33 tulee, joten se pysäköi ruutuun 4. 24 jatkaa samasta syystä ruutuun 5, ja 63 joutuu ruutuun 6 asti. Nyt ruudut 3–7 ovat täynnä. Valo kulkee näiden viiden auton alla, ja sitten tyhjän ruudun 8 lamppu kirkastuu. Sen jälkeen valkoinen valokeila etsii ylhäältä autoa 63: se pysähtyy ruutuihin 3, 4 ja 5 ja muuttuu vihreäksi ruudussa 6. Kun se etsii autoa 53, se jatkaa tyhjään ruutuun 8 ja muuttuu punaiseksi. Kun auto 33 on lähtenyt, auton 63 haku pysähtyy tyhjään ruutuun 4 ja muuttuu punaiseksi, vaikka 63 on yhä ruudussa 6 ja vilkuttaa valojaan. Kun ruudussa 4 on hehkuva liikennekartio, valo jatkaa sen yli ja löytää auton 63. Lopuksi voit lähettää lisää autoja ja antaa niiden ajaa pois.",
+    steps: [
+      "Tällä kadulla on 10 parkkiruutua. Rekisterikilven viimeinen numero kertoo, mihin auto kuuluu: 23 menee ruutuun 3 ja 47 ruutuun 7.",
+      "Myös 33 kuuluu ruutuun 3, mutta siinä on jo auto. Siksi 33 ajaa eteenpäin ja ottaa seuraavan vapaan ruudun.",
+      "Auton 24 paikalla on jo toinen auto, joten se jatkaa ruutuun 5. Auto 63 taas joutuu ohittamaan kolme autoa, ennen kuin se löytää vapaan ruudun.",
+      "Nyt ruudut 3–7 ovat täynnä. Seuraava auto, joka kuuluu johonkin niistä, päätyy ruutuun 8, joten pitkä jono kasvaa yhä pidemmäksi.",
+      "Missä 63 on? Aloitetaan ruudusta 3 ja kuljetaan jonoa pitkin, kunnes oikea kilpi tulee vastaan.",
+      "Autoa 53 ei ole täällä. Sen tietää heti, kun vastaan tulee tyhjä ruutu.",
+      "Nyt 33 lähtee. Jos autoa 63 etsitään uudestaan, haku pysähtyy aukkoon eikä löydä sitä.",
+      "Siksi aukkoon laitetaan kartio. Se kertoo, että paikalla on ollut auto ja että haun pitää jatkua.",
+      "Pysäköi itse muutama auto. Klikkaa ruutua, niin siihen kuuluva auto tulee, tai klikkaa autoa, niin se ajaa pois.",
+    ],
+  },
   steps: [
     { say: "This street has 10 parking places. The last digit on the plate says where a car belongs, so 23 goes to place 3 and 47 goes to place 7.", hold: 8 },
     { say: "33 belongs to place 3 too, but somebody is already there. So it drives on and takes the next free place.", hold: 7 },

@@ -46,7 +46,8 @@ function plants(kind, all) {
 function answers(deep, [a, b, c]) { const late = (x) => smooth(0.76, 0.86, x), come = (x) => smooth(0, 0.18, x), A = come(a), B = come(b), C = come(c); return deep > 1 ? { uAnswer: [Math.max(A, B, C), 0, 0], uOwn: [Math.max(late(a), B, C), 0, 0], uWho: [-1, -1] } : deep ? { uAnswer: [Math.max(B, C), A, A], uOwn: [Math.max(late(b), C), late(a), 0], uWho: [stack[1] ?? SMALL, -1] } : { uAnswer: [C, B, A], uOwn: [late(c), late(b), late(a)], uWho: [stack[0] ?? FIRST, stack[1] ?? SMALL] }; }
 const RULE_SET = vec4s(RULE), shadowed = (p) => { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, Kit.map("sun", 2048).tex); gl.uniform1i(p.u.uShadow, 7); };
 
-const speech = (d) => (d === 0 ? "We're back at the whole leaf. Click on one of its side leaves." : d === 1 ? "Now we're one call deeper, and the leaf looks the same again." : `Now we're ${d} calls deep, and it still looks the same. The calls above wait until we come back.`);
+const speech = (d) => (G.lang === "fi" ? (d === 0 ? "Ollaan taas koko lehdessä. Klikkaa jotakin sivulehteä." : d === 1 ? "Nyt ollaan yhtä kutsua syvemmällä, ja lehti näyttää taas samalta." : `Nyt kutsuja on ${d} sisäkkäin, ja lehti näyttää yhä samalta. Ylemmät kutsut odottavat, kunnes palataan takaisin.`)
+  : d === 0 ? "We're back at the whole leaf. Click on one of its side leaves." : d === 1 ? "Now we're one call deeper, and the leaf looks the same again." : `Now we're ${d} calls deep, and it still looks the same. The calls above wait until we come back.`);
 Scene({
   build() { build(); if (!S) settle(); snap = true; }, longest: 0.06, size() { Kit.moved(); },
   step(i, instant) {

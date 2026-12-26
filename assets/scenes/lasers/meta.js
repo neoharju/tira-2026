@@ -2,6 +2,20 @@
   id: "lasers", opens: true,
   title: "Backtracking with lasers",
   alt: "A dark glass board at night, seen from above at an angle. On it stand white chess queens, and each of them has a laser in eight directions, along its row, its column and both diagonals. The squares that a laser hits glow, and all others stay dark. First the board has 4 × 4 squares. The first queen goes into the corner, and the second one on the first dark square of the second row. After that, every square of the third row is hit and turns red. So the second queen moves on to the next dark square. Now there's one place in the third row, but then the whole last row is hit. The queens go back one after the other, the first one moves to the next square, and this time all four find a dark square, in the columns 1, 3, 0 and 2. The light turns green. Then the board grows to 8 × 8 squares, and the same search runs in fast motion until eight queens stand on it. At the end the board is empty, and we can place the queens with clicks.",
+  fi: {
+    title: "Peruuttava haku lasereilla",
+    alt: "Tumma lasinen shakkilauta yöllä vinosti ylhäältä katsottuna. Laudalla on valkoisia kuningattaria, ja jokaisesta lähtee lasersäde kahdeksaan suuntaan rivin, sarakkeen ja molempien lävistäjien mukaan. Ruudut, joihin säde osuu, hehkuvat, ja muut ovat pimeitä. Ensin laudalla on 4 × 4 ruutua. Ensimmäinen kuningatar menee kulmaan ja toinen seuraavan rivin ensimmäiseen pimeään ruutuun. Sen jälkeen säteet osuvat kolmannen rivin jokaiseen ruutuun, ja rivi muuttuu punaiseksi. Toinen kuningatar siirtyy siis seuraavaan pimeään ruutuun. Nyt kolmannella rivillä on yksi paikka, mutta sitten säteet osuvat koko viimeiseen riviin. Kuningattaret palaavat yksi kerrallaan takaisin, ensimmäinen siirtyy seuraavaan ruutuun, ja tällä kertaa kaikki neljä löytävät pimeän ruudun sarakkeista 1, 3, 0 ja 2. Valo muuttuu vihreäksi. Sitten lauta kasvaa kokoon 8 × 8, ja sama haku etenee pikakelauksella, kunnes laudalla on kahdeksan kuningatarta. Lopuksi lauta on tyhjä, ja voit sijoittaa kuningattaret itse klikkaamalla.",
+    steps: [
+      "Kuningatar voi liikkua kahdeksaan suuntaan. Annetaan sille laser joka suuntaan, niin nähdään kaikki ruudut, joihin se pääsee.",
+      "Joka riville halutaan yksi kuningatar, eikä mikään niistä saa olla säteessä. Toinen kuningatar menee siis rivinsä ensimmäiseen pimeään ruutuun.",
+      "Nyt säteet osuvat kolmannen rivin jokaiseen ruutuun. Seuraavalle kuningattarelle ei ole paikkaa, joten tästä ei kannata jatkaa.",
+      "Palataan takaisin ja siirretään viimeistä kuningatarta seuraavaan pimeään ruutuun. Tämä on **peruuttava haku**.",
+      "Tällä kertaa kolmannella rivillä on paikka. Nyt säteet kuitenkin osuvat koko viimeiseen riviin, ja pitää taas palata takaisin.",
+      "Lopulta jopa ensimmäisen kuningattaren täytyy siirtyä. Sen jälkeen kaikki neljä löytävät pimeän ruudun.",
+      "Oikealla shakkilaudalla on lähes 17 miljoonaa tapaa laittaa joka riville yksi kuningatar. Haku palaa kuitenkin ajoissa takaisin, ja jo sen 114. lauta on ratkaisu.",
+      "Nyt on sinun vuorosi. Klikkaa pimeää ruutua, niin siihen tulee kuningatar. Saatko kaikki kahdeksan laudalle?",
+    ],
+  },
   steps: [
     { say: "A queen can move in eight directions. Let's give it a laser for each of them, so that we can see all the squares it can reach.", hold: 6.5 },
     { say: "We want one queen in each row, and none of them may stand in a beam. So the second one goes on the first dark square of its row.", hold: 8 },
