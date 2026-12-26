@@ -73,6 +73,7 @@
   }
   // The greys of the site.
   const SLATE = Object.fromEntries(Object.entries({ 50: "f8fafc", 100: "f1f5f9", 200: "e2e8f0", 300: "cbd5e1", 400: "94a3b8", 500: "64748b", 600: "475569", 700: "334155", 800: "1e293b", 900: "0f172a", 950: "020617" }).map(([n, c]) => [n, color(`#${c}`)]));
+  const SLATE_LCH = Object.values(SLATE).map((c) => [lch(c)[0], c]);      // from light to dark
   /* The colours of the figures are those of viz.css, and this file has no colours of its own. A light tint or a letter has the hue of its
      colour and another lightness. A mix with white or with black would be another colour: blue becomes lavender, and orange becomes
      beige or brown. n goes from 100 (nearly white) to 800 (dark), as for the greys. */
@@ -87,8 +88,7 @@
   const full = (c) => { const [L, C, h] = lch(c); return L > 0.62 ? c : shade(0.70 + 0.10 * Math.max(0, (h - 60) / 40), Math.max(C, 0.16), h); };
   // The grey with the lightness L.
   function grey(L) {
-    const q = Object.values(SLATE).map((c) => [lch(c)[0], c]);      // from light to dark
-    for (let i = 1; i < q.length; i++) if (L >= q[i][0] || i === q.length - 1) { const u = Math.min(1, Math.max(0, (q[i - 1][0] - L) / (q[i - 1][0] - q[i][0]))); return [0, 1, 2].map((k) => lin(enc(q[i - 1][1][k]) * (1 - u) + enc(q[i][1][k]) * u)); }
+    for (let i = 1; i < SLATE_LCH.length; i++) if (L >= SLATE_LCH[i][0] || i === SLATE_LCH.length - 1) { const u = Math.min(1, Math.max(0, (SLATE_LCH[i - 1][0] - L) / (SLATE_LCH[i - 1][0] - SLATE_LCH[i][0]))); return [0, 1, 2].map((k) => lin(enc(SLATE_LCH[i - 1][1][k]) * (1 - u) + enc(SLATE_LCH[i][1][k]) * u)); }
   }
   const warm = (c) => { const [, C, h] = lch(c); return C > 0.045 && h > 33 && h < 119; };      // from orange to yellow
   /* A dark orange looks brown, and so does an orange that the dark floor shines through. So a warm colour is bright here, or it isn't
@@ -169,7 +169,6 @@
       dash: c.strokeDasharray && c.strokeDasharray !== "none" ? c.strokeDasharray.split(/[\s,]+/).map(parseFloat) : null,
       size: parseFloat(c.fontSize), weight: c.fontWeight, family: c.fontFamily, italic: c.fontStyle === "italic", anchor: c.textAnchor, base: c.dominantBaseline, ls: c.letterSpacing === "normal" ? 0 : parseFloat(c.letterSpacing) || 0, upper: c.textTransform === "uppercase",
       r: el.tagName === "circle" && Math.abs(parseFloat(c.r) - (parseFloat(el.getAttribute("r")) || 0)) > 0.01 ? parseFloat(c.r) : null,  // set in the style sheet
-      bg: color(c.backgroundColor), border: color(c.borderTopColor), bw: c.borderTopStyle === "none" ? 0 : parseFloat(c.borderTopWidth) || 0, radius: parseFloat(c.borderTopLeftRadius) || 0, ink: color(c.color), align: c.textAlign,
     };
     styles.set(key, s);
     return s;
@@ -386,34 +385,6 @@
       const cx = curve ? curve.a : (p[0] + p[2]) / 2, cy = curve ? curve.b : (p[1] + p[3]) / 2;
       this.push(`l:${first}`, { t: "link", x1: X(p[0]), y1: Y(p[1]), cx: X(cx), cy: Y(cy), x2: X(p[2]), y2: Y(p[3]), w: round(st.sw * t.k), color: st.stroke, dash: this.dash(st, t), head: c.dataset.head ? c.dataset.head * t.k : 0, ...this.glow(st, cls, near), o, stream: /\bis-stream\b/.test(`${cls} ${near}`), sign: /\bis-arrow\b/.test(`${cls} ${near}`) }, c);
     }
-    // A grid of HTML cells: a box for each cell with a border or a background, and its text.
-    cells(root, index) {
-      const box = this.stage.box, z = this.stage.zoom;
-      const place = (q) => ({ left: (q.left - box.left) * z, top: (q.top - box.top) * z, width: q.width * z, height: q.height * z });
-      this.root = root; this.src = `d${index}`; this.named = new Map();
-      for (const el of root.querySelectorAll("*")) {
-        const st = look(el, el.parentNode);
-        if (st.hidden) continue;
-        const cls = el.getAttribute("class") || "", near = el.parentNode.getAttribute("class") || "", first = cls.split(" ").filter((q) => q && !q.startsWith("is-")).slice(0, 2).join(".") || el.tagName;
-        const r = place(el.getBoundingClientRect());
-        if (!r.width || !r.height) continue;
-        const cx = round(r.left + r.width / 2), cy = round(r.top + r.height / 2);
-        let up = 0;
-        if (st.bg[3] > 0.01 || (st.bw > 0 && st.border[3] > 0.01)) {
-          const s = { ...st, fill: st.bg, stroke: st.border };
-          const it = { t: "box", x: cx, y: cy, w: round(r.width - st.bw), h: round(r.height - st.bw), r: st.radius, fill: st.bg, stroke: st.bw ? st.border : [0, 0, 0, 0], sw: st.bw, o: st.o };
-          Object.assign(it, this.token(el, s, it, `vz-shape ${cls}`, near), { u: 1 });
-          up = it.z;
-          this.push(`c:${first}`, it, el);
-        }
-        if (!el.children.length && el.textContent.trim()) {
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          const q = place(range.getBoundingClientRect()), s = st.upper ? el.textContent.trim().toUpperCase() : el.textContent.trim();
-          if (q.width) this.push(`t:${first}`, { t: "text", s, x: round(q.left), y: round(q.top + q.height / 2), a: "start", b: "central", font: `${st.weight} ${Math.round(st.size * 4) / 4}px ${family(st.family)}`, ls: st.ls ? `${st.ls}px` : "", color: st.ink, o: st.o, turn: 0, up }, el);
-        }
-      }
-    }
   }
   function tfPoint(t, x, y) { const q = t.m; return [t.x - t.pk * q.e + t.pk * (q.a * x + q.c * y + q.e), t.y - t.pk * q.f + t.pk * (q.b * x + q.d * y + q.f)]; }
 
@@ -444,7 +415,7 @@
     return len(f, n) < 0.05 ? [...it.fill.slice(0, 3), 0] : [...it.fill.slice(0, 3), it.fill[3]];
   }
   function dress(items, name) {
-    API.node = plainNode();
+    if (!API.node) API.node = plainNode();
     const dark = API.dark, T = TYPE[name], P = T[dark ? "dark" : "light"], base = dark ? BASE.dark : BASE.light, plain = SLATE[P.ink];
     const tokens = items.filter((it) => it.t === "box" || it.t === "disc" || it.t === "tri"), texts = items.filter((it) => it.t === "text"), solid = [], areas = [];
     for (const it of tokens) { it.words = []; (it.flat || it.panel ? areas : solid).push(it); it.tone = toneOf(it, it.flat ? BASE[dark ? "floorDark" : "floorLight"] : base); if (it.tone[3] < 0.6 && chroma(it.tone) < 0.14) it.tone[3] = Math.min(it.tone[3], 0.1); }      // a grey isn't a state that gives light
@@ -656,9 +627,7 @@
       let i = 0;
       const sources = [...el.querySelectorAll("svg")].filter((q) => !q.classList.contains("icon") && !q.parentNode.closest("svg"));
       this.panels(sources);
-      for (const src of sources) {
-        if (src.tagName === "svg") r.svg(src, i++); else r.cells(src, i++);
-      }
+      for (const src of sources) r.svg(src, i++);
       const items = r.end(), name = lookOf(el);
       if (name !== this.look) { this.look = name; instant = true; }
       send({ type: "items", id: this.id, items: name ? dress(items, name) : items, look: name, instant: !!instant });
@@ -711,6 +680,7 @@
     const t = theme();
     if (t.dark === API.dark) return;
     API.dark = t.dark;
+    API.node = null;
     styles = new Map();
     send({ type: "theme", theme: t });
     for (const s of stages.values()) { s.wraps.clear(); s.schedule(); if (s.ontheme) s.ontheme(); }
@@ -718,8 +688,8 @@
   API.dark = isDark();
   API.looks = Object.keys(TYPE);
   // The name of a look for a figure or for the whole page. "" is the usual one again.
-  API.setLook = (name, root = document.documentElement) => { if (name) root.dataset.look = name; else delete root.dataset.look; styles = new Map(); for (const s of stages.values()) if (root.contains(s.el)) { s.wraps.clear(); if (s.onlook) s.onlook(); s.schedule(true); } };
+  API.setLook = (name, root = document.documentElement) => { if (name) root.dataset.look = name; else delete root.dataset.look; API.node = null; styles = new Map(); for (const s of stages.values()) if (root.contains(s.el)) { s.wraps.clear(); if (s.onlook) s.onlook(); s.schedule(true); } };
   API.lookOf = lookOf;
   const asked = new URLSearchParams(location.search).get("look");      // for a test of a whole page: ?look=plain
-  if (asked) document.documentElement.dataset.look = asked;
+  if (asked === "plain" || (asked && Object.hasOwn(TYPE, asked))) document.documentElement.dataset.look = asked;
 })();
