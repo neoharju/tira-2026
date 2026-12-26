@@ -9,7 +9,7 @@
   <span class="eyebrow-dot" aria-hidden="true"></span>
   <span class="eyebrow-time"><svg class="icon"><use href="#i-clock"/></svg> {{ ui.reading_time | replace: "%d", minutes }}</span>
   {%- if page.content contains 'data-scene-id=' or page.content contains 'include scene.html' %}
-  <button type="button" class="scene-switch" role="switch" aria-checked="true" title="{{ ui.scenes_title }}" data-scene-toggle>{{ ui.scenes }}<i aria-hidden="true"></i></button>
+  {% include scene-switch.html %}
   {%- endif %}
   {%- if page.two_languages %}
   <span class="code-switch" role="group" aria-label="{{ ui.code_switch }}">

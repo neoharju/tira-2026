@@ -103,7 +103,7 @@
       }
     }
     /* Without WebGL 2, the page simply has no scenes: the figures of the chapter explain the topic without them. */
-    fail(message) { console.warn(`TiraScenes: ${this.meta.id}: ${message}`); this.gone = true; this.player.pause(); this.end(); this.fig.classList.add("is-gone"); }
+    fail(message) { console.warn(`TiraScenes: ${this.meta.id}: ${message}`); this.gone = true; this.player.pause(); this.end(); this.fig.classList.add("is-gone"); tidy(); }
     end() {
       const w = this.worker; if (!w) return;
       this.worker = null; w.postMessage({ type: "free" }); setTimeout(() => w.terminate(), 400); this.canvas.remove(); this.canvas = null; this.ready = false;
@@ -151,11 +151,15 @@
     }
   }
 
+  /* On a page without any scene, their switch has no use. */
+  function tidy() { if (!document.querySelector(".is-scene:not(.is-gone)")) document.querySelectorAll(".scene-switch").forEach((b) => b.remove()); }
+
   function start() {
     for (const fig of document.querySelectorAll("figure[data-scene-id]")) {
       const meta = metas.get(fig.dataset.sceneId);
       if (able && meta) fig.tiraScene = new Stage(fig, meta); else fig.classList.add("is-gone");
     }
+    tidy();
   }
   if (document.readyState === "complete") start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });
