@@ -89,8 +89,8 @@
   }
 
   /* ================================================================ the colours
-     Old stars in the middle are warm, and young stars outside are blue or violet. */
-  const WARM = [[1, 0.74, 0.42], [1, 0.6, 0.48]], COOL = [[0.26, 0.54, 1], [0.74, 0.36, 1]];
+     Old stars in the middle are warm, and young stars outside are blue or turquoise. */
+  const WARM = [[1, 0.74, 0.42], [1, 0.6, 0.48]], COOL = [[0.26, 0.54, 1], [0.133, 0.722, 0.812]];
   const glsl = (c) => `vec3(${c.map((v) => v.toFixed(3)).join()})`;
 
   /* ================================================================ shaders */
@@ -132,7 +132,7 @@ vec3 tone(int i) {
   vec2 q = kind(i);
   float h = chance(i, 3u);
   vec3 c = i >= first ? mix(${glsl(WARM[1])}, ${glsl(COOL[1])}, q.x > .5 ? 0. : smoothstep(.04, .5, q.y + .14 * (h - .5))) : mix(${glsl(WARM[0])}, ${glsl(COOL[0])}, q.x > .5 ? 0. : smoothstep(.04, .5, q.y + .14 * (h - .5)));
-  return h > .97 ? mix(c, vec3(1., .4, .6), .65) : h < .06 ? mix(c, vec3(1.), .55) : c;
+  return h > .97 ? mix(c, vec3(.95, .51, .31), .65) : h < .06 ? mix(c, vec3(1.), .55) : c;
 }
 `;
   const STAR_VS = `${HEAD}${CAMERA}uniform float unit, light; out vec3 tint;
@@ -141,7 +141,9 @@ void main() {
   float h = chance(gl_VertexID, 11u), shine = h > .975 ? 1. : 0.;
   gl_Position = seen(body(gl_VertexID).xyz);
   gl_PointSize = unit / gl_Position.w * (q.x > 1.5 ? 12. : 4.4 + 1.6 * h + 2.6 * shine);
-  tint = tone(gl_VertexID) * (q.x > 1.5 ? 1.8 : light * (q.x > .5 ? .5 : .55 + .9 * h * h + 3. * shine));
+  vec3 c = tone(gl_VertexID); float much = q.x > .5 ? .5 : .55 + .9 * h * h + 3. * shine;
+  if (q.x < 1.5) c = mix(c, vec3(.92, 1., 1.14) * dot(c, vec3(.3, .55, .15)), .8 * smoothstep(.02, .3, c.r - c.b) * smoothstep(1.3, .6, much));      // a faint warm star is white: a dark orange would be brown
+  tint = c * (q.x > 1.5 ? 1.8 : light * much);
 }`;
   const STAR_FS = `${HEAD}in vec3 tint; out vec4 o;
 void main() { vec2 d = gl_PointCoord * 2. - 1.; float r = dot(d, d); if (r > 1.) discard; o = vec4(tint * (exp(-4.6 * r) - .01005), 1.); }`;
@@ -242,7 +244,7 @@ void main() {
     let n = 0, first = 0, clouds = [0, 0], shift = 6, rows = 1, place = [], speed = [], kept = [], steps = 0, row = 0;
     let size = null, S = {}, visible = false, paused = false, still = false, goal = 0, running = false, last = 0, now = 0;
     let since = 0, begun = 0, gap = 1000 / RATE, budget = 1, fence = null, calm = 0, slow = 0, count = [], show = 0, end = LONG, wake = 0, told = 0, born = 0, line = 0;
-    let me = -1, pulls = [], wanted = false, held = null, push = null;
+    let me = -1, pulls = [], wanted = false, held = null, push = null, said = {}, over = false, pace = 0;
     const cam = { ...HOME }, soon = { ...HOME };
 
     const quiet = () => { count = []; born = 0; };       // after a pause, the steps in a second are counted anew
@@ -370,9 +372,9 @@ void main() {
     const done = () => { if (!fence) return true; if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(fence); fence = null; return true; };
     const tick = (time) => {
       running = false;
-      if (gl.isContextLost() || !size || !n) return;
-      const dt = Math.min(100, time - (last || time));
-      last = now = time;
+      if (over || gl.isContextLost() || !size || !n) return;
+      const dt = Math.min(100, last ? time - last : pace);
+      last = now = time; pace = 0;
       if (still) { stillTo(); return; }
       if (!visible) { last = 0; return; }
       const busy = fence !== null, ready = done();
@@ -402,16 +404,23 @@ void main() {
         soon.yaw += dt * 0.0000135;
         follow();
       } else show = Math.min(1, show + dt / 900);
-      const k = 1 - Math.exp(-dt / 160), l = held !== null ? 0 : 1 - Math.exp(-dt / 900);
-      cam.yaw += (soon.yaw - cam.yaw) * k; cam.pitch += (soon.pitch - cam.pitch) * k;
-      for (const q of ["half", "x", "y", "z"]) cam[q] += (soon[q] - cam[q]) * l;
+      // The camera only comes closer and closer to its goal. While the bodies stand still, it also arrives there: the last 0.000001 is far less than a pixel.
+      const halt = paused || held !== null, k = 1 - Math.exp(-dt / 160), l = 1 - Math.exp(-dt / 900);
+      let rest = halt && show === 1 && !fence && !(me >= 0 && pulls.length);      // a light runs along the lines to the chosen body
+      for (const [q, part] of [["yaw", k], ["pitch", k], ...(held !== null ? [] : [["half", l], ["x", l], ["y", l], ["z", l]])]) {
+        const d = soon[q] - cam[q];
+        if (halt && Math.abs(d) < 1e-6) cam[q] = soon[q]; else { cam[q] += d * part; rest = false; }
+      }
       draw();
       while (count.length > 2 && count[0] < time - 1500) count.shift();
       if (!born) born = time;
       if (time - told > 500) {
         told = time;
         const rate = count.length > 1 ? (1000 * (count.length - 1)) / (count[count.length - 1] - count[0]) : 0;
-        post({ type: "stats", n, rate, step: steps });
+        const news = rate !== said.rate || steps !== said.step || n !== said.n;
+        post((said = { type: "stats", n, rate, step: steps }));
+        // The next picture would be the same one, and the page knows all numbers. So the loop waits for the next message.
+        if (rest && !news) { last = 0; pace = dt; return; }      // the first picture after the rest is one frame later than this one
         // With less than 8 steps in a second, the bodies would jump. So it begins again with as many bodies as this GPU can do.
         const lame = rate < 8 && time - born > 2600 && !paused && held === null;
         if (lame && n <= 256) { post({ type: "slow" }); return; }        // then the page draws a still picture
@@ -446,12 +455,12 @@ void main() {
     const next = self.requestAnimationFrame ? (f) => self.requestAnimationFrame(f) : (f) => setTimeout(() => f(performance.now()), 16);
     const go = () => { if (!running) { running = true; next(tick); } };
 
-    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); post({ type: "error", message: "the context is lost" }); });
+    canvas.addEventListener("webglcontextlost", () => { over = true; }, { once: true });
     return (m) => {
       if (m.type === "size") resize(m);
-      else if (m.type === "visible") { visible = m.on; last = 0; quiet(); }
+      else if (m.type === "visible") { visible = m.on; last = pace = 0; quiet(); }
       else if (m.type === "pause") { paused = m.on; quiet(); }
-      else if (m.type === "still") { still = m.on; goal = m.step; last = 0; }
+      else if (m.type === "still") { still = m.on; goal = m.step; last = pace = 0; }
       else if (m.type === "bodies") start(m.n);
       else if (m.type === "again") start(n);
       else if (m.type === "press") {        // the pointer goes down: is there a galaxy?
@@ -496,7 +505,7 @@ void main() {
   }
   // The colour, the light and the size of each body, as in the shader.
   function looks(b, n, ink) {
-    const rand = rng(7), dark = [[[0.86, 0.45, 0.06], [0.82, 0.3, 0.22]], [[0.08, 0.32, 0.8], [0.5, 0.14, 0.78]]];
+    const rand = rng(7), dark = [[[0.92, 0.41, 0.2], [0.93, 0.63, 0]], [[0.08, 0.32, 0.8], [0.008, 0.475, 0.541]]];
     return Array.from({ length: n }, (_, i) => {
       const two = i >= b.first ? 1 : 0, k = two ? i - b.first : i, all = two ? n - b.first : b.first, few = b.clouds[two], h = rand(), g = rand(), rank = k <= few ? 0 : (k - few) / (all - few), t = clamp((rank + 0.14 * (h - 0.5) - 0.04) / 0.46, 0, 1), s = k <= few ? 0 : t * t * (3 - 2 * t), [warm, cool] = ink ? [dark[0][two], dark[1][two]] : [WARM[two], COOL[two]];
       return { c: warm.map((w, q) => w + (cool[q] - w) * s), light: k === 0 ? 1 : k <= few ? 0.36 : (0.55 + 0.45 * g) * (ink ? 1 : 0.42 + 0.58 * s), size: k === 0 ? 12 : 4.6 + 1.6 * g + (g > 0.975 ? 2.4 : 0) };
@@ -523,14 +532,14 @@ void main() {
     g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
     if (me >= 0) {
       const [x, y] = at(me);
-      g.strokeStyle = ink ? "#8a5a00" : "#ffdc96";
+      g.strokeStyle = ink ? "#0f172a" : "#ffdc96";
       for (const [j, q] of pulls) { const [a, b] = at(j); g.globalAlpha = 0.3 + 0.7 * q; g.lineWidth = 0.7 + 1.9 * q; g.beginPath(); g.moveTo(x, y); g.lineTo(a, b); g.stroke(); }
       g.globalAlpha = 1; g.lineWidth = 1.8; g.beginPath(); g.arc(x, y, 9 * clamp(pic[2] / 560, 0.72, 2.4), 0, 2 * Math.PI); g.stroke();
     }
     g.restore();
     if (ink) { g.lineWidth = 0.8; g.strokeStyle = "#9aa4b8"; box([x0 + 0.4, y0 + 0.4, pw - 0.8, ph - 0.8], 8.6); g.stroke(); }
     // The square of all pairs.
-    const s = Math.max(4, Math.round(square[2] * dpr)), data = new ImageData(s, s), out = data.data, ground = ink ? [1, 1, 1] : [0.02, 0.028, 0.075], cool = ink ? [[0.08, 0.32, 0.8], [0.5, 0.14, 0.78]] : COOL, mid = me < 0 ? -1e6 : ((me + 0.5) / n) * s;
+    const s = Math.max(4, Math.round(square[2] * dpr)), data = new ImageData(s, s), out = data.data, ground = ink ? [1, 1, 1] : [0.02, 0.028, 0.075], cool = ink ? [[0.08, 0.32, 0.8], [0.008, 0.475, 0.541]] : COOL, mid = me < 0 ? -1e6 : ((me + 0.5) / n) * s;
     for (let y = 0; y < s; y++) {
       const row = Math.abs(y + 0.5 - mid) < 4 * dpr, i = 4 * (row ? me : Math.min(n - 1, Math.floor(((y + 0.5) * n) / s)));
       for (let x = 0; x < s; x++) {
@@ -541,7 +550,7 @@ void main() {
     }
     const small = document.createElement("canvas"); small.width = small.height = s; small.getContext("2d").putImageData(data, 0, 0);
     g.save(); box(square, 6); g.clip(); g.drawImage(small, square[0], square[1], square[2], square[3]); g.restore();
-    if (me >= 0) { g.lineWidth = 1.2; g.strokeStyle = ink ? "#8a5a00" : "#ffd980"; for (const d of [-4.6, 4.6]) { g.beginPath(); g.moveTo(square[0], square[1] + mid / dpr + d); g.lineTo(square[0] + square[2], square[1] + mid / dpr + d); g.stroke(); } }
+    if (me >= 0) { g.lineWidth = 1.2; g.strokeStyle = ink ? "#0f172a" : "#ffd980"; for (const d of [-4.6, 4.6]) { g.beginPath(); g.moveTo(square[0], square[1] + mid / dpr + d); g.lineTo(square[0] + square[2], square[1] + mid / dpr + d); g.stroke(); } }
     if (ink) { g.lineWidth = 0.8; g.strokeStyle = "#9aa4b8"; box([square[0] + 0.4, square[1] + 0.4, square[2] - 0.8, square[3] - 0.8], 5.6); g.stroke(); }
   }
   function plain(canvas, post) {
@@ -592,9 +601,29 @@ void main() {
   }
   if (typeof document !== "undefined") { window.TiraGalaxy = { plain, paper }; return; }
 
-  const post = (m) => self.postMessage(m);
-  let handle = null;
-  self.onmessage = ({ data: m }) => {
-    try { if (m.type === "init") handle = engine(m.canvas, post); else if (handle) handle(m); } catch (e) { handle = null; post({ type: "error", message: String((e && e.message) || e) }); }
-  };
+  /* After a lost context, a new engine begins again with the newest message of each of these kinds. If the context does not
+     come back, the page draws a still picture. */
+  const KEPT = ["size", "still", "bodies", "visible", "pause"], newest = {};
+  const post = (m) => { if (m.type === "less") newest.bodies = { type: "bodies", n: m.n }; self.postMessage(m); };
+  let handle = null, canvas = null, wait = 0;
+  const attempt = (f) => { try { f(); } catch (e) { handle = null; post({ type: "error", message: String((e && e.message) || e) }); } };
+  self.onmessage = ({ data: m }) => attempt(() => {
+    if (m.type === "init") {
+      canvas = m.canvas;
+      canvas.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();      // without this, the context never comes back
+        handle = null;
+        wait = setTimeout(() => post({ type: "error", message: "the context is lost" }), 4000);
+      });
+      canvas.addEventListener("webglcontextrestored", () => attempt(() => {
+        clearTimeout(wait);
+        handle = engine(canvas, post);
+        for (const k of KEPT) if (newest[k]) handle(newest[k]);
+      }));
+      handle = engine(canvas, post);
+      return;
+    }
+    if (KEPT.includes(m.type)) newest[m.type] = m;
+    if (handle) handle(m);
+  });
 })();

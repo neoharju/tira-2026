@@ -662,7 +662,7 @@ if (d < dist[v]) { dist[v] = d; heap.push(make_key(d + h(v), v)); }`;
     const snap = (say, line, more) => { heap.sort((a, b) => a.g + a.h - b.g - b.h || a.v - b.v); frames.push({ heap: heap.slice(), dist: [...dist], parent: [...parent], done: [...done], say, line, u: -1, ...more }); };
     dist[s] = 0;
     put(s);
-    snap(star ? `We start with the node s = ${s}. Its key is g + h = 0 + ${h[s]}. The blue part of a bar is **g(v)**, the distance from s, and the violet part is **h(v)**, the bound for the rest of the way.` : `We start with the node s = ${s}. Here h(v) = 0 for every node, so the key is only the distance from s. This is Dijkstra's algorithm.`, []);
+    snap(star ? `We start with the node s = ${s}. Its key is g + h = 0 + ${h[s]}. The blue part of a bar is **g(v)**, the distance from s, and the turquoise part is **h(v)**, the bound for the rest of the way.` : `We start with the node s = ${s}. Here h(v) = 0 for every node, so the key is only the distance from s. This is Dijkstra's algorithm.`, []);
     while (heap.length) {
       const q = heap.shift(), u = q.v;
       if (done[u]) { snap(`This key of node ${u} is old, because the node is already settled. We skip it.`, [1, 2], { u, out: q }); continue; }
@@ -851,7 +851,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   /* A city whose streets are a grid, and a way of light from A to B. A worker of its own draws it with WebGL 2 (city-worker.js).
      The page writes the formula and has a handle on each point, which the reader can drag or move with the arrow keys. Without
      WebGL 2, the same file draws a flat map in the page. */
-  const STREETS = new URL("city-worker.js?v=1", document.currentScript.src);
+  const STREETS = new URL("city-worker.js?v=63ecc425be", document.currentScript.src);
   let cityScript = null;
   const loadCity = () => (cityScript ||= new Promise((done, fail) => { const e = document.createElement("script"); e.src = STREETS; e.onload = done; e.onerror = fail; document.head.append(e); }));
   register("manhattan-distance", (fig) => {
@@ -1068,12 +1068,12 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     // In the order of the chapter, several nodes share a caption. All other orders have a single one.
     const STORY = [
       [[0, 10], "We can simply remove nodes 0 and 10 because the direct road between their neighbours (green) is shorter than the path through them (blue)."],
-      [[4, 6], "Removing nodes 4 and 6 leaves two gaps in the highway (yellow). Since any way around would be longer, we close the gaps with shortcuts (violet)."],
+      [[4, 6], "Removing nodes 4 and 6 leaves two gaps in the highway (yellow). Since any way around would be longer, we close the gaps with shortcuts (turquoise)."],
       [[8], "Node 8 has three neighbours, giving us three pairs to check. The shortcut through node 4 (green) already takes care of one pair, but the other two need shortcuts of their own."],
       [[9], "Although node 9 has three neighbours as well, we don't need any more shortcuts: the paths over the existing ones (green) are always shorter."],
       [[1, 11, 2, 3, 7], "The rest is easy: by the time we get to the remaining nodes, they have only one neighbour left and no path can run through them."],
       [[5], "Node 5 in the middle of the highway comes last and ends up at the top. Every edge on the right now leads from a less important node to a more important one."]];
-    const RULE = "If there's a path around the node (green) that isn't longer than the one through it (blue), we don't need a shortcut. Otherwise we add one (violet).";
+    const RULE = "If there's a path around the node (green) that isn't longer than the one through it (blue), we don't need a shortcut. Otherwise we add one (turquoise).";
     const needs = (n) => { const all = n === 1 ? "one shortcut" : `${inWords(n)} shortcuts`; return n > 4 ? `Your order needs ${all}. The one in the chapter gets by with four.` : n === 4 ? `Your order needs ${all}, just like the one in the chapter.` : `Your order needs only ${all}. That's better than the one in the chapter, which needs four.`; };
     function steps() {
       const K = new Contraction(SMALL.g), frames = [], level = new Array(12).fill(-1), low = [];
@@ -1184,8 +1184,8 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     const end = frames[frames.length - 1];
     if (end.meet && frames.filter((f) => f.meet).length === 1) { end.say = met; found = "this path"; }
     const jumps = path.slice(1).map((v, i) => mid(path[i], v)).filter((m) => m >= 0).sort((a, b) => a - b), n = jumps.length;      // on this map, never more than two
-    const edges = ["", " One of its edges is a shortcut (violet).", " Two of its edges are shortcuts (violet)."][n], using = ["", ", using one shortcut (violet) on the way", ", using two shortcuts (violet) on the way"][n];
-    say = path.length === 2 ? `In the hierarchy, ${found} is a single edge${n ? `: the shortcut from ${s} to ${t} (violet)` : ""}.`
+    const edges = ["", " One of its edges is a shortcut (turquoise).", " Two of its edges are shortcuts (turquoise)."][n], using = ["", ", using one shortcut (turquoise) on the way", ", using two shortcuts (turquoise) on the way"][n];
+    say = path.length === 2 ? `In the hierarchy, ${found} is a single edge${n ? `: the shortcut from ${s} to ${t} (turquoise)` : ""}.`
       : top === t ? `In the hierarchy, ${found} only climbs, because the target is its highest node.${edges}` : top === s ? `In the hierarchy, ${found} only descends, because the start is its highest node.${edges}`
         : `In the hierarchy, ${found} climbs to node ${top} and then descends to the target${using}.`;
     snap({ path: path.slice() });
@@ -1405,7 +1405,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     function cityFrames() {
       const n = city.length, few = city.filter((q) => q.now.length < THREADS).length, thin = city.findIndex((q) => q.now.length < THREADS), { late, all } = drawCity;
       return readable(range(n + 1).map((i) => ({ say: i === n ? `The colour shows the round, from blue (first) to yellow (last). Of the 100 most important nodes, ${late} lie on an avenue or a highway, compared to ${all} % of all nodes.`
-        : i === 0 ? "There are so many nodes in the first round (yellow) that all threads have plenty to do." : i < thin ? "Round by round, the streets give way to shortcuts (violet), until hardly anything else is left."
+        : i === 0 ? "There are so many nodes in the first round (yellow) that all threads have plenty to do." : i < thin ? "Round by round, the streets give way to shortcuts (turquoise), until hardly anything else is left."
           : `Unfortunately, the rounds also become smaller. In ${few} of the ${n}, there aren't enough nodes for all ${inWords(THREADS)} threads.` })), 420);
     }
     function open() {

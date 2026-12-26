@@ -18,7 +18,6 @@
   const SPECTRAL_CORE_GLSL = `
 // Cauchy optical dispersion presets: vec3(A, B, C) for n(λ) = A + B/λ² + C/λ⁴ (λ in μm)
 const vec3 CAUCHY_WATER   = vec3(1.3240, 0.00305, 0.00009);
-const vec3 CAUCHY_CROWN   = vec3(1.5046, 0.00420, 0.00012);
 const vec3 CAUCHY_FLINT   = vec3(1.7420, 0.01350, 0.00110);
 const vec3 CAUCHY_CRYSTAL = vec3(1.6200, 0.02200, 0.00240);
 const vec3 CAUCHY_DIAMOND = vec3(2.3750, 0.02850, 0.00380);
@@ -390,23 +389,28 @@ void main() {
 }
 `;
 
-  function compileProgram(gl, vsSrc, fsSrc, tfVaryings) {
+  /* A program { p, u }: the program and the places of its uniforms. compilePrograms() takes { name: [vertex shader, fragment
+     shader, outputs for transform feedback] }. It starts all compilers first and asks for the results after that, because a
+     question waits for the answer. So the browser can compile the programs at the same time. */
+  function startProgram(gl, vsSrc, fsSrc, tfVaryings) {
     const p = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, vsSrc], [gl.FRAGMENT_SHADER, fsSrc]]) {
+    const shaders = [[gl.VERTEX_SHADER, vsSrc], [gl.FRAGMENT_SHADER, fsSrc]].map(([type, src]) => {
       const sh = gl.createShader(type);
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-        throw new Error(gl.getShaderInfoLog(sh) + "\n" + src.split("\n").map((l, i) => `${i + 1}: ${l}`).slice(0, 120).join("\n"));
-      }
       gl.attachShader(p, sh);
-      gl.deleteShader(sh);
-    }
+      return [sh, src];
+    });
     if (tfVaryings) gl.transformFeedbackVaryings(p, tfVaryings, gl.SEPARATE_ATTRIBS);
     gl.linkProgram(p);
+    return { p, shaders };
+  }
+  function finishProgram(gl, { p, shaders }) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
-      throw new Error(gl.getProgramInfoLog(p));
+      const bad = shaders.find(([sh]) => !gl.getShaderParameter(sh, gl.COMPILE_STATUS));
+      throw new Error(bad ? `${gl.getShaderInfoLog(bad[0])}\n${bad[1].split("\n").map((l, i) => `${i + 1}: ${l}`).slice(0, 120).join("\n")}` : gl.getProgramInfoLog(p));
     }
+    for (const [sh] of shaders) gl.deleteShader(sh);
     const u = {};
     for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
       const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
@@ -414,10 +418,14 @@ void main() {
     }
     return { p, u };
   }
+  const compileProgram = (gl, vsSrc, fsSrc, tfVaryings) => finishProgram(gl, startProgram(gl, vsSrc, fsSrc, tfVaryings));
+  function compilePrograms(gl, sources) {
+    const started = Object.entries(sources).map(([name, source]) => [name, startProgram(gl, ...source)]);
+    return Object.fromEntries(started.map(([name, job]) => [name, finishProgram(gl, job)]));
+  }
 
   function createTFParticles(gl, count, boundsMin, boundsMax) {
-    const upd = compileProgram(gl, TF_UPDATE_VS, TF_UPDATE_FS, ["vPosLife", "vVelSeed"]);
-    const drw = compileProgram(gl, TF_DRAW_VS, TF_DRAW_FS);
+    const { upd, drw } = compilePrograms(gl, { upd: [TF_UPDATE_VS, TF_UPDATE_FS, ["vPosLife", "vVelSeed"]], drw: [TF_DRAW_VS, TF_DRAW_FS] });
     const posInit = new Float32Array(count * 4);
     const velInit = new Float32Array(count * 4);
     let s = 1337;
@@ -577,13 +585,76 @@ float sampleTiled3D(sampler2D fieldTex, ivec3 p, ivec3 dims, int slicesPerRow) {
 }
 `;
 
+  /* ============================================================== THE COLOURS
+     The last step of every figure, on linear light after the tone mapping. No pixel is purple: a hue between blue and red goes
+     to the nearest blue or red, at the same lightness (OKLab). A dispersed light also has such hues at the short end of its
+     spectrum. And none is brown: brown is a dark orange, so where a warm light gets weak, it loses its hue.
+     clean(c, 0.) is for a painted picture. It only takes the purple out. */
+  const CLEAN_GLSL = `vec3 clean(vec3 c, float most) {
+  vec3 q = pow(max(mat3(.4122214708, .2119034982, .0883024619, .5363325363, .6806995451, .2817188376, .0514459929, .1073969566, .6299787005) * c, 0.), vec3(1. / 3.));
+  float L = dot(q, vec3(.2104542553, .7936177850, -.0040720468)); vec2 h = vec2(dot(q, vec3(1.9779984951, -2.4285922050, .4505937099)), dot(q, vec3(.0259040371, .7827717662, -.8086757660)));
+  float C = length(h); if (C < 1e-4) return c;
+  float night = 1. - smoothstep(.32, .50, L);                          // in the dark, a grey is a dark blue, like the floor. Beside it, a real grey would look brown
+  h = mix(h, vec2(-.23, -.97) * min(C, .036) * night, .94 * smoothstep(.02, .17, h.x / C) * smoothstep(.10, .28, -h.y / C));
+  // Blue light on a white floor would look like lavender. A pale blue is a sky blue here.
+  float C2 = max(length(h), 1e-5); h.x = mix(h.x, min(h.x, -.32 * C2), smoothstep(.55, .85, -h.y / C2) * smoothstep(.58, .78, L));
+  // A dark orange or a dark yellow is brown. Where such a light gets weak, it loses its hue and becomes cool, as for our eyes in the dark.
+  float turn = h.y / C2, brown = most * smoothstep(.55, .68, turn) * smoothstep(-.52, -.36, h.x / C2) * (1. - smoothstep(.55, .66, L));
+  h = mix(h, vec2(-.05, -.22) * min(C2, .10), brown);
+  // Its neighbours: a dark lime would be olive, and a dark red a kind of brown. They become green and crimson.
+  float side = h.x / C2, olive = most * step(0., h.y) * smoothstep(.34, .46, -side) * (1. - smoothstep(.80, .87, -side)) * (1. - smoothstep(.50, .64, L)), ember = most * step(0., h.x) * smoothstep(.28, .38, turn) * (1. - smoothstep(.58, .68, turn)) * (1. - smoothstep(.40, .56, L));
+  h = mix(mix(h, vec2(-.866, .5) * C2, olive), vec2(.97, .24) * C2, ember);
+  h = mix(h, vec2(-.0075, -.032), night * (1. - smoothstep(.012, .05, length(h))));
+  q = vec3(L) + vec3(.3963377774 * h.x + .2158037573 * h.y, -.1055613458 * h.x - .0638541728 * h.y, -.0894841775 * h.x - 1.2914855480 * h.y);
+  return max(mat3(4.0767416621, -1.2684380046, -.0041960863, -3.3077115913, 2.6097574011, -.7034186147, .2309699292, -.3413193965, 1.7076147010) * (q * q * q), 0.);
+}
+vec3 clean(vec3 c) { return clean(c, 1.); }
+`;
+
+  /* ============================================================== THE GLOW
+     Dual filtering (Kawase): each pass down makes the picture half as large, and each pass up makes it twice as large. A light
+     of `uThreshold` does not glow, and one of `knee` times as much glows in full. A picture can use only a part of its
+     texture, up to uMaxUV. */
+  const FULL_VS = `#version 300 es
+precision highp float;
+out vec2 vUV;
+void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+  const kawaseDownFS = (knee) => `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uTexel, uMaxUV; uniform float uThreshold; in vec2 vUV; out vec4 o;
+vec3 s(vec2 q) { vec3 c = texture(uTex, clamp(q, uTexel, uMaxUV - uTexel)).rgb; return uThreshold > 0. ? c * smoothstep(uThreshold, uThreshold * ${knee}, max(max(c.r, c.g), c.b)) : c; }
+void main() { vec2 u = vUV * uMaxUV; o = vec4((s(u) * 4. + s(u - uTexel) + s(u + uTexel) + s(u + vec2(uTexel.x, -uTexel.y)) + s(u + vec2(-uTexel.x, uTexel.y))) / 8., 1.); }`;
+  const KAWASE_UP_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uTexel, uMaxUV; in vec2 vUV; out vec4 o;
+vec3 s(vec2 q) { return texture(uTex, clamp(q, uTexel, uMaxUV - uTexel)).rgb; }
+void main() { vec2 u = vUV * uMaxUV, h = uTexel * .5;
+  o = vec4((s(u + vec2(-h.x * 2., 0.)) + s(u + vec2(-h.x, h.y)) * 2. + s(u + vec2(0., h.y * 2.)) + s(u + h) * 2. + s(u + vec2(h.x * 2., 0.)) + s(u + vec2(h.x, -h.y)) * 2. + s(u + vec2(0., -h.y * 2.)) + s(u - h) * 2.) / 12., 1.); }`;
+
+  /* The newest numbers of a measurement, without a new array in each frame. */
+  class Ring {
+    constructor(room) { this.all = new Float64Array(room); this.count = 0; }
+    add(v) { this.all[this.count++ % this.all.length] = v; }
+    clear() { this.count = 0; }
+    newest(most = this.all.length) {      // the oldest of them comes first
+      const n = Math.min(most, this.count, this.all.length);
+      return Array.from({ length: n }, (_, i) => this.all[(this.count - n + i) % this.all.length]);
+    }
+  }
+
   self.TiraSpectral = {
     SPECTRAL_CORE_GLSL,
     MULTI_VOLUME_GLSL,
     NEWTON_SSR_GLSL,
     TEMPORAL_CLIP_FS,
     GPU_MARCHING_ISO_GLSL,
+    CLEAN_GLSL,
+    FULL_VS,
+    kawaseDownFS,
+    KAWASE_UP_FS,
+    Ring,
     compileProgram,
+    compilePrograms,
     createTFParticles,
   };
 })();

@@ -8,8 +8,8 @@ target_include_directories(w28 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # ScalarGroup stays scalar and SseGroup is your SIMD code.
 set_source_files_properties(task2_swiss.cpp task3_swiss_erase.cpp task5_batch.cpp PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w28_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w28_test PRIVATE w28 doctest::doctest)
+add_executable(w28_test test.cpp)
+target_link_libraries(w28_test PRIVATE w28 tira_test_main doctest::doctest)
 
 add_executable(w28_bench bench.cpp)
 target_link_libraries(w28_bench PRIVATE w28)

@@ -360,7 +360,7 @@ void main() {
   vec2 u = q / R; vec3 n = vec3(u, sqrt(max(1. - dot(u, u), 0.)));
   float l = max(dot(n, normalize(vec3(-.45, .75, .7))), 0.);
   if (uDark > .5) o = vec4(vCol.rgb * (.45 + .75 * l + 2.4 * vCap.w) * a, 0.);
-  else o = vec4(mix(vec3(1.), vCol.rgb * (.82 + .3 * l), min(a * (.95 + .4 * vCap.w), 1.)), 1.);      // the light theme multiplies, like ink on paper
+  else o = vec4(mix(vec3(1.), vCol.rgb * mix(.82 + .3 * l, 1.08, smoothstep(.12, .42, min(vCol.r, vCol.g) - vCol.b)), min(a * (.95 + .4 * vCap.w), 1.)), 1.);      // the light theme multiplies, like ink on paper. A yellow point has no shadow, because a dark yellow is a brown
 }`;
   /* A line between two places. With a moment, it grows from its first end to the second one. */
   const LINE_VS = `${HEAD}

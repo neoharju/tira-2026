@@ -78,7 +78,7 @@ collections:
     permalink: /:title/
     lang: en
     nav_title: Part VI
-    nav_subtitle: Weeks 41–48
+    nav_subtitle: Weeks 41–49
     name: GPU Programs
     about: We take the algorithms of the earlier parts to a processor that runs tens of thousands of threads at the same time.
     scene: threads

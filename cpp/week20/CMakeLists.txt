@@ -7,8 +7,8 @@ target_include_directories(w20 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The scalar baseline and task 6 are compiled without automatic vectorization.
 set_source_files_properties(baseline_scalar.cpp task6_min_plus.cpp PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w20_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w20_test PRIVATE w20 doctest::doctest)
+add_executable(w20_test test.cpp)
+target_link_libraries(w20_test PRIVATE w20 tira_test_main doctest::doctest)
 
 add_executable(w20_bench bench.cpp)
 target_link_libraries(w20_bench PRIVATE w20)

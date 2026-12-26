@@ -287,3 +287,13 @@ week48:
     43: the radix sort and the merge
     44: the breadth-first search
     46: k-means
+week49:
+  short: quantum circuits
+  needs:
+    25: memory bandwidth and NUMA
+    27: furthest-in-the-future eviction
+    30: bit deposit with pdep
+    33: intensity, blocking and cache sets
+    34: array and struct layouts
+    42: tiles in the shared memory
+    48: splitting state across GPUs

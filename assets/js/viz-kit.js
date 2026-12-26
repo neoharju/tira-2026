@@ -64,7 +64,7 @@
   const allLayers = new Set();
   V.onPaper(() => allLayers.forEach((q) => { if (q.board.wrap.isConnected) q.sample(true); else allLayers.delete(q); }), true);
 
-  // A colour for a value from 0 to 1: blue, violet, pink, orange, yellow.
+  // A colour for a value from 0 to 1: blue, turquoise, green, lime, yellow.
   const ramp = (v) => { const u = Math.min(3.9999, Math.max(0, v) * 4), i = Math.floor(u); return `color-mix(in srgb, var(--vz-r${i + 1}) ${r2((u - i) * 100)}%, var(--vz-r${i}))`; };
 
   const T = V.lang === "en" ? {
@@ -129,6 +129,7 @@
       if (stage && !stage.onresize) {
         stage.onresize = () => this.layers.forEach((l) => l.frame());
         stage.ontheme = () => this.layers.forEach((l) => l.repaint());
+        stage.onlook = () => this.layers.forEach((l) => l.relook && l.relook());
         stage.onfallback = () => this.layers.forEach((l) => { l.stage = null; l.sample(); });
         this.wrap.addEventListener("scroll", stage.onresize, { passive: true });      // a narrow screen can move the board sideways
       }
@@ -151,7 +152,7 @@
     resolve(list) {
       const probe = h("i", {});
       this.stage.appendChild(probe);
-      const out = list.map((c) => { probe.style.color = c; return window.TiraGPU.color(getComputedStyle(probe).color); });
+      const out = list.map((c) => { probe.style.color = c; return window.TiraGPU.paint(getComputedStyle(probe).color); });
       probe.remove();
       return out;
     }
@@ -827,9 +828,10 @@
      board goes from `from` to `to`, and lines of the same colour melt together. A line without a length is a drop around one node. */
   class Pool {
     constructor(board, colours, { width = 60, rim = 1.6, tint = 15, edge = 46 } = {}) {
-      const mix = (c, share) => `color-mix(in srgb, ${c} ${share}%, var(--fig))`;
+      // A weak orange is brown on the dark ground and beige on the light one. So viz.css has --vz-c0-weak for what is inside, and the rim says the colour.
+      const mix = (c, share) => `color-mix(in srgb, ${c} ${share}, var(--fig))`, weak = (c) => c.replace(/var\((--vz-c[03])\)/g, "var($1-weak, var($1))");
       this.n = colours.length;
-      this.lines = new Lines(board, [...colours.map((c) => [mix(c, edge), width]), ...colours.map((c) => [mix(c, tint), width - 2 * rim])], { light: 0 });
+      this.lines = new Lines(board, [...colours.map((c) => [mix(c, `var(--vz-rim, ${edge}%)`), width]), ...colours.map((c) => [mix(weak(c), `${tint}%`), width - 2 * rim])], { light: 0 });
     }
     set(list) {
       const both = (f) => [...list.map((q) => f(q, 0)), ...list.map((q) => f(q, this.n))];      // first all rims, then what is inside
@@ -956,7 +958,8 @@
     own.append(canvas, hit);
     host.append(own);
 
-    let worker = null, alive = false, visible = false, active = true, lastW = 0, lastH = 0, lastDpr = 0;
+    let worker = null, alive = true, visible = false, active = true, lastW = 0, lastH = 0, lastDpr = 0;
+    const queue = [];
     const pendingStats = new Map();
     const regKey = id || `${fig.dataset.viz || "fig"}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -978,21 +981,28 @@
         hues: [0, 1, 2, 3, 5, 6].map((i) => of(`--vz-c${i}`, "#2a78d6")),
       };
     };
-    const send = (m, transfer) => { if (worker && alive) worker.postMessage(m, transfer || []); };
+    const send = (m, transfer) => {
+      if (!alive) return;
+      if (worker) { worker.postMessage(m, transfer || []); return; }
+      queue.push([m, transfer || []]);
+    };
     const syncSize = () => {
-      if (!alive || !active) return;
+      if (!worker || !alive || !active) return;
       const rect = own.getBoundingClientRect();
       const rw = Math.round(rect.width), rh = Math.round(rect.height), dpr = Math.min(2, window.devicePixelRatio || 1);
       if (rw < 2 || rh < 2) return;
       if (rw === lastW && rh === lastH && dpr === lastDpr) return;
       lastW = rw; lastH = rh; lastDpr = dpr;
-      send({ type: "size", w: rw, h: rh, dpr, phone: fig.clientWidth < 560 });
+      worker.postMessage({ type: "size", w: rw, h: rh, dpr, phone: fig.clientWidth < 560 });
     };
-    const syncVis = () => send({ type: "visible", on: active && visible && !document.hidden });
+    const syncVis = () => {
+      if (worker && alive) worker.postMessage({ type: "visible", on: active && visible && !document.hidden });
+    };
 
     const fail = (why) => {
       if (!alive) return;
       alive = false;
+      queue.length = 0;
       console.warn(`TiraWorker [${regKey}]: falling back to 2D/SVG:`, why);
       if (worker) { try { worker.terminate(); } catch { /* ignore */ } worker = null; }
       own.remove();
@@ -1002,42 +1012,55 @@
       if (onFail) onFail(why);
     };
 
-    try {
-      worker = new Worker(url);
-      const off = canvas.transferControlToOffscreen();
-      alive = true;
-      worker.onerror = (e) => { e.preventDefault(); fail(e.message || "worker error"); };
-      worker.onmessage = ({ data: m }) => {
-        if (m.type === "error") { fail(m.message || "WebGL worker error"); return; }
-        if (m.type === "stats") {
-          const res = pendingStats.get(m.token);
-          if (res) { pendingStats.delete(m.token); res(m); }
-          return;
-        }
-        if (m.type === "drawn") {
-          canvas.style.opacity = 1;
-          if (active) host.classList.add("has-worker-gpu");
-          if (onReady) onReady();
-        }
-        if (onMessage) onMessage(m);
-      };
-      worker.postMessage({ type: "init", canvas: off }, [off]);
-      send({ type: "calm", on: reduced.matches });
-      send(palette());
-      syncSize();
-      syncVis();
-    } catch (err) {
-      fail(err && err.message || err);
-      return null;
-    }
+    /* Start the worker only when the stage nears the viewport, replaying queued state messages. */
+    const boot = () => {
+      if (worker || !alive) return;
+      try {
+        worker = new Worker(url);
+        const off = canvas.transferControlToOffscreen();
+        worker.onerror = (e) => { e.preventDefault(); fail(e.message || "worker error"); };
+        worker.onmessage = ({ data: m }) => {
+          if (m.type === "error") { fail(m.message || "WebGL worker error"); return; }
+          if (m.type === "stats") {
+            const res = pendingStats.get(m.token);
+            if (res) { pendingStats.delete(m.token); res(m); }
+            return;
+          }
+          if (m.type === "drawn") {
+            canvas.style.opacity = 1;
+            if (active) host.classList.add("has-worker-gpu");
+            if (onReady) onReady();
+          }
+          if (onMessage) onMessage(m);
+        };
+        worker.postMessage({ type: "init", canvas: off }, [off]);
+        worker.postMessage({ type: "calm", on: reduced.matches });
+        worker.postMessage(palette());
+        syncSize();
+        syncVis();
+        for (const [m, transfer] of queue.splice(0)) worker.postMessage(m, transfer);
+      } catch (err) {
+        fail((err && err.message) || err);
+      }
+    };
 
     const ro = new ResizeObserver(() => syncSize());
     ro.observe(own);
-    const io = new IntersectionObserver((es) => { visible = es[es.length - 1].isIntersecting; syncVis(); }, { rootMargin: "120px 0px" });
+    const io = new IntersectionObserver((es) => {
+      visible = es[es.length - 1].isIntersecting;
+      if (visible && active && !worker) boot();
+      else syncVis();
+    }, { rootMargin: "240px 0px" });
     io.observe(own);
     document.addEventListener("visibilitychange", syncVis);
-    reduced.addEventListener("change", () => send({ type: "calm", on: reduced.matches }));
-    new MutationObserver(() => send(palette())).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    reduced.addEventListener("change", () => { if (worker && alive) worker.postMessage({ type: "calm", on: reduced.matches }); });
+    let lastDark = document.documentElement.classList.contains("dark");
+    new MutationObserver(() => {
+      const dark = document.documentElement.classList.contains("dark");
+      if (dark === lastDark) return;
+      lastDark = dark;
+      if (worker && alive) worker.postMessage(palette());
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
     const api = {
       own, canvas, hit,
@@ -1048,7 +1071,10 @@
         active = !!on;
         own.hidden = !active;
         host.classList.toggle("has-worker-gpu", alive && active && canvas.style.opacity === "1");
-        if (active) { lastW = lastH = 0; syncSize(); }
+        if (active) {
+          if (visible && !worker) boot();
+          else { lastW = lastH = 0; syncSize(); }
+        }
         syncVis();
       },
       stats(reset = false) {
@@ -1056,7 +1082,7 @@
         return new Promise((resolve) => {
           const token = ++statsTok;
           pendingStats.set(token, resolve);
-          send({ type: "stats", token, reset });
+          worker.postMessage({ type: "stats", token, reset });
           setTimeout(() => { if (pendingStats.has(token)) { pendingStats.delete(token); resolve(null); } }, 1500);
         });
       },

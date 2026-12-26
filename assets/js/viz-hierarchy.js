@@ -8,7 +8,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced, h } = V;
   const { Board, tools, facts, film, replay, swap, comma, range, rng, shuffle } = V.kit;
-  const WORKER = new URL("hierarchy-worker.js?v=1", document.currentScript.src), noGpu = /[?&]gpu=off\b/.test(location.search);
+  const WORKER = new URL("hierarchy-worker.js?v=030b749ef4", document.currentScript.src), noGpu = /[?&]gpu=off\b/.test(location.search);
   const narrow = (fig) => fig.clientWidth < 560, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const FONT = (() => { const s = document.querySelector("script[data-font-sans]"); return s ? new URL(s.dataset.fontSans, location.href).href : ""; })();
 
@@ -433,7 +433,7 @@
       { ...ALL, cut: 1, w1: 0, w2: 0, w3: 0, ms: 1500, say: "Cutting both halves once more gives the four cells of level 3, separated by walls. The two ends of a road that was cut become boundary nodes (the towers).", facts: parts(0) },
       { ...ALL, cut: 2, w1: 0, w2: 0, w3: 0, ms: 1500, say: "Each of these cells is divided into four cells of level 2, with lower walls.", facts: parts(1) },
       { ...ALL, w1: 0, w2: 0, w3: 0, ms: 1500, say: "One more round of cuts leads to the small cells of level 1. So far, the travel times haven't played any role.", facts: parts(2) },
-      { ...ALL, w2: 0, w3: 0, ms: 1500, say: "Only the customization requires the travel times. Within each small cell, we compute the distances between the boundary nodes (violet), working on many cells in parallel.", facts: pairs(0) },
+      { ...ALL, w2: 0, w3: 0, ms: 1500, say: "Only the customization requires the travel times. Within each small cell, we compute the distances between the boundary nodes (turquoise), working on many cells in parallel.", facts: pairs(0) },
       { ...ALL, w3: 0, ms: 1500, say: "For the cells of level 2, the distances are computed from those of the small cells inside them.", facts: pairs(1) },
       { ...ALL, ms: 1500, say: "Likewise, the distances of level 3 are computed from those of level 2.", facts: pairs(2) },
       ...seek(),

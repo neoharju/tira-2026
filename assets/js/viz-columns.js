@@ -1,5 +1,5 @@
 /* Figures for chapter 47: a query on the GPU. The chapter is only in English, and its code is only C++.
-   The five columns of the sales have the same colours in all figures: day is blue, product is violet, quantity is pink, price is
+   The five columns of the sales have the same colours in all figures: day is blue, product is turquoise, quantity is lime, price is
    orange, and discount is yellow. What stays is green or bright, and what is out is pale. Red is only for work that is lost: lanes
    that wait, and attempts that fail. The small examples run the algorithms of the chapter in the browser, also after a change by the
    reader. Rows, slots, steps and bytes are counted. */
@@ -1130,7 +1130,7 @@
     }
     function draw(f, instant) {
       const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "end", f: F, ...m }), now = !instant && last !== null && last !== f.step, [b0, b1] = span(), n = b1 - b0;
-      if (!field) { field = new Lines(board, [[mix("var(--vz-c7)", 20), THICK], ["var(--vz-c3)", THICK], [mix("var(--vz-c3)", 26), THICK + 0.9], ["var(--vz-c2)", THICK]], { fade: 0.004, order: true }); loads = new Lines(board, [[mix("var(--vz-c7)", 14), THICK], ...ORDER.map((q) => [TONE[q], THICK])], { fade: 0.004 }); }
+      if (!field) { field = new Lines(board, [[mix("var(--vz-c7)", 20), THICK], ["var(--vz-c3)", THICK], [mix("var(--vz-c7)", 62), THICK + 0.9], ["var(--vz-c2)", THICK]], { fade: 0.004, order: true }); loads = new Lines(board, [[mix("var(--vz-c7)", 14), THICK], ...ORDER.map((q) => [TONE[q], THICK])], { fade: 0.004 }); }
       if (!last || f.fresh) block();
       board.clock(f.step >= 2 ? 1 : 0, now && f.step === 2 ? 9 : 0);
       // The five columns. What the kernel reads is bright.
@@ -1165,7 +1165,7 @@
       show([["blocks with a right day", comma(n)], ["steps with 32 rows", f.step >= 1 ? comma(steps) : "?", headers || f.step < 1 ? "" : "is-bad"], ["read", f.step >= 1 ? nb(`${comma(Math.round(mb))} of 416 MB`) : "?", f.step < 1 ? "" : mb < 200 ? "is-ok" : "is-bad"]]);
       ui.setCaption(note || [`The sales are sorted by their day. Each of the ${comma(BLOCKS)} blocks has a header with the smallest day and the width, and the kernel reads all of these headers (0.7 MB).`,
         `Only **${comma(n)} blocks** have a day in the range. The kernel skips the others, and doesn't load anything else from them.`,
-        "In such a block, a warp goes through 32 steps with 32 rows. The discount removes most of them, and then the join removes most of the others (dark yellow). Only the green ones stay.",
+        "In such a block, a warp goes through 32 steps with 32 rows. The discount removes most of them, and then the join removes most of the others (grey). Only the green ones stay.",
         `The price and the quantity are only loaded in the ${useful.length} steps where a row is left. Together, the kernel reads **${comma(Math.round(mb))} of 416 MB**.`][f.step]);
     }
     const scenes = [{ step: 0, hold: 4.4 }, { step: 1, hold: 4.4 }, { step: 2, hold: 11 }, { step: 3, hold: 5 }];

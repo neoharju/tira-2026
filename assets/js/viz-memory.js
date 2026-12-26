@@ -1001,7 +1001,7 @@
     T.button("Insert all", press(insertAll), "is-primary");
     T.button("Insert 20", press(() => run([() => { if (!now().wait.length) { none(); return; } clear(); const c = insert(20); say = `${plural(c.keys, "more key")} ${c.keys === 1 ? "has" : "have"} come, and ${c.split === 1 ? "one leaf has" : `${c.split || "no"} leaves have`} split${c.split ? " (orange)" : ""}.`; }], 0)));
     T.button("Insert 1", press(insertOne));
-    T.button("Erase 20", press(() => run([() => { if (!now().tree.size) { say = "The tree is empty."; return; } clear(); pure = false; const c = erase(20); say = `${plural(c.keys, "random key")} ${c.keys === 1 ? "is" : "are"} gone. A leaf with fewer than 4 keys takes one from a neighbour, or the two merge (violet). Here ${c.borrow ? plural(c.borrow, "leaf", "leaves") : "no leaf"} borrowed a key, and ${c.merge ? `${plural(c.merge, "pair")} of leaves` : "none"} merged.`; }], 0)));
+    T.button("Erase 20", press(() => run([() => { if (!now().tree.size) { say = "The tree is empty."; return; } clear(); pure = false; const c = erase(20); say = `${plural(c.keys, "random key")} ${c.keys === 1 ? "is" : "are"} gone. A leaf with fewer than 4 keys takes one from a neighbour, or the two merge (turquoise). Here ${c.borrow ? plural(c.borrow, "leaf", "leaves") : "no leaf"} borrowed a key, and ${c.merge ? `${plural(c.merge, "pair")} of leaves` : "none"} merged.`; }], 0)));
     T.button("Bulk load", press(() => run([() => {
       clear();
       pure = false;

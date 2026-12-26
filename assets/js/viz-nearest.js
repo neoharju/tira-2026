@@ -143,7 +143,7 @@
     const ui = frame(fig, { title: "Does the order of the words matter?" });
     const small = narrow(fig), W = small ? 430 : 860, PER = small ? 16 : 32, P = small ? 23.5 : 24.4, GX = small ? 52 : 74, CH = small ? 20 : 24, QY = small ? 14 : 16, VY = small ? 78 : 62, NEXT = small ? 29 : 0;
     const TOP = small ? 160 : 132, CW = small ? 47 : 79, RH = small ? 46 : 58, H = TOP + 4 * RH + (small ? 34 : 6), F = small ? 12.5 : 13, board = new Board(ui, W, H), show = facts(ui.stage);
-    const LANE = ["#a274f0", "#ea6295", "#e0a522", "#2fb4d8"], r = rng(9), fill = () => range(32, () => range(4, () => Math.floor(r() * 4))), Q = fill(), X = fill();
+    const LANE = ["#4f8df5", "#e34948", "#e0a522", "#2fb4d8"], r = rng(9), fill = () => range(32, () => range(4, () => Math.floor(r() * 4))), Q = fill(), X = fill();
     const dot = (a, b) => sum(range(4, (e) => Q[a][e] * X[b][e])), RIGHT = sum(range(32, (i) => dot(i, i)));
     const ORDER = { unit: range(4, (t) => range(8, (e) => 4 * e + t)), near: range(4, (t) => range(8, (e) => 16 * (e >> 2) + 4 * t + (e & 3))), random: null };
     const another = () => { const all = shuffle(range(32), r); ORDER.random = range(4, (t) => all.slice(8 * t, 8 * t + 8)); };
@@ -358,7 +358,7 @@
     const ui = frame(fig, { title: "How many atomic additions?", tabs: [["atomic", "One for each vector"], ["sort", "After a sort"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, P = small ? 25.4 : 25, X0 = small ? 12 : 16, T = small ? 12.5 : 13, ROW = small ? [38, 98, 158, 218] : [48, 122], BASE = small ? 386 : 340, H = BASE + 50, SQ = 22, HOT = BASE - (small ? 136 : 162);
     const board = new Board(ui, W, H), show = facts(ui.stage);
-    const KIND = [["is-c5"], ["is-c0"], ["is-c2"], ["is-c6"], ["is-c3"], ["is-c1"], ["is-c5", "#22b8cf"], ["is-c7"]], look = (c) => ({ c: `${KIND[c % 8][0]}${c < 8 ? " is-f" : ""}`, tone: KIND[c % 8][1], g: 0 });
+    const KIND = [["is-c5"], ["is-c0"], ["is-c2"], ["is-c6"], ["is-c3"], ["is-c1"], ["is-c4"], ["is-c7"]], look = (c) => ({ c: `${KIND[c % 8][0]}${c < 8 ? " is-f" : ""}`, tone: KIND[c % 8][1], g: 0 });
     const spot = (i) => [X0 + (small ? 0 : ((i >> 4) % 2) * (16 * P + 28)) + ((i & 15) + 0.5) * P, ROW[small ? i >> 4 : i >> 5]];
     function mix64() {
       const r = rng(1000 * many + seed);
@@ -458,7 +458,7 @@
     let view = "all", lists = 256, mark = 0, player = null, tool = null, slider = null, shown = "";
     const ui = frame(fig, { title: "How long is the list of a query?", tabs: [["all", "All lists"], ["groups", "Groups of 32"]], tab: view, onTab: (v) => { view = v; slider.el.hidden = v !== "all"; tool.el.hidden = v === "all"; mark = 0; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 378 : 398, T = small ? 12.5 : 13, X0 = small ? 46 : 60, X1 = W - 8, TOP = 16, BASE = H - 34, MOST = 3900, N = SIZES.length, ALL = sum(SIZES), MEAN = ALL / N, SEEN = sum(SIZES.map((s) => s * s)) / ALL, QUERIES = 10240;
-    const board = new Board(ui, W, H), show = facts(ui.stage), CELL = ["var(--vz-c1)", "#22b8cf", "var(--vz-c3)"], light = (c) => mix(c, 88);
+    const board = new Board(ui, W, H), show = facts(ui.stage), CELL = ["var(--vz-c1)", "var(--vz-c2)", "var(--vz-c3)"], light = (c) => mix(c, 88);
     const X = (list) => X0 + ((X1 - X0) * list) / N, Yv = (v) => BASE - ((BASE - TOP) * v) / MOST;
     const columns = new Lines(board, [[mix(ORANGE, 46), ((X1 - X0) / N) * 1.25], [ORANGE, 2.2]], { light: 0 }), cloud = new Points(board, [0, 0, W, H], { palette: [BLUE, ...CELL.map(light), "var(--vz-bad)"], size: 1, arc: 0 });
     // Each query is near one of the million vectors. This vector is a place in the area of all columns, and its column is the list.
@@ -613,7 +613,7 @@
     return out;
   }
   // A hue for each cell. Cells with a common border get different ones.
-  const HUES = ["var(--vz-c1)", "#22b8cf", "var(--vz-c3)", "var(--vz-c6)", "#7fb83a", "var(--vz-c0)"];
+  const HUES = ["var(--vz-c1)", "var(--vz-c2)", "var(--vz-c3)", "var(--vz-c4)", "var(--vz-c6)", "var(--vz-c0)"];
   function hues(count, walls) {
     const hue = Array(count).fill(-1);
     for (let c = 0; c < count; c++) { const used = new Set(walls.flatMap(([a, b]) => (a === c ? [hue[b]] : b === c ? [hue[a]] : []))); let t = c % 5; for (let i = 0; i < 6 && used.has(t); i++) t = (t + 1) % 6; hue[c] = t; }
@@ -720,7 +720,7 @@
     let view = "tables", many = 32, player = null, shown = "";
     const ui = frame(fig, { title: "How many look-ups do we need?", tabs: [["tables", "A table for each query"], ["book", "One codebook for all"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, T = small ? 12.5 : 13, PARTS = 16, CENTROIDS = 256, RH = small ? 14 : 15, Y0 = small ? 36 : 38, TX = small ? 34 : 66, CW = small ? 1.04 : 2.14, TW = CENTROIDS * CW, PX = TX + TW + (small ? 7 : 18), SQ = small ? 5 : 7, QX = small ? 366 : 742, BY = Y0 + PARTS * RH + 62, H = BY + 38;
-    const board = new Board(ui, W, H), show = facts(ui.stage), LEVELS = 16, shades = (c) => range(LEVELS, (i) => mix(c, 10 + (90 * i) / (LEVELS - 1), "var(--vz-node)")), cloud = new Points(board, [TX, Y0, TW, PARTS * RH], { palette: [...shades(GREEN), ...shades(ORANGE)], size: small ? 1.25 : 2.05, arc: 0, ground: true });
+    const board = new Board(ui, W, H), show = facts(ui.stage), LEVELS = 16, shades = (c) => range(LEVELS, (i) => mix(c, 10 + (90 * i) / (LEVELS - 1), c === ORANGE ? "#f1f5f9" : "var(--vz-node)")), cloud = new Points(board, [TX, Y0, TW, PARTS * RH], { palette: [...shades(GREEN), ...shades(ORANGE)], size: small ? 1.25 : 2.05, arc: 0, ground: true });
     const r = rng(12), wave = range(PARTS * 8, () => [1 + Math.floor(3 * r()), 2 * Math.PI * r(), 3 + 4 * r()]), book = range(PARTS, (p) => range(CENTROIDS, (c) => range(8, (d) => { const [f, a, s] = wave[8 * p + d]; return clamp(Math.round(7.5 + s * Math.sin((2 * Math.PI * f * c) / CENTROIDS + a) + 1.6 * gauss(r)), 0, 15); })));
     const queries = range(32, () => range(PARTS, () => range(8, () => Math.floor(16 * r())))), code = range(PARTS, () => Math.floor(CENTROIDS * r()));
     const entry = (q, p, c) => sum(book[p][c].map((x, d) => (x - queries[q][p][d]) ** 2)), distance = (q) => sum(code.map((c, p) => entry(q, p, c)));
@@ -749,7 +749,7 @@
         L.push({ k: `c${p}`, t: "cell", x: small ? 15 : 36, y, w: small ? 27 : 34, h: RH - 2, r: 3, s: String(code[p]), f: small ? 12.5 : 12.5, c: "is-c0", g: 0 });
         if (f.step) L.push({ k: `r${p}`, t: "cell", x, y, w: small ? 5 : 6, h: RH, r: 2, c: "is-cur is-ring", g: 0.1, start: [small ? 15 : 36, y, 6, RH], time: 0.35, ease: "io" });
         if (tables && f.step) L.push({ k: `v${f.q}-${p}`, t: "cell", x: PX + (small ? 18 : 22), y, w: small ? 36 : 44, h: RH - 2, r: 3, s: comma(values[p]), f: small ? 12.5 : 12.5, c: "is-c2 is-mono", g: 0, start: [x, y, 3, RH - 3], delay: f.from == null ? 0.35 + 0.012 * p : 0.1, time: f.from == null ? 0.45 : 0.3, ease: "io" });
-        if (!tables && f.step) for (let d = 0; d < 8; d++) L.push({ k: `x${p}-${d}`, t: "cell", x: PX + (d + 0.5) * SQ, y, w: SQ - 0.8, h: RH - 2, r: 1, c: "is-c0 is-f is-thin", tone: mix(ORANGE, 14 + (86 * book[p][code[p]][d]) / 15, "var(--vz-node)"), g: 0, start: [x, y + (d - 3.5) * (RH / 8), CW, RH / 8], delay: 0.35 + 0.012 * p, time: 0.5, ease: "io" });
+        if (!tables && f.step) for (let d = 0; d < 8; d++) L.push({ k: `x${p}-${d}`, t: "cell", x: PX + (d + 0.5) * SQ, y, w: SQ - 0.8, h: RH - 2, r: 1, c: "is-c0 is-f is-thin", tone: mix(ORANGE, 14 + (86 * book[p][code[p]][d]) / 15, "#f1f5f9"), g: 0, start: [x, y + (d - 3.5) * (RH / 8), CW, RH / 8], delay: 0.35 + 0.012 * p, time: 0.5, ease: "io" });
       }
       if (tables) { text("hp", PX + (small ? 18 : 22), top, small ? "16 picks" : "16 look-ups", { a: "middle" }); if (f.step) text("su", PX + (small ? 36 : 44), low, `= ${comma(distance(f.q))}`, { a: "end", c: "is-num is-c2", f: small ? 12.5 : 14.5, start: [PX + 20, rowY(8)], delay: f.from == null ? 0.8 : 0.3, time: 0.3 }); }
       else text("hp", PX + 4 * SQ, top, "vector", { a: "middle", c: "is-c0" });
@@ -926,7 +926,7 @@
       const found = f.goal.filter((v) => place.get(v) < K).length, lost = f.goal.filter((v) => !(place.get(v) < K)), here = new Set(seen.map((e) => part[e[0]])), apart = lost.every((v) => !here.has(part[v])), more = { 8: " In the plane, 8 places are enough for this. The vectors of the chapter have 128 numbers, and with them, the recall goes up from 0.953 with 16 places to 0.988 with 32.", 32: " In the plane, 16 places would be enough, too. But for the vectors of the chapter, the recall goes up from 0.953 with 16 places to 0.988 with 32." }[places] || "";
       ui.setCaption(f.end ? (found === K ? `All ${places} vectors in the list have been expanded, so the search is finished. It has found **all five nearest vectors** with ${f.seen} distances.${from === "random" ? ` This time, one of the random vectors was in the right part. But for ${QUERIES} queries, the search finds only ${fixed(100 * average(), 0)} % of the neighbours.` : more}`
           : `The search has found ${found ? `only ${word(found)}` : "none"} of the five nearest vectors${apart ? `. The ${found ? "others" : "right ones"} (red) are in another part of the graph, and **no edge goes there**.` : ", and the others are missing (red)."}${from === "random" ? " In the graph of the chapter, only 3.2 % of the vectors are in the right part on average, so 32 random vectors often miss it." : ""}`)
-        : !f.step ? (from === "list" ? `The warp begins with ${word(f.starts.length)} vectors from the list of the centroid (violet) that's **nearest to the query** (blue). They get a distance and go into the warp's own list, the best one first.` : "Now the warp begins with **eight random vectors**. They get a distance and go into its list, the best one first.")
+        : !f.step ? (from === "list" ? `The warp begins with ${word(f.starts.length)} vectors from the list of the centroid (turquoise) that's **nearest to the query** (blue). They get a distance and go into the warp's own list, the best one first.` : "Now the warp begins with **eight random vectors**. They get a distance and go into its list, the best one first.")
           : f.step === 1 ? `The best vector in the list is **expanded**, which means that the warp looks at its 8 neighbours. ${f.fresh.length === 8 ? "All of them are" : `${word(f.fresh.length, true)} of them ${f.fresh.length === 1 ? "is" : "are"}`} new, so they get a distance, and the good ones go into the list.`
             : "The next one is always the best vector that hasn't been expanded yet. The grey edges go to neighbours that the warp **has already seen**, so it doesn't calculate their distances again.");
     }
@@ -1321,7 +1321,7 @@
      the estimate is the one of the chapter: s · q / (|x1| + |x2| + |x3|), because x has the length 1. The second view has exact counts. */
   register("cube-corners", (fig) => {
     const EACH = 270, N = 3 * EACH, SPREAD = 0.13, SHADES = 5, FAR = 5.2, ROOT = Math.sqrt(3);
-    const TINT = [6, 0, 1, 3, 2, 4, 5, 7].map((i) => ["#4f8df5", "#2fb4d8", "#2fbf8a", "#8fc43f", "#eab42c", "#f0853a", "#ea6295", "#a274f0"][i]);      // neighbouring corners have very different hues
+    const TINT = [6, 0, 1, 3, 2, 4, 5, 7].map((i) => ["#4f8df5", "#2fb4d8", "#2fbf8a", "#8fc43f", "#eab42c", "#f0853a", "#e34948", "#94a3b8"][i]);      // neighbouring corners have very different hues
     const KS = [10, 20, 30, 50, 100, 200, 300, 1000];
     const CODES = [
       { id: "bits", name: "bits of the differences", c: "is-c1", v: [0.544, 0.754, 0.853, 0.933, 0.983, 0.996, 0.999, 1] },

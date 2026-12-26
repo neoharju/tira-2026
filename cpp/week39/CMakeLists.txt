@@ -6,8 +6,8 @@ target_include_directories(w39 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 # Tasks 1, 2, 3, 6 and 8 are headers: they have the options of the files that
 # include them.
-add_executable(w39_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w39_test PRIVATE w39 doctest::doctest)
+add_executable(w39_test test.cpp)
+target_link_libraries(w39_test PRIVATE w39 tira_test_main doctest::doctest)
 
 add_executable(w39_bench bench.cpp)
 target_link_libraries(w39_bench PRIVATE w39)

@@ -7,7 +7,7 @@
 if(NOT CMAKE_CUDA_COMPILER AND NOT DEFINED ENV{CUDACXX})
   find_program(TIRA_NVCC nvcc PATHS ENV CUDA_PATH ENV CUDA_HOME /usr/local/cuda PATH_SUFFIXES bin)
   if(NOT TIRA_NVCC)
-    message(FATAL_ERROR "The CUDA compiler nvcc is not on this computer. Weeks 41-48 need CUDA 13.5 or newer: see cpp/README.md.")
+    message(FATAL_ERROR "The CUDA compiler nvcc is not on this computer. Weeks 41-49 need CUDA 13.5 or newer: see cpp/README.md.")
   endif()
   set(CMAKE_CUDA_COMPILER ${TIRA_NVCC})
 endif()
@@ -20,7 +20,7 @@ endif()
 set(CMAKE_CUDA_STANDARD_REQUIRED OFF)  # CMake 4.2 does not know that nvcc has C++23. The option for it is below.
 enable_language(CUDA)
 if(CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 13.5)
-  message(FATAL_ERROR "This is CUDA ${CMAKE_CUDA_COMPILER_VERSION}. Weeks 41-48 need CUDA 13.5 or newer: see cpp/README.md.")
+  message(FATAL_ERROR "This is CUDA ${CMAKE_CUDA_COMPILER_VERSION}. Weeks 41-49 need CUDA 13.5 or newer: see cpp/README.md.")
 endif()
 set(CMAKE_CUDA_FLAGS_RELEASE "-O3 -g -DNDEBUG")
 
