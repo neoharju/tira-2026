@@ -85,7 +85,7 @@ Scene({
   longest: 0.15,
   build() { gateMesh = mesh({ aPlace: { at: 0, data: new Float32Array(48), size: 4, each: 1, dynamic: true }, aSize: { at: 1, data: new Float32Array(48), size: 4, each: 1, dynamic: true } }); const N = 16, V = new Float32Array((N + 1) * (N + 1) * 2), I = new Uint16Array(N * N * 6); for (let y = 0, i = 0; y <= N; y++) for (let x = 0; x <= N; x++) { V[i++] = x / N; V[i++] = y / N; } for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = y * (N + 1) + x; I.set((x + y) & 1 ? [a, a + 1, a + N + 2, a, a + N + 2, a + N + 1] : [a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1], i); i += 6; }
     for (const k of ["ground", "shore", "water"]) land_[k] = mesh({ aCell: { at: 0, data: V, size: 2 }, aTile: { at: 1, data: new Float32Array(2), size: 2, each: 1, dynamic: true } }, I);
-    curveTex = null; lists = {}; layout(); const t = target("tile", 512, 512, { format: "RGBA8", mips: true, wrap: true }); into(t); use(program("tile", FULL_VS, TILE_FS)); full(); smaller(t); },
+    curveTex = null; lists = {}; this.lined = null; layout(); const t = target("tile", 512, 512, { format: "RGBA8", mips: true, wrap: true }); into(t); use(program("tile", FULL_VS, TILE_FS)); full(); smaller(t); },
   size() { if ((G.W < 560 ? TALL : WIDE) !== L || fine() !== dense) { layout(); run(change ? change.to : flowNow, true); if (line) showCut(true); } else { show("ground", lists.all); flowing(); } restart(); },
   theme() { dirty = "all"; restart(); },
   step(i, instant) {

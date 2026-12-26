@@ -88,6 +88,7 @@ function lights() {
   const all = { uFillAt: L.lamp[1], uKey: L.key, uKeyC: L.keyC, uFill: L.fill, uFillC: L.fillC, uSky: L.sky, uGround: L.ground, uBounceF: L.bounce[0], uBounceB: L.bounce[1], uThrough: L.through, uWindow: L.window };
   return { paper: { ...all, uKey2: k, uFill2: f, uSlope: [ks, fs], uLamp: tall ? [shape.mid - 0.08 * G.H / cam.size, 0, 1 / (0.42 * G.H / cam.size), L.lamp[0]] : [cam.at[0] - 0.06 * wide, 0, 1 / reach, L.lamp[0]] }, table: { ...all, uKey2: r, uSlope1: rs, uLamp: [cam.at[0] - 0.06 * wide, 0, 1 / reach, G.dark ? 1 : 0] } };
 }
+/* The light goes to and fro between the parts of the paper, and each pass is one more way. While the paper moves, it goes on from the picture before. */
 function lightPasses(times) {
   strip ||= pair("strip", 256, 32, { count: 4 }); const spread = target("spread", 256, 32, { count: 2 }), far = panels.fold[2] * panels.gap * 0.24;
   const more = { uProfile: { tex: profile }, uFold: panels.fold, uRange: panels.range, uGap: panels.gap, uPan: panels.P, uPanX: panels.X, uPanL: panels.long, uCount: panels.count, uHigh: high, uAxes: axes(), uUp: tall ? [origin[1], -1] : [0, 0] };
@@ -139,7 +140,7 @@ const pageIn = () => { const c = G.c.page, hi = Math.max(...c), x = hi < 0.8 ? h
 
 function draw(dt) {
   let on = Story.run(dt); if (on) moved = true; if (sway.go(dt)) on = true; if (on || moved) still = 0;
-  if (moved) reshape(); if (still === 0) { cam = camera(); light = lights(); lightPasses(on && !G.calm ? 2 : 6); mirrorPass(); tablePass(on ? 0.5 : 1); } moved = false;
+  if (moved) reshape(); if (still === 0) { cam = camera(); light = lights(); lightPasses(on && !G.calm && strip ? 2 : 24); mirrorPass(); tablePass(on ? 0.5 : 1); } moved = false;
   /* ---- the paper. While it moves, a weak machine gets fewer pixels, and as soon as it rests, all of them. */
   const quick = on, q = quick ? Math.max(0.6, G.q) : 1, w = Math.round(G.w * q), h = Math.round(G.h * q); let paper = target(quick ? "flatQ" : "flat", w, h);
   if (still < SHOTS) {
