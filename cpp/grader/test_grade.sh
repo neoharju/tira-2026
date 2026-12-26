@@ -156,6 +156,16 @@ check "the summary names the code before main()" grep -q 'task1_count_odd.cpp: a
 check "the submission that does not compile has the exit status 2" [ "$(cat "$logs/broken.status")" = 2 ]
 check "its summary says why" grep -q 'the build does not work: debug release' "$logs/broken/summary.txt"
 
+# A compiler located directly under $HOME/bin would make prefix == $HOME; grade.sh must refuse to mount it.
+mkdir -p "$work/fakehome/bin"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "${TIRA_GCC:-g++}")" > "$work/fakehome/bin/g++"
+chmod +x "$work/fakehome/bin/g++"
+home_status=0
+HOME="$work/fakehome" TIRA_GCC="$work/fakehome/bin/g++" "$here/grade.sh" --week 1 --submission "$work/broken" --out "$logs/home-prefix" \
+    > "$logs/home-prefix.txt" 2>&1 || home_status=$?
+check "refuses to mount HOME as a toolchain prefix" [ "$home_status" = 2 ]
+check "names the refused prefix" grep -q 'refusing to mount ' "$logs/home-prefix.txt"
+
 if [ "$errors" -gt 0 ]; then
     tail -n 40 "$logs"/hostile.txt "$logs"/broken.txt
     exit 1

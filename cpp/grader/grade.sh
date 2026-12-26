@@ -40,7 +40,7 @@ Options:
   --runs N         the number of benchmark runs; more than half must reach a goal (default 3)
   --timeout S      the time limit of each step, in seconds (default 1800)
 Environment: TIRA_GCC (GCC 16), TIRA_CLANG, TIRA_NVCC (the compiler of CUDA, for weeks
-41-48), TIRA_DATA (the data folder, read-only), TIRA_CACHE (the grader keeps doctest.h
+41-49), TIRA_DATA (the data folder, read-only), TIRA_CACHE (the grader keeps doctest.h
 here), TIRA_MEMORY (the memory limit of a step, for example 24G; default: 75% of the memory
 of the computer; none: no limit), TIRA_SCRATCH (necessary for week 39: a folder on an SSD
 with 1.5 GB of free space).
@@ -79,11 +79,12 @@ canonical() {
     p=$(command -v "$1") || return 1
     printf '%s/%s\n' "$(cd "$(dirname "$p")" && pwd -P)" "$(basename "$p")"
 }
-# Weeks 1-16 have only tests. Weeks 41-48 have their own presets, and they run on a GPU. All other weeks have tests in
-# the debug and the tsan build, and benchmarks in the release build.
-basics=false gpu=false
+# Weeks 1-16 have only tests. Weeks 41-48 run on a GPU, and week 49 has CPU tasks and one GPU task (task 5).
+# All other weeks have tests in the debug and the tsan build, and benchmarks in the release build.
+basics=false gpu=false hybrid=false has_gpu=false
 [[ "$week" =~ ^[0-9]+$ ]] && [ "$((10#$week))" -le 16 ] && basics=true
 [[ "$week" =~ ^4[1-8]$ ]] && gpu=true
+[ "$week" = 49 ] && hybrid=true
 
 gcc=$(canonical "$gcc") || { echo "no GCC: ${TIRA_GCC:-g++}" >&2; exit 2; }
 nvcc=""
@@ -91,8 +92,12 @@ if $gpu; then
     nvcc=$(canonical "${TIRA_NVCC:-nvcc}" || canonical /usr/local/cuda/bin/nvcc) || { echo "no nvcc: ${TIRA_NVCC:-nvcc}" >&2; exit 2; }
     [ -e /dev/nvidiactl ] || { echo "weeks 41-48 need an NVIDIA GPU, and this computer has none" >&2; exit 2; }
     clang=""
+    has_gpu=true
 else
     clang=$(canonical "$clang") || { echo "no Clang: ${TIRA_CLANG:-clang++}" >&2; exit 2; }
+    if $hybrid && [ -e /dev/nvidiactl ] && nvcc=$(canonical "${TIRA_NVCC:-nvcc}" || canonical /usr/local/cuda/bin/nvcc); then
+        has_gpu=true
+    fi
 fi
 # CMake and CTest of this computer, by their full paths: the PATH of the sandbox
 # has only /usr/bin and /bin, and GitHub's runner image has CMake in /usr/local/bin.
@@ -119,7 +124,7 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 log="$out/grade.log"
 : > "$log"
-rm -f "$out"/{configure,build,list,tests,bench}-*.txt "$out"/{sandbox,results,summary}.txt  # the files of an earlier run
+rm -f "$out"/{configure,build,list,tests,bench}-*.txt "$out"/{sandbox,results,bench-results,summary}.txt  # the files of an earlier run
 
 # ---------------------------------------------------------------- Files
 #
@@ -238,6 +243,10 @@ mounted=" "
 for tool in "$gcc" $clang $nvcc "$cmake"; do  # Mount a tool outside /usr (for example GCC 16 in /opt) read-only, one time.
     prefix=$(dirname "$(dirname "$(readlink -f "$tool")")")
     case "$prefix" in /usr | /usr/*) continue ;; esac
+    if [ "$prefix" = / ] || [ "$prefix" = /home ] || [ "$prefix" = /root ] || [ "$prefix" = /tmp ] || [ "$prefix" = "${HOME:-}" ]; then
+        echo "refusing to mount $prefix into the sandbox (from $tool): install the tool in its own folder, such as /opt/gcc16" >&2
+        exit 2
+    fi
     case "$mounted" in *" $prefix "*) continue ;; esac
     sandbox_args+=(--ro-bind "$prefix" "$prefix")
     mounted+="$prefix "
@@ -245,7 +254,7 @@ done
 [ -n "$data" ] && [ -d "$data" ] && sandbox_args+=(--ro-bind "$(cd "$data" && pwd)" /grade/data)
 
 # The files of the driver, for the programs that use the GPU.
-if $gpu; then
+if $has_gpu; then
     for d in /dev/nvidia*; do [ -c "$d" ] && sandbox_args+=(--dev-bind "$d" "$d"); done
     sandbox_args+=(--setenv CUDACXX "$nvcc")
 fi
@@ -304,6 +313,8 @@ targets=(--target "w${week}_test")
 
 if $gpu; then  # Each test of gpu-debug runs in compute-sanitizer. A data race can also show in the fast build.
     presets=(gpu-debug gpu) tested=(gpu-debug gpu) fast=gpu
+elif $hybrid && $has_gpu; then  # Week 49: CPU tasks plus task 5 on the GPU.
+    presets=(debug tsan release gpu-debug gpu) tested=(debug tsan gpu-debug gpu) fast=release
 elif $basics; then  # The release build has the full speed, thus its time limits show if an algorithm is too slow.
     presets=(debug release) tested=(debug release) fast=release
 else
@@ -335,18 +346,35 @@ is_built() { [[ " ${built[*]:-} " == *" $1 "* ]]; }
 # The object files show which functions of the system the changed files really call, also if a macro or a template hides
 # their names in the source, and if a part of a file runs before main().
 nm=$("$gcc" -print-prog-name=nm) readelf=$("$gcc" -print-prog-name=readelf)
-if is_built "$fast"; then
+scan_presets=("$fast")
+$hybrid && $has_gpu && scan_presets+=(gpu)
+changed_hpp=false
+for scan_preset in "${scan_presets[@]}"; do
+    is_built "$scan_preset" || continue
     for f in "${changed[@]:-}"; do
-        case "$f" in *.cpp | *.cu) ;; *) continue ;; esac
+        case "$f" in
+            *.hpp) changed_hpp=true; continue ;;
+            *.cpp | *.cu) ;;
+            *) continue ;;
+        esac
         while IFS= read -r object; do
             calls=$("$nm" --undefined-only --demangle "$object" | sed -E 's/^ +[A-Za-z] //' |
                 grep -E "^(($functions|write)$|std::(__cxx11::)?basic_(filebuf|[io]?fstream)|std::filesystem::)" | sed -E 's/[(<].*//' | sort -u | paste -sd ' ') || true
             [ -z "$calls" ] || review+=("$f: the compiled code uses $calls")
             sections=$("$readelf" --sections --wide "$object") || true
             [[ "$sections" =~ \.(init_array|ctors) ]] && review+=("$f: a part of this code runs before main()")
-        done < <(find "$work/build/$fast/week$week" -name "$(basename "$f").o")
+        done < <(find "$work/build/$scan_preset/week$week" -name "$(basename "$f").o")
     done
-fi
+    if $changed_hpp; then
+        # Header-only tasks are instantiated in test.cpp / bench.cpp: check their objects for process/file syscalls.
+        hostile='syscall|dlopen|dlsym|ptrace|fork|vfork|clone|exec(v|ve|vp|vpe|l|lp|le)|posix_spawnp?|system|popen|kill|raise|_exit|_Exit|quick_exit|(openat|creat|fopen|freopen)(64)?'
+        while IFS= read -r object; do
+            calls=$("$nm" --undefined-only --demangle "$object" | sed -E 's/^ +[A-Za-z] //' |
+                grep -E "^($hostile)$" | sed -E 's/[(<].*//' | sort -u | paste -sd ' ') || true
+            [ -z "$calls" ] || review+=("$(basename "$object"): the compiled code uses $calls")
+        done < <(find "$work/build/$scan_preset/week$week" \( -name 'test*.cpp.o' -o -name 'bench*.cpp.o' \))
+    fi
+done
 
 # ---------------------------------------------------------------- Tests and benchmarks
 
@@ -363,20 +391,40 @@ for preset in "${tested[@]}"; do
     done
 done
 
-# The benchmark program does all tasks in one process. If the code of one task stops this process, the
-# other tasks have no result, and this is not their fault. Thus each task without a line runs again, alone.
+# Each benchmark task runs in its own sandbox (except week 40, which benchmarks one whole service).
+# Its exit status must be 0, so a task cannot print fake results for other tasks or crash after printing "ok".
 bench="./build/$fast/week$week/w${week}_bench"
-bench_tasks=""
+bench_tasks="" gpu_bench_tasks=""
 if [ -f "$template/week$week/bench.cpp" ]; then
     bench_tasks=$(grep -oE '\{"task[0-9]+"' "$template/week$week/bench.cpp" | tr -d '{"' | sort -u -V | tr '\n' ' ') || true
 else
     runs=0
 fi
+if $hybrid && $has_gpu && [ -f "$template/week$week/bench_gpu.cpp" ]; then
+    gpu_bench_tasks=$(grep -oE '\{"task[0-9]+"' "$template/week$week/bench_gpu.cpp" | tr -d '{"' | sort -u -V | tr '\n' ' ') || true
+fi
+: > "$out/bench-results.txt"
 if is_built "$fast"; then
     for r in $(seq 1 "$runs"); do
-        run "bench-$r" "" env TIRA_SEED=random "$bench" || true
-        for t in $bench_tasks; do
-            grep -qE "^$t\b" "$out/bench-$r.txt" || run "bench-$r-$t" "" env TIRA_SEED=random "$bench" "$t" || true
+        if [ "$week" = 40 ]; then
+            status=0
+            run "bench-$r" "" env TIRA_SEED=random "$bench" || status=$?
+            echo "$r task2 $status" >> "$out/bench-results.txt"
+        else
+            for t in $bench_tasks; do
+                status=0
+                run "bench-$r-$t" "" env TIRA_SEED=random "$bench" "$t" || status=$?
+                echo "$r $t $status" >> "$out/bench-results.txt"
+            done
+        fi
+    done
+fi
+if $hybrid && $has_gpu && is_built gpu; then
+    for r in $(seq 1 "$runs"); do
+        for t in $gpu_bench_tasks; do
+            status=0
+            run "bench-$r-$t" "" env TIRA_SEED=random "./build/gpu/week$week/w${week}_bench" "$t" || status=$?
+            echo "$r $t $status" >> "$out/bench-results.txt"
         done
     done
 fi
@@ -384,12 +432,13 @@ fi
 # ---------------------------------------------------------------- Summary
 
 # The names of the tasks are in the tests of the grader. So the table has all of them, also if nothing compiles.
-tasks=$(grep -ohsE 'TEST_CASE\("task[0-9]+' "$template/week$week/test.cpp" | grep -oE 'task[0-9]+' | sort -u -V | tr '\n' ' ') || true
+tasks=$(grep -ohsE 'TEST_CASE\("task[0-9]+' "$template/week$week"/test*.cpp | grep -oE 'task[0-9]+' | sort -u -V | tr '\n' ' ') || true
+all_bench_tasks=$(printf '%s %s\n' "$bench_tasks" "$gpu_bench_tasks" | tr ' ' '\n' | grep -v '^$' | sort -u -V | tr '\n' ' ') || true
 verdict=0
-python3 - "$out" "$week" "$runs" "$bench_tasks" "$tasks" "$fast" "${broken[*]:-}" <<'EOF' > "$out/summary.txt" || verdict=$?
+python3 - "$out" "$week" "$runs" "$all_bench_tasks" "$tasks" "$fast" "${broken[*]:-}" "$has_gpu" <<'EOF' > "$out/summary.txt" || verdict=$?
 import re, sys
 out, week, runs, bench_tasks = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4].split()
-all_tasks, fast, broken = sys.argv[5].split(), sys.argv[6], sys.argv[7].split()
+all_tasks, fast, broken, has_gpu = sys.argv[5].split(), sys.argv[6], sys.argv[7].split(), sys.argv[8] == "true"
 PASSED, FAILED = 0, 10  # the exit status of this program; an error in it gives 1
 
 def read(name):
@@ -406,15 +455,26 @@ def ctest(preset):
     for where, test, code in (line.split() for line in read("results").splitlines()):
         if where != preset:
             continue
-        task, _, races = test.partition(".")  # weeks 41-48: a second run, which looks for data races
+        task, _, races = test.partition(".")  # weeks 41-49: a second run, which looks for data races
         result = "pass" if code == "0" else "races" if races else "timeout" if "***Timeout" in read(f"tests-{preset}-{test}") else "failed"
         if status.get(task, "pass") == "pass":  # both runs must pass
             status[task] = result
     return status
 
 gpu = 41 <= int(week) <= 48
+hybrid = week == "49"
 first, second = ("gpu-debug", "gpu") if gpu else ("debug", "tsan")
 debug, tsan = ctest(first), ctest(second)
+if hybrid:
+    if has_gpu:
+        gd, gr = ctest("gpu-debug"), ctest("gpu")
+        for t, v in gd.items():
+            debug[t] = v
+        for t, v in gr.items():
+            tsan[t] = v
+    else:
+        debug.setdefault("task5", "no gpu")
+        tsan.setdefault("task5", "no gpu")
 
 if int(week) <= 16:  # Parts I and II: only tests. The time limits of the release build show slow algorithms.
     release = ctest("release")
@@ -429,31 +489,46 @@ if int(week) <= 16:  # Parts I and II: only tests. The time limits of the releas
     print(f"\npoints: {points}")
     sys.exit(PASSED if points and points == len(rows) else FAILED)
 
+bench_exit = {}
+for line in read("bench-results").splitlines():
+    r_str, t, code = line.split()
+    bench_exit[(int(r_str), t)] = int(code)
+
 speed = {}  # task -> list of run results: True (goal reached), False, or None (no goal).
 silent = {}  # task -> the number of runs that gave no result, also when the task ran alone.
 if fast in broken:
     speed, runs = {t: ["no build"] for t in bench_tasks}, 0
 for r in range(1, runs + 1):
-    seen = {}
-    text = "\n".join([read(f"bench-{r}")] + [read(f"bench-{r}-{t}") for t in bench_tasks])
-    for line in text.splitlines():
-        m = re.match(r"(task\d+)\b", line)
-        if not m:
-            continue
-        t, line = m.group(1), line.rstrip()
-        if "no goal" in line:
-            ok = None
-        elif line.endswith(" ok"):
-            ok = True
-        else:  # BELOW GOAL, WRONG, SKIPPED, NOT GRADED or not measured.
-            ok = False
-        if ok is not None or t not in seen:
-            seen[t] = ok if seen.get(t, True) is not False else False
     for t in bench_tasks:
-        if t not in seen:
-            seen[t], silent[t] = False, silent.get(t, 0) + 1
-    for t, ok in seen.items():
-        speed.setdefault(t, []).append(ok)
+        if hybrid and t == "task5" and not has_gpu:
+            speed.setdefault(t, []).append("no gpu")
+            continue
+        if hybrid and t == "task5" and "gpu" in broken:
+            speed.setdefault(t, []).append("no build")
+            continue
+        code = bench_exit.get((r, t))
+        text = read(f"bench-{r}") if week == "40" else read(f"bench-{r}-{t}")
+        found = None
+        for line in text.splitlines():
+            m = re.match(r"(task\d+)\b", line)
+            if not m or m.group(1) != t:
+                continue
+            line = line.rstrip()
+            if "no goal" in line:
+                ok = None
+            elif line.endswith(" ok") and code == 0:
+                ok = True
+            else:  # BELOW GOAL, WRONG, SKIPPED, NOT GRADED, non-zero exit, or crash.
+                ok = False
+            if found is None or ok is not None:
+                found = ok if found is not False else False
+        if found is None and code != 0:
+            found = False
+            silent[t] = silent.get(t, 0) + 1
+        elif found is None and not re.search(rf"^{re.escape(t)}\b", text, re.M):
+            found = False
+            silent[t] = silent.get(t, 0) + 1
+        speed.setdefault(t, []).append(found)
 
 if week == "40":  # The capstone: one goal with 3 points, and 1 point if all tests pass. A person gives the other 4.
     print(f"week 40: {runs} benchmark runs with new inputs (TIRA_SEED=random)\n")
@@ -481,6 +556,8 @@ for t in tasks:
     graded = [x for x in goal if x is not None]
     if "no build" in goal:
         g, g_ok = "no build", False
+    elif "no gpu" in goal:
+        g, g_ok = "no gpu", False
     elif not graded:
         g, g_ok = "none", True
     else:

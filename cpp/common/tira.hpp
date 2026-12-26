@@ -10,6 +10,7 @@
 #include <random>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace tira {
@@ -115,12 +116,13 @@ inline double percentile(std::vector<double> v, double p) {
 
 inline Timing summary(const std::vector<double>& tb, const std::vector<double>& ty) {
     std::vector<double> r;
-    for (std::size_t i = 0; i < tb.size(); ++i) r.push_back(tb[i] / ty[i]);
+    r.reserve(tb.size());
+    for (std::size_t i = 0; i < tb.size(); ++i) r.push_back(ty[i] > 0.0 ? tb[i] / ty[i] : 0.0);
     Timing t;
     t.baseline = percentile(tb, 0.5);
     t.yours = percentile(ty, 0.5);
     t.ratio = percentile(r, 0.5);
-    t.spread = (percentile(r, 0.75) - percentile(r, 0.25)) / t.ratio;
+    t.spread = t.ratio > 0.0 ? (percentile(r, 0.75) - percentile(r, 0.25)) / t.ratio : 0.0;
     return t;
 }
 }  // namespace detail
@@ -216,7 +218,8 @@ struct Benchmarks {
 template <class T>
 std::vector<T> random_vector(std::size_t n, T lo, T hi, std::uint64_t seed = 1) {
     std::mt19937_64 rng(seed);
-    std::uniform_int_distribution<long long> dist(lo, hi);
+    using DistInt = std::conditional_t<sizeof(T) == 1, std::conditional_t<std::is_signed_v<T>, int, unsigned>, T>;
+    std::uniform_int_distribution<DistInt> dist(static_cast<DistInt>(lo), static_cast<DistInt>(hi));
     std::vector<T> v(n);
     for (auto& x : v) x = static_cast<T>(dist(rng));
     return v;

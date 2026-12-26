@@ -28,19 +28,19 @@ It prints a concise summary and saves both the summary and full per-step logs un
 5. **Weeks 17–40** — Pinned to `--cpus`, with a time limit for each step:
    1. Build `debug` (GCC 16, ASan + UBSan), `tsan` (Clang + ThreadSanitizer) and `release`.
    2. Run the tests of `debug` and `tsan`.
-   3. Run the `release` benchmark `--runs` times with `TIRA_SEED=random`. If a crash or abort stops the suite early, remaining tasks are re-run individually; any task still producing no result is marked as missing its target.
+   3. Run the `release` benchmark `--runs` times with `TIRA_SEED=random`, with each benchmark task in its own sandbox (requiring exit status `0` to credit a speed goal). Any task crashing or producing no result is marked as missing its target.
 6. **Pass criterion** — A task passes when all tests pass across required presets and more than half of the benchmark runs meet its speedup target.
 7. **Week 40 scoring** — Grades a single complete service. Because a service spawns 8 worker threads and the load generator needs its own core, allocate at least 9 cores via `--cpus`. The script awards up to 4 of 8 points (3 for hitting the performance target, 1 for tests); the remaining 4 points come from manual review of the profile and report.
 8. **Week 39 scratch disk** — Point `TIRA_SCRATCH` to an SSD directory with at least 1.5 GB free. The grader creates an isolated per-submission subdirectory and deletes it upon completion.
-9. **Weeks 41–48 (GPU)** — Builds and tests with `gpu-debug` (running each test twice under `compute-sanitizer`: `memcheck` and `racecheck`) and `gpu`, then runs the `gpu` benchmark with the same pass criteria as steps 5–6.
+9. **Weeks 41–49 (GPU)** — Weeks 41–48 build and test with `gpu-debug` (running each test twice under `compute-sanitizer`: `memcheck` and `racecheck`) and `gpu`, then run the `gpu` benchmark with the same pass criteria as steps 5–6. Week 49 is hybrid: tasks 1–4 and 6–8 use the CPU presets, and task 5 uses `gpu-debug` and `gpu` when an NVIDIA GPU and `nvcc` are present.
 
 ## Sandbox isolation
 
 Every build and execution step runs inside a [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`) sandbox:
 
 - **Namespaces**: Isolated network, PID, IPC, UTS, user, and cgroup namespaces—**no network access** and no visibility into host processes.
-- **Filesystem**: System paths (`/usr`, `/etc`, toolchains) are mounted **read-only**. `/home` and all unmounted host directories do not exist inside the sandbox.
-- **GPU devices**: `/dev/nvidia*` devices are exposed only during weeks 41–48.
+- **Filesystem**: System paths (`/usr`, `/etc`, toolchains) are mounted **read-only**. `/home` and all unmounted host directories do not exist inside the sandbox; `grade.sh` refuses to mount `/`, `/home`, `/root`, `/tmp`, or `$HOME` as a toolchain prefix.
+- **GPU devices**: `/dev/nvidia*` devices are exposed only during weeks 41–49.
 - **Build before run**: All presets are built before the first program of the student starts. A build step can write only to the build folder of its own preset (`build/<preset>`); the sources are read-only.
 - **Read-only grader files**: Every step that runs student code (tests and benchmarks) sees the whole workspace **read-only**: the tests, the benchmarks, the build folders and `TIRA_DATA`. So a submission cannot replace a test or a program that a later step uses. The only writable places are a private `/tmp` and `/dev/shm`, an in-memory folder for the logs of CTest, and (for week 39) the submission's SSD scratch subdirectory. (Week 33 is an exception for one step: the training run of its task 7 is a part of the `release` build, so there student code can write to `build/release`.)
 - **One sandbox for each test**: The names of the tests come from `ctest -N` before any student code runs. Then each test runs in its own sandbox, and its exit status is the result. Printed text never counts, so a program cannot print the result of another test. A program that never ends or that stops CTest costs only its own test.
@@ -79,8 +79,8 @@ If the grader cannot set the limits, it stops with exit status 2. `TIRA_MEMORY=n
 
 - **Core tools**: GCC 16 (`TIRA_GCC`), Clang with LLVM's OpenMP runtime (`TIRA_CLANG`), CMake, `bubblewrap` 0.7 or newer, `util-linux` (`taskset`, `prlimit`, `choom`), systemd, and Python 3.
 - **Kernel**: Linux 5.14 or newer. On older kernels, the process limit counts all processes of the account and not only the ones in the sandbox.
-- **GPU weeks (41–48)**: NVIDIA GPU with compute capability **8.9+** (Ada Lovelace or newer), driver **580+**, and CUDA **13.5** (`TIRA_NVCC` pointing to `nvcc`). Dedicate the GPU exclusively to one grader instance at a time. If students have shell access on the host, enable non-root access to GPU performance counters for Nsight Compute.
+- **GPU weeks (41–49)**: NVIDIA GPU with compute capability **8.9+** (Ada Lovelace or newer), driver **580+**, and CUDA **13.5** (`TIRA_NVCC` pointing to `nvcc`). Dedicate the GPU exclusively to one grader instance at a time. If students have shell access on the host, enable non-root access to GPU performance counters for Nsight Compute.
 - **Week 48 task 6**: NCCL **2.30+** installed either inside the CUDA prefix (parent of `bin/nvcc`) or under `/usr`. The sandbox only mounts those trees and strips `NCCL_HOME`. One GPU suffices for correctness; two identical GPUs enable the multi-GPU targets on tasks 3, 6, and 7.
 - **Week 39**: SSD storage and kernel support for `io_uring` (`kernel.io_uring_disabled=0`).
 - **Offline `doctest.h`**: Because sandboxed builds have no network access, `grade.sh` downloads `doctest.h` once on the host, verifies its SHA-256, caches it in `TIRA_CACHE`, and stages it into each build directory.
-- **Unprivileged user namespaces**: Kernel must permit unprivileged user namespaces (`kernel.unprivileged_userns_clone=1` on Debian/Ubuntu). On Ubuntu 24.04, configure an AppArmor profile permitting `bwrap`.
+- **Unprivileged user namespaces**: Kernel must permit unprivileged user namespaces (`kernel.unprivileged_userns_clone=1` on Debian/Ubuntu). On Ubuntu 24.04/26.04, configure an AppArmor profile permitting `bwrap`.
