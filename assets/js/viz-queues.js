@@ -6,7 +6,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { Board, Lines, Points, Pool, Program, inPython, t, tools, facts, chart, crown, film, swap, replay, story, plural, comma, fixed, num, nb, range, rng, ramp, workerStage } = V.kit;
-  const SKYLINE_WORKER = new URL("skyline-worker.js?v=2", document.currentScript.src).href;
+  const SKYLINE_WORKER = new URL("skyline-worker.js?v=603a7cb86e", document.currentScript.src).href;
 
   const list = (xs, word) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${word} ${xs[xs.length - 1]}`), and = (xs) => list(xs, t("and", "ja"));
   // The mouse shows a part when it moves there. A mouse that rests, or that only crosses the stage during the film, changes nothing.

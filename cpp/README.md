@@ -1,6 +1,6 @@
 # Task starter code & benchmarks
 
-This directory contains the starter code and test suites for weeks 1–48, plus performance benchmarks and speedup targets from week 17 onward. Problem statements live in the course chapters. Week 40 works differently—it provides complete services rather than isolated tasks (see [Notes for weeks 35–40](#notes-for-weeks-3540)). Weeks 41–48 target CUDA GPUs and use dedicated CMake presets (see [Part VI: GPU tasks](#part-vi-gpu-tasks)).
+This directory contains the starter code and test suites for weeks 1–49, plus performance benchmarks and speedup targets from week 17 onward. Problem statements live in the course chapters. Week 40 works differently—it provides complete services rather than isolated tasks (see [Notes for weeks 35–40](#notes-for-weeks-3540)). Weeks 41–48 (and week 49 task 5) target CUDA GPUs and use dedicated CMake presets (see [Part VI: GPU tasks](#part-vi-gpu-tasks)).
 
 ## Toolchain & hardware requirements
 
@@ -37,7 +37,7 @@ curl -Ls https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-0.tar
 
 This installs `~/gcc16/bin/g++`. Binaries built with it automatically resolve `libstdc++`, `libgomp`, and sanitizer runtimes from `~/gcc16/lib` with no extra environment variables.
 
-### Weeks 41–48 (GPU)
+### Weeks 41–49 (GPU)
 
 In addition to GCC 16 and CMake 3.25+:
 
@@ -116,7 +116,7 @@ mkdir -p corpus && ./build/fuzz/week26/w26_fuzz -max_total_time=60 corpus
 
 ## Part VI: GPU tasks
 
-Weeks 41–48 have two dedicated presets that build only the GPU weeks:
+Weeks 41–49 have two dedicated presets that build the CUDA GPU weeks (including week 49 task 5; week 49's CPU tasks 1–4 and 6–8 build under the CPU presets):
 
 | Preset | Purpose |
 | --- | --- |
@@ -243,6 +243,8 @@ The course grader (`grader/README.md`) copies only your task files into a clean 
 | 47 | 1–8 | `week47/task1_filter.cu` … `week47/task8_query.cu`, plus shared `week47/task_helpers.hpp` |
 | 48 | 1–7 | `week48/task1_parts.cu` … `week48/task7_sort_keys.cu`, plus shared `week48/task_helpers.hpp` |
 | 48 | 8 | `week48/task8_plan.cpp` (host-side) |
+| 49 | 1–4, 6–8 | `week49/task1_gate.cpp` … `week49/task4_circuit.cpp`, `week49/task6_grover.cpp` … `week49/task8_maxcut.cpp`, plus shared `week49/task_helpers.hpp` (CPU presets) |
+| 49 | 5 | `week49/task5_gpu.cu` (GPU presets) |
 
 Each week's `tasks.hpp` defines the exact function signatures and contracts. Some weeks include shared support headers (such as `week08/graph.hpp`, `week15/union_find.hpp`, or `week16/flow.hpp`). Do not edit those support headers, test suites, reference baselines, or benchmarks—the grader always builds against its own clean copies.
 

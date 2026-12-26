@@ -15,8 +15,8 @@ if(TIRA_WERROR)
 endif()
 
 option(TIRA_REQUIRE_ALL "Stop if this computer cannot build weeks 17-40 (the CI uses this)" OFF)
-option(TIRA_GPU "Build weeks 41-48 instead of weeks 1-40 (the presets gpu and gpu-debug; needs CUDA)" OFF)
-option(TIRA_GPU_CHECK "Run the tests of weeks 41-48 in compute-sanitizer (the gpu-debug preset)" OFF)
+option(TIRA_GPU "Build weeks 41-49 CUDA targets instead of CPU targets (the presets gpu and gpu-debug; needs CUDA)" OFF)
+option(TIRA_GPU_CHECK "Run the tests of weeks 41-49 in compute-sanitizer (the gpu-debug preset)" OFF)
 
 set(TIRA_SANITIZE "" CACHE STRING "Sanitizers to build with, for example address;undefined or thread")
 option(TIRA_FUZZ "Build the libFuzzer targets (with Clang; the fuzz preset)" OFF)
@@ -80,6 +80,10 @@ if(TIRA_GPU)
   return()
 endif()
 
+# Compile doctest's main() once per preset instead of once per week executable.
+add_library(tira_test_main OBJECT common/test_main.cpp)
+target_link_libraries(tira_test_main PRIVATE doctest::doctest)
+
 # ---------------------------------------------------------------- Parts I and II
 #
 # Weeks 1-16 use only the standard library, so they build on any computer with
@@ -99,8 +103,8 @@ if(NOT "thread" IN_LIST TIRA_SANITIZE)
 
     # A week: the files with the tasks, and the tests in test.cpp. Each task has 10 seconds.
     function(tira_week week)
-      add_executable(w${week}_test test.cpp ../common/test_main.cpp ../common/memory.cpp ${ARGN})
-      target_link_libraries(w${week}_test PRIVATE basics doctest::doctest)
+      add_executable(w${week}_test test.cpp ../common/memory.cpp ${ARGN})
+      target_link_libraries(w${week}_test PRIVATE basics tira_test_main doctest::doctest)
       foreach(task RANGE 1 8)
         add_test(NAME w${week}.task${task} COMMAND w${week}_test "--test-case=task${task}*")
         set_tests_properties(w${week}.task${task} PROPERTIES TIMEOUT 10)

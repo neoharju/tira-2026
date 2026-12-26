@@ -27,7 +27,7 @@ Please don't show your solution in a public channel. If you can't ask your quest
 
 ## Common problems
 
-**The compiler doesn't find `<print>` or `<simd>`, or it can't print a vector.** You're using the compiler of your system, and it's too old. Install GCC 16 as described in the [README]({{ repo }}/cpp#equipment), and tell CMake about it. If the build folder already exists, CMake remembers the old compiler, so you have to add `--fresh`:
+**The compiler doesn't find `<print>` or `<simd>`, or it can't print a vector.** You're using the compiler of your system, and it's too old. Install GCC 16 as described in the [README]({{ repo }}/cpp#toolchain--hardware-requirements), and tell CMake about it. If the build folder already exists, CMake remembers the old compiler, so you have to add `--fresh`:
 
 ```console
 $ cmake --preset release --fresh -DCMAKE_CXX_COMPILER=$HOME/gcc16/bin/g++

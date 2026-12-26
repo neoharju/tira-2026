@@ -7,8 +7,8 @@ target_include_directories(w38 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # includes them.
 set_source_files_properties(model.cpp PROPERTIES COMPILE_OPTIONS "-O2")
 
-add_executable(w38_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w38_test PRIVATE w38 doctest::doctest)
+add_executable(w38_test test.cpp)
+target_link_libraries(w38_test PRIVATE w38 tira_test_main doctest::doctest)
 
 add_executable(w38_bench bench.cpp)
 target_link_libraries(w38_bench PRIVATE w38)

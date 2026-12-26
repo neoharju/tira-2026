@@ -20,8 +20,8 @@ set_source_files_properties(baseline.cpp json.cpp lz4.cpp task1_csv.cpp task3_js
 set_source_files_properties(task5_double.cpp PROPERTIES COMPILE_OPTIONS
                             "${TIRA_NO_VECTORIZE};-include;${CMAKE_CURRENT_SOURCE_DIR}/no_library.hpp")
 
-add_executable(w37_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w37_test PRIVATE w37 doctest::doctest)
+add_executable(w37_test test.cpp)
+target_link_libraries(w37_test PRIVATE w37 tira_test_main doctest::doctest)
 
 add_executable(w37_bench bench.cpp)
 target_link_libraries(w37_bench PRIVATE w37)

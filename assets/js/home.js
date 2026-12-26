@@ -118,12 +118,29 @@
   }
 
   /* --------------------------------------------------------------- wiring */
+  // Cache stage bounds in page coordinates so pointermove avoids layout reads and stays valid after scrolling.
+  let stageBox = null;
+  const measureBox = () => {
+    const r = stage.getBoundingClientRect();
+    stageBox = { left: r.left + scrollX, top: r.top + scrollY, width: r.width || 1, height: r.height || 1 };
+  };
   tabs.forEach((t) => t.addEventListener("click", () => choose(t, true)));
   if (pause) pause.addEventListener("click", () => { stopped = !stopped; pause.setAttribute("aria-pressed", String(stopped)); pause.setAttribute("aria-label", stopped ? TEXT.go : TEXT.pause); pause.title = stopped ? TEXT.go : TEXT.pause; moving(); });
-  stage.addEventListener("pointermove", (e) => { if (!send || e.pointerType === "touch") return; hover = true; const r = stage.getBoundingClientRect(); send({ type: "pointer", x: (2 * (e.clientX - r.left)) / r.width - 1, y: (2 * (e.clientY - r.top)) / r.height - 1 }); }, { passive: true });
+  stage.addEventListener("pointermove", (e) => {
+    if (!send || e.pointerType === "touch") return;
+    hover = true;
+    if (!stageBox) measureBox();
+    send({ type: "pointer", x: (2 * (e.pageX - stageBox.left)) / stageBox.width - 1, y: (2 * (e.pageY - stageBox.top)) / stageBox.height - 1 });
+  }, { passive: true });
   stage.addEventListener("pointerleave", () => { hover = false; if (send) send({ type: "pointer", x: 0, y: 0 }); }, { passive: true });
-  stage.addEventListener("click", (e) => { if (!send || !TEXT.pick[now]) return; const r = stage.getBoundingClientRect(); send({ type: "click", x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }); });
-  new ResizeObserver(() => { if (send) send({ type: "size", ...size() }); else still(); }).observe(stage);
+  stage.addEventListener("click", (e) => {
+    if (!send || !TEXT.pick[now]) return;
+    if (!stageBox) measureBox();
+    send({ type: "click", x: (e.pageX - stageBox.left) / stageBox.width, y: (e.pageY - stageBox.top) / stageBox.height });
+  });
+  new ResizeObserver(() => { measureBox(); if (send) send({ type: "size", ...size() }); else still(); }).observe(stage);
+  window.addEventListener("resize", measureBox, { passive: true });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(measureBox);
   new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; moving(); }, { rootMargin: "60px 0px" }).observe(stage);
   document.addEventListener("visibilitychange", moving);
   reduced.addEventListener("change", () => { if (send) { send({ type: "still", on: reduced.matches }); moving(); choose(tabs.find((t) => t.dataset.scene === now), false); } });

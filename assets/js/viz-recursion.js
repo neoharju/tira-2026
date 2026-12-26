@@ -6,7 +6,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { Board, Lines, Points, Pool, Program, inPython, t, tools, facts, crown, graph, film, replay, swap, comma, plural, num, nb, range, workerStage } = V.kit;
-  const QUEENS_WORKER = new URL("queens-worker.js?v=2", document.currentScript.src).href;
+  const QUEENS_WORKER = new URL("queens-worker.js?v=2a6f13acdc", document.currentScript.src).href;
 
   const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${t("and", "ja")} ${xs[xs.length - 1]}`);
   // The mouse shows a part when it moves there. A mouse that rests, or that only crosses the stage during the film, changes nothing.

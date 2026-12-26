@@ -8,8 +8,8 @@ target_include_directories(w31 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # so that the scalar code stays scalar and the AVX2 filter is your SIMD code.
 set_source_files_properties(baseline.cpp bloom.cpp task6_bloom.cpp task7_bloom_avx2.cpp PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w31_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w31_test PRIVATE w31 doctest::doctest)
+add_executable(w31_test test.cpp)
+target_link_libraries(w31_test PRIVATE w31 tira_test_main doctest::doctest)
 
 add_executable(w31_bench bench.cpp)
 target_link_libraries(w31_bench PRIVATE w31)

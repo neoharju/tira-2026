@@ -25,7 +25,7 @@ parser.add_argument("--margin", type=float, default=0.85)
 parser.add_argument("--build", default="build/release")
 args = parser.parse_args()
 
-bench = os.path.join(args.build, f"week{args.week}", f"w{args.week}_bench")
+bench = os.path.join(args.build, f"week{args.week:02d}", f"w{args.week:02d}_bench")
 if not os.access(bench, os.X_OK):
     sys.exit(f"{bench} does not exist: build the release preset first")
 env = dict(os.environ, TIRA_SEED="random", OMP_NUM_THREADS=str(args.threads), OMP_PROC_BIND="close", OMP_PLACES="cores")

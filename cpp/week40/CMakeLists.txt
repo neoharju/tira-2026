@@ -12,8 +12,8 @@ target_link_libraries(w40_bench PRIVATE w40)
 add_executable(w40_sweep sweep.cpp)
 target_link_libraries(w40_sweep PRIVATE w40)
 
-add_executable(w40_test test.cpp links/test.cpp ../common/test_main.cpp)
-target_link_libraries(w40_test PRIVATE w40 doctest::doctest)
+add_executable(w40_test test.cpp links/test.cpp)
+target_link_libraries(w40_test PRIVATE w40 tira_test_main doctest::doctest)
 add_test(NAME w40.harness COMMAND w40_test "--test-case=harness*")
 add_test(NAME w40.links COMMAND w40_test "--test-case=links*")
 add_custom_target(w40_tests DEPENDS w40_test)  # all test programs of this week

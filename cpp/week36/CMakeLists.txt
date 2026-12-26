@@ -11,8 +11,8 @@ target_include_directories(w36 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 set_source_files_properties(task1_select.cpp task2_select_simd.cpp task3_nulls.cpp task5_perfect.cpp task6_join.cpp
                             task7_radix_join.cpp task8_morsels.cpp PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w36_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w36_test PRIVATE w36 doctest::doctest)
+add_executable(w36_test test.cpp)
+target_link_libraries(w36_test PRIVATE w36 tira_test_main doctest::doctest)
 
 add_executable(w36_bench bench.cpp)
 target_link_libraries(w36_bench PRIVATE w36)

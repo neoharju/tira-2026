@@ -1,47 +1,25 @@
 /* 2027 Spectral Optics Seam Carving & 3D Crystal Energy-Terrain WebGL 2 Worker (Chapter 10).
-   Pure WebGL 2 cutting-edge optical pipeline inside dedicated OffscreenCanvas worker:
-   - Generates 640x360 dusk Nordic lake & cabin painting + runs exact DP seam carving 100% off main thread.
+   Pure WebGL 2 optical pipeline inside dedicated OffscreenCanvas worker:
+   - Generates 640x360 dusk Nordic lake & cabin painting + runs exact DP seam carving off main thread.
    - 2D Picture mode: animated moonlight water ripples with 5-band Cauchy spectral shimmer & prismatic DP seams.
    - Interactive 3D Energy-Terrain mode: translucent amethyst-obsidian optical crystal heightfield with
-     5-band Cauchy dispersion, Beer-Lambert subsurface scattering, Light-Front / Photon-Grid Jacobian
-     spectral caustics concentrated inside minimum-energy DP canyons (RGBA16F CIE XYZ), WebGL 2
-     Transform-Feedback GPGPU glowing canyon embers (640 particles), and 3x3 YCoCg temporal variance clipping. */
+     5-band Cauchy dispersion, Beer-Lambert subsurface scattering, cached Light-Front Jacobian spectral
+     caustics concentrated inside minimum-energy DP canyons (RGBA16F CIE XYZ), transform-feedback
+     canyon embers (640 particles), and 3x3 YCoCg temporal variance clipping. */
 "use strict";
 
-importScripts("./spectral-lib.js");
+importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
 
 (() => {
-  const { SPECTRAL_CORE_GLSL, TEMPORAL_CLIP_FS, createTFParticles } = self.TiraSpectral;
-  const W = 640, H = 360, NEXT = 8, LAST = 448, MOST = LAST + NEXT, WATER = 232, SHORE = 249;
-  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const { SPECTRAL_CORE_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
+  const {
+    clamp, matMul, perspective, lookAt,
+    createTexture, createTarget, createBuffer, createVertexArray, createStage,
+  } = self.TiraStage;
+
+  const W = 640, H = 360, NEXT = 8, LAST = 448, MOST = LAST + NEXT, WATER = 232, SHORE = 249, PI = Math.PI;
   const mix = (a, b, t) => a + (b - a) * t;
   const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-  const PI = Math.PI;
-
-  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-  function matMul(a, b) {
-    const o = new Float32Array(16);
-    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-      o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
-    }
-    return o;
-  }
-  function perspective(fov, aspect, near, far) {
-    const f = 1 / Math.tan(fov * 0.5), nf = 1 / (near - far), o = new Float32Array(16);
-    o[0] = f / aspect; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
-    return o;
-  }
-  function lookAt(eye, target, up) {
-    const f = norm(sub(target, eye)), s = norm(cross(f, up)), u = cross(s, f);
-    return {
-      m: new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]),
-      right: s,
-      up: u,
-    };
-  }
 
   /* --------------------------------------------------- procedural painting */
   function paintScene(pix, who) {
@@ -226,9 +204,7 @@ importScripts("./spectral-lib.js");
 precision highp float;
 precision highp int;
 `;
-  const FULL_VS = `${HEAD}out vec2 vUV; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 
-  // 2D Side-by-side HDR compositor with 5-band Cauchy moonlight water dispersion + prismatic glowing DP seams
   const COMP_FS = `${HEAD}
 ${SPECTRAL_CORE_GLSL}
 uniform sampler2D uCarved, uOrig, uData;
@@ -261,7 +237,6 @@ vec3 samplePic(sampler2D tex, vec2 uv, float xMax) {
   }
   vec3 c = toLin(texture(tex, q).rgb);
   if (water > 0. && uCalm < .5) {
-    // 5-band Cauchy spectral moonlight micro-caustics across lake ripples
     vec3 xyz = vec3(0.0);
     float moonCol = exp(-abs(q.x / max(xMax, .01) - .37) * 7.8) * water;
     for (int i = 0; i < 5; i++) {
@@ -320,7 +295,6 @@ vec4 drawPanel(vec2 px, vec4 rect, bool isLeft) {
       col = addSeamGlow(col, uv);
     }
   }
-  // Dichroic optical glass bevel rim
   float border = smoothstep(-2.4, -.4, d);
   vec3 rimCol = uDark > .5 ? mix(vec3(.24, .34, .54), vec3(.48, .72, 1.0), 0.35 + 0.35 * sin(uv.x * 6.28 + uTime)) : vec3(.58, .66, .78);
   col = mix(col, rimCol, border * .52);
@@ -339,12 +313,11 @@ void main() {
   o = vec4(max(c, 0.), 1.);
 }`;
 
-  /* ---- 3D Terrain Light-Front / Photon-Grid Jacobian Spectral Caustics (RGBA16F CIE XYZ) ---- */
   const TCAUSTIC_VS = `${HEAD}
 ${SPECTRAL_CORE_GLSL}
 layout(location=0) in vec2 aUV;
 uniform sampler2D uData;
-uniform float uMode, uPart, uSweep, uBandIdx;
+uniform float uMode, uPart, uSweep;
 out vec3 vOrig, vHit;
 out float vLam;
 float hAt(vec2 uv) {
@@ -359,7 +332,7 @@ void main() {
   vec3 N = normalize(vec3(-hx, 1.0, -hz));
   vec3 L = normalize(vec3(-0.42, 0.88, 0.35));
 
-  float lam = stratifiedLambda(int(uBandIdx), 5, 0.5);
+  float lam = stratifiedLambda(gl_InstanceID, 5, 0.5);
   vLam = lam;
   float nC = cauchyIOR(lam, CAUCHY_CRYSTAL);
   vec3 T;
@@ -385,7 +358,6 @@ void main() {
   o = vec4(spectralWeightXYZ(vLam, 5.0) * focus * 1.1, 1.0);
 }`;
 
-  // 3D Translucent Dispersive Amethyst-Obsidian Crystal Energy-Terrain Relief Shader
   const TERRAIN_VS = `${HEAD}
 layout(location=0) in vec2 aUV;
 uniform sampler2D uData;
@@ -443,34 +415,36 @@ void main() {
   float nl = max(dot(N, L), 0.), nh = max(dot(N, H), 0.);
   float jitter = specHash(gl_FragCoord.xy, uFrame);
 
-  // 5-band Cauchy translucent volcanic-amethyst crystal shading + Beer-Lambert elevation absorption
+  // Reflection, diffuse base and absorption do not depend on the wavelength
   vec3 base = magma(vH);
   vec3 sigma = tintToAbsorption(mix(base, vec3(0.62, 0.34, 0.85), 0.25), 1.65);
+  float cosV = dot(V, N);
+  vec3 R = reflect(I, N);
+  vec3 envR = crystalEnv(R);
+  vec3 reflBand = envR * 0.58;
+  vec3 fallbackRefr = envR * 0.65;
+  vec3 att = beerLambert(sigma, 0.45 + vH * 1.10);
+  vec3 diffBase = base * (.32 + .64 * nl);
+
   vec3 accXYZ = vec3(0.0);
   const int NB = 5;
   for (int i = 0; i < NB; i++) {
     float lam = stratifiedLambda(i, NB, jitter);
     float nC = cauchyIOR(lam, CAUCHY_CRYSTAL);
-    float F = fresnelDielectric(dot(V, N), 1.0, nC);
-    vec3 R = reflect(I, N);
+    float F = fresnelDielectric(cosV, 1.0, nC);
     vec3 T;
-    vec3 refr = refractSnell(I, N, 1.0 / nC, T)
-      ? crystalEnv(T) * beerLambert(sigma, 0.45 + vH * 1.10)
-      : crystalEnv(R) * 0.65;
-    vec3 cBand = crystalEnv(R) * F * 0.58 + (base * (.32 + .64 * nl) + refr * 0.26) * (1.0 - F);
+    vec3 refr = refractSnell(I, N, 1.0 / nC, T) ? crystalEnv(T) * att : fallbackRefr;
+    vec3 cBand = reflBand * F + (diffBase + refr * 0.26) * (1.0 - F);
     accXYZ += spectralWeightXYZ(lam, float(NB)) * cBand;
   }
   vec3 col = xyzToLinearRGB(accXYZ) + vec3(.24, .30, .44) * pow(nh, 52.) * .42;
 
-  // Refracted light-front Jacobian spectral caustics focused inside the low-energy valleys!
   vec3 caust = xyzToLinearRGB(texture(uCaustic, vUV).rgb);
   col += caust * (1.05 - 0.65 * vH) * (uDark > .5 ? 0.36 : 0.20);
 
-  // Iridescent contour lines every 0.1 elevation
   float cont = 1. - smoothstep(.02, .055, abs(fract(vH * 10.) - .5));
   col = mix(col, base * 1.32 + vec3(.10, .14, .22), cont * .18);
 
-  // Glowing cyan-diamond minimum-energy seam river flowing down the canyon
   if (uGlow > .005 && vUV.y <= uReach) {
     vec4 d = texture(uData, vec2(vUV.x * uPart, vUV.y));
     float g = d.b * uGlow;
@@ -480,89 +454,22 @@ void main() {
   o = vec4(max(col, 0.), 1.);
 }`;
 
-  const DOWN_FS = `${HEAD}
-uniform sampler2D uTex; uniform vec2 uTexel; uniform float uThresh; in vec2 vUV; out vec4 o;
-vec3 s(vec2 q) { vec3 c = texture(uTex, clamp(q, uTexel, 1. - uTexel)).rgb; return uThresh > 0. ? c * smoothstep(uThresh, uThresh * 1.8, max(max(c.r, c.g), c.b)) : c; }
-void main() { o = vec4((s(vUV) * 4. + s(vUV - uTexel) + s(vUV + uTexel) + s(vUV + vec2(uTexel.x, -uTexel.y)) + s(vUV + vec2(-uTexel.x, uTexel.y))) / 8., 1.); }`;
-  const UP_FS = `${HEAD}
-uniform sampler2D uTex; uniform vec2 uTexel; in vec2 vUV; out vec4 o;
-vec3 s(vec2 q) { return texture(uTex, clamp(q, uTexel, 1. - uTexel)).rgb; }
-void main() { vec2 h = uTexel * .5;
-  o = vec4((s(vUV + vec2(-h.x * 2., 0.)) + s(vUV + vec2(-h.x, h.y)) * 2. + s(vUV + vec2(0., h.y * 2.)) + s(vUV + h) * 2. + s(vUV + vec2(h.x * 2., 0.)) + s(vUV + vec2(h.x, -h.y)) * 2. + s(vUV + vec2(0., -h.y * 2.)) + s(vUV - h) * 2.) / 12., 1.); }`;
-  const OUT_FS = `${HEAD}
-uniform sampler2D uTex, uBloom; uniform float uBloomK, uDark; in vec2 vUV; out vec4 o;
-vec3 aces(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
-vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
-void main() {
-  vec3 c = texture(uTex, vUV).rgb + texture(uBloom, vUV).rgb * uBloomK;
-  c = uDark > .5 ? aces(c * 1.05) : clamp(c / (1. + .2 * max(c - .88, 0.)), 0., 1.);
-  o = vec4(srgb(c), 1.);
-}`;
-
   /* ------------------------------------------------------------------ state */
-  let canvas = null, gl = null, progs = null, fbos = null, vaos = null, bufs = null, tfParts = null;
-  let origTex = null, carvedTex = null, dataTex = null;
-  let w = 860, h = 340, dpr = 1, dark = true, calm = false, visible = true, drawn = false, hdr = false;
-  let edgeCol = [0.04, 0.06, 0.10];
-
   const pix = new Uint8ClampedArray(4 * W * H), allInt = new Int32Array(pix.buffer), who = new Uint8Array(W * H);
   const orders = [0, 1, 2].map(() => ({ when: new Uint16Array(W * H).fill(MOST), sum: [], ready: 0, begun: false, done: false }));
   const carvedBytes = new Uint8Array(4 * W * H), carvedInt = new Int32Array(carvedBytes.buffer);
   const dataBytes = new Uint8Array(4 * W * H), sourceIdx = new Int32Array(W * H);
   const costBuf = new Int32Array(W * H), sumBuf = new Int32Array((W + 2) * H), nextSeams = new Int16Array(NEXT * H);
-  let painted = false, job = null, lastUploadedKey = "";
+  let painted = false, job = null, carvedKey = "", dataKey = "", dataVer = 0, causticKey = "", origSent = false;
 
+  let dark = true, edgeCol = [0.04, 0.06, 0.10];
   let mode = 0, gone = 0, terrain3D = false, phone = false, seamsCount = 1;
   const now = { k: 0, glow: 0, reach: 1, sweep: 1 };
   const ways = new Map();
   let cam = { yaw: -0.26, pitch: 0.68, dist: 5.8 }, goal = { yaw: -0.26, pitch: 0.68, dist: 5.8 };
-  let raf = 0, lastT = 0, timeSec = 0, frameId = 0, histIdx = 0, histValid = false;
-  const stats = { frames: 0, drawCalls: 0, cpu: [], gaps: [], lastTs: 0 };
-
-  function compile(vs, fs) {
-    const p = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-      const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(sh) || "shader err");
-      gl.attachShader(p, sh); gl.deleteShader(sh);
-    }
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p) || "link err");
-    const u = {};
-    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
-      const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
-      u[name] = gl.getUniformLocation(p, name);
-    }
-    return { p, u };
-  }
-  function makeTex(tw, th, intFmt, fmt, type, filter, data = null) {
-    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, intFmt, tw, th, 0, fmt, type, data);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    return t;
-  }
-  function makeTargets(tw, th) {
-    if (fbos) for (const f of fbos.all) { if (f.tex) gl.deleteTexture(f.tex); if (f.depth) gl.deleteRenderbuffer(f.depth); if (f.fbo) gl.deleteFramebuffer(f.fbo); }
-    const intFmt = hdr ? gl.RGBA16F : gl.RGBA8, type = hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
-    const mk = (rw, rh, dep) => {
-      const tex = makeTex(Math.max(1, rw), Math.max(1, rh), intFmt, gl.RGBA, type, gl.LINEAR);
-      const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      let depth = null;
-      if (dep) { depth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, Math.max(1, rw), Math.max(1, rh)); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth); }
-      return { fbo, tex, depth, w: Math.max(1, rw), h: Math.max(1, rh) };
-    };
-    const main = mk(tw, th, true);
-    const hist = [mk(tw, th, false), mk(tw, th, false)];
-    const caustic = mk(256, 160, false);
-    const bloom = [mk(tw >> 1, th >> 1, false), mk(tw >> 2, th >> 2, false), mk(tw >> 3, th >> 3, false)];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    fbos = { main, hist, caustic, bloom, all: [main, ...hist, caustic, ...bloom] };
-    histValid = false;
-  }
+  let frameId = 0, mesh = null, caustic = null, origTex = null, carvedTex = null, dataTex = null, tfParts = null;
+  const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16);
+  const SPARK_OPT = { speed: 0.72, spread: 1.8, height: 1.5 };
 
   function buildTerrainGrid(gx, gy) {
     const vtx = new Float32Array((gx + 1) * (gy + 1) * 2);
@@ -577,53 +484,81 @@ void main() {
     return { vtx, idx };
   }
 
-  function setupGL() {
-    gl = canvas.getContext("webgl2", { alpha: false, antialias: true, depth: false, stencil: false, powerPreference: "high-performance" });
-    if (!gl) throw new Error("no WebGL 2 in seam worker");
-    hdr = !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
-    if (hdr) {
-      const pt = makeTex(4, 4, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR), pf = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, pf); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pt, 0);
-      hdr = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(pf); gl.deleteTexture(pt);
-    }
-    progs = {
-      comp: compile(FULL_VS, COMP_FS),
-      tcaustic: compile(TCAUSTIC_VS, TCAUSTIC_FS),
-      terrain: compile(TERRAIN_VS, TERRAIN_FS),
-      temporal: compile(FULL_VS, TEMPORAL_CLIP_FS),
-      down: compile(FULL_VS, DOWN_FS),
-      up: compile(FULL_VS, UP_FS),
-      out: compile(FULL_VS, OUT_FS),
-    };
-    const grid = buildTerrainGrid(160, 90);
-    const cgrid = buildTerrainGrid(64, 40);
-    const mk = (d, t = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); return b; };
-    bufs = {
-      tV: mk(grid.vtx), tI: mk(grid.idx, gl.ELEMENT_ARRAY_BUFFER), tCount: grid.idx.length,
-      cV: mk(cgrid.vtx), cI: mk(cgrid.idx, gl.ELEMENT_ARRAY_BUFFER), cCount: cgrid.idx.length,
-    };
-    vaos = { full: gl.createVertexArray(), terrain: gl.createVertexArray(), tcaustic: gl.createVertexArray() };
-    gl.bindVertexArray(vaos.terrain);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.tV); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.tI);
+  const stage = createStage({
+    name: "seam", w: 860, h: 340,
+    look: { levels: 3, knee: "1.8", exposure: "1.05", shoulder: [".2", ".88"], rim: "", clean: false, dither: false },
+    programs: { comp: [FULL_VS, COMP_FS], tcaustic: [TCAUSTIC_VS, TCAUSTIC_FS], terrain: [TERRAIN_VS, TERRAIN_FS] },
+    setup, frame,
+    targets: (tw, th) => ({ main: createTarget(stage.gl, stage.hdr, tw, th, { depth: true }) }),
+    on: {
+      init() { ensureOrder(0); stage.wake(); },
+      size(m) { phone = !!m.phone; },
+      tint(m) {
+        dark = !!m.dark;
+        if (m.edge) edgeCol = m.edge;
+        paint();
+        stage.post.forget();
+        stage.wake();
+      },
+      state(m) {
+        if (m.mode != null) mode = m.mode;
+        if (m.gone != null) {
+          const g = Number(m.gone);
+          if (Number.isInteger(g) && g >= 0 && g < orders.length) { gone = g; ensureOrder(gone); }
+        }
+        if (m.terrain3D != null) { terrain3D = !!m.terrain3D; stage.post.forget(); }
+        if (m.seams != null) seamsCount = m.seams;
+        if (m.k != null) toVal("k", m.k, m.instant ? 0 : (m.time || 0), !m.even);
+        if (m.reach != null) { now.reach = m.instant || stage.calm ? 1 : 0; if (now.reach < 1) toVal("reach", 1, m.reach); } else if (m.resetReach) { ways.delete("reach"); now.reach = 1; }
+        if (m.sweep != null) { now.sweep = m.instant || stage.calm ? 1 : 0; if (now.sweep < 1) toVal("sweep", 1, m.sweep); } else if (m.resetSweep) { ways.delete("sweep"); now.sweep = 1; }
+        if (m.glow != null) toVal("glow", m.glow, m.instant ? 0 : (m.glowTime ?? 0.35));
+        stage.wake();
+      },
+      turn(m) {
+        goal.yaw = clamp(goal.yaw + m.by[0], -1.2, 1.2);
+        goal.pitch = clamp(goal.pitch + m.by[1], 0.32, 1.38);
+        stage.wake();
+      },
+      home() { goal = { yaw: -0.26, pitch: 0.68, dist: 5.8 }; stage.wake(); },
+    },
+  });
 
-    gl.bindVertexArray(vaos.tcaustic);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.cV); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.cI);
-    gl.bindVertexArray(null);
-
-    origTex = makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-    carvedTex = makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-    dataTex = makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-    if (tfParts) tfParts.dispose();
+  function setup(gl) {
+    const grid = buildTerrainGrid(160, 90), cgrid = buildTerrainGrid(64, 40);
+    mesh = {
+      terrain: createVertexArray(gl, [[createBuffer(gl, grid.vtx), [2]]], createBuffer(gl, grid.idx, gl.ELEMENT_ARRAY_BUFFER)),
+      tCount: grid.idx.length,
+      tcaustic: createVertexArray(gl, [[createBuffer(gl, cgrid.vtx), [2]]], createBuffer(gl, cgrid.idx, gl.ELEMENT_ARRAY_BUFFER)),
+      cCount: cgrid.idx.length,
+    };
+    caustic = createTarget(gl, stage.hdr, 256, 160);
+    origTex = createTexture(gl, W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    carvedTex = createTexture(gl, W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    dataTex = createTexture(gl, W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     tfParts = createTFParticles(gl, 640, [-2.7, 0.15, -1.6], [2.7, 1.9, 1.6]);
-    resize();
+
+    const { comp, tcaustic, terrain } = stage.programs;
+    gl.useProgram(comp.p);
+    gl.uniform1i(comp.u.uCarved, 0); gl.uniform1i(comp.u.uOrig, 1); gl.uniform1i(comp.u.uData, 2);
+    gl.useProgram(tcaustic.p);
+    gl.uniform1i(tcaustic.u.uData, 0);
+    gl.useProgram(terrain.p);
+    gl.uniform1i(terrain.u.uData, 0); gl.uniform1i(terrain.u.uCarved, 1); gl.uniform1i(terrain.u.uCaustic, 2);
+
+    origSent = false;
+    carvedKey = "";
+    dataKey = "";
+    causticKey = "";
+    if (painted) {
+      gl.bindTexture(gl.TEXTURE_2D, origTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, pix);
+      origSent = true;
+    }
+    paint();
   }
-  function resize() {
-    if (!gl || !canvas) return;
-    const tw = Math.max(2, Math.round(w * dpr)), th = Math.max(2, Math.round(h * dpr));
-    if (canvas.width !== tw || canvas.height !== th) { canvas.width = tw; canvas.height = th; makeTargets(tw, th); }
+
+  function paint() {
+    stage.share({ uDark: dark ? 1 : 0, uEdgeCol: edgeCol });
   }
 
   function ensureOrder(id) {
@@ -637,8 +572,6 @@ void main() {
       if (!painted) {
         paintScene(pix, who);
         painted = true;
-        gl.bindTexture(gl.TEXTURE_2D, origTex);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, pix);
       }
       const extra = Int32Array.from(who, (q) => (id && q === id ? -4000 : 0));
       yield* carveGen(allInt, extra, ord);
@@ -651,58 +584,93 @@ void main() {
 
   function uploadCarvedState() {
     if (!painted) return;
+    const { gl } = stage;
+    if (!origSent) {
+      gl.bindTexture(gl.TEXTURE_2D, origTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, pix);
+      origSent = true;
+    }
     const ord = orders[gone];
     const k = Math.min(Math.round(now.k), ord.ready);
-    const key = `${gone}|${k}|${seamsCount}|${mode > 0 ? 1 : 0}|${Math.min(ord.ready, k + NEXT)}`;
-    if (key === lastUploadedKey) return;
-    lastUploadedKey = key;
+    const cw = W - k, last = Math.min(k + NEXT, ord.ready);
+    const cKey = `${gone}|${k}`;
+    const dKey = `${gone}|${k}|${seamsCount}|${mode}|${last}`;
+    const sendCarved = cKey !== carvedKey;
+    const sendData = dKey !== dataKey;
+    if (!sendCarved && !sendData) return;
 
-    const cw = W - k, last = Math.min(k + NEXT, ord.ready), { when } = ord;
-    nextSeams.fill(-1);
-    for (let y = 0; y < H; y++) {
-      const row = y * W;
-      let o = row;
-      for (let i = row, end = row + W; i < end; i++) {
-        const s = when[i];
-        if (s < k) continue;
-        if (s < last) nextSeams[NEXT * y + (s - k)] = o - row;
-        carvedInt[o] = allInt[i];
-        sourceIdx[o] = i;
-        o++;
-      }
-    }
-    gl.bindTexture(gl.TEXTURE_2D, carvedTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, carvedBytes);
-
-    dataBytes.fill(0);
-    if (mode > 0) {
-      for (let y = 0; y < H; y++) for (let x = 0; x < cw; x++) {
-        costBuf[y * W + x] = around(carvedInt, cw, x, y) + (gone && who[sourceIdx[y * W + x]] === gone ? -4000 : 0);
-      }
-      if (mode === 2) computeSums(costBuf, cw, sumBuf);
-      for (let y = 0; y < H; y++) for (let x = 0; x < cw; x++) {
-        const idx = y * W + x, o = idx * 4;
-        dataBytes[o] = Math.min(255, Math.round(255 * Math.max(0, costBuf[idx] / 700) ** 0.55));
-        if (mode === 2) dataBytes[o + 1] = Math.min(255, Math.round(255 * Math.max(0, sumBuf[y * (W + 2) + 1 + x] / 7200) ** 0.9));
-      }
-    }
-    for (let y = 0; y < H; y++) {
-      for (let s = 0; s < seamsCount; s++) {
-        const x0 = nextSeams[NEXT * y + s];
-        if (x0 < 0) continue;
-        const pwr = 1 - s / (seamsCount + 1);
-        for (let d = -5; d <= 5; d++) {
-          const x = x0 + d;
-          if (x < 0 || x >= cw) continue;
-          const o = 4 * (y * W + x);
-          const g = Math.min(255, Math.round(255 * pwr * (d === 0 ? 1.0 : 0.62 * Math.exp(-Math.abs(d) / 1.55))));
-          if (g > dataBytes[o + 2]) dataBytes[o + 2] = g;
-          if (d === 0 && s === 0) dataBytes[o + 3] = 255;
+    const { when } = ord;
+    if (sendCarved || sendData) {
+      nextSeams.fill(-1);
+      if (sendCarved) {
+        for (let y = 0; y < H; y++) {
+          const row = y * W;
+          let o = row;
+          for (let i = row, end = row + W; i < end; i++) {
+            const s = when[i];
+            if (s < k) continue;
+            if (s < last) nextSeams[NEXT * y + (s - k)] = o - row;
+            carvedInt[o] = allInt[i];
+            sourceIdx[o] = i;
+            o++;
+          }
+        }
+        carvedKey = cKey;
+        const uploadW = Math.min(W, cw + 1);
+        gl.bindTexture(gl.TEXTURE_2D, carvedTex);
+        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, uploadW, H, gl.RGBA, gl.UNSIGNED_BYTE, carvedBytes);
+        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+      } else {
+        for (let y = 0; y < H; y++) {
+          const row = y * W;
+          let col = 0;
+          for (let i = row, end = row + W; i < end; i++) {
+            const s = when[i];
+            if (s < k) continue;
+            if (s < last) nextSeams[NEXT * y + (s - k)] = col;
+            col++;
+          }
         }
       }
     }
-    gl.bindTexture(gl.TEXTURE_2D, dataTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, dataBytes);
+
+    if (sendData) {
+      dataKey = dKey;
+      dataVer++;
+      dataBytes.fill(0);
+      if (mode > 0) {
+        for (let y = 0; y < H; y++) for (let x = 0; x < cw; x++) {
+          costBuf[y * W + x] = around(carvedInt, cw, x, y) + (gone && who[sourceIdx[y * W + x]] === gone ? -4000 : 0);
+        }
+        if (mode === 2) computeSums(costBuf, cw, sumBuf);
+        for (let y = 0; y < H; y++) for (let x = 0; x < cw; x++) {
+          const idx = y * W + x, o = idx * 4;
+          dataBytes[o] = Math.min(255, Math.round(255 * Math.max(0, costBuf[idx] / 700) ** 0.55));
+          if (mode === 2) dataBytes[o + 1] = Math.min(255, Math.round(255 * Math.max(0, sumBuf[y * (W + 2) + 1 + x] / 7200) ** 0.9));
+        }
+      }
+      for (let y = 0; y < H; y++) {
+        for (let s = 0; s < seamsCount; s++) {
+          const x0 = nextSeams[NEXT * y + s];
+          if (x0 < 0) continue;
+          const pwr = 1 - s / (seamsCount + 1);
+          for (let d = -5; d <= 5; d++) {
+            const x = x0 + d;
+            if (x < 0 || x >= cw) continue;
+            const o = 4 * (y * W + x);
+            const g = Math.min(255, Math.round(255 * pwr * (d === 0 ? 1.0 : 0.62 * Math.exp(-Math.abs(d) / 1.55))));
+            if (g > dataBytes[o + 2]) dataBytes[o + 2] = g;
+            if (d === 0 && s === 0) dataBytes[o + 3] = 255;
+          }
+        }
+      }
+      const uploadW = Math.min(W, cw + 1);
+      gl.bindTexture(gl.TEXTURE_2D, dataTex);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, uploadW, H, gl.RGBA, gl.UNSIGNED_BYTE, dataBytes);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    }
     self.postMessage({ type: "metrics", k, w: cw, sum: ord.sum[k] != null ? ord.sum[k] : null });
   }
 
@@ -714,7 +682,7 @@ void main() {
     }
     const padX = 0.025, padY = 0.06, gap = 0.028;
     const maxPanelH = 1 - 2 * padY;
-    const fullW = Math.min(0.68, (maxPanelH * (h / Math.max(1, w))) * (16 / 9));
+    const fullW = Math.min(0.68, (maxPanelH * (stage.h / Math.max(1, stage.w))) * (16 / 9));
     const pw = fullW * part;
     const totalW = 2 * pw + gap;
     const x0 = totalW < 1 - 2 * padX ? (1 - totalW) * 0.5 : padX;
@@ -722,188 +690,13 @@ void main() {
     return { L: [x0, padY, pw, maxPanelH], R: [x1, padY, pw, maxPanelH], hasR: x1 < 0.99 ? 1 : 0 };
   }
 
-  function renderFrame(dt, moving) {
-    if (!gl || !fbos || !painted) return;
-    const t0 = performance.now();
-    let draws = 0;
-    frameId++;
-    const ord = orders[gone], k = Math.min(Math.round(now.k), ord.ready), part = (W - k) / W;
-
-    let finalTex = fbos.main.tex;
-    if (terrain3D && mode > 0) {
-      // Step Transform-Feedback canyon embers
-      if (tfParts && !calm) {
-        const sx0 = nextSeams[NEXT * 180] >= 0 ? (nextSeams[NEXT * 180] / Math.max(1, W - k) - 0.5) * 5.4 * part : 0;
-        tfParts.step(dt, timeSec, [[sx0, 0.65, 0.0, 1.25], [sx0, 0.55, -0.8, 0.85]], { speed: 0.72, spread: 1.8, height: 1.5 });
-        draws++;
-      }
-
-      // Pass 1: 5-Band Light-Front Jacobian Spectral Caustics through Energy-Terrain relief (additive CIE XYZ)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.caustic.fbo);
-      gl.viewport(0, 0, fbos.caustic.w, fbos.caustic.h);
-      gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      gl.useProgram(progs.tcaustic.p);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dataTex); gl.uniform1i(progs.tcaustic.u.uData, 0);
-      gl.uniform1f(progs.tcaustic.u.uMode, mode);
-      gl.uniform1f(progs.tcaustic.u.uPart, part);
-      gl.uniform1f(progs.tcaustic.u.uSweep, now.sweep);
-      gl.bindVertexArray(vaos.tcaustic);
-      for (let b = 0; b < 5; b++) {
-        gl.uniform1f(progs.tcaustic.u.uBandIdx, b);
-        gl.drawElements(gl.TRIANGLES, bufs.cCount, gl.UNSIGNED_INT, 0);
-        draws++;
-      }
-      gl.disable(gl.BLEND);
-
-      // Pass 2: 3D Translucent Dispersive Crystal Energy-Terrain Relief
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.main.fbo);
-      gl.viewport(0, 0, fbos.main.w, fbos.main.h);
-      gl.clearColor(edgeCol[0], edgeCol[1], edgeCol[2], 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
-      const eye = [cam.dist * sy * cp, cam.dist * sp, cam.dist * cy * cp];
-      const camBasis = lookAt(eye, [0, 0.35, 0], [0, 1, 0]);
-      const vp = matMul(perspective(34 * PI / 180, w / Math.max(1, h), 0.2, 40), camBasis.m);
-      gl.useProgram(progs.terrain.p);
-      gl.uniformMatrix4fv(progs.terrain.u.uVP, false, vp);
-      gl.uniform3fv(progs.terrain.u.uEye, eye);
-      gl.uniform3fv(progs.terrain.u.uEdgeCol, edgeCol);
-      gl.uniform1f(progs.terrain.u.uMode, mode);
-      gl.uniform1f(progs.terrain.u.uPart, part);
-      gl.uniform1f(progs.terrain.u.uSweep, now.sweep);
-      gl.uniform1f(progs.terrain.u.uGlow, now.glow);
-      gl.uniform1f(progs.terrain.u.uReach, now.reach);
-      gl.uniform1f(progs.terrain.u.uTime, timeSec);
-      gl.uniform1f(progs.terrain.u.uDark, dark ? 1 : 0);
-      gl.uniform1f(progs.terrain.u.uFrame, frameId);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dataTex); gl.uniform1i(progs.terrain.u.uData, 0);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, carvedTex); gl.uniform1i(progs.terrain.u.uCarved, 1);
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, fbos.caustic.tex); gl.uniform1i(progs.terrain.u.uCaustic, 2);
-      gl.bindVertexArray(vaos.terrain);
-      gl.drawElements(gl.TRIANGLES, bufs.tCount, gl.UNSIGNED_INT, 0);
-      draws++;
-
-      if (tfParts) {
-        gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-        tfParts.draw(vp, camBasis.right, camBasis.up, timeSec, dark, [0.28, 0.92, 1.0], [0.95, 0.52, 0.88], 0.042);
-        draws++;
-        gl.depthMask(true); gl.disable(gl.BLEND);
-      }
-      gl.disable(gl.DEPTH_TEST);
-
-      // Pass 3: 3x3 YCoCg Temporal Variance Clipping
-      const dstHist = fbos.hist[histIdx], srcHist = fbos.hist[1 - histIdx];
-      gl.bindFramebuffer(gl.FRAMEBUFFER, dstHist.fbo);
-      gl.viewport(0, 0, dstHist.w, dstHist.h);
-      gl.useProgram(progs.temporal.p);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.temporal.u.uCurr, 0);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, srcHist.tex); gl.uniform1i(progs.temporal.u.uHist, 1);
-      gl.uniform2f(progs.temporal.u.uTexel, 1 / fbos.main.w, 1 / fbos.main.h);
-      gl.uniform2f(progs.temporal.u.uMaxUV, 1, 1);
-      gl.uniform1f(progs.temporal.u.uBlend, (!histValid || calm) ? 1.0 : (moving ? 0.65 : 0.25));
-      gl.uniform1f(progs.temporal.u.uGamma, 1.15);
-      gl.bindVertexArray(vaos.full);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      draws++;
-      histValid = true;
-      histIdx = 1 - histIdx;
-      finalTex = dstHist.tex;
-    } else {
-      histValid = false;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.main.fbo);
-      gl.viewport(0, 0, fbos.main.w, fbos.main.h);
-      gl.clearColor(edgeCol[0], edgeCol[1], edgeCol[2], 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const rects = panelRects();
-      gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-      gl.useProgram(progs.comp.p);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, carvedTex); gl.uniform1i(progs.comp.u.uCarved, 0);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, origTex); gl.uniform1i(progs.comp.u.uOrig, 1);
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, dataTex); gl.uniform1i(progs.comp.u.uData, 2);
-      gl.uniform2f(progs.comp.u.uSize, fbos.main.w, fbos.main.h);
-      gl.uniform4fv(progs.comp.u.uRectL, rects.L);
-      gl.uniform4fv(progs.comp.u.uRectR, rects.R);
-      gl.uniform3fv(progs.comp.u.uEdgeCol, edgeCol);
-      gl.uniform1f(progs.comp.u.uMode, mode);
-      gl.uniform1f(progs.comp.u.uPart, part);
-      gl.uniform1f(progs.comp.u.uGlow, now.glow);
-      gl.uniform1f(progs.comp.u.uReach, now.reach);
-      gl.uniform1f(progs.comp.u.uSweep, now.sweep);
-      gl.uniform1f(progs.comp.u.uTime, timeSec);
-      gl.uniform1f(progs.comp.u.uDark, dark ? 1 : 0);
-      gl.uniform1f(progs.comp.u.uCalm, calm ? 1 : 0);
-      gl.uniform1f(progs.comp.u.uHasR, rects.hasR);
-      gl.bindVertexArray(vaos.full);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      draws++;
-    }
-
-    // Kawase bloom
-    gl.bindVertexArray(vaos.full);
-    const bloomK = hdr ? (dark ? 0.36 : 0.22) : 0;
-    if (bloomK > 0) {
-      let srcTex = finalTex, srcW = fbos.main.w, srcH = fbos.main.h;
-      gl.useProgram(progs.down.p);
-      for (let i = 0; i < fbos.bloom.length; i++) {
-        const dst = fbos.bloom[i];
-        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
-        gl.viewport(0, 0, dst.w, dst.h);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, srcTex);
-        gl.uniform1i(progs.down.u.uTex, 0);
-        gl.uniform2f(progs.down.u.uTexel, 1 / srcW, 1 / srcH);
-        gl.uniform1f(progs.down.u.uThresh, i === 0 ? 0.88 : 0);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        draws++;
-        srcTex = dst.tex; srcW = dst.w; srcH = dst.h;
-      }
-      gl.useProgram(progs.up.p);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      for (let i = fbos.bloom.length - 1; i > 0; i--) {
-        const s0 = fbos.bloom[i], dst = fbos.bloom[i - 1];
-        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
-        gl.viewport(0, 0, dst.w, dst.h);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, s0.tex);
-        gl.uniform1i(progs.up.u.uTex, 0);
-        gl.uniform2f(progs.up.u.uTexel, 1 / s0.w, 1 / s0.h);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        draws++;
-      }
-      gl.disable(gl.BLEND);
-    }
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.useProgram(progs.out.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, finalTex); gl.uniform1i(progs.out.u.uTex, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbos.bloom[0].tex); gl.uniform1i(progs.out.u.uBloom, 1);
-    gl.uniform1f(progs.out.u.uBloomK, bloomK);
-    gl.uniform1f(progs.out.u.uDark, dark ? 1 : 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    draws++;
-
-    const ts = performance.now();
-    if (stats.lastTs) { stats.gaps.push(ts - stats.lastTs); if (stats.gaps.length > 180) stats.gaps.shift(); }
-    stats.lastTs = ts;
-    stats.cpu.push(ts - t0);
-    if (stats.cpu.length > 180) stats.cpu.shift();
-    stats.frames++; stats.drawCalls = draws;
-    if (!drawn) { drawn = true; self.postMessage({ type: "drawn" }); }
-  }
-
   function toVal(name, val, dur, soft = true) {
-    if (dur > 0 && !calm) ways.set(name, { from: now[name], goal: val, start: performance.now(), dur: dur * 1000, soft });
+    if (dur > 0 && !stage.calm) ways.set(name, { from: now[name], goal: val, start: performance.now(), dur: dur * 1000, soft });
     else { ways.delete(name); now[name] = val; }
   }
 
-  function tick(ts) {
-    raf = 0;
-    if (!visible || !gl || gl.isContextLost()) return;
-    const dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016;
-    lastT = ts; timeSec += dt;
-
+  function frame(dt) {
+    const { gl, post, time, calm, targets: { main }, programs: { comp, tcaustic, terrain } } = stage;
     const budget = performance.now() + 6;
     while (job && performance.now() < budget) {
       if (job.next().done) job = null;
@@ -923,62 +716,103 @@ void main() {
     }
 
     uploadCarvedState();
-    renderFrame(dt, moving);
-    if (moving || !calm) raf = requestAnimationFrame(tick);
-  }
-  function wake() { if (!raf && visible && gl && !gl.isContextLost()) { lastT = 0; raf = requestAnimationFrame(tick); } }
+    if (!painted) return true;
 
-  self.onmessage = ({ data: m }) => {
-    try {
-      if (m.type === "init") {
-        canvas = m.canvas;
-        canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; });
-        canvas.addEventListener("webglcontextrestored", () => { setupGL(); lastUploadedKey = ""; if (painted) { gl.bindTexture(gl.TEXTURE_2D, origTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, pix); } wake(); });
-        setupGL();
-        ensureOrder(0);
-        wake();
-      } else if (m.type === "size") {
-        w = Math.max(1, m.w); h = Math.max(1, m.h); dpr = Math.min(2, m.dpr || 1); phone = !!m.phone;
-        resize(); wake();
-      } else if (m.type === "tint") {
-        dark = !!m.dark; histValid = false; if (m.edge) edgeCol = m.edge; wake();
-      } else if (m.type === "calm") {
-        calm = !!m.on; wake();
-      } else if (m.type === "visible") {
-        visible = !!m.on;
-        if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; stats.lastTs = 0; }
-      } else if (m.type === "state") {
-        if (m.mode != null) mode = m.mode;
-        if (m.gone != null) {
-          const g = Number(m.gone);
-          if (Number.isInteger(g) && g >= 0 && g < orders.length) { gone = g; ensureOrder(gone); }
-        }
-        if (m.terrain3D != null) { terrain3D = !!m.terrain3D; histValid = false; }
-        if (m.seams != null) seamsCount = m.seams;
-        if (m.k != null) toVal("k", m.k, m.instant ? 0 : (m.time || 0), !m.even);
-        if (m.reach != null) { now.reach = m.instant || calm ? 1 : 0; if (now.reach < 1) toVal("reach", 1, m.reach); } else if (m.resetReach) { ways.delete("reach"); now.reach = 1; }
-        if (m.sweep != null) { now.sweep = m.instant || calm ? 1 : 0; if (now.sweep < 1) toVal("sweep", 1, m.sweep); } else if (m.resetSweep) { ways.delete("sweep"); now.sweep = 1; }
-        if (m.glow != null) toVal("glow", m.glow, m.instant ? 0 : (m.glowTime ?? 0.35));
-        wake();
-      } else if (m.type === "turn") {
-        goal.yaw = clamp(goal.yaw + m.by[0], -1.2, 1.2);
-        goal.pitch = clamp(goal.pitch + m.by[1], 0.32, 1.38);
-        wake();
-      } else if (m.type === "home") {
-        goal = { yaw: -0.26, pitch: 0.68, dist: 5.8 }; wake();
-      } else if (m.type === "stats") {
-        if (m.reset) { stats.frames = 0; stats.cpu = []; stats.gaps = []; stats.lastTs = 0; }
-        const sorted = [...stats.gaps].sort((a, b) => a - b);
-        self.postMessage({
-          type: "stats", token: m.token, frames: stats.frames, drawCalls: stats.drawCalls, hdr,
-          avgCpu: stats.cpu.length ? stats.cpu.reduce((a, b) => a + b, 0) / stats.cpu.length : 0,
-          p50Gap: sorted.length ? sorted[sorted.length >> 1] : 0,
-          p95Gap: sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0,
-          gaps: stats.gaps.slice(-60),
-        });
+    let draws = 0;
+    frameId++;
+    const ord = orders[gone], k = Math.min(Math.round(now.k), ord.ready), part = (W - k) / W;
+    let picture = main;
+
+    if (terrain3D && mode > 0) {
+      if (tfParts && !calm) {
+        const sx0 = nextSeams[NEXT * 180] >= 0 ? (nextSeams[NEXT * 180] / Math.max(1, W - k) - 0.5) * 5.4 * part : 0;
+        tfParts.step(dt, time, [[sx0, 0.65, 0.0, 1.25], [sx0, 0.55, -0.8, 0.85]], SPARK_OPT);
+        draws++;
       }
-    } catch (err) {
-      self.postMessage({ type: "error", message: String(err && err.message || err) });
+
+      /* Pass 1: 5-band terrain caustic map, only when the energy field or sweep changed */
+      const cKey = `${dataVer}|${mode}|${part}|${now.sweep}`;
+      if (cKey !== causticKey) {
+        causticKey = cKey;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, caustic.fbo);
+        gl.viewport(0, 0, caustic.w, caustic.h);
+        gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+        gl.useProgram(tcaustic.p);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dataTex);
+        gl.uniform1f(tcaustic.u.uMode, mode);
+        gl.uniform1f(tcaustic.u.uPart, part);
+        gl.uniform1f(tcaustic.u.uSweep, now.sweep);
+        gl.bindVertexArray(mesh.tcaustic);
+        gl.drawElementsInstanced(gl.TRIANGLES, mesh.cCount, gl.UNSIGNED_INT, 0, 5);
+        draws++;
+        gl.disable(gl.BLEND);
+      }
+
+      /* Pass 2: 3D translucent crystal energy terrain */
+      gl.bindFramebuffer(gl.FRAMEBUFFER, main.fbo);
+      gl.viewport(0, 0, main.w, main.h);
+      gl.clearColor(edgeCol[0], edgeCol[1], edgeCol[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+      const eye = [cam.dist * sy * cp, cam.dist * sp, cam.dist * cy * cp];
+      const { right, up } = lookAt(eye, [0, 0.35, 0], [0, 1, 0], view);
+      matMul(perspective(34 * PI / 180, stage.w / Math.max(1, stage.h), 0.2, 40, proj), view, vp);
+      gl.useProgram(terrain.p);
+      gl.uniformMatrix4fv(terrain.u.uVP, false, vp);
+      gl.uniform3fv(terrain.u.uEye, eye);
+      gl.uniform1f(terrain.u.uMode, mode);
+      gl.uniform1f(terrain.u.uPart, part);
+      gl.uniform1f(terrain.u.uSweep, now.sweep);
+      gl.uniform1f(terrain.u.uGlow, now.glow);
+      gl.uniform1f(terrain.u.uReach, now.reach);
+      gl.uniform1f(terrain.u.uTime, time);
+      gl.uniform1f(terrain.u.uFrame, frameId);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dataTex);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, carvedTex);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, caustic.tex);
+      gl.bindVertexArray(mesh.terrain);
+      gl.drawElements(gl.TRIANGLES, mesh.tCount, gl.UNSIGNED_INT, 0);
+      draws++;
+
+      if (tfParts) {
+        gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+        tfParts.draw(vp, right, up, time, dark, [0.28, 0.92, 1.0], [0.95, 0.52, 0.88], 0.042);
+        draws++;
+        gl.depthMask(true); gl.disable(gl.BLEND);
+      }
+      picture = post.accumulate(main, calm ? 1.0 : moving ? 0.65 : 0.25);
+    } else {
+      post.forget();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, main.fbo);
+      gl.viewport(0, 0, main.w, main.h);
+      gl.clearColor(edgeCol[0], edgeCol[1], edgeCol[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const rects = panelRects();
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+      gl.useProgram(comp.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, carvedTex);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, origTex);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, dataTex);
+      gl.uniform2f(comp.u.uSize, main.w, main.h);
+      gl.uniform4fv(comp.u.uRectL, rects.L);
+      gl.uniform4fv(comp.u.uRectR, rects.R);
+      gl.uniform1f(comp.u.uMode, mode);
+      gl.uniform1f(comp.u.uPart, part);
+      gl.uniform1f(comp.u.uGlow, now.glow);
+      gl.uniform1f(comp.u.uReach, now.reach);
+      gl.uniform1f(comp.u.uSweep, now.sweep);
+      gl.uniform1f(comp.u.uTime, time);
+      gl.uniform1f(comp.u.uCalm, calm ? 1 : 0);
+      gl.uniform1f(comp.u.uHasR, rects.hasR);
+      gl.bindVertexArray(post.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      draws++;
     }
-  };
+
+    stage.draws = draws + post.present(picture, { glow: dark ? 0.36 : 0.22, threshold: 0.88, dark });
+    return moving;
+  }
 })();

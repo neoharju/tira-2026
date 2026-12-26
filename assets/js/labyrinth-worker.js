@@ -11,73 +11,19 @@
    - 3x3 YCoCg temporal variance clipping + Kawase HDR bloom + PCF soft shadows. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=2");
+importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
 
 (() => {
-  const { SPECTRAL_CORE_GLSL, GPU_MARCHING_ISO_GLSL, TEMPORAL_CLIP_FS, createTFParticles, CLEAN_GLSL } = self.TiraSpectral;
-  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const PI = Math.PI;
-  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const { SPECTRAL_CORE_GLSL, GPU_MARCHING_ISO_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
+  const {
+    clamp, sub, cross, norm, matMul, perspective, ortho, lookAt, invert4,
+    createTexture, createTarget, createShadowTarget, Instances, createBuffer, createVertexArray, createStage,
+  } = self.TiraStage;
 
   // 3D tiled scalar field dimensions for GPU-only Marching Tetrahedra liquid surface
-  const FGX = 44, FGY = 4, FGZ = 24, SLICES_PER_ROW = 8; // 352 x 12 float FBO, 43*3*23 = 2,967 cells * 36 = 106,812 verts
-  const ISO_VERTS = (FGX - 1) * (FGY - 1) * (FGZ - 1) * 36;
-
-  function matMul(a, b) {
-    const o = new Float32Array(16);
-    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-      o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
-    }
-    return o;
-  }
-  function perspective(fov, aspect, near, far) {
-    const f = 1 / Math.tan(fov * 0.5), nf = 1 / (near - far), o = new Float32Array(16);
-    o[0] = f / aspect; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
-    return o;
-  }
-  function ortho(l, r, b, t, n, f) {
-    const o = new Float32Array(16);
-    o[0] = 2 / (r - l); o[5] = 2 / (t - b); o[10] = -2 / (f - n);
-    o[12] = -(r + l) / (r - l); o[13] = -(t + b) / (t - b); o[14] = -(f + n) / (f - n); o[15] = 1;
-    return o;
-  }
-  function lookAt(eye, target, up) {
-    const f = norm(sub(target, eye)), s = norm(cross(f, up)), u = cross(s, f);
-    return {
-      m: new Float32Array([
-        s[0], u[0], -f[0], 0,
-        s[1], u[1], -f[1], 0,
-        s[2], u[2], -f[2], 0,
-        -dot(s, eye), -dot(u, eye), dot(f, eye), 1,
-      ]),
-      right: s,
-      up: u,
-    };
-  }
-  function invert4(m) {
-    const o = new Float32Array(16);
-    const a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3], a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7];
-    const a20 = m[8], a21 = m[9], a22 = m[10], a23 = m[11], a30 = m[12], a31 = m[13], a32 = m[14], a33 = m[15];
-    const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10;
-    const b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
-    const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30;
-    const b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
-    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
-    if (Math.abs(det) < 1e-12) return o;
-    det = 1 / det;
-    o[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det; o[1] = (a02 * b10 - a01 * b11 - a03 * b09) * det;
-    o[2] = (a31 * b05 - a32 * b04 + a33 * b03) * det; o[3] = (a22 * b04 - a21 * b05 - a23 * b03) * det;
-    o[4] = (a12 * b08 - a10 * b11 - a13 * b07) * det; o[5] = (a00 * b11 - a02 * b08 + a03 * b07) * det;
-    o[6] = (a32 * b02 - a30 * b05 - a33 * b01) * det; o[7] = (a20 * b05 - a22 * b02 + a23 * b01) * det;
-    o[8] = (a10 * b10 - a11 * b08 + a13 * b06) * det; o[9] = (a01 * b08 - a00 * b10 - a03 * b06) * det;
-    o[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det; o[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det;
-    o[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det; o[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det;
-    o[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det; o[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det;
-    return o;
-  }
+  const FGX = 44, FGY = 4, FGZ = 24, SLICES_PER_ROW = 8; // 352 x 12 float FBO, 43*3*23 = 2,967 cells
+  const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const surfBound = (e) => { const s = smoothstep(0.04, 0.24, e); return s * (0.28 + 0.30 * e + 0.095 * Math.exp(-(((e - 0.85) * 4) ** 2)) + 0.105) - (1 - s) * 0.22; };
 
   function buildBlock() {
     const b = 0.08, o = 0.5, in_ = 0.5 - b, y1 = 1 - b, bn = 0.70710678;
@@ -108,7 +54,7 @@ importScripts("./spectral-lib.js?v=2");
     };
     const r = 0.44, top = [0, 1.38, 0], bot = [0, 0.10, 0], midY = 0.72;
     for (let i = 0; i < 8; i++) {
-      const a0 = (i / 8) * 2 * PI, a1 = ((i + 1) / 8) * 2 * PI;
+      const a0 = (i / 8) * 2 * Math.PI, a1 = ((i + 1) / 8) * 2 * Math.PI;
       const p0 = [r * Math.cos(a0), midY, r * Math.sin(a0)], p1 = [r * Math.cos(a1), midY, r * Math.sin(a1)];
       tri(top, p1, p0);
       tri(bot, p0, p1);
@@ -233,6 +179,7 @@ void main() {
   /* ---- Pass B: GPU-Only Marching Tetrahedra Vertex-Shader Isosurface Extraction ---- */
   const ISO_VS = `${HEAD}
 ${GPU_MARCHING_ISO_GLSL}
+layout(location=0) in vec3 aCube;
 uniform sampler2D uField3D;
 uniform mat4 uVP;
 uniform vec2 uBoardHalf;
@@ -259,15 +206,9 @@ vec3 gradPhi(ivec3 p) {
 }
 
 void main() {
-  int cubeId = gl_VertexID / 36;
-  int rem = gl_VertexID - cubeId * 36;
-  int tetId = rem / 6;
-  int slot = rem - tetId * 6;
-
-  int cx = cubeId % ${FGX - 1};
-  int cy = (cubeId / ${FGX - 1}) % ${FGY - 1};
-  int cz = cubeId / ${(FGX - 1) * (FGY - 1)};
-  ivec3 base = ivec3(cx, cy, cz);
+  int tetId = gl_VertexID / 6;
+  int slot = gl_VertexID - tetId * 6;
+  ivec3 base = ivec3(aCube);
 
   ivec4 tet = MC_TETS[tetId];
   ivec3 p0 = base + MC_CORNERS[tet.x];
@@ -316,16 +257,20 @@ void main() {
   float jitter = specHash(gl_FragCoord.xy, uFrame);
 
   // 5-band Cauchy water spectral Fresnel & dispersion sheen over the GPU-extracted fluid meniscus
+  float cosV = dot(V, N);
+  vec3 R = reflect(-V, N);
+  float specBase = pow(max(dot(N, H), 0.0), 110.0);
+  vec3 skyEnv = mix(uSkyCol * 0.42, vec3(0.88, 0.96, 1.12), pow(max(R.y, 0.0), 1.6));
+  vec3 bodyTint = vTint * (uDark > .5 ? 0.82 : 0.48);
   vec3 xyz = vec3(0.0);
   const int NB = 5;
   for (int i = 0; i < NB; i++) {
     float lam = stratifiedLambda(i, NB, jitter);
     float nW = cauchyIOR(lam, CAUCHY_WATER);
-    float F = fresnelDielectric(dot(V, N), 1.0, nW);
-    vec3 R = reflect(-V, N);
-    float spec = pow(max(dot(N, H), 0.0), 110.0) * (0.55 + 0.35 * (nW - 1.33) * 24.0);
-    vec3 env = mix(uSkyCol * 0.42, vec3(0.88, 0.96, 1.12), pow(max(R.y, 0.0), 1.6)) + uSunCol * spec;
-    xyz += spectralWeightXYZ(lam, float(NB)) * (env * F * 0.62 + vTint * (1.0 - F) * (uDark > .5 ? 0.82 : 0.48));
+    float F = fresnelDielectric(cosV, 1.0, nW);
+    float spec = specBase * (0.55 + 0.35 * (nW - 1.33) * 24.0);
+    vec3 env = skyEnv + uSunCol * spec;
+    xyz += spectralWeightXYZ(lam, float(NB)) * (env * F * 0.62 + bodyTint * (1.0 - F));
   }
   vec3 col = xyzToLinearRGB(xyz);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 2.8);
@@ -341,7 +286,7 @@ layout(location=0) in vec2 aUV;
 uniform sampler2D uField;
 uniform vec2 uBoardHalf;
 uniform vec3 uSunDir;
-uniform float uTime, uBandIdx, uFrame;
+uniform float uTime, uFrame;
 out vec3 vOrig, vHit;
 out float vLam, vEnergy;
 void main() {
@@ -355,7 +300,7 @@ void main() {
   float dz = -0.14 * sin(wxz.x * 4.4 + uTime * 2.4) * sin(wxz.y * 4.4 - uTime * 2.0) - 0.08 * cos((wxz.x - wxz.y) * 5.6 - uTime * 3.2);
   vec3 N = normalize(vec3(-dx * vEnergy, 1.0, -dz * vEnergy));
 
-  float lam = stratifiedLambda(int(uBandIdx), 5, 0.5);
+  float lam = stratifiedLambda(gl_InstanceID, 5, 0.5);
   vLam = lam;
   float nW = cauchyIOR(lam, CAUCHY_WATER);
   vec3 T;
@@ -563,21 +508,24 @@ void main() {
   vec3 N = normalize(vN), V = normalize(uEye - vW), I = -V;
   float jitter = specHash(gl_FragCoord.xy, uFrame);
   vec3 sigma = tintToAbsorption(vCol.rgb, 1.45);
+  float cosV = dot(V, N);
+  vec3 reflEnv = beaconEnv(reflect(I, N));
+  vec3 backN = normalize(-N + vec3(0.0, -0.35, 0.0));
+  vec3 attShort = beerLambert(sigma, 0.42);
+  vec3 attLong = beerLambert(sigma, 0.65);
   vec3 accXYZ = vec3(0.0);
   const int NB = 5;
   for (int i = 0; i < NB; i++) {
     float lam = stratifiedLambda(i, NB, jitter);
     float nD = cauchyIOR(lam, CAUCHY_DIAMOND);
-    float F = fresnelDielectric(dot(V, N), 1.0, nD);
-    vec3 R = reflect(I, N);
+    float F = fresnelDielectric(cosV, 1.0, nD);
     vec3 T1;
-    vec3 cBand = beaconEnv(R) * F;
+    vec3 cBand = reflEnv * F;
     if (refractSnell(I, N, 1.0 / nD, T1)) {
-      vec3 backN = normalize(-N + vec3(0.0, -0.35, 0.0));
       vec3 T2;
       vec3 trans = refractSnell(T1, -backN, nD, T2)
-        ? beaconEnv(T2) * beerLambert(sigma, 0.42)
-        : beaconEnv(reflect(T1, -backN)) * 1.65 * beerLambert(sigma, 0.65); // diamond TIR fire
+        ? beaconEnv(T2) * attShort
+        : beaconEnv(reflect(T1, -backN)) * 1.65 * attLong; // diamond TIR fire
       cBand += trans * (1.0 - F);
     }
     accXYZ += spectralWeightXYZ(lam, float(NB)) * cBand;
@@ -586,259 +534,150 @@ void main() {
   o = vec4(c * (uDark > .5 ? 1.25 : 1.0), vCol.a);
 }`;
 
-  const FULL_VS = `${HEAD}out vec2 vUV; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
-  const DOWN_FS = `${HEAD}
-uniform sampler2D uTex; uniform vec2 uTexel; uniform float uThresh; in vec2 vUV; out vec4 o;
-vec3 s(vec2 q) { vec3 c = texture(uTex, clamp(q, uTexel, 1. - uTexel)).rgb; return uThresh > 0. ? c * smoothstep(uThresh, uThresh * 1.8, max(max(c.r, c.g), c.b)) : c; }
-void main() { o = vec4((s(vUV) * 4. + s(vUV - uTexel) + s(vUV + uTexel) + s(vUV + vec2(uTexel.x, -uTexel.y)) + s(vUV + vec2(-uTexel.x, uTexel.y))) / 8., 1.); }`;
-  const UP_FS = `${HEAD}
-uniform sampler2D uTex; uniform vec2 uTexel; in vec2 vUV; out vec4 o;
-vec3 s(vec2 q) { return texture(uTex, clamp(q, uTexel, 1. - uTexel)).rgb; }
-void main() { vec2 h = uTexel * .5;
-  o = vec4((s(vUV + vec2(-h.x * 2., 0.)) + s(vUV + vec2(-h.x, h.y)) * 2. + s(vUV + vec2(0., h.y * 2.)) + s(vUV + h) * 2. + s(vUV + vec2(h.x * 2., 0.)) + s(vUV + vec2(h.x, -h.y)) * 2. + s(vUV + vec2(0., -h.y * 2.)) + s(vUV - h) * 2.) / 12., 1.); }`;
-  const OUT_FS = `${HEAD}
-uniform sampler2D uTex, uBloom; uniform float uBloomK, uDark; uniform vec2 uSize; in vec2 vUV; out vec4 o;
-vec3 aces(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
-vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-${CLEAN_GLSL}void main() {
-  vec3 c = texture(uTex, vUV).rgb;
-  if (uBloomK > 0.) {
-    vec2 rim = min(vUV, 1. - vUV) * uSize / 32.;
-    c += texture(uBloom, vUV).rgb * uBloomK * smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
-  }
-  c = uDark > .5 ? aces(c * 1.06) : clamp(c / (1. + .22 * max(c - .85, 0.)), 0., 1.);
-  c = srgb(clean(c)) + (hash(gl_FragCoord.xy) - .5) / 360.;
-  o = vec4(clamp(c, 0., 1.), 1.);
-}`;
-
-  /* ------------------------------------------------------------------ state */
-  let canvas = null, gl = null, progs = null, bufs = null, vaos = null, fbos = null, fieldTex = null, tfParts = null;
-  let w = 780, h = 420, dpr = 1, dark = true, calm = false, visible = true, drawn = false, hdr = false;
-  let edgeCol = [0.04, 0.06, 0.10], rampCols = [[0.16, 0.47, 0.84], [0.38, 0.31, 0.84], [0.75, 0.22, 0.56], [0.92, 0.41, 0.20], [0.88, 0.60, 0.0]];
+  /* ---------------------------------------------------------------- state */
+  let dark = true, edgeCol = [0.04, 0.06, 0.10], curCol = [0.22, 0.56, 1.0], okCol = [0.16, 0.80, 0.46];
+  let rampCols = [[0.16, 0.47, 0.84], [0.38, 0.31, 0.84], [0.75, 0.22, 0.56], [0.92, 0.41, 0.20], [0.88, 0.60, 0.0]];
   let hueCols = [[0.92, 0.41, 0.20], [0.38, 0.31, 0.84], [0.10, 0.68, 0.46], [0.88, 0.60, 0.0], [0.16, 0.47, 0.84], [0.75, 0.22, 0.56]];
-  let curCol = [0.22, 0.56, 1.0], okCol = [0.16, 0.80, 0.46];
-
-  let scene = null;
-  let fieldBytes = null, wallInst = null, ribInst = null, ribCount = 0;
-  let wallCurH = null;
+  let scene = null, board = measure(55, 25), cells = null, wallH = null;
   let clock = 0, clockFrom = 0, clockTo = 0, clockDur = 0, clockStart = 0;
-  let cam = { yaw: 0, pitch: 0.96, dist: 12.2 }, goal = { yaw: 0, pitch: 0.96, dist: 12.2 };
-  let lastInvVP = null, raf = 0, lastT = 0, timeSec = 0, frameId = 0, histIdx = 0, histValid = false;
-  const stats = { frames: 0, drawCalls: 0, cpu: [], gaps: [], lastTs: 0 };
+  let cam = { yaw: 0, pitch: 0.96, dist: 12.2 }, goal = { ...cam };
 
-  function sampleRamp(t) {
-    const u = clamp(t, 0, 0.9999) * (rampCols.length - 1), i = Math.floor(u), f = u - i;
-    const a = rampCols[i], b = rampCols[i + 1];
-    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-  }
+  let mesh = null, walls = null, ribbons = null, crystals = null, cubes = null, sparks = null, pulls = [], pull = null;
+  let field = null, volume = null, caustic = null, shadow = null, frameId = 0;
+  let wayOld = true, fieldOld = true, wallsOld = true, shadowOld = true, lastClock = NaN;
+  const colTop = new Float32Array(FGX * FGZ);
+  const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16), invVP = new Float32Array(16);
 
-  function compile(vs, fs) {
-    const p = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(sh) || "shader error");
-      gl.attachShader(p, sh);
-      gl.deleteShader(sh);
+  const stage = createStage({
+    name: "labyrinth", w: 780, h: 420,
+    look: { levels: 4, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: true, dither: true },
+    programs: {
+      shadow: [SH_VS, SH_FS], volume: [FULL_VS, FIELD3D_FS], iso: [ISO_VS, ISO_FS], caustic: [CAUSTIC_VS, CAUSTIC_FS],
+      wall: [WALL_VS, WALL_FS], floor: [FLOOR_VS, FLOOR_FS], rib: [RIB_VS, RIB_FS], beacon: [BCN_VS, BCN_FS],
+    },
+    setup, frame,
+    targets: (W, H) => ({ main: createTarget(stage.gl, stage.hdr, W, H, { depth: true }) }),
+    ready: () => scene !== null,
+    on: {
+      tint(m) {
+        dark = !!m.dark;
+        if (m.edge) edgeCol = m.edge;
+        if (m.ramp) rampCols = m.ramp;
+        if (m.hues) hueCols = m.hues;
+        if (m.cur) curCol = m.cur;
+        if (m.ok) okCol = m.ok;
+        wayOld = fieldOld = true;
+        paint();
+        stage.post.forget();
+        stage.wake();
+      },
+      scene(m) {
+        const fresh = !scene || scene.cols !== m.cols || scene.rows !== m.rows || scene.mode !== m.mode;
+        scene = { ...m };
+        if (fresh) {
+          board = measure(m.cols, m.rows);
+          goal = overview();
+          cam = { ...goal };
+          cells = new Uint8Array(m.cols * m.rows * 4);
+          wallH = new Float32Array(m.cols * m.rows);
+          paint();
+          stage.post.forget();
+        } else if (m.snapWalls) wallH.fill(0);
+        if (m.clock != null) { clock = clockFrom = clockTo = m.clock; clockDur = 0; }
+        wayOld = fieldOld = wallsOld = shadowOld = true;
+        stage.wake();
+      },
+      clock(m) {
+        clockFrom = clock; clockTo = m.to; clockDur = stage.calm ? 0 : (m.seconds || 0); clockStart = performance.now();
+        if (clockDur <= 0) clock = clockTo;
+        fieldOld = wallsOld = true;
+        stage.wake();
+      },
+      way(m) {
+        if (!scene) return;
+        Object.assign(scene, { way: m.way, wayFrom: m.from, wayTo: m.to });
+        if (m.beacons) scene.beacons = m.beacons;
+        if (m.treeSegs !== undefined) scene.treeSegs = m.treeSegs;
+        wayOld = true;
+        stage.wake();
+      },
+      turn(m) {
+        goal.yaw = clamp(goal.yaw + m.by[0], -1.1, 1.1);
+        goal.pitch = clamp(goal.pitch + m.by[1], 0.42, 1.48);
+        stage.wake();
+      },
+      home() { goal = overview(); stage.wake(); },
+      pick(m) {
+        const hit = cellAt(m.at[0], m.at[1]);
+        if (hit) self.postMessage({ type: "picked", hit, tag: m.tag || "click" });
+      },
+    },
+  });
+
+  function setup(gl) {
+    const block = buildBlock(), crystal = buildBeacon(), grid = buildGridMesh(64, 40);
+    const quad = (left) => createBuffer(gl, new Float32Array([left, -1, 1, -1, left, 1, 1, 1])), list = (idx) => createBuffer(gl, idx, gl.ELEMENT_ARRAY_BUFFER);
+    walls = new Instances(gl, 4);
+    ribbons = new Instances(gl, 12);
+    crystals = new Instances(gl, 8);
+    cubes = new Instances(gl, 3, (FGX - 1) * (FGY - 1) * (FGZ - 1));
+    mesh = {
+      wall: createVertexArray(gl, [[createBuffer(gl, block.vtx), [3, 3]], [walls, [4]]], list(block.idx)), wallCount: block.idx.length,
+      floor: createVertexArray(gl, [[quad(-1), [2]]]),
+      caustic: createVertexArray(gl, [[createBuffer(gl, grid.vtx), [2]]], list(grid.idx)), causticCount: grid.idx.length,
+      iso: createVertexArray(gl, [[cubes, [3]]]),
+      rib: createVertexArray(gl, [[quad(0), [2]], [ribbons, [4, 4, 4]]]),
+      beacon: createVertexArray(gl, [[createBuffer(gl, crystal.vtx), [3, 3]], [crystals, [4, 4]]], list(crystal.idx)), beaconCount: crystal.idx.length,
+    };
+    field = { tex: createTexture(gl, 1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR), w: 1, h: 1 };
+    volume = createTarget(gl, stage.hdr, FGX * SLICES_PER_ROW, FGY * Math.ceil(FGZ / SLICES_PER_ROW), { filter: gl.NEAREST });
+    caustic = createTarget(gl, stage.hdr, 384, 256);
+    shadow = createShadowTarget(gl, 1024);
+    sparks = createTFParticles(gl, 768, [-5.6, 0.12, -3.6], [5.6, 1.85, 3.6]);
+    wayOld = fieldOld = wallsOld = shadowOld = true;
+    lastClock = NaN;
+    for (const { p, u } of Object.values(stage.programs)) {
+      gl.useProgram(p);
+      ["uShadow", "uField", "uCaustic", "uField3D"].forEach((name, unit) => { if (u[name]) gl.uniform1i(u[name], unit); });
     }
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p) || "link error");
-    const u = {};
-    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
-      const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
-      u[name] = gl.getUniformLocation(p, name);
-    }
-    return { p, u };
+    stage.share({ uHdr: stage.hdr ? 1 : 0 });
+    paint();
   }
 
-  function makeTex(W, H, internal, fmt, type, filter, cmp) {
-    const t = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, internal, W, H, 0, fmt, type, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    if (cmp) {
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-    }
-    return t;
+  /* The light and the colours of the theme, and the size of the board. */
+  function paint() {
+    const { gl, programs: { shadow: shade, wall } } = stage, { hw, hd, cw, ch, unit } = board, pad = Math.max(hw, hd) * 1.45;
+    const sunDir = norm(dark ? [-0.45, 0.85, 0.35] : [-0.48, 0.86, 0.42]);
+    stage.share({
+      uDark: dark ? 1 : 0, uSunDir: sunDir, uSunCol: dark ? [1.75, 1.65, 1.55] : [2.1, 2.02, 1.92], uSkyCol: dark ? [0.22, 0.34, 0.62] : [0.76, 0.84, 0.96], uEdgeCol: edgeCol,
+      uLightVP: matMul(ortho(-pad, pad, -pad, pad, 2.0, 32.0), lookAt([sunDir[0] * 14, sunDir[1] * 14, sunDir[2] * 14], [0, 0, 0], [0, 1, 0]).m),
+      uBoardHalf: [hw, hd], uMaxLiquidH: unit * 0.44, uGrid: scene ? [scene.cols, scene.rows] : [1, 1],
+    });
+    gl.useProgram(shade.p);
+    gl.uniform2f(shade.u.uCell, cw * 1.02, ch * 1.02);
+    gl.useProgram(wall.p);
+    gl.uniform2f(wall.u.uCell, cw * 1.01, ch * 1.01);
+    shadowOld = true;
   }
 
-  function makeTargets(W, H) {
-    if (fbos) for (const f of fbos.all) { if (f.tex) gl.deleteTexture(f.tex); if (f.depth) gl.deleteRenderbuffer(f.depth); if (f.fbo) gl.deleteFramebuffer(f.fbo); }
-    const intFmt = hdr ? gl.RGBA16F : gl.RGBA8, type = hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
-    const makeRT = (rw, rh, withDepth, filter = gl.LINEAR) => {
-      const tex = makeTex(Math.max(1, rw), Math.max(1, rh), intFmt, gl.RGBA, type, filter, false);
-      const fbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      let depth = null;
-      if (withDepth) {
-        depth = gl.createRenderbuffer();
-        gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, Math.max(1, rw), Math.max(1, rh));
-        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      }
-      return { fbo, tex, depth, w: Math.max(1, rw), h: Math.max(1, rh) };
-    };
-    const shTex = makeTex(1024, 1024, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.LINEAR, true);
-    const shFbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shTex, 0);
-    gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
-
-    const f3dW = FGX * SLICES_PER_ROW, f3dH = FGY * Math.ceil(FGZ / SLICES_PER_ROW);
-    const field3d = makeRT(f3dW, f3dH, false, gl.NEAREST);
-    const caustic = makeRT(384, 256, false, gl.LINEAR);
-    const main = makeRT(W, H, true);
-    const hist = [makeRT(W, H, false), makeRT(W, H, false)];
-    const bloom = [makeRT(W >> 1, H >> 1, false), makeRT(W >> 2, H >> 2, false), makeRT(W >> 3, H >> 3, false), makeRT(W >> 4, H >> 4, false)];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    fbos = {
-      w: W, h: H, main, hist, field3d, caustic,
-      shadow: { fbo: shFbo, tex: shTex, w: 1024, h: 1024 },
-      bloom,
-      all: [main, ...hist, field3d, caustic, { fbo: shFbo, tex: shTex }, ...bloom],
-    };
-    histValid = false;
+  /* ---------------------------------------------------------------- geometry */
+  /* The board in the world: half of its size, the size of a cell, and the shorter side of a cell. */
+  function measure(cols, rows) {
+    const aspect = cols / Math.max(1, rows), hw = aspect >= 1 ? 5.6 : 3.5, hd = hw / aspect, cw = (2 * hw) / cols, ch = (2 * hd) / rows;
+    return { hw, hd, cw, ch, unit: Math.min(cw, ch) };
   }
-
-  function setupGL() {
-    gl = canvas.getContext("webgl2", { alpha: false, antialias: true, depth: false, stencil: false, powerPreference: "high-performance" });
-    if (!gl) throw new Error("no WebGL 2 in labyrinth worker");
-    hdr = !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
-    if (hdr) {
-      const pt = makeTex(4, 4, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR, false), pf = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, pf); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pt, 0);
-      hdr = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(pf); gl.deleteTexture(pt);
-    }
-    progs = {
-      shadow: compile(SH_VS, SH_FS),
-      field3d: compile(FULL_VS, FIELD3D_FS),
-      iso: compile(ISO_VS, ISO_FS),
-      caustic: compile(CAUSTIC_VS, CAUSTIC_FS),
-      wall: compile(WALL_VS, WALL_FS),
-      floor: compile(FLOOR_VS, FLOOR_FS),
-      rib: compile(RIB_VS, RIB_FS),
-      beacon: compile(BCN_VS, BCN_FS),
-      temporal: compile(FULL_VS, TEMPORAL_CLIP_FS),
-      down: compile(FULL_VS, DOWN_FS),
-      up: compile(FULL_VS, UP_FS),
-      out: compile(FULL_VS, OUT_FS),
-    };
-    const blk = buildBlock(), bcn = buildBeacon(), cGrid = buildGridMesh(64, 40);
-    const mk = (d, t = gl.ARRAY_BUFFER, u = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, u); return b; };
-    bufs = {
-      quad: mk(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])),
-      ribQuad: mk(new Float32Array([0, -1, 1, -1, 0, 1, 1, 1])),
-      bV: mk(blk.vtx), bI: mk(blk.idx, gl.ELEMENT_ARRAY_BUFFER), bCount: blk.idx.length,
-      cV: mk(bcn.vtx), cI: mk(bcn.idx, gl.ELEMENT_ARRAY_BUFFER), cCount: bcn.idx.length,
-      cgV: mk(cGrid.vtx), cgI: mk(cGrid.idx, gl.ELEMENT_ARRAY_BUFFER), cgCount: cGrid.idx.length,
-      wallInst: gl.createBuffer(), ribInst: gl.createBuffer(), bcnInst: gl.createBuffer(),
-    };
-    vaos = {
-      wall: gl.createVertexArray(), floor: gl.createVertexArray(), rib: gl.createVertexArray(),
-      beacon: gl.createVertexArray(), caustic: gl.createVertexArray(), full: gl.createVertexArray(),
-    };
-
-    gl.bindVertexArray(vaos.wall);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.bV);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.bI);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.wallInst);
-    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 16, 0); gl.vertexAttribDivisor(2, 1);
-
-    gl.bindVertexArray(vaos.floor);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.quad);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-    gl.bindVertexArray(vaos.caustic);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.cgV);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.cgI);
-
-    gl.bindVertexArray(vaos.rib);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.ribQuad);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.ribInst);
-    for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(1 + i); gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(1 + i, 1); }
-
-    gl.bindVertexArray(vaos.beacon);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.cV);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.cI);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.bcnInst);
-    for (let i = 0; i < 2; i++) { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(2 + i, 1); }
-
-    gl.bindVertexArray(null);
-    fieldTex = makeTex(4, 4, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, false);
-    if (tfParts) tfParts.dispose();
-    tfParts = createTFParticles(gl, 768, [-5.6, 0.12, -3.6], [5.6, 1.85, 3.6]);
-    resize();
-  }
-
-  function resize() {
-    if (!gl || !canvas) return;
-    const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr));
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; makeTargets(W, H); }
-  }
-
-  function boardHalf() {
-    if (!scene) return [5.5, 3.2];
-    const aspect = scene.cols / Math.max(1, scene.rows);
-    const maxW = aspect >= 1 ? 5.6 : 3.5;
-    return [maxW, maxW / aspect];
-  }
-  function defaultCam() {
-    const [hw, hd] = boardHalf();
-    const fit = Math.max(hw * 1.48, hd * 2.25);
+  function overview() {
+    const fit = Math.max(board.hw * 1.48, board.hd * 2.25);
     return { yaw: 0, pitch: 0.94, dist: clamp(fit * 1.18, 7.6, 15.5) };
   }
-  function cellXZ(c, r) {
-    const [hw, hd] = boardHalf();
-    return [-hw + ((c + 0.5) / scene.cols) * 2 * hw, -hd + ((r + 0.5) / scene.rows) * 2 * hd];
-  }
+  const xOf = (c) => -board.hw + ((c + 0.5) / scene.cols) * 2 * board.hw;
+  const zOf = (r) => -board.hd + ((r + 0.5) / scene.rows) * 2 * board.hd;
 
-  function rebuildRibbons() {
-    if (!scene || !gl) return;
-    const [hw, hd] = boardHalf(), cw = (2 * hw) / scene.cols, ch = (2 * hd) / scene.rows, unit = Math.min(cw, ch);
-    const arr = [];
-    if (scene.treeSegs && scene.treeSegs.length) {
-      const s = scene.treeSegs;
-      for (let i = 0; i < s.length; i += 6) {
-        const [x0, z0] = cellXZ(s[i], s[i + 1]), [x1, z1] = cellXZ(s[i + 2], s[i + 3]);
-        arr.push(x0, z0, x1, z1, unit * 0.54, unit * 0.14, s[i + 4], s[i + 5], dark ? 0.96 : 0.12, dark ? 0.98 : 0.16, dark ? 1.0 : 0.24, 0.85);
-      }
-    }
-    if (scene.way && scene.way.length >= 2) {
-      const W = scene.way, n = W.length - 1, tA = scene.wayFrom ?? -1, tB = scene.wayTo ?? -1;
-      const col = scene.mode === "carve" ? (dark ? [1.0, 0.96, 0.84] : [0.12, 0.16, 0.26]) : okCol;
-      for (let i = 0; i < n; i++) {
-        const [x0, z0] = cellXZ(W[i] % scene.cols, Math.floor(W[i] / scene.cols));
-        const [x1, z1] = cellXZ(W[i + 1] % scene.cols, Math.floor(W[i + 1] / scene.cols));
-        const s0 = tA < 0 ? -1 : tA + ((tB - tA) * i) / n;
-        const s1 = tA < 0 ? -1 : tA + ((tB - tA) * (i + 1)) / n;
-        arr.push(x0, z0, x1, z1, unit * 0.36, unit * 0.26, s0, s1, col[0], col[1], col[2], 0.98);
-      }
-    }
-    ribInst = new Float32Array(arr);
-    ribCount = arr.length / 12;
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.ribInst);
-    gl.bufferData(gl.ARRAY_BUFFER, ribInst, gl.DYNAMIC_DRAW);
-  }
-
-  function pickCell(px, py) {
-    if (!lastInvVP || !scene) return null;
-    const nx = (px / w) * 2 - 1, ny = 1 - (py / h) * 2;
+  function cellAt(px, py) {
+    if (!stage.drawn) return null;
+    const nx = (px / stage.w) * 2 - 1, ny = 1 - (py / stage.h) * 2, { hw, hd } = board, { cols, rows } = scene;
     const unp = (z) => {
-      const m = lastInvVP;
+      const m = invVP;
       const x = m[0] * nx + m[4] * ny + m[8] * z + m[12], y = m[1] * nx + m[5] * ny + m[9] * z + m[13];
       const zz = m[2] * nx + m[6] * ny + m[10] * z + m[14], ww = m[3] * nx + m[7] * ny + m[11] * z + m[15];
       return [x / ww, y / ww, zz / ww];
@@ -847,452 +686,255 @@ ${CLEAN_GLSL}void main() {
     if (Math.abs(d[1]) < 1e-5) return null;
     const t = (0.08 - p0[1]) / d[1];
     if (t < 0) return null;
-    const hx = p0[0] + d[0] * t, hz = p0[2] + d[2] * t, [hw, hd] = boardHalf();
+    const hx = p0[0] + d[0] * t, hz = p0[2] + d[2] * t;
     if (Math.abs(hx) > hw || Math.abs(hz) > hd) return null;
-    const c = clamp(Math.floor(((hx + hw) / (2 * hw)) * scene.cols), 0, scene.cols - 1);
-    const r = clamp(Math.floor(((hz + hd) / (2 * hd)) * scene.rows), 0, scene.rows - 1);
-    return { c, r, p: r * scene.cols + c };
+    const c = clamp(Math.floor(((hx + hw) / (2 * hw)) * cols), 0, cols - 1);
+    const r = clamp(Math.floor(((hz + hd) / (2 * hd)) * rows), 0, rows - 1);
+    return { c, r, p: r * cols + c };
   }
 
-  function updateFieldAndWalls(dt) {
-    if (!scene) return false;
-    const { cols, rows } = scene, n = cols * rows;
-    const [hw, hd] = boardHalf(), cw = (2 * hw) / cols, ch = (2 * hd) / rows;
-    const maxWallH = Math.min(cw, ch) * 1.15;
-    if (!fieldBytes || fieldBytes.length !== n * 4) {
-      fieldBytes = new Uint8Array(n * 4);
-      wallCurH = new Float32Array(n);
-      wallInst = new Float32Array(n * 4);
-      gl.bindTexture(gl.TEXTURE_2D, fieldTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, fieldBytes);
-    }
-
+  /* The camera and the clock. Returns true as long as one of them moves. */
+  function step(dt) {
     let moving = false;
-    const gf = calm ? 1 : 1 - Math.exp(-dt * 12);
+    const f = stage.calm ? 1 : 1 - Math.exp(-dt * 12);
     for (const k of ["yaw", "pitch", "dist"]) {
       const d = goal[k] - cam[k];
-      if (Math.abs(d) > 1e-4) { cam[k] += d * gf; moving = true; } else cam[k] = goal[k];
+      if (Math.abs(d) > 1e-4) { cam[k] += d * f; moving = true; } else cam[k] = goal[k];
     }
-    if (clockDur > 0 && !calm) {
-      const u = clamp((performance.now() - clockStart) / (clockDur * 1000), 0, 1);
+    if (clockDur > 0 && !stage.calm) {
+      const u = clamp((performance.now() - clockStart) / (clockDur * 1000));
       clock = clockFrom + (clockTo - clockFrom) * u;
       if (u < 1) moving = true; else clockDur = 0;
-    } else {
-      clock = clockTo;
-    }
-
-    const wallOpenT = scene.wallOpenT;
-    const wallFlashT = scene.wallFlashT;
-    fieldBytes.fill(0);
-
-    if (scene.mode === "search") {
-      const when = scene.cellWhen, val = scene.cellVal;
-      for (let p = 0; p < n; p++) {
-        const t0 = when[p];
-        if (t0 < 0 || clock < t0) continue;
-        const since = clock - t0;
-        const heat = Math.exp(-since * 0.22);
-        const c = sampleRamp(val[p]);
-        const hot = clamp(0.42 + 0.58 * heat, 0, 1);
-        const i = p * 4;
-        fieldBytes[i] = Math.min(255, Math.round((c[0] + heat * 0.28) * 255));
-        fieldBytes[i + 1] = Math.min(255, Math.round((c[1] + heat * 0.28) * 255));
-        fieldBytes[i + 2] = Math.min(255, Math.round((c[2] + heat * 0.28) * 255));
-        fieldBytes[i + 3] = Math.round(hot * 255);
-      }
-    } else if (scene.mode === "carve") {
-      const ev = scene.colorEvents, m = ev ? ev.length : 0;
-      const isDeep = !!scene.deep;
-      for (let i = 0; i < m; i += 3) {
-        const t0 = ev[i + 2];
-        if (t0 > clock) continue;
-        const p = ev[i] | 0, code = ev[i + 1], since = clock - t0;
-        const heat = t0 >= 0 ? Math.exp(-since * 0.14) : 0;
-        const c = isDeep ? sampleRamp(code) : hueCols[(code | 0) % hueCols.length];
-        const o = p * 4;
-        fieldBytes[o] = Math.min(255, Math.round((c[0] + heat * 0.25) * 255));
-        fieldBytes[o + 1] = Math.min(255, Math.round((c[1] + heat * 0.25) * 255));
-        fieldBytes[o + 2] = Math.min(255, Math.round((c[2] + heat * 0.25) * 255));
-        fieldBytes[o + 3] = Math.round(clamp(0.45 + 0.55 * heat, 0, 1) * 255);
-      }
-    }
-
-    gl.bindTexture(gl.TEXTURE_2D, fieldTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, fieldBytes);
-
-    let wCount = 0;
-    const wf = calm ? 1 : 1 - Math.exp(-dt * 14);
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const p = r * cols + c;
-        const ot = wallOpenT[p];
-        const wantUp = ot >= 0 && clock < ot;
-        const targetH = wantUp ? maxWallH : 0;
-        const dh = targetH - wallCurH[p];
-        if (Math.abs(dh) > 0.002) { wallCurH[p] += dh * wf; moving = true; } else wallCurH[p] = targetH;
-        const curH = wallCurH[p];
-        if (curH < 0.004) continue;
-        let flash = 0;
-        if (wallFlashT) {
-          const ft = wallFlashT[p];
-          if (ft >= 0 && clock >= ft) {
-            const age = clock - ft;
-            if (age < 38) { flash = Math.exp(-age / 14); if (clockDur > 0) moving = true; }
-          }
-        }
-        const [wx, wz] = cellXZ(c, r);
-        const k = wCount * 4;
-        wallInst[k] = wx; wallInst[k + 1] = wz; wallInst[k + 2] = curH; wallInst[k + 3] = flash;
-        wCount++;
-      }
-    }
-    scene.wCount = wCount;
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.wallInst);
-    gl.bufferData(gl.ARRAY_BUFFER, wallInst.subarray(0, wCount * 4), gl.DYNAMIC_DRAW);
+    } else clock = clockTo;
     return moving;
   }
 
-  function renderFrame(dt, moving) {
-    if (!gl || !fbos || !scene) return;
-    const tStart = performance.now();
-    let draws = 0;
-    frameId++;
-    const [hw, hd] = boardHalf(), cw = (2 * hw) / scene.cols, ch = (2 * hd) / scene.rows;
-    const unit = Math.min(cw, ch);
-    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
-    const eye = [cam.dist * sy * cp, cam.dist * sp, cam.dist * cy * cp];
-    const camBasis = lookAt(eye, [0, 0.05, 0.15], [0, 1, 0]);
-    const vp = matMul(perspective(34 * PI / 180, w / Math.max(1, h), 0.3, 60), camBasis.m);
-    lastInvVP = invert4(vp);
+  function sampleRamp(t) {
+    const u = clamp(t, 0, 0.9999) * (rampCols.length - 1), i = Math.floor(u), f = u - i;
+    const a = rampCols[i], b = rampCols[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
 
-    const sunDir = norm(dark ? [-0.45, 0.85, 0.35] : [-0.48, 0.86, 0.42]);
-    const sunCol = dark ? [1.75, 1.65, 1.55] : [2.1, 2.02, 1.92];
-    const skyCol = dark ? [0.22, 0.34, 0.62] : [0.76, 0.84, 0.96];
-    const pad = Math.max(hw, hd) * 1.45;
-    const lightVP = matMul(ortho(-pad, pad, -pad, pad, 2.0, 32.0), lookAt([sunDir[0] * 14, sunDir[1] * 14, sunDir[2] * 14], [0, 0, 0], [0, 1, 0]).m);
+  /* The colour of each cell, and its water in alpha. A new cell is hot, and then it cools down. */
+  function colourCells() {
+    const { gl } = stage, { cols, rows, mode, cellWhen, cellVal, colorEvents, deep } = scene;
+    const put = (p, [r, g, b], glow, water) => {
+      const i = p * 4;
+      cells[i] = Math.min(255, Math.round((r + glow) * 255));
+      cells[i + 1] = Math.min(255, Math.round((g + glow) * 255));
+      cells[i + 2] = Math.min(255, Math.round((b + glow) * 255));
+      cells[i + 3] = Math.round(clamp(water) * 255);
+    };
+    cells.fill(0);
+    if (mode === "search") {
+      for (let p = 0; p < cols * rows; p++) {
+        if (cellWhen[p] < 0 || clock < cellWhen[p]) continue;
+        const heat = Math.exp(-(clock - cellWhen[p]) * 0.22);
+        put(p, sampleRamp(cellVal[p]), heat * 0.28, 0.42 + 0.58 * heat);
+      }
+    } else if (mode === "carve" && colorEvents) {
+      for (let i = 0; i < colorEvents.length; i += 3) {
+        const p = colorEvents[i], code = colorEvents[i + 1], t0 = colorEvents[i + 2];
+        if (t0 > clock) continue;
+        const heat = t0 >= 0 ? Math.exp(-(clock - t0) * 0.14) : 0;
+        put(p, deep ? sampleRamp(code) : hueCols[code % hueCols.length], heat * 0.25, 0.45 + 0.55 * heat);
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, field.tex);
+    if (field.w === cols && field.h === rows) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, cells);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, cells);
+    field.w = cols;
+    field.h = rows;
 
-    // Step Transform-Feedback GPGPU bioluminescent sparks around active beacons
-    if (tfParts && !calm) {
-      const atts = [];
-      if (scene.beacons) {
-        for (const b of scene.beacons) {
-          const [bx, bz] = cellXZ(b.p % scene.cols, Math.floor(b.p / scene.cols));
-          atts.push([bx, unit * 1.2, bz, 1.25]);
+    // Conservative upper bound on the water height at each field column, so empty marching-tetrahedra cells are skipped
+    for (let k = 0; k < FGZ; k++) {
+      const v = k / (FGZ - 1);
+      const y0 = Math.max(0, Math.floor(clamp(v - 0.025) * rows - 1.5)), y1 = Math.min(rows - 1, Math.floor(clamp(v + 0.025) * rows + 1.5));
+      for (let i = 0; i < FGX; i++) {
+        const u = i / (FGX - 1);
+        const x0 = Math.max(0, Math.floor(clamp(u - 0.018) * cols - 1.5)), x1 = Math.min(cols - 1, Math.floor(clamp(u + 0.018) * cols + 1.5));
+        let most = 0;
+        for (let r = y0; r <= y1; r++) {
+          let idx = (r * cols + x0) * 4 + 3;
+          for (let c = x0; c <= x1; c++, idx += 4) if (cells[idx] > most) most = cells[idx];
+        }
+        colTop[k * FGX + i] = surfBound(Math.min(1, most / 255 + 0.01)) + 0.01;
+      }
+    }
+    cubes.clear();
+    for (let z = 0; z < FGZ - 1; z++) {
+      const r0 = z * FGX, r1 = r0 + FGX;
+      for (let y = 0; y < FGY - 1; y++) {
+        const floorY = y / (FGY - 1);
+        for (let x = 0; x < FGX - 1; x++) {
+          if (colTop[r0 + x] <= floorY && colTop[r0 + x + 1] <= floorY && colTop[r1 + x] <= floorY && colTop[r1 + x + 1] <= floorY) continue;
+          cubes.push(x, y, z);
         }
       }
-      tfParts.step(dt, timeSec, atts, { speed: 0.78, spread: 2.0, height: 1.5, boundsMin: [-hw, 0.1, -hd], boundsMax: [hw, 1.6, hd] });
+    }
+    cubes.send();
+  }
+
+  /* The walls rise and sink, and a wall that stays lights up for a moment. Returns true as long as something moves. */
+  function raiseWalls(dt) {
+    const { cols, rows, wallOpenT, wallFlashT } = scene, full = board.unit * 1.15, f = stage.calm ? 1 : 1 - Math.exp(-dt * 14);
+    let moving = false, heightChanged = false;
+    const prevCount = walls.count;
+    walls.clear();
+    for (let r = 0, p = 0; r < rows; r++) for (let c = 0; c < cols; c++, p++) {
+      const to = wallOpenT[p] >= 0 && clock < wallOpenT[p] ? full : 0, d = to - wallH[p], was = wallH[p];
+      if (Math.abs(d) > 0.002) { wallH[p] += d * f; moving = true; } else wallH[p] = to;
+      if (wallH[p] !== was) heightChanged = true;
+      if (wallH[p] < 0.004) continue;
+      let flash = 0;
+      if (wallFlashT && wallFlashT[p] >= 0 && clock >= wallFlashT[p]) {
+        const age = clock - wallFlashT[p];
+        if (age < 38) { flash = Math.exp(-age / 14); if (clockDur > 0) moving = true; }
+      }
+      walls.push(xOf(c), zOf(r), wallH[p], flash);
+    }
+    if (walls.send() && (heightChanged || walls.count !== prevCount)) shadowOld = true;
+    return moving;
+  }
+
+  /* The tree and the way as ribbons, the crystals at the ends of the way, and what pulls the sparks. */
+  function buildWay() {
+    const { cols, treeSegs: tree, way, beacons, mode } = scene, { hw, hd, unit } = board;
+    ribbons.clear();
+    crystals.clear();
+    if (tree) for (let i = 0; i < tree.length; i += 6) {
+      ribbons.push(xOf(tree[i]), zOf(tree[i + 1]), xOf(tree[i + 2]), zOf(tree[i + 3]), unit * 0.54, unit * 0.14, tree[i + 4], tree[i + 5], dark ? 0.96 : 0.12, dark ? 0.98 : 0.16, dark ? 1.0 : 0.24, 0.85);
+    }
+    if (way && way.length >= 2) {
+      const n = way.length - 1, from = scene.wayFrom ?? -1, to = scene.wayTo ?? -1;
+      const [r, g, b] = mode === "carve" ? (dark ? [1.0, 0.96, 0.84] : [0.12, 0.16, 0.26]) : okCol;
+      const when = (i) => (from < 0 ? -1 : from + ((to - from) * i) / n);
+      for (let i = 0; i < n; i++) {
+        const a = way[i], z = way[i + 1];
+        ribbons.push(xOf(a % cols), zOf(Math.floor(a / cols)), xOf(z % cols), zOf(Math.floor(z / cols)), unit * 0.36, unit * 0.26, when(i), when(i + 1), r, g, b, 0.98);
+      }
+    }
+    pulls = [];
+    for (const { p, kind } of beacons || []) {
+      const x = xOf(p % cols), z = zOf(Math.floor(p / cols)), size = unit * 1.38, col = kind === "start" ? curCol : okCol;
+      crystals.push(x, size * 0.25, z, size, col[0], col[1], col[2], 1);
+      pulls.push([x, unit * 1.2, z, 1.25]);
+    }
+    pull = { speed: 0.78, spread: 2.0, height: 1.5, boundsMin: [-hw, 0.1, -hd], boundsMax: [hw, 1.6, hd] };
+    ribbons.send();
+    crystals.send();
+  }
+
+  function frame(dt) {
+    const { gl, post, time, calm, targets: { main } } = stage, { shadow: shade, volume: fill, iso, caustic: shine, wall, floor, rib, beacon } = stage.programs;
+    let moving = step(dt), draws = 0;
+    frameId++;
+    if (clock !== lastClock) { lastClock = clock; fieldOld = wallsOld = true; }
+    if (wayOld) { wayOld = false; buildWay(); }
+    if (fieldOld) { fieldOld = false; colourCells(); }
+    if (wallsOld) { const wallMoving = raiseWalls(dt); if (wallMoving) moving = true; else wallsOld = false; }
+
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const eye = [cam.dist * sy * cp, cam.dist * sp, cam.dist * cy * cp];
+    const { right, up } = lookAt(eye, [0, 0.05, 0.15], [0, 1, 0], view);
+    matMul(perspective(34 * Math.PI / 180, stage.w / Math.max(1, stage.h), 0.3, 60, proj), view, vp);
+    invert4(vp, invVP);
+    const camera = ({ p, u }) => {
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(u.uVP, false, vp);
+      if (u.uEye) gl.uniform3fv(u.uEye, eye);
+      if (u.uTime) gl.uniform1f(u.uTime, time);
+      if (u.uFrame) gl.uniform1f(u.uFrame, frameId);
+    };
+    const drawWalls = () => { gl.bindVertexArray(mesh.wall); gl.drawElementsInstanced(gl.TRIANGLES, mesh.wallCount, gl.UNSIGNED_SHORT, 0, walls.count); draws++; };
+
+    // The sparks move in the GPU, around the ends of the way
+    if (!calm) { sparks.step(dt, time, pulls, pull); draws++; }
+
+    // The last passes use the first two units, so the textures need their places again
+    [shadow, field, caustic, volume].forEach((t, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t.tex); });
+
+    /* Pass 1: the shadow map, only when the walls or the light changed */
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+    if (shadowOld) {
+      shadowOld = false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
+      gl.viewport(0, 0, shadow.w, shadow.h);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      if (walls.count) { gl.useProgram(shade.p); drawWalls(); }
+    }
+
+    /* Pass 2: the height of the water, for the marching tetrahedra */
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    if (cubes.count) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, volume.fbo);
+      gl.viewport(0, 0, volume.w, volume.h);
+      gl.useProgram(fill.p);
+      gl.uniform1f(fill.u.uTime, time);
+      gl.bindVertexArray(post.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
       draws++;
     }
 
-    /* Pass 1: Shadow map */
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.shadow.fbo);
-    gl.viewport(0, 0, 1024, 1024);
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
-    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    if (scene.wCount) {
-      gl.useProgram(progs.shadow.p);
-      gl.uniformMatrix4fv(progs.shadow.u.uLightVP, false, lightVP);
-      gl.uniform2f(progs.shadow.u.uCell, cw * 1.02, ch * 1.02);
-      gl.bindVertexArray(vaos.wall);
-      gl.drawElementsInstanced(gl.TRIANGLES, bufs.bCount, gl.UNSIGNED_SHORT, 0, scene.wCount);
-      draws++;
-    }
-
-    /* Pass 1b: GPU-Only 3D Scalar Field into tiled 2D float texture */
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.field3d.fbo);
-    gl.viewport(0, 0, fbos.field3d.w, fbos.field3d.h);
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-    gl.useProgram(progs.field3d.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fieldTex); gl.uniform1i(progs.field3d.u.uField, 0);
-    gl.uniform2f(progs.field3d.u.uBoardHalf, hw, hd);
-    gl.uniform1f(progs.field3d.u.uTime, timeSec);
-    gl.uniform1f(progs.field3d.u.uHdr, hdr ? 1 : 0);
-    gl.bindVertexArray(vaos.full);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    draws++;
-
-    /* Pass 1c: 5-Band Light-Front / Photon-Grid Jacobian Spectral Water Caustics (additive CIE XYZ) */
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.caustic.fbo);
-    gl.viewport(0, 0, fbos.caustic.w, fbos.caustic.h);
+    /* Pass 3: the light that the water throws on the floor, all 5 wavelengths in one instanced draw */
+    gl.bindFramebuffer(gl.FRAMEBUFFER, caustic.fbo);
+    gl.viewport(0, 0, caustic.w, caustic.h);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    gl.useProgram(progs.caustic.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fieldTex); gl.uniform1i(progs.caustic.u.uField, 0);
-    gl.uniform2f(progs.caustic.u.uBoardHalf, hw, hd);
-    gl.uniform3fv(progs.caustic.u.uSunDir, sunDir);
-    gl.uniform1f(progs.caustic.u.uTime, timeSec);
-    gl.uniform1f(progs.caustic.u.uFrame, frameId);
-    gl.bindVertexArray(vaos.caustic);
-    for (let b = 0; b < 5; b++) {
-      gl.uniform1f(progs.caustic.u.uBandIdx, b);
-      gl.drawElements(gl.TRIANGLES, bufs.cgCount, gl.UNSIGNED_SHORT, 0);
+    if (cubes.count) {
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(shine.p);
+      gl.uniform1f(shine.u.uTime, time);
+      gl.bindVertexArray(mesh.caustic);
+      gl.drawElementsInstanced(gl.TRIANGLES, mesh.causticCount, gl.UNSIGNED_SHORT, 0, 5);
       draws++;
     }
-    gl.disable(gl.BLEND);
 
-    const setU = (u) => {
-      if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, vp);
-      if (u.uLightVP) gl.uniformMatrix4fv(u.uLightVP, false, lightVP);
-      if (u.uSunDir) gl.uniform3fv(u.uSunDir, sunDir);
-      if (u.uSunCol) gl.uniform3fv(u.uSunCol, sunCol);
-      if (u.uSkyCol) gl.uniform3fv(u.uSkyCol, skyCol);
-      if (u.uEye) gl.uniform3fv(u.uEye, eye);
-      if (u.uEdgeCol) gl.uniform3fv(u.uEdgeCol, edgeCol);
-      if (u.uGrid) gl.uniform2f(u.uGrid, scene.cols, scene.rows);
-      if (u.uBoardHalf) gl.uniform2f(u.uBoardHalf, hw, hd);
-      if (u.uSize) gl.uniform2f(u.uSize, fbos.main.w, fbos.main.h);
-      if (u.uDark) gl.uniform1f(u.uDark, dark ? 1 : 0);
-      if (u.uTime) gl.uniform1f(u.uTime, timeSec);
-      if (u.uFrame) gl.uniform1f(u.uFrame, frameId);
-      if (u.uShadow) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.shadow.tex); gl.uniform1i(u.uShadow, 0); }
-      if (u.uField) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fieldTex); gl.uniform1i(u.uField, 1); }
-      if (u.uCaustic) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, fbos.caustic.tex); gl.uniform1i(u.uCaustic, 2); }
-    };
-
-    /* Pass 2: Main HDR scene */
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.main.fbo);
-    gl.viewport(0, 0, fbos.main.w, fbos.main.h);
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+    /* Pass 4: the scene */
+    gl.bindFramebuffer(gl.FRAMEBUFFER, main.fbo);
+    gl.viewport(0, 0, main.w, main.h);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.clearColor(edgeCol[0], edgeCol[1], edgeCol[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.disable(gl.CULL_FACE);
-
-    gl.useProgram(progs.floor.p);
-    setU(progs.floor.u);
-    gl.bindVertexArray(vaos.floor);
+    camera(floor);
+    gl.uniform2f(floor.u.uSize, main.w, main.h);
+    gl.bindVertexArray(mesh.floor);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     draws++;
+    if (walls.count) { gl.enable(gl.CULL_FACE); camera(wall); drawWalls(); }
 
-    if (scene.wCount) {
-      gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
-      gl.useProgram(progs.wall.p);
-      setU(progs.wall.u);
-      gl.uniform2f(progs.wall.u.uCell, cw * 1.01, ch * 1.01);
-      gl.bindVertexArray(vaos.wall);
-      gl.drawElementsInstanced(gl.TRIANGLES, bufs.bCount, gl.UNSIGNED_SHORT, 0, scene.wCount);
+    // The water and the ribbons let the light through, so they do not cover each other
+    gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (cubes.count) {
+      camera(iso);
+      gl.bindVertexArray(mesh.iso);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, cubes.count);
+      draws++;
+    }
+    if (ribbons.count) {
+      camera(rib);
+      gl.uniform1f(rib.u.uClock, clock);
+      gl.bindVertexArray(mesh.rib);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ribbons.count);
       draws++;
     }
 
-    /* Pass 2b: GPU-Only Marching Tetrahedra Refractive Fluid Isosurface (extracted in vertex shader!) */
-    gl.disable(gl.CULL_FACE);
-    gl.depthMask(false);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(progs.iso.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.field3d.tex); gl.uniform1i(progs.iso.u.uField3D, 0);
-    gl.uniformMatrix4fv(progs.iso.u.uVP, false, vp);
-    gl.uniform2f(progs.iso.u.uBoardHalf, hw, hd);
-    gl.uniform1f(progs.iso.u.uMaxLiquidH, unit * 0.44);
-    gl.uniform1f(progs.iso.u.uHdr, hdr ? 1 : 0);
-    gl.uniform3fv(progs.iso.u.uEye, eye);
-    gl.uniform3fv(progs.iso.u.uSunDir, sunDir);
-    gl.uniform3fv(progs.iso.u.uSunCol, sunCol);
-    gl.uniform3fv(progs.iso.u.uSkyCol, skyCol);
-    gl.uniform1f(progs.iso.u.uDark, dark ? 1 : 0);
-    gl.uniform1f(progs.iso.u.uTime, timeSec);
-    gl.uniform1f(progs.iso.u.uFrame, frameId);
-    gl.bindVertexArray(vaos.full);
-    gl.drawArrays(gl.TRIANGLES, 0, ISO_VERTS);
+    if (crystals.count) {
+      gl.enable(gl.CULL_FACE); gl.depthMask(true); gl.disable(gl.BLEND);
+      camera(beacon);
+      gl.bindVertexArray(mesh.beacon);
+      gl.drawElementsInstanced(gl.TRIANGLES, mesh.beaconCount, gl.UNSIGNED_SHORT, 0, crystals.count);
+      draws++;
+    }
+
+    gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    sparks.draw(vp, right, up, time, dark, curCol, okCol, 0.048);
     draws++;
     gl.depthMask(true);
 
-    // Glowing path & spanning tree ribbons
-    if (ribCount) {
-      gl.disable(gl.CULL_FACE);
-      gl.depthMask(false);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(progs.rib.p);
-      gl.uniformMatrix4fv(progs.rib.u.uVP, false, vp);
-      gl.uniform1f(progs.rib.u.uClock, clock);
-      gl.uniform1f(progs.rib.u.uDark, dark ? 1 : 0);
-      gl.uniform1f(progs.rib.u.uTime, timeSec);
-      gl.bindVertexArray(vaos.rib);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ribCount);
-      draws++;
-      gl.depthMask(true);
-    }
-
-    // 5-band Cauchy diamond Start / End beacons
-    if (scene.beacons && scene.beacons.length) {
-      const bArr = [], bUnit = unit * 1.38;
-      for (const b of scene.beacons) {
-        const [bx, bz] = cellXZ(b.p % scene.cols, Math.floor(b.p / scene.cols));
-        const col = b.kind === "start" ? curCol : okCol;
-        bArr.push(bx, bUnit * 0.25, bz, bUnit, col[0], col[1], col[2], 1);
-      }
-      gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.disable(gl.BLEND);
-      gl.bindBuffer(gl.ARRAY_BUFFER, bufs.bcnInst);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(bArr), gl.DYNAMIC_DRAW);
-      gl.useProgram(progs.beacon.p);
-      gl.uniformMatrix4fv(progs.beacon.u.uVP, false, vp);
-      gl.uniform3fv(progs.beacon.u.uEye, eye);
-      gl.uniform1f(progs.beacon.u.uTime, timeSec);
-      gl.uniform1f(progs.beacon.u.uDark, dark ? 1 : 0);
-      gl.uniform1f(progs.beacon.u.uFrame, frameId);
-      gl.bindVertexArray(vaos.beacon);
-      gl.drawElementsInstanced(gl.TRIANGLES, bufs.cCount, gl.UNSIGNED_SHORT, 0, scene.beacons.length);
-      draws++;
-    }
-
-    // Transform-Feedback GPGPU bioluminescent sparks
-    if (tfParts) {
-      gl.disable(gl.CULL_FACE); gl.depthMask(false);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      tfParts.draw(vp, camBasis.right, camBasis.up, timeSec, dark, curCol, okCol, 0.048);
-      draws++;
-      gl.depthMask(true); gl.disable(gl.BLEND);
-    }
-
-    /* Pass 3: Temporal accumulation with 3x3 YCoCg variance clipping */
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-    gl.bindVertexArray(vaos.full);
-    const dstHist = fbos.hist[histIdx], srcHist = fbos.hist[1 - histIdx];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, dstHist.fbo);
-    gl.viewport(0, 0, dstHist.w, dstHist.h);
-    gl.useProgram(progs.temporal.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.main.tex); gl.uniform1i(progs.temporal.u.uCurr, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, srcHist.tex); gl.uniform1i(progs.temporal.u.uHist, 1);
-    gl.uniform2f(progs.temporal.u.uTexel, 1 / fbos.main.w, 1 / fbos.main.h);
-    gl.uniform2f(progs.temporal.u.uMaxUV, 1, 1);
-    gl.uniform1f(progs.temporal.u.uBlend, (!histValid || calm) ? 1.0 : (moving ? 0.65 : 0.28));
-    gl.uniform1f(progs.temporal.u.uGamma, 1.15);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    draws++;
-    histValid = true;
-    histIdx = 1 - histIdx;
-
-    /* Pass 4: Kawase HDR bloom */
-    const bloomK = dark ? 0.38 : 0.12;
-    if (hdr && bloomK > 0) {
-      let src = dstHist;
-      gl.useProgram(progs.down.p);
-      for (let i = 0; i < fbos.bloom.length; i++) {
-        const dst = fbos.bloom[i];
-        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
-        gl.viewport(0, 0, dst.w, dst.h);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex);
-        gl.uniform1i(progs.down.u.uTex, 0);
-        gl.uniform2f(progs.down.u.uTexel, 1 / src.w, 1 / src.h);
-        gl.uniform1f(progs.down.u.uThresh, i === 0 ? (dark ? 0.78 : 1.15) : 0);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        draws++;
-        src = dst;
-      }
-      gl.useProgram(progs.up.p);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      for (let i = fbos.bloom.length - 1; i > 0; i--) {
-        const s0 = fbos.bloom[i], dst = fbos.bloom[i - 1];
-        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
-        gl.viewport(0, 0, dst.w, dst.h);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, s0.tex);
-        gl.uniform1i(progs.up.u.uTex, 0);
-        gl.uniform2f(progs.up.u.uTexel, 1 / s0.w, 1 / s0.h);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        draws++;
-      }
-      gl.disable(gl.BLEND);
-    }
-
-    /* Pass 5: Output */
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.useProgram(progs.out.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dstHist.tex); gl.uniform1i(progs.out.u.uTex, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbos.bloom[0].tex); gl.uniform1i(progs.out.u.uBloom, 1);
-    gl.uniform1f(progs.out.u.uBloomK, hdr ? bloomK : 0);
-    gl.uniform1f(progs.out.u.uDark, dark ? 1 : 0);
-    gl.uniform2f(progs.out.u.uSize, canvas.width, canvas.height);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    draws++;
-
-    const now = performance.now();
-    if (stats.lastTs) { stats.gaps.push(now - stats.lastTs); if (stats.gaps.length > 180) stats.gaps.shift(); }
-    stats.lastTs = now;
-    stats.cpu.push(now - tStart);
-    if (stats.cpu.length > 180) stats.cpu.shift();
-    stats.frames++; stats.drawCalls = draws;
-    if (!drawn) { drawn = true; self.postMessage({ type: "drawn" }); }
+    /* Passes 5 and 6: the temporal filter, then the glow and the tone mapping */
+    const picture = post.accumulate(main, calm ? 1.0 : moving ? 0.65 : 0.28);
+    stage.draws = draws + post.present(picture, { glow: dark ? 0.38 : 0.12, threshold: dark ? 0.78 : 1.15, dark });
+    return moving;
   }
-
-  function tick(ts) {
-    raf = 0;
-    if (!visible || !gl || gl.isContextLost() || !scene) return;
-    const dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016;
-    lastT = ts; timeSec += dt;
-    const moving = updateFieldAndWalls(dt);
-    renderFrame(dt, moving);
-    if (moving || !calm) raf = requestAnimationFrame(tick);
-  }
-  function wake() { if (!raf && visible && gl && !gl.isContextLost() && scene) { lastT = 0; raf = requestAnimationFrame(tick); } }
-
-  self.onmessage = ({ data: m }) => {
-    try {
-      if (m.type === "init") {
-        canvas = m.canvas;
-        canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; });
-        canvas.addEventListener("webglcontextrestored", () => { setupGL(); if (scene) { rebuildRibbons(); wake(); } });
-        setupGL();
-      } else if (m.type === "size") {
-        w = Math.max(1, m.w); h = Math.max(1, m.h); dpr = Math.min(2, m.dpr || 1);
-        resize(); wake();
-      } else if (m.type === "tint") {
-        dark = !!m.dark; histValid = false;
-        if (m.edge) edgeCol = m.edge;
-        if (m.ramp) rampCols = m.ramp;
-        if (m.hues) hueCols = m.hues;
-        if (m.cur) curCol = m.cur;
-        if (m.ok) okCol = m.ok;
-        rebuildRibbons(); wake();
-      } else if (m.type === "calm") {
-        calm = !!m.on; wake();
-      } else if (m.type === "visible") {
-        visible = !!m.on;
-        if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; stats.lastTs = 0; }
-      } else if (m.type === "scene") {
-        const fresh = !scene || scene.cols !== m.cols || scene.rows !== m.rows || scene.mode !== m.mode;
-        scene = { ...m };
-        if (fresh) {
-          goal = defaultCam(); Object.assign(cam, goal);
-          wallCurH = null; fieldBytes = null; histValid = false;
-        }
-        rebuildRibbons();
-        if (m.clock != null) { clock = clockFrom = clockTo = m.clock; clockDur = 0; }
-        if (m.snapWalls && wallCurH) wallCurH.fill(0);
-        wake();
-      } else if (m.type === "clock") {
-        clockFrom = clock; clockTo = m.to; clockDur = calm ? 0 : (m.seconds || 0); clockStart = performance.now();
-        if (clockDur <= 0) clock = clockTo;
-        wake();
-      } else if (m.type === "way") {
-        if (scene) {
-          scene.way = m.way; scene.wayFrom = m.from; scene.wayTo = m.to;
-          if (m.beacons) scene.beacons = m.beacons;
-          if (m.treeSegs !== undefined) scene.treeSegs = m.treeSegs;
-          rebuildRibbons(); wake();
-        }
-      } else if (m.type === "turn") {
-        goal.yaw = clamp(goal.yaw + m.by[0], -1.1, 1.1);
-        goal.pitch = clamp(goal.pitch + m.by[1], 0.42, 1.48);
-        wake();
-      } else if (m.type === "home") {
-        goal = defaultCam(); wake();
-      } else if (m.type === "pick") {
-        const hit = pickCell(m.at[0], m.at[1]);
-        if (hit) self.postMessage({ type: "picked", hit, tag: m.tag || "click" });
-      } else if (m.type === "stats") {
-        if (m.reset) { stats.frames = 0; stats.cpu = []; stats.gaps = []; stats.lastTs = 0; }
-        const sorted = [...stats.gaps].sort((a, b) => a - b);
-        self.postMessage({
-          type: "stats", token: m.token, frames: stats.frames, drawCalls: stats.drawCalls, hdr,
-          avgCpu: stats.cpu.length ? stats.cpu.reduce((a, b) => a + b, 0) / stats.cpu.length : 0,
-          p50Gap: sorted.length ? sorted[sorted.length >> 1] : 0,
-          p95Gap: sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0,
-          gaps: stats.gaps.slice(-60),
-        });
-      }
-    } catch (err) {
-      self.postMessage({ type: "error", message: String(err && err.message || err) });
-    }
-  };
 })();

@@ -8,17 +8,12 @@
 // preset, also for the masked loads and stores that AddressSanitizer does not
 // check.
 #include <doctest/doctest.h>
-#include <omp.h>
-#include <sys/mman.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <limits>
 #include <map>
-#include <memory>
-#include <new>
 #include <optional>
 #include <random>
 #include <unordered_map>
@@ -26,59 +21,13 @@
 
 #include "baseline.hpp"
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 
 using namespace w36;
+using tira::test::Guarded;
+using tira::test::with_thread_counts;
 
 namespace {
-
-// An array of n values whose last value is directly before a page without
-// access. It converts to std::span like a std::vector.
-template <class T>
-class Guarded {
-public:
-    explicit Guarded(std::size_t n, T value = T{}) : n_(n) {
-        const auto page = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
-        bytes_ = (n * sizeof(T) + page - 1) / page * page + page;
-        void* p = mmap(nullptr, bytes_, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (p == MAP_FAILED) throw std::bad_alloc();
-        base_ = static_cast<std::byte*>(p);
-        if (mprotect(base_ + bytes_ - page, page, PROT_NONE) != 0) {
-            munmap(base_, bytes_);
-            throw std::bad_alloc();
-        }
-        const std::size_t byte_offset = bytes_ - page - n * sizeof(T);
-        data_ = reinterpret_cast<T*>(base_ + byte_offset);
-        std::uninitialized_fill_n(data_, n, value);
-    }
-    ~Guarded() { munmap(base_, bytes_); }
-    Guarded(const Guarded&) = delete;
-    Guarded& operator=(const Guarded&) = delete;
-
-    std::size_t size() const { return n_; }
-    T* data() { return data_; }
-    const T* data() const { return data_; }
-    T* begin() { return data_; }
-    T* end() { return data_ + n_; }
-    const T* begin() const { return data_; }
-    const T* end() const { return data_ + n_; }
-    T& operator[](std::size_t i) { return data_[i]; }
-
-private:
-    std::size_t n_, bytes_ = 0;
-    std::byte* base_ = nullptr;
-    T* data_ = nullptr;
-};
-
-template <class F>
-void with_thread_counts(F f) {
-    const int saved = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(t);
-        CAPTURE(t);
-        f();
-    }
-    omp_set_num_threads(saved);
-}
 
 constexpr std::int32_t lowest = std::numeric_limits<std::int32_t>::min();
 constexpr std::int32_t highest = std::numeric_limits<std::int32_t>::max();
