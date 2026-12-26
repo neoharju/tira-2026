@@ -11,7 +11,7 @@
    - Ping-pong temporal accumulation with 3x3 YCoCg variance neighborhood clipping + Kawase HDR bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=9a1b13e762");
+importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=55a7cad5b8");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, MULTI_VOLUME_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -437,7 +437,7 @@ void main() {
 
   const stage = createStage({
     name: "skyline", w: 860, h: 372,
-    look: { levels: 4, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: true, dither: false },
+    look: { levels: 4, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: "all", dither: false },
     programs: { shadow: [SH_VS, SH_FS], bldg: [BLDG_VS, BLDG_FS], sky: [FULL_VS, SKY_FS], ave: [AVE_VS, AVE_FS], ray: [RAY_VS, RAY_FS] },
     setup, frame,
     targets: (W, H) => ({ main: createTarget(stage.gl, stage.hdr, W, H, { depth: true }), refl: createTarget(stage.gl, stage.hdr, W >> 1, H >> 1, { depth: true }) }),

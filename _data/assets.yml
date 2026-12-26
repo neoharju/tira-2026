@@ -3,20 +3,20 @@ hash:
   /assets/css/main.css: 41b8394741
   /assets/css/viz.css: 74b42353a7
   /assets/js/boot.js: 5fef12567e
-  /assets/js/cutout-worker.js: c11b44638f
-  /assets/js/floors-worker.js: 00a3816daf
+  /assets/js/cutout-worker.js: 79c9cf81f7
+  /assets/js/floors-worker.js: 2c3a028290
   /assets/js/galaxy-worker.js: 54877583a9
   /assets/js/gpu-looks.js: bb78684ad2
   /assets/js/gpu-worker.js: 36953b9664
   /assets/js/home-worker.js: 392abdbf1c
   /assets/js/home.js: 5e460534a2
-  /assets/js/labyrinth-worker.js: 83bba676f9
-  /assets/js/queens-worker.js: 48598b175d
-  /assets/js/seam-worker.js: 4862221bee
+  /assets/js/labyrinth-worker.js: 5033c6f064
+  /assets/js/queens-worker.js: 4c4e0f8c6f
+  /assets/js/seam-worker.js: 85d08778b7
   /assets/js/site.js: a11abf1ba0
-  /assets/js/skyline-worker.js: 899d889f5f
+  /assets/js/skyline-worker.js: 43ad021091
   /assets/js/spectral-lib.js: ddba00116a
-  /assets/js/stage-lib.js: 9a1b13e762
+  /assets/js/stage-lib.js: 55a7cad5b8
   /assets/js/viz-atomic.js: d4ccaca28f
   /assets/js/viz-balance.js: 7ddf8522b5
   /assets/js/viz-buckets.js: 8309d66b64
@@ -27,7 +27,7 @@ hash:
   /assets/js/viz-course.js: 0361840d78
   /assets/js/viz-devices.js: 62bc4a69e7
   /assets/js/viz-directed.js: 987a60b73a
-  /assets/js/viz-flow.js: 578ade69d1
+  /assets/js/viz-flow.js: 01c48c79d0
   /assets/js/viz-frontier.js: 0ccb72b55c
   /assets/js/viz-gpu.js: 7144c45017
   /assets/js/viz-hardware.js: cf84bf5084
@@ -48,21 +48,21 @@ hash:
   /assets/js/viz-paths.js: 1e6cddc062
   /assets/js/viz-perf.js: 28690368ba
   /assets/js/viz-query.js: ef41caa988
-  /assets/js/viz-queues.js: 1072b7d6c9
-  /assets/js/viz-recursion.js: db4d47f050
+  /assets/js/viz-queues.js: 7bcb1a6d11
+  /assets/js/viz-recursion.js: 59520d2af6
   /assets/js/viz-scan.js: 0563da4b1f
   /assets/js/viz-scenes.js: 628304fcb8
-  /assets/js/viz-search.js: 508e7e0117
+  /assets/js/viz-search.js: 2045f2c33d
   /assets/js/viz-service.js: 9ffa251f60
   /assets/js/viz-simd.js: f1853f946e
   /assets/js/viz-sort.js: f7146565f8
   /assets/js/viz-sorting.js: b0474bb4d2
   /assets/js/viz-speedups.js: 55c1144caf
-  /assets/js/viz-tables.js: 892547fe4a
-  /assets/js/viz-union.js: ac349b3c5e
+  /assets/js/viz-tables.js: 3be347b287
+  /assets/js/viz-union.js: a99d81df48
   /assets/js/viz-vector.js: 401d9f11c7
   /assets/js/viz-web.js: 56ecdfd67f
-  /assets/js/viz-weights.js: 6f6943743d
+  /assets/js/viz-weights.js: 7a6c50961b
   /assets/katex/contrib/auto-render.min.js: e5372d199b
   /assets/katex/katex.min.css: b8511ee880
   /assets/katex/katex.min.js: 607cb26db8

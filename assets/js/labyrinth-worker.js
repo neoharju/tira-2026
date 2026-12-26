@@ -11,7 +11,7 @@
    - 3x3 YCoCg temporal variance clipping + Kawase HDR bloom + PCF soft shadows. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=9a1b13e762");
+importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=55a7cad5b8");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, GPU_MARCHING_ISO_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -550,7 +550,7 @@ void main() {
 
   const stage = createStage({
     name: "labyrinth", w: 780, h: 420,
-    look: { levels: 4, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: true, dither: true },
+    look: { levels: 4, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: "all", dither: true },
     programs: {
       shadow: [SH_VS, SH_FS], volume: [FULL_VS, FIELD3D_FS], iso: [ISO_VS, ISO_FS], caustic: [CAUSTIC_VS, CAUSTIC_FS],
       wall: [WALL_VS, WALL_FS], floor: [FLOOR_VS, FLOOR_FS], rib: [RIB_VS, RIB_FS], beacon: [BCN_VS, BCN_FS],

@@ -206,7 +206,7 @@
      exposure   the light of the dark theme before the tone mapping
      shoulder   in the light theme, how much a light loses, and from which light on
      rim        the last pixels before the border of the picture, where the glow ends softly ("": it does not end)
-     clean      no purple and no brown (see CLEAN_GLSL)
+     clean      no purple, and with "all" no brown either (see CLEAN_GLSL)
      dither     a little noise against visible steps in dark places
 
      All but the levels are GLSL, so a number needs its point. */
@@ -227,7 +227,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
     c += texture(uBloom, vUV).rgb * uBloomK * smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));` : "c += texture(uBloom, vUV).rgb * uBloomK;"}
   }
   c = uDark > .5 ? aces(c * ${exposure}) : clamp(c / (1. + ${shoulder[0]} * max(c - ${shoulder[1]}, 0.)), 0., 1.);
-  c = srgb(${clean ? "clean(c)" : "c"});${dither ? "\n  c = clamp(c + (hash(gl_FragCoord.xy) - .5) / 360., 0., 1.);" : ""}
+  c = srgb(${clean ? `clean(c, ${clean === "all" ? "1." : "0."})` : "c"});${dither ? "\n  c = clamp(c + (hash(gl_FragCoord.xy) - .5) / 360., 0., 1.);" : ""}
   o = vec4(c, 1.);
 }`],
   });
