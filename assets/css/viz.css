@@ -333,9 +333,9 @@ html:not(.dark) .viz.is-scene { box-shadow: 0 2px 6px rgba(15, 23, 42, .1), 0 26
 @media (hover: none) { .scene-hide { opacity: 1; } }
 @container viz (max-width: 560px) { .is-scene .viz-head { grid-template-columns: minmax(0, 1fr) auto auto; } }
 .viz.is-scene:fullscreen { padding: 0; }
-.viz.is-scene:fullscreen .viz-main { align-content: start; }
-.viz.is-scene:fullscreen .viz-stage { align-self: start; }
-.viz.is-scene:fullscreen .viz-caption { max-width: 64em; font-size: clamp(1rem, 1.3vw, 1.7rem); }      /* it's read from the last row of a lecture hall */
+.viz.is-scene:fullscreen .viz-stage { align-self: center; }
+.viz.is-scene:fullscreen .viz-caption { box-sizing: border-box; width: min(100%, var(--pic, 100%)); max-width: none; margin-inline: auto; font-size: clamp(1rem, 1.3vw, 1.7rem); text-wrap: pretty; }      /* it's read from the last row of a lecture hall */
+.is-scene:fullscreen .scene-hide { display: none; }
 
 /* full screen */
 .viz:fullscreen { --room: 68vh; display: grid; grid-template-rows: max-content minmax(max-content, 1fr) max-content max-content; margin: 0; padding: 1.5vh 2vw 1vh; border-radius: 0; font-size: 1.2em; overflow: auto; }

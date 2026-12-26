@@ -18,6 +18,7 @@
 
   /* A scene is composed for a width between these two. On a narrower or wider page, the whole picture gets smaller or larger. */
   const LEAST = 860, MOST = 1280, PIXELS = 2560;      // PIXELS: the most that a row of the canvas has
+  const LOW = 0.45, TALL = 0.56;                      // in full screen: the smallest and the largest height for a width of 1
   const SEEN = 0.04, HERE = 0.55;                     // the share of the picture in the window: from where it draws, and from where it begins to play
 
   class Stage {
@@ -50,20 +51,21 @@
 
     /* ---- size. The stage has its height from the beginning, so the text below it never moves. */
     place() {
-      const { fig, ui } = this, W = ui.stage.clientWidth || LEAST, w = Math.round(clamp(W, LEAST, MOST)), k = W / w, full = document.fullscreenElement === fig;
-      const rest = full ? [ui.head, ui.caption, this.player.bar].reduce((s, e) => s + e.offsetHeight, 0) + 12 : 270;
-      const tall = this.meta.tall ? this.meta.tall(w) : Math.min(w * 0.52, 640), room = (window.innerHeight - rest) / k;
-      const h = Math.round(full ? Math.max(room, 200) : Math.min(tall, Math.max(room, 400 / k)));
+      const { fig, ui } = this, W = ui.stage.clientWidth || LEAST, full = document.fullscreenElement === fig;
+      const beside = full && ui.caption.getBoundingClientRect().left > ui.stage.getBoundingClientRect().left + W / 2;      // the words are next to the picture on a low screen
+      const room = window.innerHeight - (full ? [ui.head, this.player.bar, ...(beside ? [] : [ui.caption])].reduce((s, e) => s + e.offsetHeight, 12) : 270);
+      const wide = full ? Math.min(W, Math.max(room, 160) / LOW) : W, w = Math.round(clamp(wide, LEAST, MOST)), k = wide / w;
+      const tall = this.meta.tall ? this.meta.tall(w) : Math.min(w * 0.52, 640), h = Math.round(full ? clamp(room / k, w * LOW, w * TALL) : Math.min(tall, Math.max(room, 400) / k));
       return { w, h, k, W, dpr: Math.min(k * Math.min(2, window.devicePixelRatio || 1), PIXELS / w) };
     }
     fit() {
       if (!this.ui.stage.clientWidth) return;      // it's hidden
       const { w, h, k, W, dpr } = this.place(), old = this.size;
       if (W !== this.wide) { this.wide = W; this.words(); }
-      if (old && old.w === w && old.h === h && old.k === k && old.dpr === dpr) return;
-      this.size = { w, h, k, dpr };
-      this.ui.stage.style.height = `${h * k}px`;
-      if (this.canvas) this.canvas.style.cssText = `width:${W}px;height:${h * k}px`;
+      if (old && old.w === w && old.h === h && old.k === k && old.dpr === dpr && old.W === W) return;
+      this.size = { w, h, k, dpr, W };
+      this.ui.stage.style.height = `${h * k}px`; this.ui.main.style.setProperty("--pic", `${w * k}px`);
+      if (this.canvas) this.canvas.style.cssText = `width:${w * k}px;height:${h * k}px;left:${(W - w * k) / 2}px`;
       this.send({ type: "size", w, h, dpr });
     }
     /* The caption has room for its longest text. */
