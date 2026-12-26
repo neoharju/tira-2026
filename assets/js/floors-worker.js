@@ -4,7 +4,7 @@
    billboarded crisp 3D glyph labels, and HDR bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=2", "./stage-lib.js?v=1");
+importScripts("./spectral-lib.js?v=3", "./stage-lib.js?v=1");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, NEWTON_SSR_GLSL, createTFParticles } = self.TiraSpectral;

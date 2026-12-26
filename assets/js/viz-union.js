@@ -8,7 +8,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
   const { Board, Lines, Points, Pool, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed, workerStage } = V.kit;
-  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=2", document.currentScript.src).href;
+  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=3", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;

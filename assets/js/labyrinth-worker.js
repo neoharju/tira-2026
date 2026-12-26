@@ -11,7 +11,7 @@
    - 3x3 YCoCg temporal variance clipping + Kawase HDR bloom + PCF soft shadows. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=2", "./stage-lib.js?v=1");
+importScripts("./spectral-lib.js?v=3", "./stage-lib.js?v=1");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, GPU_MARCHING_ISO_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;

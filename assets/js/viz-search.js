@@ -7,7 +7,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
   const { Board, Pool, Program, graph, t, tools, facts, film, swap, plural, range, num, pointer, Lines, rng, ramp, replay, Points, comma, onView, workerStage } = V.kit;
-  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=2", document.currentScript.src).href;
+  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=3", document.currentScript.src).href;
 
   const name = (v) => t(v, v + 1);
   const and = t("and", "ja");

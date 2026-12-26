@@ -4,18 +4,19 @@ hash:
   /assets/css/viz.css: fce5be3908
   /assets/js/boot.js: 6cf79a7692
   /assets/js/cutout-worker.js: fcbd2c504d
-  /assets/js/floors-worker.js: d9f9f1fc39
-  /assets/js/galaxy-worker.js: a66cd5bead
+  /assets/js/floors-worker.js: 4e5732dbfc
+  /assets/js/galaxy-worker.js: 54877583a9
   /assets/js/gpu-looks.js: e70f5a5cbc
   /assets/js/gpu-worker.js: 0d24e6b558
   /assets/js/home-worker.js: 72ee853f27
   /assets/js/home.js: 45ba24da68
-  /assets/js/labyrinth-worker.js: 67af552749
+  /assets/js/labyrinth-worker.js: dc572590e2
   /assets/js/queens-worker.js: 8f13cfc244
   /assets/js/seam-worker.js: 78557423e6
   /assets/js/site.js: b3744123ec
-  /assets/js/skyline-worker.js: 2597d3b542
-  /assets/js/spectral-lib.js: fe32bb1020
+  /assets/js/skyline-worker.js: 8f82f09414
+  /assets/js/spectral-lib.js: ddba00116a
+  /assets/js/stage-lib.js: 13fe4d992f
   /assets/js/viz-atomic.js: d4ccaca28f
   /assets/js/viz-balance.js: 7ddf8522b5
   /assets/js/viz-buckets.js: 8309d66b64
@@ -34,7 +35,7 @@ hash:
   /assets/js/viz-heap.js: f424ff1a0b
   /assets/js/viz-indexes.js: b1e484015e
   /assets/js/viz-kit.js: f5edf20132
-  /assets/js/viz-lanes.js: d47cfd8802
+  /assets/js/viz-lanes.js: bf60d01bcc
   /assets/js/viz-lists.js: 60f39ca815
   /assets/js/viz-loops.js: 2a7841b301
   /assets/js/viz-lsm.js: 347720cb3e
@@ -47,20 +48,20 @@ hash:
   /assets/js/viz-paths.js: 1e6cddc062
   /assets/js/viz-perf.js: 28690368ba
   /assets/js/viz-query.js: ef41caa988
-  /assets/js/viz-queues.js: 05d656545b
+  /assets/js/viz-queues.js: b7daf7726a
   /assets/js/viz-recursion.js: cd7977c71f
   /assets/js/viz-scan.js: 0563da4b1f
-  /assets/js/viz-search.js: 1363dfa265
+  /assets/js/viz-search.js: 0865ac4d90
   /assets/js/viz-service.js: 9ffa251f60
   /assets/js/viz-simd.js: f1853f946e
   /assets/js/viz-sort.js: f7146565f8
   /assets/js/viz-sorting.js: b0474bb4d2
   /assets/js/viz-speedups.js: 55c1144caf
   /assets/js/viz-tables.js: a46e277e76
-  /assets/js/viz-union.js: c250caafcd
+  /assets/js/viz-union.js: ef25de4b3b
   /assets/js/viz-vector.js: 401d9f11c7
   /assets/js/viz-web.js: 56ecdfd67f
-  /assets/js/viz-weights.js: b8e713058c
+  /assets/js/viz-weights.js: 8d7d7fcf33
 viz:
   aba-stack: atomic
   all-solutions: choices
