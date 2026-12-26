@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Writes _data/assets.yml: the figure module of each interactive figure, and
-a short hash of the content of each script and stylesheet.
+a short hash of the content of each script, stylesheet and scene.
 
     python3 _scripts/asset-data.py          # Write the file.
     python3 _scripts/asset-data.py --check  # Fail if the file is not up to date (CI).
 
 _includes/head.html uses the file. A page loads only the figure modules of its
 figures. The URL of an asset changes only when the asset changes. Thus
-browsers keep the files that did not change in their cache. Run this script
-after you change a file in assets/js or assets/css, or after you add a figure.
-Then commit the result.
+browsers keep the files that did not change in their cache. A scene has one
+hash for all of its files and for the shared files of the scenes. Run this
+script after you change a file in assets/js, assets/css or assets/scenes, or
+after you add a figure or a scene. Then commit the result.
 """
 import hashlib
 import pathlib
@@ -35,6 +36,19 @@ for p in sorted((root / "assets/js").glob("viz-*.js")):
         seen[name] = module
 for name in sorted(seen):
     lines.append(f"  {name}: {seen[name]}")
+lines.append("scene:")
+shared = sorted((root / "assets/scenes").glob("*.js"))
+scenes = sorted(p.parent for p in (root / "assets/scenes").glob("*/worker.js"))
+for folder in scenes:
+    digest = hashlib.sha256()
+    for p in shared + sorted(folder.rglob("*.js")):
+        digest.update(p.relative_to(root).as_posix().encode() + b"\0" + p.read_bytes() + b"\0")
+    lines.append(f"  {folder.name}: {digest.hexdigest()[:10]}")
+known = {folder.name for folder in scenes}
+for p in sorted(root.glob("_*/*.md")):
+    for name in re.findall(r'include scene\.html id="([^"]*)"', p.read_text()):
+        if name not in known:
+            sys.exit(f"{p.relative_to(root)} has a scene {name}, and there is no assets/scenes/{name}/worker.js")
 text = "\n".join(lines) + "\n"
 
 target = root / "_data/assets.yml"
@@ -44,4 +58,4 @@ if "--check" in sys.argv:
     print("_data/assets.yml is up to date")
 else:
     target.write_text(text)
-    print(f"wrote {target.relative_to(root)}: {len(assets)} assets, {len(seen)} figures")
+    print(f"wrote {target.relative_to(root)}: {len(assets)} assets, {len(seen)} figures, {len(scenes)} scenes")

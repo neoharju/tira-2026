@@ -110,7 +110,7 @@
   const isDark = () => document.documentElement.classList.contains("dark");
   // The floor of the stages. `edge` is the surface of a figure (--fig in viz.css), and the floor fades into it.
   function theme() {
-    const fig = document.querySelector(".viz"), rgb = (css) => color(css).slice(0, 3), edge = fig && getComputedStyle(fig).getPropertyValue("--fig").trim();
+    const fig = document.querySelector(".viz:not(.is-scene)"), rgb = (css) => color(css).slice(0, 3), edge = fig && getComputedStyle(fig).getPropertyValue("--fig").trim();
     return isDark()
       ? { dark: true, floorA: rgb("#19223a"), floorB: rgb("#0b101c"), dot: rgb("#2b3550"), edge: rgb(edge || "#0a0f1a") }
       : { dark: false, floorA: rgb("#fafcfe"), floorB: rgb("#e7edf5"), dot: rgb("#b9c5d6"), edge: rgb(edge || "#f0f4f9") };
@@ -426,7 +426,7 @@
   const TYPE = {      // the numbers in a cell: how much larger they are, and their weight. ink: the grey that they have without a state
     glass: { grow: 1.16, weight: 540, dark: { ink: 200 }, light: { ink: 800 } },
   };
-  const plainNode = () => { const fig = document.querySelector(".viz"); return color((fig && getComputedStyle(fig).getPropertyValue("--vz-node").trim()) || "#ffffff"); };
+  const plainNode = () => { const fig = document.querySelector(".viz:not(.is-scene)"); return color((fig && getComputedStyle(fig).getPropertyValue("--vz-node").trim()) || "#ffffff"); };
   const lookOf = (el) => { const q = el.closest("[data-look]"), name = q ? q.dataset.look : "glass"; return TYPE[name] ? name : ""; };
   const wide = new Map();
   function width(text, font) { const k = `${font}|${text}`; let w = wide.get(k); if (w == null) { probe.font = font; w = probe.measureText(text).width; if (wide.size > 4000) wide.clear(); wide.set(k, w); } return w; }

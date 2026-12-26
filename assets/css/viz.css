@@ -61,7 +61,7 @@
 /* A figure may be wider than the text if the page has the room for it. */
 .main { container-type: inline-size; container-name: main; }
 .prose > .viz { --bleed: clamp(0px, (100cqw - var(--content-w)) / 2, 84px); margin-inline: calc(-1 * var(--bleed)); }
-html.dark .viz {
+html.dark .viz, .viz.is-scene {
   --fig: #0a0f1a;
   --fig-line: rgba(148, 163, 184, .14);
   --fig-soft: rgba(148, 163, 184, .07);
@@ -315,6 +315,27 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
   .viz-panel.is-code:not(.is-wide) ~ .is-vars .viz-var:last-child { border-bottom: 0; }
   .viz-panel.is-code:not(.is-wide) ~ .is-vars .viz-var span { text-align: right; }
 }
+
+/* ============ scenes (viz-scenes.js) ============ */
+/* The picture fills the figure from edge to edge, and at its edges it fades into the colour of the figure. */
+.viz.is-scene { color: var(--fg); }
+html:not(.dark) .viz.is-scene { box-shadow: 0 2px 6px rgba(15, 23, 42, .1), 0 26px 50px -22px rgba(15, 23, 42, .5); }
+.viz.is-scene.is-gone { display: none; }      /* this browser can't draw it, and the chapter works without it */
+.is-scene .viz-placeholder { min-height: 560px; }
+.is-scene .viz-stage { height: 464px; padding: 0; overflow: hidden; }
+.is-scene .viz-stage > canvas { position: absolute; top: 0; left: 0; touch-action: pan-y; }
+.is-scene .viz-stage > canvas:not(.is-still) { opacity: 0; transition: opacity .7s; }
+.is-scene .viz-stage > canvas.is-here { opacity: 1; }
+.is-scene .viz-stage > canvas.is-still { width: 100%; height: 100%; }
+.is-scene .viz-caption { min-height: var(--say, calc(3.2em + .7rem)); }
+.scene-hide { opacity: 0; transition: opacity .2s, background .2s, color .2s; }
+.is-scene:hover .scene-hide, .is-scene:focus-within .scene-hide { opacity: 1; }
+@media (hover: none) { .scene-hide { opacity: 1; } }
+@container viz (max-width: 560px) { .is-scene .viz-head { grid-template-columns: minmax(0, 1fr) auto auto; } }
+.viz.is-scene:fullscreen { padding: 0; }
+.viz.is-scene:fullscreen .viz-main { align-content: start; }
+.viz.is-scene:fullscreen .viz-stage { align-self: start; }
+.viz.is-scene:fullscreen .viz-caption { max-width: 64em; font-size: clamp(1rem, 1.3vw, 1.7rem); }      /* it's read from the last row of a lecture hall */
 
 /* full screen */
 .viz:fullscreen { --room: 68vh; display: grid; grid-template-rows: max-content minmax(max-content, 1fr) max-content max-content; margin: 0; padding: 1.5vh 2vw 1vh; border-radius: 0; font-size: 1.2em; overflow: auto; }

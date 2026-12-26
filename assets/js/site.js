@@ -21,6 +21,7 @@
     copyAria: "Copy the code to the clipboard", codeSwitch: "Language of the code", loading: "Loading the index…", noResults: "No results for",
     chapter: "Chapter", page: "Page", results: (n) => (n === 1 ? "1 result" : `${n} results`),
     showFigure: "Show the figure", hideFigure: "Hide the figure",
+    scenesHidden: "The 3D scenes are hidden.", scenesShow: "Show them again",
     menuOpen: "Open menu", menuClose: "Close menu",
   } : {
     readDone: "Luettu", timeLeft: (n) => `noin ${n} min jäljellä`, anchor: "Linkki tähän kohtaan",
@@ -28,6 +29,7 @@
     copyAria: "Kopioi koodi leikepöydälle", codeSwitch: "Koodin kieli", loading: "Ladataan hakemistoa…", noResults: "Ei tuloksia haulle",
     chapter: "Luku", page: "Sivu", results: (n) => (n === 1 ? "1 tulos" : `${n} tulosta`),
     showFigure: "Näytä kuva", hideFigure: "Piilota kuva",
+    scenesHidden: "3D-kuvat on piilotettu.", scenesShow: "Näytä ne taas",
     menuOpen: "Avaa valikko", menuClose: "Sulje valikko",
   };
   const isTyping = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
@@ -149,8 +151,58 @@
     setSize(currentSize(), false);
   }
 
+  /* ----------------------------------------------------------- 3D scenes */
+  // The scenes begin a topic (viz-scenes.js), and a reader who only reviews a chapter can hide all of them with one
+  // switch: a data-scenes attribute on <html>, which boot.js restores before the first paint.
+  const scenesShown = () => root.getAttribute("data-scenes") !== "off";
+
+  // A short line takes the place of a scene that was hidden with its own button, and it can bring the scenes back.
+  function sceneNote(fig) {
+    const line = document.createElement("p"), back = document.createElement("button");
+    line.className = "scene-note";
+    line.textContent = `${T.scenesHidden} `;
+    back.type = "button";
+    back.dataset.sceneToggle = "";
+    back.textContent = T.scenesShow;
+    line.append(back);
+    fig.after(line);
+    return line;
+  }
+
+  function setScenes(on, button = null, broadcast = true) {
+    if (on === scenesShown()) return;
+    const fig = button && button.closest("figure"), note = button && button.closest(".scene-note");
+    // What stays in its place in the window: the switch at the top of a chapter, the place of the scene whose button it
+    // was, or otherwise the text that we're reading.
+    let anchor;
+    if (fig) {
+      const bar = root.classList.contains("zen") ? 0 : $("#topbar").getBoundingClientRect().bottom;
+      anchor = { node: sceneNote(fig), top: Math.max(fig.getBoundingClientRect().top, bar + 24) };
+    } else if (note) anchor = { node: note.previousElementSibling, top: note.getBoundingClientRect().top };
+    else anchor = button ? { node: button, top: button.getBoundingClientRect().top } : readingAnchor();
+    if (on) root.removeAttribute("data-scenes"); else root.setAttribute("data-scenes", "off");
+    if (on) $$(".scene-note").forEach((n) => n.remove());
+    if (anchor) window.scrollBy({ top: anchor.node.getBoundingClientRect().top - anchor.top, behavior: "instant" });
+    if (fig) $("button", anchor.node).focus({ preventScroll: true });
+    if (note) anchor.node.focus({ preventScroll: true });
+    if (broadcast) store.set("tira-scenes", on ? null : "off");
+    showSceneSwitch();
+    if (broadcast && channel) channel.postMessage("scenes");
+  }
+
+  const showSceneSwitch = () => $$('[role="switch"][data-scene-toggle]').forEach((b) => b.setAttribute("aria-checked", String(scenesShown())));
+
+  function initScenes() {
+    showSceneSwitch();
+    document.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-scene-toggle]");
+      if (button) setScenes(!scenesShown(), button);
+    });
+  }
+
   if (channel) {
     channel.onmessage = (event) => {
+      if (event.data === "scenes") setScenes(store.get("tira-scenes") !== "off", null, false);
       if (event.data === "theme") applyTheme();
       if (event.data === "zen") setZen(store.get("tira-zen") === "1", false);
       if (event.data === "size") setSize(store.get("tira-font-size") || "normal", false);
@@ -839,6 +891,7 @@
     wrapTables();
     initTasks();
     initFigureFolds();
+    initScenes();
     buildToc();
     initFilter();
     initSearch();

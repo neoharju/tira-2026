@@ -1,0 +1,224 @@
+/* The base of all scenes. Each scene has one worker, one canvas and one WebGL 2 context, and the page only sends it small messages.
+   A scene worker starts with   importScripts("../base.js" + VERSION);   and ends with   Scene({ build, step, draw, … });
+
+     build()            makes all resources of the GPU. It runs at the start and again after a lost context
+     step(i, instant)   the scene goes to step i. instant: without a motion (reduced motion, jumps, the first picture if the page doesn't ask for its beginning)
+     draw(dt)           draws one picture and returns true as long as something moves. A scene that is still costs nothing
+     longest            the longest dt in seconds, 0.05 if it's missing. A scene that can bear a long step keeps its speed on a slow machine
+     pointer(p)         p = { x, y, on, down, click } in CSS pixels, optional
+     size(), theme()    after a change of the size or of the theme, optional
+     free()             optional
+
+   G holds what everybody needs: gl, W and H (CSS pixels), w and h (pixels of the canvas), dpr, q (the share of the resolution that
+   this machine can carry, for expensive passes), dark, calm (reduced motion), speed, lang (of the page: en or fi), now (seconds), c (the colours of the project, linear). */
+"use strict";
+const G = { gl: null, canvas: null, W: 0, H: 0, w: 0, h: 0, dpr: 1, q: 1, dark: true, calm: false, lang: "en", speed: 1, now: 0, frame: 0, step: 0, c: {}, pointer: { x: 0, y: 0, on: false, down: false } };
+const note = (...m) => postMessage({ type: "note", message: m.join(" ") });
+
+/* ----------------------------------------------------------------- colours */
+/* These are the colours of the course (assets/css/viz.css), and there are no others. cur: where we are, ok: found or finished,
+   bad: wrong. c0 to c6: categories. r0 to r4: a scale of values. page: the colour around the canvas. */
+const TOKENS = {
+  dark: { page: "#0a0f1a", panel: "#0f1523", ink: "#e2e8f0", soft: "#94a3b8", edge: "#4b5a78", cur: "#60a5fa", ok: "#4ade80", bad: "#f87171", done: "#22b8cf", c0: "#f2814f", c1: "#22b8cf", c2: "#34c38f", c3: "#f2b632", c4: "#f06a69", c5: "#5b9cf0", c6: "#8fc43f", c7: "#a3b0c2", r0: "#4f9cf9", r1: "#22b8cf", r2: "#34c38f", r3: "#8fc43f", r4: "#f7c548" },
+  light: { page: "#f0f4f9", panel: "#f6f9fc", ink: "#0f172a", soft: "#64748b", edge: "#b4bfcf", cur: "#2563eb", ok: "#15803d", bad: "#dc2626", done: "#02798a", c0: "#eb6834", c1: "#22b8cf", c2: "#1baf7a", c3: "#eda100", c4: "#e34948", c5: "#2a78d6", c6: "#8fc43f", c7: "#64748b", r0: "#2a78d6", r1: "#22b8cf", r2: "#1baf7a", r3: "#8fc43f", r4: "#f7c548" },
+};
+const linear = (hex) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+const COLOURS = Object.fromEntries(Object.entries(TOKENS).map(([k, t]) => [k, Object.fromEntries(Object.entries(t).map(([n, v]) => [n, linear(v)]))]));
+
+/* ------------------------------------------------------- pieces for shaders */
+const HEAD = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D; precision highp sampler2DArray;
+#define PI 3.14159265
+#define sat(x) clamp(x, 0., 1.)
+`;
+const FULL_VS = `${HEAD}out vec2 vUV; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+/* film(c): the last step of every picture, from linear light to the screen. A strong light keeps its hue, no pixel is purple, a weak warm
+   light becomes cool (it would be brown), and a fine grain hides the steps of 8 bits. Text is drawn after it. */
+const FILM = `
+vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+vec3 clean(vec3 c) {
+  vec3 q = pow(max(mat3(.4122214708, .2119034982, .0883024619, .5363325363, .6806995451, .2817188376, .0514459929, .1073969566, .6299787005) * c, 0.), vec3(1. / 3.));
+  float L = dot(q, vec3(.2104542553, .7936177850, -.0040720468)); vec2 h = vec2(dot(q, vec3(1.9779984951, -2.4285922050, .4505937099)), dot(q, vec3(.0259040371, .7827717662, -.8086757660)));
+  float C = length(h); if (C < 1e-4) return c;
+  float night = 1. - smoothstep(.32, .50, L);
+  h = mix(h, vec2(-.23, -.97) * min(C, .036) * night, .94 * smoothstep(.02, .17, h.x / C) * smoothstep(.10, .28, -h.y / C));
+  float C2 = max(length(h), 1e-5); h.x = mix(h.x, min(h.x, -.32 * C2), smoothstep(.55, .85, -h.y / C2) * smoothstep(.58, .78, L));
+  float turn = h.y / C2, brown = smoothstep(.55, .68, turn) * smoothstep(-.52, -.36, h.x / C2) * (1. - smoothstep(.55, .66, L));
+  h = mix(h, vec2(-.05, -.22) * min(C2, .10), brown);
+  float side = h.x / C2, olive = step(0., h.y) * smoothstep(.34, .46, -side) * (1. - smoothstep(.80, .87, -side)) * (1. - smoothstep(.50, .64, L)), ember = step(0., h.x) * smoothstep(.28, .38, turn) * (1. - smoothstep(.58, .68, turn)) * (1. - smoothstep(.40, .56, L));
+  h = mix(mix(h, vec2(-.866, .5) * C2, olive), vec2(.97, .24) * C2, ember);
+  h = mix(h, vec2(-.0075, -.032), night * (1. - smoothstep(.012, .05, length(h))));
+  q = vec3(L) + vec3(.3963377774 * h.x + .2158037573 * h.y, -.1055613458 * h.x - .0638541728 * h.y, -.0894841775 * h.x - 1.2914855480 * h.y);
+  return max(mat3(4.0767416621, -1.2684380046, -.0041960863, -3.3077115913, 2.6097574011, -.7034186147, .2309699292, -.3413193965, 1.7076147010) * (q * q * q), 0.);
+}
+vec3 film(vec3 c) {
+  float hi = max(max(c.r, c.g), c.b), k = .80, s = hi < k ? hi : k + (1. - k) * (1. - exp(-(hi - k) / (1. - k)));
+  c *= s / max(hi, 1e-4); c = mix(c, vec3(1.), .35 * smoothstep(1.2, 4., hi));
+  return srgb(clean(c)) + (grain(gl_FragCoord.xy) - .5) / 220.;
+}
+// The outer rim (in CSS pixels) fades into the colour of the page, so that the picture has no visible frame. screen: the result of film(), page: G.c.page
+vec3 intoPage(vec3 screen, vec2 uv, vec2 size, vec3 page, float rim) { vec2 q = min(uv, 1. - uv) * size; return mix(srgb(page), screen, smoothstep(0., rim, q.x) * smoothstep(0., rim, q.y)); }`;
+/* Noise without textures. hash and value noise are cheap, fbm has five octaves. */
+const NOISE = `
+float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(hash1(i), hash1(i + vec2(1, 0)), u.x), mix(hash1(i + vec2(0, 1)), hash1(i + 1.), u.x), u.y); }
+float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; } return s; }`;
+
+/* ------------------------------------------------------------------ WebGL */
+let gl = null, programs = new Map(), targets = new Map(), empty = null;
+/* program(name, vs, fs): compiled once. Its uniforms are in .u, and a missing one is null, which WebGL ignores. */
+function program(name, vs, fs, { varyings = null } = {}) {
+  let p = programs.get(name); if (p) return p;
+  const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }, a = make(gl.VERTEX_SHADER, vs), b = make(gl.FRAGMENT_SHADER, fs), o = gl.createProgram();
+  gl.attachShader(o, a); gl.attachShader(o, b); if (varyings) gl.transformFeedbackVaryings(o, varyings, gl.INTERLEAVED_ATTRIBS); gl.linkProgram(o);
+  if (!gl.getProgramParameter(o, gl.LINK_STATUS) && !gl.isContextLost()) {
+    for (const [s, src] of [[a, vs], [b, fs]]) { const log = gl.getShaderInfoLog(s) || ""; const l = /ERROR: \d+:(\d+)/.exec(log); if (log) throw new Error(`${name}: ${log.trim()}${l ? ` | ${src.split("\n")[l[1] - 1].trim()}` : ""}`); }
+    throw new Error(`${name}: ${gl.getProgramInfoLog(o)}`);
+  }
+  const u = {}; for (let i = 0, n = gl.getProgramParameter(o, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(o, i).name.replace(/\[0\]$/, ""); u[q] = gl.getUniformLocation(o, q); }
+  programs.set(name, (p = { p: o, u, name })); gl.deleteShader(a); gl.deleteShader(b); return p;
+}
+/* use(program, values): numbers, arrays (2, 3, 4, 9 or 16 long, or longer for vec4 arrays), booleans, and textures as { tex, unit, kind }. */
+function use(p, values = {}) {
+  gl.useProgram(p.p); let unit = 0;
+  for (const [k, v] of Object.entries(values)) {
+    const at = p.u[k]; if (!at) { if (v && v.tex) unit++; continue; }
+    if (typeof v === "number") gl.uniform1f(at, v); else if (typeof v === "boolean") gl.uniform1f(at, v ? 1 : 0);
+    else if (v.tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(v.kind || gl.TEXTURE_2D, v.tex); gl.uniform1i(at, unit++); }
+    else if (v.length === 2) gl.uniform2fv(at, v); else if (v.length === 3) gl.uniform3fv(at, v); else if (v.length === 9) gl.uniformMatrix3fv(at, false, v); else if (v.length === 16 && !v.vec4) gl.uniformMatrix4fv(at, false, v); else gl.uniform4fv(at, v);
+  }
+  return p;
+}
+/* target(name, w, h, {…}): a texture to draw into. Asked again with another size, it's made again. count: several pictures at once (.all) */
+function target(name, w, h, { format = "RGBA16F", mips = false, wrap = false, near = false, depth = false, count = 1 } = {}) {
+  w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); const old = targets.get(name); if (old && old.w === w && old.h === h) return old; if (old) drop(old);
+  const all = [], fbo = gl.createFramebuffer(), f = near ? gl.NEAREST : gl.LINEAR, r = wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+  for (let i = 0; i < count; i++) {
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, gl[Array.isArray(format) ? format[i] : format], w, h);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : f], [gl.TEXTURE_MAG_FILTER, f], [gl.TEXTURE_WRAP_S, r], [gl.TEXTURE_WRAP_T, r]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, tex, 0); all.push(tex);
+  }
+  let rb = null; if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+  gl.drawBuffers(all.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | (depth ? gl.DEPTH_BUFFER_BIT : 0));
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error(`target ${name}: not complete`);
+  const t = { name, w, h, tex: all[0], all, fbo, rb }; targets.set(name, t); return t;
+}
+const drop = (t) => { t.all.forEach((x) => gl.deleteTexture(x)); gl.deleteFramebuffer(t.fbo); if (t.rb) gl.deleteRenderbuffer(t.rb); targets.delete(t.name); };
+const into = (t) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null); gl.viewport(0, 0, t ? t.w : G.w, t ? t.h : G.h); };
+const full = () => { gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+const smaller = (t, i = 0) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.all[i]); gl.generateMipmap(gl.TEXTURE_2D); };
+/* Two targets that take turns: read from .a, draw into .b, then swap() */
+function pair(name, w, h, o) { const p = { a: target(`${name}A`, w, h, o), b: target(`${name}B`, w, h, o), swap() { [p.a, p.b] = [p.b, p.a]; } }; return p; }
+/* mesh({ aPos: { at: 0, data, size: 3, each: 0 } … }, index): each = 1 is one value for each instance. .set(name, data) replaces the data. */
+function mesh(parts, index = null) {
+  const vao = gl.createVertexArray(), buffers = {}; gl.bindVertexArray(vao);
+  for (const [k, { at, data, size, each = 0, dynamic = false }] of Object.entries(parts)) { const b = (buffers[k] = gl.createBuffer()); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(at, each); }
+  if (index) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); }
+  gl.bindVertexArray(null);
+  return { vao, count: index ? index.length : 0, set(k, data) { gl.bindBuffer(gl.ARRAY_BUFFER, buffers[k]); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); }, draw(mode = gl.TRIANGLES, n = null) { gl.bindVertexArray(vao); const t = index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT; if (n == null) gl.drawElements(mode, index.length, t, 0); else gl.drawElementsInstanced(mode, index.length, t, 0, n); } };
+}
+
+/* ------------------------------------------------------------------- text */
+/* Letters come from a 2D canvas: once for each text, size and weight, and as sharp as the screen needs them.
+     Type.put([{ s, x, y, size, color, align: "center" | "left" | "right", weight, mono, alpha, halo }])   on the screen, in CSS pixels, after film()
+     Type.get(s, { size, weight, mono, scale })   → { tex, w, h, u0, v0, u1, v1, width }   for own geometry: scale 2 or 3 gives room for a camera
+   color is linear, as in G.c. halo: a soft edge in the colour of the page, for letters over a busy ground. */
+const Type = {
+  size: 2048, cells: new Map(), x: 0, y: 0, row: 0, tex: null, ctx: null, dirty: false, vao: null, buffer: null,
+  start() {
+    const c = new OffscreenCanvas(this.size, this.size); this.ctx = c.getContext("2d", { willReadFrequently: false }); this.cells.clear(); this.x = this.y = this.row = 0;
+    this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 5, gl.RGBA8, this.size, this.size);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const a = gl.getExtension("EXT_texture_filter_anisotropic"); if (a) gl.texParameterf(gl.TEXTURE_2D, a.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    this.vao = gl.createVertexArray(); this.buffer = gl.createBuffer(); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+    [4, 4, 4, 4].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(i, 1); }); gl.bindVertexArray(null);
+  },
+  get(s, { size = 16, weight = 600, mono = false, scale = 1 } = {}) {
+    const px = Math.round(size * G.dpr * scale), key = `${s}|${px}|${weight}|${mono}`; let c = this.cells.get(key); if (c) return c;
+    const x = this.ctx; x.font = `${weight} ${px}px ${mono ? "'Geist Mono', ui-monospace, monospace" : "Geist, system-ui, sans-serif"}`; const m = x.measureText(s), pad = Math.ceil(px * 0.16) + 2, w = Math.ceil(m.width) + 2 * pad, h = Math.ceil(px * 1.1) + 2 * pad;
+    if (this.x + w > this.size) { this.x = 0; this.y += this.row; this.row = 0; }
+    if (this.y + h > this.size) { x.clearRect(0, 0, this.size, this.size); this.cells.clear(); this.x = this.y = this.row = 0; }
+    x.fillStyle = "#fff"; x.textBaseline = "alphabetic"; x.fillText(s, this.x + pad, this.y + pad + px * 0.90);
+    c = { x: this.x, y: this.y, u0: this.x / this.size, v0: this.y / this.size, u1: (this.x + w) / this.size, v1: (this.y + h) / this.size, w: w / G.dpr / scale, h: h / G.dpr / scale, width: m.width / G.dpr / scale, base: (pad + px * 0.90) / G.dpr / scale, middle: (pad + px * 0.545) / G.dpr / scale, tex: this.tex };
+    this.x += w + 2; this.row = Math.max(this.row, h + 2); this.cells.set(key, c); this.dirty = true; return c;
+  },
+  /* After the last get() and before a draw call with its texture. */
+  ready() { if (!this.dirty) return this.tex; this.dirty = false; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.ctx.canvas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); return this.tex; },
+  put(list) {
+    const D = []; for (const t of list) { if ((t.alpha ?? 1) < 0.004 || !t.s) continue; const c = this.get(String(t.s), t), x = t.x - (t.align === "left" ? (c.w - c.width) / 2 : t.align === "right" ? c.w - (c.w - c.width) / 2 : c.w / 2); D.push(x, t.y - c.middle, c.w, c.h, c.u0, c.v0, c.u1, c.v1, ...(t.color || G.c.ink), t.alpha ?? 1, t.halo ?? 0, 0, 0, 0); }
+    if (!D.length) return; this.ready(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(D), gl.DYNAMIC_DRAW);
+    const p = program("type", `${HEAD}layout(location=0) in vec4 aBox; layout(location=1) in vec4 aUV; layout(location=2) in vec4 aColor; layout(location=3) in vec4 aMore; uniform vec2 uSize; out vec2 vUV; flat out vec4 vColor; flat out float vHalo;
+void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vUV = mix(aUV.xy, aUV.zw, q); vColor = aColor; vHalo = aMore.x; vec2 p = (aBox.xy + aBox.zw * q) / uSize; gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.); }`,
+    `${HEAD}uniform sampler2D uTex; uniform vec3 uPage; in vec2 vUV; flat in vec4 vColor; flat in float vHalo; out vec4 o;
+vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+void main() { float a = texture(uTex, vUV).a, h = vHalo > 0. ? sat(textureLod(uTex, vUV, 2.).a * .9 + textureLod(uTex, vUV, 3.).a * 1.2) * vHalo : 0.; float all = a + h * (1. - a); o = vec4((srgb(vColor.rgb) * a + srgb(uPage) * h * (1. - a)), all) * vColor.a; if (o.a < .003) discard; }`);
+    into(null); use(p, { uTex: { tex: this.tex }, uSize: [G.W, G.H], uPage: G.c.page }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, D.length / 16); gl.disable(gl.BLEND);
+  },
+};
+
+/* ------------------------------------------------------------------ motion */
+const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+/* A spring for a value or an array: s = spring(3); s.to = 5; s.go(dt) moves it and says whether it still moves. half: seconds to half of the way. */
+function spring(x, { half = 0.12, bounce = 0 } = {}) {
+  const n = Array.isArray(x), v = n ? x.slice() : [x], s = { v: v.map(() => 0), to: n ? x.slice() : x, half, get x() { return n ? v : v[0]; }, set(y) { (n ? y : [y]).forEach((q, i) => { v[i] = q; s.v[i] = 0; }); s.to = n ? y.slice() : y; },
+    go(dt) { const w = 1.678 / s.half, z = 1 - bounce; let still = true; for (let k = 0; k < 2; k++) for (let i = 0; i < v.length; i++) { const T = n ? s.to[i] : s.to, d = v[i] - T, h = dt / 2; const a = -w * w * d - 2 * z * w * s.v[i]; s.v[i] = (s.v[i] + a * h) / (1 + 0.5 * h * h * w * w); v[i] += s.v[i] * h; if (Math.abs(v[i] - T) > 1e-3 * (1 + Math.abs(T)) || Math.abs(s.v[i]) > 1e-2 * (1 + Math.abs(T))) still = false; } if (still) for (let i = 0; i < v.length; i++) { v[i] = n ? s.to[i] : s.to; s.v[i] = 0; } return !still; } };
+  return s;
+}
+/* The same random numbers in each run. */
+const random = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+/* -------------------------------------------------------------- the machine */
+function Scene(scene) {
+  let raf = 0, last = 0, seen = false, lost = false, told = false, timer = null, query = null, spent = [], skip = 5, fast = 0, kill = null, max = 1, broken = false;
+  const fail = (e) => { broken = true; postMessage({ type: "error", message: String((e && e.message) || e) }); };
+  const wake = () => { if (!raf && seen && !lost && !broken && gl) { last = 0; raf = requestAnimationFrame(frame); } };
+  G.wake = wake;
+  /* The time that the GPU needs decides about G.q. Without a timer in this browser, the distance of the frames does. A chip that's far too slow
+     gets less work after four pictures already, and a small difference waits for a good measurement. */
+  function measure(ms) {
+    if (skip > 0) { skip--; return; } spent.push(ms); const n = spent.length, t = spent.slice().sort((a, b) => a - b)[n >> 1]; if (n < 24 && !(n >= 4 && t > 34) && !(n >= 9 && t > 19)) return; spent = []; G.ms = t;
+    if (t > 11.5 && G.q > 0.45) { fast = 0; G.q = Math.max(0.45, G.q * Math.max(0.62, Math.min(0.9, Math.sqrt(10.5 / t)))); if (t > 19) max = G.q * 1.1; skip = 3; scene.size && scene.size(); }
+    else if (t < 5 && G.q < Math.min(1, max)) { if (++fast > 4) { fast = 0; G.q = Math.min(1, max, G.q * 1.12); skip = 3; scene.size && scene.size(); } }
+    else if (t < 5 && max < 1) { if (++fast > 8) { fast = 0; max = Math.min(1, max * 1.15); } } else fast = 0; // after a slow spell, the limit goes up again bit by bit
+  }
+  function frame(ms) {
+    raf = 0; if (!seen || lost || broken) return; const dt = last ? Math.min(scene.longest || 0.05, (G.speed * (ms - last)) / 1000) : 1 / 60; if (last && !timer) measure((ms - last) * 0.62); last = ms; G.now += dt; G.frame++;
+    if (query && gl.getQueryParameter(query.q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) measure(gl.getQueryParameter(query.q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(query.q); query = null; }
+    let mine = false, on = false; if (timer && !query && (G.frame % 3 === 0 || spent.length < 9)) { query = { q: gl.createQuery() }; gl.beginQuery(timer.TIME_ELAPSED_EXT, query.q); mine = true; }
+    try { on = scene.draw(dt); } catch (e) { fail(e); }
+    if (mine) gl.endQuery(timer.TIME_ELAPSED_EXT);
+    if (!told) { told = true; requestAnimationFrame(() => postMessage({ type: "ready" })); } // one picture later, because only then the first one is on the screen
+    if (on) raf = requestAnimationFrame(frame); else last = 0;
+  }
+  function begin() {
+    gl = G.gl = G.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false }); if (!gl) throw new Error("no WebGL 2");
+    for (const e of ["EXT_color_buffer_float", "EXT_color_buffer_half_float", "OES_texture_float_linear", "EXT_float_blend"]) gl.getExtension(e);
+    timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); kill = gl.getExtension("WEBGL_lose_context"); programs.clear(); targets.clear(); query = null; empty = gl.createVertexArray(); Type.start(); scene.build();
+  }
+  const sized = (m) => { G.W = m.w; G.H = m.h; G.dpr = m.dpr; G.w = Math.round(m.w * m.dpr); G.h = Math.round(m.h * m.dpr); G.canvas.width = G.w; G.canvas.height = G.h; }, themed = (t) => { G.dark = t !== "light"; G.c = COLOURS[G.dark ? "dark" : "light"]; };
+  let ready = null;
+  onmessage = async ({ data: m }) => {
+    try {
+      if (m.type === "init") {
+        G.canvas = m.canvas; G.calm = !!m.calm; G.lang = m.lang === "fi" ? "fi" : "en"; sized(m); themed(m.theme); G.step = m.step || 0;
+        ready = (async () => { await Promise.all((m.fonts || []).map(async (f) => { try { const q = new FontFace(f.family, `url(${f.url})`, { weight: "100 900" }); await q.load(); self.fonts.add(q); } catch { /* the letters of the system */ } })); if (scene.load) await scene.load(); begin(); scene.step(G.step, G.calm || !m.begin); })();
+        G.canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; postMessage({ type: "lost" }); });
+        G.canvas.addEventListener("webglcontextrestored", () => { lost = false; try { begin(); scene.step(G.step, true); told = false; wake(); } catch (e) { fail(e); } });
+        await ready; wake(); return;
+      }
+      await ready; if (broken) return;
+      if (m.type === "visible") { seen = m.on; if (seen) wake(); }
+      else if (m.type === "step") { G.step = m.index; if (!lost) scene.step(m.index, m.instant || G.calm); wake(); }
+      else if (m.type === "size") { sized(m); if (!lost && scene.size) scene.size(); wake(); }
+      else if (m.type === "theme") { themed(m.theme); if (!lost && scene.theme) scene.theme(); wake(); }
+      else if (m.type === "calm") { G.calm = m.on; wake(); }
+      else if (m.type === "speed") G.speed = Math.min(4, Math.max(0.25, +m.k || 1)); // 0.5: the scene moves half as fast
+      else if (m.type === "pointer") { Object.assign(G.pointer, m.p); if (!lost && scene.pointer) scene.pointer(m.p); wake(); }
+      else if (m.type === "lose") { kill.loseContext(); setTimeout(() => kill.restoreContext(), 400); }
+      else if (m.type === "ask") postMessage({ type: "told", w: G.W, h: G.H, q: G.q, ms: G.ms || 0, frame: G.frame, moving: !!raf });
+      else if (m.type === "free") { scene.free && scene.free(); cancelAnimationFrame(raf); kill && kill.loseContext(); close(); }
+    } catch (e) { fail(e); }
+  };
+}
