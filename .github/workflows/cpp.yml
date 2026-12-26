@@ -199,13 +199,14 @@ jobs:
           ccache -s
 
       - name: Verify CTest discovery and expected starter-code outcomes
-        # Public weeks (other than week 17's baseline tasks and loaders) are unsolved starter stubs:
-        # verify every CPU week registers its tests, baseline tests pass, and unsolved stubs fail cleanly.
+        # Verify CPU weeks register their tests, baseline starter tasks pass
+        # (week 17, week 18 task 1, week 49 task 1, and loaders), and unsolved
+        # starter stubs fail cleanly.
         run: |
           test "$(ctest --preset release -N -R '^w(0[1-9]|1[0-6])\.' | grep -c 'Test *#')" = 128
           test "$(ctest --preset release -N -R '^w49\.' | grep -c 'Test *#')" = 7
-          ctest --preset release -R "^w17\.|loader" --output-on-failure --timeout 600
-          for stub in '^w01\.task1$' '^w18\.task1$' '^w49\.task1$'; do
+          ctest --preset release -R "^w17\.|^w18\.task1$|^w49\.task1$|loader" --output-on-failure --timeout 600
+          for stub in '^w01\.task1$' '^w18\.task3$'; do
             if ctest --preset release -R "$stub" --timeout 60; then
               echo "Starter stub $stub passed unexpectedly" >&2
               exit 1
