@@ -391,7 +391,7 @@ for i in range(n):
 
     function draw(f, instant) {
       const L = [], steps = f.steps || [], now = steps[steps.length - 1], busy = f.into, v = (id) => (list[id] - 1) / 8, here = new Set(f.at.map(([r, p]) => `${r}-${p}`));
-      // The parts. A part is violet when it's in order, and blue while something is merged into it.
+      // The parts. A part is turquoise when it's in order, and blue while something is merged into it.
       range(4, (r) => range(1 << r, (k) => {
         const first = k * size(r), key = `${r}-${first}`, full = range(size(r), (q) => here.has(`${r}-${first + q}`)).some(Boolean), cls = f.end && r === 0 ? "is-ok" : key === busy ? "is-cur" : f.ready.has(key) ? "is-done" : "";
         L.push({ k: `q${key}`, t: "area", x: X(r, first) - W / 2 - 7, y: Y(r) - 27, w: size(r) * STEP - STEP + W + 14, h: 54, r: 14, c: `${cls} is-soft`, o: full || key === busy ? 1 : 0.6 });
@@ -516,7 +516,7 @@ while i < greater:  §while
         F.push({ items: q.items, zones: q, marks: k < n - 1, now: long ? null : q.x.id, line: q.zone, level: 0, count: q.count, hold: long ? 0.8 : own ? { less: 5, greater: 7, equal: 4.4 }[q.zone] : k < 6 ? 1.3 : 0.9, cap: (!long && own) || COMMON });
       });
       const same = top.greater - top.less, state = [...top.after];
-      F.push({ items: [...state], zones: top, split: true, level: 0, count: top.count, hold: 6, cap: t(`The third zone is empty. ${same > 1 ? `The ${same} violet elements are now in their **final places**` : "The pivot is now in its **final place**"}, because everything on the left is smaller and everything on the right is larger.`, `Käsittelemätöntä osaa ei enää ole. ${same > 1 ? `${same} violettia alkiota ovat` : "Jakoalkio on"} nyt **lopullisella paikallaan**, koska kaikki vasemmalla olevat ovat pienempiä ja kaikki oikealla olevat suurempia.`) });
+      F.push({ items: [...state], zones: top, split: true, level: 0, count: top.count, hold: 6, cap: t(`The third zone is empty. ${same > 1 ? `The ${same} turquoise elements are now in their **final places**` : "The pivot is now in its **final place**"}, because everything on the left is smaller and everything on the right is larger.`, `Käsittelemätöntä osaa ei enää ole. ${same > 1 ? `${same} turkoosia alkiota ovat` : "Jakoalkio on"} nyt **lopullisella paikallaan**, koska kaikki vasemmalla olevat ovat pienempiä ja kaikki oikealla olevat suurempia.`) });
       let count = top.count, steps = 0;
       const jumps = levels > 24 ? new Set([1, 2, 3, 4, 6, 9, 13, 18, 25, 35, 50, 70, 95, 125, 160, levels - 1]) : null;
       for (let level = 1; level < levels; level++) {

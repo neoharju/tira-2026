@@ -36,7 +36,7 @@
      in its registers (checked with a program). Four neighbouring lanes are a group. Each group has its own hue, and its lanes
      have four steps of brightness. */
   const laneA = (row, col) => 4 * (row % 8) + (col >> 1), laneB = (row, col) => 4 * col + (row >> 1), laneC = laneA;
-  const HUES = ["#4f8df5", "#2fb4d8", "#2fbf8a", "#8fc43f", "#eab42c", "#f0853a", "#ea6295", "#a274f0"];
+  const HUES = ["#4f8df5", "#2fb4d8", "#2fbf8a", "#8fc43f", "#eab42c", "#f0853a", "#e34948", "#94a3b8"];
   const laneTone = (l) => mix(HUES[(l >> 2) % 8], [100, 80, 62, 46][l % 4], "var(--vz-node)");
 
   /* ----------------------------------------------------------- product-cube */

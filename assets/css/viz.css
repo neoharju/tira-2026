@@ -8,9 +8,11 @@
   --fig-rim: rgba(255, 255, 255, .9);
   --vz-bg: #f6f9fc;
   --vz-grid: rgba(15, 23, 42, .08);
-  /* Roles: blue for the current element, violet for finished ones, green and
+  /* Roles: blue for the current element, turquoise for finished ones, green and
      red for right and wrong. c0-c5 are the categorical colours of the
-     intro-to-ai figures (orange, violet, aqua, yellow, red, blue). */
+     intro-to-ai figures (orange, turquoise, aqua, yellow, red, blue). No colour
+     is purple: the turquoise is the one of viz-nearest.js (#22b8cf), and c6 is the
+     lime of viz-matrix.js. */
   --vz-node: #ffffff;
   --vz-node-stroke: #cbd5e1;
   --vz-node-text: #0f172a;
@@ -20,19 +22,25 @@
   --vz-cur: #2563eb;
   --vz-cur-soft: rgba(37, 99, 235, .14);
   --vz-act: #2563eb;
-  --vz-done: #6d28d9;
-  --vz-done-soft: rgba(109, 40, 217, .1);
+  --vz-done: #02798a; /* the turquoise, as dark as letters need it */
+  --vz-done-soft: rgba(2, 121, 138, .1);
   --vz-ok: #15803d;
   --vz-ok-soft: rgba(21, 128, 61, .12);
   --vz-bad: #dc2626;
   --vz-bad-soft: rgba(220, 38, 38, .12);
-  --vz-warn: #b45309;
+  --vz-warn: var(--vz-c0);
   --vz-c0: #eb6834;
-  --vz-c1: #6250d6;
+  --vz-c1: #22b8cf;
   --vz-c2: #1baf7a;
   --vz-c3: #eda100;
   --vz-c4: #e34948;
   --vz-c5: #2a78d6;
+  /* Letters in these colours: the same hue, with a contrast of at least 4.6 : 1.
+     An orange or a yellow would be brown then, so those letters are black. */
+  --vz-c0-ink: var(--vz-node-text); --vz-c1-ink: #02798a; --vz-c2-ink: #007e56; --vz-c3-ink: var(--vz-node-text);
+  --vz-c4-ink: #cd3336; --vz-c5-ink: #1d6dcb; --vz-c6-ink: #527901; --vz-c7-ink: var(--vz-edge-text);
+  /* The areas around the parts of a graph (Pool in viz-kit.js): a weak orange is beige here, and brown on the dark ground. */
+  --vz-c0-weak: #ffffff; --vz-c3-weak: #ffffff; --vz-rim: 78%;
   --vz-mono: var(--font-mono);
   /* Opaque tints for node fills, so that edges under a node never show through it. */
   --vz-cur-fill: color-mix(in srgb, var(--vz-cur) 14%, var(--vz-node));
@@ -73,19 +81,22 @@ html.dark .viz {
   --vz-cur: #60a5fa;
   --vz-cur-soft: rgba(96, 165, 250, .18);
   --vz-act: #60a5fa;
-  --vz-done: #a78bfa;
-  --vz-done-soft: rgba(167, 139, 250, .16);
+  --vz-done: #22b8cf;
+  --vz-done-soft: rgba(34, 184, 207, .16);
   --vz-ok: #4ade80;
   --vz-ok-soft: rgba(74, 222, 128, .15);
   --vz-bad: #f87171;
   --vz-bad-soft: rgba(248, 113, 113, .15);
   --vz-warn: #fbbf24;
   --vz-c0: #f2814f;
-  --vz-c1: #9b8cf2;
+  --vz-c1: #22b8cf;
   --vz-c2: #34c38f;
   --vz-c3: #f2b632;
   --vz-c4: #f06a69;
   --vz-c5: #5b9cf0;
+  --vz-c0-ink: var(--vz-c0); --vz-c1-ink: var(--vz-c1); --vz-c2-ink: var(--vz-c2); --vz-c3-ink: var(--vz-c3);
+  --vz-c4-ink: var(--vz-c4); --vz-c5-ink: var(--vz-c5); --vz-c6-ink: var(--vz-c6); --vz-c7-ink: var(--vz-c7);
+  --vz-c0-weak: var(--vz-c7); --vz-c3-weak: var(--vz-c7); --vz-rim: 88%;
 }
 .viz-placeholder { min-height: 380px; }
 .viz-side:empty { display: none; }
@@ -510,12 +521,12 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
    A shape has one tone (its colour) and maybe one state. is-c0 … is-c7: eight kinds of
    things. is-f: filled with the tone. is-v: a colour from the scale of values. */
 .viz {
-  --vz-c6: #c0398f; --vz-c7: #64748b;
-  --vz-r0: #2a78d6; --vz-r1: #6250d6; --vz-r2: #c0398f; --vz-r3: #eb6834; --vz-r4: #e09a00;
+  --vz-c6: #8fc43f; --vz-c7: #64748b;
+  --vz-r0: #2a78d6; --vz-r1: #22b8cf; --vz-r2: #1baf7a; --vz-r3: #8fc43f; --vz-r4: #f7c548;
 }
 html.dark .viz {
-  --vz-c6: #f17ac0; --vz-c7: #a3b0c2;
-  --vz-r0: #4f9cf9; --vz-r1: #9b8cf2; --vz-r2: #f17ac0; --vz-r3: #f2814f; --vz-r4: #f7c548;
+  --vz-c6: #8fc43f; --vz-c7: #a3b0c2;
+  --vz-r0: #4f9cf9; --vz-r1: #22b8cf; --vz-r2: #34c38f; --vz-r3: #8fc43f; --vz-r4: #f7c548;
 }
 .bd-wrap { position: relative; isolation: isolate; overflow: auto hidden; overscroll-behavior-x: contain; }   /* if it could scroll by a single pixel, the page would stop there */
 /* In a window of a laptop, a figure is a little narrower than its board wants to be. The board gets smaller there, and only on a phone it scrolls. */
@@ -546,9 +557,9 @@ html.dark .viz {
 .bd-text.is-over { stroke: color-mix(in srgb, var(--fig) 82%, transparent); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }      /* a word above lines: they stop around it */
 .bd-text:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done) { fill: var(--tone); }
 /* On a light page, letters in the paler colours have to be darker than the shapes, and the pale fills need dark letters. */
-html:not(.dark) .bd-text:is(.is-c0, .is-c2, .is-c4, .is-c5) { fill: color-mix(in srgb, var(--tone) 70%, #1a1206); }
-html:not(.dark) .bd-text.is-c3 { fill: color-mix(in srgb, var(--tone) 57%, #1a1206); }
-html:not(.dark) .is-f:is(.is-c0, .is-c2, .is-c3) > .bd-t, html:not(.dark) .is-v.is-pale > .bd-t { fill: #1a1206; }
+.bd-text.is-c0 { fill: var(--vz-c0-ink); } .bd-text.is-c1 { fill: var(--vz-c1-ink); } .bd-text.is-c2 { fill: var(--vz-c2-ink); } .bd-text.is-c3 { fill: var(--vz-c3-ink); }
+.bd-text.is-c4 { fill: var(--vz-c4-ink); } .bd-text.is-c5 { fill: var(--vz-c5-ink); } .bd-text.is-c6 { fill: var(--vz-c6-ink); } .bd-text.is-c7 { fill: var(--vz-c7-ink); }
+html:not(.dark) .is-f:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c6) > .bd-t, html:not(.dark) .is-v.is-pale > .bd-t { fill: #1a1206; }
 .bd-line, .bd-path { fill: none; stroke: var(--vz-edge); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .bd-line:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done, .is-v),
 .bd-path:is(.is-c0, .is-c1, .is-c2, .is-c3, .is-c4, .is-c5, .is-c6, .is-c7, .is-cur, .is-ok, .is-bad, .is-done, .is-v) { stroke: var(--tone); }
@@ -780,7 +791,7 @@ html.dark .viz { --vz-window: #1f2a3f; }
 .ft-node { height: 24px; padding: 0; border: 1px solid var(--fig-line); border-radius: 999px; background: var(--vz-node); color: var(--fg); font: 700 .75rem var(--vz-mono); cursor: pointer; transition: background-color .18s, border-color .18s; }
 .ft-node.is-ok { background: var(--vz-ok); border-color: var(--vz-ok); color: var(--vz-on); }
 .ft-lbl { font-family: var(--font-sans); font-size: .73rem; color: var(--fg-mute); white-space: nowrap; }
-.ft-lbl.is-c0 { color: var(--vz-c0); font-weight: 650; }
+.ft-lbl.is-c0 { color: var(--vz-c0-ink); font-weight: 650; }
 .ft-lbl.is-ok { color: var(--vz-ok); font-weight: 650; }
 .ft-cell { display: grid; place-items: center; height: 26px; border-radius: 6px; background: var(--vz-node); color: var(--fg-soft); font-size: .78rem; font-weight: 600; border: 1px solid transparent; }
 .ft-cell.is-col { background: color-mix(in srgb, var(--vz-ok) 10%, var(--vz-node)); }
@@ -792,3 +803,12 @@ html.dark .viz { --vz-window: #1f2a3f; }
   .bd-own.is-worker-stage, .seam-gpu-host, .seam-gpu-caps, .floors-layout, .sky-result { display: none !important; }
   .bd-wrap.has-worker-gpu > svg.bd { opacity: 1 !important; pointer-events: auto !important; }
 }
+
+/* On the dark ground, a weak orange or yellow is brown. So here these colours are only in the border, and the shape itself is cool. The
+   renderer reads its colours from the drawing and has its own way (clean() in viz-gpu.js), so the first rules are for a page without it. */
+html.dark.no-gpu :is(.is-c0, .is-c3, .is-warn):not(.is-f, .is-v) > .bd-r, html.dark.no-gpu .vz-node:is(.c0, .c3) .vz-shape { fill: color-mix(in srgb, var(--vz-c7) 20%, var(--vz-node)); }
+html.dark.no-gpu .bd-area:is(.is-c0, .is-c3), html.dark.no-gpu .vz-hull:is(.c0, .c3) { fill: color-mix(in srgb, var(--vz-c7) 12%, transparent); stroke: var(--tone); }
+html.dark.no-gpu .vz-hull.c0 { stroke: var(--vz-c0); } html.dark.no-gpu .vz-hull.c3 { stroke: var(--vz-c3); }
+html.dark.no-gpu .bd-line.is-road:is(.is-c0, .is-c3) { stroke: var(--tone); stroke-width: 5; } html.dark.no-gpu .bd-line.is-counted { stroke: var(--vz-c3); }
+html.dark .ft-cell.is-c0 { background: color-mix(in srgb, var(--vz-c7) 20%, var(--vz-node)); }
+html.dark .sky-stack-tag { background: color-mix(in srgb, var(--vz-c7) 16%, transparent); }

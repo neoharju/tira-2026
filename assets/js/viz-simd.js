@@ -33,12 +33,12 @@
       }
       for (const s of [0, 1]) for (let l = 0; l < 8; l++) {
         const i = s ? index[1][l] : index[0][l & 3];
-        L.push({ k: `e${s}-${l}`, t: "cell", x: X(l), y: Y[s], w: 62, h: 36, r: 9, c: "is-thin", o: 0.7 }, { k: `i${s}-${l}`, t: "cell", x: X(l), y: YI[s], w: 34, h: 24, r: 8, s: String(i), f: 13, c: "is-mono is-pick", say: `index ${i} of result lane ${l}, ${s ? "permute" : "shuffle"}`, g: 0, z: 0.3 });
+        L.push({ k: `e${s}-${l}`, t: "cell", x: X(l), y: Y[s], w: 78, h: 36, r: 9, c: "is-thin", o: 0.7 }, { k: `i${s}-${l}`, t: "cell", x: X(l), y: YI[s], w: 34, h: 24, r: 8, s: String(i), f: 13, c: "is-mono is-pick", say: `index ${i} of result lane ${l}, ${s ? "permute" : "shuffle"}`, g: 0, z: 0.3 });
       }
-      A.forEach((s, l) => L.push({ k: `a${l}`, t: "cell", x: X(l), y: YA, w: 62, h: 36, r: 9, s, f: 17, c: kind(l), g: 0, z: 0.3 }));
+      A.forEach((s, l) => L.push({ k: `a${l}`, t: "cell", x: X(l), y: YA, w: 78, h: 36, r: 9, s, f: 17, c: kind(l), g: 0, z: 0.3 }));
       for (const s of [0, 1]) for (let l = 0; l < 8; l++) {
         const f = from(s, l), u = way[s], there = u === 1;
-        if (u) L.push({ k: `v${s}-${l}-${f}`, t: "cell", x: X(f) + (X(l) - X(f)) * u, y: YA + (Y[s] - YA) * u, w: there ? 62 : 24, h: there ? 36 : 28, r: 9, s: A[f], f: there ? 17 : 15, c: `${kind(f)} is-f`, start: [X(f), YA, 24, 28], time: 0.7, ease: "lin", g: !there || t === 1 ? 0.12 : 0, z: 0.6 });
+        if (u) L.push({ k: `v${s}-${l}-${f}`, t: "cell", x: X(f) + (X(l) - X(f)) * u, y: YA + (Y[s] - YA) * u, w: there ? 78 : 24, h: there ? 36 : 28, r: 9, s: A[f], f: there ? 17 : 15, c: `${kind(f)} is-f`, start: [X(f), YA, 24, 28], time: 0.7, ease: "lin", g: !there || t === 1 ? 0.12 : 0, z: 0.6 });
       }
       board.draw(L, instant);
       ui.setCaption(say());

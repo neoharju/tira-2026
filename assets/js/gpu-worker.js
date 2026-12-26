@@ -10,9 +10,12 @@
      4. bloom        RGBA16F, a chain       only in the dark theme
      5. the output   the drawing buffer, and a copy into the canvas of the figure
 
+   The figures are made of glass, and gpu-looks.js draws it: these steps in another order, with the items and the
+   targets of this file. The material in this file is for a figure with data-look="plain".
+
    All positions are CSS pixels of the figure. Colours are linear. */
 "use strict";
-importScripts("./spectral-lib.js");
+importScripts("./spectral-lib.js?v=2");
 const SPEC_GLSL = self.TiraSpectral.SPECTRAL_CORE_GLSL;
 
 /* ----------------------------------------------------------------- shaders */
@@ -492,18 +495,21 @@ uniform sampler2D uTex; uniform vec2 uTexel, uMaxUV; in vec2 vUV; out vec4 o;
 vec3 s(vec2 q) { return texture(uTex, clamp(q, uTexel, uMaxUV - uTexel)).rgb; }
 void main() { vec2 u = vUV * uMaxUV, h = uTexel * .5;
   o = vec4((s(u + vec2(-h.x * 2., 0.)) + s(u + vec2(-h.x, h.y)) * 2. + s(u + vec2(0., h.y * 2.)) + s(u + h) * 2. + s(u + vec2(h.x * 2., 0.)) + s(u + vec2(h.x, -h.y)) * 2. + s(u + vec2(0., -h.y * 2.)) + s(u - h) * 2.) / 12., 1.); }`;
+const CLEAN = self.TiraSpectral.CLEAN_GLSL;      // no purple and no brown
 const OUT_FS = `${HEAD}
 uniform sampler2D uTex, uBloom; uniform vec2 uUV, uBloomUV, uSize; uniform float uBloomK, uFade; in vec2 vUV; out vec4 o;
 vec3 shoulder(vec3 x) { vec3 k = vec3(.82); return mix(x, k + (1. - k) * (1. - exp(-(x - k) / (1. - k))), step(k, x)); }  // exact below 0.82: the palette stays as it is
 vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+${CLEAN}
 void main() {
   vec3 c = texture(uTex, vUV * uUV).rgb;
   if (uBloomK > 0.) {
     vec2 rim = min(vUV, 1. - vUV) * uSize / uFade;        // no hard edge where the glow meets the border of the stage
     c += texture(uBloom, vUV * uBloomUV).rgb * uBloomK * smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   }
-  o = vec4(srgb(uBloomK > 0. ? shoulder(c) : min(c, 1.)), 1.);     // the light theme has no light above white
+  o = vec4(srgb(clean(uBloomK > 0. ? shoulder(c) : min(c, 1.))), 1.);     // the light theme has no light above white
 }`;
+importScripts("./gpu-looks.js?v=1");      // the look of the figures: it uses the shader parts above
 /* A mesh: thousands of straight lines that stay where they are, such as the streets of a map. They live in
    buffers of the GPU, so a picture costs one call. A line can have two moments. Then it grows from its first
    end to its second end while the clock of the figure goes from one to the other, and its tip is hot. */
@@ -557,6 +563,8 @@ const POINT_VS = `${HEAD}${COMMON}${POINT_MOVE}
 layout(location=3) in vec2 aQuad; layout(location=4) in vec2 aWas;    // the colour and the size before its moment
 uniform sampler2D uPalette; uniform float uPointScale, uLit, uBefore, uMode, uTimed, uClock, uFade; uniform int uSkip;
 flat out vec4 vCol; flat out vec3 vCap; out vec2 vL;    // speed, half length and radius of the streak
+flat out float vHot;                                    // 1 for orange and yellow. A dark side or a dark gap would make them brown
+float warm(vec3 c) { float s = c.r - c.b, q = (c.g - c.b) / max(s, 1e-4); return step(.12, s) * smoothstep(.05, .11, q) * (1. - smoothstep(1.3, 1.9, q)); }
 void main() {
   float since = uClock - aData.z; bool on = uTimed < .5 || since >= 0.;
   float size = on ? aData.y : aWas.y, heat = uTimed > .5 && on ? exp(-since / uFade) : 0.;
@@ -565,7 +573,8 @@ void main() {
   vec2 A = uFrame.xy + at(uBefore) * uFrame.zw, B = uFrame.xy + at(uT) * uFrame.zw, d = B - A;
   float len = length(d), speed = max(min(len / 26., 1.), heat);
   vec2 dir = len > .02 ? d / len : vec2(1., 0.);
-  float r = max(size * uPointScale * .5 * (1. + .8 * heat), .35), pad = 1. / uDpr;
+  vHot = warm(col.rgb) * uDark;
+  float r = max(size * uPointScale * .5 * (1. + .8 * heat) * (1. + .16 * vHot), .35), pad = 1. / uDpr;
   if (uMode > 1.5) {                                     // the light: only a part of the points, but each gives more
     if (gl_InstanceID % uSkip != 0 || speed + uLit < .01) { gl_Position = vec4(2., 2., 0., 1.); return; }
     r = 9. + 3. * r; pad = 0.;
@@ -576,7 +585,7 @@ void main() {
   gl_Position = toClip(p);
 }`;
 const POINT_FS = `${HEAD}${COMMON}
-flat in vec4 vCol; flat in vec3 vCap; in vec2 vL; uniform float uMode, uLit; uniform int uSkip; out vec4 o;
+flat in vec4 vCol; flat in vec3 vCap; in vec2 vL; flat in float vHot; uniform float uMode, uLit; uniform int uSkip; out vec4 o;
 void main() {
   vec2 q = vec2(sign(vL.x) * max(abs(vL.x) - vCap.y, 0.), vL.y); float d = length(q), r = vCap.z;
   if (uMode > 1.5) { float f = sat(1. - d / r); o = vec4(vCol.rgb * vCol.a * f * f * (.016 * vCap.x + .012 * uLit) * float(uSkip), 0.); return; }
@@ -585,7 +594,7 @@ void main() {
   vec2 u = q / max(r, .01); vec3 n = vec3(u.x, -u.y, sqrt(max(1. - dot(u, u), 0.)));
   float l = sat(dot(n, normalize(vec3(-.45, .7, .75))));
   float spread = 1. / (1. + .9 * vCap.y / max(r, .5));   // a long streak is thinner light
-  vec3 c = vCol.rgb * (uDark > .5 ? .6 + .6 * l + .55 * vCap.x + .5 * uLit : .8 + .26 * l) + pow(l, 24.) * (uDark > .5 ? .45 : .3) * (1. - vCap.x);
+  vec3 c = vCol.rgb * (uDark > .5 ? mix(.6 + .6 * l, 1.12, vHot) + .55 * vCap.x + .5 * uLit : .8 + .26 * l) + pow(l, 24.) * (uDark > .5 ? .45 : .3) * (1. - vCap.x);
   o = vec4(c, 1.) * a * mix(1., spread, vCap.x);
 }`;
 const BAKE_VS = `${HEAD}${POINT_MOVE}
@@ -673,6 +682,7 @@ function setup() {
   }
   gl.bindVertexArray(null);
   sparks = { buf: spBuf, updV: spUpdV, drwV: spDrwV, tf: gl.createTransformFeedback(), idx: 0, lastNow: 0 };
+  compileLooks();
   targets = null;
   atlas = new Atlas();
   for (const f of figures.values()) { for (const q of f.clouds.values()) q.upload(); for (const q of f.meshes.values()) q.upload(); f.dirty = true; }
@@ -784,7 +794,7 @@ const props = (it) => (isBox(it.t) ? NUM.box : NUM[it.t]);
    that many seconds, and `ease` gives the kind of the move. With `delay` it waits first.
    `seq` is the number of the step: a spec with the same number does not start again. */
 const EASE = { lin: (t) => t, in: (t) => t * t, out: (t) => 1 - (1 - t) * (1 - t), io: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2) };
-const COLORS = ["fill", "stroke", "color"];
+const COLORS = ["fill", "stroke", "color", "tone"];
 const copy = (spec) => { const c = { ...spec }; for (const k of COLORS) if (spec[k]) c[k] = [...spec[k]]; return c; };
 
 class Item {
@@ -863,10 +873,11 @@ class Item {
       v[k] = vel;
       busy = true;
     }
-    const f = 1 - Math.exp(-dt * 13);
+    const f = 1 - Math.exp(-dt * 13), quick = 1 - Math.exp(-dt * 60);
     for (const k of COLORS) {
       if (!s[k]) continue;
-      for (let i = 0; i < 4; i++) { const d = s[k][i] - c[k][i]; if (Math.abs(d) > 0.002) { c[k][i] += d * f; busy = true; } else c[k][i] = s[k][i]; }
+      const g = Math.hypot(s[k][0] - c[k][0], s[k][1] - c[k][1], s[k][2] - c[k][2]) > 0.3 ? quick : f;      // halfway from green to red there is a brown, so the way to another colour is short
+      for (let i = 0; i < 4; i++) { const d = s[k][i] - c[k][i]; if (Math.abs(d) > 0.002) { c[k][i] += d * (i < 3 ? g : f); busy = true; } else c[k][i] = s[k][i]; }
     }
     const o = this.gone ? 0 : s.o == null ? 1 : s.o;
     if (Math.abs(o - this.o) > 0.004) { this.o += (o - this.o) * f; busy = true; } else this.o = o;
@@ -1020,6 +1031,7 @@ class Figure {
     this.busyUntil = 0;
     this.pointer = { x: 0, y: 0, on: 0, to: 0, tx: 0, ty: 0 };
     this.ripples = [];
+    this.look = 0;                             // a number from LOOK in gpu-looks.js, or 0 for the plain material of this file
     this.grid = 1;
     this.first = true;
     this.resize(m);
@@ -1113,15 +1125,18 @@ function collect(fig) {
   const list = [...fig.items.values()].filter((i) => i.o > 0.003 && i.wait <= 0).sort((a, b) => a.order - b.order);
   const runs = [];
   let nS = 0, nL = 0, nT = 0, nP = 0;
-  const add = (kind, first, count) => { const r = runs[runs.length - 1]; if (r && r.kind === kind) r.count += count; else runs.push({ kind, first, count }); };
+  if (fig.look) joinCells(list, fig.dpr);
+  const add = (kind, first, count) => { if (fig.look && kind === "text") return; const r = runs[runs.length - 1]; if (r && r.kind === kind) r.count += count; else runs.push({ kind, first, count }); };
   for (const it of list) {
     const c = it.c, s = it.s;
     if (isBox(s.t)) {
       const v = it.speed(), b = room("shape", (nS + 1) * 24), up = it.rise(), lift = s.flat ? 0 : Math.min(1, c.z + Math.min(v / 900, 0.55) + 0.4 * up);
       const far = s.flat || reduced || v < 90 ? 0 : Math.min(v * 0.06, 130) / v;       // the length of the trail: the way of the last 60 ms
-      b.set([c.x, c.y - (s.hop || 0) * up, Math.max(c.w * 0.5, 0.01), Math.max(c.h * 0.5, 0.01), c.r, c.sw, lift, c.g, c.fill[0], c.fill[1], c.fill[2], c.fill[3], c.stroke[0], c.stroke[1], c.stroke[2], c.stroke[3], s.t === "disc" ? 1 : s.t === "tri" ? 2 : 0, it.o, s.flat ? 1 : 0, it.pulse, far ? -(it.v.x || 0) * far : 0, far ? -(it.v.y || 0) * far : 0, far ? Math.min((v - 90) / 900, 1) : 0, 0], nS * 24);
+      b.set([c.x, c.y - (s.hop || 0) * up, Math.max(c.w * 0.5, 0.01), Math.max(c.h * 0.5, 0.01), c.r, c.sw, lift, c.g, c.fill[0], c.fill[1], c.fill[2], c.fill[3], c.stroke[0], c.stroke[1], c.stroke[2], c.stroke[3], s.t === "disc" ? 1 : s.t === "tri" ? 2 : 0, it.o, s.flat ? 1 : 0, it.pulse, far ? -(it.v.x || 0) * far : 0, far ? -(it.v.y || 0) * far : 0, far ? Math.min((v - 90) / 900, 1) : 0, there(it)], nS * 24);
       it.lift = lift;
+      if (fig.look) pushExtra(it, nS);
       add("shape", nS++, 1);
+      if (fig.look && s.role !== 1 && s.role !== 3 && s.role !== 4) runs[runs.length - 1].solid = true;
     } else if (s.t === "link") {
       const n = s.segs ? s.segs.length / 4 : s.pts ? s.pts.length / 2 - 1 : 1, b = room("link", (nL + n) * 20), hd = s.head || 0;
       if (s.pts && !s.joints) s.joints = joints(s.pts);
@@ -1167,7 +1182,9 @@ function collect(fig) {
   const up = (name, n, k) => { if (!n) return; gl.bindBuffer(gl.ARRAY_BUFFER, buffers[name]); gl.bufferData(gl.ARRAY_BUFFER, F[name].subarray(0, n * k), gl.DYNAMIC_DRAW); };
   const epoch = atlas.epoch;
   atlas.flush();
-  up("shape", nS, 24); up("link", nL, 20); up("text", nT, 16);
+  up("shape", nS, 24);
+  if (fig.look && nS) { gl.bindBuffer(gl.ARRAY_BUFFER, buffers.extra); gl.bufferData(gl.ARRAY_BUFFER, extra.data.subarray(0, 16 * nS), gl.DYNAMIC_DRAW); }
+  up("link", nL, 20); up("text", nT, 16);
   up("poly", nP, 6);
   return { runs, nS, nL, nT, epoch };
 }
@@ -1204,8 +1221,7 @@ function drawCloud(c, fig, now, mode) {
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n);
 }
 
-function drawMesh(q, fig, now, mode) {
-  const p = prog.mesh;
+function drawMesh(q, fig, now, mode, p = prog.mesh) {
   common(p, fig, now, mode);
   gl.uniform4fv(p.u.uFrame, q.frame); gl.uniform4fv(p.u.uColor, q.color); gl.uniform1fv(p.u.uWidth, q.width);
   gl.uniform1f(p.u.uClock, fig.clock); gl.uniform1f(p.u.uFade, q.fade); gl.uniform1f(p.u.uHeat, q.light); gl.uniform1f(p.u.uFlat, q.flat);
@@ -1213,7 +1229,22 @@ function drawMesh(q, fig, now, mode) {
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.n);
 }
 
+/* What a figure has besides its items: points and lines. Both materials draw them in this order. */
+function drawLamps(fig, now) {                // their light on the floor
+  for (const c of fig.clouds.values()) if (!c.ground) drawCloud(c, fig, now, 2);
+  for (const q of fig.meshes.values()) if (q.timed) drawMesh(q, fig, now, 2);
+}
+function drawBelow(fig, now, mesh) {          // below the items. mesh: the program for the lines
+  for (const c of fig.clouds.values()) if (c.ground) drawCloud(c, fig, now, 0);
+  for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0, mesh);
+  for (const c of fig.clouds.values()) if (c.under && !c.ground) drawCloud(c, fig, now, 0);
+}
+function drawAbove(fig, now) {
+  for (const c of fig.clouds.values()) if (!c.under && !c.ground) drawCloud(c, fig, now, 0);
+}
+
 function draw(fig, now) {
+  if (fig.look) { drawLook(fig, now); return; }
   ensureTargets(fig.pw, fig.ph);
   const T = targets, dark = theme.dark, w = fig.pw, h = fig.ph;
   const p = fig.pointer;
@@ -1237,8 +1268,7 @@ function draw(fig, now) {
   // Links first, and the strongest light counts: the short pieces of a curve must not add up.
   if (data.nL) { gl.blendEquation(gl.MAX); common(prog.link, fig, now, 2); drawLinks(0, data.nL); gl.blendEquation(gl.FUNC_ADD); }
   if (data.nS) { common(prog.shape, fig, now, 2); drawShapes(0, data.nS); }
-  for (const c of fig.clouds.values()) if (!c.ground) drawCloud(c, fig, now, 2);
-  for (const q of fig.meshes.values()) if (q.timed) drawMesh(q, fig, now, 2);
+  drawLamps(fig, now);
 
   // 2b. Half-res additive spectral CIE XYZ caustic accumulation pass
   const [cw, ch] = size(2);
@@ -1299,9 +1329,7 @@ function draw(fig, now) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   // From the ground up: clouds on the ground, lines, clouds under the shapes, the optical crystal shapes, and the other clouds.
-  for (const c of fig.clouds.values()) if (c.ground) drawCloud(c, fig, now, 0);
-  for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0);
-  for (const c of fig.clouds.values()) if (c.under && !c.ground) drawCloud(c, fig, now, 0);
+  drawBelow(fig, now);
   for (const r of data.runs) {
     if (r.kind === "shape") {
       common(prog.shape, fig, now, 0);
@@ -1312,7 +1340,7 @@ function draw(fig, now) {
     else if (r.kind === "link") { common(prog.link, fig, now, 0); drawLinks(r.first, r.count); }
     else if (r.kind === "poly") { common(prog.poly, fig, now); gl.bindVertexArray(vaos.poly); gl.drawArrays(gl.TRIANGLES, r.first, r.count); }
   }
-  for (const c of fig.clouds.values()) if (!c.under && !c.ground) drawCloud(c, fig, now, 0);
+  drawAbove(fig, now);
 
   // 3b. Transform-Feedback GPGPU curl-noise micro-sparkles reacting to active caustics & glow
   if (sparks && !reduced) {
@@ -1369,6 +1397,10 @@ function draw(fig, now) {
   full();
   // The text is the last step: no glow over the letters.
   if (data.nT) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); common(prog.text, fig, now); bindTex(0, atlas.tex, prog.text.u.uAtlas); drawText(0, data.nT); gl.disable(gl.BLEND); }
+  present(fig, w, h);
+}
+
+function present(fig, w, h) {
   fig.cx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
   if (!fig.shown && fig.items.size + fig.meshes.size + fig.clouds.size > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
 }
@@ -1428,7 +1460,7 @@ self.onmessage = async ({ data: m }) => {
       case "add": figures.set(m.id, new Figure(m)); break;
       case "remove": if (fig) { for (const q of fig.clouds.values()) q.free(); for (const q of fig.meshes.values()) q.free(); figures.delete(m.id); } break;
       case "resize": if (fig) fig.resize(m); break;
-      case "items": if (fig) fig.update(m.items, m.instant); break;
+      case "items": if (fig) { fig.look = LOOK[m.look] || 0; fig.update(m.items, m.instant); } break;
       case "grid": if (fig) { fig.grid = m.value; fig.dirty = true; } break;
       case "cloud": if (fig) { if (cloud) cloud.free(); fig.clouds.set(m.layer || 0, new Cloud(m)); fig.dirty = true; } break;
       case "cloud-frame": if (cloud) { cloud.frame = m.frame; if (m.scale) cloud.scale = m.scale; fig.dirty = true; } break;

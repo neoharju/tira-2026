@@ -8,7 +8,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
   const { Board, Lines, Points, Pool, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed, workerStage } = V.kit;
-  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=1", document.currentScript.src).href;
+  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=2", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;
@@ -2045,7 +2045,7 @@ return total  §end`,
       give(rock, R);
       const Z = P.map(([x, y]) => [x + DARK / 2, y + DARK / 2]);
       if (deep) { G.push([...Z[0], ...Z[0], 0, -1, -1]); doors.forEach(([a, b, i], j) => G.push([...Z[a], ...Z[b], Math.min(B - 1, Math.floor((B * j) / n)), i - 1, i + 1])); } else {
-        // The colour of the larger area flows into the smaller one. At the end, the whole maze is violet.
+        // The colour of the larger area flows into the smaller one. At the end, the whole maze is turquoise.
         const own = colours(n, M.walls, J, 6, M.rand), last = own[J.number[0]], hue = own.map((h) => (h === last ? 1 : h === 1 ? last : h)), number = range(n), size = Array(n).fill(1), next = range(n, () => []);
         for (const s of J.steps) {
           const [a, b] = M.walls[s.e], from = number[a] === s.large ? a : b, to = from === a ? b : a, h = hue[s.large];
