@@ -244,7 +244,7 @@ void main() {
     let n = 0, first = 0, clouds = [0, 0], shift = 6, rows = 1, place = [], speed = [], kept = [], steps = 0, row = 0;
     let size = null, S = {}, visible = false, paused = false, still = false, goal = 0, running = false, last = 0, now = 0;
     let since = 0, begun = 0, gap = 1000 / RATE, budget = 1, fence = null, calm = 0, slow = 0, count = [], show = 0, end = LONG, wake = 0, told = 0, born = 0, line = 0;
-    let me = -1, pulls = [], wanted = false, held = null, push = null;
+    let me = -1, pulls = [], wanted = false, held = null, push = null, said = {}, over = false, pace = 0;
     const cam = { ...HOME }, soon = { ...HOME };
 
     const quiet = () => { count = []; born = 0; };       // after a pause, the steps in a second are counted anew
@@ -372,9 +372,9 @@ void main() {
     const done = () => { if (!fence) return true; if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(fence); fence = null; return true; };
     const tick = (time) => {
       running = false;
-      if (gl.isContextLost() || !size || !n) return;
-      const dt = Math.min(100, time - (last || time));
-      last = now = time;
+      if (over || gl.isContextLost() || !size || !n) return;
+      const dt = Math.min(100, last ? time - last : pace);
+      last = now = time; pace = 0;
       if (still) { stillTo(); return; }
       if (!visible) { last = 0; return; }
       const busy = fence !== null, ready = done();
@@ -404,16 +404,23 @@ void main() {
         soon.yaw += dt * 0.0000135;
         follow();
       } else show = Math.min(1, show + dt / 900);
-      const k = 1 - Math.exp(-dt / 160), l = held !== null ? 0 : 1 - Math.exp(-dt / 900);
-      cam.yaw += (soon.yaw - cam.yaw) * k; cam.pitch += (soon.pitch - cam.pitch) * k;
-      for (const q of ["half", "x", "y", "z"]) cam[q] += (soon[q] - cam[q]) * l;
+      // The camera only comes closer and closer to its goal. While the bodies stand still, it also arrives there: the last 0.000001 is far less than a pixel.
+      const halt = paused || held !== null, k = 1 - Math.exp(-dt / 160), l = 1 - Math.exp(-dt / 900);
+      let rest = halt && show === 1 && !fence && !(me >= 0 && pulls.length);      // a light runs along the lines to the chosen body
+      for (const [q, part] of [["yaw", k], ["pitch", k], ...(held !== null ? [] : [["half", l], ["x", l], ["y", l], ["z", l]])]) {
+        const d = soon[q] - cam[q];
+        if (halt && Math.abs(d) < 1e-6) cam[q] = soon[q]; else { cam[q] += d * part; rest = false; }
+      }
       draw();
       while (count.length > 2 && count[0] < time - 1500) count.shift();
       if (!born) born = time;
       if (time - told > 500) {
         told = time;
         const rate = count.length > 1 ? (1000 * (count.length - 1)) / (count[count.length - 1] - count[0]) : 0;
-        post({ type: "stats", n, rate, step: steps });
+        const news = rate !== said.rate || steps !== said.step || n !== said.n;
+        post((said = { type: "stats", n, rate, step: steps }));
+        // The next picture would be the same one, and the page knows all numbers. So the loop waits for the next message.
+        if (rest && !news) { last = 0; pace = dt; return; }      // the first picture after the rest is one frame later than this one
         // With less than 8 steps in a second, the bodies would jump. So it begins again with as many bodies as this GPU can do.
         const lame = rate < 8 && time - born > 2600 && !paused && held === null;
         if (lame && n <= 256) { post({ type: "slow" }); return; }        // then the page draws a still picture
@@ -448,12 +455,12 @@ void main() {
     const next = self.requestAnimationFrame ? (f) => self.requestAnimationFrame(f) : (f) => setTimeout(() => f(performance.now()), 16);
     const go = () => { if (!running) { running = true; next(tick); } };
 
-    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); post({ type: "error", message: "the context is lost" }); });
+    canvas.addEventListener("webglcontextlost", () => { over = true; }, { once: true });
     return (m) => {
       if (m.type === "size") resize(m);
-      else if (m.type === "visible") { visible = m.on; last = 0; quiet(); }
+      else if (m.type === "visible") { visible = m.on; last = pace = 0; quiet(); }
       else if (m.type === "pause") { paused = m.on; quiet(); }
-      else if (m.type === "still") { still = m.on; goal = m.step; last = 0; }
+      else if (m.type === "still") { still = m.on; goal = m.step; last = pace = 0; }
       else if (m.type === "bodies") start(m.n);
       else if (m.type === "again") start(n);
       else if (m.type === "press") {        // the pointer goes down: is there a galaxy?
@@ -594,9 +601,29 @@ void main() {
   }
   if (typeof document !== "undefined") { window.TiraGalaxy = { plain, paper }; return; }
 
-  const post = (m) => self.postMessage(m);
-  let handle = null;
-  self.onmessage = ({ data: m }) => {
-    try { if (m.type === "init") handle = engine(m.canvas, post); else if (handle) handle(m); } catch (e) { handle = null; post({ type: "error", message: String((e && e.message) || e) }); }
-  };
+  /* After a lost context, a new engine begins again with the newest message of each of these kinds. If the context does not
+     come back, the page draws a still picture. */
+  const KEPT = ["size", "still", "bodies", "visible", "pause"], newest = {};
+  const post = (m) => { if (m.type === "less") newest.bodies = { type: "bodies", n: m.n }; self.postMessage(m); };
+  let handle = null, canvas = null, wait = 0;
+  const attempt = (f) => { try { f(); } catch (e) { handle = null; post({ type: "error", message: String((e && e.message) || e) }); } };
+  self.onmessage = ({ data: m }) => attempt(() => {
+    if (m.type === "init") {
+      canvas = m.canvas;
+      canvas.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();      // without this, the context never comes back
+        handle = null;
+        wait = setTimeout(() => post({ type: "error", message: "the context is lost" }), 4000);
+      });
+      canvas.addEventListener("webglcontextrestored", () => attempt(() => {
+        clearTimeout(wait);
+        handle = engine(canvas, post);
+        for (const k of KEPT) if (newest[k]) handle(newest[k]);
+      }));
+      handle = engine(canvas, post);
+      return;
+    }
+    if (KEPT.includes(m.type)) newest[m.type] = m;
+    if (handle) handle(m);
+  });
 })();
