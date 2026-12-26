@@ -205,31 +205,35 @@
   let lastY = window.scrollY;
   let ticking = false;
   let proseWords = 0;
+  let progressBar = null;
+  let zenTime = null;
 
   function onScroll() {
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
       ticking = false;
+      // Batch all DOM layout reads before writing classes or inline styles to avoid forced reflows.
       const y = window.scrollY;
-      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const vh = window.innerHeight;
+      const docH = document.documentElement.scrollHeight;
+      const zen = root.classList.contains("zen");
+      const max = docH - vh;
       const p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
-      const bar = $("#read-progress-bar");
-      if (bar) bar.style.transform = `scaleX(${p})`;
+      const spy = readSpy(y, vh, docH, zen);
 
+      if (progressBar) progressBar.style.transform = `scaleX(${p})`;
       root.classList.toggle("scrolled", y > 80);
       if (Math.abs(y - lastY) > 6) {
         root.classList.toggle("scrolled-down", y > lastY && y > 240);
-        if (y < lastY && root.classList.contains("zen")) flashZenUi();
+        if (y < lastY && zen) flashZenUi();
         lastY = y;
       }
-
-      const time = $("#zen-time");
-      if (time && proseWords) {
+      if (zenTime && proseWords) {
         const left = Math.ceil((proseWords * (1 - p)) / 180);
-        time.textContent = p > 0.995 ? T.readDone : T.timeLeft(Math.max(1, left));
+        zenTime.textContent = p > 0.995 ? T.readDone : T.timeLeft(Math.max(1, left));
       }
-      updateSpy();
+      if (spy) applySpy(spy);
     });
   }
 
@@ -270,29 +274,41 @@
     return clone.textContent.trim();
   }
 
-  function updateSpy() {
-    if (!spyHeadings.length) return;
-    const line = (root.classList.contains("zen") ? 40 : 80) + window.innerHeight * 0.18;
+  function readSpy(y, vh, docH, zen) {
+    if (!spyHeadings.length) return null;
+    const line = (zen ? 40 : 80) + vh * 0.18;
     let current = null;
     for (const h of spyHeadings) {
       if (h.getBoundingClientRect().top <= line) current = h; else break;
     }
-    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-    if (atBottom) current = spyHeadings[spyHeadings.length - 1];
+    if (vh + y >= docH - 4) current = spyHeadings[spyHeadings.length - 1];
     const id = current ? current.id : null;
-    if (id === activeId) return;
-    activeId = id;
-
-    tocLinks.forEach((a, key) => a.classList.toggle("is-active", key === id));
+    if (id === activeId) return null;
     const link = id && tocLinks.get(id);
+    let metric = null;
+    if (indicator && link) {
+      const box = link.closest(".toc-inner");
+      metric = {
+        top: link.offsetTop,
+        height: link.offsetHeight,
+        box,
+        scrollTop: box ? box.scrollTop : 0,
+        clientHeight: box ? box.clientHeight : 0,
+      };
+    }
+    return { id, current, metric };
+  }
+
+  function applySpy({ id, current, metric }) {
+    activeId = id;
+    tocLinks.forEach((a, key) => a.classList.toggle("is-active", key === id));
     if (indicator) {
-      if (link) {
+      if (metric) {
         indicator.style.opacity = "1";
-        indicator.style.height = `${link.offsetHeight}px`;
-        indicator.style.transform = `translateY(${link.offsetTop}px)`;
-        const box = link.closest(".toc-inner");
-        if (box && (link.offsetTop < box.scrollTop || link.offsetTop > box.scrollTop + box.clientHeight - 60)) {
-          box.scrollTo({ top: link.offsetTop - box.clientHeight / 3, behavior: "smooth" });
+        indicator.style.height = `${metric.height}px`;
+        indicator.style.transform = `translateY(${metric.top}px)`;
+        if (metric.box && (metric.top < metric.scrollTop || metric.top > metric.scrollTop + metric.clientHeight - 60)) {
+          metric.box.scrollTo({ top: metric.top - metric.clientHeight / 3, behavior: "smooth" });
         }
       } else {
         indicator.style.opacity = "0";
@@ -526,7 +542,8 @@
     });
     // A link to a place in a closed task opens the task.
     const openTarget = () => {
-      const id = decodeURIComponent(location.hash.slice(1));
+      let id = "";
+      try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ""; }
       const target = id && document.getElementById(id);
       const note = target && target.closest(".note.task-body");
       if (!note || !note.previousElementSibling.classList.contains("is-closed")) return;
@@ -842,6 +859,8 @@
     buildToc();
     initFilter();
     initSearch();
+    progressBar = $("#read-progress-bar");
+    zenTime = $("#zen-time");
 
     const prose = $$(".main .prose");
     proseWords = prose.reduce((n, p) => n + (p.textContent.match(/\S+/g) || []).length, 0);
