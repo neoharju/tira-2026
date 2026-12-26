@@ -11,7 +11,8 @@
 
    G holds what everybody needs: gl, W and H (CSS pixels), w and h (pixels of the canvas), dpr, q (the share of the resolution that
    this machine can carry, for expensive passes), dark, calm (reduced motion), speed, lang (of the page: en or fi), now (seconds), c (the colours of the project, linear).
-   A scene that also draws in a loop of its own asks G.full() before each picture and waits if the answer is yes, and it calls G.sent() after each picture. */
+   A scene that also draws in a loop of its own asks G.full() before each picture and waits if the answer is yes, and it calls G.sent() after each picture.
+   A second worker plays the scene too, without drawing anything (see rehearse). So whatever a scene does has to stay in its worker. */
 "use strict";
 const G = { gl: null, canvas: null, W: 0, H: 0, w: 0, h: 0, dpr: 1, q: 1, dark: true, calm: false, lang: "en", speed: 1, now: 0, frame: 0, step: 0, c: {}, pointer: { x: 0, y: 0, on: false, down: false } };
 const note = (...m) => postMessage({ type: "note", message: m.join(" ") });
@@ -68,26 +69,41 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * f * (f * (f *
 float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; } return s; }`;
 
 /* ------------------------------------------------------------------ WebGL */
-let gl = null, programs = new Map(), targets = new Map(), empty = null;
-/* program(name, vs, fs): compiled once. Its uniforms are in .u, and a missing one is null, which WebGL ignores. */
+let gl = null, programs = new Map(), targets = new Map(), empty = null, parallel = null, heard = null;
+/* program(name, vs, fs): compiled once. Its uniforms are in .u, and a missing one is null, which WebGL ignores.
+   The driver compiles many programs side by side, as long as nobody asks for the result. All pages of the browser share one process for the graphics, and with this question it stands still until
+   the answer is there. So a program asks when it's used for the first time, and Scene() makes sure that it's finished by then: it learns in advance which programs a scene needs (see rehearse). */
 function program(name, vs, fs, { varyings = null } = {}) {
-  let p = programs.get(name); if (p) return p;
-  const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }, a = make(gl.VERTEX_SHADER, vs), b = make(gl.FRAGMENT_SHADER, fs), o = gl.createProgram();
-  gl.attachShader(o, a); gl.attachShader(o, b); if (varyings) gl.transformFeedbackVaryings(o, varyings, gl.INTERLEAVED_ATTRIBS); gl.linkProgram(o);
-  if (!gl.getProgramParameter(o, gl.LINK_STATUS) && !gl.isContextLost()) {
-    for (const [s, src] of [[a, vs], [b, fs]]) { const log = gl.getShaderInfoLog(s) || ""; const l = /ERROR: \d+:(\d+)/.exec(log); if (log) throw new Error(`${name}: ${log.trim()}${l ? ` | ${src.split("\n")[l[1] - 1].trim()}` : ""}`); }
-    throw new Error(`${name}: ${gl.getProgramInfoLog(o)}`);
+  let p = programs.get(name); if (p && p.early && vs) { if (p.vs !== vs || p.fs !== fs) p = null; else Object.assign(p, { vs, fs, early: false }); }
+  if (!p) { if (heard) heard.push([name, vs, fs, varyings]); programs.set(name, (p = heard ? { name, p: {}, u: {}, types: {} } : new Program(name, vs, fs, varyings))); }
+  return p;
+}
+class Program {
+  constructor(name, vs, fs, varyings, early = false) {
+    const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    Object.assign(this, { name, vs, fs, early, known: null, p: gl.createProgram(), parts: [make(gl.VERTEX_SHADER, vs), make(gl.FRAGMENT_SHADER, fs)] });
+    for (const s of this.parts) gl.attachShader(this.p, s); if (varyings) gl.transformFeedbackVaryings(this.p, varyings, gl.INTERLEAVED_ATTRIBS); gl.linkProgram(this.p);
   }
-  const u = {}, types = {}; for (let i = 0, n = gl.getProgramParameter(o, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(o, i), k = q.name.replace(/\[0\]$/, ""); u[k] = gl.getUniformLocation(o, k); types[k] = q.type; }
-  programs.set(name, (p = { p: o, u, types, name })); gl.deleteShader(a); gl.deleteShader(b); return p;
+  get done() { return !!this.known || !parallel || gl.getProgramParameter(this.p, parallel.COMPLETION_STATUS_KHR); }
+  get u() { return (this.known || this.ask()).u; }
+  get types() { return (this.known || this.ask()).types; }
+  ask() {
+    const o = this.p, [a, b] = this.parts, u = {}, types = {};
+    if (!gl.getProgramParameter(o, gl.LINK_STATUS) && !gl.isContextLost()) {
+      for (const [s, src] of [[a, this.vs], [b, this.fs]]) { const log = gl.getShaderInfoLog(s) || ""; const l = /ERROR: \d+:(\d+)/.exec(log); if (log) throw new Error(`${this.name}: ${log.trim()}${l ? ` | ${src.split("\n")[l[1] - 1].trim()}` : ""}`); }
+      throw new Error(`${this.name}: ${gl.getProgramInfoLog(o)}`);
+    }
+    for (let i = 0, n = gl.getProgramParameter(o, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(o, i), k = q.name.replace(/\[0\]$/, ""); u[k] = gl.getUniformLocation(o, k); types[k] = q.type; }
+    gl.deleteShader(a); gl.deleteShader(b); return (this.known = { u, types });
+  }
 }
 /* use(program, values): numbers, booleans, textures as { tex, kind }, and arrays. The program knows if an array is one vector, a list of vectors or a matrix. */
 function use(p, values = {}) {
-  gl.useProgram(p.p); let unit = 0;
+  const { u, types } = p; let unit = 0; gl.useProgram(p.p);
   for (const [k, v] of Object.entries(values)) {
-    const at = p.u[k]; if (!at) { if (v && v.tex) unit++; continue; }
+    const at = u[k]; if (!at) { if (v && v.tex) unit++; continue; }
     if (v.tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(v.kind || gl.TEXTURE_2D, v.tex); gl.uniform1i(at, unit++); continue; }
-    const type = p.types[k];
+    const type = types[k];
     if (v.length === undefined) { if (type === gl.INT || type === gl.BOOL) gl.uniform1i(at, v); else gl.uniform1f(at, v); continue; }
     switch (type) {
       case gl.FLOAT: gl.uniform1fv(at, v); break;
@@ -179,6 +195,27 @@ function spring(x, { half = 0.12, bounce = 0 } = {}) {
 /* The same random numbers in each run. */
 const random = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
+/* ------------------------------------------------------------ the rehearsal */
+/* A context that only listens: everything can be called, and nothing is drawn. */
+const deaf = () => {
+  const K = self.WebGL2RenderingContext, nothing = () => undefined, say = { checkFramebufferStatus: () => K.FRAMEBUFFER_COMPLETE, getParameter: () => 8, getExtension: () => ({}), getSupportedExtensions: () => [], getInternalformatParameter: () => [4], isContextLost: () => false, getError: () => 0, clientWaitSync: () => K.ALREADY_SIGNALED };
+  return new Proxy({}, { get: (_, k) => (typeof K[k] === "number" ? K[k] : k in say ? say[k] : k === "drawingBufferWidth" ? G.w : k === "drawingBufferHeight" ? G.h : !(k in K.prototype) ? undefined : /^(create|fence)/.test(k) ? () => ({}) : nothing) });
+};
+/* A scene needs ten to forty programs, and nobody has to keep a list of them: a second worker with the same files plays the scene to a deaf context and tells us every program that it was asked
+   for. It has a state of its own, so the real scene doesn't notice anything of it. First it plays three pictures, because the real scene waits for their programs. When that one has its first picture on
+   the screen, the second worker plays all steps, first with their motion and then at rest, for at most 1.5 seconds. */
+async function rehearse(scene, m) {
+  const tell = postMessage.bind(self), dt = scene.longest || 0.05;
+  const play = (i, instant, seconds) => {
+    try { G.step = i; scene.step(i, instant); for (let t = 0; t < seconds; t += dt) { G.frame++; G.now += dt; if (!scene.draw(dt) && t > 2 * dt) break; } } catch { /* a program that we miss here is compiled when it's needed */ }
+  };
+  self.postMessage = () => {}; self.setTimeout = self.setInterval = self.requestAnimationFrame = () => 0; heard = []; gl = G.gl = deaf(); G.full = () => false; G.sent = G.wake = () => {}; Type.size = 512;
+  try { empty = {}; Type.start(); scene.build(); } catch { /* the same */ }
+  play(m.step, m.instant, 3 * dt); tell(heard.splice(0)); await new Promise((go) => { onmessage = go; }); const began = performance.now();
+  for (let i = 0; i < m.steps && performance.now() - began < 1500; i++) { play(i, false, 5); play(i, true, 1.5); tell(heard.splice(0)); }
+  close();
+}
+
 /* -------------------------------------------------------------- the machine */
 function Scene(scene) {
   let raf = 0, last = 0, seen = false, lost = false, told = false, timer = null, query = null, spent = [], skip = 5, fast = 0, kill = null, max = 1, broken = false;
@@ -210,23 +247,41 @@ function Scene(scene) {
     let mine = false, on = false; if (timer && !query && (G.frame % 3 === 0 || spent.length < 9)) { query = { q: gl.createQuery() }; gl.beginQuery(timer.TIME_ELAPSED_EXT, query.q); mine = true; }
     try { on = scene.draw(dt); } catch (e) { fail(e); }
     if (mine) gl.endQuery(timer.TIME_ELAPSED_EXT);
-    G.sent(gap, !told); if (!told) { told = true; if (timer) requestAnimationFrame(() => postMessage({ type: "ready" })); } // one picture later, because only then the first one is on the screen
+    G.sent(gap, !told); if (!told) { told = true; if (twin) twin.postMessage("more"); if (timer) requestAnimationFrame(() => postMessage({ type: "ready" })); } // one picture later, because only then the first one is on the screen
     if (on) raf = requestAnimationFrame(frame); else last = 0;
+  }
+  /* All programs of the scene, from the second worker: [name, vs, fs, varyings]. If there's no answer, the programs are compiled one after the other, when the scene asks for them. */
+  let list = [], twin = null;
+  const make = (some) => { for (const [name, vs, fs, varyings] of some) if (!programs.has(name)) programs.set(name, new Program(name, vs, fs, varyings, true)); };
+  const learn = (m, instant) => new Promise((done) => {
+    const end = () => { clearTimeout(late); done(); }, late = setTimeout(end, 5000);
+    try { twin = new Worker(self.location.href); } catch { end(); return; }
+    twin.onerror = (e) => { e.preventDefault(); twin = null; end(); };
+    twin.onmessage = ({ data }) => { list.push(...data); if (!broken && !gl.isContextLost()) make(data); end(); };
+    twin.postMessage({ type: "rehearse", w: m.w, h: m.h, dpr: m.dpr, theme: m.theme, lang: G.lang, calm: G.calm, step: G.step, steps: m.steps || 0, instant });
+  });
+  /* The start, also after a lost context: first all programs, and then the scene. The waiting doesn't block anything. Until the end, the scene counts as lost, so no message reaches it. */
+  let round = 0;
+  async function open(instant, m) {
+    const mine = ++round; lost = true; begin(); if (parallel && m && self.Worker && self.WebGL2RenderingContext) await learn(m, instant); if (mine !== round || gl.isContextLost()) return;
+    if (parallel) { make(list); for (const p of programs.values()) while (!p.done && !gl.isContextLost()) await new Promise((r) => setTimeout(r, 10)); } if (mine !== round || gl.isContextLost()) return;      // lost again: the next one begins when it's back
+    empty = gl.createVertexArray(); Type.start(); scene.build(); scene.step(G.step, instant); lost = told = false;
   }
   function begin() {
     gl = G.gl = G.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false }); if (!gl) throw new Error("no WebGL 2");
     for (const e of ["EXT_color_buffer_float", "EXT_color_buffer_half_float", "OES_texture_float_linear", "EXT_float_blend"]) gl.getExtension(e);
-    timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); kill = gl.getExtension("WEBGL_lose_context"); programs.clear(); targets.clear(); query = null; clearTimeout(look); away.length = look = free = 0; empty = gl.createVertexArray(); Type.start(); scene.build();
+    timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); kill = gl.getExtension("WEBGL_lose_context"); programs.clear(); targets.clear(); query = null; clearTimeout(look); away.length = look = free = 0; parallel = gl.getExtension("KHR_parallel_shader_compile");
   }
   const sized = (m) => { G.W = m.w; G.H = m.h; G.dpr = m.dpr; G.w = Math.round(m.w * m.dpr); G.h = Math.round(m.h * m.dpr); G.canvas.width = G.w; G.canvas.height = G.h; }, themed = (t) => { G.dark = t !== "light"; G.c = COLOURS[G.dark ? "dark" : "light"]; };
   let ready = null;
   onmessage = async ({ data: m }) => {
     try {
+      if (m.type === "rehearse") { G.canvas = {}; G.calm = m.calm; G.lang = m.lang; G.step = m.step; sized(m); themed(m.theme); if (scene.load) await scene.load(); await rehearse(scene, m); return; }
       if (m.type === "init") {
         G.canvas = m.canvas; G.calm = !!m.calm; G.lang = m.lang === "fi" ? "fi" : "en"; sized(m); themed(m.theme); G.step = m.step || 0;
-        ready = (async () => { await Promise.all((m.fonts || []).map(async (f) => { try { const q = new FontFace(f.family, `url(${f.url})`, { weight: "100 900" }); await q.load(); self.fonts.add(q); } catch { /* the letters of the system */ } })); if (scene.load) await scene.load(); begin(); scene.step(G.step, G.calm || !m.begin); })();
+        ready = (async () => { await Promise.all((m.fonts || []).map(async (f) => { try { const q = new FontFace(f.family, `url(${f.url})`, { weight: "100 900" }); await q.load(); self.fonts.add(q); } catch { /* the letters of the system */ } })); if (scene.load) await scene.load(); await open(G.calm || !m.begin, m); })();
         G.canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; postMessage({ type: "lost" }); });
-        G.canvas.addEventListener("webglcontextrestored", () => { lost = false; try { begin(); scene.step(G.step, true); told = false; wake(); } catch (e) { fail(e); } });
+        G.canvas.addEventListener("webglcontextrestored", () => { ready = open(true).then(wake, fail); });
         await ready; wake(); return;
       }
       await ready; if (broken) return;

@@ -2,9 +2,10 @@
    and _includes/scene.html explains it. A folder in assets/scenes/ has the texts of the steps (meta.js) and the worker that draws
    the scene. This file puts it into the frame of a figure (viz-core.js) and sends messages to the worker.
 
-   A scene is loaded shortly before it comes into the window, and it draws only while we see it. When it's far away, it gives the memory
-   of the graphics chip back, and when we return, it goes on at the same step. If the reader has hidden the scenes (site.js), they
-   aren't on the page, and then nothing is loaded. */
+   A scene is loaded shortly before it comes into the window, and it draws only while we see it. The other figures come first: while one
+   of them is in the window without its picture, no scene is loaded, and the scenes come one after the other. When a scene is far away, it
+   gives the memory of the graphics chip back, and when we return, it goes on at the same step. If the reader has hidden the scenes
+   (site.js), they aren't on the page, and then nothing is loaded. */
 (() => {
   "use strict";
 
@@ -20,6 +21,12 @@
   const LEAST = 860, MOST = 1280, PIXELS = 2560;      // PIXELS: the most that a row of the canvas has
   const LOW = 0.45, TALL = 0.56;                      // in full screen: the smallest and the largest height for a width of 1
   const SEEN = 0.04, HERE = 0.55;                     // the share of the picture in the window: from where it draws, and from where it begins to play
+  const PATIENCE = 5000;                              // the longest time in ms that a scene waits for the figures and for the other scenes
+
+  const stages = [];
+  const inWindow = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight; };
+  /* A canvas of the other figures is invisible until it has its picture (viz-gpu.js and workerStage in viz-kit.js). */
+  const unfinished = () => [...document.querySelectorAll(".viz-stage:not(.is-gpu) > .viz-gpu, .is-worker-stage > canvas")].some((c) => c.style.opacity !== "1" && inWindow(c));
 
   class Stage {
     constructor(fig, meta) {
@@ -35,7 +42,7 @@
       this.player.btnSpeed.addEventListener("click", () => this.pace());
 
       const see = (margin, f, threshold = 0) => new IntersectionObserver((es) => f(es[es.length - 1]), { rootMargin: margin, threshold }).observe(ui.stage);
-      see("90% 0px", (e) => { this.near = e.isIntersecting; clearTimeout(this.soon); if (this.near) this.soon = setTimeout(() => this.near && this.load(), 120); });   // not while we only scroll past it
+      see("90% 0px", (e) => { this.near = e.isIntersecting; this.asked = performance.now(); this.wait(120); });      // not while we only scroll past it
       see("300% 0px", (e) => { if (!e.isIntersecting) this.free(); });
       see("0px", (e) => { this.part = e.isIntersecting ? e.intersectionRatio : 0; this.show(); }, [0, SEEN, 0.2, 0.4, HERE, 0.8, 1]);
       new ResizeObserver(() => this.fit()).observe(ui.stage);
@@ -78,6 +85,12 @@
     write(el, text) { el.innerHTML = K.rich(text); }
 
     /* ---- the worker */
+    wait(ms) { clearTimeout(this.soon); if (this.near && !this.worker && !this.gone) this.soon = setTimeout(() => (this.turn() ? this.load() : this.wait(80)), ms); }
+    /* Is it our turn? Of two scenes that wait, the one that we see goes first. */
+    turn() {
+      const first = (s) => s !== this && !s.gone && (s.worker ? !s.ready : s.near && s.part > this.part);
+      return performance.now() - this.asked > PATIENCE || (!unfinished() && !stages.some(first));
+    }
     load() {
       if (this.worker || this.gone || root.dataset.scenes === "off") return;
       const c = (this.canvas = K.h("canvas", { "aria-hidden": "true" })), calm = K.reduced.matches, begins = this.first && !!this.meta.opens && !calm && !this.player.touched;
@@ -87,7 +100,7 @@
       this.worker.addEventListener("message", ({ data: m }) => this.hear(m));
       const off = c.transferControlToOffscreen(), { w, h, dpr } = this.size;
       this.on = undefined; this.since = 0; this.ready = false;
-      this.send({ type: "init", canvas: off, w, h, dpr, theme: "dark", lang: K.lang, calm, step: this.player.i, begin: begins, fonts: FONTS }, [off]);
+      this.send({ type: "init", canvas: off, w, h, dpr, theme: "dark", lang: K.lang, calm, step: this.player.i, steps: this.texts.length, begin: begins, fonts: FONTS }, [off]);
       this.pace(); this.pointers(c); this.show();
     }
     hear(m) {
@@ -157,7 +170,7 @@
   function start() {
     for (const fig of document.querySelectorAll("figure[data-scene-id]")) {
       const meta = metas.get(fig.dataset.sceneId);
-      if (able && meta) fig.tiraScene = new Stage(fig, meta); else fig.classList.add("is-gone");
+      if (able && meta) stages.push((fig.tiraScene = new Stage(fig, meta))); else fig.classList.add("is-gone");
     }
     tidy();
   }
