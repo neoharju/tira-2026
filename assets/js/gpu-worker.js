@@ -15,7 +15,7 @@
 
    All positions are CSS pixels of the figure. Colours are linear. */
 "use strict";
-importScripts("./spectral-lib.js?v=3");
+importScripts("./spectral-lib.js?v=ddba00116a");
 const { SPECTRAL_CORE_GLSL: SPEC_GLSL, CLEAN_GLSL: CLEAN, Ring } = self.TiraSpectral;
 
 /* ----------------------------------------------------------------- shaders */
@@ -518,7 +518,7 @@ void main() {
   }
   o = vec4(srgb(clean(uBloomK > 0. ? shoulder(c) : min(c, 1.))), 1.);     // the light theme has no light above white
 }`;
-importScripts("./gpu-looks.js?v=1");      // the look of the figures: it uses the shader parts above
+importScripts("./gpu-looks.js?v=bb78684ad2");      // the look of the figures: it uses the shader parts above
 /* A mesh: thousands of straight lines that stay where they are, such as the streets of a map. They live in
    buffers of the GPU, so a picture costs one call. A line can have two moments. Then it grows from its first
    end to its second end while the clock of the figure goes from one to the other, and its tip is hot. */

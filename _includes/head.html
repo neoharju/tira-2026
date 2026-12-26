@@ -29,7 +29,7 @@ the modules of its part (`viz` in _config.yml), as before.
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 {%- if jekyll.environment == "production" %}
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 {%- endif %}
 <meta name="referrer" content="strict-origin-when-cross-origin">
 {%- capture title %}{% if page.title and page.layout != "home" %}{{ page.title }} – {% endif %}{{ ui.site_title }}{% endcapture %}
@@ -50,7 +50,7 @@ the modules of its part (`viz` in _config.yml), as before.
 <link rel="preload" href="{{ '/assets/fonts/geist-latin-wght-normal.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}?v={{ hash['/assets/css/main.css'] | default: v }}">
 {%- if has_math %}
-<link rel="stylesheet" href="{{ '/assets/katex/katex.min.css' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/katex/katex.min.css' | relative_url }}?v={{ hash['/assets/katex/katex.min.css'] | default: v }}">
 {%- endif %}
 <script src="{{ '/assets/js/boot.js' | relative_url }}?v={{ hash['/assets/js/boot.js'] | default: v }}"></script>
 <script defer src="{{ '/assets/js/site.js' | relative_url }}?v={{ hash['/assets/js/site.js'] | default: v }}"></script>
@@ -58,8 +58,8 @@ the modules of its part (`viz` in _config.yml), as before.
 <script defer src="{{ '/assets/js/home.js' | relative_url }}?v={{ hash['/assets/js/home.js'] | default: v }}" data-worker="{{ '/assets/js/home-worker.js' | relative_url }}?v={{ hash['/assets/js/home-worker.js'] | default: v }}" data-font="{{ '/assets/fonts/geist-latin-wght-normal.woff2' | relative_url }}"></script>
 {%- endif %}
 {%- if has_math %}
-<script defer src="{{ '/assets/katex/katex.min.js' | relative_url }}"></script>
-<script defer src="{{ '/assets/katex/contrib/auto-render.min.js' | relative_url }}"></script>
+<script defer src="{{ '/assets/katex/katex.min.js' | relative_url }}?v={{ hash['/assets/katex/katex.min.js'] | default: v }}"></script>
+<script defer src="{{ '/assets/katex/contrib/auto-render.min.js' | relative_url }}?v={{ hash['/assets/katex/contrib/auto-render.min.js'] | default: v }}"></script>
 {%- endif %}
 {%- if has_viz %}
 <link rel="stylesheet" href="{{ '/assets/css/viz.css' | relative_url }}?v={{ hash['/assets/css/viz.css'] | default: v }}">

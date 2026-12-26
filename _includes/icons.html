@@ -33,8 +33,8 @@
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
   <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5 3.5l13 6.2-5.4 1.9L10.7 17z"/><path d="M13 12l5.5 5.5"/></symbol>
-
-  <!-- Chapter glyphs (32×32) -->
+{% if page.layout == "home" %}
+  <!-- Chapter glyphs (32×32), only used on the home page -->
   <symbol id="c-osa1" viewBox="0 0 32 32"><path d="M6 22a10 10 0 1 1 20 0"/><path d="M16 22l5-7"/><circle cx="16" cy="22" r="1.6"/><path d="M9 26h14"/></symbol>
   <symbol id="c-osa2" viewBox="0 0 32 32"><rect x="3.5" y="11" width="25" height="10" rx="2"/><path d="M9.75 11v10M16 11v10M22.25 11v10"/><path d="M6.5 25h3M12.75 25h3" opacity=".55"/></symbol>
   <symbol id="c-osa3" viewBox="0 0 32 32"><path d="M18 4L8 18h7l-2 10 11-15h-7z"/></symbol>
@@ -85,4 +85,5 @@
   <symbol id="c-week48" viewBox="0 0 32 32"><rect x="3.5" y="3.5" width="8.5" height="8.5" rx="1.8"/><rect x="20" y="3.5" width="8.5" height="8.5" rx="1.8"/><rect x="3.5" y="20" width="8.5" height="8.5" rx="1.8"/><rect x="20" y="20" width="8.5" height="8.5" rx="1.8"/><path d="M13.8 7.7h4.2M16.4 6l1.8 1.7-1.8 1.7M24.2 13.8V18M22.5 16.4l1.7 1.8 1.7-1.8M18.2 24.2H14M15.6 22.5l-1.8 1.7 1.8 1.7M7.7 18.2V14M6 15.6l1.7-1.8 1.7 1.8"/></symbol>
   <symbol id="c-week49" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12.4"/><path d="M3.6 16c0 5.8 24.8 5.8 24.8 0"/><path d="M3.6 16c0-5.8 24.8-5.8 24.8 0" stroke-dasharray="2.4 2.4" opacity=".5"/><path d="M16 16l6-8.6M18.6 8.2l3.6-1.1.2 3.8"/><circle cx="16" cy="16" r="1.5"/></symbol>
   <symbol id="c-week20" viewBox="0 0 32 32"><circle cx="16" cy="6" r="2.6"/><circle cx="9" cy="16" r="2.2"/><circle cx="23" cy="16" r="2.2"/><circle cx="5" cy="26" r="2.2"/><circle cx="27" cy="26" r="2.2"/><path d="M14.5 8.3l-4.1 5.6M17.5 8.3l4.1 5.6M8.1 18.2l-2.2 5.6M23.9 18.2l2.2 5.6"/><path d="M7.2 24.6c4.5-5 13.1-5 17.6 0" stroke-dasharray="2.4 2.4" opacity=".5"/></symbol>
+{% endif -%}
 </svg>

@@ -5,7 +5,7 @@
    transform-feedback sparkles, temporal variance clipping, and Kawase dual-filter bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=3", "./stage-lib.js?v=1");
+importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=13fe4d992f");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, createTFParticles } = self.TiraSpectral;
