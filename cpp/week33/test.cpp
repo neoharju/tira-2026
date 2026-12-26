@@ -16,24 +16,14 @@
 #include "machine.hpp"
 #include "task1_measure.hpp"
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 #include "workload.hpp"
 
 using namespace w33;
+using tira::test::with_thread_counts;
 
 namespace {
-
-// Runs f one time with each of these numbers of OpenMP threads.
-template <class F>
-void with_thread_counts(F f) {
-    const int saved = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(t);
-        CAPTURE(t);
-        f();
-    }
-    omp_set_num_threads(saved);
-}
 
 // A clock and a function for measure(): the clock shows cost seconds for each
 // call of the function, and bump[k] more seconds from its read number k on.

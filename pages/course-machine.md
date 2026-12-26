@@ -14,7 +14,7 @@ Parts I and II only need a C++ compiler that's new enough, so you can do them on
 
 ## The compiler
 
-Our programs are written in C++23, and we print whole lists with `std::println`. For this you need GCC 15 or newer. We use GCC 16, and it's best if you use it too, because then you see the same messages as in the chapters. It's newer than the compiler that comes with your system, but you can install it into your home folder without changing anything else. The [README]({{ repo }}/cpp#equipment) has the commands for this and for the other tools.
+Our programs are written in C++23, and we print whole lists with `std::println`. For this you need GCC 15 or newer. We use GCC 16, and it's best if you use it too, because then you see the same messages as in the chapters. It's newer than the compiler that comes with your system, but you can install it into your home folder without changing anything else. The [README]({{ repo }}/cpp#toolchain--hardware-requirements) has the commands for this and for the other tools.
 
 On Windows, you can install [WSL 2](https://learn.microsoft.com/en-us/windows/wsl/install), which runs Linux next to your other programs.
 
@@ -49,7 +49,7 @@ NVIDIA GeForce RTX 2060 with Max-Q Design, 7.5, 595.112.07
 
 The number in the middle is the compute capability, which stands for the generation of the GPU. You need 7.5 or more, and then all tasks run on your GPU. (Week 48 is about several GPUs, but one is enough for its tasks.) The driver needs to be version 580 or newer. If your GPU is newer, you can also try the parts of the text that need 8.0 or 9.0.
 
-You also need CUDA 13.5, which you can install into your home folder, just like the compiler. The [README]({{ repo }}/cpp#equipment) has the commands. CUDA works in WSL 2 too, but there you only install the driver for Windows, and not a second one inside of WSL.
+You also need CUDA 13.5, which you can install into your home folder, just like the compiler. The [README]({{ repo }}/cpp#toolchain--hardware-requirements) has the commands. CUDA works in WSL 2 too, but there you only install the driver for Windows, and not a second one inside of WSL.
 
 If you don't have such a GPU, we plan a second development server with one. It isn't running yet. Until then, you can also rent a computer with a GPU from a cloud provider. This costs a lot more than a small virtual machine, so don't forget to switch it off when you're done.
 

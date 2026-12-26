@@ -4,8 +4,8 @@ add_library(w18 STATIC
 target_link_libraries(w18 PUBLIC common)
 target_include_directories(w18 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_executable(w18_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w18_test PRIVATE w18 doctest::doctest)
+add_executable(w18_test test.cpp)
+target_link_libraries(w18_test PRIVATE w18 tira_test_main doctest::doctest)
 
 add_executable(w18_bench bench.cpp)
 target_link_libraries(w18_bench PRIVATE w18)

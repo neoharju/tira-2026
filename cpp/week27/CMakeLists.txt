@@ -7,8 +7,8 @@ target_include_directories(w27 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The SIMD sketch is compiled without automatic vectorization.
 set_source_files_properties(task6_blocked_sketch.cpp PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w27_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w27_test PRIVATE w27 doctest::doctest)
+add_executable(w27_test test.cpp)
+target_link_libraries(w27_test PRIVATE w27 tira_test_main doctest::doctest)
 
 add_executable(w27_bench bench.cpp)
 target_link_libraries(w27_bench PRIVATE w27)

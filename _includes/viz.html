@@ -9,5 +9,7 @@ is shown when JavaScript is not available.
 <div class="viz-placeholder" aria-hidden="true"></div>
 {%- if include.fallback %}
 <noscript><img src="{{ include.fallback | prepend: '/' | relative_url }}" alt="{{ include.alt | escape }}"></noscript>
+{%- elsif include.alt %}
+<noscript><p class="viz-caption">{{ include.alt | escape }}</p></noscript>
 {%- endif %}
 </figure>

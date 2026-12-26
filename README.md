@@ -189,7 +189,7 @@ Core figure architecture:
 | `_data/` | UI translations, schedule, glossary, course prerequisite map, generated asset manifest |
 | `pages/`, `fi/` | Standalone English and Finnish pages |
 | `_scripts/asset-data.py` | Generates and verifies `_data/assets.yml` (figure-to-module map and asset hashes) |
-| `_scripts/chapter-code.py` | Compiles, runs, and output-checks all C++ and Python examples in Parts I–II |
+| `_scripts/chapter-code.py` | Compiles, runs, and output-checks chapter C++, CUDA, and Python examples |
 | `_scripts/course-map.py` | Validates `_data/course_map.yml` against cross-chapter references in the prose |
 | `assets/css/main.css` | Core site theme: colors, typography, layout, code blocks, tables, zen mode, and print styles |
 | `assets/css/viz.css` | Styles for interactive figures and GPU viewports |

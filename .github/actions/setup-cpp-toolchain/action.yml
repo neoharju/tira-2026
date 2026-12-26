@@ -1,0 +1,87 @@
+name: Setup C++ toolchain
+description: Restore cached GCC 16 and doctest.h, and optionally configure ccache, LLVM OpenMP, and bubblewrap.
+inputs:
+  gcc16:
+    description: Restore cached GCC 16 toolchain
+    default: "true"
+  doctest:
+    description: Restore cached doctest.h header
+    default: "true"
+  preset:
+    description: CMake preset name to configure ccache and stage doctest.h for (release, debug, tsan, or empty)
+    default: ""
+  clang-omp:
+    description: Install LLVM OpenMP and Clang sanitizer runtimes
+    default: "false"
+  bubblewrap:
+    description: Install bubblewrap and enable unprivileged user namespaces
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Set cache paths
+      shell: bash
+      # Absolute paths without "..": actions/cache rejects ".." and the grader sandbox cannot follow it.
+      run: |
+        echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
+        echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
+
+    - name: Restore GCC 16
+      if: inputs.gcc16 == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ env.GCC16 }}
+        key: gcc-16.2-${{ runner.os }}-v1
+        fail-on-cache-miss: true
+
+    - name: Restore doctest.h
+      if: inputs.doctest == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ env.TIRA_CACHE }}
+        key: doctest-2.4.12-v1
+        fail-on-cache-miss: true
+
+    - name: Install requested system packages
+      if: inputs.preset != '' || inputs.clang-omp == 'true' || inputs.bubblewrap == 'true'
+      shell: bash
+      env:
+        NEED_CCACHE: ${{ inputs.preset != '' }}
+        NEED_CLANG_OMP: ${{ inputs.clang-omp }}
+        NEED_BWRAP: ${{ inputs.bubblewrap }}
+      run: |
+        pkgs=()
+        if [ "$NEED_CCACHE" = "true" ]; then
+          pkgs+=(ccache)
+        fi
+        if [ "$NEED_CLANG_OMP" = "true" ]; then
+          CLANG_VER=$(clang++ --version | sed -n 's/.*version \([0-9]*\)\..*/\1/p')
+          pkgs+=("libomp-${CLANG_VER}-dev" "libclang-rt-${CLANG_VER}-dev")
+        fi
+        if [ "$NEED_BWRAP" = "true" ]; then
+          pkgs+=(bubblewrap)
+        fi
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
+        if [ "$NEED_BWRAP" = "true" ]; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        fi
+
+    - name: Cache ccache
+      if: inputs.preset != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ env.CCACHE_DIR }}
+        key: ccache-${{ inputs.preset }}-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ccache-${{ inputs.preset }}-${{ runner.os }}-
+
+    - name: Stage doctest.h for preset
+      if: inputs.preset != '' && inputs.doctest == 'true'
+      shell: bash
+      env:
+        PRESET: ${{ inputs.preset }}
+      run: |
+        mkdir -p "$GITHUB_WORKSPACE/cpp/build/$PRESET/_deps/doctest/doctest"
+        cp "$TIRA_CACHE/doctest-2.4.12.h" "$GITHUB_WORKSPACE/cpp/build/$PRESET/_deps/doctest/doctest/doctest.h"

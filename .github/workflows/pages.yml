@@ -41,6 +41,9 @@ jobs:
           ruby-version: "3.3"
           bundler-cache: true
 
+      - name: Check JavaScript syntax
+        run: node --check assets/js/*.js
+
       - name: The asset hashes and figure modules are up to date
         run: python3 _scripts/asset-data.py --check
 
@@ -57,6 +60,39 @@ jobs:
           ruby -rjson -e 'n = JSON.parse(File.read("_site/search.json")).size; abort("empty search index") if n < 30; puts "search index: #{n} pages"'
           # C++ code can have "{{", so this only counts outside of code. "{%" is always an error.
           ruby -e 'bad = Dir["_site/**/*.html"].select { |f| t = File.read(f); t.include?("{%") || t.gsub(%r{<(pre|code)\b.*?</\1>}m, "").include?("{{") }; abort("unrendered Liquid in:\n#{bad.join("\n")}") if bad.any?'
+          # Verify internal fragment links (#anchor) resolve to an id on the target HTML page.
+          ruby -ruri -e '
+            base = File.expand_path("_site")
+            ids_of = {}
+            Dir["#{base}/**/*.html"].each do |f|
+              rel = f.delete_prefix(base)
+              html = File.read(f)
+              ids_of[rel] = html.scan(/\bid="([^"]+)"/).flatten.to_h { |id| [id, true] }
+            end
+            broken = []
+            Dir["#{base}/**/*.html"].each do |f|
+              rel = f.delete_prefix(base)
+              dir = File.dirname(rel)
+              File.read(f).scan(/href="([^"]+)"/).flatten.each do |href|
+                next if href.start_with?("http:", "https:", "mailto:", "javascript:", "#:~:") || !href.include?("#")
+                path, frag = href.split("#", 2)
+                next if frag.nil? || frag.empty? || frag.start_with?(":~:")
+                frag = URI.decode_www_form_component(frag) rescue frag
+                target = if path.empty?
+                  rel
+                else
+                  p = path.start_with?("/") ? path : File.expand_path(path, dir)
+                  p = p.sub(%r{\A/tira-2026}, "")
+                  ids_of.key?(p) ? p : ids_of.key?("#{p.chomp("/")}/index.html") ? "#{p.chomp("/")}/index.html" : ids_of.key?("#{p}.html") ? "#{p}.html" : nil
+                end
+                if target.nil? || !ids_of[target]&.key?(frag)
+                  broken << "#{rel} -> #{href}"
+                end
+              end
+            end
+            abort("broken internal anchors:\n#{broken.uniq.first(30).join("\n")}") if broken.any?
+            puts "internal anchors: ok (#{ids_of.size} pages)"
+          '
 
       - if: ${{ vars.DEPLOY_WITH_ACTIONS == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
