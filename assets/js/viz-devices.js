@@ -9,8 +9,8 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { register, reduced } = V;
-  const PLATE = new URL("plate-worker.js?v=8402f36566", document.currentScript.src);      // the worker of border-rows
-  const COLOURS = new URL("colours-worker.js?v=80247fde33", document.currentScript.src);  // the worker of k-means-on-gpus
+  const PLATE = new URL("plate-worker.js?v=2d03e4a450", document.currentScript.src);      // the worker of border-rows
+  const COLOURS = new URL("colours-worker.js?v=a2ecd77f11", document.currentScript.src);  // the worker of k-means-on-gpus
   const noGpu = /[?&]gpu=off\b/.test(location.search);                           // to test the pictures without a GPU
   const { Board, Points, Lines, tools, facts, film, swap, plural, comma, fixed, nb, range, rng, shuffle, ramp, chart, curve } = V.kit;
   // In a caption, a number and its unit stay on the same line.
@@ -1170,7 +1170,7 @@
     ];
     function text(f) {
       if (f.to <= 6) return SAY[f.to]();
-      if (f.to < 3 * ROUNDS) return "From now on, the film shows a whole round in each step. The colours move less and less, and fewer pixels change to another one.";
+      if (f.to < 3 * ROUNDS) return "From now on, the film shows a whole round in each step. The average square of the distance never grows, which means that the image only comes closer to the original.";
       return `Ten rounds have needed ten all-reduces with ${bytes()} bytes each, whereas the pixels, with ${pixels} bytes, have never left their GPUs.`;
     }
     function numbers(f) {

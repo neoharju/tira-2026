@@ -18,9 +18,9 @@
   const SPOT = 1 / (2 * 4.4 ** 2);                                      // the size of the torch, in squares
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, q) => a + (b - a) * q, soft = (x) => { const q = clamp(x, 0, 1); return q * q * (3 - 2 * q); };
 
-  // From cold steel to white heat, and for paper from white to dark red. The brightness only goes in one direction, so one can also read the map without its hues.
-  const HEAT = [[0, 27, 35, 56], [0.13, 46, 37, 84], [0.29, 104, 31, 94], [0.45, 172, 41, 70], [0.61, 226, 84, 38], [0.77, 250, 150, 42], [0.9, 254, 212, 106], [1, 255, 248, 226]];
-  const INK = [[0, 243, 245, 249], [0.16, 252, 232, 190], [0.36, 250, 190, 104], [0.58, 232, 112, 52], [0.8, 176, 40, 48], [1, 84, 14, 44]];
+  // From dark blue to yellow, with the colours of our other maps, and for paper from white to dark red. The brightness only goes in one direction, so one can also read the map without its hues.
+  const HEAT = [[0, 18, 27, 46], [0.13, 21, 44, 84], [0.29, 27, 84, 156], [0.43, 24, 142, 186], [0.56, 34, 184, 140], [0.7, 146, 206, 66], [0.84, 252, 208, 70], [1, 255, 252, 224]];
+  const INK = [[0, 243, 245, 249], [0.14, 255, 243, 168], [0.34, 252, 206, 58], [0.57, 240, 112, 46], [0.8, 206, 34, 40], [1, 112, 6, 18]];
   function ramp(stops) {
     const out = new Uint8ClampedArray(1024);
     for (let i = 0, k = 0; i < 256; i++) {

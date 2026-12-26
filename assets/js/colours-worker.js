@@ -31,58 +31,58 @@
   const along = (stops, t) => { let k = 0; while (k < stops.length - 2 && t > stops[k + 1][0]) k++; const [a, b] = [stops[k], stops[k + 1]]; return blend(a[1], b[1], soft((t - a[0]) / (b[0] - a[0]))); };
 
   // A bay in the evening: sky, clouds, two rows of hills, the sea with the light of the sun, and some pines.
-  const SKY = [[0, [34, 44, 104]], [0.3, [88, 66, 146]], [0.56, [198, 92, 134]], [0.78, [247, 140, 94]], [0.93, [255, 192, 112]], [1, [255, 216, 148]]], SEA = 0.6, SUN = [0.655, 0.525];
+  const SKY = [[0, [12, 34, 92]], [0.3, [22, 88, 158]], [0.54, [54, 160, 190]], [0.74, [162, 212, 170]], [0.88, [255, 218, 92]], [1, [255, 176, 48]]], CLOUD = [[0, [24, 74, 130]], [0.5, [96, 184, 204]], [0.78, [206, 226, 160]], [1, [255, 214, 90]]], SEA = 0.6, SUN = [0.655, 0.525];
   const PINES = [[0.035, 0.3, 0.05], [0.105, 0.42, 0.042], [0.165, 0.36, 0.045], [0.225, 0.52, 0.034], [0.905, 0.44, 0.042], [0.965, 0.33, 0.05]];
   function heaven(x, y, sun) {
     const t = y / SEA, d = far((x - SUN[0]) * (W / H), y - SUN[1]), near = exp(-d * 5.5);
-    let c = plus(along(SKY, t), [255, 180, 96], 0.42 * near);
+    let c = plus(along(SKY, t), [255, 190, 70], 0.42 * near);
     const n = clouds(x * 3 + 1.2 * clouds(x * 2, y * 5, 3), y * 10 + 3, 5), m = step(0.5, 0.72, n) * step(0.02, 0.24, t) * (1 - step(0.86, 1, t));
-    c = blend(c, blend([104, 66, 124], [255, 168, 122], clamp(1.7 * near + 0.55 * step(0.72, 0.56, n) + 0.25 * t, 0, 1)), 0.82 * m);
-    return sun ? blend(c, [255, 246, 220], step(0.047, 0.04, d)) : c;
+    c = blend(c, along(CLOUD, clamp(1.7 * near + 0.55 * step(0.72, 0.56, n) + 0.25 * t, 0, 1)), 0.82 * m);
+    return sun ? blend(c, [255, 250, 224], step(0.047, 0.04, d)) : c;
   }
   function bay(x, y) {
     let c;
     if (y < SEA) {
       c = heaven(x, y, true);
       const hills = SEA - 0.035 - 0.12 * clouds(x * 2.6 + 4, 1.5, 4) * step(0.62, 0.0, abs(x - 0.18)) - 0.1 * clouds(x * 3 + 9, 7.5, 4) * step(0.3, 0.02, abs(x - 0.98));
-      if (y > hills) c = blend([150, 92, 142], [226, 130, 122], step(0.05, 0.6, x) * 0.7);
+      if (y > hills) c = blend([30, 104, 156], [126, 206, 196], step(0.05, 0.6, x) * 0.7);
       const close = SEA + 0.02 - 0.17 * clouds(x * 3.4 + 21, 3.5, 5) * step(0.44, 0.02, x) - 0.13 * clouds(x * 4 + 2, 9.5, 4) * step(0.82, 1.0, x);
-      if (y > close) c = blend([70, 54, 106], [112, 72, 118], step(0, 0.09, y - close) * 0.6);
+      if (y > close) c = blend([16, 56, 96], [34, 100, 138], step(0, 0.09, y - close) * 0.6);
     } else {
       const s = (y - SEA) / (1 - SEA), wave = noise(x * 16 + 3, y * 150) - 0.5, up = SEA * (1 - 0.86 * s) + 0.05 * wave * s, side = x + 0.02 * wave;
-      c = plus(times(heaven(side, clamp(up, 0, SEA - 0.001), false), 0.8 - 0.34 * s), [14, 16, 40]);
-      c = plus(c, [255, 196, 128], 0.16 * (noise(x * 30, y * 210) - 0.5) * (1 - 0.5 * s));
+      c = plus(times(heaven(side, clamp(up, 0, SEA - 0.001), false), 0.96 - 0.46 * s), [0, 8, 24]);
+      c = plus(c, [255, 206, 110], 0.16 * (noise(x * 30, y * 210) - 0.5) * (1 - 0.5 * s));
       const path = exp(-(((x - SUN[0]) / (0.022 + 0.11 * s)) ** 2));
-      c = blend(c, [255, 214, 150], path * step(0.34, 0.62, noise(x * 22 + 7, y * 130)) * (0.95 - 0.35 * s));
+      c = blend(c, [255, 220, 124], path * step(0.34, 0.62, noise(x * 22 + 7, y * 130)) * (0.95 - 0.35 * s));
     }
     // the shore, and the pines on it
     const shore = 0.9 - 0.12 * step(0.42, 0.0, x) - 0.1 * step(0.8, 1.0, x) + 0.03 * clouds(x * 14, 2.2, 3);
     let dark = y > shore;
     for (const [px, top, wide] of PINES) { const u = (y - top) / (shore + 0.02 - top); if (u > 0 && u < 1.05) { const w = wide * u * (0.62 + 0.38 * (((u * 8.5) % 1) + 0.25 * noise(px * 90, y * 70))); if (abs(x - px) < w * (0.86 + 0.3 * noise(x * 120, y * 90)) || abs(x - px) < 0.0022) dark = true; } }
-    return dark ? blend([20, 22, 44], [44, 34, 62], 0.7 * clouds(x * 30, y * 40, 3) * step(shore + 0.12, shore, y)) : c;
+    return dark ? blend([8, 20, 38], [18, 44, 66], 0.7 * clouds(x * 30, y * 40, 3) * step(shore + 0.12, shore, y)) : c;
   }
 
-  // A still life: fruit on a table of wood, with one lamp at the top left.
+  // A still life: fruit on a painted table, with one lamp at the top left.
   const LAMP = [-0.4954, -0.6143, 0.6143];
   const FRUIT = [
-    // x, y, half width, half height, the colour, a second colour, the kind
+    // x, y, half width, half height, the colour, a second colour, the kind, the colour of the side without light (or it only gets darker)
     [0.335, 0.6, 0.205, 0.137, [44, 92, 142], [120, 168, 200], "bowl"],
-    [0.198, 0.48, 0.09, 0, [226, 118, 26], [250, 168, 60], "orange"],
-    [0.347, 0.428, 0.097, 0, [178, 26, 38], [232, 128, 62], "apple"],
-    [0.485, 0.495, 0.083, 0, [226, 124, 28], [252, 176, 66], "orange"],
-    [0.665, 0.715, 0.092, 0, [112, 158, 44], [206, 206, 92], "apple"],
-    [0.835, 0.765, 0.113, 0.098, [236, 196, 48], [252, 232, 130], "lemon"],
-    ...[[0.4, 0.846], [0.45, 0.86], [0.5, 0.85], [0.421, 0.895], [0.472, 0.907], [0.522, 0.893], [0.446, 0.944], [0.496, 0.949], [0.37, 0.882]].map(([x, y], i) => [x, y, 0.03, 0, i % 3 ? [70, 32, 92] : [96, 38, 96], [150, 104, 176], "grape"]),
+    [0.198, 0.48, 0.09, 0, [244, 126, 22], [255, 178, 58], "orange", [208, 70, 22]],
+    [0.347, 0.428, 0.097, 0, [206, 30, 42], [250, 178, 66], "apple", [140, 16, 28]],
+    [0.485, 0.495, 0.083, 0, [244, 130, 24], [255, 184, 62], "orange", [208, 70, 22]],
+    [0.665, 0.715, 0.092, 0, [112, 172, 44], [214, 218, 92], "apple", [30, 98, 62]],
+    [0.835, 0.765, 0.113, 0.098, [246, 206, 48], [255, 236, 130], "lemon", [226, 146, 20]],
+    ...[[0.4, 0.846], [0.45, 0.86], [0.5, 0.85], [0.421, 0.895], [0.472, 0.907], [0.522, 0.893], [0.446, 0.944], [0.496, 0.949], [0.37, 0.882]].map(([x, y], i) => [x, y, 0.03, 0, i % 3 ? [26, 62, 138] : [34, 78, 160], [118, 168, 232], "berry"]),
   ].map((f) => [f[0], f[1], f[2], f[3] || (f[2] * W) / H, ...f.slice(4)]);
   function table(x, y) {
     let c;
-    if (y < 0.56) { const l = exp(-(((x - 0.24) / 0.62) ** 2) - ((y - 0.12) / 0.55) ** 2); c = blend([52, 62, 58], [156, 158, 132], l); c = plus(c, [30, 30, 26], clouds(x * 7, y * 7, 4) - 0.5); }
-    else { const v = (y - 0.56) / 0.44, plank = floor((x - 0.5) * (2.4 - 0.7 * v) * 1.6 + 20), grain = clouds((x - 0.5) * (2.4 - 0.7 * v) * 26 + plank * 9, y * 3.2 + plank * 5, 4); c = blend([104, 62, 36], [186, 126, 76], grain * 0.9 + 0.1 * lattice(plank, 3)); c = times(c, 0.62 + 0.5 * exp(-(((x - 0.36) / 0.6) ** 2)) + 0.1 * v); if (y < 0.572) c = times(c, 0.72); }
+    if (y < 0.56) { const l = exp(-(((x - 0.24) / 0.62) ** 2) - ((y - 0.12) / 0.55) ** 2); c = blend([38, 88, 106], [98, 166, 172], l); c = plus(c, [22, 32, 32], clouds(x * 7, y * 7, 4) - 0.5); }
+    else { const v = (y - 0.56) / 0.44, plank = floor((x - 0.5) * (2.4 - 0.7 * v) * 1.6 + 20), grain = clouds((x - 0.5) * (2.4 - 0.7 * v) * 26 + plank * 9, y * 3.2 + plank * 5, 4); c = blend([42, 66, 98], [84, 114, 150], grain * 0.9 + 0.1 * lattice(plank, 3)); c = times(c, 0.62 + 0.5 * exp(-(((x - 0.36) / 0.6) ** 2)) + 0.1 * v); if (y < 0.572) c = times(c, 0.72); }
     // the shadows, which fall to the right
     let shade = 1;
     for (const [fx, fy, a, b, , , kind] of FRUIT) if (kind !== "orange" && !(kind === "apple" && fy < 0.6)) { const d = far((x - fx - 0.42 * a) / (1.25 * a), (y - fy - 0.86 * b) / (0.42 * b)); shade *= 1 - 0.55 * step(1.25, 0.35, d); }
     if (y > 0.5) c = times(c, shade);
-    for (const [fx, fy, a, b, one, two, kind] of FRUIT) {
+    for (const [fx, fy, a, b, one, two, kind, dusk] of FRUIT) {
       let u = (x - fx) / a, v = (y - fy) / b;
       if (kind === "bowl" && v < 0) continue;
       if (kind === "lemon") { const q = 0.35; [u, v] = [u * cos(q) + v * sin(q), v * cos(q) - u * sin(q)]; u /= 1 + 0.16 * step(0.75, 1, abs(u)); }
@@ -91,12 +91,12 @@
       const z = sqrt(1 - r * r), n = [u, v, z], bump = kind === "orange" || kind === "lemon" ? 0.5 * (noise(x * 230, y * 150) - 0.5) : 0, light = clamp(n[0] * LAMP[0] + n[1] * LAMP[1] + n[2] * LAMP[2] + 0.24 * bump, 0, 1);
       const skin = kind === "apple" ? step(0.42, 0.8, clouds(u * 2.4 + fx * 40, v * 1.2 + 3, 4) + 0.24 * v * (fy > 0.6 ? 1 : 0.7)) : kind === "bowl" ? step(0.12, 0.05, abs(v - 0.3)) * 0.9 : 0.4 * light;
       const shine = clamp((n[0] * LAMP[0] + n[1] * LAMP[1] + n[2] * (LAMP[2] + 1)) / 1.7968, 0, 1);
-      c = times(blend(one, two, skin), 0.2 + 0.98 * light);
-      c = plus(c, [104, 74, 48], 0.32 * clamp(v, 0, 1) * (1 - z));                       // light from the table
-      c = plus(c, [255, 250, 236], (kind === "bowl" || kind === "apple" ? 0.8 : kind === "grape" ? 0.6 : 0.3) * shine ** (kind === "orange" || kind === "lemon" ? 26 : 70));
+      c = blend(one, two, skin); c = dusk ? blend(dusk, c, clamp(1.3 * light, 0, 1)) : times(c, 0.2 + 0.98 * light);
+      c = plus(c, [48, 76, 112], 0.32 * clamp(v, 0, 1) * (1 - z));                       // light from the table
+      c = plus(c, [255, 250, 236], (kind === "bowl" || kind === "apple" ? 0.8 : kind === "berry" ? 0.6 : 0.3) * shine ** (kind === "orange" || kind === "lemon" ? 26 : 70));
       if (kind === "apple" && far(u, (v + 0.86) * 2.6) < 0.32) c = times(c, 0.62);
     }
-    for (const [fx, fy, a, b, , , kind] of FRUIT) if (kind === "apple") { const v = (y - fy) / b, u = (x - fx) / a; if (v > -1.28 && v < -0.8 && abs(u - 0.3 * (v + 0.8) ** 2 * 3) < 0.045) c = [66, 44, 28]; }
+    for (const [fx, fy, a, b, , , kind] of FRUIT) if (kind === "apple") { const v = (y - fy) / b, u = (x - fx) / a; if (v > -1.28 && v < -0.8 && abs(u - 0.3 * (v + 0.8) ** 2 * 3) < 0.045) c = [24, 62, 40]; }
     if (abs(y - 0.6) < 0.008 && abs(x - 0.335) < 0.19) c = blend(c, [170, 206, 226], 0.7);
     return c;
   }
@@ -124,7 +124,7 @@
     return { pixels, place, parts };
   }
   function solve(image, k, seed) {
-    const rand = rng(1000 * k + 31 * seed + 5), { pixels, place, parts } = image, rounds = [];
+    const rand = rng(1000 * k + 31 * seed + 14), { pixels, place, parts } = image, rounds = [];
     // The first palette: the colours of some pixels, all different, from dark to bright.
     const chosen = [], used = new Set(), light = (i) => 0.3 * pixels[3 * i] + 0.59 * pixels[3 * i + 1] + 0.11 * pixels[3 * i + 2];
     while (chosen.length < k) { const i = floor(rand() * N), key = (pixels[3 * i] << 16) | (pixels[3 * i + 1] << 8) | pixels[3 * i + 2]; if (!used.has(key)) { used.add(key); chosen.push(i); } }
@@ -180,7 +180,7 @@
 
   /* ================================================================ the cube of all colours
      Red goes to the right, green goes up, blue goes to the back, and then everything is turned. */
-  const DEPTH = 2.7;
+  const DEPTH = 2.7, AXES = [[0.95, 0.3, 0.28], [0.18, 0.76, 0.42], [0.2, 0.55, 0.98]];
   const turned = (yaw, pitch) => { const a = cos(yaw), b = sin(yaw), c = cos(pitch), d = sin(pitch); return [a, 0, b, d * b, c, -d * a, -c * b, d, c * a]; };
   function spot(t, [cx, cy, size], r, g, b) {
     r -= 0.5; g -= 0.5; b = 0.5 - b;
@@ -251,10 +251,10 @@
     if (scan > 0 && scan < 1) for (let g = 0; g < GPUS; g++) put(2, ix + iw * scan, iy + g * (ih + gap) + 1, ix + iw * scan, iy + g * (ih + gap) + ih - 1, 0, 2, WHITE, 0.95);
     if (r === 0 && scan < 0.3) run.chosen.forEach((i, j) => { const y = floor(i / W); put(3, ix + (((i % W) + 0.5) / W) * iw, iy + (y / ROWS) * ih + floor(y / ROWS) * gap, (k > 16 ? 2.6 : 4.6) * (1 - soft(scan / 0.3)), 0, 0, 0, colour(old, j), 1); });
 
-    /* --- the cube: the edges at the back, then the points, then the rest */
+    /* --- the cube: the edges at the back, then the points, then the rest. The three edges from the black corner show red, green and blue. */
     const T = turned(s.yaw, s.pitch), corner = (a) => [a & 1, (a >> 1) & 1, (a >> 2) & 1], front = [];
     for (let a = 0; a < 8; a++) for (let bit = 1; bit < 8; bit *= 2) if (!(a & bit)) {
-      const p = corner(a), q = corner(a | bit), u = spot(T, view.cube, ...p), v = spot(T, view.cube, ...q), e = [2, u[0], u[1], v[0], v[1], 0, 1.4, lift(p, tint.dark), 0.75, lift(q, tint.dark), 0.75];
+      const p = corner(a), q = corner(a | bit), u = spot(T, view.cube, ...p), v = spot(T, view.cube, ...q), e = a ? [2, u[0], u[1], v[0], v[1], 0, 1.2, line, 0.4, line, 0.4] : [2, u[0], u[1], v[0], v[1], 0, 2, line, 0.5, AXES[bit >> 1], 0.95];
       if (u[2] + v[2] < 0) put(...e); else front.push(e);
     }
     s.split = n;
