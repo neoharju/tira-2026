@@ -452,15 +452,29 @@ jobs:
           sudo apt-get install -y --no-install-recommends "libomp-${CLANG_VER}-dev" "libclang-rt-${CLANG_VER}-dev" bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
+      # The runner has no systemd for its user, so there is no memory limit here. All other limits work.
       - name: Grade the starting code of week 1
+        env:
+          TIRA_MEMORY: none
         run: |
-          TIRA_GCC="$GCC16/bin/g++" TIRA_CACHE="$TIRA_CACHE" cpp/grader/grade.sh --week 1 --submission cpp/week01 --out results-1 --timeout 900 --cpus 0-1 --threads 2
+          status=0
+          TIRA_GCC="$GCC16/bin/g++" cpp/grader/grade.sh --week 1 --submission cpp/week01 --out results-1 --timeout 900 --cpus 0-1 --threads 2 || status=$?
+          [ "$status" = 1 ]  # the grading works, and tasks fail
           grep -q "^task8 *failed *failed" results-1/summary.txt
           grep -q "^points: 0" results-1/summary.txt
 
       - name: Grade the starting code of week 17
+        env:
+          TIRA_MEMORY: none
         run: |
           mkdir -p submission && cp cpp/week17/task*.cpp submission/
-          TIRA_GCC="$GCC16/bin/g++" TIRA_CACHE="$TIRA_CACHE" cpp/grader/grade.sh --week 17 --submission submission --out results --runs 1 --timeout 900 --cpus 0-1 --threads 2
+          status=0
+          TIRA_GCC="$GCC16/bin/g++" cpp/grader/grade.sh --week 17 --submission submission --out results --runs 1 --timeout 900 --cpus 0-1 --threads 2 || status=$?
+          [ "$status" = 1 ]
           grep -q "^task8 " results/summary.txt
           grep -q "^task3 *pass *pass" results/summary.txt
+
+      - name: Grade a submission that attacks the grader
+        env:
+          TIRA_MEMORY: none
+        run: TIRA_GCC="$GCC16/bin/g++" cpp/grader/test_grade.sh
