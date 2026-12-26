@@ -3,8 +3,8 @@ add_library(w32 STATIC
 target_link_libraries(w32 PUBLIC common)
 target_include_directories(w32 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_executable(w32_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w32_test PRIVATE w32 doctest::doctest)
+add_executable(w32_test test.cpp)
+target_link_libraries(w32_test PRIVATE w32 tira_test_main doctest::doctest)
 
 add_executable(w32_bench bench.cpp)
 target_link_libraries(w32_bench PRIVATE w32)

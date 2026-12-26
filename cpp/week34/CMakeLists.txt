@@ -22,8 +22,8 @@ endif()
 target_link_libraries(w34_simd PRIVATE common)
 target_include_directories(w34_simd PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_executable(w34_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w34_test PRIVATE w34 w34_simd doctest::doctest)
+add_executable(w34_test test.cpp)
+target_link_libraries(w34_test PRIVATE w34 w34_simd tira_test_main doctest::doctest)
 
 add_executable(w34_bench bench.cpp)
 target_link_libraries(w34_bench PRIVATE w34 w34_simd)

@@ -16,6 +16,7 @@ on:
       - "_material_2/**"
       - "_scripts/chapter-code.py"
       - ".github/workflows/cpp.yml"
+      - ".github/actions/setup-cpp-toolchain/**"
   pull_request:
     paths:
       - "cpp/**"
@@ -24,6 +25,7 @@ on:
       - "_material_2/**"
       - "_scripts/chapter-code.py"
       - ".github/workflows/cpp.yml"
+      - ".github/actions/setup-cpp-toolchain/**"
   workflow_dispatch:
 
 permissions:
@@ -84,7 +86,7 @@ jobs:
 
             for f in "${changed[@]}"; do
               case "$f" in
-                .github/workflows/cpp.yml)
+                .github/workflows/cpp.yml|.github/actions/setup-cpp-toolchain/*)
                   cpp=true
                   examples=true
                   all_examples=true
@@ -182,42 +184,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set cache paths
-        run: |
-          echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
-          echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
-
-      - name: Restore GCC 16
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - uses: ./.github/actions/setup-cpp-toolchain
         with:
-          path: ${{ env.GCC16 }}
-          key: gcc-16.2-${{ runner.os }}-v1
-          fail-on-cache-miss: true
-
-      - name: Restore doctest.h
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ env.TIRA_CACHE }}
-          key: doctest-2.4.12-v1
-          fail-on-cache-miss: true
-
-      - name: Install ccache
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ccache
-
-      - name: Cache ccache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-gcc-release-ubuntu-26.04-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache-gcc-release-ubuntu-26.04-
-
-      - name: Stage doctest.h
-        run: |
-          mkdir -p build/release/_deps/doctest/doctest
-          cp "$TIRA_CACHE/doctest-2.4.12.h" build/release/_deps/doctest/doctest/doctest.h
+          preset: release
 
       - name: Release build (warnings are errors)
         run: |
@@ -229,11 +198,19 @@ jobs:
           cmake --build --preset release -j "$(nproc)"
           ccache -s
 
-      - name: Weeks 1-16 have 8 tests each
-        run: test "$(ctest --preset release -N -R '^w(0[1-9]|1[0-6])\.' | grep -c 'Test *#')" = 128
-
-      - name: Release tests that the starting code must pass
-        run: ctest --preset release -R "^w17\.|loader" --timeout 600
+      - name: Verify CTest discovery and expected starter-code outcomes
+        # Public weeks (other than week 17's baseline tasks and loaders) are unsolved starter stubs:
+        # verify every CPU week registers its tests, baseline tests pass, and unsolved stubs fail cleanly.
+        run: |
+          test "$(ctest --preset release -N -R '^w(0[1-9]|1[0-6])\.' | grep -c 'Test *#')" = 128
+          test "$(ctest --preset release -N -R '^w49\.' | grep -c 'Test *#')" = 7
+          ctest --preset release -R "^w17\.|loader" --output-on-failure --timeout 600
+          for stub in '^w01\.task1$' '^w18\.task1$' '^w49\.task1$'; do
+            if ctest --preset release -R "$stub" --timeout 60; then
+              echo "Starter stub $stub passed unexpectedly" >&2
+              exit 1
+            fi
+          done
 
       - name: The benchmark harness, with new inputs in each round
         run: TIRA_SEED=random ./build/release/week17/w17_bench | tee bench.txt || true; grep -q "task8 prefix_sum" bench.txt
@@ -258,42 +235,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set cache paths
-        run: |
-          echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
-          echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
-
-      - name: Restore GCC 16
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - uses: ./.github/actions/setup-cpp-toolchain
         with:
-          path: ${{ env.GCC16 }}
-          key: gcc-16.2-${{ runner.os }}-v1
-          fail-on-cache-miss: true
-
-      - name: Restore doctest.h
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ env.TIRA_CACHE }}
-          key: doctest-2.4.12-v1
-          fail-on-cache-miss: true
-
-      - name: Install ccache
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ccache
-
-      - name: Cache ccache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-gcc-debug-ubuntu-26.04-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache-gcc-debug-ubuntu-26.04-
-
-      - name: Stage doctest.h
-        run: |
-          mkdir -p build/debug/_deps/doctest/doctest
-          cp "$TIRA_CACHE/doctest-2.4.12.h" build/debug/_deps/doctest/doctest/doctest.h
+          preset: debug
 
       - name: Debug build (AddressSanitizer + UndefinedBehaviorSanitizer)
         run: |
@@ -306,7 +250,7 @@ jobs:
           ccache -s
 
       - name: Debug tests that the starting code must pass
-        run: ctest --preset debug -R "^w17\.task[2-8]$|loader" --timeout 600
+        run: ctest --preset debug -R "^w17\.task[2-8]$|loader" --output-on-failure --timeout 600
 
   tsan:
     needs: [changes, toolchain]
@@ -328,34 +272,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set cache path
-        run: echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
-
-      - name: Restore doctest.h
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - uses: ./.github/actions/setup-cpp-toolchain
         with:
-          path: ${{ env.TIRA_CACHE }}
-          key: doctest-2.4.12-v1
-          fail-on-cache-miss: true
-
-      - name: LLVM OpenMP, sanitizer runtimes, and ccache
-        run: |
-          CLANG_VER=$(clang++ --version | sed -n 's/.*version \([0-9]*\)\..*/\1/p')
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends "libomp-${CLANG_VER}-dev" "libclang-rt-${CLANG_VER}-dev" ccache
-
-      - name: Cache ccache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-tsan-ubuntu-26.04-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache-tsan-ubuntu-26.04-
-
-      - name: Stage doctest.h
-        run: |
-          mkdir -p build/tsan/_deps/doctest/doctest
-          cp "$TIRA_CACHE/doctest-2.4.12.h" build/tsan/_deps/doctest/doctest/doctest.h
+          gcc16: "false"
+          preset: tsan
+          clang-omp: "true"
 
       - name: ThreadSanitizer build (warnings are errors)
         run: |
@@ -372,13 +293,20 @@ jobs:
           if [ -f "/usr/lib/llvm-${CLANG_VER}/lib/libarcher.so" ]; then
             export OMP_TOOL_LIBRARIES="/usr/lib/llvm-${CLANG_VER}/lib/libarcher.so"
           fi
-          ctest --preset tsan -R "^w17\." --timeout 900
+          ctest --preset tsan -R "^w17\." --output-on-failure --timeout 900
 
   examples:
     needs: [changes, toolchain]
     if: needs.changes.outputs.examples == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPRESS: "true"
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -388,15 +316,10 @@ jobs:
         with:
           python-version: "3.14"
 
-      - name: The folder of GCC 16
-        run: echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
-
-      - name: Restore GCC 16
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - uses: ./.github/actions/setup-cpp-toolchain
         with:
-          path: ${{ env.GCC16 }}
-          key: gcc-16.2-${{ runner.os }}-v1
-          fail-on-cache-miss: true
+          doctest: "false"
+          preset: examples
 
       - name: The examples of the chapters agree with the text
         env:
@@ -425,32 +348,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set cache paths
-        # Full paths without "..": the cache action rejects ".." and the grader sandbox cannot follow it.
-        run: |
-          echo "GCC16=$(realpath "$GITHUB_WORKSPACE/..")/gcc16" >> "$GITHUB_ENV"
-          echo "TIRA_CACHE=$(realpath "$GITHUB_WORKSPACE/..")/tira-cache" >> "$GITHUB_ENV"
-
-      - name: Restore GCC 16
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - uses: ./.github/actions/setup-cpp-toolchain
         with:
-          path: ${{ env.GCC16 }}
-          key: gcc-16.2-${{ runner.os }}-v1
-          fail-on-cache-miss: true
-
-      - name: Restore doctest.h
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ env.TIRA_CACHE }}
-          key: doctest-2.4.12-v1
-          fail-on-cache-miss: true
-
-      - name: LLVM OpenMP, sanitizer runtimes, bubblewrap, and user namespaces for the sandbox
-        run: |
-          CLANG_VER=$(clang++ --version | sed -n 's/.*version \([0-9]*\)\..*/\1/p')
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends "libomp-${CLANG_VER}-dev" "libclang-rt-${CLANG_VER}-dev" bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          clang-omp: "true"
+          bubblewrap: "true"
 
       # The runner has no systemd for its user, so there is no memory limit here. All other limits work.
       - name: Grade the starting code of week 1

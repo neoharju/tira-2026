@@ -6,23 +6,11 @@
 #include <limits>
 
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w17;
-
-namespace {
-// Runs f once with each of these OpenMP thread counts, then restores the default.
-template <class F>
-void with_thread_counts(F f) {
-    int saved = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(t);
-        CAPTURE(t);
-        f();
-    }
-    omp_set_num_threads(saved);
-}
-}  // namespace
+using tira::test::with_thread_counts;
 
 TEST_CASE("task1: moving average") {
     for (std::size_t n : {0, 1, 2, 7, 64, 1000}) {

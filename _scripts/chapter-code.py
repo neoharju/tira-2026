@@ -45,8 +45,11 @@ or nvcc (CUDA 13.5), and $CXX is the compiler for the host. The computer needs
 a GPU to run the examples.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -250,6 +253,7 @@ def main():
     parser.add_argument("chapter")
     parser.add_argument("--keep", help="a folder for the programs")
     parser.add_argument("--only", choices=["cpp", "python"])
+    parser.add_argument("-j", "--jobs", type=int, default=min(8, os.cpu_count() or 1), help="parallel C++ build jobs")
     parser.add_argument("-v", action="store_true", help="also show the output that the text does not have")
     args = parser.parse_args()
     text = Path(args.chapter).read_text()
@@ -264,19 +268,22 @@ def main():
     found = blocks(re.sub(r"{%\s*(?:end)?raw\s*%}", "", text))
     folder = Path(args.keep) if args.keep else Path(tempfile.mkdtemp(prefix="chapter-code-"))
     folder.mkdir(parents=True, exist_ok=True)
+    try:
+        # A note stands before the first block of a pair, and it is for both.
+        notes, second = [], False
+        for i, b in enumerate(found):
+            second = bool(i and b[4] and not second and {b[1], found[i - 1][1]} == {"cpp", "python"})
+            notes.append(notes[-1] if second and not b[3] else b[3])
 
-    # A note stands before the first block of a pair, and it is for both.
-    notes, second = [], False
-    for i, b in enumerate(found):
-        second = bool(i and b[4] and not second and {b[1], found[i - 1][1]} == {"cpp", "python"})
-        notes.append(notes[-1] if second and not b[3] else b[3])
-
-    if args.only != "cpp":
-        run_python(found, notes, report, folder)
-    if args.only != "python":
-        run_cpp(found, notes, report, folder)
-    print(f"{args.chapter}: {report.good} examples agree with the text, {report.bad} do not")
-    return 1 if report.bad else 0
+        if args.only != "cpp":
+            run_python(found, notes, report, folder)
+        if args.only != "python":
+            run_cpp(found, notes, report, folder, max(1, args.jobs))
+        print(f"{args.chapter}: {report.good} examples agree with the text, {report.bad} do not")
+        return 1 if report.bad else 0
+    finally:
+        if not args.keep:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def run_python(found, notes, report, folder):
@@ -312,9 +319,28 @@ def run_python(found, notes, report, folder):
             report.compare(line, "python", got[line], want)
 
 
-def run_cpp(found, notes, report, folder):
+def build_cpp_target(cxx_cmd, flags, extra, src, exe, gpu, use_ccache):
+    """Compile a C++ source into an executable, using -c + link on CPU so ccache can cache objects."""
+    if gpu:
+        return subprocess.run([*cxx_cmd, *flags, *extra, "-o", str(exe), str(src)], capture_output=True, text=True)
+    obj = exe.with_suffix(".o")
+    compile_prefix = ["ccache", *cxx_cmd] if use_ccache else cxx_cmd
+    c = subprocess.run([*compile_prefix, *flags, *extra, "-c", str(src), "-o", str(obj)], capture_output=True, text=True)
+    if c.returncode:
+        return c
+    link_flags = [f for f in [*flags, *extra] if f.startswith(("-g", "-fsanitize=", "-fno-sanitize-recover=", "-fcontracts"))]
+    l = subprocess.run([*cxx_cmd, *link_flags, str(obj), "-o", str(exe)], capture_output=True, text=True)
+    if c.stderr or l.stderr:
+        return subprocess.CompletedProcess(l.args, l.returncode, l.stdout, (c.stderr + l.stderr))
+    return l
+
+
+def run_cpp(found, notes, report, folder, jobs=1):
     gpu = "/_material_6/" in str(Path(report.name).resolve())
-    cxx, suffix, headers = (os.environ.get("CUDACXX", "nvcc"), ".cu", HEADERS + CUDA_HEADERS) if gpu else (os.environ.get("CXX", "g++"), ".cpp", HEADERS)
+    cxx_raw = os.environ.get("CUDACXX", "nvcc") if gpu else os.environ.get("CXX", "g++")
+    cxx_cmd = shlex.split(cxx_raw)
+    use_ccache = not gpu and shutil.which("ccache") is not None and Path(cxx_cmd[0]).name != "ccache"
+    suffix, headers = (".cu", HEADERS + CUDA_HEADERS) if gpu else (".cpp", HEADERS)
     flags = ["-std=c++23", "-ccbin", os.environ.get("CXX", "g++"), "-arch=native", "-O1", "-g", "-lineinfo"] if gpu else ["-std=c++23", "-O1", "-g", "-Wall", "-Wno-sign-compare", "-Wextra", "-Wpedantic", "-Wshadow", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
     unused = [] if gpu else ["-Wno-unused-variable", "-Wno-unused-but-set-variable"]
     include = "".join("#include <%s>\n" % h for h in headers)
@@ -405,13 +431,29 @@ def run_cpp(found, notes, report, folder):
             out.append(f'    std::fputs("\\x01" "{line}\\n", stdout); block_{line}::run(); std::fflush(stdout);\n')
             ask.append((i, line))
     out.append("}\n")
-    (folder / f"all{suffix}").write_text("".join(out))
+    all_src = folder / f"all{suffix}"
+    all_exe = folder / "all"
+    all_src.write_text("".join(out))
+
+    build_jobs = [(0, all_src, all_exe, unused)]
+    prog_specs = []
+    for i, line, code in programs:
+        exe = folder / f"program_{line}"
+        src = exe.with_suffix(suffix)
+        src.write_text(code + "\n")
+        more = ["-std=c++26", "-fcontracts"] if "c++26" in notes[i] else []
+        build_jobs.append((line, src, exe, more))
+        prog_specs.append((i, line, exe))
+
     env = dict(os.environ, UBSAN_OPTIONS="print_stacktrace=1")
-    r = subprocess.run([cxx, *flags, *unused, "-o", str(folder / "all"), str(folder / f"all{suffix}")], capture_output=True, text=True)
-    if r.returncode or r.stderr.strip():
-        report.fail(0, "cpp", "the compiler says:\n" + textwrap.indent(r.stderr[:6000], "    "))
-    if not r.returncode and ask:
-        r = subprocess.run([str(folder / "all")], capture_output=True, text=True, timeout=300, env=env)
+    with ThreadPoolExecutor(max_workers=min(jobs, len(build_jobs))) as pool:
+        built = list(pool.map(lambda j: build_cpp_target(cxx_cmd, flags, j[3], j[1], j[2], gpu, use_ccache), build_jobs))
+
+    r_all = built[0]
+    if r_all.returncode or r_all.stderr.strip():
+        report.fail(0, "cpp", "the compiler says:\n" + textwrap.indent(r_all.stderr[:6000], "    "))
+    if not r_all.returncode and ask:
+        r = subprocess.run([str(all_exe)], capture_output=True, text=True, timeout=300, env=env)
         got = dict((int(p.split("\n", 1)[0]), p.split("\n", 1)[1]) for p in r.stdout.split("\x01")[1:] if p)
         if r.returncode:
             report.fail(0, "cpp", "the program stopped:\n" + textwrap.indent(r.stderr[:3000], "    "))
@@ -421,16 +463,13 @@ def run_cpp(found, notes, report, folder):
                 report.fail(line, "cpp", "did not run")
             else:
                 report.compare(line, "cpp", got[line].split("\x02")[-1], want)
-    for i, line, code in programs:
-        name = folder / f"program_{line}"
-        name.with_suffix(suffix).write_text(code + "\n")
-        more = ["-std=c++26", "-fcontracts"] if "c++26" in notes[i] else []
-        r = subprocess.run([cxx, *flags, *more, "-o", str(name), str(name) + suffix], capture_output=True, text=True)
-        if r.returncode or r.stderr.strip():
-            report.fail(line, "cpp", "the compiler says:\n" + textwrap.indent(r.stderr[:3000], "    "))
-        if r.returncode or "compile" in notes[i]:
+
+    for (i, line, exe), r_build in zip(prog_specs, built[1:]):
+        if r_build.returncode or r_build.stderr.strip():
+            report.fail(line, "cpp", "the compiler says:\n" + textwrap.indent(r_build.stderr[:3000], "    "))
+        if r_build.returncode or "compile" in notes[i]:
             continue
-        r = subprocess.run([str(name)], capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120, env=env)
         want = expected_of(found, i, "cpp", False) if "any-output" not in notes[i] else None
         if "stops" in notes[i] and not r.returncode:
             report.fail(line, "cpp", "this should stop with an error, but it does not")

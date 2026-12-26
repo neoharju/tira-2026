@@ -11,8 +11,8 @@ set_source_files_properties(task1_radix.cpp task2_parallel_radix.cpp task3_sort1
                             task5_partition_inplace.cpp task6_quicksort.cpp task7_samplesort.cpp task8_merge.cpp
                             PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w35_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w35_test PRIVATE w35 doctest::doctest)
+add_executable(w35_test test.cpp)
+target_link_libraries(w35_test PRIVATE w35 tira_test_main doctest::doctest)
 
 add_executable(w35_bench bench.cpp)
 target_link_libraries(w35_bench PRIVATE w35)

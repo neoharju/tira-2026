@@ -6,9 +6,6 @@
 // read (Guarded, below), and some begin directly after one. A load outside the text
 // stops the program, in each preset.
 #include <doctest/doctest.h>
-#include <omp.h>
-#include <sys/mman.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <bit>
@@ -18,8 +15,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
-#include <memory>
-#include <new>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,10 +24,14 @@
 #include "lz4.hpp"
 #include "powers.hpp"
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "utf8.hpp"
 
 using namespace w37;
 using namespace std::string_view_literals;
+using tira::test::Guarded;
+using tira::test::Side;
+using tira::test::with_thread_counts;
 
 namespace {
 
@@ -41,55 +40,6 @@ constexpr bool optimized = true;
 #else
 constexpr bool optimized = false;  // the debug build is slow: it runs fewer random tests
 #endif
-
-enum class Side { end, begin };
-
-// An array of n values with a page without access next to it: directly after the
-// last value (Side::end), or directly before the first one (Side::begin).
-template <class T>
-class Guarded {
-public:
-    explicit Guarded(std::size_t n, Side side = Side::end) : n_(n) {
-        const auto page = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
-        const std::size_t data_bytes = (n * sizeof(T) + page - 1) / page * page;
-        bytes_ = data_bytes + 2 * page;
-        void* p = mmap(nullptr, bytes_, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (p == MAP_FAILED) throw std::bad_alloc();
-        base_ = static_cast<std::byte*>(p);
-        if (mprotect(base_, page, PROT_NONE) != 0 || mprotect(base_ + page + data_bytes, page, PROT_NONE) != 0) {
-            munmap(base_, bytes_);
-            throw std::bad_alloc();
-        }
-        const std::size_t byte_offset = side == Side::begin ? page : page + data_bytes - n * sizeof(T);
-        data_ = reinterpret_cast<T*>(base_ + byte_offset);
-        std::uninitialized_value_construct_n(data_, n);
-    }
-    template <class Range>
-    static Guarded copy(const Range& values, Side side = Side::end) {
-        return Guarded(values, side, 0);
-    }
-    ~Guarded() { munmap(base_, bytes_); }
-    Guarded(const Guarded&) = delete;
-    Guarded& operator=(const Guarded&) = delete;
-
-    std::size_t size() const { return n_; }
-    T* data() { return data_; }
-    const T* data() const { return data_; }
-    T* begin() { return data_; }
-    T* end() { return data_ + n_; }
-    const T* begin() const { return data_; }
-    const T* end() const { return data_ + n_; }
-    T& operator[](std::size_t i) { return data_[i]; }
-
-private:
-    template <class Range>
-    Guarded(const Range& values, Side side, int) : Guarded(std::size(values), side) {
-        std::copy(std::begin(values), std::end(values), data_);
-    }
-    std::size_t n_, bytes_ = 0;
-    std::byte* base_ = nullptr;
-    T* data_ = nullptr;
-};
 
 std::string_view view(const Guarded<char>& g) { return {g.data(), g.size()}; }
 
@@ -105,17 +55,6 @@ std::vector<std::size_t> text_sizes() {
     for (std::size_t n = 0; n <= 200; ++n) s.push_back(n);
     for (std::size_t n : {255, 256, 257, 1000, 4096, 10'001}) s.push_back(n);
     return s;
-}
-
-template <class F>
-void with_thread_counts(F f) {
-    const int saved = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(t);
-        CAPTURE(t);
-        f();
-    }
-    omp_set_num_threads(saved);
 }
 
 }  // namespace

@@ -80,8 +80,8 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
   endforeach()
 endif()
 
-add_executable(w33_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w33_test PRIVATE w33 w33_vm_plain w33_vm_count doctest::doctest)
+add_executable(w33_test test.cpp)
+target_link_libraries(w33_test PRIVATE w33 w33_vm_plain w33_vm_count tira_test_main doctest::doctest)
 
 add_executable(w33_bench bench.cpp)
 target_link_libraries(w33_bench PRIVATE w33 ${w33_vms})

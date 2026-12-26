@@ -4,7 +4,7 @@ if(TIRA_GPU)
   target_link_libraries(w49 PUBLIC gpu_common)
   target_include_directories(w49 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
   add_executable(w49_test test_gpu.cpp ../common/gpu_test_main.cpp)
-  target_link_libraries(w49_test PRIVATE w49 doctest::doctest)
+  target_link_libraries(w49_test PRIVATE w49 tira_test_main doctest::doctest)
   add_executable(w49_bench bench_gpu.cpp)
   target_link_libraries(w49_bench PRIVATE w49)
   if(TIRA_GPU_CHECK)
@@ -29,7 +29,7 @@ target_include_directories(w49 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The simple versions and the first two tasks are compiled without automatic vectorization.
 set_source_files_properties(baseline.cpp task1_gate.cpp task2_gate_simd.cpp PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w49_test test.cpp ../common/test_main.cpp)
+add_executable(w49_test test.cpp)
 target_link_libraries(w49_test PRIVATE w49 doctest::doctest)
 
 add_executable(w49_bench bench.cpp)
