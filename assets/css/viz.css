@@ -143,7 +143,6 @@ html.dark .viz {
   min-width: 0;
   padding: .3rem .75rem .9rem;
 }
-.vz-svg { display: block; width: 100%; margin-inline: auto; height: auto; max-height: 460px; overflow: visible; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .viz-side { display: grid; gap: .7rem 1.6rem; min-width: 0; padding: .7rem 1.4rem 0; align-content: start; }
 /* Code on the left and the values of the step on the right. A very wide figure (full
    screen) has both next to the stage. */
@@ -296,26 +295,6 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
 .viz-code .t-c { color: var(--tk-comment); font-style: italic; }
 .viz-code .t-f { color: var(--tk-func); }
 
-.viz-out { max-height: 11.5rem; margin: 0; overflow-y: auto; color: var(--fg-soft); font: .8rem/1.65 var(--vz-mono); scrollbar-width: thin; }
-.viz-out .o-line { display: block; padding-left: .7rem; border-left: 2px solid var(--fig-line); white-space: pre; }
-.viz-out .o-line.is-new { border-left-color: var(--vz-cur); color: var(--fg); animation: vz-flash .9s ease; }
-.viz-out .o-empty { color: var(--fg-faint); }
-@keyframes vz-flash { from { background: var(--vz-cur-soft); } to { background: transparent; } }
-
-.viz-vars { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem; }
-.viz-var { display: inline-flex; align-items: baseline; gap: .45rem; max-width: 100%; font: .82rem/1.55 var(--vz-mono); overflow-wrap: anywhere; }
-.viz-var b { flex: none; color: var(--fg-mute); font: 500 .78rem var(--font-sans); white-space: nowrap; }
-.viz-var span { color: var(--fg); font-weight: 620; font-variant-numeric: tabular-nums; transition: color .3s; }
-.viz-var.is-hl span { color: var(--vz-cur); }
-.viz-var.is-ok span { color: var(--vz-ok); }
-/* next to code: one value on each line, with the names on the left */
-@container viz (min-width: 560px) {
-  .viz-panel.is-code:not(.is-wide) ~ .is-vars .viz-vars { display: grid; gap: 0; }
-  .viz-panel.is-code:not(.is-wide) ~ .is-vars .viz-var { justify-content: space-between; padding: .26rem 0; border-bottom: 1px solid var(--fig-line); }
-  .viz-panel.is-code:not(.is-wide) ~ .is-vars .viz-var:last-child { border-bottom: 0; }
-  .viz-panel.is-code:not(.is-wide) ~ .is-vars .viz-var span { text-align: right; }
-}
-
 /* full screen */
 .viz:fullscreen { --room: 68vh; display: grid; grid-template-rows: max-content minmax(max-content, 1fr) max-content max-content; margin: 0; padding: 1.5vh 2vw 1vh; border-radius: 0; font-size: 1.2em; overflow: auto; }
 .viz:fullscreen .viz-main { align-content: center; }
@@ -346,130 +325,12 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
   .viz-code .is-off > .ln-x { animation: none; }
 }
 
-/* ---------- SVG scene ---------- */
-.vz-node { cursor: default; }
-.vz-node.is-clickable { cursor: pointer; }
-.vz-node .vz-shape {
-  fill: var(--vz-node);
-  stroke: var(--vz-node-stroke);
-  stroke-width: 1.6;
-  transition: fill .35s, stroke .35s, stroke-width .35s, opacity .35s;
-}
-.vz-node .vz-label {
-  fill: var(--vz-node-text);
-  font: 650 14px var(--font-sans);
-  text-anchor: middle;
-  dominant-baseline: central;
-  pointer-events: none;
-  transition: fill .35s;
-}
-.vz-node.is-mono .vz-label { font-family: var(--vz-mono); font-size: 13px; font-weight: 600; }
-.vz-sub {
-  fill: var(--fg-mute);
-  font: 600 11px var(--vz-mono);
-  text-anchor: middle;
-  dominant-baseline: central;
-  pointer-events: none;
-  transition: fill .35s;
-}
-.vz-sub.is-hl { fill: var(--vz-cur); }
-.vz-badge circle { fill: var(--vz-done); stroke: var(--vz-bg); stroke-width: 2; transition: fill .3s; }
-.vz-badge text { fill: var(--vz-on); font: 700 10px var(--vz-mono); text-anchor: middle; dominant-baseline: central; }
-.vz-badge.is-cur circle { fill: var(--vz-cur); }
-.vz-badge.is-ok circle { fill: var(--vz-ok); }
-
-/* node states */
-.vz-node.cur .vz-shape { fill: var(--vz-cur); stroke: var(--vz-cur); stroke-width: 2.4; filter: drop-shadow(0 0 7px var(--vz-cur-soft)); }
-.vz-node.cur .vz-label { fill: var(--vz-on); }
-.vz-node.act .vz-shape { fill: var(--vz-cur-fill); stroke: var(--vz-act); stroke-width: 2.4; }
-.vz-node.done .vz-shape { fill: var(--vz-done-fill); stroke: var(--vz-done); stroke-width: 2.2; }
-.vz-node.solid .vz-shape { fill: var(--vz-done); stroke: var(--vz-done); }
-.vz-node.solid .vz-label { fill: var(--vz-on); }
-.vz-node.ok .vz-shape { fill: var(--vz-ok-fill); stroke: var(--vz-ok); stroke-width: 2.4; }
-.vz-node.bad .vz-shape { fill: var(--vz-bad-fill); stroke: var(--vz-bad); stroke-width: 2.4; }
-.vz-node.hl .vz-shape { stroke: var(--vz-done); stroke-width: 3; }
-.vz-node.ring .vz-shape { stroke-width: 3.2; stroke: var(--vz-done); }
-.vz-node.prune .vz-shape { fill: var(--vz-bad); stroke: none; opacity: .75; }
-.vz-node.prune.is-cur .vz-shape { opacity: 1; filter: drop-shadow(0 0 4px var(--vz-bad)); }
-.vz-node.dim { opacity: .35; }
-.vz-node.ghost .vz-shape { fill: transparent; stroke-dasharray: 4 3; }
-.vz-node.ghost .vz-label { fill: var(--fg-faint); }
-.vz-node.plain .vz-shape { fill: transparent; stroke: transparent; }
-.vz-node.tri .vz-shape { fill: var(--bg-soft); }
-.vz-node.c0 .vz-shape { fill: color-mix(in srgb, var(--vz-c0) 18%, var(--vz-node)); stroke: var(--vz-c0); stroke-width: 2.4; }
-.vz-node.c1 .vz-shape { fill: color-mix(in srgb, var(--vz-c1) 18%, var(--vz-node)); stroke: var(--vz-c1); stroke-width: 2.4; }
-.vz-node.c2 .vz-shape { fill: color-mix(in srgb, var(--vz-c2) 18%, var(--vz-node)); stroke: var(--vz-c2); stroke-width: 2.4; }
-.vz-node.c3 .vz-shape { fill: color-mix(in srgb, var(--vz-c3) 18%, var(--vz-node)); stroke: var(--vz-c3); stroke-width: 2.4; }
-.vz-node.c4 .vz-shape { fill: color-mix(in srgb, var(--vz-c4) 18%, var(--vz-node)); stroke: var(--vz-c4); stroke-width: 2.4; }
-.vz-node.c5 .vz-shape { fill: color-mix(in srgb, var(--vz-c5) 18%, var(--vz-node)); stroke: var(--vz-c5); stroke-width: 2.4; }
-.vz-enter { animation: vz-in .4s cubic-bezier(.2, .8, .2, 1) both; }
-.vz-exit { animation: vz-out .3s ease both; pointer-events: none; }
-@keyframes vz-in { from { opacity: 0; } }
-@keyframes vz-out { to { opacity: 0; } }
-.vz-pop .vz-shape { animation: vz-pop .45s cubic-bezier(.2, .8, .2, 1); transform-box: fill-box; transform-origin: center; }
-@keyframes vz-pop { 40% { transform: scale(1.18); } }
-
-/* edges */
-.vz-edge .vz-line { fill: none; stroke: var(--vz-edge); stroke-width: 1.8; stroke-linecap: round; transition: stroke .35s, stroke-width .35s, opacity .35s; }
-.vz-edge .vz-head { fill: var(--vz-edge); transition: fill .35s; }
-.vz-edge.act .vz-line { stroke: var(--vz-cur); stroke-width: 3; }
-.vz-edge.act .vz-head { fill: var(--vz-cur); }
-.vz-edge.done .vz-line, .vz-edge.tree .vz-line { stroke: var(--vz-done); stroke-width: 2.8; }
-.vz-edge.done .vz-head, .vz-edge.tree .vz-head { fill: var(--vz-done); }
-.vz-edge.path .vz-line { stroke: var(--vz-cur); stroke-width: 4; filter: drop-shadow(0 0 4px var(--vz-cur-soft)); }
-.vz-edge.path .vz-head { fill: var(--vz-cur); }
-.vz-edge.ok .vz-line { stroke: var(--vz-ok); stroke-width: 3; }
-.vz-edge.ok .vz-head { fill: var(--vz-ok); }
-.vz-edge.bad .vz-line { stroke: var(--vz-bad); stroke-width: 2.4; stroke-dasharray: 6 4; }
-.vz-edge.bad .vz-head { fill: var(--vz-bad); }
-.vz-edge.dim { opacity: .25; }
-.vz-edge.ghost .vz-line { stroke-dasharray: 4 4; opacity: .55; }
-.vz-edge.ghost .vz-head { opacity: .55; }
-.vz-edge.hide { opacity: 0; }
-.vz-edge.c0 .vz-line { stroke: var(--vz-c0); stroke-width: 2.6; } .vz-edge.c0 .vz-head { fill: var(--vz-c0); }
-.vz-edge.c1 .vz-line { stroke: var(--vz-c1); stroke-width: 2.6; } .vz-edge.c1 .vz-head { fill: var(--vz-c1); }
-.vz-edge.c2 .vz-line { stroke: var(--vz-c2); stroke-width: 2.6; } .vz-edge.c2 .vz-head { fill: var(--vz-c2); }
-.vz-edge.c3 .vz-line { stroke: var(--vz-c3); stroke-width: 2.6; } .vz-edge.c3 .vz-head { fill: var(--vz-c3); }
-.vz-elabel rect { fill: var(--vz-bg); stroke: var(--border); stroke-width: 1; transition: fill .3s, stroke .3s; }
-.vz-elabel text { fill: var(--vz-edge-text); font: 650 11.5px var(--vz-mono); text-anchor: middle; dominant-baseline: central; transition: fill .3s; }
-.vz-edge.act .vz-elabel rect, .vz-edge.path .vz-elabel rect { stroke: var(--vz-cur); fill: var(--vz-cur-fill); }
-.vz-edge.act .vz-elabel text, .vz-edge.path .vz-elabel text { fill: var(--vz-cur); }
-.vz-edge.done .vz-elabel rect { stroke: var(--vz-done); }
-.vz-edge.done .vz-elabel text { fill: var(--vz-done); }
-.vz-elabel.is-bare rect { display: none; }
-.vz-elabel.is-bump { animation: vz-bump .5s ease; }
-@keyframes vz-bump { 30% { transform: scale(1.25); } }
-.vz-elabel { transform-box: fill-box; transform-origin: center; }
-
-/* marks */
-.vz-hull { fill: var(--vz-done-soft); stroke: var(--vz-done); stroke-width: 1.6; stroke-dasharray: 6 5; transition: fill .35s, stroke .35s, opacity .35s; }
-.vz-hull.c0 { fill: color-mix(in srgb, var(--vz-c0) 9%, transparent); stroke: var(--vz-c0); }
-.vz-hull.c1 { fill: color-mix(in srgb, var(--vz-c1) 9%, transparent); stroke: var(--vz-c1); }
-.vz-hull.c2 { fill: color-mix(in srgb, var(--vz-c2) 9%, transparent); stroke: var(--vz-c2); }
-.vz-hull.c3 { fill: color-mix(in srgb, var(--vz-c3) 9%, transparent); stroke: var(--vz-c3); }
-.vz-hull.soft { stroke: none; }
-.vz-hull.cut { fill: color-mix(in srgb, var(--vz-cur) 7%, transparent); stroke: var(--vz-cur); }
-.vz-text { fill: var(--fg-mute); font: 600 12px var(--font-sans); dominant-baseline: central; transition: fill .3s, opacity .3s; }
-.vz-text.mono { font-family: var(--vz-mono); }
-.vz-text.big { font-size: 15px; fill: var(--fg); }
-.vz-text.cur { fill: var(--vz-cur); }
-.vz-text.done { fill: var(--vz-done); }
-.vz-text.ok { fill: var(--vz-ok); }
-.vz-text.bad { fill: var(--vz-bad); }
-.vz-text.faint { fill: var(--fg-faint); }
-.vz-rect { fill: var(--vz-node); stroke: var(--vz-node-stroke); stroke-width: 1.4; transition: fill .3s, stroke .3s; }
-.vz-line-mark { stroke: var(--vz-edge); stroke-width: 1.6; fill: none; transition: stroke .3s, opacity .3s; }
-.vz-cross { stroke: var(--vz-bad); stroke-width: 3.2; stroke-linecap: round; }
-
 /* the names of the colours below a board */
 .bd-legend { display: flex; flex-wrap: wrap; gap: .15rem 1.1rem; padding: .1rem 1.1rem .5rem; color: var(--fg-soft); font-size: .84rem; }
 .bd-legend i { display: inline-block; width: .62em; height: .62em; margin-right: .5em; border-radius: 50%; background: var(--tone); }
 .bd-legend .is-c0 { --tone: var(--vz-c0); } .bd-legend .is-c1 { --tone: var(--vz-c1); } .bd-legend .is-c2 { --tone: var(--vz-c2); }
 .bd-legend .is-c3 { --tone: var(--vz-c3); } .bd-legend .is-c5 { --tone: var(--vz-c5); } .bd-legend .is-c6 { --tone: var(--vz-c6); }
 
-@media (prefers-reduced-motion: reduce) {
-  .vz-enter, .vz-exit, .vz-pop .vz-shape, .vz-elabel.is-bump { animation: none !important; }
-}
 @media print {
   .viz-bar, .viz-tools, .viz-tabs { display: none !important; }
   .viz-code .is-off > .ln-x { background: none; text-decoration: line-through 2px var(--vz-bad); }
@@ -479,9 +340,6 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
   .has-versions > .is-away { display: none; }      /* on paper, the longest version doesn't have to keep its place */
 }
 
-/* Narrow figures (phones): diagrams are scaled down to fit, so their text is set
-   larger to stay readable. Edge labels keep their size because their boxes are
-   measured for it. */
 @container viz (max-width: 520px) {
   .viz-head { padding: .8rem 1rem .3rem; }
   .viz-stage { padding-inline: .4rem; }
@@ -490,11 +348,6 @@ html[data-code="python"] .viz-program > .is-python { display: block; }
   .viz-caption { padding-inline: 1rem; }
   .viz-tools { padding-inline: 1rem; }
   .viz-bar { padding-inline: .9rem .8rem; }
-  .vz-node .vz-label { font-size: 17px; }
-  .vz-node.is-mono .vz-label { font-size: 16px; }
-  .vz-sub { font-size: 14px; }
-  .vz-text { font-size: 15px; }
-  .vz-text.big { font-size: 18px; }
 }
 
 .viz-stage.is-plain { padding: .4rem 1.4rem 1rem; }
@@ -806,9 +659,8 @@ html.dark .viz { --vz-window: #1f2a3f; }
 
 /* On the dark ground, a weak orange or yellow is brown. So here these colours are only in the border, and the shape itself is cool. The
    renderer reads its colours from the drawing and has its own way (clean() in viz-gpu.js), so the first rules are for a page without it. */
-html.dark.no-gpu :is(.is-c0, .is-c3, .is-warn):not(.is-f, .is-v) > .bd-r, html.dark.no-gpu .vz-node:is(.c0, .c3) .vz-shape { fill: color-mix(in srgb, var(--vz-c7) 20%, var(--vz-node)); }
-html.dark.no-gpu .bd-area:is(.is-c0, .is-c3), html.dark.no-gpu .vz-hull:is(.c0, .c3) { fill: color-mix(in srgb, var(--vz-c7) 12%, transparent); stroke: var(--tone); }
-html.dark.no-gpu .vz-hull.c0 { stroke: var(--vz-c0); } html.dark.no-gpu .vz-hull.c3 { stroke: var(--vz-c3); }
+html.dark.no-gpu :is(.is-c0, .is-c3, .is-warn):not(.is-f, .is-v) > .bd-r { fill: color-mix(in srgb, var(--vz-c7) 20%, var(--vz-node)); }
+html.dark.no-gpu .bd-area:is(.is-c0, .is-c3) { fill: color-mix(in srgb, var(--vz-c7) 12%, transparent); stroke: var(--tone); }
 html.dark.no-gpu .bd-line.is-road:is(.is-c0, .is-c3) { stroke: var(--tone); stroke-width: 5; } html.dark.no-gpu .bd-line.is-counted { stroke: var(--vz-c3); }
 html.dark .ft-cell.is-c0 { background: color-mix(in srgb, var(--vz-c7) 20%, var(--vz-node)); }
 html.dark .sky-stack-tag { background: color-mix(in srgb, var(--vz-c7) 16%, transparent); }

@@ -32,13 +32,13 @@
     },
     {
       "name": "gpu",
-      "displayName": "Weeks 41-48 (CUDA): optimized, for tests and for measuring",
+      "displayName": "Weeks 41-49 (CUDA): optimized, for tests and for measuring",
       "binaryDir": "${sourceDir}/build/gpu",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "TIRA_GPU": "ON" }
     },
     {
       "name": "gpu-debug",
-      "displayName": "Weeks 41-48 (CUDA): assertions, and all tests in compute-sanitizer",
+      "displayName": "Weeks 41-49 (CUDA): assertions, and all tests in compute-sanitizer",
       "binaryDir": "${sourceDir}/build/gpu-debug",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "TIRA_GPU": "ON", "TIRA_GPU_CHECK": "ON" }
     }

@@ -4,11 +4,12 @@
 services:
   site:
     build: .
+    user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "127.0.0.1:4000:4000"   # the site
       - "127.0.0.1:35729:35729" # LiveReload
     volumes:
-      - .:/site
+      - .:/site:ro
     # On Windows (and other setups where file change events do not reach the
     # container) uncomment the next line to make Jekyll poll for changes.
-    # command: ["bundle", "exec", "jekyll", "serve", "--host", "0.0.0.0", "--port", "4000", "--livereload", "--destination", "/tmp/_site", "--force_polling"]
+    # command: ["bundle", "exec", "jekyll", "serve", "--host", "0.0.0.0", "--port", "4000", "--livereload", "--config", "_config.yml,/etc/jekyll-docker.yml", "--destination", "/tmp/_site", "--force_polling"]

@@ -1,9 +1,4 @@
-.git
-.github
-_site
-.jekyll-cache
-.jekyll-metadata
-.sass-cache
-.bundle
-vendor
-node_modules
+# Only Gemfile and Gemfile.lock are copied into the image; the site is bind-mounted at runtime.
+*
+!Gemfile
+!Gemfile.lock

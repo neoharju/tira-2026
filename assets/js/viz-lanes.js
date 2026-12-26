@@ -13,7 +13,7 @@
   const narrow = (fig) => fig.clientWidth < 560;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const speed = (player) => (player ? player.speeds[player.speedIdx] : 1);      // of the button at the end of the player
-  const GALAXY = new URL("galaxy-worker.js?v=2", document.currentScript.src);    // the worker of pair-forces
+  const GALAXY = new URL("galaxy-worker.js?v=54877583a9", document.currentScript.src);    // the worker of pair-forces
 
   /* ------------------------------------------------------------ warp-switch */
   /* A model of one of the four parts of an SM. A warp calculates for 8 cycles, then it waits for a load, and so on. In each

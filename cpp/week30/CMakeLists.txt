@@ -9,8 +9,8 @@ target_include_directories(w30 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # your SIMD code.
 set_source_files_properties(baseline.cpp kernels.cpp task5_queries.cpp PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w30_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w30_test PRIVATE w30 doctest::doctest)
+add_executable(w30_test test.cpp)
+target_link_libraries(w30_test PRIVATE w30 tira_test_main doctest::doctest)
 
 add_executable(w30_bench bench.cpp)
 target_link_libraries(w30_bench PRIVATE w30)

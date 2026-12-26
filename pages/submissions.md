@@ -34,7 +34,7 @@ $ git pull --no-rebase course {{ site.repository_branch }}
 
 ## What you hand in
 
-You write your solutions into the task files. For example, the first task of week 1 is in `week01/task1_count_odd.cpp`, and the first task of week 17 is in `week17/task1_moving_average.cpp`. Some tasks have a header instead, with the ending `.hpp`, and the [README]({{ repo }}/cpp#files) has a list of all these files.
+You write your solutions into the task files. For example, the first task of week 1 is in `week01/task1_count_odd.cpp`, and the first task of week 17 is in `week17/task1_moving_average.cpp`. Some tasks have a header instead, with the ending `.hpp`, and the [README]({{ repo }}/cpp#task-files-by-week) has a list of all these files.
 
 You only hand in the task files. The grader puts them into a new copy of the folder `cpp`, and everything else in it is ours: the tests, the benchmarks and the simple versions. So there's no point in changing any of them. If you've changed another file and your code needs this, it won't compile in the grader. To help you find such a mistake, the summary lists all files that you've changed and that the grader didn't take.
 

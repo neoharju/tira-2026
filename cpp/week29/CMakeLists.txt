@@ -8,8 +8,8 @@ target_include_directories(w29 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # vectorization, so that ScalarSearch stays scalar and SimdSearch is your SIMD code.
 set_source_files_properties(task1_find.cpp task2_insert.cpp task3_scan.cpp node16_kernels.cpp PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w29_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w29_test PRIVATE w29 doctest::doctest)
+add_executable(w29_test test.cpp)
+target_link_libraries(w29_test PRIVATE w29 tira_test_main doctest::doctest)
 
 add_executable(w29_bench bench.cpp)
 target_link_libraries(w29_bench PRIVATE w29)

@@ -7,8 +7,8 @@ target_include_directories(w26 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The SIMD node searches are compiled without automatic vectorization.
 set_source_files_properties(task6_node_avx2.cpp task7_node_avx512.cpp PROPERTIES COMPILE_OPTIONS "${TIRA_NO_VECTORIZE}")
 
-add_executable(w26_test test.cpp ../common/test_main.cpp)
-target_link_libraries(w26_test PRIVATE w26 doctest::doctest)
+add_executable(w26_test test.cpp)
+target_link_libraries(w26_test PRIVATE w26 tira_test_main doctest::doctest)
 
 add_executable(w26_bench bench.cpp)
 target_link_libraries(w26_bench PRIVATE w26)

@@ -23,6 +23,9 @@ const unshoulder = (c) => (c > 0.8 ? 0.8 - 0.2 * Math.log(Math.max(1e-3, 1 - (c 
 const linear = (hex) => [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 for (const look of Object.values(PAINT)) for (const p of Object.values(look)) for (const k of Object.keys(p)) p[k] = Array.isArray(p[k]) ? p[k].map(linear) : linear(p[k]);
 
+// Precomputed Cauchy flint IOR at 640, 540, and 450 nm (user functions are not GLSL ES 3.00 const expressions).
+const FLINT_IOR = [640, 540, 450].map((nm) => { const l2 = (nm * 0.001) ** 2; return (1.7420 + 0.01350 / l2 + 0.00110 / (l2 * l2)).toFixed(6); });
+const FLINT_IOR_GLSL = `const vec3 FLINT_RGB = vec3(${FLINT_IOR.join(", ")});`;
 /* ----------------------------------------------------------------- shaders */
 const LOOK_ATTR = `
 layout(location=0) in vec2 aQuad;
@@ -44,6 +47,16 @@ void hand() { vRect = aRect; vShape = aShape; vFill = aFill; vStroke = aStroke; 
 const LOOK_VS = `${HEAD}${COMMON}${LOOK_ATTR}
 uniform float uMode;                 // 0: the token, 1: its shadow, 2: its light on the floor, 3: the light that comes through it, 4: the light inside it
 void main() {
+  if (uMode > .5) {
+    float role = aRole.x;
+    bool chip = role > .5 && role < 1.5, mark = role > 2.5 && role < 3.5, area = role > 3.5 && role < 4.5;
+    bool skip = chip || area;
+    if (uMode > 3.5) skip = skip || mark || aTone.a <= .05;
+    else if (uMode > 2.5) skip = skip || mark || min(aRect.z, aRect.w) < 5.;
+    else if (uMode > 1.5) skip = skip || aTone.a < .05;
+    else skip = skip || mark;
+    if (skip) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  }
   float pad = 2. + aShape.y; vec2 c = aRect.xy, more = vec2(0.);
   vec2 away = normalize(aRect.xy - uLight.xy + vec2(.001, 90.));
   if (uMode > 3.5) pad = 14.;
@@ -133,10 +146,10 @@ void main() { if (!flatPart(vRole.x, sd(vP), seams(vP), o) || o.a <= 0.) discard
 
 /* In the drawing a token hides the lines below it. A clear body shows them only near its edges and seams, so they never cross its
    number. uBare is the floor with the places, without the lines. */
+const COVER_VS = LOOK_VS.replace("gl_Position = toClip(vWorld);", "gl_Position = (aRole.x > .5 && aRole.x < 1.5) || (aRole.x > 2.5 && aRole.x < 4.5) ? vec4(2., 2., 2., 1.) : toClip(vWorld);");
 const COVER_FS = `${LOOK_IN}
 uniform sampler2D uBare; uniform vec2 uBareUV; out vec4 o;
 void main() {
-  if ((vRole.x > .5 && vRole.x < 1.5) || (vRole.x > 2.5 && vRole.x < 4.5)) discard;
   float d = max(sd(vP), -least(seams(vP))), from = .10 * min(vRect.z, vRect.w), k = smoothstep(from, from + 5., -d) * vMisc.y; if (k <= 0.) discard;
   o = vec4(texture(uBare, vec2(vWorld.x / uSize.x, 1. - vWorld.y / uSize.y) * uBareUV).rgb, 1.) * k;
 }`;
@@ -193,8 +206,9 @@ void main() {
   if (uMode > 2.5) {                                     // the light that comes through the pane and lands beside it
     if (chip || area || mark || small < 5.) discard;
     vec2 away = -normalize(uLight.xy - vRect.xy + vec2(.001, -90.)), g = sdGrad(vP);
-    float wide = 1.9 + 10. * z, side = smoothstep(-.2, .95, dot(g, away)), at = d + W * .7, n0 = cauchyIOR(540., CAUCHY_FLINT);
-    vec3 n = vec3(cauchyIOR(640., CAUCHY_FLINT), n0, cauchyIOR(450., CAUCHY_FLINT)) - n0;      // red bends less than blue
+    float wide = 1.9 + 10. * z, side = smoothstep(-.2, .95, dot(g, away)), at = d + W * .7;
+    ${FLINT_IOR_GLSL}
+    const vec3 n = FLINT_RGB - FLINT_RGB.y;      // red bends less than blue
     vec3 k = exp(-pow((vec3(at) - n * (16. + 14. * z)) / wide, vec3(2.)));
     vec3 tint = mix(vec3(.86, .93, 1.), tone / max(max(tone.r, max(tone.g, tone.b)), .2), max(live, vRole.y) * .9 * (1. - warm(tone) * uDark));
     o = vec4((k * side * (1.9 + 4. * z) / wide + .08 * smoothstep(2. + 9. * z, -7., d)) * tint * sat(.5 + seam / px) * sat((small - 5.) / 7.) * op * (uDark > .5 ? .085 + .10 * live : .62), 0.);
@@ -244,7 +258,8 @@ void main() {
   float line = exp(-pow((d + .62) / .72, 2.)), along = .30 + .70 * exp(-pow((vWorld.x - uLight.x) / (.40 * uSize.x), 2.));
   float high = smoothstep(.10, 1., facing) * along, low = smoothstep(.25, 1., -facing);
   // It bends what lies below the pane, and blue more than red.
-  vec3 n = vec3(cauchyIOR(640., CAUCHY_FLINT), cauchyIOR(540., CAUCHY_FLINT), cauchyIOR(450., CAUCHY_FLINT)) - 1.;
+  ${FLINT_IOR_GLSL}
+  const vec3 n = FLINT_RGB - 1.;
   vec2 way = -g * slope * (4. + .16 * small) / uSize; way.y = -way.y;
   vec3 back;
   for (int i = 0; i < 3; i++) back[i] = texture(uBack, clamp(uv + way * n[i] * 1.5, vec2(.001), vec2(.999)) * uBackUV)[i];
@@ -383,21 +398,38 @@ function joinCells(list, dpr) {
 }
 const extra = { data: new Float32Array(16 * 4096) };
 function pushExtra(it, n) {
-  const s = it.s, t = it.c.tone || [0, 0, 0, 0], g = it.grow, q = it.open;
+  const s = it.s, t = it.c.tone, g = it.grow, q = it.open;
   if (extra.data.length < (n + 1) * 16) { const b = new Float32Array(extra.data.length * 2); b.set(extra.data); extra.data = b; }
-  extra.data.set([t[0], t[1], t[2], t[3], g ? g[0] : 0, g ? g[1] : 0, g ? g[2] : 0, g ? g[3] : 0, q ? q[0] : 0, q ? q[1] : 0, q ? q[2] : 0, q ? q[3] : 0, s.role || 0, s.plain || (s.val && s.role !== ROLE.area) ? 1 : 0, s.over ? 1 : 0, s.role === ROLE.chip ? (s.grab ? 1 : 0) : it.mesh || 0], n * 16);
+  const d = extra.data, k = n * 16;
+  d[k] = t ? t[0] : 0; d[k + 1] = t ? t[1] : 0; d[k + 2] = t ? t[2] : 0; d[k + 3] = t ? t[3] : 0;
+  d[k + 4] = g ? g[0] : 0; d[k + 5] = g ? g[1] : 0; d[k + 6] = g ? g[2] : 0; d[k + 7] = g ? g[3] : 0;
+  d[k + 8] = q ? q[0] : 0; d[k + 9] = q ? q[1] : 0; d[k + 10] = q ? q[2] : 0; d[k + 11] = q ? q[3] : 0;
+  d[k + 12] = s.role || 0;
+  d[k + 13] = s.plain || (s.val && s.role !== ROLE.area) ? 1 : 0;
+  d[k + 14] = s.over ? 1 : 0;
+  d[k + 15] = s.role === ROLE.chip ? (s.grab ? 1 : 0) : it.mesh || 0;
 }
 
 /* ----------------------------------------------------------------- drawing */
 /* What every look does in the same way. `x` is the frame of a figure: x.use(program, mode) sets the uniforms that a shader has,
    x.layers(solids) draws the lines, the places and the labels in their order and calls solids() for the bodies. */
-function lookFrame(fig, now) {
+function lookFrame(fig, now, flowOnly = false) {
   const T = targets, dark = theme.dark, w = fig.pw, h = fig.ph, name = Object.keys(LOOK)[fig.look - 1], P = PAINT[name][dark ? "dark" : "light"], p = fig.pointer;
   const size = (k) => [Math.ceil(w / k), Math.ceil(h / k)];
   fig.lamp = [fig.w * 0.3 + (p.x - fig.w * 0.3) * 0.55 * p.on, -fig.h * 0.25 - 60 + (p.y + 120) * 0.35 * p.on, 300];
-  let data = collect(fig);
-  if (data.epoch !== atlas.epoch) data = collect(fig);
-  const x = { fig, now, T, dark, w, h, P, size, data };
+  /* Reuse the last figure's static targets and vertex buffers when only dashed links animate. */
+  const reuse = !!(flowOnly && lastLookFig === fig && fig.lookData && lastLookEpoch === atlas.epoch);
+  let data;
+  if (reuse) {
+    data = fig.lookData;
+  } else {
+    data = collect(fig);
+    if (data.epoch !== atlas.epoch) data = collect(fig);
+    fig.lookData = data;
+    lastLookFig = fig;
+    lastLookEpoch = atlas.epoch;
+  }
+  const x = { fig, now, T, dark, w, h, P, size, data, reuse };
   x.use = (pr, mode = 0, part = 0) => {
     common(pr, fig, now, mode);
     const u = pr.u;
@@ -435,12 +467,12 @@ function lookFrame(fig, now) {
     const covered = data.nL + fig.meshes.size + fig.clouds.size > 0;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if (covered) {
+    if (covered && !x.reuse) {
       x.blit(T.floorBuf, extraTarget(T, "bare", 1));
       into(T.bare, w, h); x.use(program("lookFlat", LOOK_VS, FLAT_FS));
       for (const r of data.runs) if (r.kind === "shape") drawLookShapes(r.first, r.count);
     }
-    const cover = (r) => { if (!covered) return; const pr = x.use(program("lookCover", LOOK_VS, COVER_FS)); x.tex(pr, 4, "uBare", T.bare, 1); drawLookShapes(r.first, r.count); };
+    const cover = (r) => { if (!covered) return; const pr = x.use(program("lookCover", COVER_VS, COVER_FS)); x.tex(pr, 4, "uBare", T.bare, 1); drawLookShapes(r.first, r.count); };
     into(T.main, w, h);
     drawBelow(fig, now, strand());
     for (const r of data.runs) {
@@ -480,9 +512,9 @@ function lookFrame(fig, now) {
 /* A target that only one look needs is made when it's needed. It goes away with the others when a larger figure comes. */
 function extraTarget(T, name, k, hdr = true) { if (!T[name]) { T[name] = target(Math.ceil(T.w / k), Math.ceil(T.h / k), hdr); T.all.push(T[name]); } return T[name]; }
 
-function drawLook(fig, now) {
+function drawLook(fig, now, flowOnly = false) {
   ensureTargets(fig.pw, fig.ph);
-  const x = lookFrame(fig, now);
+  const x = lookFrame(fig, now, flowOnly);
   LOOKS[fig.look].draw(x);
   present(fig, x.w, x.h);
 }
@@ -492,32 +524,42 @@ LOOKS[LOOK.glass] = {
   draw(x) {
     const { T, data, fig, now, size, w, h } = x, cast = program("glassCast", LOOK_VS, GLASS_CAST_FS), pane = program("glass", LOOK_VS, GLASS_FS);
     extraTarget(T, "inner", 2); extraTarget(T, "back", 1);
-    gl.enable(gl.BLEND);
-    gl.clearColor(0, 0, 0, 0);
-    into(T.shadow, ...size(2)); gl.clear(gl.COLOR_BUFFER_BIT);
-    if (data.nS) { gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); x.use(cast, 1); drawLookShapes(0, data.nS); gl.blendEquation(gl.FUNC_ADD); }
-    into(T.glow, ...size(4)); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.blendFunc(gl.ONE, gl.ONE);
-    if (data.nL) { gl.blendEquation(gl.MAX); common(program("thread", LINK_VS, THREAD_FS), fig, now, 2); drawLinks(0, data.nL); gl.blendEquation(gl.FUNC_ADD); }
-    if (data.nS) { x.use(cast, 2); drawLookShapes(0, data.nS); }
-    drawLamps(fig, now);
-    into(T.caustic, ...size(2)); gl.clear(gl.COLOR_BUFFER_BIT);
-    if (data.nS) { gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); x.use(cast, 3); drawLookShapes(0, data.nS); gl.blendEquation(gl.FUNC_ADD); }
-    into(T.inner, ...size(2)); gl.clear(gl.COLOR_BUFFER_BIT);
-    if (data.nS) { gl.blendFunc(gl.ONE, gl.ONE); x.use(cast, 4); drawLookShapes(0, data.nS); }
-    gl.disable(gl.BLEND);
-    x.filter(prog.down, T.glow, 4, T.glow2, 8);
-    x.filter(prog.up, T.glow2, 8, T.glow, 4);
-    const fl = x.use(program("glassFloor", FULL_VS, GLASS_FLOOR_FS));
-    into(T.floorBuf, w, h);
-    x.tex(fl, 0, "uShadow", T.shadow, 2); x.tex(fl, 1, "uGlow", T.glow, 4); x.tex(fl, 2, "uCaustic", T.caustic, 2);
-    full();
-    x.floor();
+    if (!x.reuse) {
+      gl.enable(gl.BLEND);
+      gl.clearColor(0, 0, 0, 0);
+      into(T.shadow, ...size(2)); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (data.nS) { gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); x.use(cast, 1); drawLookShapes(0, data.nS); gl.blendEquation(gl.FUNC_ADD); }
+      into(T.glow, ...size(4)); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      if (data.nL) { gl.blendEquation(gl.MAX); common(program("thread", LINK_VS, THREAD_FS), fig, now, 2); drawLinks(0, data.nL); gl.blendEquation(gl.FUNC_ADD); }
+      if (data.nS) { x.use(cast, 2); drawLookShapes(0, data.nS); }
+      drawLamps(fig, now);
+      into(T.caustic, ...size(2)); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (data.nS) { gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); x.use(cast, 3); drawLookShapes(0, data.nS); gl.blendEquation(gl.FUNC_ADD); }
+      into(T.inner, ...size(2)); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (data.nS) { gl.blendFunc(gl.ONE, gl.ONE); x.use(cast, 4); drawLookShapes(0, data.nS); }
+      gl.disable(gl.BLEND);
+      x.filter(prog.down, T.glow, 4, T.glow2, 8);
+      x.filter(prog.up, T.glow2, 8, T.glow, 4);
+      const fl = x.use(program("glassFloor", FULL_VS, GLASS_FLOOR_FS));
+      into(T.floorBuf, w, h);
+      x.tex(fl, 0, "uShadow", T.shadow, 2); x.tex(fl, 1, "uGlow", T.glow, 4); x.tex(fl, 2, "uCaustic", T.caustic, 2);
+      full();
+      x.floor();
+    } else {
+      x.blit(T.floorBuf, T.main);
+    }
     let copies = 0;
     x.layers((r) => {
+      if (!r.solid) {
+        into(T.main, w, h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        x.use(program("lookFlat", LOOK_VS, FLAT_FS), 0, 0);
+        drawLookShapes(r.first, r.count);
+        return;
+      }
       if (copies++ < 6) x.blit(T.main, T.back);      // the glass bends all that lies below it
       into(T.main, w, h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      x.use(pane, 0, r.solid ? 2 : 0);
+      x.use(pane, 0, 2);
       x.tex(pane, 0, "uBack", T.back, 1); x.tex(pane, 1, "uGlow", T.glow, 4); x.tex(pane, 3, "uInner", T.inner, 2);
       drawLookShapes(r.first, r.count);
     });
