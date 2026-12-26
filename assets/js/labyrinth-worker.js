@@ -21,8 +21,9 @@ importScripts("./spectral-lib.js?v=3", "./stage-lib.js?v=1");
   } = self.TiraStage;
 
   // 3D tiled scalar field dimensions for GPU-only Marching Tetrahedra liquid surface
-  const FGX = 44, FGY = 4, FGZ = 24, SLICES_PER_ROW = 8; // 352 x 12 float FBO, 43*3*23 = 2,967 cells * 36 = 106,812 verts
-  const ISO_VERTS = (FGX - 1) * (FGY - 1) * (FGZ - 1) * 36;
+  const FGX = 44, FGY = 4, FGZ = 24, SLICES_PER_ROW = 8; // 352 x 12 float FBO, 43*3*23 = 2,967 cells
+  const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const surfBound = (e) => { const s = smoothstep(0.04, 0.24, e); return s * (0.28 + 0.30 * e + 0.095 * Math.exp(-(((e - 0.85) * 4) ** 2)) + 0.105) - (1 - s) * 0.22; };
 
   function buildBlock() {
     const b = 0.08, o = 0.5, in_ = 0.5 - b, y1 = 1 - b, bn = 0.70710678;
@@ -178,6 +179,7 @@ void main() {
   /* ---- Pass B: GPU-Only Marching Tetrahedra Vertex-Shader Isosurface Extraction ---- */
   const ISO_VS = `${HEAD}
 ${GPU_MARCHING_ISO_GLSL}
+layout(location=0) in vec3 aCube;
 uniform sampler2D uField3D;
 uniform mat4 uVP;
 uniform vec2 uBoardHalf;
@@ -204,15 +206,9 @@ vec3 gradPhi(ivec3 p) {
 }
 
 void main() {
-  int cubeId = gl_VertexID / 36;
-  int rem = gl_VertexID - cubeId * 36;
-  int tetId = rem / 6;
-  int slot = rem - tetId * 6;
-
-  int cx = cubeId % ${FGX - 1};
-  int cy = (cubeId / ${FGX - 1}) % ${FGY - 1};
-  int cz = cubeId / ${(FGX - 1) * (FGY - 1)};
-  ivec3 base = ivec3(cx, cy, cz);
+  int tetId = gl_VertexID / 6;
+  int slot = gl_VertexID - tetId * 6;
+  ivec3 base = ivec3(aCube);
 
   ivec4 tet = MC_TETS[tetId];
   ivec3 p0 = base + MC_CORNERS[tet.x];
@@ -261,16 +257,20 @@ void main() {
   float jitter = specHash(gl_FragCoord.xy, uFrame);
 
   // 5-band Cauchy water spectral Fresnel & dispersion sheen over the GPU-extracted fluid meniscus
+  float cosV = dot(V, N);
+  vec3 R = reflect(-V, N);
+  float specBase = pow(max(dot(N, H), 0.0), 110.0);
+  vec3 skyEnv = mix(uSkyCol * 0.42, vec3(0.88, 0.96, 1.12), pow(max(R.y, 0.0), 1.6));
+  vec3 bodyTint = vTint * (uDark > .5 ? 0.82 : 0.48);
   vec3 xyz = vec3(0.0);
   const int NB = 5;
   for (int i = 0; i < NB; i++) {
     float lam = stratifiedLambda(i, NB, jitter);
     float nW = cauchyIOR(lam, CAUCHY_WATER);
-    float F = fresnelDielectric(dot(V, N), 1.0, nW);
-    vec3 R = reflect(-V, N);
-    float spec = pow(max(dot(N, H), 0.0), 110.0) * (0.55 + 0.35 * (nW - 1.33) * 24.0);
-    vec3 env = mix(uSkyCol * 0.42, vec3(0.88, 0.96, 1.12), pow(max(R.y, 0.0), 1.6)) + uSunCol * spec;
-    xyz += spectralWeightXYZ(lam, float(NB)) * (env * F * 0.62 + vTint * (1.0 - F) * (uDark > .5 ? 0.82 : 0.48));
+    float F = fresnelDielectric(cosV, 1.0, nW);
+    float spec = specBase * (0.55 + 0.35 * (nW - 1.33) * 24.0);
+    vec3 env = skyEnv + uSunCol * spec;
+    xyz += spectralWeightXYZ(lam, float(NB)) * (env * F * 0.62 + bodyTint * (1.0 - F));
   }
   vec3 col = xyzToLinearRGB(xyz);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 2.8);
@@ -286,7 +286,7 @@ layout(location=0) in vec2 aUV;
 uniform sampler2D uField;
 uniform vec2 uBoardHalf;
 uniform vec3 uSunDir;
-uniform float uTime, uBandIdx, uFrame;
+uniform float uTime, uFrame;
 out vec3 vOrig, vHit;
 out float vLam, vEnergy;
 void main() {
@@ -300,7 +300,7 @@ void main() {
   float dz = -0.14 * sin(wxz.x * 4.4 + uTime * 2.4) * sin(wxz.y * 4.4 - uTime * 2.0) - 0.08 * cos((wxz.x - wxz.y) * 5.6 - uTime * 3.2);
   vec3 N = normalize(vec3(-dx * vEnergy, 1.0, -dz * vEnergy));
 
-  float lam = stratifiedLambda(int(uBandIdx), 5, 0.5);
+  float lam = stratifiedLambda(gl_InstanceID, 5, 0.5);
   vLam = lam;
   float nW = cauchyIOR(lam, CAUCHY_WATER);
   vec3 T;
@@ -508,21 +508,24 @@ void main() {
   vec3 N = normalize(vN), V = normalize(uEye - vW), I = -V;
   float jitter = specHash(gl_FragCoord.xy, uFrame);
   vec3 sigma = tintToAbsorption(vCol.rgb, 1.45);
+  float cosV = dot(V, N);
+  vec3 reflEnv = beaconEnv(reflect(I, N));
+  vec3 backN = normalize(-N + vec3(0.0, -0.35, 0.0));
+  vec3 attShort = beerLambert(sigma, 0.42);
+  vec3 attLong = beerLambert(sigma, 0.65);
   vec3 accXYZ = vec3(0.0);
   const int NB = 5;
   for (int i = 0; i < NB; i++) {
     float lam = stratifiedLambda(i, NB, jitter);
     float nD = cauchyIOR(lam, CAUCHY_DIAMOND);
-    float F = fresnelDielectric(dot(V, N), 1.0, nD);
-    vec3 R = reflect(I, N);
+    float F = fresnelDielectric(cosV, 1.0, nD);
     vec3 T1;
-    vec3 cBand = beaconEnv(R) * F;
+    vec3 cBand = reflEnv * F;
     if (refractSnell(I, N, 1.0 / nD, T1)) {
-      vec3 backN = normalize(-N + vec3(0.0, -0.35, 0.0));
       vec3 T2;
       vec3 trans = refractSnell(T1, -backN, nD, T2)
-        ? beaconEnv(T2) * beerLambert(sigma, 0.42)
-        : beaconEnv(reflect(T1, -backN)) * 1.65 * beerLambert(sigma, 0.65); // diamond TIR fire
+        ? beaconEnv(T2) * attShort
+        : beaconEnv(reflect(T1, -backN)) * 1.65 * attLong; // diamond TIR fire
       cBand += trans * (1.0 - F);
     }
     accXYZ += spectralWeightXYZ(lam, float(NB)) * cBand;
@@ -539,8 +542,10 @@ void main() {
   let clock = 0, clockFrom = 0, clockTo = 0, clockDur = 0, clockStart = 0;
   let cam = { yaw: 0, pitch: 0.96, dist: 12.2 }, goal = { ...cam };
 
-  let mesh = null, walls = null, ribbons = null, crystals = null, sparks = null, pulls = [], pull = null;
+  let mesh = null, walls = null, ribbons = null, crystals = null, cubes = null, sparks = null, pulls = [], pull = null;
   let field = null, volume = null, caustic = null, shadow = null, frameId = 0;
+  let wayOld = true, fieldOld = true, wallsOld = true, shadowOld = true, lastClock = NaN;
+  const colTop = new Float32Array(FGX * FGZ);
   const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16), invVP = new Float32Array(16);
 
   const stage = createStage({
@@ -561,6 +566,7 @@ void main() {
         if (m.hues) hueCols = m.hues;
         if (m.cur) curCol = m.cur;
         if (m.ok) okCol = m.ok;
+        wayOld = fieldOld = true;
         paint();
         stage.post.forget();
         stage.wake();
@@ -578,11 +584,13 @@ void main() {
           stage.post.forget();
         } else if (m.snapWalls) wallH.fill(0);
         if (m.clock != null) { clock = clockFrom = clockTo = m.clock; clockDur = 0; }
+        wayOld = fieldOld = wallsOld = shadowOld = true;
         stage.wake();
       },
       clock(m) {
         clockFrom = clock; clockTo = m.to; clockDur = stage.calm ? 0 : (m.seconds || 0); clockStart = performance.now();
         if (clockDur <= 0) clock = clockTo;
+        fieldOld = wallsOld = true;
         stage.wake();
       },
       way(m) {
@@ -590,6 +598,7 @@ void main() {
         Object.assign(scene, { way: m.way, wayFrom: m.from, wayTo: m.to });
         if (m.beacons) scene.beacons = m.beacons;
         if (m.treeSegs !== undefined) scene.treeSegs = m.treeSegs;
+        wayOld = true;
         stage.wake();
       },
       turn(m) {
@@ -611,10 +620,12 @@ void main() {
     walls = new Instances(gl, 4);
     ribbons = new Instances(gl, 12);
     crystals = new Instances(gl, 8);
+    cubes = new Instances(gl, 3, (FGX - 1) * (FGY - 1) * (FGZ - 1));
     mesh = {
       wall: createVertexArray(gl, [[createBuffer(gl, block.vtx), [3, 3]], [walls, [4]]], list(block.idx)), wallCount: block.idx.length,
       floor: createVertexArray(gl, [[quad(-1), [2]]]),
       caustic: createVertexArray(gl, [[createBuffer(gl, grid.vtx), [2]]], list(grid.idx)), causticCount: grid.idx.length,
+      iso: createVertexArray(gl, [[cubes, [3]]]),
       rib: createVertexArray(gl, [[quad(0), [2]], [ribbons, [4, 4, 4]]]),
       beacon: createVertexArray(gl, [[createBuffer(gl, crystal.vtx), [3, 3]], [crystals, [4, 4]]], list(crystal.idx)), beaconCount: crystal.idx.length,
     };
@@ -623,6 +634,8 @@ void main() {
     caustic = createTarget(gl, stage.hdr, 384, 256);
     shadow = createShadowTarget(gl, 1024);
     sparks = createTFParticles(gl, 768, [-5.6, 0.12, -3.6], [5.6, 1.85, 3.6]);
+    wayOld = fieldOld = wallsOld = shadowOld = true;
+    lastClock = NaN;
     for (const { p, u } of Object.values(stage.programs)) {
       gl.useProgram(p);
       ["uShadow", "uField", "uCaustic", "uField3D"].forEach((name, unit) => { if (u[name]) gl.uniform1i(u[name], unit); });
@@ -644,6 +657,7 @@ void main() {
     gl.uniform2f(shade.u.uCell, cw * 1.02, ch * 1.02);
     gl.useProgram(wall.p);
     gl.uniform2f(wall.u.uCell, cw * 1.01, ch * 1.01);
+    shadowOld = true;
   }
 
   /* ---------------------------------------------------------------- geometry */
@@ -731,16 +745,46 @@ void main() {
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, cells);
     field.w = cols;
     field.h = rows;
+
+    // Conservative upper bound on the water height at each field column, so empty marching-tetrahedra cells are skipped
+    for (let k = 0; k < FGZ; k++) {
+      const v = k / (FGZ - 1);
+      const y0 = Math.max(0, Math.floor(clamp(v - 0.025) * rows - 1.5)), y1 = Math.min(rows - 1, Math.floor(clamp(v + 0.025) * rows + 1.5));
+      for (let i = 0; i < FGX; i++) {
+        const u = i / (FGX - 1);
+        const x0 = Math.max(0, Math.floor(clamp(u - 0.018) * cols - 1.5)), x1 = Math.min(cols - 1, Math.floor(clamp(u + 0.018) * cols + 1.5));
+        let most = 0;
+        for (let r = y0; r <= y1; r++) {
+          let idx = (r * cols + x0) * 4 + 3;
+          for (let c = x0; c <= x1; c++, idx += 4) if (cells[idx] > most) most = cells[idx];
+        }
+        colTop[k * FGX + i] = surfBound(Math.min(1, most / 255 + 0.01)) + 0.01;
+      }
+    }
+    cubes.clear();
+    for (let z = 0; z < FGZ - 1; z++) {
+      const r0 = z * FGX, r1 = r0 + FGX;
+      for (let y = 0; y < FGY - 1; y++) {
+        const floorY = y / (FGY - 1);
+        for (let x = 0; x < FGX - 1; x++) {
+          if (colTop[r0 + x] <= floorY && colTop[r0 + x + 1] <= floorY && colTop[r1 + x] <= floorY && colTop[r1 + x + 1] <= floorY) continue;
+          cubes.push(x, y, z);
+        }
+      }
+    }
+    cubes.send();
   }
 
   /* The walls rise and sink, and a wall that stays lights up for a moment. Returns true as long as something moves. */
   function raiseWalls(dt) {
     const { cols, rows, wallOpenT, wallFlashT } = scene, full = board.unit * 1.15, f = stage.calm ? 1 : 1 - Math.exp(-dt * 14);
-    let moving = false;
+    let moving = false, heightChanged = false;
+    const prevCount = walls.count;
     walls.clear();
     for (let r = 0, p = 0; r < rows; r++) for (let c = 0; c < cols; c++, p++) {
-      const to = wallOpenT[p] >= 0 && clock < wallOpenT[p] ? full : 0, d = to - wallH[p];
+      const to = wallOpenT[p] >= 0 && clock < wallOpenT[p] ? full : 0, d = to - wallH[p], was = wallH[p];
       if (Math.abs(d) > 0.002) { wallH[p] += d * f; moving = true; } else wallH[p] = to;
+      if (wallH[p] !== was) heightChanged = true;
       if (wallH[p] < 0.004) continue;
       let flash = 0;
       if (wallFlashT && wallFlashT[p] >= 0 && clock >= wallFlashT[p]) {
@@ -749,7 +793,7 @@ void main() {
       }
       walls.push(xOf(c), zOf(r), wallH[p], flash);
     }
-    walls.send();
+    if (walls.send() && (heightChanged || walls.count !== prevCount)) shadowOld = true;
     return moving;
   }
 
@@ -785,9 +829,10 @@ void main() {
     const { gl, post, time, calm, targets: { main } } = stage, { shadow: shade, volume: fill, iso, caustic: shine, wall, floor, rib, beacon } = stage.programs;
     let moving = step(dt), draws = 0;
     frameId++;
-    buildWay();
-    colourCells();
-    if (raiseWalls(dt)) moving = true;
+    if (clock !== lastClock) { lastClock = clock; fieldOld = wallsOld = true; }
+    if (wayOld) { wayOld = false; buildWay(); }
+    if (fieldOld) { fieldOld = false; colourCells(); }
+    if (wallsOld) { const wallMoving = raiseWalls(dt); if (wallMoving) moving = true; else wallsOld = false; }
 
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
     const eye = [cam.dist * sy * cp, cam.dist * sp, cam.dist * cy * cp];
@@ -809,35 +854,39 @@ void main() {
     // The last passes use the first two units, so the textures need their places again
     [shadow, field, caustic, volume].forEach((t, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t.tex); });
 
-    /* Pass 1: the shadow map */
+    /* Pass 1: the shadow map, only when the walls or the light changed */
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
-    gl.viewport(0, 0, shadow.w, shadow.h);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    if (walls.count) { gl.useProgram(shade.p); drawWalls(); }
+    if (shadowOld) {
+      shadowOld = false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
+      gl.viewport(0, 0, shadow.w, shadow.h);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      if (walls.count) { gl.useProgram(shade.p); drawWalls(); }
+    }
 
     /* Pass 2: the height of the water, for the marching tetrahedra */
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, volume.fbo);
-    gl.viewport(0, 0, volume.w, volume.h);
-    gl.useProgram(fill.p);
-    gl.uniform1f(fill.u.uTime, time);
-    gl.bindVertexArray(post.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    draws++;
+    if (cubes.count) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, volume.fbo);
+      gl.viewport(0, 0, volume.w, volume.h);
+      gl.useProgram(fill.p);
+      gl.uniform1f(fill.u.uTime, time);
+      gl.bindVertexArray(post.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      draws++;
+    }
 
-    /* Pass 3: the light that the water throws on the floor, one wavelength after the other */
+    /* Pass 3: the light that the water throws on the floor, all 5 wavelengths in one instanced draw */
     gl.bindFramebuffer(gl.FRAMEBUFFER, caustic.fbo);
     gl.viewport(0, 0, caustic.w, caustic.h);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    gl.useProgram(shine.p);
-    gl.uniform1f(shine.u.uTime, time);
-    gl.bindVertexArray(mesh.caustic);
-    for (let b = 0; b < 5; b++) {
-      gl.uniform1f(shine.u.uBandIdx, b);
-      gl.drawElements(gl.TRIANGLES, mesh.causticCount, gl.UNSIGNED_SHORT, 0);
+    if (cubes.count) {
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(shine.p);
+      gl.uniform1f(shine.u.uTime, time);
+      gl.bindVertexArray(mesh.caustic);
+      gl.drawElementsInstanced(gl.TRIANGLES, mesh.causticCount, gl.UNSIGNED_SHORT, 0, 5);
       draws++;
     }
 
@@ -856,10 +905,12 @@ void main() {
 
     // The water and the ribbons let the light through, so they do not cover each other
     gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    camera(iso);
-    gl.bindVertexArray(post.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, ISO_VERTS);
-    draws++;
+    if (cubes.count) {
+      camera(iso);
+      gl.bindVertexArray(mesh.iso);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, cubes.count);
+      draws++;
+    }
     if (ribbons.count) {
       camera(rib);
       gl.uniform1f(rib.u.uClock, clock);
