@@ -62,7 +62,7 @@ def count_even(numbers):
         ? t(`None of the numbers is even, so the line inside the \`if\` never runs. This makes ${nb("2n + 2")} = **${low} steps**, and it can't be less.`, `Mikään luvuista ei ole parillinen, joten ehdon sisällä olevaa riviä ei suoriteta kertaakaan. Askelia on ${nb("2n + 2 =")}\u00a0**${low}**, eikä niitä voi olla vähempää.`)
         : k === n
           ? t(`All numbers are even, so the line inside the \`if\` runs each time. This makes ${nb("3n + 2")} = **${high} steps**, and it can't be more.`, `Kaikki luvut ovat parillisia, joten ehdon sisällä oleva rivi suoritetaan joka kerta. Askelia on ${nb("3n + 2 =")}\u00a0**${high}**, eikä niitä voi olla enempää.`)
-          : t(`Together, this makes **${all} steps**. The violet ones are always there, ${nb(`2n + 2 = ${low}`)} of them, and each even number adds a green one.`, `Yhteensä askelia on **${all}**. Violetteja askelia on aina ${nb(`2n + 2 = ${low}`)}, ja jokainen parillinen luku tuo lisää yhden vihreän.`) });
+          : t(`Together, this makes **${all} steps**. The turquoise ones are always there, ${nb(`2n + 2 = ${low}`)} of them, and each even number adds a green one.`, `Yhteensä askelia on **${all}**. Turkooseja askelia on aina ${nb(`2n + 2 = ${low}`)}, ja jokainen parillinen luku tuo lisää yhden vihreän.`) });
       return F;
     }
 
@@ -281,7 +281,7 @@ def count_even(numbers):
     const again = t("Each time the number of digits doubles, the school method needs **four times** as many products, and Karatsuba's method only **three times** as many.", "Aina kun numeroiden määrä kaksinkertaistuu, koulussa opittu tapa tarvitsee **neljä kertaa** niin monta kertolaskua, mutta Karatsuban menetelmä vain **kolme kertaa** niin monta.");
     const frames = [
       { k: 0, hold: 1.7, cap: t("Each square is one product of two digits. If both numbers have only one digit, there is nothing to save.", "Jokainen neliö on kahden numeron tulo. Jos luvuissa on vain yksi numero, säästettävää ei ole.") },
-      { k: 1, hold: 4.4, cap: t("For 47 · 56, the school method takes four products. Karatsuba's method takes three, because the product of the two sums replaces **both** violet ones.", "Laskussa 47 · 56 koulussa opittu tapa tarvitsee neljä tuloa. Karatsuban menetelmä tarvitsee kolme, koska summien tulo korvaa **molemmat** violetit tulot.") },
+      { k: 1, hold: 4.4, cap: t("For 47 · 56, the school method takes four products. Karatsuba's method takes three, because the product of the two sums replaces **both** turquoise ones.", "Laskussa 47 · 56 koulussa opittu tapa tarvitsee neljä tuloa. Karatsuban menetelmä tarvitsee kolme, koska summien tulo korvaa **molemmat** turkoosit tulot.") },
       { k: 2, hold: 3, cap: t("With 4 digits, the halves have two digits each. The three products are calculated in the same way, so one quarter of each of them is empty again.", "Kun numeroita on 4, puolikkaissa on kaksi numeroa. Kolme tuloa lasketaan samalla tavalla, joten jokaisesta jää taas neljäsosa tyhjäksi.") },
       { k: 3, hold: 2.2, cap: again }, { k: 4, cap: again }, { k: 5, cap: again }, { k: 6, cap: again },
       { k: 7, cap: t(`With 128 digits, there are ${comma(4 ** 7)} products on the left and ${comma(3 ** 7)} on the right. This is only **13 %**, and the share gets smaller with each doubling.`, `Kun numeroita on 128, vasemmalla on ${comma(4 ** 7)} tuloa ja oikealla ${comma(3 ** 7)}. Se on enää **13 %**, ja osuus pienenee jokaisella kaksinkertaistuksella.`) },

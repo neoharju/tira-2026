@@ -11,10 +11,10 @@
    - Ping-pong temporal accumulation with 3x3 YCoCg variance neighborhood clipping + Kawase HDR bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js");
+importScripts("./spectral-lib.js?v=2");
 
 (() => {
-  const { SPECTRAL_CORE_GLSL, MULTI_VOLUME_GLSL, TEMPORAL_CLIP_FS, createTFParticles } = self.TiraSpectral;
+  const { SPECTRAL_CORE_GLSL, MULTI_VOLUME_GLSL, TEMPORAL_CLIP_FS, createTFParticles, CLEAN_GLSL } = self.TiraSpectral;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const PI = Math.PI;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -485,14 +485,14 @@ void main() { vec2 h = uTexel * .5;
 uniform sampler2D uTex, uBloom; uniform float uBloomK, uDark; uniform vec2 uSize; in vec2 vUV; out vec4 o;
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
-void main() {
+${CLEAN_GLSL}void main() {
   vec3 c = texture(uTex, vUV).rgb;
   if (uBloomK > 0.) {
     vec2 rim = min(vUV, 1. - vUV) * uSize / 32.;
     c += texture(uBloom, vUV).rgb * uBloomK * smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   }
   c = uDark > .5 ? aces(c * 1.06) : clamp(c / (1. + .22 * max(c - .85, 0.)), 0., 1.);
-  o = vec4(srgb(c), 1.);
+  o = vec4(srgb(clean(c)), 1.);
 }`;
 
   /* ------------------------------------------------------------------ state */

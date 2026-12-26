@@ -4,10 +4,10 @@
    volumetric HDR laser threat rays, Kawase dual-filter bloom, and worker-side spring physics.
    Zero main-thread per-frame work; gracefully falls back to SVG when WebGL 2 is unavailable. */
 "use strict";
-importScripts("./spectral-lib.js");
+importScripts("./spectral-lib.js?v=2");
 
 (() => {
-  const { SPECTRAL_CORE_GLSL, TEMPORAL_CLIP_FS, createTFParticles } = self.TiraSpectral;
+  const { SPECTRAL_CORE_GLSL, TEMPORAL_CLIP_FS, createTFParticles, CLEAN_GLSL } = self.TiraSpectral;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const mix = (a, b, t) => a + (b - a) * t;
   const PI = Math.PI, TAU = 2 * PI;
@@ -611,14 +611,14 @@ uniform sampler2D uTex, uBloom; uniform float uBloomK, uDark; uniform vec2 uSize
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-void main() {
+${CLEAN_GLSL}void main() {
   vec3 c = texture(uTex, vUV).rgb;
   if (uBloomK > 0.) {
     vec2 rim = min(vUV, 1. - vUV) * uSize / 34.;
     c += texture(uBloom, vUV).rgb * uBloomK * smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   }
   c = uDark > .5 ? aces(c * 1.08) : clamp(c / (1. + .22 * max(c - .85, 0.)), 0., 1.);
-  c = srgb(c) + (hash(gl_FragCoord.xy) - .5) / 360.;
+  c = srgb(clean(c)) + (hash(gl_FragCoord.xy) - .5) / 360.;
   o = vec4(clamp(c, 0., 1.), 1.);
 }`;
 

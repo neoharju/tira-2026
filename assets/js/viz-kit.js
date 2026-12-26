@@ -64,7 +64,7 @@
   const allLayers = new Set();
   V.onPaper(() => allLayers.forEach((q) => { if (q.board.wrap.isConnected) q.sample(true); else allLayers.delete(q); }), true);
 
-  // A colour for a value from 0 to 1: blue, violet, pink, orange, yellow.
+  // A colour for a value from 0 to 1: blue, turquoise, green, lime, yellow.
   const ramp = (v) => { const u = Math.min(3.9999, Math.max(0, v) * 4), i = Math.floor(u); return `color-mix(in srgb, var(--vz-r${i + 1}) ${r2((u - i) * 100)}%, var(--vz-r${i}))`; };
 
   const T = V.lang === "en" ? {
@@ -129,6 +129,7 @@
       if (stage && !stage.onresize) {
         stage.onresize = () => this.layers.forEach((l) => l.frame());
         stage.ontheme = () => this.layers.forEach((l) => l.repaint());
+        stage.onlook = () => this.layers.forEach((l) => l.relook && l.relook());
         stage.onfallback = () => this.layers.forEach((l) => { l.stage = null; l.sample(); });
         this.wrap.addEventListener("scroll", stage.onresize, { passive: true });      // a narrow screen can move the board sideways
       }
@@ -151,7 +152,7 @@
     resolve(list) {
       const probe = h("i", {});
       this.stage.appendChild(probe);
-      const out = list.map((c) => { probe.style.color = c; return window.TiraGPU.color(getComputedStyle(probe).color); });
+      const out = list.map((c) => { probe.style.color = c; return window.TiraGPU.paint(getComputedStyle(probe).color); });
       probe.remove();
       return out;
     }
@@ -823,9 +824,10 @@
      board goes from `from` to `to`, and lines of the same colour melt together. A line without a length is a drop around one node. */
   class Pool {
     constructor(board, colours, { width = 60, rim = 1.6, tint = 15, edge = 46 } = {}) {
-      const mix = (c, share) => `color-mix(in srgb, ${c} ${share}%, var(--fig))`;
+      // A weak orange is brown on the dark ground and beige on the light one. So viz.css has --vz-c0-weak for what is inside, and the rim says the colour.
+      const mix = (c, share) => `color-mix(in srgb, ${c} ${share}, var(--fig))`, weak = (c) => c.replace(/var\((--vz-c[03])\)/g, "var($1-weak, var($1))");
       this.n = colours.length;
-      this.lines = new Lines(board, [...colours.map((c) => [mix(c, edge), width]), ...colours.map((c) => [mix(c, tint), width - 2 * rim])], { light: 0 });
+      this.lines = new Lines(board, [...colours.map((c) => [mix(c, `var(--vz-rim, ${edge}%)`), width]), ...colours.map((c) => [mix(weak(c), `${tint}%`), width - 2 * rim])], { light: 0 });
     }
     set(list) {
       const both = (f) => [...list.map((q) => f(q, 0)), ...list.map((q) => f(q, this.n))];      // first all rims, then what is inside

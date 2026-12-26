@@ -231,7 +231,7 @@
         order = next;
         blocks = rest;
         const now = Math.round((100 * sorted) / N);
-        const cap = heap ? `The recursion is deeper than 2 log₂ n = ${LIMIT} levels, so the pivots are bad. **Introsort** stops here and sorts the rest with heapsort (violet). This is slower than a good quicksort, but it's never quadratic.`
+        const cap = heap ? `The recursion is deeper than 2 log₂ n = ${LIMIT} levels, so the pivots are bad. **Introsort** stops here and sorts the rest with heapsort (turquoise). This is slower than a good quicksort, but it's never quadratic.`
           : bad ? (depth === 1 ? "This is a bad pivot, because only 6 % of the values are smaller. The partition has read the whole array, and the block on the right is almost as large as before." : `Level ${depth}: each partition reads its whole block, but it cuts off only a thin slice. ${now ? `${now} % of the values are sorted.` : "Nothing is sorted yet."}`)
           : depth === 1 ? "After **one partition**, all values below the pivot are on the left (blue), and all the others are on the right (orange). From now on, no value crosses this border."
           : !blocks.length ? "All points are on the diagonal, so the array is sorted. In the end every block had at most 16 values, and the **network** sorted it."

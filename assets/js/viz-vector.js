@@ -998,7 +998,7 @@
     const N = P.length;
     const web = new Points(board, [0, 0, W, H], { palette: [mix("var(--vz-edge)", 90)], size: 3, under: true });
     let p = [262, 208], rule = "heuristic", m = 5, frames = [];
-    const TONE = [2, 0, 1, 5, 6, 3, 4, 7];
+    const TONE = [2, 5, 1, 6, 3, 0, 4, 7];      // the areas lie on each other, and green with orange would be brown
 
     // The candidates in the order of their distance. Candidates that are skipped one after another make one step.
     function make() {

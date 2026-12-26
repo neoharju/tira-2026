@@ -11,10 +11,10 @@
    - 3x3 YCoCg temporal variance clipping + Kawase HDR bloom + PCF soft shadows. */
 "use strict";
 
-importScripts("./spectral-lib.js");
+importScripts("./spectral-lib.js?v=2");
 
 (() => {
-  const { SPECTRAL_CORE_GLSL, GPU_MARCHING_ISO_GLSL, TEMPORAL_CLIP_FS, createTFParticles } = self.TiraSpectral;
+  const { SPECTRAL_CORE_GLSL, GPU_MARCHING_ISO_GLSL, TEMPORAL_CLIP_FS, createTFParticles, CLEAN_GLSL } = self.TiraSpectral;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const PI = Math.PI;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -466,8 +466,9 @@ void main() {
     float seam = smoothstep(.45, .5, max(gCell.x, gCell.y)) * .14;
     base *= 1. - seam;
     vec3 lit = base * (uDark > .5 ? .45 + .55 * nl * sh : .68 + .35 * nl * sh);
-    vec3 liq = fld.rgb * (uDark > .5 ? (.72 + .88 * fld.a) : (.55 + .45 * fld.a));
-    vec3 col = mix(lit, liq * (.65 + .35 * sh), smoothstep(.02, .22, fld.a));
+    float hot = uDark > .5 ? 0. : smoothstep(.12, .45, fld.r - fld.b) * smoothstep(-.02, .06, fld.r - fld.g);      // orange and yellow in a shadow would be brown
+    vec3 liq = fld.rgb * (uDark > .5 ? (.72 + .88 * fld.a) : mix(.55 + .45 * fld.a, 1.12, hot));
+    vec3 col = mix(lit, liq * mix(.65 + .35 * sh, 1., .8 * hot), smoothstep(.02, .22, fld.a));
     col += fld.rgb * pow(fld.a, 2.2) * (uDark > .5 ? 1.05 : .24);
     // Add photon-grid Jacobian spectral water caustics onto the submerged corridor stone floor
     col += caustRGB * mix(vec3(1.0), fld.rgb + 0.35, 0.45) * (uDark > .5 ? 1.15 : 0.42) * (.45 + .55 * sh);
@@ -600,14 +601,14 @@ uniform sampler2D uTex, uBloom; uniform float uBloomK, uDark; uniform vec2 uSize
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-void main() {
+${CLEAN_GLSL}void main() {
   vec3 c = texture(uTex, vUV).rgb;
   if (uBloomK > 0.) {
     vec2 rim = min(vUV, 1. - vUV) * uSize / 32.;
     c += texture(uBloom, vUV).rgb * uBloomK * smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   }
   c = uDark > .5 ? aces(c * 1.06) : clamp(c / (1. + .22 * max(c - .85, 0.)), 0., 1.);
-  c = srgb(c) + (hash(gl_FragCoord.xy) - .5) / 360.;
+  c = srgb(clean(c)) + (hash(gl_FragCoord.xy) - .5) / 360.;
   o = vec4(clamp(c, 0., 1.), 1.);
 }`;
 

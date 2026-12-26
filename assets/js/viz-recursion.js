@@ -6,7 +6,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { Board, Lines, Points, Pool, Program, inPython, t, tools, facts, crown, graph, film, replay, swap, comma, plural, num, nb, range, workerStage } = V.kit;
-  const QUEENS_WORKER = new URL("queens-worker.js?v=1", document.currentScript.src).href;
+  const QUEENS_WORKER = new URL("queens-worker.js?v=2", document.currentScript.src).href;
 
   const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${t("and", "ja")} ${xs[xs.length - 1]}`);
   // The mouse shows a part when it moves there. A mouse that rests, or that only crosses the stage during the film, changes nothing.
@@ -249,7 +249,7 @@ def traverse(node):
   });
 
   /* --------------------------------------------------------------------- tree-recursion
-     Each call gives its result to its parent. The violet number at a node is its variable `result`. When a call ends, the
+     Each call gives its result to its parent. The turquoise number at a node is its variable `result`. When a call ends, the
      number goes up along the edge as a ball, and the parent adds it, or keeps the largest one. The reader can change the
      tree, and then only the results on the way to the root change. */
   V.register("tree-recursion", (fig) => {
@@ -1259,7 +1259,7 @@ def walk(node, depth):  §down
         const now = v === focus, on = seen.has(v);
         return { c: `is-pick ${now ? "is-cur is-f" : on ? LEVEL[depth[v]] : ""}`, g: now ? 0.3 : 0, z: now ? 0.9 : 0.45, say: t(`node ${name[v]}, depth ${depth[v]}, height ${subH[v]}`, `solmu ${name[v]}, syvyys ${depth[v]}`) };
       }));
-      // Parameter pills (blue, left of node) and return pills (violet, right of node)
+      // Parameter pills (blue, left of node) and return pills (turquoise, right of node)
       for (let v = 0; v < N; v++) {
         const [x, y] = AT[v];
         if (seen.has(v)) {

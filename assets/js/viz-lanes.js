@@ -13,7 +13,7 @@
   const narrow = (fig) => fig.clientWidth < 560;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const speed = (player) => (player ? player.speeds[player.speedIdx] : 1);      // of the button at the end of the player
-  const GALAXY = new URL("galaxy-worker.js?v=1", document.currentScript.src);    // the worker of pair-forces
+  const GALAXY = new URL("galaxy-worker.js?v=2", document.currentScript.src);    // the worker of pair-forces
 
   /* ------------------------------------------------------------ warp-switch */
   /* A model of one of the four parts of an SM. A warp calculates for 8 cycles, then it waits for a load, and so on. In each
@@ -249,7 +249,7 @@
      its 30,720 threads are points of one cloud, and to go into an SM is a move of the camera: all places are multiplied by the
      same number, so the points and the shapes keep together. A second cloud has the threads of the blocks that are just coming. */
   register("gpu-levels", (fig) => {
-    const SMS = 30, SLOTS = 4, WARPS = 8, LANES = 32, BLOCKS = 1024, N = SMS * SLOTS * WARPS * LANES, HUES = [5, 0, 2, 1, 3, 6], ZOOM = 1.15, AVERAGE = 14, MOST = 24;
+    const SMS = 30, SLOTS = 4, WARPS = 8, LANES = 32, BLOCKS = 1024, N = SMS * SLOTS * WARPS * LANES, HUES = [5, 2, 1, 6, 7], ZOOM = 1.15, AVERAGE = 14, MOST = 24;
     const ui = frame(fig, { title: "From 30,720 threads down to one warp" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 524 : 410;
     const board = new Board(ui, W, H), show = facts(ui.stage), hue = (b) => (b + Math.floor(b / SMS)) % HUES.length, look = (b) => `is-c${HUES[hue(b)]}`;
 
@@ -300,7 +300,7 @@
           const b = blockIn(sm * SLOTS + j, t), h = b < 0 ? 0 : hue(b);
           for (let w = 0; w < WARPS; w++) {
             const busy = f.level > 2 ? f.level === 4 || w === (Math.floor(t * 3) + f.step) % 8 : on[w % 4] === 2 * j + (w >> 2);
-            for (let l = 0; l < LANES; l++, i++) { c[i] = h + (busy ? 6 : 0); size[i] = b < 0 ? 0 : 1; }
+            for (let l = 0; l < LANES; l++, i++) { c[i] = h + (busy ? HUES.length : 0); size[i] = b < 0 ? 0 : 1; }
           }
         }
       }
@@ -349,7 +349,7 @@
         dots.set({ ...P, ...shown, at, was: before });
         board.clock(0); board.clock(1.2, 0.36);
         const M = MOST * 256, a = { x: new Float32Array(M), y: new Float32Array(M), c: new Uint8Array(M), size: new Float32Array(M) }, z = { ...a, x: new Float32Array(M), y: new Float32Array(M), delay: new Float32Array(M) }, [tx, ty] = tile(0);
-        fresh.forEach(([p, b], q) => { for (let i = 0; i < 256; i++) { const k = 256 * q + i, g = 256 * p + i; a.x[k] = ((tx - C.x + ((i % 32) - 15.5) * 1.2) * C.s) / W; a.y[k] = ((ty - C.y + ((i >> 5) - 3.5) * 2) * C.s) / H; a.c[k] = hue(b) + 6; a.size[k] = SIZE[f.level] / 1.4; z.x[k] = P.x[g]; z.y[k] = P.y[g]; z.delay[k] = (0.6 * q) / Math.max(1, fresh.length) + 0.4 * ((i * 0.618) % 1); } });
+        fresh.forEach(([p, b], q) => { for (let i = 0; i < 256; i++) { const k = 256 * q + i, g = 256 * p + i; a.x[k] = ((tx - C.x + ((i % 32) - 15.5) * 1.2) * C.s) / W; a.y[k] = ((ty - C.y + ((i >> 5) - 3.5) * 2) * C.s) / H; a.c[k] = hue(b) + HUES.length; a.size[k] = SIZE[f.level] / 1.4; z.x[k] = P.x[g]; z.y[k] = P.y[g]; z.delay[k] = (0.6 * q) / Math.max(1, fresh.length) + 0.4 * ((i * 0.618) % 1); } });
         swarm.set(a, { instant: true });
         if (swarm.stage) swarm.set(z, { time: 0.8 });
       }
@@ -658,7 +658,7 @@
       const [m, s] = sums;
       const both = (a, b) => (s[1] ? `${a} \u2192 ${b}` : a);
       show([["steps of the two warps", both(m[2], s[2])], ["useful lane steps", m[1] ? both(fixed(m[0] / m[1], 2), fixed(s[0] / (s[1] || 1), 2)) : "\u2013"]]);
-      ui.setCaption(f.b < -1 ? (f.a < 0 ? "Here are 32 values for two warps. The positive ones are blue, and the negative ones are pink." : "Both warps have positive and negative values, so both of them execute both ways.") : f.b < 0 ? "These are the same values, sorted by their sign. Now all positive ones are in the first warp, and all negative ones are in the second warp." : f.b < 6 ? "Each warp needs only one of the two ways." : `Nothing is lost now. The two warps need ${s[2]} steps together, and with the mixed values it was ${m[2]}.`);
+      ui.setCaption(f.b < -1 ? (f.a < 0 ? "Here are 32 values for two warps. The positive ones are blue, and the negative ones are green." : "Both warps have positive and negative values, so both of them execute both ways.") : f.b < 0 ? "These are the same values, sorted by their sign. Now all positive ones are in the first warp, and all negative ones are in the second warp." : f.b < 6 ? "Each warp needs only one of the two ways." : `Nothing is lost now. The two warps need ${s[2]} steps together, and with the mixed values it was ${m[2]}.`);
     }
 
     const film_ = (own) => (view === "one" ? range(branchRows(values).length + 1, (i) => ({ i: i - 1, own, hold: i ? ({ compare: 1.6, sqrt: 1, exp: 0.9, return: 2 }[branchRows(values)[i - 1].kind]) : 1.6 })) : [{ a: -1, b: -2, hold: 2.4 }, ...range(10, (a) => ({ a, b: -2, hold: a === 9 ? 3 : 0.6 })), { a: 9, b: -1, hold: 3 }, ...range(7, (b) => ({ a: 9, b, hold: 0.7 }))]);
@@ -677,9 +677,9 @@
   const LIMIT = 2000;
   const SETS = {
     // blue for few steps, orange for many
-    steps: [[0, 8, 12, 46], [0.2, 12, 26, 100], [0.4, 22, 62, 172], [0.49, 40, 112, 220], [0.57, 116, 188, 248], [0.645, 234, 246, 255], [0.71, 255, 222, 128], [0.79, 255, 164, 40], [0.88, 244, 104, 22], [1, 176, 34, 26]],
+    steps: [[0, 8, 12, 46], [0.2, 12, 26, 100], [0.4, 22, 62, 172], [0.49, 40, 112, 220], [0.57, 116, 188, 248], [0.645, 234, 246, 255], [0.71, 255, 222, 128], [0.79, 255, 164, 40], [0.88, 244, 104, 22], [1, 227, 73, 72]],
     // dark if the lane is always busy, light if it waits for a long time
-    wait: [[0, 10, 12, 32], [0.3, 46, 34, 118], [0.55, 138, 56, 176], [0.78, 240, 112, 122], [0.92, 255, 190, 116], [1, 255, 240, 206]],
+    wait: [[0, 10, 12, 32], [0.42, 42, 120, 214], [0.62, 34, 184, 207], [0.8, 143, 196, 63], [0.92, 247, 197, 72], [1, 255, 240, 206]],
   };
   const colours = Object.fromEntries(Object.entries(SETS).map(([key, S]) => [key, Uint8Array.from({ length: 4096 }, (_, i) => {
     const q = (i >> 2) / 1023, c = i & 3;
@@ -716,21 +716,23 @@ precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D counts, colours; uniform vec2 size, area; uniform ivec2 warp; uniform float mode, limit; uniform int fine; out vec4 o;
 vec2 at(ivec2 p) { vec4 v = floor(texelFetch(counts, p, 0) * 255. + .5); return vec2(v.x + 256. * v.y, (v.z + 256. * v.w) / 65535.); }
 void main() {
-  vec3 sum = vec3(0.);
+  vec3 sum = vec3(0.); float n = 0.;
   vec2 here = vec2(gl_FragCoord.x, area.y - gl_FragCoord.y) - .5;
   for (int j = 0; j < fine; j++) for (int i = 0; i < fine; i++) {
     ivec2 p = clamp(ivec2((here + (vec2(i, j) + .5) / float(fine)) * size / area), ivec2(0), ivec2(size) - 1);
     vec2 v = at(p);
-    vec3 a = v.x >= limit ? vec3(0.) : textureLod(colours, vec2(v.y, .25), 0.).rgb;
+    bool black = v.x >= limit;
+    vec3 a = black ? vec3(0.) : textureLod(colours, vec2(v.y, .25), 0.).rgb;
     if (mode > 0.) {
       ivec2 q = p / warp * warp;
       float most = 1.;
       for (int k = 0; k < 32; k++) most = max(most, at(q + ivec2(k % warp.x, k / warp.x)).x);
       a = mix(a, textureLod(colours, vec2(1. - v.x / most, .75), 0.).rgb, mode);
     }
-    sum += a;
+    if (black && mode < 1.) continue;
+    sum += a; n += 1.;
   }
-  o = vec4(sum / float(fine * fine), 1.);
+  o = vec4(n > .5 * float(fine * fine) ? sum / n : vec3(0.), 1.);      // black or a colour: orange with black in it would be brown
 }`;
   function program(gl, vertex, fragment) {
     const p = gl.createProgram(), at = {};
@@ -884,7 +886,9 @@ void main() {
       if (mode > 0) for (let j = y0 - (y0 % b); j < y0 + CLOSE[1]; j += b) for (let i = x0 - (x0 % a); i < x0 + CLOSE[0]; i += a) { let m = 1; for (let v = 0; v < 32; v++) { const p = Math.min(data.w * data.h - 1, (j + Math.floor(v / a)) * data.w + Math.min(data.w - 1, i + (v % a))); m = Math.max(m, data.data[2 * p]); } most.set(`${i} ${j}`, m); }
       for (let j = 0; j < CLOSE[1]; j++) for (let i = 0; i < CLOSE[0]; i++) {
         const q = 2 * ((y0 + j) * data.w + x0 + i), n = data.data[q], X = x0 + i, Y = y0 + j, m = mode > 0 ? most.get(`${X - (X % a)} ${Y - (Y % b)}`) : 1, c = colour(n, data.data[q + 1], mode > 0 ? 1 - n / m : 0), o = 4 * (j * CLOSE[0] + i);
-        for (let v = 0; v < 3; v++) tiny.data[o + v] = c[v];
+        // The warp under the pointer has its colours, and the pixels around it are only light and dark.
+        const mine = X >= L.x && X < L.x + a && Y >= L.y && Y < L.y + b, grey = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+        for (let v = 0; v < 3; v++) tiny.data[o + v] = mine ? c[v] : grey * [0.30, 0.60, 0.76][v] + [6, 14, 30][v];
         tiny.data[o + 3] = 255;
       }
       lens.getContext("2d").putImageData(tiny, 0, 0);
@@ -894,7 +898,6 @@ void main() {
       for (let j = b - (y0 % b); j < CLOSE[1]; j += b) { g.moveTo(zx, zy + j * u); g.lineTo(zx + zw, zy + j * u); }
       g.lineWidth = 0.7; g.strokeStyle = "rgba(255,255,255,.34)"; g.stroke();
       const wx = zx + (L.x - x0) * u, wy = zy + (L.y - y0) * u, ww = a * u, wt = b * u;
-      g.beginPath(); g.rect(zx, zy, zw, zt); g.rect(wx, wy, ww, wt); g.fillStyle = "rgba(5,8,25,.26)"; g.fill("evenodd");
       g.restore();
       g.lineWidth = 2; g.strokeStyle = "#fff"; g.shadowColor = "rgba(0,0,0,.7)"; g.shadowBlur = 5 * k; round(wx - 1.2, wy - 1.2, ww + 2.4, wt + 2.4, 2.5); g.stroke();
       // its place in the image

@@ -180,7 +180,7 @@
     const film = () => {
       const log = file(), { steps, valid } = recover(log), good = steps.filter((q) => q.ok).length, more = cut - safe;
       return [
-        { ms: 4200, say: `A log with ${recs.length} records. Each one has a checksum (violet), the length of its payload (blue), and the payload. \`write()\` has put all of them into the page cache, but **only the first ${SYNCED} were synced**, so only they are on the disk for sure.` },
+        { ms: 4200, say: `A log with ${recs.length} records. Each one has a checksum (turquoise), the length of its payload (blue), and the payload. \`write()\` has put all of them into the page cache, but **only the first ${SYNCED} were synced**, so only they are on the disk for sure.` },
         { ms: 3600, crash: true, say: `**The power fails, and the page cache is gone.** The disk has all of the ${safe} synced bytes${more ? `, and by chance also ${more} of the others` : ""}.${tail === "gone" ? "" : ` After them, there ${tail === "zeros" ? "are only zeros" : "is garbage"}.`} You can drag the end of the correct bytes.` },
         ...steps.map((q, i) => ({ ms: q.ok ? 1900 : 4200, crash: true, done: i, q, say: q.say })),
         { ms: 4000, crash: true, done: good, valid, say: `${steps[steps.length - 1].why} So the recovery gives back ${plural(good, "record")}, and the **valid prefix** has ${valid} bytes. The store cuts the log there, and appends new records after it.` },

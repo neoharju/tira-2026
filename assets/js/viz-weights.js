@@ -8,7 +8,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
   const { Board, Points, Lines, Program, inPython, t, tools, facts, graph, film, swap, replay, story, plural, comma, fixed, num, nb, range, rng, ramp, onView, workerStage } = V.kit;
-  const FLOORS_WORKER = new URL("floors-worker.js?v=1", document.currentScript.src).href;
+  const FLOORS_WORKER = new URL("floors-worker.js?v=2", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;
@@ -25,11 +25,19 @@
      while the clock of the board goes from `start` to `end`. A full pipe can get another colour later: [pipe, colour, start, end, true]. */
   class Pipes {
     constructor(board, colours, { wide = 13 } = {}) {
-      this.wide = wide;
+      this.wide = wide; this.board = board; this.colours = colours; this.slim = 0.46 * wide;
       this.bed = new Lines(board, [[mix("var(--vz-edge)", 78), wide + 2.6], [mix("var(--vz-edge)", 15), wide], [mix("var(--fg)", 46, "transparent"), 1.7]], { light: 0 });
       this.water = new Lines(board, colours.map((c) => [c, wide - 3.2]), { fade: 0.3, light: 0.42 });
+      this.old = [this.bed.kinds, this.water.kinds];
+      this.bed.relook = () => { if (this.list) this.set(this.list); if (this.runs) this.flow(this.runs); };
       this.over = new Lines(board, [["rgb(255 255 255 / .3)", 1.5], ["var(--vz-on)", 1.9]], { light: 0 });
       for (const q of [this.bed, this.water, this.over]) q.set({ ends: [], kind: [], from: [], to: [] });      // the renderer draws them in this order
+    }
+    // In glass, a pipe is a slim channel with one short piece for each unit of its weight, and it has no arrows.
+    get pieces() { const el = this.board.stage, api = window.TiraGPU; return !!(this.bed.stage && api && api.lookOf && api.lookOf(el)); }
+    cut(q, fn) {
+      const L = Pipes.long(q), side = Math.min(this.slim / 2 + 1, 0.5 * L / q.weight) / L;
+      for (let i = 0; i < q.weight; i++) { const a = i / q.weight + side, b = (i + 1) / q.weight - side; fn(Math.min(a, (a + b) / 2), Math.max(b, (a + b) / 2)); }
     }
     // A point of a pipe: u goes from 0 to 1 along it, and v is the distance from its middle line.
     static at({ from: [x, y], to: [x2, y2] }, u, v = 0) {
@@ -45,14 +53,19 @@
     set(list) {
       this.list = list;
       const ends = [], kind = [], put = (p, q, k) => { ends.push(...p, ...q); kind.push(k); };
+      this.bed.kinds = this.pieces ? [[mix("var(--vz-edge)", 44), this.slim]] : this.old[0];
+      this.water.kinds = this.pieces ? this.colours.map((c) => [c, this.slim]) : this.old[1];
+      if (this.pieces) { for (const q of list) this.cut(q, (a, b) => put(Pipes.at(q, a), Pipes.at(q, b), 0)); this.bed.set({ ends, kind }); return; }
       for (const k of [0, 1]) for (const q of list) put(q.from, q.to, k);
       for (const q of list) this.marks(q, (a, b) => put(a, b, 2));
       this.bed.set({ ends, kind });
     }
     flow(list) {
+      this.runs = list;
       const W = { ends: [], kind: [], from: [], to: [] }, O = { ends: [], kind: [], from: [], to: [] }, put = (Q, p, q, k, a, z) => { Q.ends.push(...p, ...q); Q.kind.push(k); Q.from.push(a); Q.to.push(z); };
       for (const [i, colour, start, end, again] of list) {
         const q = this.list[i], n = Math.max(1, Math.round(Pipes.long(q) / 5)), when = (u) => start + (end - start) * u, v = -0.24 * this.wide;
+        if (this.pieces) { this.cut(q, (a, b) => { put(W, Pipes.at(q, a), Pipes.at(q, b), colour, when(a), when(b)); }); continue; }
         for (let j = 0; j < n; j++) put(W, Pipes.at(q, j / n), Pipes.at(q, (j + 1) / n), colour, when(j / n), when((j + 1) / n));
         if (again) continue;      // another colour in a full pipe: its marks are there already
         put(O, Pipes.at(q, 0.02, v), Pipes.at(q, 0.98, v), 0, start, end);
