@@ -43,6 +43,7 @@ Scene({
     instant = instant || G.calm; age = instant ? 99 : 0; hover = -1;
     const out = ORDER.slice(0, GONE[i]), S = sticks.filter((s) => s.set === 0), going = out.filter((v) => S[v].to === S[v].pile), back = ORDER.filter((v) => !out.includes(v) && S[v].to !== S[v].pile).reverse();
     going.forEach((v, n) => send(S[v], slot(0, ORDER.indexOf(v)), 0.15 + n * 1.02, instant)); back.forEach((v, n) => send(S[v], S[v].pile, n * 0.14, instant));
+    if (instant) for (const s of sticks) if (s.at < 9) { s.now = { ...s.to }; s.at = 9; }      // also the ones that are still in the air
     aim(instant); if (i !== 6 && taken.length) { taken = []; mine().forEach((s) => send(s, s.pile, 0, true)); } if (instant) { grow = i === 4 ? 9 : 0; this.settle(); } else if (i !== 4) grow = Math.min(grow, 1); Kit.moved();
   },
   settle() { for (const s of sticks) { s.lit.set(this.wanted(s)); s.row.set(s.to !== s.pile ? 1 : 0); } },
