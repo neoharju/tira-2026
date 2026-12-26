@@ -170,12 +170,32 @@ Core figure architecture:
 - `assets/js/viz-gpu.js` & `assets/js/gpu-worker.js` — shared WebGL 2 worker renderer backing standard figures. The underlying SVG stays mounted for hit-testing, print output, and automatic fallback when WebGL 2 is unavailable. Dedicated `*-worker.js` workers render bespoke 3D/GPU figures on their own `OffscreenCanvas`.
 - `assets/js/home.js` & `assets/js/home-worker.js` — standalone interactive hero animation on the home page.
 
+### Scenes
+
+A scene introduces a topic with a picture in WebGL 2 that behaves like the thing it explains: a flow graph is a river, and a spanning tree appears in a falling sea. Put it directly below a heading:
+
+```liquid
+{% include scene.html id="river" %}
+```
+
+Readers who only want to review a chapter can hide all scenes with the switch at the top of the page or with the *Hide* button of any scene. The choice is remembered, and hidden scenes load nothing. So the text and the other figures have to make sense without them.
+
+Each folder in `assets/scenes/` holds one scene:
+
+- `meta.js` — title, accessible description, and one caption for each step, with the seconds that it stays (`hold`). `fi` has the Finnish texts. `opens: true` means that the scene has an opening and waits for the reader to arrive; `grab` tells where a handle can be dragged.
+- `worker.js` — draws the scene on an `OffscreenCanvas`; the other files of the folder belong to it.
+
+`assets/scenes/base.js` (programs, render targets, text, messages) and `assets/scenes/kit.js` (camera, shadows, meshes, film) are shared. `assets/js/viz-scenes.js` puts a scene into the frame of a figure. It loads the scene shortly before it comes into view, draws only while it's visible, and gives the GPU memory back when the reader is far away. A scene is composed for a width of 860–1280 pixels at night, and narrower pages show the same picture smaller. Browsers without WebGL 2 or `OffscreenCanvas` simply don't show the scenes.
+
+`_data/assets.yml` also records one hash for each scene, so run `python3 _scripts/asset-data.py` after changing anything in `assets/scenes/`.
+
 ## Reader features
 
 - **C++ / Python toggle** on every example and figure in Parts I–II.
 - **Light and dark themes**, following system preference until manually overridden, styled with slate neutrals and a single blue accent (shared with [intro-to-ai](https://github.com/neoharju/intro-to-ai)).
 - **Adjustable text size** (normal, large, extra large) via the `Aa` menu in the top bar without scaling the header itself.
 - **Zen mode** (`Z` or the lotus button; `Esc` to exit) hides navigation, softens the background, and collapses interactive figures behind expandable toggles.
+- **3D scenes** at the beginning of many topics, which one switch hides for a quick review.
 - **Collapsible graded tasks**, closed by default and toggled from their titles.
 - **Full-text search** via `/` or `Ctrl+K` / `⌘K`.
 - **Reading ergonomics**: scroll-spy table of contents, reading progress bar, heading anchor links, and one-click code copy buttons.
@@ -185,15 +205,16 @@ Core figure architecture:
 | Path | Description |
 | --- | --- |
 | `_layouts/` | Page templates: `base`, `default` (chapters & pages), `home`, `collection` (full-part view), `404` |
-| `_includes/` | Top bar, navigation, header, pager, footer, search modal, SVG icon sprite, `viz.html` |
+| `_includes/` | Top bar, navigation, header, pager, footer, search modal, SVG icon sprite, `viz.html`, `scene.html` |
 | `_data/` | UI translations, schedule, glossary, course prerequisite map, generated asset manifest |
 | `pages/`, `fi/` | Standalone English and Finnish pages |
-| `_scripts/asset-data.py` | Generates and verifies `_data/assets.yml` (figure-to-module map and asset hashes) |
+| `_scripts/asset-data.py` | Generates and verifies `_data/assets.yml` (figure-to-module map, scenes, and asset hashes) |
 | `_scripts/chapter-code.py` | Compiles, runs, and output-checks all C++ and Python examples in Parts I–II |
 | `_scripts/course-map.py` | Validates `_data/course_map.yml` against cross-chapter references in the prose |
 | `assets/css/main.css` | Core site theme: colors, typography, layout, code blocks, tables, zen mode, and print styles |
 | `assets/css/viz.css` | Styles for interactive figures and GPU viewports |
-| `assets/js/boot.js` | Early theme and zen-mode bootstrap before first paint |
+| `assets/scenes/` | Scenes that introduce a topic, one folder each, plus their shared code |
+| `assets/js/boot.js` | Early theme, zen-mode, and scene-switch bootstrap before first paint |
 | `assets/js/site.js` | Navigation, TOC, search, code toggles/copying, KaTeX rendering, and glossary filtering |
 | `zz-search.json` | Builds `/search.json` (prefixed with `zz-` so Jekyll renders it after all pages) |
 

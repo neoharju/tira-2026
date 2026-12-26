@@ -448,22 +448,22 @@ viz:
   write-streams: sort
   wtinylfu: pages
 scene:
-  beacons: 457a69cae1
-  birch: 54564e70aa
-  drain: 445c718772
-  fern: 12e1247284
-  fold: 7d7d897ca6
-  fuses: 02dfecf60f
-  glacier: 22c1cb6f6d
-  hike: 2d1162e8fb
-  islands: 3b754e43bb
-  lanterns: 7e3c45f850
-  lasers: fc928f3f01
-  light: 873436bd1b
-  lock: 2e58765205
-  mobile: 906991256a
-  river: 091e49a23d
-  sticks: d0f13ca97a
-  street: e20d2e2378
-  strings: ce4f4b21cf
-  thread: 717f136583
+  beacons: a10c72525c
+  birch: 100e6118d7
+  drain: a7a8a9e855
+  fern: da663931bb
+  fold: e6d1f34541
+  fuses: baed1183b7
+  glacier: 0afcf262bd
+  hike: fba5cd697b
+  islands: 9b279496cb
+  lanterns: 24065d5d70
+  lasers: 7d90ea645b
+  light: 1aa869e029
+  lock: bf82e91e4b
+  mobile: e8850a9a6c
+  river: 2c5da28c50
+  sticks: 9d2b3d7648
+  street: d2c1413500
+  strings: 02a2f5dba9
+  thread: f35f2dba81

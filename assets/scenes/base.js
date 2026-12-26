@@ -77,17 +77,26 @@ function program(name, vs, fs, { varyings = null } = {}) {
     for (const [s, src] of [[a, vs], [b, fs]]) { const log = gl.getShaderInfoLog(s) || ""; const l = /ERROR: \d+:(\d+)/.exec(log); if (log) throw new Error(`${name}: ${log.trim()}${l ? ` | ${src.split("\n")[l[1] - 1].trim()}` : ""}`); }
     throw new Error(`${name}: ${gl.getProgramInfoLog(o)}`);
   }
-  const u = {}; for (let i = 0, n = gl.getProgramParameter(o, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(o, i).name.replace(/\[0\]$/, ""); u[q] = gl.getUniformLocation(o, q); }
-  programs.set(name, (p = { p: o, u, name })); gl.deleteShader(a); gl.deleteShader(b); return p;
+  const u = {}, types = {}; for (let i = 0, n = gl.getProgramParameter(o, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(o, i), k = q.name.replace(/\[0\]$/, ""); u[k] = gl.getUniformLocation(o, k); types[k] = q.type; }
+  programs.set(name, (p = { p: o, u, types, name })); gl.deleteShader(a); gl.deleteShader(b); return p;
 }
-/* use(program, values): numbers, arrays (2, 3, 4, 9 or 16 long, or longer for vec4 arrays), booleans, and textures as { tex, unit, kind }. */
+/* use(program, values): numbers, booleans, textures as { tex, kind }, and arrays. The program knows if an array is one vector, a list of vectors or a matrix. */
 function use(p, values = {}) {
   gl.useProgram(p.p); let unit = 0;
   for (const [k, v] of Object.entries(values)) {
     const at = p.u[k]; if (!at) { if (v && v.tex) unit++; continue; }
-    if (typeof v === "number") gl.uniform1f(at, v); else if (typeof v === "boolean") gl.uniform1f(at, v ? 1 : 0);
-    else if (v.tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(v.kind || gl.TEXTURE_2D, v.tex); gl.uniform1i(at, unit++); }
-    else if (v.length === 2) gl.uniform2fv(at, v); else if (v.length === 3) gl.uniform3fv(at, v); else if (v.length === 9) gl.uniformMatrix3fv(at, false, v); else if (v.length === 16 && !v.vec4) gl.uniformMatrix4fv(at, false, v); else gl.uniform4fv(at, v);
+    if (v.tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(v.kind || gl.TEXTURE_2D, v.tex); gl.uniform1i(at, unit++); continue; }
+    const type = p.types[k];
+    if (v.length === undefined) { if (type === gl.INT || type === gl.BOOL) gl.uniform1i(at, v); else gl.uniform1f(at, v); continue; }
+    switch (type) {
+      case gl.FLOAT: gl.uniform1fv(at, v); break;
+      case gl.FLOAT_VEC2: gl.uniform2fv(at, v); break;
+      case gl.FLOAT_VEC3: gl.uniform3fv(at, v); break;
+      case gl.FLOAT_VEC4: gl.uniform4fv(at, v); break;
+      case gl.FLOAT_MAT3: gl.uniformMatrix3fv(at, false, v); break;
+      case gl.FLOAT_MAT4: gl.uniformMatrix4fv(at, false, v); break;
+      default: gl.uniform1iv(at, v);
+    }
   }
   return p;
 }
