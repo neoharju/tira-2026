@@ -8,7 +8,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
   const { Board, Points, Lines, Program, inPython, t, tools, facts, graph, film, swap, replay, story, plural, comma, fixed, num, nb, range, rng, ramp, onView, workerStage } = V.kit;
-  const FLOORS_WORKER = new URL("floors-worker.js?v=2d294d8da3", document.currentScript.src).href;
+  const FLOORS_WORKER = new URL("floors-worker.js?v=c3abbb863a", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;

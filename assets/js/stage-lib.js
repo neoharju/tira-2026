@@ -386,35 +386,42 @@ ${clean ? CLEAN_GLSL : ""}void main() {
       if (moving || !stage.calm) raf = requestAnimationFrame(tick);
     }
 
-    const own = {
-      init(m) {
-        stage.canvas = m.canvas;
-        m.canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop(); });      // without this, the context never comes back
-        m.canvas.addEventListener("webglcontextrestored", () => attempt(() => { start(); wake(); }));
-        start();      // the first picture waits for the next message, which is about the size or the scene
-      },
-      size(m) { stage.w = Math.max(1, m.w); stage.h = Math.max(1, m.h); stage.dpr = Math.min(2, m.dpr || 1); wake(); },
-      calm(m) { stage.calm = !!m.on; wake(); },
-      visible(m) {
-        visible = !!m.on;
-        if (visible) wake(); else { stop(); lastEnd = 0; }
-      },
-      stats(m) {
-        if (m.reset) { frames = 0; cpu.clear(); gaps.clear(); lastEnd = 0; }
-        const sorted = gaps.newest().sort((a, b) => a - b), times = cpu.newest();
-        self.postMessage({
-          type: "stats", token: m.token, frames, drawCalls: stage.draws, hdr: stage.hdr,
-          avgCpu: times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0,
-          p50Gap: sorted.length ? sorted[sorted.length >> 1] : 0,
-          p95Gap: sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0,
-          gaps: gaps.newest(60),
-        });
-      },
-    };
+    const handlers = new Map(Object.entries(on).filter(([, fn]) => typeof fn === "function"));
     self.onmessage = ({ data: m }) => attempt(() => {
+      if (!m || typeof m.type !== "string") return;
       if (!stage.gl && m.type !== "init") return;      // without a context, the page already knows that it has to go on alone
-      own[m.type]?.(m);
-      on[m.type]?.(m);
+      switch (m.type) {
+        case "init":
+          stage.canvas = m.canvas;
+          m.canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop(); });      // without this, the context never comes back
+          m.canvas.addEventListener("webglcontextrestored", () => attempt(() => { start(); wake(); }));
+          start();      // the first picture waits for the next message, which is about the size or the scene
+          break;
+        case "size":
+          stage.w = Math.max(1, m.w); stage.h = Math.max(1, m.h); stage.dpr = Math.min(2, m.dpr || 1); wake();
+          break;
+        case "calm":
+          stage.calm = !!m.on; wake();
+          break;
+        case "visible":
+          visible = !!m.on;
+          if (visible) wake(); else { stop(); lastEnd = 0; }
+          break;
+        case "stats": {
+          if (m.reset) { frames = 0; cpu.clear(); gaps.clear(); lastEnd = 0; }
+          const sorted = gaps.newest().sort((a, b) => a - b), times = cpu.newest();
+          self.postMessage({
+            type: "stats", token: m.token, frames, drawCalls: stage.draws, hdr: stage.hdr,
+            avgCpu: times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0,
+            p50Gap: sorted.length ? sorted[sorted.length >> 1] : 0,
+            p95Gap: sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0,
+            gaps: gaps.newest(60),
+          });
+          break;
+        }
+      }
+      const handler = handlers.get(m.type);
+      if (typeof handler === "function") handler(m);
     });
     return stage;
   }
