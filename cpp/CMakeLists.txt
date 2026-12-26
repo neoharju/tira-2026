@@ -15,8 +15,8 @@ if(TIRA_WERROR)
 endif()
 
 option(TIRA_REQUIRE_ALL "Stop if this computer cannot build weeks 17-40 (the CI uses this)" OFF)
-option(TIRA_GPU "Build weeks 41-48 instead of weeks 1-40 (the presets gpu and gpu-debug; needs CUDA)" OFF)
-option(TIRA_GPU_CHECK "Run the tests of weeks 41-48 in compute-sanitizer (the gpu-debug preset)" OFF)
+option(TIRA_GPU "Build weeks 41-49 CUDA targets instead of CPU targets (the presets gpu and gpu-debug; needs CUDA)" OFF)
+option(TIRA_GPU_CHECK "Run the tests of weeks 41-49 in compute-sanitizer (the gpu-debug preset)" OFF)
 
 set(TIRA_SANITIZE "" CACHE STRING "Sanitizers to build with, for example address;undefined or thread")
 option(TIRA_FUZZ "Build the libFuzzer targets (with Clang; the fuzz preset)" OFF)

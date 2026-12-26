@@ -38,7 +38,7 @@ public:
             for (;;) {
                 hazard_.store(p, std::memory_order_release);
                 Env::fence(std::memory_order_seq_cst);  // first the warning, then a second look
-                T* const now = source.load(std::memory_order_acquire);  // (the fence would be enough, but ThreadSanitizer does not know it)
+                T* const now = source.load(std::memory_order_acquire);  // synchronize with the publisher's release store before reading *now
                 if (now == p) return p;  // the node was still in the structure when everybody could see our warning
                 p = now;
             }
