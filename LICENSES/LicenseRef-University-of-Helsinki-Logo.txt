@@ -1,0 +1,5 @@
+Logo of the University of Helsinki
+
+The logo belongs to the University of Helsinki. This repository gives nobody a
+license for it. If you publish your own version of the site, remove the logo or
+ask the university.

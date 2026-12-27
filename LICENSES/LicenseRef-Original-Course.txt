@@ -1,0 +1,7 @@
+Files of the original course "Tietorakenteet ja algoritmit"
+
+These files were written by Antti Laaksonen for the University of Helsinki
+(https://tira.mooc.fi/kevat-2026/, https://github.com/hy-tira/kevat-2026).
+The original repository has no license. The files are here with the author's
+permission, and this repository gives nobody else a license for them. If you
+want to use them, please ask Antti Laaksonen.

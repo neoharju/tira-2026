@@ -57,6 +57,9 @@ fi:
   edit: Ehdota korjausta GitHubissa
   university: Helsingin yliopisto
   department: Tietojenkäsittelytieteen osasto
+  license: >-
+    Teksti ja alkuperäiset kuvat: Antti Laaksonen. Interaktiiviset kuvat: Niklas E. O. Harju, <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.
+    Sivuston koodi: <a rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL 3.0</a>. <a href="https://github.com/neoharju/tira-2026/blob/main/LICENSE.md">Lisenssit</a>
 en:
   site_title: Data Structures and Algorithms (unofficial)
   site_subtitle: in modern C++
@@ -112,3 +115,6 @@ en:
   edit: Suggest a fix on GitHub
   university: University of Helsinki
   department: Department of Computer Science
+  license: >-
+    © 2026 Niklas E. O. Harju, based on the course by Antti Laaksonen. Text and figures: <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.
+    Source code: <a rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL 3.0</a>. <a href="https://github.com/neoharju/tira-2026/blob/main/LICENSE.md">Licenses</a>

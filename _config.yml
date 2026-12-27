@@ -168,6 +168,9 @@ exclude:
   - docker-compose.yml
   - README.md
   - CORRECTIONS.md
+  - LICENSE.md
+  - LICENSES
+  - REUSE.toml
   - PLAN.md
   - cpp
   # Exam questions, reference solutions and calibrations: never on the website.

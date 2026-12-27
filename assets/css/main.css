@@ -1431,6 +1431,9 @@ html:not(.js) .glossary-search { display: none; }
 .footer-row p { margin: 0; line-height: 1.5; }
 .footer-row strong { color: var(--fg-soft); }
 .footer-logo { width: 44px; height: auto; flex: none; }
+.footer-license { margin: 1.2rem 0 0; line-height: 1.5; }
+.footer-license a { color: inherit; }
+.footer-license a:hover { color: var(--accent-ink); }
 html.dark .logo-light, html:not(.dark) .logo-dark { display: none; }
 
 /* 404 */

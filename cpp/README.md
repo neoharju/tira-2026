@@ -295,4 +295,8 @@ Each week's `tasks.hpp` defines the exact function signatures and contracts. Som
 
   `w40_bench` checks whether your service meets its SLA target, `w40_sweep` plots latency across load levels, and `--rate ... --use --profile wall` profiles resource saturation and thread wait time at a fixed request rate. Run `ctest --preset debug -R w40` for functional tests.
 
-Please keep your solutions private and do not publish them in a public repository.
+Please keep your solutions private and do not publish them in a public repository. This is a request to everyone who takes the course, and the license doesn't require it.
+
+## License
+
+Copyright © 2026 Niklas E. O. Harju. The code in this directory is licensed under the [GNU AGPL 3.0](../LICENSES/AGPL-3.0-only.txt), with the additional terms in [`LICENSE.md`](../LICENSE.md). It belongs to a course that is based on *Tietorakenteet ja algoritmit* by Antti Laaksonen.
