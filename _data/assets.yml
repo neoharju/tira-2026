@@ -4,14 +4,14 @@ hash:
   /assets/css/viz.css: 880b980b33
   /assets/js/ahead.js: 69108000a6
   /assets/js/boot.js: 5fef12567e
-  /assets/js/city-worker.js: 63ecc425be
+  /assets/js/city-worker.js: 6d4a305300
   /assets/js/colours-worker.js: 168db12df3
   /assets/js/cutout-worker.js: 35e6fb0178
   /assets/js/floors-worker.js: 654449e7a0
   /assets/js/galaxy-worker.js: 182d845be7
   /assets/js/gpu-looks.js: e95cd527a7
   /assets/js/gpu-worker.js: ffcb170869
-  /assets/js/hierarchy-worker.js: 6f5f42bf0f
+  /assets/js/hierarchy-worker.js: 89f457fbdf
   /assets/js/home-worker.js: 9b72b91205
   /assets/js/home.js: c9d0d910dd
   /assets/js/labyrinth-worker.js: 47db171f43
@@ -38,7 +38,7 @@ hash:
   /assets/js/viz-hardware.js: cf84bf5084
   /assets/js/viz-hashing.js: 61d9b7716b
   /assets/js/viz-heap.js: f424ff1a0b
-  /assets/js/viz-hierarchy.js: 384f0d2d3b
+  /assets/js/viz-hierarchy.js: c81bbeb125
   /assets/js/viz-indexes.js: b1e484015e
   /assets/js/viz-kit.js: 2e736db145
   /assets/js/viz-lanes.js: aa2cfd9029
@@ -64,7 +64,7 @@ hash:
   /assets/js/viz-simd.js: f1853f946e
   /assets/js/viz-sort.js: f7146565f8
   /assets/js/viz-sorting.js: b0474bb4d2
-  /assets/js/viz-speedups.js: ced4a8fe01
+  /assets/js/viz-speedups.js: 119519d57f
   /assets/js/viz-tables.js: cbf3f17881
   /assets/js/viz-union.js: 95a8227514
   /assets/js/viz-vector.js: 9349b7eff8

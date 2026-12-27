@@ -1030,14 +1030,14 @@ void main() {
       for (const key in to) state[key] = from[key] + (to[key] - from[key]) * (scene.steady.includes(key) ? t : io(min(1, t * max(1, long / 1700))));      // a camera doesn't need longer than 1.7 seconds
       if (t >= 1) to = null;
     }
-    /* If a slow GPU needs more than 26 ms for a picture of a film, the next pictures have fewer pixels. If this doesn't help, the pixels
+    /* If a slow GPU needs more than 18 ms for a picture of a film, the next pictures have fewer pixels. If this doesn't help, the pixels
        come back: then the browser only draws 30 pictures each second, for example to save the battery. */
     function adapt(ms) {
       if (pace.fixed || plain || ms > 200) return;
       pace.mean += (ms - pace.mean) / ++pace.n;
-      if (pace.n < 14) return;
+      if (pace.n < 20) return;
       const k = E.scale();
-      if (pace.before && pace.mean > 0.9 * pace.before) { E.scale(min(1, k / 0.8)); pace.fixed = true; } else if (pace.mean > 26 && k > 0.55) { pace.before = pace.mean; E.scale(k * 0.8); } else pace.before = 0;
+      if (pace.before && pace.mean > 0.9 * pace.before) { E.scale(min(1, k / 0.87)); pace.fixed = true; } else if (pace.mean > 17.6 && k > 0.55) { pace.before = pace.mean; E.scale(k * 0.87); } else pace.before = 0;
       pace.n = pace.mean = 0;
     }
     function tick(now) {

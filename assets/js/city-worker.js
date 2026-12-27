@@ -602,7 +602,7 @@ void main() {
     }
     /* The canvas has all pixels of the screen (up to 4.5 for a unit), so the texts are sharp. The city has at most 2 for a CSS pixel in each direction,
        about 2.4 million in all, and fewer if the GPU is slow. */
-    const LEVELS = [1, 0.75, 0.55], pace = { sum: 0, n: 0, level: 0, first: 0, done: still };
+    const LEVELS = [1, 0.87, 0.75, 0.6], pace = { sum: 0, n: 0, level: 0, first: 0, done: still };
     function fit() {
       const W = Math.round(view.w * view.dpr), H = Math.round(view.h * view.dpr), k = still ? view.dpr : Math.min(view.dpr, 2 * (view.unit || 1), Math.sqrt(2.4e6 / (view.w * view.h))) * LEVELS[pace.level], w = Math.max(2, Math.round(view.w * k)), h = Math.max(2, Math.round(view.h * k));
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
@@ -806,9 +806,9 @@ void main() {
       if (pace.n < 45) return;
       const each = pace.sum / pace.n;
       pace.sum = pace.n = 0;
-      if (each < 0.022) return;
+      if (each < 0.0177) return;      // 56 pictures in a second
       if (!pace.level) pace.first = each;
-      if (pace.level < 2) pace.level++; else { pace.done = true; if (each > 0.93 * pace.first) pace.level = 0; }
+      if (pace.level < LEVELS.length - 1) pace.level++; else { pace.done = true; if (each > 0.93 * pace.first) pace.level = 0; }
     }
     const next = self.requestAnimationFrame ? (f) => self.requestAnimationFrame(f) : (f) => setTimeout(() => f(performance.now()), 16);
     const go = () => { if (!running && view && ready && !lost) { running = true; next(tick); } };

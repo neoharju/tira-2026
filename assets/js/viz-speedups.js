@@ -851,7 +851,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   /* A city whose streets are a grid, and a way of light from A to B. A worker of its own draws it with WebGL 2 (city-worker.js).
      The page writes the formula and has a handle on each point, which the reader can drag or move with the arrow keys. Without
      WebGL 2, the same file draws a flat map in the page. */
-  const STREETS = new URL("city-worker.js?v=63ecc425be", document.currentScript.src), KATEX = new URL("../katex/katex.min.js?v=607cb26db8", document.currentScript.src);
+  const STREETS = new URL("city-worker.js?v=6d4a305300", document.currentScript.src), KATEX = new URL("../katex/katex.min.js?v=607cb26db8", document.currentScript.src);
   const script = (src) => new Promise((done, fail) => { const e = document.createElement("script"); e.src = src; e.onload = done; e.onerror = fail; document.head.append(e); });
   let cityScript = null, katexScript = null;
   const loadCity = () => (cityScript ||= script(STREETS));
