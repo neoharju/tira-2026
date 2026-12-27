@@ -490,6 +490,7 @@ scene:
   cairn: af0da73f69
   cells: b994d9057a
   columns: 52b5e848ce
+  comets: 999569738a
   cuckoos: 10483f8392
   dam: 66edd38029
   drain: 4abf42eee5
@@ -547,6 +548,7 @@ parts:
   cairn: ../base.js ../kit.js ./look.js
   cells: ../base.js ../kit.js ./tree.js ./look.js
   columns: ../base.js ../kit.js ./look.js
+  comets: ../base.js ../kit.js ./night.js ./look.js
   cuckoos: ../base.js ../kit.js ./hash.js ./look.js
   dam: ../base.js ../kit.js ./flood.js ./look.js
   drain: ../base.js ../kit.js ./floor.js ./look.js
