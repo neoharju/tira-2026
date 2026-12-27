@@ -80,7 +80,7 @@ Scene({
     const c = camera(Kit.jitter), glow = [0.13, 1, 0.74], light = target("light1", 640, 320, { mips: true }), track = target("track", 2048, 1024, { format: "RG16F", mips: true }), base = { ...c.set, uBall: [b.x, b.y, b.z, b.r], uGlow: glow, uShift: (Kit.n * 0.618) % 1, uPlan: tex.plan, uSnow: tex.snow, uIce: tex.ice, uCover: vec4s(cover), uTint: vec4s(tint), uWave: vec4s(wave), uPulse: pulse, uKeep: keep, uCord: cord, uDone: V.mix(G.c.done, [0.1, 1, 0.7], 0.35), uMoonDir: MOONLIGHT, uMoon: [0.040, 0.108, 0.180], uSky: [0.0050, 0.0140, 0.028], uHaze: 0.16, uPage: G.c.page, uTurn: matrix(b.q) };
     gl.disable(gl.DEPTH_TEST); into(light); use(program("light", FULL_VS, LIGHT_FS), base); full(); smaller(light);
     into(track); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE); use(program("track", TRACK_VS, TRACK_FS), base); bodies.band[J.start].draw(); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); smaller(track);
-    Kit.begin(); gl.depthFunc(gl.LEQUAL); use(program("land", LAND_VS, LAND_FS), { ...base, uLight: light, uTrack: track }); bodies.land.draw(); use(program("cord", CORD_VS, CORD_FS), base); bodies.cords[J.start].draw(); use(program("ball", BALL_VS, BALL_FS), base); bodies.ball.draw();
+    Kit.begin(); gl.depthFunc(gl.LEQUAL); Kit.once("land", LAND_VS, LAND_FS, { ...base, uLight: light, uTrack: track }, () => bodies.land.draw()); use(program("cord", CORD_VS, CORD_FS), base); bodies.cords[J.start].draw(); use(program("ball", BALL_VS, BALL_FS), base); bodies.ball.draw();
     Kit.open(); const more = Kit.show({ glow: 0.065, rim: 100, wide: 1.0 }); this.text(c, b); return on || more;
   },
   text(c, b) {

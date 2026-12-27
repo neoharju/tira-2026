@@ -117,7 +117,7 @@ function use(p, values = {}) {
   }
   return p;
 }
-/* target(name, w, h, {…}): a texture to draw into. Asked again with another size, it's made again. count: several pictures at once (.all). With count 0 it has only a depth, and .tex is that depth */
+/* target(name, w, h, {…}): a texture to draw into. Asked again with another size, it's made again. count: several pictures at once (.all). depth: "map" makes a depth that shaders can read too (.deep). With count 0 there's only that one, and it's .tex */
 function target(name, w, h, { format = "RGBA16F", mips = false, wrap = false, near = false, depth = false, count = 1 } = {}) {
   w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); const old = targets.get(name); if (old && old.w === w && old.h === h) return old; if (old) drop(old);
   const all = [], fbo = gl.createFramebuffer(), f = near ? gl.NEAREST : gl.LINEAR, r = wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE;
@@ -126,16 +126,16 @@ function target(name, w, h, { format = "RGBA16F", mips = false, wrap = false, ne
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : f], [gl.TEXTURE_MAG_FILTER, f], [gl.TEXTURE_WRAP_S, r], [gl.TEXTURE_WRAP_T, r]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, tex, 0); all.push(tex);
   }
-  let rb = null; if (!count) {
-    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h); all.push(tex);
+  let rb = null, deep = null; if (depth === "map") {
+    deep = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, deep); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, r], [gl.TEXTURE_WRAP_T, r]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, deep, 0);
   } else if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
-  gl.drawBuffers(count ? all.map((_, i) => gl.COLOR_ATTACHMENT0 + i) : [gl.NONE]); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear((count ? gl.COLOR_BUFFER_BIT : 0) | (depth || !count ? gl.DEPTH_BUFFER_BIT : 0));
+  gl.drawBuffers(count ? all.map((_, i) => gl.COLOR_ATTACHMENT0 + i) : [gl.NONE]); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear((count ? gl.COLOR_BUFFER_BIT : 0) | (depth ? gl.DEPTH_BUFFER_BIT : 0));
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error(`target ${name}: not complete`);
-  const t = { name, w, h, tex: all[0], all, fbo, rb }; targets.set(name, t); return t;
+  const t = { name, w, h, tex: all[0] || deep, all, deep, fbo, rb }; targets.set(name, t); return t;
 }
-const drop = (t) => { t.all.forEach((x) => gl.deleteTexture(x)); gl.deleteFramebuffer(t.fbo); if (t.rb) gl.deleteRenderbuffer(t.rb); targets.delete(t.name); };
+const drop = (t) => { [...t.all, t.deep].forEach((x) => x && gl.deleteTexture(x)); gl.deleteFramebuffer(t.fbo); if (t.rb) gl.deleteRenderbuffer(t.rb); targets.delete(t.name); };
 const into = (t) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null); gl.viewport(0, 0, t ? t.w : G.w, t ? t.h : G.h); };
 const full = () => { gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); };
 const smaller = (t, i = 0) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.all[i]); gl.generateMipmap(gl.TEXTURE_2D); };

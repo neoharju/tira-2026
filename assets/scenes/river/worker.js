@@ -36,7 +36,7 @@ function layout() {
 /* The tiles of a list that are in the picture, as a mesh */
 function show(k, l) { const cam = camera(), out = [], m = 7 * unit(); for (let i = 0; i < l.length; i += 2) { const [x, y] = project(cam, [l[i] + 2, l[i + 1] + 2, 3]); if (x > -m && x < G.W + m && y > -m && y < G.H + m) out.push(l[i], l[i + 1]); } land_[k].set("aTile", new Float32Array(out)); land_[k].n = out.length / 2; }
 /* The depth of a mesh, before its picture is drawn (see SPOT) */
-function below(m, w, h, view) { const t = target("spot", w, h, { count: 0 }); into(t); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); use(program("spot", GROUND_VS, NOTHING_FS), view); m.draw(gl.TRIANGLES, m.n); gl.disable(gl.DEPTH_TEST); return t; }
+function below(m, w, h, view) { const t = target("spot", w, h, { count: 0, depth: "map" }); into(t); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); use(program("spot", GROUND_VS, NOTHING_FS), view); m.draw(gl.TRIANGLES, m.n); gl.disable(gl.DEPTH_TEST); return t; }
 /* Only the rivers and lakes that have water, had it before the change, or get it now are computed at all. The others are dry, and they stay as they are. */
 function flowing() {
   const e = EDGES.map((_, i) => i).filter((i) => flowNow[i] > 0.03 || (change && change.from[i] > 0.03)), n = [0, 1, 2, 3, 4].filter((i) => !i || i === 4 || fill[i].x > 0.001 || fill[i].to > 0 || (change && change.wet[i]));

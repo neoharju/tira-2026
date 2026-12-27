@@ -481,29 +481,29 @@ viz:
   write-streams: sort
   wtinylfu: pages
 scene:
-  beacons: 46c3bcc136
-  birch: 87d02606e6
-  birds: cd2cfa0a4d
-  drain: b416ef1adc
-  fern: e50d43693b
-  floes: 97c29738e2
-  fold: c02b168bd4
-  fuses: 33bcd22e98
-  glacier: 986c0de480
-  hike: 0b22227fb1
-  islands: 90b210f219
-  lanterns: 0eaa9e9c24
-  lasers: 578bd2dd38
-  light: fa3dc93bab
-  lock: 2c626afdee
-  mobile: 48ce6c1a1b
-  orbits: 59817e6bcd
-  river: 600cc545ae
-  sieves: c897ad107b
-  sticks: 92e4b8ef3f
-  street: bf40b93eee
-  strings: b599d65f48
-  thread: ec7c0aeecc
+  beacons: e7df190844
+  birch: de786bdccc
+  birds: b018f4ac5d
+  drain: ca6fdac5c4
+  fern: 8a6a66efb1
+  floes: 0d9717d182
+  fold: 01b82b5364
+  fuses: b00d1c23ee
+  glacier: 02f84ebcdd
+  hike: 536cecf4e6
+  islands: 6022608f33
+  lanterns: e5329ec8fc
+  lasers: b6153a07bc
+  light: 33226295d4
+  lock: b22b5071a1
+  mobile: b559425eae
+  orbits: 2b12b54369
+  river: d3cb2a1075
+  sieves: 6f5ac309a9
+  sticks: d4b4876320
+  street: fba1574406
+  strings: f9ffca4550
+  thread: 2979e54ea7
 parts:
   /assets/js/cutout-worker.js: ./spectral-lib.js?v=ddba00116a ./stage-lib.js?v=55a7cad5b8
   /assets/js/floors-worker.js: ./spectral-lib.js?v=ddba00116a ./stage-lib.js?v=55a7cad5b8

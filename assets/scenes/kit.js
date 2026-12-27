@@ -2,7 +2,7 @@
    and a picture that gets better while nothing moves. It comes after base.js:   importScripts("../base.js", "../kit.js");
    The world has x to the right, y away from us and z up. One picture:
      Kit.begin(w, h)          the picture with 4 samples for each pixel. The shaders of bodies write  o = pack(light)
-     … the bodies …
+     … the bodies …          a body with very small triangles comes with Kit.once() instead of use() and draw()
      Kit.open()               joins the samples. After it, light can be added (flames, haze) with Kit.add(), and it's hidden by the bodies.
                               If the bodies are the same as last time (look at Same in base.js), leave them out with begin(): Kit.open(true) takes them again
      Kit.show({ … })          collects pictures while nothing moves, adds the glow, and brings all of it to the screen */
@@ -22,7 +22,7 @@ function lens({ eye, at, up = [0, 0, 1], wide, high, near = 1, far = 80, shift =
   const c = { eye, f, r, u, m, wide, high, shift, project: (p) => { const q = V.sub(p, eye), d = V.dot(q, f); return [(V.dot(q, r) / d / wide + shift[0] + 1) * 0.5 * G.W, (1 - V.dot(q, u) / d / high - shift[1]) * 0.5 * G.H, d]; },
     ray: (x, y) => V.unit(V.add(f, V.add(V.mul(r, ((2 * x) / G.W - 1 - shift[0]) * wide), V.mul(u, (1 - (2 * y) / G.H - shift[1]) * high)))), scale: (d) => G.W / (2 * wide * d) };
   c.ground = (x, y, z = 0) => { const q = c.ray(x, y), t = (z - eye[2]) / q[2]; return V.add(eye, V.mul(q, t)); };
-  c.set = { uVP: m, uEye: eye, uFwd: V.sub(f, V.add(V.mul(r, jx * wide), V.mul(u, jy * high))), uRight: V.mul(r, wide), uUp: V.mul(u, high), uR: r, uU: u };
+  c.set = { uVP: m, uEye: eye, uFwd: V.sub(f, V.add(V.mul(r, jx * wide), V.mul(u, jy * high))), uRight: V.mul(r, wide), uUp: V.mul(u, high), uR: r, uU: u, uOnceZ: [A, B] };
   return c;
 }
 /* A light far away, or a spot: the same matrix as a camera, for the shadow map */
@@ -108,6 +108,25 @@ const Kit = {
   into(map) { gl.bindFramebuffer(gl.FRAMEBUFFER, map.fbo); gl.viewport(0, 0, map.w, map.h); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2); },
   done() { gl.disable(gl.POLYGON_OFFSET_FILL); },
   begin(w = Math.round(G.w * G.q), h = Math.round(G.h * G.q)) { const s = (this.now = this.solid("main", w, h)); this.w = w; this.h = h; gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo); gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); },
+  /* A body with triangles of only a few pixels. A graphics chip shades blocks of 2 x 2 pixels, and each triangle on its own, so it would work out each pixel of such a body several times. Here the
+     body first gives only its depth, and then each pixel is worked out once, from its place vPos. That's the only value from vs that fs may use. Where the depth jumps from one pixel to the next, the
+     body is drawn as usual, with all samples. The depth test keeps that one away from the other pixels: they're done already, and the body is pushed back a little (polygonOffset). edge: a jump, in pixels */
+  once(name, vs, fs, values, draw, edge = 1.5) {
+    const { w, h } = this, deep = target("first", w, h, { count: 0, depth: "map" }); into(deep); gl.clear(gl.DEPTH_BUFFER_BIT); use(program(`${name}-first`, vs, `${HEAD}void main() {}`), values); draw();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.now.fbo); use(program(`${name}-once`, FULL_VS, Kit.placed(fs)), { ...values, uOnceDepth: deep, uOnceEdge: (edge * 2 * V.len(values.uRight)) / w }); full();
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2); gl.depthFunc(gl.LESS); use(program(name, vs, fs), values); draw(); gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthFunc(gl.LEQUAL);
+  },
+  /* fs, but its place comes from the depth. A flat surface has a depth that changes by the same amount from pixel to pixel, so a pixel is at an edge if the change isn't the same on both sides. Such a
+     pixel is only left out at the end, because its neighbours need it for fwidth() and for the size of the pixels in a texture */
+  placed: (fs) => `${fs.replace(/\bin vec3 vPos;/, "vec3 vPos;").replace(/void main\(\)/, "void body()")}
+uniform sampler2D uOnceDepth; uniform vec2 uOnceZ; uniform float uOnceEdge; ${["uEye", "uFwd", "uRight", "uUp"].filter((k) => !new RegExp(`uniform[^;]*\\b${k}\\b`).test(fs)).map((k) => `uniform vec3 ${k};`).join(" ")}
+float onceAt(ivec2 q) { return texelFetch(uOnceDepth, clamp(q, ivec2(0), textureSize(uOnceDepth, 0) - 1), 0).r; }
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy), r = q ^ 1; float d = onceAt(q); if (d == 1. && onceAt(r) == 1. && onceAt(ivec2(r.x, q.y)) == 1. && onceAt(ivec2(q.x, r.y)) == 1.) discard;
+  float z = uOnceZ.y / (d * 2. - 1. - uOnceZ.x), most = 0.; for (int i = 0; i < 4; i++) { ivec2 e = ivec2[4](ivec2(1, 0), ivec2(0, 1), ivec2(1, 1), ivec2(1, -1))[i]; most = max(most, abs(onceAt(q + e) + onceAt(q - e) - 2. * d)); }
+  vec2 p = gl_FragCoord.xy / vec2(textureSize(uOnceDepth, 0)) * 2. - 1.; vPos = uEye + (uFwd + uRight * p.x + uUp * p.y) * z; gl_FragDepth = d;
+  body(); if (d == 1. || most * 2. * z > uOnceEdge * abs(uOnceZ.y)) discard;
+}`,
   open(again = false) {
     const { w, h } = this, a = target("joined", w, h, { near: true }), b = (this.main = target("light", w, h, { depth: true })); gl.disable(gl.DEPTH_TEST);
     if (!again) this.join(a, b, w, h);
