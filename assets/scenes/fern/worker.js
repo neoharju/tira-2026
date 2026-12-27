@@ -47,7 +47,7 @@ function answers(deep, [a, b, c]) { const late = (x) => smooth(0.76, 0.86, x), c
 const RULE_SET = vec4s(RULE), shadowed = (p, map = Kit.map("sun", 2048)) => { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, map.tex); gl.uniform1i(p.u.uShadow, 7); };
 
 const speech = (d) => (G.lang === "fi" ? (d === 0 ? "Ollaan taas koko lehdessä. Klikkaa jotakin sivulehteä." : d === 1 ? "Nyt ollaan yhtä kutsua syvemmällä, ja lehti näyttää taas samalta." : `Nyt kutsuja on ${d} sisäkkäin, ja lehti näyttää yhä samalta. Ylemmät kutsut odottavat, kunnes palataan takaisin.`)
-  : d === 0 ? "We're back at the whole leaf. Click on one of its side leaves." : d === 1 ? "Now we're one call deeper, and the leaf looks the same again." : `Now we're ${d} calls deep, and it still looks the same. The calls above wait until we come back.`);
+  : d === 0 ? "We're back at the whole leaf. Click on one of its side leaves." : d === 1 ? "Now we're one call deeper, and the leaf looks the same again." : `Now we're ${d} calls deep, and it still looks the same. The other calls wait until we come back.`);
 Scene({
   build() { build(); if (!S) settle(); snap = true; }, longest: 0.06, size() { Kit.moved(); },
   step(i, instant) {

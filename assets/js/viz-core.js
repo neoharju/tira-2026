@@ -53,7 +53,7 @@
   // An apostrophe in a word gets its typographic form, as in the text of the chapters. Code between two backticks stays as it is.
   const WORD = /(\p{L}\**)'(?=(?:t|s|re|ve|ll|d|m)(?!\p{L}))|(\p{L}s)'(?=[\s,.])/gu;
   const curl = (t) => (typeof t === "string" && t.includes("'") ? t.split("`").map((q, i) => (i % 2 ? q : q.replace(WORD, "$1$2\u2019"))).join("`") : t);
-  const rich = (t) => esc(curl(t)).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  const rich = (t) => esc(curl(t)).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");      // also with a single star inside, as in A*
 
   /* -------------------------------------------------------------- Panels */
   const PY_KW = /\b(def|return|for|in|if|elif|else|while|not|and|or|is|None|True|False|class|import|from|break|continue|lambda|pass|global|with|as)\b/;

@@ -15,11 +15,11 @@
     ],
   },
   steps: [
-    { say: "We want to pay the sum 8 with as few coins as possible, and there are coins with the values 1, 4 and 5. The first call of the function is the trunk.", hold: 8 },
-    { say: "The last coin is a 1, a 4 or a 5, so the function calls itself for the sums 7, 4 and 3. The trunk gets three branches.", hold: 7 },
-    { say: "Each of these calls does the same, and a branch ends when the sum is 0. That's a leaf.", hold: 8 },
-    { say: "Now look at the branches for the sum 3. There are four of them, they're all the same, and the function has grown each one from the beginning.", hold: 7.5 },
-    { say: "So we write down every result that we know. When a sum comes up again, we just look it up, and the whole branch doesn't have to grow.", hold: 8 },
-    { say: "What's left is a single stem, because each sum is worked out only once.", hold: 6 },
+    { say: "We want to pay the sum 8 with as few coins as possible, and our coins have the values 1, 4 and 5. The first call of the function is the trunk.", hold: 8 },
+    { say: "The last coin is a 1, a 4 or a 5. The function therefore calls itself for the sums 7, 4 and 3, and the trunk gets three branches.", hold: 7 },
+    { say: "All of these calls do the same again. When the sum is 0, there's nothing left to pay, and the branch ends with a few leaves.", hold: 8 },
+    { say: "Now look at the branches for the sum 3. All four of them are the same, and the function has grown every single one from the beginning.", hold: 7.5 },
+    { say: "We'd better write down every result that we know. When a sum comes up again, we simply look it up, and the whole branch no longer has to grow.", hold: 8 },
+    { say: "What's left is a single stem, since every sum is now worked out only once.", hold: 6 },
   ],
 });

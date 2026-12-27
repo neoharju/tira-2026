@@ -14,10 +14,10 @@
     ],
   },
   steps: [
-    { say: "Water wants to get from lake 0 down to the sea at 4. Each bed is as wide as its **capacity**, and every step on its banks is one unit. For now, all of them are dry.", hold: 6 },
-    { say: "We open the way over 1 and 2. Only 4 units get through, because the bed from 2 to the sea is narrow. It's full to the brim now.", hold: 9 },
-    { say: "Now 3 units run from 0 straight to 2. There's no room for them behind 2, so 1 sends 3 of its own units over 3 instead. Watch the river from 1 to 2 shrink.", hold: 10 },
-    { say: "7 units reach the sea, and that's the **maximum flow**. The green line crosses only two rivers. Both are full, so nothing more can get across. We call it a **minimum cut**.", hold: 8 },
+    { say: "Water wants to get from lake 0 down to the sea at 4. Every bed is as wide as its **capacity**, with one step on its banks for each unit. For now, all of them are dry.", hold: 6 },
+    { say: "We open the way over 1 and 2. Only 4 units get through, since the bed from 2 to the sea is so narrow. It's full to the brim now.", hold: 9 },
+    { say: "Now 3 units run from 0 straight to 2. Behind 2 there's no room for them, and 1 has to send 3 of its own units over 3 instead. Watch the river from 1 to 2 shrink.", hold: 10 },
+    { say: "7 units reach the sea, and that's the **maximum flow**. The green line crosses only two rivers. Since both of them are full, nothing more can get across. This is a **minimum cut**.", hold: 8 },
     { say: "Click on a bed to make it wider. The water finds its new way, and the green line moves with it.", hold: 8 },
   ],
 });

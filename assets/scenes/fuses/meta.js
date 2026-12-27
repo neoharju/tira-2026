@@ -17,12 +17,12 @@
     ],
   },
   steps: [
-    { say: "Each node is a lantern of ice, and each edge is a fuse. All of the fuses have the same length.", hold: 6 },
-    { say: "We light the one at node 0. The fire runs along all of its fuses at the same speed, so 1, 2 and 3 catch fire at the same moment.", hold: 9 },
-    { say: "Each of them lights its own fuses in turn. After two lengths, the fire is at 4, 5 and 6.", hold: 8 },
-    { say: "There's also a fuse between 5 and 6. It burns from both ends and goes out in the middle, so it doesn't lead to anything new.", hold: 7.5 },
-    { say: "Two fires get to 8 at once. It doesn't matter which one we take, because both ways are three fuses long.", hold: 7 },
-    { say: "The number above a lantern says how many fuses away it is. That's its **distance**, and we get all of them in one go. No fuse leads to 9, so it stays dark.", hold: 9 },
+    { say: "Every node is a lantern of ice, and every edge is a fuse. All of the fuses are equally long.", hold: 6 },
+    { say: "We light the lantern at node 0. The fire runs along all of its fuses at the same speed, which means that 1, 2 and 3 catch fire at the same moment.", hold: 9 },
+    { say: "They light their own fuses in turn. After two fuses, the fire has reached 4, 5 and 6.", hold: 8 },
+    { say: "There's also a fuse between 5 and 6. It burns from both ends and goes out in the middle, without leading us to anything new.", hold: 7.5 },
+    { say: "Two fires reach 8 at once. It doesn't matter which of them we take, since both ways are three fuses long.", hold: 7 },
+    { say: "The number above a lantern tells us how many fuses away it is. This is its **distance**, and a single search gives us all of them. No fuse leads to 9. It stays dark.", hold: 9 },
     { say: "Click on any lantern to start the fire there.", hold: 8 },
   ],
 });

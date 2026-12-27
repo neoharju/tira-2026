@@ -28,7 +28,7 @@ hash:
   /assets/js/viz-choices.js: 937eaa668e
   /assets/js/viz-classes.js: b305fc3216
   /assets/js/viz-columns.js: 3dce817132
-  /assets/js/viz-core.js: 91e0334bd2
+  /assets/js/viz-core.js: e8c34100dd
   /assets/js/viz-course.js: 0361840d78
   /assets/js/viz-devices.js: 2f5b5a99b2
   /assets/js/viz-directed.js: 5fcd39738b
@@ -481,29 +481,29 @@ viz:
   write-streams: sort
   wtinylfu: pages
 scene:
-  beacons: 55275a90e6
-  birch: 499c7288ad
+  beacons: a125ac7eb4
+  birch: b3ac8e50b4
   birds: 2af7e8135e
-  drain: 5ef905130c
-  fern: cd76b92e45
-  floes: 71e1ec87a0
-  fold: c1f78988e2
-  fuses: 6e5ac991f0
-  glacier: c88ad5f271
-  hike: bf3068f738
-  islands: 22613a564a
-  lanterns: 4c834b4b3c
-  lasers: 18f6c9733f
-  light: fa2257abf1
-  lock: 821f8f235c
-  mobile: b4c3189215
-  orbits: 12856de66e
-  river: 568333ac51
-  sieves: 66fc5f9645
-  sticks: f99dd6d3b0
-  street: 7a24ab2fc5
-  strings: 860e05e3c6
-  thread: d7ee560434
+  drain: 4abf42eee5
+  fern: 615f5a7b52
+  floes: d54b6a8ea1
+  fold: 290a5e332d
+  fuses: fc24d0e26e
+  glacier: bcc7b11fa3
+  hike: 1eb9e8895a
+  islands: d40802462d
+  lanterns: 45bf41a2ac
+  lasers: 15d2149aa0
+  light: df5f0aa698
+  lock: 13f74e94c6
+  mobile: 6d34da90d4
+  orbits: f321a3f318
+  river: 66a0667d28
+  sieves: b7c89eabc3
+  sticks: 24df482897
+  street: 749395fbc4
+  strings: 31c13fabea
+  thread: a5cb15abfe
 parts:
   /assets/js/cutout-worker.js: ./spectral-lib.js?v=111838c35d ./stage-lib.js?v=783ebb9b8e
   /assets/js/floors-worker.js: ./spectral-lib.js?v=111838c35d ./stage-lib.js?v=783ebb9b8e

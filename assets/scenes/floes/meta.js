@@ -17,12 +17,12 @@
   },
   tall: (w) => Math.min(w * 0.5, 640),
   steps: [
-    { say: "Each of these brooks carries one ice floe. The number tells us how wide it is.", hold: 7 },
+    { say: "Every one of these brooks carries a single ice floe. The number tells us how wide it is.", hold: 7 },
     { say: "Where two brooks meet, a gate opens very slowly. The narrower floe always gets through first.", hold: 10 },
-    { say: "From here on the floes arrive in order, the narrowest in front. Only the two front floes can be next at a gate, so we never have to look at the others.", hold: 11 },
-    { say: "One more gate and all eight floes come out in order. That's **merge sort**.", hold: 11 },
-    { say: "This only works if both rivers are in order already. Here the 9 comes too early and blocks the gate for the narrow floes behind it.", hold: 10 },
-    { say: "Every floe has passed three gates. With 16 brooks it would be four, and even with a million only 20. That's what makes merge sort fast for every input.", hold: 9 },
+    { say: "From here on the floes arrive in order, the narrowest in front. Only one of the two front floes can be next at a gate, which means that we never have to look at the others.", hold: 11 },
+    { say: "One more gate, and all eight floes come out in order. This is **merge sort**.", hold: 11 },
+    { say: "It only works if both rivers are already in order. Here the 9 comes too early and blocks the gate for the narrow floes behind it.", hold: 10 },
+    { say: "Every floe has passed three gates. With 16 brooks there would be four, and even with a million only 20. This makes merge sort fast for every input.", hold: 9 },
     { say: "Click on a floe to change its width and watch all of them flow again.", hold: 30 },
   ],
 });

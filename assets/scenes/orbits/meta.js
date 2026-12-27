@@ -17,12 +17,12 @@
   },
   tall: (w) => Math.min(w * 0.5, 640),
   steps: [
-    { say: "These eight nodes don't have a single edge yet. Each of them is a sun of its own.", hold: 7 },
-    { say: "Joining 0 and 3 makes 0 circle around 3. In the same way the sun 4 catches 1 and 5, and the sun 6 catches 2 and 7.", hold: 11 },
+    { say: "These eight nodes don't have a single edge yet. Every one of them is a sun of its own.", hold: 7 },
+    { say: "Joining 0 and 3 makes 0 circle around 3. In the same way, the sun 4 catches 1 and 5, and the sun 6 catches 2 and 7.", hold: 11 },
     { say: "Are 1 and 5 connected? We ask both of them for their sun. The answer is 4 both times, which means yes. We call the sun the **representative** of its component.", hold: 10 },
-    { say: "Now we join 0 and 1. The lighter system is the one with fewer bodies, so 3 has to circle around 4, taking 0 along as its moon.", hold: 11 },
+    { say: "Now we join 0 and 1. The system of 3 is lighter, since it has fewer bodies. The 3 therefore has to circle around 4, taking 0 along as its moon.", hold: 11 },
     { say: "When we join 5 and 7, the same happens to the sun 6. We only change one link each time, no matter how many bodies come along.", hold: 11 },
-    { say: "From the moon 0 it's two steps to the sun. Since we know the sun now, we can link 0 directly to it, and the next time a single step is enough. That's **path compression**.", hold: 12 },
-    { say: "Now it's your turn. Click on two bodies to join them and watch which system has to circle around the other one.", hold: 40 },
+    { say: "From the moon 0 it's two steps to the sun. Since we know the sun now, we can link 0 directly to it, and next time a single step is enough. This is **path compression**.", hold: 12 },
+    { say: "Now it's your turn: click on two bodies to join them and watch which system has to circle around the other one.", hold: 40 },
   ],
 });

@@ -17,12 +17,12 @@
     ],
   },
   steps: [
-    { say: "Here we've built the graph out of string. Each edge is as long as its weight, and the whole net lies on the table.", hold: 5 },
+    { say: "We've built the graph out of string. Every edge is as long as its weight, and for now the whole net lies on the table.", hold: 5 },
     { say: "We take node 0 and lift it slowly. The first node that leaves the table is the one on the shortest string.", hold: 6.5 },
-    { say: "Node 3 is next. It hangs on two strings, one after the other, and together they're shorter than any other way to it.", hold: 7 },
-    { say: "The string from 0 straight to 1 is still loose, because the way through 2 and 3 is only half as long. It was pulled tight first.", hold: 7 },
+    { say: "Node 3 is next. It hangs on two strings, one after the other, which together are shorter than any other way to it.", hold: 7 },
+    { say: "The string from 0 straight to 1 is still loose. The way through 2 and 3 is only half as long, and it was pulled tight first.", hold: 7 },
     { say: "Node 4 comes last. The nodes have left the table in exactly the order in which Dijkstra's algorithm picks them.", hold: 7 },
-    { say: "Now everything hangs, and each node is as far below 0 as its distance. The **tight strings** are the shortest paths, and the loose ones aren't needed.", hold: 7 },
+    { say: "Now everything hangs, with every node as far below 0 as its distance. The **tight strings** are the shortest paths. We could cut all of the others, and nothing would move.", hold: 7 },
     { say: "You can take any other node and lift the net there.", hold: 7 },
   ],
 });

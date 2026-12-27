@@ -29,7 +29,7 @@ function build() {
 }
 function drawStrokes(list, dark = false) { if (!list.length) return; gl.bindBuffer(gl.ARRAY_BUFFER, strokes.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list.flatMap((s) => [s.a[0], s.a[1], s.b[0], s.b[1], ...V.mul(s.c, s.k ?? 1), 1, s.w, s.glow ?? 0, 0, 0])), gl.DYNAMIC_DRAW); use(dark ? program("shade", STROKE_VS, SHADE_FS) : program("stroke", STROKE_VS, STROKE_FS), { uSize: [G.W, G.H] }); gl.bindVertexArray(strokes.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length); }
 
-const words = (a, b) => `We start at ${SUMS[a]} and arrive at ${SUMS[b]}, so the sum is ${SUMS[b]} − ${SUMS[a]} = ${signed(SUMS[b] - SUMS[a])}.`;
+const words = (a, b) => `This part of the path begins at ${SUMS[a]} and ends at ${SUMS[b]}. The sum is therefore ${SUMS[b]} − ${SUMS[a]} = ${signed(SUMS[b] - SUMS[a])}.`;
 Scene({
   build() { build(); if (!S) settle(); snap = true; }, longest: 0.06, size() { Kit.moved(); },
   step(i, instant) { Kit.moved(); over = -1; play = i === 4 ? { from: 2, to: 6, t: 99 } : null; if (instant || G.calm) { age = 99; snap = true; } else age = 0; },
