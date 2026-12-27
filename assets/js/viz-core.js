@@ -236,7 +236,7 @@
 
     // The caption of step i, if it's known before the step is drawn.
     text(i) {
-      let s = this.frames[i] && this.say(this.frames[i], i);
+      let s = this.frames[i] == null ? null : this.say(this.frames[i], i);
       if (typeof s === "function" && !s.length) s = s();
       return typeof s === "string" ? s : null;
     }

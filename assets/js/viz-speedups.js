@@ -398,7 +398,7 @@
     const keys = RACES[mode] || RACES.all, four = keys.length === 4, C = theCity(), W = 872, FRAMES = 52, high = keys.map((q) => q === "ch");
     let weights = mode === "intro" ? "len" : "time", G = C[weights], ready = !high[1] || !!HIGH.result, built = 0;
     let [s, t] = mode === "intro" ? [C.at(0.5, 0.45), C.at(0.95, 0.4)] : four ? [C.at(0.52, 0.47), C.at(0.05, 0.06)] : [C.at(0.06, 0.86), C.at(0.93, 0.13)];
-    const ui = frame(fig, { title: four ? "Four searches for the same route" : high[1] ? "The same route with and without a hierarchy" : "How much of the city does each search look at?" });
+    const ui = frame(fig, { title: four ? "Four searches for the same route" : high[1] ? "The same route with and without a hierarchy" : "Two searches for the same route" });
     const MW = four ? 300 : 424, k = MW / C.W, MH = C.H * k, top = four ? 4 : 34;
     const boxes = keys.map((_, i) => (four ? [i % 2 ? W / 2 + 7 : W / 2 - 7 - MW, top + (i >> 1) * (MH + 14), k] : [i ? W - MW : 0, top, k]));
     const board = new Board(ui, W, Math.round(top + (four ? 2 * MH + 14 : MH) + 4), { min: 640, grow: 1.12 });
@@ -420,10 +420,10 @@
     const meeting = () => { const { order, side, parent } = runs[1]; return meets(runs[0].length, order.some((v, i) => { const u = parent[side[i]][v]; return u >= 0 && HIGH.result.middle.get(side[i] ? v * LOW + u : u * LOW + v) >= 0; }) ? JUMPS : ""); };
     if (high[1]) roomy(ui.caption)([WAITS, `${RATE} ${SHORT}`, meets(1760, JUMPS)]);
     function result() {
-      const n = keys.map((_, i) => runs[i].order.length), times = (a, b) => (a / b < 20 ? (a / b).toFixed(1) : Math.round(a / b)), what = weights === "len" ? "length" : "travel time", d = runs[0].length;
-      if (four) return `All four searches find a route with the same ${what}, ${comma(d)}. ALT settles ${times(n[0], n[2])} times fewer nodes than Dijkstra's algorithm, and the straight line ${times(n[0], n[1])} times fewer. The two searches that start from both ends meet at the ring.`;
+      const n = keys.map((_, i) => runs[i].order.length), times = (a, b) => (a / b < 20 ? (a / b).toFixed(1) : Math.round(a / b)), len = weights === "len", best = len ? "shortest" : "fastest";
+      if (four) return `All four searches find the ${best} route. ALT settles **${times(n[0], n[2])} times fewer nodes** than Dijkstra's algorithm, and the straight line ${times(n[0], n[1])} times fewer. Two searches from both ends meet at the ring.`;
       if (high[1]) return meeting();
-      return `Both searches find the same ${what}, ${comma(d)}, but A* settles **${times(n[0], n[1])} times fewer nodes**. ${weights === "len" ? "The weights are lengths, and many roads lead almost straight to the target, so the bound is good." : "The weights are travel times, so the bound has to assume the speed of a highway on every street. This makes it weak."}`;
+      return `Both searches find the ${best} route, but A* settles **${times(n[0], n[1])} times fewer nodes**. ${!len ? "The bound must assume that we can drive at highway speed everywhere, which makes it rather weak." : n[0] > 2.5 * n[1] ? "Many roads lead almost straight to the target, which makes the straight line a good bound." : "On this route, the roads make a detour that the straight line knows nothing about."}`;
     }
     function draw(_, i, instant) {
       const u = clock(i), before = clock(i - 1), list = [], count = (r, c) => Math.max(0, Math.min(r.order.length, Math.round((c / SEARCH) * N)));
@@ -440,10 +440,11 @@
         for (const [q, v, tone] of [["s", s, "is-c5"], ["t", t, "is-c0"]]) list.push({ k: `${q}${j}`, t: "dot", x: bx + C.x[v] * k, y: by + C.y[v] * k, r: four ? 8.5 : 10, s: q, f: 12, c: `is-f is-grab ${tone}`, z: 0.8, g: 0.35, say: q === "s" ? "the start s" : "the target t" });
       });
       board.draw(list, instant);
-      caption(!ready ? WAITS : i === FRAMES - 1 ? result() : high[1] ? work() : "Each search settles the same number of nodes per second, so the one with less work finishes first.");
+      caption(tell(i));
     }
+    const tell = (i) => (!ready ? WAITS : i === FRAMES - 1 ? result() : high[1] ? work() : four ? "All of the searches settle nodes at the same rate, which means that the one with the least work finishes first." : `${RATE} The one with less work therefore finishes first.`);
     solve();
-    const player = new Player(fig, { frames: range(FRAMES), interval: 100, apply: draw });
+    const player = new Player(fig, { frames: range(FRAMES), interval: 100, say: (f, i) => tell(i), apply: draw });
     const finish = () => player.go(FRAMES - 1, true);
     const run = () => { solve(); player.setFrames(range(FRAMES)); if (!ready) return; if (reduced.matches) finish(); else player.play(); };
     // Both ends of the route can be dragged on each map, and a click moves the target.
@@ -476,7 +477,7 @@
   register("alt-bound", (fig) => {
     const C = theCity(), W = 872, H = 392, k = 0.955, box = [2, 4, k], RX = 652, BANDS = [0, 20, 40, 60, 80, 95, 100], SHADES = 32;
     let weights = "time", G = C[weights], count = 1, kind = "marks", view = "bound", s = C.at(0.06, 0.86), t = C.at(0.56, 0.34), fresh = -1;
-    const ui = frame(fig, { title: "How close is the bound to the truth?" });
+    const ui = frame(fig, { title: "The bound and the true distance" });
     const board = new Board(ui, W, H, { min: 660, grow: 1.12 });
     const roads = new Lines(board, GROUND.map(([c, w], i) => [i ? c : mix("var(--vz-c5)", 14), w])), wave = new Lines(board, TRACE, { fade: 0.03 });
     // The light of a node is the share of the true distance that its bound has: from grey to yellow.
@@ -534,10 +535,10 @@
       draw.last = { mean, bands };
       board.draw(list, instant);
       more.disabled = count >= 8 || kind === "line";
-      const what = weights === "time" ? "travel time" : "distance";
-      if (dim) ui.setCaption(`On its way from s to t, A* settles **${comma(run.order.length)} nodes** with ${kind === "line" ? "the straight-line bound" : `the bound of ${plural(count, "landmark")}`}, and Dijkstra's algorithm settles ${comma(all)}. The search goes sideways only where the bound is weak.`);
-      else ui.setCaption(kind === "line" ? `The straight-line bound is on average **${mean} %** of the true ${what} to t. ${weights === "time" ? "It has to assume the speed of a highway on every street, so most of the map stays dark." : "It's good where the roads lead straight to the target, and weak behind the lakes and the river."}`
-        : `With ${plural(count, "landmark")}, the bound is on average **${mean} %** of the true ${what} to t. ${count === 1 ? "It's exact for the nodes whose shortest way to L1 goes through t, and for those on the shortest way from L1 to t." : count < 8 ? `L${count} is the node that was farthest away from the other landmarks.` : "Now almost every node has a landmark behind it, or behind the target."}`);
+      const what = weights === "time" ? "travel time" : "distance", by = count === 1 ? "a single landmark" : `${count} landmarks`;
+      if (dim) ui.setCaption(`With ${kind === "line" ? "the straight line" : by}, A* settles **${comma(run.order.length)} nodes** on its way from s to t, compared to ${comma(all)} for Dijkstra's algorithm. Wherever the bound is weak, the search spreads out.`);
+      else ui.setCaption(kind === "line" ? `On average, the straight line gives us **${mean} %** of the true ${what}. ${weights === "time" ? "Since it must assume highway speed on every street, most of the map remains dark." : "It's a good bound where the roads lead straight to the target, and a weak one behind the lakes and the river."}`
+        : `With ${by}, we get **${mean} %** of the true ${what} on average. ${count === 1 ? "The bound is exact for nodes whose shortest way to L1 goes through t, and for those on the shortest way from L1 to t." : count < 8 ? `The new one, L${count}, is as far away from ${count === 2 ? "L1" : "the others"} as possible.` : "By now, almost every node has a landmark behind it or behind the target."}`);
       fresh = -1;
     }
     let moved = 0;
@@ -558,7 +559,7 @@
     const C = theCity(), G = C.time, L = landmarks(C, G, 8), W = 872, H = 408, LX = 186, LW = 54, CW = 49, k = 0.375, box = [W - C.W * k - 2, 14, k], LINE = [W - C.W * k + 5, 228, 14.6];
     let v = C.at(0.252, 0.483), t = C.at(0.8, 0.22);
     const ROWS = { tf: [58, "t_from", "d(L, t)"], from: [90, "from", "load_si256"], a: [126, "a", "sub_epi32"], to: [168, "to", "load_si256"], tt: [200, "t_to", "d(t, L)"], b: [236, "b", "sub_epi32"], m: [282, "m", "max_epi32"], x4: [326, "x", "extracti128, max_epi32"], x2: [358, "x", "shuffle_epi32, max_epi32"], x1: [390, "x", "shuffle_epi32, max_epi32"] };
-    const ui = frame(fig, { title: "One lane for each landmark" });
+    const ui = frame(fig, { title: "A lane for every landmark" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const roads = new Lines(board, GROUND.map(([c, w]) => [c, w * 0.8]));
     roads.set(ground(C, [box], true));
@@ -570,16 +571,16 @@
     }
     compute();
     const SAY = [
-      "The 8 distances between the landmarks and the target t are loaded once for the whole query. Now we want the bound for one node v.",
-      "One load of 256 bits brings the distances from all 8 landmarks to v. They are the first half of the cache line of v.",
-      "One subtraction gives the first bound, d(L, t) − d(L, v), for all 8 landmarks. Many of them are negative, and those say nothing.",
-      "The second load brings the distances from v to the landmarks. They are in the same cache line, so this load is cheap.",
-      "The second subtraction gives the other bound, d(v, L) − d(t, L).",
-      "In each lane, the larger of the two bounds stays. Now we need the largest number of the 8 lanes.",
-      "We put the upper four lanes on top of the lower four and keep the larger numbers. Four lanes are left.",
-      "A shuffle swaps the two halves, and we take the maximum again. The pale lanes are copies.",
-      null,
+      "The distances between the target t and the 8 landmarks are only loaded once per query. What we want now is the bound for a single node v.",
+      "A load of 256 bits brings us the distances from all 8 landmarks to v. They fill the first half of the cache line of v.",
+      "With one subtraction, we get the first bound, d(L, t) − d(L, v), for all of the landmarks at once. The negative ones tell us nothing.",
+      "The distances from v to the landmarks are in the second half of the same cache line, which makes this load cheap.",
+      "Another subtraction gives us the second bound, d(v, L) − d(t, L).",
+      "The larger of the two bounds remains in every lane. What we still need is the largest of these 8 numbers.",
+      "To find it, we fold the register: the upper four lanes are compared with the lower four, and the larger numbers remain.",
+      "A shuffle swaps the two halves and we take the maximum again. The pale lanes are only copies.",
     ];
+    const tell = (i) => SAY[i] || (Math.max(...D.m) < 0 ? `All of the bounds are negative and tell us nothing. This leaves us with **h(v) = 0**, although the true distance is ${comma(D.truth)}.` : `After the last fold, the largest bound is in lane 0. We get **h(v) = ${comma(D.h)}** from landmark L${D.best + 1}, while the true distance is ${comma(D.truth)}.`);
     const lane = (i) => LX + i * LW, X = (n) => box[0] + C.x[n] * k, Y = (n) => box[1] + C.y[n] * k;
     function draw(_, i, instant) {
       const list = [], end = i === 8, low = [D.best, D.best % 4, D.best % 2, 0];
@@ -614,9 +615,9 @@
       list.push({ k: "v", t: "dot", x: X(v), y: Y(v), r: 8.5, s: "v", f: 11.5, c: "is-f is-c5 is-grab", z: 0.7, g: 0.3, say: "the node v" }, { k: "t", t: "dot", x: X(t), y: Y(t), r: 8.5, s: "t", f: 11.5, c: "is-f is-c0 is-grab", z: 0.7, g: 0.3, say: "the target t" });
       if (end) list.push({ k: "h", t: "text", x: lane(4) - 14, y: ROWS.x1[0], s: `h(v) = ${comma(D.h)}`, a: "start", c: "is-strong is-ok", f: 15 }, { k: "tr", t: "text", x: lane(4) + 108, y: ROWS.x1[0] + 1, s: `d(v, t) = ${comma(D.truth)}`, a: "start", f: 13 });
       board.draw(list, instant);
-      ui.setCaption(SAY[i] || `The last fold leaves the largest number in lane 0: **h(v) = ${comma(D.h)}**, and the true distance is ${comma(D.truth)}. This bound comes from landmark L${D.best + 1}.${Math.max(...D.m) < 0 ? " All lanes were negative, so the bound is 0." : ""}`);
+      ui.setCaption(tell(i));
     }
-    const player = new Player(fig, { frames: range(9), interval: 2300, apply: draw });
+    const player = new Player(fig, { frames: range(9), interval: 2300, say: (f, i) => tell(i), apply: draw });
     board.drag((key, x, y, phase) => {
       if (phase === "start") { player.pause(); player.touched = true; return; }
       const n = C.nearest((x - box[0]) / k, (y - box[1]) / k);
@@ -658,26 +659,30 @@ if (d < dist[v]) { dist[v] = d; heap.push(make_key(d + h(v), v)); }`;
   function townSteps(h) {
     const { g, s, t } = TOWN, dist = infinite(g.n), parent = nobody(g.n), done = new Uint8Array(g.n), frames = [], star = h.some((x) => x > 0);
     let heap = [], ids = 0, settled = 0;
-    const put = (v) => heap.push({ id: ids++, v, g: dist[v], h: h[v] }), name = (q) => (star ? `${q.g} + ${q.h} = ${q.g + q.h}` : q.g);
+    const put = (v) => heap.push({ id: ids++, v, g: dist[v], h: h[v] });
     const snap = (say, line, more) => { heap.sort((a, b) => a.g + a.h - b.g - b.h || a.v - b.v); frames.push({ heap: heap.slice(), dist: [...dist], parent: [...parent], done: [...done], say, line, u: -1, ...more }); };
     dist[s] = 0;
     put(s);
-    snap(star ? `We start with the node s = ${s}. Its key is g + h = 0 + ${h[s]}. The blue part of a bar is **g(v)**, the distance from s, and the turquoise part is **h(v)**, the bound for the rest of the way.` : `We start with the node s = ${s}. Here h(v) = 0 for every node, so the key is only the distance from s. This is Dijkstra's algorithm.`, []);
+    const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what), nodes = (q) => `${q.length > 1 ? "nodes" : "node"} ${and(q)}`;
+    snap(star ? `A key is the sum of **g(v)**, the distance from the start (blue), and **h(v)**, a lower bound for the rest of the way (turquoise). At first, the heap only contains node ${s}.` : "With h(v) = 0 for all nodes, the key of a node is simply its distance from the start. This is Dijkstra's algorithm.", []);
     while (heap.length) {
       const q = heap.shift(), u = q.v;
-      if (done[u]) { snap(`This key of node ${u} is old, because the node is already settled. We skip it.`, [1, 2], { u, out: q }); continue; }
+      if (done[u]) { snap(`Node ${u} has already been settled. This is its old key, which we skip.`, [1, 2], { u, out: q }); continue; }
       done[u] = 1;
       settled++;
       if (u === t) {
-        snap(`Node ${t} is the target, so we stop. ${star ? "A* has" : "Dijkstra's algorithm has"} settled **${settled} nodes**, and the shortest path ${walk(chain(parent, t).reverse())} has the length ${dist[t]}. ${!heap.length ? "The heap is empty, so the search has looked at the whole map." : "All the keys that are left are larger, so their nodes can't be on a shorter path."}`, [4], { u, out: q, path: chain(parent, t) });
+        snap(star ? `Node ${t} is the target, and we can stop after only **${settled} nodes**. All of the remaining keys are larger, which rules out a shorter path through any of these nodes.` : `Node ${t} is the target, but by now all of the **${settled} nodes** have been settled. Without a bound, the search has looked at the whole map.`, [4], { u, out: q, path: chain(parent, t) });
         break;
       }
-      snap(`Node ${u} has the smallest key, ${name(q)}, so we settle it. Its distance from s is ${dist[u]}.`, [1, 3], { u, out: q });
+      const near = heap.some((k) => k.g < q.g && !done[k.v]);
+      snap(settled === 1 ? `Node ${u} has the only key and is settled.` : star && near && first("near") ? `Node ${u} has the smallest key, although some of the other nodes are closer to the start. Their bounds are larger because they're farther away from the target.`
+        : !star && first("blind") ? `Node ${u} is closest to the start and comes next. The algorithm has no way of knowing that this node leads away from the target.` : `Node ${u} has the smallest key and is settled.`, [1, 3], { u, out: q });
       const fresh = [], better = [];
       for (let e = g.offset[u]; e < g.offset[u + 1]; e++) { const v = g.target[e], d = dist[u] + g.weight[e]; if (d < dist[v]) { (dist[v] < Infinity ? better : fresh).push(v); dist[v] = d; parent[v] = u; put(v); } }
       const all = [...fresh, ...better];
-      const e = all.reduce((a, b) => (dist[b] + h[b] < dist[a] + h[a] ? b : a), all[0]), way = `The way to ${e} has the length ${dist[u]} + ${dist[e] - dist[u]} = ${dist[e]}`;
-      snap(!all.length ? `The other roads of node ${u} don't give a shorter way to any node, so nothing goes into the heap.` : `${better.length ? `Through node ${u}, we've found a shorter way to ${and(better)}. The old key stays in the heap.` : `From node ${u} we reach ${and(all)}, and ${all.length === 1 ? "it goes" : "they go"} into the heap.`} ${all.length === 1 ? way : `For example, ${way[0].toLowerCase()}${way.slice(1)}`}${star ? `, so its key is ${dist[e]} + ${h[e]} = ${dist[e] + h[e]}` : ""}.`, [6, 7], { u, news: all });
+      const e = all.reduce((a, b) => (dist[b] + h[b] < dist[a] + h[a] ? b : a), all[0]);
+      snap(!all.length ? (first("none") ? `The roads of node ${u} don't give us a shorter way to any other node.` : `There's no shorter way through node ${u} either.`) : settled === 1 ? `We reach ${inWords(all.length)} other nodes, whose keys go into the heap.${star ? ` For node ${e}, the sum is ${dist[e]} + ${h[e]} = ${dist[e] + h[e]}.` : ""}`
+        : all.includes(t) ? "We've reached the target, but its distance isn't final until it comes out of the heap." : `From node ${u}, ${fresh.length ? `we reach ${nodes(fresh)}` : ""}${better.length ? `${fresh.length ? ", and " : ""}the way to ${nodes(better)} becomes shorter. The old key stays in the heap` : ""}.`, [6, 7], { u, news: all });
     }
     return frames;
   }
@@ -752,12 +757,11 @@ if (d < dist[v]) { dist[v] = d; heap.push(make_key(d + h(v), v)); }`;
       for (const v of back) list.push({ k: `v${v}`, t: "dot", x: X(v), y: Y(v), r: 14.5, s: v, f: 13, c: `is-grab ${v === s ? "is-f is-c5" : v === t ? "is-f is-c0" : v === last ? "is-cur" : ""}`, z: 0.5, g: v === last ? 0.5 : 0, say: `node ${v} with the height ${h[v]}` });
       list.push({ k: "s", t: "text", x: X(s) - 24, y: Y(s) - 6, s: "s", c: "is-strong is-c5", f: 15 }, { k: "t", t: "text", x: X(t) + 24, y: Y(t), s: "t", c: "is-strong is-c0", f: 15 });
       board.draw(list, instant);
-      const over = range(11).filter((v) => h[v] > truth[v]), route = `${walk(run.path)} with the length`;
-      const hint = "You can drag each node up and down.";
-      if (last < 0 && view === "weights") ui.setCaption(`All nodes have the height h(v) = 0, so the numbers are the lengths of the roads. The shortest path is ${route} 24. ${hint}`);
-      else if (last < 0 && view === "reduced") ui.setCaption(`Each node stands on a pole of the height h(v). The number at a road is its length minus its fall, in the direction of the arrow. No road falls by more than its length, so h is **consistent**. On the shortest path we have 2 + 1 + 3 = 6, and this is 24 − h(2). ${hint}`);
-      else if (!bad.length) ui.setCaption(`No road falls by more than its length, so h is **consistent**, and A* finds the shortest path ${route} 24.`);
-      else ui.setCaption(`${bad.length === 1 ? "The red road falls" : `**${bad.length} roads** fall`} by more than ${bad.length === 1 ? "its" : "their"} length, so h is not consistent. ${over.length ? `Also, h(${over[0]}) = ${h[over[0]]} is larger than the true distance ${truth[over[0]]}, so it isn't a lower bound any more. ` : "But every h(v) is still a lower bound for the distance to t. "}A* finds ${route} **${run.length}**${wrong ? ", and the shortest path has the length 24." : ". This time the answer is right, but we can't rely on it."}`);
+      const over = range(11).filter((v) => h[v] > truth[v]), route = walk(run.path), many = bad.length > 1;
+      if (last < 0 && view === "weights") ui.setCaption(`All of the nodes have the height h(v) = 0, and the numbers are simply the lengths of the roads. The shortest path is ${route}. You can drag the nodes up and down.`);
+      else if (last < 0 && view === "reduced") ui.setCaption("A road now costs its length minus its fall. Since no road falls by more than its length, h is **consistent**. On the shortest path, the costs add up to 24 − h(2) = 6.");
+      else if (!bad.length) ui.setCaption(`No road falls by more than its length, which makes h **consistent**. A* finds the shortest path ${route}.`);
+      else ui.setCaption(`${many ? `The **${bad.length} red roads** fall` : "The red road falls"} by more than ${many ? "their" : "its"} length, and h isn't consistent. ${over.length ? `Moreover, h(${over[0]}) is now larger than the true distance, ${truth[over[0]]}.` : "Even so, every h(v) is still a lower bound."} ${wrong ? `A* returns a path of length **${run.length}**, but the shortest one has the length 24.` : "The path of A* happens to be the shortest one, but we can't rely on it."}`);
     }
     board.drag((key, x, y, phase) => { const v = +key.slice(1), up = Math.max(0, Math.min(26, Math.floor((GY(v) - 18) / TALL), Math.round((GY(v) - y) / TALL))); if (phase === "start" && last === v) return; if (up === h[v] && last === v) return; last = v; if (phase !== "start") h[v] = up; draw(true); });
     draw(true);
@@ -782,17 +786,18 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     dist[0][s] = dist[1][t] = 0;
     heap[0].push(0, s);
     heap[1].push(0, t);
-    snap(naive ? "The forward search starts at s and the backward search at t, and they take turns. The naive rule stops as soon as both of them have settled the same node." : "The forward search starts at s and the backward search at t, and they take turns. The numbers top_f and top_b are the smallest keys in the two heaps, and mu is the length of the shortest path that we've seen so far.", []);
+    const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what);
+    snap(naive ? "The two searches take turns, one from s and the other one from t. The naive rule stops as soon as some node has been settled by both of them." : "The two searches take turns. We write top_f and top_b for the smallest keys in their heaps, and mu for the length of the shortest path that we've seen so far.", []);
     for (let dir = 0; heap[0].size && heap[1].size; dir ^= 1) {
       const sum = top(0) + top(1);
-      if (!naive && sum >= mu) { snap(`Now top_f + top_b = ${top(0)} + ${top(1)} = ${sum}, which isn't smaller than mu = ${mu}, so we **stop**. Every other path would have at least the length ${sum}. The answer is ${mu}, and the shortest path doesn't go through x.`, [1], { end: "ok" }); break; }
-      if (!naive && mu < Infinity) snap(`We check the rule: top_f + top_b = ${top(0)} + ${top(1)} = ${sum}, and mu = ${mu}. There could still be a shorter path, so we go on.`, [1], { check: true });
+      if (!naive && sum >= mu) { snap(`The smallest keys now add up to ${sum}, which is as much as mu. Since any other path would be at least as long, we can **stop**. The shortest path doesn't go through x at all.`, [1], { end: "ok" }); break; }
+      if (!naive && mu < Infinity) snap(first("check") ? `Can we stop now? The smallest keys add up to ${sum}, which is less than mu = ${mu}. There could still be a shorter path, and we go on.` : `The smallest keys add up to ${sum}, still less than mu = ${mu}. We go on.`, [1], { check: true });
       const key = heap[dir].pop(), u = nodeOf(key), who = dir ? "backward" : "forward", old = mu;
       if (distOf(key) !== dist[dir][u]) continue;
       done[dir][u] = 1;
       if (naive && done[1 - dir][u]) {
         const d = dist[0][u] + dist[1][u];
-        snap(`Now both searches have settled ${name[u]}. The naive rule stops here and answers ${dist[0][u]} + ${dist[1][u]} = **${d}**, which is wrong. The path s → a → b → t has the length 16.`, [], { u, end: "bad", mu: d, path: [...chain(parent[0], u).reverse(), ...chain(parent[1], u).slice(1)] });
+        snap(`Node ${name[u]} is the first one that both searches have settled. The naive rule stops here and answers **${d}**, although the path through a and b only has the length 16.`, [], { u, end: "bad", mu: d, path: [...chain(parent[0], u).reverse(), ...chain(parent[1], u).slice(1)] });
         return frames;
       }
       let link = null;
@@ -802,7 +807,9 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
         if (d + dist[1 - dir][v] < mu) { mu = d + dist[1 - dir][v]; meet = dir ? [v, u] : [u, v]; link = [v, d, dist[1 - dir][v]]; }
       }
       if (naive) mu = Infinity, meet = null;
-      snap(`The ${who} search settles ${name[u]} with the distance ${dist[dir][u]}.${link && !naive ? ` It looks at the road to ${name[link[0]]}, and the other search has already reached this node. So there's a path of length ${link[1]} + ${link[2]} = ${mu}, and mu ${old === Infinity ? "becomes" : `goes from ${old} down to`} **${mu}**.` : ""}`, link && !naive ? [2, 4, 6] : [2, 4, 5], { u, dir, link: link && !naive ? [u, link[0]] : null });
+      const settles = `The ${who} search settles ${name[u]}`;
+      snap(naive ? (frames.length < 3 ? `${settles}.` : "So far, no node has been settled by both of the searches.") : !link ? (mu < Infinity ? `${settles}, but this doesn't lead to a shorter path.` : `${settles}. We haven't seen a path to t yet.`) : old === Infinity ? `${settles} and looks at the road to ${name[link[0]]}, which the other search has already reached. This gives us a first path of length ${link[1]} + ${link[2]} = ${mu}.`
+        : `${settles} and finds a shorter path through ${name[link[0]]}. It has the length ${link[1]} + ${link[2]} = ${mu}, which is the new value of mu.`, link && !naive ? [2, 4, 6] : [2, 4, 5], { u, dir, link: link && !naive ? [u, link[0]] : null });
     }
     return frames;
   }
@@ -810,7 +817,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   register("bidir-steps", (fig) => {
     const W = 872, H = 402, P = ENDS.pos, UNIT = 34, TX = 98, TY = 336, FREE = 20;
     let mode = "rule";
-    const ui = frame(fig, { title: "When can two searches stop?", split: true, tabs: [["rule", "Stopping rule"], ["naive", "Naive rule"]], tab: mode, onTab: (q) => { mode = q; player.setFrames(endSteps(mode === "naive")); player.play(); } });
+    const ui = frame(fig, { title: "The end of a bidirectional search", split: true, tabs: [["rule", "Stopping rule"], ["naive", "Naive rule"]], tab: mode, onTab: (q) => { mode = q; player.setFrames(endSteps(mode === "naive")); player.play(); } });
     const board = new Board(ui, W, H, { min: 680, grow: 1.12 }), code = new CodePanel(ui.side, BOTH, "c++");
     function draw(f, i, instant) {
       const list = [], on = (a, b) => f.path && f.path.some((v, j) => j && ((f.path[j - 1] === a && v === b) || (f.path[j - 1] === b && v === a))), tone = f.end === "bad" ? "is-bad" : "is-ok";
@@ -831,7 +838,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
         if (a) list.push({ k: "fa", t: "cell", x: TX + (a * UNIT) / 2, y: TY, w: a * UNIT - 2, h: 24, r: 7, s: `top_f = ${a}`, f: 12.5, c: "is-f is-c5 is-mono", start: [TX, TY, 2, 24], time: 0.7, g: met ? 0.8 : 0.15 });
         if (b) list.push({ k: "fb", t: "cell", x: end - (b * UNIT) / 2, y: TY, w: b * UNIT - 2, h: 24, r: 7, s: `top_b = ${b}`, f: 12.5, c: "is-f is-c0 is-mono", start: [end, TY, 2, 24], time: 0.7, g: met ? 0.8 : 0.15 });
         list.push({ k: "l0", t: "text", x: TX - 10, y: TY, s: "s", c: "is-strong is-c5", f: 15, a: "end" }, { k: "l1", t: "text", x: end + 10, y: TY, s: "t", c: "is-strong is-c0", f: 15, a: "start", time: 0.7 });
-        list.push({ k: "mu", t: "text", x: TX + w / 2, y: TY + 36, s: known ? `mu = ${f.mu}` : "mu = ∞, because we haven't seen a path yet", c: known ? "is-strong is-ok" : "", f: known ? 14.5 : 12.5, time: 0.7 });
+        list.push({ k: "mu", t: "text", x: TX + w / 2, y: TY + 36, s: known ? `mu = ${f.mu}` : "mu = ∞ (no path so far)", c: known ? "is-strong is-ok" : "", f: known ? 14.5 : 12.5, time: 0.7 });
         if (known && !f.end && a + b < f.mu) list.push({ k: "gap", t: "text", x: TX + ((a + f.mu - b) / 2) * UNIT, y: TY, s: `${f.mu - a - b} left`, f: 12, time: 0.7 });
       } else {
         const wrong = f.end === "bad";
