@@ -386,24 +386,27 @@
     }
     if (fig.requestFullscreen) {        // for a lecture hall: the figure alone on the screen
       const full = h("button", { type: "button", class: "viz-btn is-bare viz-full", "aria-label": T.full, title: T.full, html: icon("expand") });
-      full.addEventListener("click", () => { if (document.fullscreenElement === fig) document.exitFullscreen(); else fig.requestFullscreen().catch(() => {}); });
+      const picture = () => Math.max(0, ...Array.from(stage.querySelectorAll("svg:not(.icon), .floors-view, .pic-frame, .seam-gpu-host"), (e) => e.getBoundingClientRect().height));
+      let page = 0;       // how high the picture is on the page
+      full.addEventListener("click", () => { if (document.fullscreenElement === fig) document.exitFullscreen(); else { page = picture(); fig.requestFullscreen().catch(() => {}); } });
       // While a page loads, Firefox says that full screen isn't allowed. So the question comes after that.
       const late = () => setTimeout(() => { if (!document.fullscreenEnabled) full.remove(); });
       if (document.readyState === "complete") late(); else window.addEventListener("pageshow", late, { once: true });
-      /* viz.css gives the picture most of the screen (--room). If the words, the code and the buttons need more than the rest, the picture gives it to them. */
+      /* viz.css gives the picture most of the screen (--room). If the words, the code and the buttons need more than the rest, the picture gives it to them. But it only gets smaller
+         if the whole figure then fits, and not much smaller than on the page. A figure with long code on a small screen keeps its large picture, and one scrolls to the code. */
       const fit = () => {
         fig.style.removeProperty("--room");
         const more = () => fig.scrollHeight - fig.clientHeight, over = document.fullscreenElement === fig ? more() : 0;
-        const tall = over < 1 ? 0 : Math.max(0, ...Array.from(stage.querySelectorAll("svg:not(.icon), .floors-view, .pic-frame, .seam-gpu-host"), (e) => e.getBoundingClientRect().height));
-        if (!tall) return;
-        fig.style.setProperty("--room", `max(34vh, ${Math.floor(tall - over)}px)`);
-        if (more() >= over) fig.style.removeProperty("--room");      // something else is too high
+        const room = over > 0 ? Math.floor(picture() - over) : 0;
+        if (room <= 0 || room < 0.9 * page) return;
+        fig.style.setProperty("--room", `${room}px`);
+        if (more() > 0) fig.style.removeProperty("--room");      // something else is too high
       };
       const sizes = new ResizeObserver(() => requestAnimationFrame(fit));      // not during the callback, as for the caption below
       fig.addEventListener("fullscreenchange", () => {
         const on = document.fullscreenElement === fig; full.innerHTML = icon(on ? "shrink" : "expand"); full.title = on ? T.fullEnd : T.full; full.setAttribute("aria-label", full.title);
         sizes.disconnect(); fit();
-        if (on) for (const e of [fig, caption, side, ...fig.children]) if (e !== main) sizes.observe(e);
+        if (on) for (const e of [fig, stage, caption, side, ...fig.children]) if (e !== main) sizes.observe(e);
       });
       head.appendChild(full);
     }

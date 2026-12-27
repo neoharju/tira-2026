@@ -694,8 +694,8 @@ html.dark .city-y { color: color-mix(in srgb, var(--vz-c0) 60%, #fff); fill: col
 /* Two-floors 3D pavilion + interactive price table */
 .floors-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; align-items: center; }
 @container viz (min-width: 600px) {
-  .floors-layout { grid-template-columns: minmax(0, 1.85fr) minmax(218px, .92fr); gap: .85rem; }
-  .viz:fullscreen .floors-layout { grid-template-columns: minmax(0, calc(var(--room) * 540 / 390)) minmax(218px, 1fr); }
+  .floors-layout { grid-template-columns: minmax(0, 1.85fr) minmax(230px, .92fr); gap: .85rem; }
+  .viz:fullscreen .floors-layout { grid-template-columns: minmax(0, calc(var(--room) * 540 / 390)) minmax(230px, 1fr); }
 }
 .floors-layout[hidden] { display: none; }
 .floors-view { position: relative; width: 100%; aspect-ratio: 540 / 390; border-radius: 12px; overflow: hidden; }
