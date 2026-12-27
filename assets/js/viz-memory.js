@@ -19,7 +19,7 @@
     const W = 872, H = 356, X0 = 54, Y0 = 48, CW = 416, CH = 262, FX = 564, FY = Y0 + CH - 250, COLS = 30, ROWS = 25, D = 10, N = COLS * ROWS;
     const size = (kb) => (kb >= 1048576 ? `${kb / 1048576} GB` : kb >= 1024 ? `${kb / 1024} MB` : `${kb} KB`), cycles = (ns) => Math.round(3 * ns), time = (ns) => `${ns >= 100 ? Math.round(ns) : ns} ns`;
     let huge = true, now = 0, old = null, held = false;
-    const ui = frame(fig, { title: "How long does one load wait?" });
+    const ui = frame(fig, { title: "The time of a single load" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const ax = chart({ x: X0, y: Y0, w: CW, h: CH, xs: [12, 1048576], ys: [0, 250], logx: true, xt: [16, 256, 4096, 65536, 1048576], yt: [0, 50, 100, 150, 200, 250], xf: size, xname: "size of the data", yname: "time of one load in ns" });
     // One point for each clock cycle. The first N points are the empty places, and the others fly out of the line below the curve.
@@ -64,21 +64,24 @@
       if (!instant && old != null && all > old) cycle(now, old, 0.1, true);   // the new cycles wait in the line below the point
       cycle(now, all, 1, instant || old == null);
       old = all;
-      const more = `${huge && now > 5 ? ` With pages of 2 MB, it takes only ${time(fast)}. The orange points are the cycles that the small pages cost.` : huge ? " The size of the pages makes hardly any difference here." : ""}`;
-      ui.setCaption([
-        `**${size(kb)} fits into the L1 cache, and a load takes ${slow} ns.** At 3 GHz, that's about ${all} clock cycles. The right side has one point for each of them.`,
-        `${size(kb)} still fits into the L1 cache, so a load takes ${slow} ns, or about ${all} cycles.`,
-        `The L1 cache has 48 KB, so some of the loads have to go to the L2 cache now. On average, one takes ${slow} ns.`,
-        `Most of the loads go to the L2 cache now. One takes ${slow} ns, which is about ${all} cycles.`,
-        `${size(kb)} still fits into the L2 cache, and a load takes ${slow} ns.${more}`,
-        `The L2 cache has 2 MB, so many of the loads have to go farther now. On average, one takes ${slow} ns.${more}`,
-        `**Most of the loads go to main memory now, and one takes ${time(slow)}.** The core waits about ${all} cycles for one number.${more}`,
-        `At ${size(kb)} a load takes ${time(slow)}, or about ${all} cycles.${more}`,
-        `At ${size(kb)} a load takes ${time(slow)}, or about ${all} cycles.${more}`,
-        `**With 1 GB of data, a load takes ${time(slow)}, which is about ${all} clock cycles.** In this time the core could run thousands of instructions.${more}`,
-      ][now]);
+      ui.setCaption(say(now));
     }
-    const player = new Player(fig, { frames: DATA, interval: 1500, apply(_, i, instant) { now = i; draw(instant); if (!held) follow(board, ax.X(DATA[i][0]) + 160, instant); } });
+    function say(i) {
+      const [, slow] = DATA[i], big = huge ? " With pages of 2 MB, the orange part of the wait disappears." : "", same = huge ? " The size of the pages hardly matters here." : "";
+      return [
+        `16 KB fit in the L1 cache, where a load takes **${slow} ns**. At 3 GHz, this corresponds to about ${cycles(slow)} clock cycles, which are drawn as points on the right.`,
+        "32 KB still fit in the L1 cache, and hardly anything changes.",
+        "The L1 cache only holds 48 KB. Some of the loads must therefore go to the L2 cache.",
+        `Now most of the loads go to the **L2 cache**, which takes almost three times as long as before.`,
+        `1 MB still fits in the L2 cache.${same}`,
+        `The L2 cache holds 2 MB. With 4 MB of data, many of the loads must go further than this.${same}`,
+        `Now most of the loads go to **main memory**. The core waits hundreds of cycles for a single number.${big}`,
+        `With even more data, a load takes longer still, although it's the same memory.${big}`,
+        `With even more data, a load takes longer still, although it's the same memory.${big}`,
+        `With 1 GB of data, a load takes **${time(slow)}**. The core could run thousands of instructions in this time.${big}`,
+      ][i];
+    }
+    const player = new Player(fig, { frames: DATA, interval: 1500, say: (f, i) => say(i), apply(_, i, instant) { now = i; draw(instant); if (!held) follow(board, ax.X(DATA[i][0]) + 160, instant); } });
     tools(ui).toggle("Pages", [[false, "4 KB only"], [true, "4 KB and 2 MB"]], huge, (v) => { huge = v; draw(false); });
     // The point can be dragged along the curve. It stops at the sizes that we measured.
     board.drag((key, x, _, phase) => {
@@ -98,7 +101,7 @@
     const X = (p) => 40 + p * 50 + Math.floor(p / 4) * 12, node = (k) => [X(inorder(k, 15)), YT + level(k) * DY], keyOf = (k) => KEYS[inorder(k, 15)];
     let layout = "sorted", x = 35, now = null;
     const place = (k) => (layout === "sorted" ? inorder(k, 15) : k), side = (k) => (k === 1 || k % 2 ? 1 : -1);
-    const ui = frame(fig, { title: "Where do the keys of the search tree lie in memory?" });
+    const ui = frame(fig, { title: "A search tree in two layouts" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const cloud = new Points(board, [CX, CY, CW, CH], { palette: [...range(11, (l) => ramp(1 - l / 10)), "var(--fg)", "transparent"], size: 5, arc: 0.1 });
@@ -161,12 +164,13 @@
     function frames() {
       const { path } = descend(15, keyOf), last = path.filter((k) => keyOf(k) >= x).pop();
       return [
-        { step: 0, say: () => (layout === "sorted" ? "In a sorted array, each key lies directly below its node of the search tree. The keys of the first levels are far from each other." : "**The Eytzinger layout stores the tree level by level.** First comes the root, then the two keys of the second level, and so on. Place 0 has `none`.") },
+        { step: 0, say: () => (layout === "sorted" ? "In a sorted array, every key lies directly below its node of the tree. The keys at the top of the tree are therefore far apart in memory." : "The **Eytzinger layout** stores the tree level by level: first the root, then the two keys of the second level, and so on. Place 0 contains `none`.") },
         ...path.map((k, i) => ({ step: i + 1, say: () => {
           const line = Math.floor(place(k) / 4), old = path.slice(0, i).some((n) => Math.floor(place(n) / 4) === line);
-          return `${keyOf(k) < x ? `${keyOf(k)} is less than ${x}, so we go right` : `${keyOf(k)} isn't less than ${x}, so it could be the answer, and we go left`}${layout === "sorted" ? "" : `, and \`k\` gets a ${keyOf(k) < x ? 1 : 0}`}. The key is in line ${line}, ${old ? "which we've already read" : i ? "which is a new line" : "so we have to load this line"}.`;
+          const right = keyOf(k) < x, more = path.slice(0, i).some((n) => (keyOf(n) < x) === right), bit = layout === "sorted" ? "" : `, adding a ${right ? 1 : 0} to ${i ? "" : "the bits of "}\`k\``;
+          return `**${keyOf(k)}** ${right ? `is less than ${x}${more ? " as well" : ""}, and we go right${more ? " again" : ""}${bit}` : more ? `isn't less than ${x} either. It's a better answer, and we go left again${bit}` : `isn't less than ${x}. It could be the answer, and we go left${bit}`}.${old ? " Its line is already here." : i ? " This requires another line." : " To read this key, we must load its line."}`;
         } })),
-        { step: 4, done: true, say: () => `${last ? `**The answer is ${keyOf(last)}.**` : `**All of the keys are less than ${x}, so the answer is \`none\`.**`} ${layout === "sorted" ? "Every search needs the first levels, but in a large sorted array each of these keys is in a line of its own." : `${last ? "We get its place if we remove the ones at the end of \`k\` and then one zero." : "\`k\` has only ones. If we remove them, we get place 0."} In the large array, the first 7 levels fill only 8 lines, and all of the searches share them.`}` },
+        { step: 4, done: true, say: () => `${last ? `The answer is **${keyOf(last)}**.` : `All of the keys are less than ${x}, and the answer is **\`none\`**.`} ${layout === "sorted" ? "Every search begins with the same few keys. But in a large sorted array, these keys all lie in different lines." : `${last ? "We find its place by removing the ones at the end of \`k\` and then one zero." : "Since \`k\` consists of ones, removing them leads us to place 0."} In the large array, the first 7 levels share only 8 lines.`}` },
       ];
     }
     const player = new Player(fig, { frames: frames(), interval: 1700, apply(f, i, instant) { draw(f, instant); follow(board, f.step ? node(descend(15, keyOf).path[f.step - 1])[0] : W / 2, instant); } });
@@ -190,7 +194,7 @@
     const LX = range(B, (i) => 238 + i * 124), GAP = range(F, (i) => 176 + i * 124), YX = 230, YK = 279, YR = 334;   // the enlarged node: its lanes, and the gaps between them
     const show = (k) => (k === NONE ? "∞" : k), at = (lv, t, i) => MID[lv][t] + (i - 1.5) * CELL, less = (lv, t) => levels[lv][t].filter((k) => k < x).length;
     let x = 79;
-    const ui = frame(fig, { title: "How does a node choose between five children?" });
+    const ui = frame(fig, { title: "A search in a static B+ tree" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     follow(board, W / 2, true);
     const tell = facts(ui.stage);
@@ -236,17 +240,24 @@
       board.draw(list, instant);
       const reads = on ? TOP - f.lv + 1 : 0;
       tell([["nodes read", reads], ["keys compared", reads * B], ["leaves that are left", to - from]]);
-      ui.setCaption(f.say(c, on ? levels[f.lv][node(f.lv)] : null));
+      ui.setCaption(say(f));
     }
-    const keys = (n) => (n === 0 ? "None of the keys is" : n === 1 ? "One key is" : `${["", "", "Two", "Three", "Four"][n]} keys are`);
+    // The caption of a step for the present x. The count of a node decides where the search goes.
+    function say(f) {
+      if (f.lv == null) return f.say();
+      let node = 0;
+      for (let lv = TOP; lv > f.lv; lv--) node = node * F + less(lv, node);
+      return f.say(less(f.lv, node), levels[f.lv][node]);
+    }
+    const keys = (n) => (n === 0 ? "**None of the keys** is" : n === 1 ? "**One key** is" : `**${["", "", "Two", "Three", "Four"][n]} keys** are`);
     const frames = [
-      { say: () => "The leaves have all of the keys, and the last places have ∞. Above them, each key is a copy of the largest key under one child." },
+      { say: () => "The leaves contain all of the keys, with ∞ in the empty places. Every key further up is a copy of the largest key under one of the children." },
       ...range(TOP + 1, (i) => TOP - i).flatMap((lv) => [
-        { lv, say: () => (lv === TOP ? `We begin at the root. The CPU loads its 4 keys with one load and compares all of them with ${x} at the same time.` : lv ? `The next node is one more load, and again we compare all of its keys with ${x}.` : `Now we're at a leaf, which is one more load.`) },
-        { lv, done: true, say: (c, node) => (lv ? `**${keys(c)} less than ${x}, so we go to child ${c}.** ${lv < TOP ? "Now only one leaf can have the answer." : c ? `The children before it have only keys that are less than ${x}.` : "The first child already has a key that isn't less."}` : node[c] === NONE ? `**All of the keys are less than ${x}, so the answer is \`none\`.**` : `**${keys(c)} less than ${x}, so the answer is at place ${c}. It's ${node[c]}.** The search has read ${TOP + 1} nodes, and there was one compare for each of them.`) },
+        { lv, say: () => (lv === TOP ? `The search for ${x} starts at the root. The CPU loads all 4 keys at once and compares them with ${x} in a single step.` : lv ? "The next node requires another load. Again, all of its keys are compared at once." : "A third load brings us the leaf.") },
+        { lv, done: true, say: (c, node) => (lv ? `${keys(c)} less than ${x}, and we go to child ${c}. ${lv < TOP ? "Only a single leaf can still contain the answer." : c ? "The children in front of it only contain keys that are too small." : "The other children only contain larger keys."}` : node[c] === NONE ? `All of the keys are less than ${x}, and the answer is **\`none\`**.` : `${keys(c)} less than ${x}, and the answer is at place ${c}: it's **${node[c]}**. We've read ${TOP + 1} nodes, with one compare for every node.`) },
       ]),
     ];
-    const player = new Player(fig, { frames, interval: 1500, apply: (f, i, instant) => draw(f, instant) });
+    const player = new Player(fig, { frames, interval: 1500, say: (f) => say(f), apply: (f, i, instant) => draw(f, instant) });
     const S1 = tools(ui).slider("x", { min: 0, max: 95, value: x }, (v) => { x = v; player.touched = true; player.pause(); draw(frames[player.i], false); });
     board.pick((key) => { const [, t, i] = key.slice(1).split("-"); x = levels[0][t][i]; S1.set(x); player.touched = true; player.go(0); player.play(); });
     player.playWhenVisible();
@@ -261,7 +272,7 @@
     const level = (k) => 31 - Math.clz32(k), X = (k) => X0 + (k - 2 ** level(k) + 0.5) * CW / 2 ** level(k);
     const keyOf = (k) => 2 + 3 * (((k - 2 ** level(k)) * 2 + 1) * 2 ** (7 - level(k)) - 1);
     let x = 270, path = [], early = [], late = [], ends = [0, 0];
-    const ui = frame(fig, { title: "How can one search wait for four lines at once?" });
+    const ui = frame(fig, { title: "Four loads at the same time" });
     const board = new Board(ui, W, H, { min: 740, grow: 1.1 });
     follow(board, 0.28 * W, true);                                   // the root and the names of the two searches
     // Both searches take the same way. A load is [line, start, end], and `at` is when a search has the key of each level.
@@ -335,15 +346,15 @@
     }
     const line = (i) => `the places ${16 * path[i]} to ${16 * path[i] + 15}`;
     const frames = () => [
-      { t: 0, say: () => "Each dot is a key of an Eytzinger array, and each strip is a cache line of 16 keys. Both searches begin with line 0, which has the first four levels." },
-      { t: 1 + HALF, ask: true, say: () => "**Line 0 is here, and the search is at the root.** The 16 nodes that are four levels below lie next to each other, at the places 16 to 31. They're exactly one line, so the search already asks for it." },
-      { t: at[0][1] + HALF, ask: true, say: () => `The search doesn't wait for this line. It goes on to node ${path[1]} and asks for ${line(1)}. In the end it will need only one of these 16 keys.` },
+      { t: 0, say: () => "Every dot is a key of an Eytzinger array, and every strip is a cache line of 16 keys. Both searches start with line 0, which contains the first four levels." },
+      { t: 1 + HALF, ask: true, say: () => "Line 0 has arrived. The 16 descendants of the root four levels further down lie next to each other in a single line. With prefetching, the search already asks for this line." },
+      { t: at[0][1] + HALF, ask: true, say: () => `Without waiting for it, the search moves on to node ${path[1]} and asks for ${line(1)}. In the end, it will only need one of these 16 keys.` },
       { t: at[0][2] + HALF, ask: true, say: () => `At node ${path[2]}, it asks for ${line(2)}.` },
-      { t: at[0][3] + HALF, ask: true, say: () => `At node ${path[3]}, it asks for ${line(3)}. **Now four loads are on their way at the same time.**` },
-      { t: 2, say: () => "The first of the four lines arrives, and the search can go on. The other search asked for this line only a moment ago." },
-      { t: ends[0], say: () => "**The other three lines arrive just when the search needs them.** It walks through the last four levels without another wait, and it has its answer." },
-      ...[1, 2, 3].map((i) => ({ t: late[i + 1][2], say: () => ["Without prefetching, the search can ask for the next line only after it has found the next node.", "So it waits for each line alone.", "This is the last line that it needs."][i - 1] })),
-      { t: ends[1], say: () => `**In this model, the search is ${(ends[1] / ends[0]).toFixed(1)} times faster with prefetching.** Each load takes the same time here. On our machine it was 2.8 times faster, for 2²⁷ keys.` },
+      { t: at[0][3] + HALF, ask: true, say: () => `At node ${path[3]}, it asks for ${line(3)}. **Four loads are now on their way at the same time.**` },
+      { t: 2, say: () => "The first of the four lines arrives, and the search can go on. Without prefetching, the other search has only just asked for the same line." },
+      { t: ends[0], say: () => "The other three lines arrive exactly when they're needed. The search goes through the last four levels without waiting again and is done." },
+      ...[1, 2, 3].map((i) => ({ t: late[i + 1][2], say: () => "Without prefetching, a search can't ask for the next line until it has found the next node. It must therefore wait for every line separately." })),
+      { t: ends[1], say: () => `In this model, prefetching makes the search **${(ends[1] / ends[0]).toFixed(1)} times faster**. On our machine, a search in 2²⁷ keys was 2.8 times faster.` },
     ];
     const player = new Player(fig, { frames: frames(), interval: 1700, apply: (f, i, instant) => draw(f, instant) });
     const choose = (v) => { x = v; at = plan(); player.touched = true; player.pause(); player.frames = frames(); draw(player.frames[player.i], false); };
@@ -357,15 +368,15 @@
   register("thread-scaling", (fig) => {
     // Measured with 1, 2 and 4 threads: GB/s, or the time that the work takes.
     const JOBS = [
-      { name: "read 1 MB", sub: "from the L2 cache", v: [27.4, 53.9, 91.3], unit: "GB/s", why: "Each core reads from its own L2 cache, so the threads don't have to share it." },
-      { name: "read 1 GB", sub: "from memory", v: [8.0, 14.1, 25.6], unit: "GB/s", why: "One core keeps about 30 cache lines on their way. Four cores have more of them on their way, until they reach the bandwidth of the memory." },
-      { name: "search", sub: "in a tree of 512 MB", v: [200, 87, 56], unit: "ns", slow: true, why: "A search waits for memory most of the time, and each thread adds its own waiting loads. So this work gains the most." },
-      { name: "build", sub: "the tree of 512 MB", v: [417, 215, 145], unit: "ms", slow: true, why: "Each thread fills its own part of the tree. The page faults are shared too, because a page fault belongs to the thread that writes the page first." },
+      { name: "read 1 MB", sub: "from the L2 cache", v: [27.4, 53.9, 91.3], unit: "GB/s", why: "Every core reads from its own L2 cache, which it doesn't share with the others." },
+      { name: "read 1 GB", sub: "from memory", v: [8.0, 14.1, 25.6], unit: "GB/s", why: "Every core has its own loads on their way, but the cores must share the bandwidth of the memory." },
+      { name: "search", sub: "in a tree of 512 MB", v: [200, 87, 56], unit: "ns", slow: true, why: "A search spends most of its time waiting for memory, and the memory has room for the waiting loads of all four threads." },
+      { name: "build", sub: "the tree of 512 MB", v: [417, 215, 145], unit: "ms", slow: true, why: "Every thread fills its own part of the tree. In this way, the threads also share the page faults, since a page fault happens in the thread that writes to the page first." },
     ];
     const W = 866, H = 420, COUNT = [1, 2, 4], X0 = 196, LEN = 488, Y0 = 32, BLOCK = 97, BAR = 8.5, RACE = 4.6;
     const gain = (job, i) => (job.slow ? job.v[0] / job.v[i] : job.v[i] / job.v[0]);
     let run = 0, chosen = -1, timer = 0;
-    const ui = frame(fig, { title: "How much faster are four threads?" });
+    const ui = frame(fig, { title: "The same work on 1, 2 and 4 threads" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     function draw(instant) {
       const list = [], still = instant || reduced.matches;
@@ -395,12 +406,12 @@
       clearTimeout(timer);
       run++; chosen = -1;
       draw(false);
-      ui.setCaption("Each colour is a thread, and the length of its bar is the time that it needs. The threads share the work equally, so four of them would need a quarter of the time if nothing was in their way.");
+      ui.setCaption("Every colour is a thread, and the length of its bar is the time that it takes. If nothing got in their way, four threads would need a quarter of the time.");
       timer = setTimeout(done, reduced.matches ? 0 : RACE * 1000 + 300);
     }
-    function done() { timer = 0; ui.setCaption("**With four threads, the work is 2.9 to 3.6 times faster.** Four times would be perfect. Choose one of the four kinds of work to see why it gains so much."); }
+    function done() { timer = 0; ui.setCaption("With four threads, the work gets **2.9 to 3.6 times faster**. You can click on one of the four kinds of work to see why it isn't four times."); }
     tools(ui).button("Start again", race, "is-primary");
-    board.pick((key) => { clearTimeout(timer); chosen = +key.slice(1); draw(true); const job = JOBS[chosen]; ui.setCaption(`**With four threads, ${["reading 1 MB", "reading 1 GB", "the search", "the build"][chosen]} is ${gain(job, 2).toFixed(1)} times faster.** ${job.why}`); });
+    board.pick((key) => { clearTimeout(timer); chosen = +key.slice(1); draw(true); const job = JOBS[chosen]; ui.setCaption(`With four threads, ${["reading 1 MB", "reading 1 GB", "the search", "the build"][chosen]} is **${gain(job, 2).toFixed(1)} times faster**. ${job.why}`); });
     draw(true);
     done();
     onPaper(() => { if (!timer) return; clearTimeout(timer); draw(true); done(); });   // paper shows the end of the race
@@ -413,7 +424,7 @@
     const PAGES = 16, W = 866, H = 412, YA = 62, SX = [14, 452], SW = 400, SY = 122, YT = 158, YM = [318, 358], PER = 90, NAMES = ["is-c0", "is-c1", "is-c2", "is-c3"];
     const pageX = (p) => 37 + p * 51 + Math.floor(p / 4) * 9, home = (t) => [SX[t >> 1] + (t % 2 ? 228 : 34), YT], slot = (s, i) => [SX[s] + 39 + (i % 8) * 46, YM[i >> 3]], worker = (p) => p >> 2;
     let mode = "one", S1 = null, hand = null, own = null;            // `hand`: the thread that the reader holds, `own`: the pages that the reader has filled
-    const ui = frame(fig, { title: "Which memory does a page go to?" });
+    const ui = frame(fig, { title: "Where the pages of an array end up" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const cloud = new Points(board, [0, 0, W, H], { palette: [...range(4, (t) => `var(--vz-c${t})`), "transparent"], size: 3.6, arc: 0.15 });
@@ -458,17 +469,17 @@
     function reading(owner) {
       const far = owner.filter((t, p) => t >> 1 !== worker(p) >> 1).length;
       return [
-        { owner, phase: 0, ms: 1300, say: "Now the array is full, and the threads work with it. Each of them reads its own quarter." },
-        { owner, phase: 1, ms: 1500, say: far ? "A thread gets the pages from the memory of its own socket quickly. The other pages have to go through the link between the sockets." : "All of the threads find their pages in the memory of their own socket." },
-        { owner, phase: 2, ms: 1500, say: !far ? "**No page has to go through the link.** Our test machine has only one socket, so there we only gain because the threads share the page faults. The parallel build was 2.9 times faster." : far === 8 && owner.every((t) => t === 0) ? "**The threads of socket 1 have to read all of their pages from the other socket.** This takes longer, and they share the link." : `**${far} of the 16 pages ${far === 1 ? "is" : "are"} in the memory of the other socket.** ${far === 1 ? "Reading it takes longer, because it has to go through the link" : "Reading them takes longer, and they share the link"}.` },
+        { owner, phase: 0, ms: 1300, say: "The array is full now, and every thread reads its own quarter." },
+        { owner, phase: 1, ms: 1500, say: far ? "The pages in the memory of its own socket reach a thread quickly. All of the others must go through the link between the sockets." : "Every thread finds its pages in the memory of its own socket." },
+        { owner, phase: 2, ms: 1500, say: !far ? "No page must go through the link. But even with a single socket, as on our test machine, this way of filling the array pays off, since the threads share the page faults." : far === 8 && owner.every((t) => t === 0) ? "The threads of socket 1 must read **all of their pages** from the other socket. This takes longer, especially since they share the link." : far === 1 ? "**One of the 16 pages** is in the memory of the other socket. Reading it takes longer, since it must go through the link." : `**${far} of the 16 pages** are in the memory of the other socket. Reading them takes longer, especially since they share the link.` },
       ];
     }
     function film() {
-      const owner = Array(PAGES).fill(-1), frames = [{ owner: [...owner], ms: 1700, say: "The array has 16 pages, but no memory yet. A page gets its memory when a thread writes to it for the first time. You can also pull a thread over the pages yourself." }];
+      const owner = Array(PAGES).fill(-1), frames = [{ owner: [...owner], ms: 1700, say: "This array has 16 pages but no memory yet: a page only gets its memory when a thread writes to it for the first time. You can also pull a thread over the pages yourself." }];
       const rounds = mode === "one" ? range(PAGES, (p) => [p]) : range(4, (i) => range(4, (t) => 4 * t + i));
       for (const pages of rounds) {
         pages.forEach((p, t) => { owner[p] = t; });
-        frames.push({ owner: [...owner], write: Object.fromEntries(pages.map((p, t) => [t, p])), ms: 430, say: mode === "one" ? "Thread 0 writes the whole array. **Each page goes to the memory of the socket where the thread runs**, and all of the page faults happen in this one thread." : "The four threads write their own quarters at the same time. **Each page goes to the memory of the socket where its thread runs.**" });
+        frames.push({ owner: [...owner], write: Object.fromEntries(pages.map((p, t) => [t, p])), ms: 430, say: mode === "one" ? "Thread 0 writes the whole array. All of the pages therefore end up **in the memory of its socket**, and this thread alone pays for the page faults." : "The four threads write their own quarters at the same time. Every page ends up **in the memory of the socket** whose thread has written it." });
       }
       return [...frames, ...reading([...owner])].map((f) => ({ ...f, mode }));
     }
@@ -490,7 +501,7 @@
       const from = hand && phase !== "start" ? hand : { x, y }, steps = 1 + Math.ceil(Math.abs(x - from.x) / 12);
       range(steps + 1, (i) => [from.x + (x - from.x) * i / steps, from.y + (y - from.y) * i / steps]).forEach(([a, b]) => { const p = range(PAGES).find((q) => Math.abs(pageX(q) - a) < 25 && Math.abs(YA - b) < 44); if (p != null && own[p] < 0) own[p] = t; });
       hand = phase === "end" ? null : { t, x: Math.max(16, Math.min(W - 16, x)), y: Math.max(16, Math.min(H - 16, y)) };
-      const left = own.filter((o) => o < 0).length, state = { owner: [...own], say: left ? `${left === PAGES ? `Pull thread ${t} over the pages.` : `${plural(PAGES - left, "page has", "pages have")} memory now, and ${left} ${left === 1 ? "has" : "have"} none.`} A page goes to the socket of the thread that touches it first.` : "All of the pages have memory now." };
+      const left = own.filter((o) => o < 0).length, state = { owner: [...own], say: left ? `${left === PAGES ? `Pull thread ${t} over the pages. ` : ""}A page goes to the socket of the thread that touches it first.${left < PAGES ? ` ${left === 1 ? "One page is" : `${left} pages are`} still without memory.` : ""}` : "All of the pages have their memory now." };
       if (phase !== "end" || left) { lines(own, -1, true); draw(state, false); return; }
       player.setFrames([state, ...reading([...own])]);
       player.play();
@@ -615,7 +626,7 @@
   register("bplus-ops", (fig) => {
     const CAP = 4, MOST = 36, W = 866, H = 404, ROW = 36, START = [42, 17, 63, 8, 29, 51, 75, 33, 12, 58, 21, 88];
     let tree, rand, soft = false;
-    const ui = frame(fig, { title: "What happens when a page is full?" });
+    const ui = frame(fig, { title: "A B+ tree with at most 4 keys per page" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     function reset() { tree = new Tree(CAP); rand = rng(26); START.forEach((k) => all(tree.insert(k))); }
@@ -673,24 +684,24 @@
         const flat = (l) => new Map(l.flatMap((row, d) => row.flatMap((p) => p.keys.map((k) => [`${d === l.length - 1 ? "k" : "s"}${k}`, p.id])))), old = flat(before);
         if (/split|root|borrow|merge|lower/.test(e.type)) Object.assign(f, { way: [], goal: null, moved: [...flat(levels)].filter(([k, id]) => old.get(k) !== id).map(([k]) => k) });
         const small = e.at && e.at.children ? "page" : "leaf";
-        if (e.type === "down") { way.push(ev.at); goal = e.at.children[e.c].id; Object.assign(f, { way: [...way], token, goal, say: `${some(e.c, way.length > 1 ? "this page" : "the root")} less than ${key}, so we go to child ${e.c}.`, ms: 800 }); }
-        else if (e.type === "exists") f.say = `${key} is already in the tree, so an insert only replaces its value.`;
-        else if (e.type === "insert") Object.assign(f, e.full ? { say: `Now the leaf has ${CAP + 1} keys, which is one too many.`, ms: 1200 } : { say: `**${key} goes into this leaf.** It had room for one more key, so we're done.` });
-        else if (e.type === "split") Object.assign(f, { say: small === "leaf" ? `**The leaf splits.** 3 keys stay, and 2 move to a new leaf. A copy of ${e.key}, the largest key that stayed, goes up to the parent.${e.full ? " Now the parent has 5 keys too." : ""}` : `**The inner page splits too.** 2 keys stay, 2 move to a new page, and the middle key, ${e.key}, moves up.`, ms: 1900 });
-        else if (e.type === "root") Object.assign(f, { say: small === "leaf" ? `**The only leaf splits, so the tree gets a root.** It has one key and two children.` : `**The root has split, so the tree gets a new root.** The middle key, ${e.key}, moves up into it. This is the only way that a B+ tree gets taller.` });
+        if (e.type === "down") { way.push(ev.at); goal = e.at.children[e.c].id; Object.assign(f, { way: [...way], token, goal, say: `${some(e.c, way.length > 1 ? "this page" : "the root")} less than ${key}, and we go to child ${e.c}.`, ms: 800 }); }
+        else if (e.type === "exists") f.say = `${key} is already in the tree. The insert only replaces its value.`;
+        else if (e.type === "insert") Object.assign(f, e.full ? { say: `This leaf was already full. With ${key}, it has one key too many.`, ms: 1200 } : { say: `There's still room for **${key}** in this leaf, and we're done.` });
+        else if (e.type === "split") Object.assign(f, { say: small === "leaf" ? `The leaf **splits**: three keys stay, and two move to a new leaf. The largest key that stayed, ${e.key}, is copied to the parent.${e.full ? " Now the parent is too full as well." : ""}` : `The inner page **splits** as well: two keys stay, and two move to a new page. The middle key, ${e.key}, moves up to the parent.`, ms: 1900 });
+        else if (e.type === "root") Object.assign(f, { say: small === "leaf" ? "The only leaf has split. The tree therefore gets a **root** with one key and two children." : `Since the root has split, the tree gets a **new root** with the middle key, ${e.key}. This is the only way for a B+ tree to get taller.` });
         else if (e.type === "found") Object.assign(f, { say: `${key} is in this leaf.`, ms: 700 });
         else if (e.type === "missing") f.say = `${key} isn't in the tree.`;
-        else if (e.type === "erase") Object.assign(f, e.few ? { say: `Now the leaf has only one key, and it needs at least two.`, ms: 1200 } : { say: `**${key} is gone.** The leaf still has enough keys, so we're done.` });
-        else if (e.type === "borrow") f.say = `**The ${small} borrows a key from its neighbour**, which has more than two. The key between the two pages in the parent changes too. Now it's ${e.key}.`;
-        else if (e.type === "merge") Object.assign(f, { say: small === "leaf" ? `**The two leaves become one.** The neighbour has only two keys and can't give one away. The parent loses the key between them.${e.few ? " Now the parent has too few keys." : ""}` : `**The two inner pages become one**, and the key between them comes down from the parent.`, ms: 1700 });
-        else if (e.type === "lower") f.say = "**The root has only one child left, and this child becomes the root.** The tree has lost a level.";
-        else if (e.type === "read") { read.push(ev.at); Object.assign(f, { read: [...read], out: [...out], say: e.end || !e.at.next ? `**The scan found ${plural(out.length, "key")}.** It went down the tree only once, and then it followed the links between the leaves ${e.end ? `until a key was larger than ${hi}` : "to the last one"}.` : `No key of this leaf is larger than ${hi}, so the scan goes along the link to the next leaf.`, ms: 1100 }); }
+        else if (e.type === "erase") Object.assign(f, e.few ? { say: `Without ${key}, only one key is left in this leaf. But a leaf must have at least two.`, ms: 1200 } : { say: `**${key}** is gone. The leaf still has enough keys, and we're done.` });
+        else if (e.type === "borrow") f.say = `The ${small} **borrows** a key from its neighbour, which has more than two. For this reason, the key between them in the parent must change to ${e.key}.`;
+        else if (e.type === "merge") Object.assign(f, { say: small === "leaf" ? `The neighbour only has two keys and can't give one away. The two leaves therefore **merge**, and the parent loses the key between them.${e.few ? " This leaves the parent with too few keys." : ""}` : "The two inner pages **merge** as well. The key between them comes down from the parent.", ms: 1700 });
+        else if (e.type === "lower") f.say = "The root only has a single child left. This child becomes the new root, and the tree is **one level lower**.";
+        else if (e.type === "read") { read.push(ev.at); Object.assign(f, { read: [...read], out: [...out], say: e.end || !e.at.next ? `The scan has found **${plural(out.length, "key")}**. It searched the tree only once and then followed the links between the leaves${e.end ? ` until a key was larger than ${hi}` : " to the last one"}.` : `No key in this leaf is larger than ${hi}. The scan therefore follows the link to the next leaf.`, ms: 1100 }); }
         frames.push(f);
         before = levels;
       }
       return frames;
     }
-    const first = () => { reset(); return steps(70, tree.insert(70), { token: "key", first: "Each page has at most 4 keys, and we insert 70. The search for its leaf starts at the root. If you click on a key of a leaf, it's erased." }); };
+    const first = () => { reset(); return steps(70, tree.insert(70), { token: "key", first: "We insert 70 into a tree whose pages have room for 4 keys. The search for its leaf starts at the root. You can also click on a key in a leaf to erase it." }); };
     const player = new Player(fig, { frames: first(), interval: 900, apply(f, i, instant) { this.interval = f.ms || 900; draw(f, instant && !soft); } });
     // Shows an operation as a film. The tree itself is already at the end of it. If the last film was still running, the keys fly to their places.
     function film(frames, play = true) {
@@ -700,8 +711,8 @@
       soft = false;
       if (play) player.play();
     }
-    const add = (k) => { if (tree.size >= MOST) ui.setCaption(`The figure has room for ${MOST} keys. You can erase some of them, or start again.`); else film(steps(k, tree.insert(k), { token: "key", first: `We insert ${k}. The search for its leaf starts at the root.` })); };
-    const cut = (k) => film(steps(k, tree.erase(k), { first: `We erase ${k}. First we have to find it.` }));
+    const add = (k) => { if (tree.size >= MOST) ui.setCaption(`The figure only has room for ${MOST} keys. You can erase some of them or start again.`); else film(steps(k, tree.insert(k), { token: "key", first: `We insert ${k}. The search for its leaf starts at the root.` })); };
+    const cut = (k) => film(steps(k, tree.erase(k), { first: `We want to erase ${k} and must find its leaf first.` }));
     const T = tools(ui);
     T.button("Insert random", () => { let k = 1 + Math.floor(rand() * 99); const has = tree.keys(); for (let t = 0; t < 300 && has.includes(k); t++) k = 1 + Math.floor(rand() * 99); add(k); }, "is-primary");
     T.button("Insert increasing", () => add(Math.max(99, ...tree.keys()) + 1));
@@ -710,7 +721,7 @@
       const has = tree.keys();
       if (!has.length) return;
       const lo = has[Math.floor(rand() * Math.max(1, has.length - 4))] - 1, hi = Math.min(lo + 12 + Math.floor(rand() * 20), has[Math.min(has.length - 1, less(has, lo) + 8)]), out = [];
-      film(steps(lo, tree.scan(lo, hi, out), { hi, token: `${lo} to ${hi}`, first: `We scan all of the keys from ${lo} to ${hi}. First we look for the leaf where ${lo} would be.`, out }));
+      film(steps(lo, tree.scan(lo, hi, out), { hi, token: `${lo} to ${hi}`, first: `We want all of the keys from ${lo} to ${hi}. To this end, we search for the leaf in which ${lo} would be.`, out }));
     });
     T.button("Reset", () => film(first(), false));
     board.pick((key) => { if (key[0] === "k") cut(+key.slice(1)); });
@@ -725,7 +736,7 @@
     const START = [0, 5, 50, 0, 9, 90, 2, 9, 0, 5, 55, 3, 4, 9, 1, 7, 0, 70, 7, 3, 0, 99, 1, 5, 2, 5];
     let bug = "value", most = 7, bytes = [...START], tape = 0, later = 0, found = null, soft = false;
     const rand = rng(26);
-    const ui = frame(fig, { title: "How does a fuzzer find a wrong answer?" });
+    const ui = frame(fig, { title: "A fuzzer and two maps" });
     const board = new Board(ui, W, H, { min: 770, grow: 1.1 });
     const cloud = new Points(board, [0, 0, W, H], { palette: ["var(--border-strong)", "var(--vz-ok)", "var(--vz-bad)"], size: 3.4, arc: 0.1 });
     const show = facts(ui.stage);
@@ -757,16 +768,16 @@
     const words = (o) => (o.kind === 0 ? `insert ${o.a} with the value ${o.z}` : o.kind === 3 ? `scan from ${o.a} to ${o.z}` : `${KIND[o.kind]} ${o.a}`);
     function reason({ o, after, had, l, same }) {
       const stale = [...after[1]].find(([k, v]) => after[0].get(k) !== v);
-      if (!same) return `**The answers differ.** ${bug === "erase" ? `${o.a} isn't in the map, but the map under test answers \`true\`.` : bug === "scan" ? `The scan of the map under test leaves out ${o.z}, the end of the range.` : `The map under test still has the old value of ${o.kind === 2 ? o.a : stale[0]}.`}`;
-      if (o.kind === 0) return !had ? `Both answer \`true\`, because ${o.a} is a new key.` : `Both answer \`false\`, because ${o.a} was there already.${stale ? ` But the map under test has kept the old value of ${stale[0]}, and no answer shows it yet.` : ""}`;
-      if (o.kind === 1) return had ? `Both answer \`true\`, because ${o.a} was there.` : `Both answer \`false\`, because ${o.a} isn't there.`;
-      if (o.kind === 2) return had ? `Both find the value ${l[0].s}.` : `Neither of them has ${o.a}.`;
-      return l[0].k == null ? "Both scans are empty." : `Both scans give the same ${plural(l.length, "pair")}.`;
+      if (!same) return `**The answers differ.** ${bug === "erase" ? `${o.a} isn't in the map, but the map under test has answered \`true\`.` : bug === "scan" ? `The scan of the map under test has left out ${o.z}, the end of the range.` : `The map under test still has the old value of ${o.kind === 2 ? o.a : stale[0]}.`}`;
+      if (o.kind === 0) return !had ? `Both maps answer \`true\`, since ${o.a} is a new key.` : `Both maps answer \`false\`, since ${o.a} was there already.${stale ? " But the map under test has kept its old value, which no answer has revealed yet." : ""}`;
+      if (o.kind === 1) return had ? `Both maps answer \`true\`, since ${o.a} was there.` : `Both maps answer \`false\`, since ${o.a} isn't there.`;
+      if (o.kind === 2) return had ? `Both maps find the value ${l[0].s}.` : `Neither map contains ${o.a}.`;
+      return l[0].k == null ? "Both scans are empty." : `Both scans return the same ${plural(l.length, "pair")}.`;
     }
     function frames() {
-      const steps = run(bytes), ops = decode(bytes), last = steps[steps.length - 1], out = [{ i: -1, say: "The harness reads the bytes as operations: 0 is insert, 1 is erase, 2 is find and 3 is scan. Both maps get the same operations, and the harness compares their answers. A click on a byte adds 1 to it.", ms: 1600 }];
-      steps.forEach((s, i) => out.push({ i, s, maps: s.before, say: `${bytes[s.o.at] > 3 ? `The byte ${bytes[s.o.at]} is ${s.o.kind} modulo 4, so the` : "The"} bytes ${bytes.slice(s.o.at, s.o.end).join(", ")} mean ${words(s.o)}. Both maps get this operation.`, ms: i ? 700 : 1100 }, { i, s, cmp: true, maps: s.after, say: reason(s), ms: s.same ? (i ? 950 : 1200) : 1900 }));
-      out.push({ i: steps.length, maps: last.after, saved: !last.same, say: last.same ? "**All of the answers are the same**, so this input finds nothing. libFuzzer changes some of the bytes and tries again." : `**The harness returns false, and libFuzzer saves the ${N} bytes in a file.** With this file we can run the same operations again and look for the bug.` });
+      const steps = run(bytes), ops = decode(bytes), last = steps[steps.length - 1], out = [{ i: -1, say: "The harness reads the bytes as operations: 0 is insert, 1 is erase, 2 is find and 3 is scan. Both maps run them, and we compare the answers. You can click on a byte to add 1 to it.", ms: 1600 }];
+      steps.forEach((s, i) => out.push({ i, s, maps: s.before, say: `${bytes[s.o.at] > 3 && steps.findIndex((q) => bytes[q.o.at] > 3) === i ? `The byte ${bytes[s.o.at]} is ${s.o.kind} modulo 4. Together with the next ones, it` : `The ${i ? "next" : "first"} bytes`} ${bytes[s.o.at] > 3 && steps.findIndex((q) => bytes[q.o.at] > 3) === i ? "means" : "mean"} **${words(s.o)}**.${i ? "" : " Both maps run this operation."}`, ms: i ? 700 : 1100 }, { i, s, cmp: true, maps: s.after, say: reason(s), ms: s.same ? (i ? 950 : 1200) : 1900 }));
+      out.push({ i: steps.length, maps: last.after, saved: !last.same, say: last.same ? "**All of the answers are the same**, and this input finds nothing. libFuzzer would now change some of its bytes and try again." : `The harness returns \`false\`, and libFuzzer **saves the ${N} bytes** in a file. With this file, we can run the same operations again and look for the bug.` });
       return out.map((f) => ({ ...f, ops, steps }));
     }
     const dotAt = (i) => [30 + Math.floor(i / 8) * 6.5, SY + (i % 8) * 6.6];
@@ -813,8 +824,9 @@
       player.pause();
       cloud.set({ x: all.map((p, i) => (60 + ((i * 7919) % 746)) / W), y: all.map(() => TY / H), c, size }, { instant: true });
       cloud.set({ x: all.map((p) => p[0] / W), y: all.map((p) => p[1] / H), c, size, delay: all.map((p, i) => i / RUNS) }, { time: 1.9 });
-      const say = !n ? (bug === "none" ? "**All of the 1,000 inputs get the same answers.** This doesn't prove that the map is correct, only that these inputs find no mistake." : "**None of the 1,000 inputs finds the bug.** The numbers are random, so hardly any key comes twice.") : `**${n} of the 1,000 inputs ${n === 1 ? "finds" : "find"} the bug.** ${most > 7 && bug !== "erase" ? `With large numbers a key hardly ever comes twice, so most of the inputs miss it. ${n === 1 ? "The one that finds it" : "The first one that finds it"} is` : `The first one is number ${comma(first + 1)}. It's`} in the row at the top now, and you can play it.`;
-      ui.setCaption("The harness runs 1,000 random inputs on both maps. A green point has the same answers from both, and a red one doesn't.");
+      const say = !n ? (bug === "none" ? "All of the 1,000 inputs get the **same answers** from both maps. This doesn't prove that the map is correct, only that these inputs can't find a mistake." : "**None of the 1,000 inputs** finds the bug. With such large random numbers, hardly any key occurs twice.")
+        : `**${n} of the 1,000 inputs** ${n === 1 ? "finds" : "find"} the bug.${most > 7 && bug !== "erase" ? " The others miss it, since a large random number hardly ever occurs twice." : ""} ${n === 1 ? "This one" : "The first of them"} is now in the row at the top, and you can play it.`;
+      ui.setCaption("The harness runs 1,000 random inputs on both maps. A green point stands for the same answers and a red one for different answers.");
       later = setTimeout(() => {
         show([["inputs with different answers", `${n} of 1,000`, n ? "is-bad" : "is-ok"], ["first one", n ? `no. ${comma(first + 1)}` : "none"]]);
         if (n) { bytes = tries[first]; tape++; found = { i: first, tape }; again(false); }
@@ -837,7 +849,7 @@
   register("node-search", (fig) => {
     const W = 866, H = 340, KEYS = [3, 8, 12, 19, 23, 31, 36, 40, 47, 52, 58, 61, 67, 72, 80, 91], KY = 42, XY = 86, BY = 124, DY = 272, AX = 292;
     let large = false, isa = "avx2", flip = true, x = 50, soft = false;
-    const ui = frame(fig, { title: "How many keys are less than x?" });
+    const ui = frame(fig, { title: "Counting the keys less than x" });
     const board = new Board(ui, W, H, { min: 770, grow: 1.1 });
     const show = facts(ui.stage);
     const lanes = () => (isa === "avx2" ? 4 : 8), signed = () => isa === "avx2", big = (i) => large && i > 11;
@@ -846,14 +858,14 @@
     const half = (top) => (signed() && !flip ? !top : top), lx = (v, top) => (half(top) ? 450 : 40) + v * 3.76;
     const less = (i) => lx(KEYS[i], big(i)) < lx(x, false), truth = (i) => !big(i) && KEYS[i] < x, count = (test) => range(16, test).filter(Boolean).length;
     function frames() {
-      const n = lanes(), all = 16 / n, name = signed() ? "AVX2" : "AVX-512", out = [{ g: -1, say: `The place of x in the node is the number of keys that are less than x. ${name === "AVX2" ? "An AVX2" : "An AVX-512"} register holds ${n} keys, so a node of 16 keys takes ${all} compares.`, ms: 1300 }];
+      const n = lanes(), all = 16 / n, name = signed() ? "AVX2" : "AVX-512", out = [{ g: -1, say: `The number of keys less than x tells us the place of x in the node. Since an ${name} register holds ${n} keys, the 16 keys of this node require ${all} compares.`, ms: 1300 }];
       for (let g = 0; g < all; g++) {
-        const hits = range(n, (j) => less(g * n + j)).filter(Boolean).length, total = range((g + 1) * n, less).filter(Boolean).length;
-        out.push({ g, say: g ? `The next ${n} keys are in the register.` : `${n} keys are in one register, and another one has ${n} copies of x.${signed() ? (flip ? " The top bits of all of them are flipped." : "") : ""}`, ms: g ? 700 : 1100 });
-        out.push({ g, on: true, say: `One ${signed() ? "signed" : "unsigned"} compare gives a 1 for each key that is less than x. ${hits ? `There ${hits === 1 ? "is one" : `are ${hits}`}, so the count is ${total}.` : `There's none, so the count stays at ${total}.`}`, ms: g ? 900 : 1200 });
+        const same = "All of the other keys go through the same two steps, even if none of them can be less than x any more.";
+        out.push({ g, say: g ? same : `The first ${n} keys are in one register, and another one contains ${n} copies of x.${signed() && flip ? " We've flipped the top bit of all of them." : ""}`, ms: g ? 700 : 1100 });
+        out.push({ g, on: true, say: g ? same : `A single ${signed() ? "signed" : "unsigned"} compare sets a lane to 1 if its key is less than x. The number of these lanes is added to the count.`, ms: g ? 900 : 1200 });
       }
-      const got = count(less), right = count(truth), some = (k, only = "") => (k === 0 ? "no key is" : k === 1 ? `${only}one key is` : `${only}${k} keys are`), first = (s) => s[0].toUpperCase() + s.slice(1);
-      out.push({ g: all, end: true, say: got === right ? `**${first(some(got))} less than x, so x belongs at place ${got}.** There's no branch that depends on the keys, so the CPU can't guess wrong. For 64 keys we measured 17 ns with AVX2, 14.5 ns with AVX-512, and 52 ns with \`std::lower_bound\`.` : `**The count is ${got}, but ${some(right, "only ")} less than x.** The keys from 2⁶³ on have the top bit set, so the signed compare takes them for negative numbers. If we flip the top bits first, the order is right.` });
+      const got = count(less), right = count(truth), keys = (k) => (k === 1 ? "one key is" : `${k} keys are`);
+      out.push({ g: all, end: true, say: got === right ? `**${got ? `${keys(got)[0].toUpperCase()}${keys(got).slice(1)}` : "No key is"} less than x.** Since no branch depends on the keys, the CPU can't make a wrong guess. In a node of 64 keys, this search took ${signed() ? 17 : 14.5} ns, compared to 52 ns for \`std::lower_bound\`.` : `**The count is ${got}, although only ${keys(right)} less than x.** The keys from 2⁶³ on have their top bit set, and a signed compare takes them for negative numbers. Flipping the top bits first repairs the order.` });
       return out;
     }
     function draw(f, instant) {
@@ -909,7 +921,7 @@
     const CAP = 8, N = 320, W = 866, H = 300, X0 = 26, X1 = 740, QY = 18, BASE = 284, U = 24, TINTS = 32;
     const NAME = { random: "random", up: "increasing" };
     let order = "random", side, marks = new Map(), born = new Map(), say = "", timer = 0, left = [], touched = false, pure = true;
-    const ui = frame(fig, { title: "How full are the pages?" });
+    const ui = frame(fig, { title: "The leaves of a growing tree" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     onPaper(() => { if (touched) return; finish(); if (now().wait.length) { insertAll(); finish(); } draw(true); });   // paper shows the end of the film
     const cloud = new Points(board, [0, 0, W, H], { palette: range(TINTS, (i) => ramp(i / (TINTS - 1))), size: 7, arc: 0.18 });
@@ -972,15 +984,15 @@
       const next = () => { if (!left.length) return; left.shift()(); draw(false); timer = setTimeout(next, ms); };
       next();
     }
-    const begin = () => { reset(); follow(board, 0); say = `Each column is a leaf with room for 8 keys, and each point is a key. Its colour shows how large it is. The keys at the top come next, ${order === "random" ? "in random order" : "and each one is larger than all before it"}.`; };
-    const none = () => { say = "All of the 320 keys are in the tree. You can erase some of them, or start again."; };
+    const begin = () => { reset(); follow(board, 0); say = `Every column is a leaf with room for 8 keys, and every point is a key, with a colour that depends on its size. The next keys are waiting at the top, in ${order === "random" ? "random" : "increasing"} order.`; };
+    const none = () => { say = "All of the 320 keys are in the tree. You can erase some of them or start again."; };
     function insertAll() {
       finish();
       if (!now().wait.length) { run([none], 0); return; }
       const steps = Math.ceil(now().wait.length / 16);
-      run([...range(steps, () => () => { clear(); insert(16); say = "The keys fall into their leaves. A full leaf that gets one more key splits into two leaves with 5 and 4 keys (orange)."; }), () => {
+      run([...range(steps, () => () => { clear(); insert(16); say = "The keys fall into their leaves. If a leaf is already full, the next key splits it into two leaves with 5 and 4 keys (orange)."; }), () => {
         clear();
-        say = !pure ? `**All of the 320 keys are in the tree again, and the leaves are ${percent(now().tree)} % full.**` : order === "random" ? `**In random order, the leaves end up ${percent(now().tree)} % full.** After a split both leaves have room again, and later keys fall into both of them.` : `**In increasing order, the leaves end up only ${percent(now().tree)} % full.** All keys go to the last leaf, so the 5 keys that stay behind after a split never get another one.`;
+        say = !pure ? `All of the 320 keys are back in the tree, and the leaves are **${percent(now().tree)} % full**.` : order === "random" ? `With keys in random order, the leaves are **${percent(now().tree)} % full** in the end. After a split, both halves have room again, and later keys fall into both of them.` : `With increasing keys, the leaves are only **${percent(now().tree)} % full** in the end. Every new key goes to the last leaf, which means that the 5 keys left behind by a split never get any company.`;
         follow(board, W);                                              // the names of the lines are on the right
       }], 420);
     }
@@ -993,20 +1005,20 @@
       let e;
       do e = it.next().value; while (e.type !== "insert");
       note(e, {});
-      const first = () => { say = e.full ? `The next key falls into a full leaf, so this leaf has 9 keys now.` : `The next key falls into a leaf that has room for it.`; };
+      const first = () => { say = e.full ? "The next key falls into a full leaf, which now has 9 keys." : "The next key falls into a leaf that still has room for it."; };
       if (!e.full) { run([() => { first(); all(it); }], 0); return; }
-      run([first, () => { const count = { split: 0 }; for (const step of it) note(step, count); say = `**The leaf splits.** 5 keys stay, and 4 move to a new leaf.${order === "up" ? " No later key goes to the left one, because they're all larger." : ""}`; }], 1100);
+      run([first, () => { const count = { split: 0 }; for (const step of it) note(step, count); say = `The leaf **splits**: 5 keys stay, and 4 move to a new leaf.${order === "up" ? " Since all later keys are larger, none of them will go to the left one." : ""}`; }], 1100);
     }
     const T = tools(ui), press = (fn) => () => { touched = true; fn(); };
     T.button("Insert all", press(insertAll), "is-primary");
-    T.button("Insert 20", press(() => run([() => { if (!now().wait.length) { none(); return; } clear(); const c = insert(20); say = `${plural(c.keys, "more key")} ${c.keys === 1 ? "has" : "have"} come, and ${c.split === 1 ? "one leaf has" : `${c.split || "no"} leaves have`} split${c.split ? " (orange)" : ""}.`; }], 0)));
+    T.button("Insert 20", press(() => run([() => { if (!now().wait.length) { none(); return; } clear(); const c = insert(20); say = `With ${plural(c.keys, "more key")}, ${c.split === 1 ? "one leaf has" : c.split ? `${c.split} leaves have` : "no leaf has"} split${c.split ? " (orange)" : ""}.`; }], 0)));
     T.button("Insert 1", press(insertOne));
-    T.button("Erase 20", press(() => run([() => { if (!now().tree.size) { say = "The tree is empty."; return; } clear(); pure = false; const c = erase(20); say = `${plural(c.keys, "random key")} ${c.keys === 1 ? "is" : "are"} gone. A leaf with fewer than 4 keys takes one from a neighbour, or the two merge (turquoise). Here ${c.borrow ? plural(c.borrow, "leaf", "leaves") : "no leaf"} borrowed a key, and ${c.merge ? `${plural(c.merge, "pair")} of leaves` : "none"} merged.`; }], 0)));
+    T.button("Erase 20", press(() => run([() => { if (!now().tree.size) { say = "The tree is empty."; return; } clear(); pure = false; const c = erase(20); say = `${plural(c.keys, "random key")} ${c.keys === 1 ? "is" : "are"} gone. A leaf with fewer than 4 keys borrows one from a neighbour or merges with it (turquoise). This time, ${c.borrow ? `${plural(c.borrow, "leaf", "leaves")} ${c.borrow === 1 ? "has" : "have"}` : "no leaf has"} borrowed a key${c.merge ? ` and ${plural(c.merge, "pair")} of leaves ${c.merge === 1 ? "has" : "have"} merged` : ""}.`; }], 0)));
     T.button("Bulk load", press(() => run([() => {
       clear();
       pure = false;
       for (const s of Object.values(side)) { if (!s.tree.size) s.wait = []; s.tree = bulk(CAP, s.tree.size ? s.tree.keys() : range(N)); }
-      say = `**The bulk load makes every leaf full.** It gets the same ${now().tree.size} keys in sorted order, and builds the leaves from left to right.${now().tree.size % CAP ? " The last leaves may share their keys, so that none has fewer than 4." : ""}`;
+      say = `The bulk load gets the same ${now().tree.size} keys in sorted order and fills the leaves from left to right. **Every leaf is full** in the end${now().tree.size % CAP ? ", except that the last ones may share their keys so that none has fewer than 4" : ""}.`;
     }], 0)));
     T.button("Reset", press(() => run([begin], 0)));
     T.toggle("Keys come", [["random", "in random order"], ["up", "in increasing order"]], order, (o) => { finish(); touched = true; order = o; begin(); insertAll(); });
@@ -1021,7 +1033,7 @@
   register("bulk-load", (fig) => {
     const CAP = 4, W = 866, H = 330, S = 24.5, PITCH = 107, YA = 290, YT = 238, Y = [190, 108, 34], WORD = ["", "One thread fills", "Two threads fill", "Three threads fill", "Four threads fill"];
     let n = 29, threads = 3, soft = false;
-    const ui = frame(fig, { title: "How do threads build the tree together?" });
+    const ui = frame(fig, { title: "A tree built by several threads" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     follow(board, W / 2, true);
     const show = facts(ui.stage);
@@ -1034,9 +1046,9 @@
     }
     function frames() {
       const p = plan(), L = p.levels[0].length, sizes = p.levels[0].map((l) => l.keys.length), shared = n % CAP === 1, up = p.levels.length - 1, one = threads === 1, busy = Math.ceil(L / p.per[0]);
-      const out = [{ round: 0, up: 0, say: `The sizes of all leaves are known before any of them is filled. ${n} sorted keys make ${L} leaves${shared ? `, and the last two share ${sizes[L - 2] + sizes[L - 1]} keys, because a leaf with one key would be too small` : ""}.`, ms: 1500 }];
-      for (let r = 1; r <= p.per[0]; r++) out.push({ round: r, up: 0, ms: 1100, say: r === 1 ? `**${WORD[busy]} the leaves${one ? " one after another" : " at the same time"}.** ${one ? "It copies the keys of each leaf and links it to the next one." : `Each one copies the keys of its own run of leaves, and it's also the first to touch these pages.${busy < threads ? ` For the other ${threads - busy === 1 ? "thread" : "threads"} no leaf is left.` : ""}`}` : `${one ? "The thread goes" : "The threads go"} on to the next leaf. ${one ? "" : "No leaf needs anything from another one, so no thread has to wait."}` });
-      for (let u = 1; u <= up; u++) out.push({ round: p.per[0], up: u, ms: 1500, say: u < up ? `A page of the next level gets the largest key of each leaf below it, except for the last one.${one ? "" : " These pages don't need each other either."}` : `**${up > 1 ? "The root is built in the same way." : "The root gets the largest key of each leaf, except for the last one."}** On our machine, 16 million keys took 187 ms with one thread and 81 ms with four, which is 2.3 times faster.` });
+      const out = [{ round: 0, up: 0, say: `Before any leaf is filled, we already know the sizes of all of them: ${n} sorted keys make ${L} leaves.${shared ? ` The last two share ${sizes[L - 2] + sizes[L - 1]} keys, since a leaf with a single key would be too small.` : ""}`, ms: 1500 }];
+      for (let r = 1; r <= p.per[0]; r++) out.push({ round: r, up: 0, ms: 1100, say: one ? "**One thread** fills all of the leaves, copying their keys and linking every leaf to the next one." : r === 1 ? `**${WORD[busy].replace(/ fills?$/, "")}** ${busy === 1 ? "fills" : "fill"} the leaves at the same time. Every thread copies the keys of its own run of leaves and is the first to touch these pages.${busy < threads ? ` For the other ${threads - busy === 1 ? "thread" : "threads"}, there's no leaf left.` : ""}` : "No leaf requires anything from another one. For this reason, the threads never wait for each other." });
+      for (let u = 1; u <= up; u++) out.push({ round: p.per[0], up: u, ms: 1500, say: u < up ? `A page of the next level gets the largest key of every leaf below it, except for the last one.${one ? "" : " These pages don't depend on each other either."}` : `${up > 1 ? "The root is built in the same way." : "The root gets the largest key of every leaf, except for the last one."} On our machine, 16 million keys took 187 ms with one thread and **81 ms with four**.` });
       return out.map((f) => ({ ...f, p }));
     }
     function draw(f, instant) {

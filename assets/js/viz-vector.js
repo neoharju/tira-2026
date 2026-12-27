@@ -773,7 +773,7 @@
   /* -------------------------------------------------- the layers of HNSW */
   register("hnsw-layers", (fig) => {
     const W = 860, H = 430, FW = 610, FH = 330, N = 620, EF = 12, K = 8;
-    const ui = frame(fig, { title: "Large steps at the top, small steps at the bottom" });
+    const ui = frame(fig, { title: "A search through three layers" });
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
     const show = facts(ui.stage);
     const P = groups(18, N, FW, FH, [[0.14, 0.24, 52, 34, 0.4, 5], [0.42, 0.72, 60, 34, 0, 6], [0.5, 0.2, 50, 28, 0, 5], [0.84, 0.3, 48, 40, 0, 6], [0.8, 0.82, 56, 28, 0, 5], [0.12, 0.8, 40, 30, 0, 4]], 0.14, 8);
@@ -846,14 +846,17 @@
       L.push({ k: "q", t: "dot", x: A[0], y: A[1], r: 12, c: "is-c0 is-ring is-grab", z: 0, g: 0.45, say: "the query q" }, { k: "qt", t: "text", x: A[0] + 22, y: A[1] + 1, s: "q", c: "is-c0 is-strong", f: 15 });
       board.draw(L, instant);
       show([["distances computed", `${f.count} of ${N}`, f.t === "end" ? "is-ok" : ""]]);
-      ui.setCaption(f.t === "start" ? `Layer 0 has all ${N} nodes. Only a few of them are also in layer 1, and ${inLayer[2].length} are in layer 2, so the links there are long. The search starts at the entry point, on the top layer, and q is in the same place on each layer.`
-        : f.t === "step" ? `On layer ${f.l}, it goes to the neighbour that is nearest to q.`
-          : f.t === "stuck" ? `No neighbour on layer ${f.l} is nearer to q. This only means that this layer has no better node.`
-            : f.t === "fall" ? `So the search goes down to layer ${f.l} and continues from the same node.`
-              : f.t === "beam" ? `On layer 0, a beam search with ef = ${EF} looks around in the neighbourhood of this node.`
-                : `It finds **${f.hit} of the ${K} nearest nodes** (green) with ${f.count} distances, and most of the ${N} nodes were never looked at. You can drag q to another place.`);
+      ui.setCaption(say(f));
     }
-    const player = new Player(fig, { frames: make(), interval: 1250, apply: draw });
+    function say({ t, l, hit, count }) {
+      if (t === "start") return `Layer 0 contains all of the ${N} nodes, but only ${inLayer[2].length} of them are on layer 2, joined by long links. The search starts at the top. The query q is at the same place on every layer.`;
+      if (t === "step") return `On layer ${l}, the search moves greedily from neighbour to neighbour towards q.`;
+      if (t === "stuck") return l === G.top ? `No neighbour on layer ${l} is nearer to q. This isn't the end, since there are more nodes and shorter links on the next layer.` : `On layer ${l}, the search can't get any nearer to q either.`;
+      if (t === "fall") return `The search goes down to layer ${l} and continues from the same node.`;
+      if (t === "beam") return `On this layer, a beam search with ef = ${EF} takes a closer look at the neighbourhood.`;
+      return `With only ${count} distances, the search has found **${hit} of the ${K} nearest nodes** (green). It never looked at most of the ${N} nodes. You can drag q to another place.`;
+    }
+    const player = new Player(fig, { frames: make(), interval: 1250, say, apply: draw });
     board.drag((key, x, y) => { q = from(x, y); player.touched = true; player.setFrames(make()); player.go(frames.length - 1, true); });
     player.playWhenVisible();
   });
@@ -861,7 +864,7 @@
   /* -------------------------------------------------------- greedy search */
   register("greedy-graph", (fig) => {
     const W = 860, H = 400, N = 520, CELL = 10, NX = W / CELL, NY = H / CELL;
-    const ui = frame(fig, { title: "Always to the neighbour that is nearest to q" });
+    const ui = frame(fig, { title: "A greedy search for the nearest point" });
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
     const show = facts(ui.stage);
     const P = groups(11, N, W, H, TOWNS, 0.12, 8), start = nearest(P, [70, 210]);
@@ -908,13 +911,17 @@
       if (!held) board.follow(end ? (P[v][0] + q[0]) / 2 : P[v][0], instant);
       const { share } = painted(kind);
       show([["steps", String(i)], ["distances", String(work[i])], ["places of q where it works", pct(100 * share), share > 0.5 ? "is-ok" : ""]]);
-      ui.setCaption(end ? (good ? `No point lies inside the circle any more, so the search has found **the nearest point** after ${plural(i, "step")}. The green places are those where a query finds its nearest point.`
-        : `None of its neighbours lies inside the circle, so the search stops here. But ${count === 1 ? "one point is" : `${count} points are`} nearer to q (blue). This is a **local minimum**. In the red places, a query gets stuck like this.`)
-        : i === 0 ? `The search starts at a fixed point, looks at its neighbours, and moves to the one that is nearest to q. All of the points inside the circle are nearer to q than the search is now.`
-          : `Step ${i}: the circle has become smaller, and there are still ${plural(count, "point")} inside.`);
+      ui.setCaption(say(f));
+    }
+    function say({ v, i, end }) {
+      if (!i && !end) return "The search starts at a fixed point and always moves to the neighbour that is nearest to q. Only the points inside the circle are nearer to q than the search itself.";
+      if (!end) return "Every step brings the search nearer to q, leaving fewer and fewer points inside the circle.";
+      if (v === nearestToQ) return `No point lies inside the circle any more. After ${plural(i, "step")}, we've found **the nearest point**. This works for every q in the green places.`;
+      const count = P.filter((p) => d2(p, q) < d2(P[v], q) - 1e-9).length;
+      return `None of the neighbours lies inside the circle, and the search stops at a **local minimum**. But ${count === 1 ? "one point (blue) is" : `${count} points (blue) are`} nearer to q. The same happens to every q in the red places.`;
     }
     grow(true);
-    const player = new Player(fig, { frames: make(), interval: 900, apply: draw });
+    const player = new Player(fig, { frames: make(), interval: 900, say, apply: draw });
     board.drag((key, x, y) => { q = [clamp(x, 6, W - 6), clamp(y, 6, H - 6)]; player.touched = held = true; const f = make(); player.setFrames(f); player.go(f.length - 1, true); held = false; });
     tools(ui).toggle("Links", [["near", "3 nearest"], ["small", "small world"]], kind, (k) => { kind = k; player.touched = true; player.setFrames(make()); grow(false); if (reduced.matches) player.go(player.frames.length - 1, true); else setTimeout(() => { if (player.i === 0 && !player.playing) player.play(); }, 1900); });
     player.playWhenVisible();
@@ -923,7 +930,7 @@
   /* ---------------------------------------------------------- beam search */
   register("beam-search", (fig) => {
     const W = 860, H = 416, PW = 560, N = 440, MOST = 16, QUERIES = 400;
-    const ui = frame(fig, { title: "Keep the best nodes, and expand the nearest candidate" });
+    const ui = frame(fig, { title: "A beam search and its two lists" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const P = groups(9, N, PW, H, TOWNS.map(([a, b, c, d, t, s]) => [a, b, 0.75 * c, d, t, s]), 0.12, 8), G = linkNearest(P, 3, shuffle(range(N), rng(5))), start = nearest(P, [PW / 2, H / 2]), of = (v) => G.links[v];
     // The average over many queries near the points, for each ef.
@@ -944,7 +951,23 @@
       truth = nearest(P, q);
       const last = frames[frames.length - 1];
       frames.push({ ...last, t: "end", hold: 3 });
+      tell(frames);
       return frames;
+    }
+    // The first step of its kind gets a longer caption.
+    function tell(F) {
+      const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what);
+      for (const f of F) {
+        const full = f.res.length === ef, good = f.fresh.filter((e) => e[1]).length;
+        f.cap = f.t === "start" ? "The start is the first result (green). It's a candidate as well (orange ring), since we haven't looked at its neighbours yet."
+          : f.t === "stop" ? "The nearest candidate lies outside the circle, farther away than the worst result. This is where the search stops."
+          : f.t === "end" ? `${f.res[0][1] === truth ? `We've found **the nearest point** with ${plural(seenAll, "distance")}. ${ef > 1 ? "A smaller ef would get by with fewer of them, but the search would get stuck more often." : "With ef = 1, this doesn't happen often."}` : `We've **missed the nearest point** (red ring). A larger ef would look at more nodes and get stuck less often.`} The curves show the averages of ${QUERIES} queries.`
+          : !f.fresh.length ? (first("none") ? "This candidate has no new neighbours. We only take it off the list." : "This candidate has no new neighbours either.")
+          : !full ? (first("room") ? "We expand the nearest candidate. There's still room for all of its new neighbours in the list of results." : "There's still room for the new neighbours of the next candidate as well.")
+          : first("full") ? `We expand the nearest candidate and look at its new neighbours. The list of results is ${seen.has("room") ? "now " : ""}full. The circle goes through the worst of them, and only a nearer node can still get in.`
+          : !good ? "All of the new neighbours lie outside the circle, too far away for the results."
+          : "Every nearer node pushes the worst one out of the results, and the circle gets smaller.";
+      }
     }
     const LX = 592, RW = 122, RX2 = 738, ROW = 14.6, RY = (i) => 44 + ROW * i, dist = (e) => Math.round(Math.sqrt(e[0]));
     function draw(f, i, instant) {
@@ -977,11 +1000,7 @@
       L.push({ k: "p0", t: "dot", x: C.X(ef), y: C.Y(stat[ef][0]), r: 5.5, c: "is-ok is-f", g: 0.3 }, { k: "p1", t: "dot", x: C.X(ef), y: C.Y(stat[ef][1] / 80), r: 5.5, c: "is-c5 is-f", g: 0.2 });
       L.push({ k: "t0", t: "text", x: LX, y: 300, a: "start", s: `${pct(100 * stat[ef][0])} find the nearest`, c: "is-ok is-strong", f: 12.5 }, { k: "t1", t: "text", x: W - 6, y: 300, a: "end", s: `${Math.round(stat[ef][1])} distances`, c: "is-c5 is-strong", f: 12.5 }, { k: "tx", t: "text", x: LX, y: 394, a: "start", s: "ef", c: "is-strong", f: 12.5 });
       board.draw(L, instant);
-      const good = fresh.filter((e) => e[1]).length;
-      ui.setCaption(t === "start" ? "The search starts with one node. It's the first result (green), and also the first candidate (orange ring), because we haven't looked at its neighbours yet."
-        : t === "expand" ? (fresh.length ? `We take the nearest candidate and look at its neighbours. ${fresh.length === 1 ? "One of them is" : `${fresh.length} of them are`} new${good === 0 ? ", but too far away for the results" : `, and ${good === fresh.length ? (good === 1 ? "it goes" : "all of them go") : good === 1 ? "one goes" : `${good} go`} into both lists`}.${full ? ` The circle goes through the worst result.` : ""}` : "The nearest candidate has no new neighbours, so it only leaves the list.")
-          : t === "stop" ? "The nearest candidate lies outside the circle, so it's farther away than the worst result. Here the search stops."
-            : `${hit ? "The search has found **the nearest point**" : "The search has **missed the nearest point** (red ring)"}, with ${plural(seenAll, "distance")}. ${hit ? (ef > 1 ? "With a smaller ef, it would compute fewer distances, but get stuck more often." : "But with ef = 1 this doesn't happen often.") : "A larger ef looks at more nodes and gets stuck less often."} The curves show the averages of ${QUERIES} queries.`);
+      ui.setCaption(f.cap);
     }
     const player = new Player(fig, { frames: make(), interval: 1000, apply: draw });
     const again = () => { player.touched = true; const f = make(); player.setFrames(f); player.go(f.length - 1, true); };
@@ -993,7 +1012,7 @@
   /* ---------------------------------------------- choosing the neighbours */
   register("select-heuristic", (fig) => {
     const W = 860, H = 408, PW = 566, BOX = [0, 0, PW, H], CAND = 30;
-    const ui = frame(fig, { title: "Which of the candidates become neighbours?" });
+    const ui = frame(fig, { title: "The neighbours of a new point" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     // A dense group on the right of p, some smaller groups around it, and no two points on top of each other.
     const P = [], r = rng(12), put = (n, x, y, sx, sy, free) => { for (let got = 0, tries = 0; got < n && tries < 4000; tries++) { const q = [x + sx * gauss(r), y + sy * gauss(r)]; if (q[0] < 12 || q[0] > PW - 12 || q[1] < 12 || q[1] > H - 12 || d2(q, [262, 208]) < free ** 2 || P.some((e) => d2(e, q) < 19 ** 2)) continue; P.push(q); got++; } };
@@ -1016,7 +1035,7 @@
       });
       F.push({ t: "end", kept: kept.slice(), out: out.slice(), at: F[F.length - 1].at, hold: 3 });
       frames = F;
-      frames.list = list;
+      frames.list = list; tell(F, list);
       return F;
     }
     // The part of the box that is nearer to c than to p.
@@ -1048,12 +1067,22 @@
         [[a, "M nearest", !smart, "is-bad"], [b, "heuristic", smart, "is-ok"]].forEach(([v, s, on, c], e) => { const y = y0 + 22 + 25 * e; L.push({ k: `rb${j}${e}`, t: "cell", x: RX + (BW * v) / 2, y, w: BW * v, h: 20, r: 4, c: on ? `is-f ${c}` : c, s, f: 12, g: 0, o: on ? 1 : 0.75 }, { k: `rv${j}${e}`, t: "text", x: W - 6, y, a: "end", s: e || j === 0 ? v.toFixed(3) : v.toFixed(2), c: `is-num ${c}`, f: 14, o: on ? 1 : 0.75 }); });
       });
       board.draw(L, instant);
-      const rank = (v) => list.indexOf(v) + 1, who = f.group && [...new Set(f.group.map((e) => rank(e[1])))];
-      ui.setCaption(f.t === "start" ? `The beam search has found ${CAND} candidates for the new point p. The numbers show their order, with the nearest one first.`
-        : f.t === "keep" ? (!smart ? `Candidate ${rank(f.c)} is the next nearest, so p gets a link to it.` : f.kept.length === 1 ? "The nearest candidate is always kept. The coloured part of the plane is nearer to it than to p, so a search can reach everything there through this neighbour." : `Candidate ${rank(f.c)} is nearer to p than to all of the neighbours that we have. It lies in another direction, so we **keep** it.`)
-          : f.t === "skip" ? `${f.group.length === 1 ? `Candidate ${rank(f.group[0][0])} is` : `The next ${f.group.length} candidates are`} nearer to ${who.length === 1 ? `neighbour ${who[0]}` : "one of the neighbours"} than to p. A search can get there through ${who.length === 1 ? "it" : "them"}, so we **skip** ${f.group.length === 1 ? "this one" : "them"}.`
-            : smart ? `The ${f.kept.length} links of p go in different directions, and the other candidates can be reached through them.${f.kept.length < m ? " In the plane, this rule never keeps more than 5 neighbours, but in 128 dimensions there's room for more." : " You can drag p, or compare with the other rule."}`
-              : `All ${f.kept.length} links go to the nearest points, and most of these lie on the same side of p. From here, a search can't get to the other groups directly.`);
+      ui.setCaption(f.cap);
+    }
+    // The first step of its kind gets a longer caption.
+    function tell(F, list) {
+      const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what), rank = (v) => list.indexOf(v) + 1;
+      for (const f of F) {
+        const n = f.group ? f.group.length : 0, who = f.group ? [...new Set(f.group.map((e) => rank(e[1])))] : [], those = n === 1 ? `candidate ${rank(f.group[0][0])}` : `the next ${n} candidates`;
+        f.cap = f.t === "start" ? `A beam search has found ${CAND} candidates for the neighbours of the new point p. They're numbered by their distance from p.`
+          : f.t === "end" && rule === "nearest" ? `All ${f.kept.length} links go to the nearest points, most of which lie on the same side of p. From here, a search has no direct way to the other groups.`
+          : f.t === "end" ? `The ${f.kept.length} links of p go in different directions. ${f.kept.length < m ? "In the plane, there's hardly room for more than 5 such neighbours, but in 128 dimensions there is." : "You can drag p or compare this with the other rule."}`
+          : rule === "nearest" ? "The obvious rule is to link p with the nearest candidates, one after another."
+          : f.t === "keep" && f.kept.length === 1 ? "The nearest candidate is always kept. Everything in the coloured part of the plane is nearer to this neighbour than to p."
+          : f.t === "keep" ? (first("keep") ? `Candidate ${rank(f.c)} is nearer to p than to any of the neighbours. Since it lies in another direction, we **keep** it.` : `We **keep** candidate ${rank(f.c)} as well, since none of the neighbours is nearer to it than p.`)
+          : first("skip") ? `${those[0].toUpperCase()}${those.slice(1)} ${n === 1 ? "is" : "are"} nearer to ${who.length === 1 ? `neighbour ${who[0]}` : "one of the neighbours"} than to p. Since a search can get there through ${who.length === 1 ? "this neighbour" : "the neighbours"}, we **skip** ${n === 1 ? "it" : "them"}.`
+          : `We **skip** ${those}, since a search can get there through ${who.length === 1 ? `neighbour ${who[0]}` : "the neighbours"}.`;
+      }
     }
     const player = new Player(fig, { frames: make(), interval: 1500, apply: draw });
     const again = (play) => { player.touched = true; const f = make(); player.setFrames(f); if (play && !reduced.matches) player.play(); else player.go(f.length - 1, true); };
@@ -1074,7 +1103,7 @@
       { name: "brute force", c: "is-c2", knob: "", pts: [[0, 1.0, 937]] },
     ];
     const W = 860, H = 404, X0 = 62, CW = 520, Y0 = 16, CH = 330, LAST = 0.0005, PX = 624;
-    const ui = frame(fig, { title: "How much recall do you need?" });
+    const ui = frame(fig, { title: "The time for a given recall" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     // The axis is stretched near 1: each step to the right halves the share of missed neighbours or so.
     const u = (v) => Math.log(0.4 / Math.max(LAST, 1 - v)) / Math.log(0.4 / LAST), X = (v) => X0 + CW * u(v), back = (x) => 1 - 0.4 * Math.exp((-(x - X0) / CW) * Math.log(0.4 / LAST));
@@ -1107,7 +1136,7 @@
       });
       board.draw(L, instant);
       const [a, b, , d] = picks, fast = picks.filter(Boolean).sort((p, q) => p[2] - q[2])[0];
-      ui.setCaption(`For a recall of at least ${need === 1 ? "1.000" : need}, the fastest way takes **${fast[2]} µs** per query, and brute force takes ${d[2]} µs, which is ${Math.round(d[2] / fast[2])} times as long. ${!b && a ? "The graph that was built with efConstruction = 100 never gets there, not even with ef = 320. We can't fix a poorly built graph by searching harder." : "In the red part of the chart, the recall is too low. Up and to the right is better, and the axis of the recall is stretched near 1."}`);
+      ui.setCaption(`For a recall of at least ${need === 1 ? "1.000" : need}, the fastest index takes **${fast[2]} µs** per query, while brute force takes ${Math.round(d[2] / fast[2])} times as long. ${!b && a ? "The graph built with efConstruction = 100 never gets there." : "In the red part of the chart, the recall is too low. Note that its axis is stretched near 1."}`);
     }
     const set = (v) => { need = v; draw(false); };
     board.drag((key, x) => { const v = clamp(back(x), 0.6, 1), s = STEPS.reduce((a, b) => (Math.abs(u(b) - u(v)) < Math.abs(u(a) - u(v)) ? b : a)); if (slider) slider.set(STEPS.indexOf(s)); set(s); });
@@ -1119,7 +1148,7 @@
   register("prefetch-timeline", (fig) => {
     // A model: six vectors, a load takes `lat` cycles, a distance takes 9 cycles, and one load can start in each cycle.
     const N = 6, WORK = 9, W = 860, H = 398, X0 = 14, BW = 700, ROWS = ["no prefetching", "prefetch the next vector", "prefetch all six vectors first"], TONE = [5, 0, 2, 6, 1, 3], RH = 15;
-    const ui = frame(fig, { title: "Wait for six vectors, one by one or together" });
+    const ui = frame(fig, { title: "Six vectors with and without prefetching" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     let lat = 40;
     const plans = () => {
@@ -1153,7 +1182,7 @@
       const mid = (RY(0) + RY(2) + N * RH - 10) / 2, tall = RY(2) - RY(0) + N * RH + 6;
       if (run) L.push({ k: `now-${runs}`, t: "cell", x: X0 + BW, y: mid, w: 1.6, h: tall, r: 0, c: "is-f is-cur", g: 0.2, start: [X0, mid, 1.6, tall], time: T, ease: "lin" });
       board.draw(L, !run);
-      ui.setCaption(`Grey is waiting for a vector, and colour is the computation of its distance (${WORK} cycles in this model). If all six loads start first, the waits overlap, and the same work takes **${P[2].end} instead of ${P[0].end} cycles**.`);
+      ui.setCaption(`Grey is waiting for a vector, and colour is computing its distance. If all six loads start first, the waits overlap and this model gets by with **${P[2].end} cycles rather than ${P[0].end}**.`);
     }
     const tool = tools(ui);
     tool.button("Run", () => draw(true), "is-primary");

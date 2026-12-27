@@ -46,10 +46,10 @@ hash:
   /assets/js/viz-loops.js: a2209fae54
   /assets/js/viz-lsm.js: 347720cb3e
   /assets/js/viz-matrix.js: 2ce2428f45
-  /assets/js/viz-memory.js: 116d007e9d
+  /assets/js/viz-memory.js: c103ed91ef
   /assets/js/viz-mvcc.js: afaa22e01d
   /assets/js/viz-nearest.js: 1d4951ed48
-  /assets/js/viz-pages.js: 07b867c1cf
+  /assets/js/viz-pages.js: e219e21d97
   /assets/js/viz-parse.js: 405f611e07
   /assets/js/viz-paths.js: 9ab8582364
   /assets/js/viz-perf.js: 28690368ba
@@ -67,7 +67,7 @@ hash:
   /assets/js/viz-speedups.js: d467f9f0ee
   /assets/js/viz-tables.js: f60e984d81
   /assets/js/viz-union.js: 2d8cc073ae
-  /assets/js/viz-vector.js: 9349b7eff8
+  /assets/js/viz-vector.js: ffb4841cfc
   /assets/js/viz-web.js: a771b0016b
   /assets/js/viz-weights.js: 39181a5bc7
   /assets/katex/contrib/auto-render.min.js: e5372d199b
