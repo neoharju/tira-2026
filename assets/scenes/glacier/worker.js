@@ -100,7 +100,7 @@ Scene({
   size() { const now = [G.w, G.h, G.W, G.H].join(); if (now === size_) return; size_ = now; place(); scene = null; look_.shown = null; look_.fade = 0; moved(); },
   step(i, instant) {
     if (back) { back = false; moved(); return; }                                                         // the context was lost and is here again: the story goes on where it was
-    if (i === 7) tale = new Tale(); const { t0, t1 } = tale.steps[i], t = instant && !(first && i === 0 && !G.calm) ? t1 : t0; if (!first && !G.calm && Math.abs(t - T) > 0.05) { look_.cut = true; look_.fade = 1; }
+    if (i === 7) tale = new Tale(); const { t0, t1 } = tale.steps[i], t = instant && !(first && i === 0 && !G.calm) ? t1 : t0; if (!first && look_.shown && !G.calm && Math.abs(t - T) > 0.05) { look_.cut = true; look_.fade = 1; }
     step = i; goal = t1; T = t; first = false; hint.key = -1; hint.now.fill(0); moved();
   },
   pointer(p) { 

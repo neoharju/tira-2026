@@ -257,7 +257,7 @@ void main() {
 /* The words as light, before the glare of the lens. The sharp letters come later, from Type.put */
 const GLYPH_VS = `${HEAD}uniform vec4 uBox[5], uUV[5]; uniform vec4 uInk[5]; uniform vec2 uSize; flat out vec4 vInk; out vec2 vUV;
 void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vUV = mix(uUV[gl_InstanceID].xy, uUV[gl_InstanceID].zw, q); vInk = uInk[gl_InstanceID]; vec2 p = mix(uBox[gl_InstanceID].xy, uBox[gl_InstanceID].zw, q) / uSize; gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.); }`;
-const GLYPH_FS = `${HEAD}uniform sampler2D uTex; flat in vec4 vInk; in vec2 vUV; out vec4 o4; void main() { o4 = vec4(vInk.rgb * vInk.a * texture(uTex, vUV).a, 0.); }`;
+const GLYPH_FS = `${HEAD}uniform sampler2D uTex; flat in vec4 vInk; in vec2 vUV; out vec4 o4; void main() { o4 = vec4(vInk.rgb * vInk.a * texture(uTex, vUV).r, 0.); }`;
 
 /* -------------------------------------------------------------------------------------------------------------------- the lens */
 const DOWN_FS = `${HEAD}in vec2 vUV; out vec4 o4; uniform sampler2D uTex; uniform float uTop;

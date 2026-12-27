@@ -90,7 +90,7 @@ const Water = {
   lay(s, place, before, dt) {
     this.place = place; this.uv = this.field(place); this.spin = before && dt > 0 ? s.gates.map((g, n) => clamp(((g - before.gates[n]) / dt) * (Math.PI / 2 - CLOSED), -2, 2)) : null;
     const plan = target("plan", FIELD.nx, FIELD.ny, { format: "RGBA8", mips: true }), planF = target("planF", FIELD.nx, FIELD.ny, { near: true }), [leaf, push] = this.leaves(s), hull = s.boats.filter((b) => Math.abs(b.x - this.uv[0] - FIELD.w / 2) < FIELD.w / 2 + 3).slice(0, 6).map((b) => [b.x, b.y, Math.cos(b.turn), Math.sin(b.turn)]); while (hull.length < 6) hull.push([0, 0, 0, 0]);
-    const set = { uField: this.uv, uLeaf: vec4s(leaf), uPush: vec4s(push), uHull: vec4s(hull), uCell: FIELD.w / FIELD.nx }; gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+    const set = { uField: this.uv, uLeaf: vec4s(leaf), uPush: vec4s(push), uHull: vec4s(hull), uCell: FIELD.w / FIELD.nx }; gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); if (Same.as("plan", plan, planF, set)) return;
     into(planF); use(program("plan", FULL_VS, PLAN_FS), set); full(); into(plan); use(program("plan", FULL_VS, PLAN_FS), set); full(); smaller(plan);
     const light = target("light2d", FIELD.nx / 2, FIELD.ny / 2, { mips: true }), lamps = LAMPS[place].slice(); while (lamps.length < 12) lamps.push([0, 0, 0, 0]);
     into(light); use(program("light", FULL_VS, LIGHT_FS), { uField: this.uv, uPlan: plan, uLamp: vec4s(lamps), uLeaf: vec4s(leaf), uTake: TAKE }); full(); smaller(light); this.light = light; this.plan = plan;

@@ -3,7 +3,8 @@
    The world has x to the right, y away from us and z up. One picture:
      Kit.begin(w, h)          the picture with 4 samples for each pixel. The shaders of bodies write  o = pack(light)
      … the bodies …
-     Kit.open()               joins the samples. After it, light can be added (flames, haze) with Kit.add(), and it's hidden by the bodies
+     Kit.open()               joins the samples. After it, light can be added (flames, haze) with Kit.add(), and it's hidden by the bodies.
+                              If the bodies are the same as last time (look at Same in base.js), leave them out with begin(): Kit.open(true) takes them again
      Kit.show({ … })          collects pictures while nothing moves, adds the glow, and brings all of it to the screen */
 "use strict";
 const V = {
@@ -107,10 +108,13 @@ const Kit = {
   into(map) { gl.bindFramebuffer(gl.FRAMEBUFFER, map.fbo); gl.viewport(0, 0, map.w, map.h); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2); },
   done() { gl.disable(gl.POLYGON_OFFSET_FILL); },
   begin(w = Math.round(G.w * G.q), h = Math.round(G.h * G.q)) { const s = (this.now = this.solid("main", w, h)); this.w = w; this.h = h; gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo); gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); },
-  open() {
+  open(again = false) {
     const { w, h } = this, a = target("joined", w, h, { near: true }), b = (this.main = target("light", w, h, { depth: true })); gl.disable(gl.DEPTH_TEST);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.now.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, a.fbo); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.fbo); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    if (!again) this.join(a, b, w, h);
     into(b); use(program("unpack", FULL_VS, `${HEAD}${PACK}uniform sampler2D uTex; in vec2 vUV; out vec4 o; void main() { o = vec4(unpack(texelFetch(uTex, ivec2(gl_FragCoord.xy), 0).rgb), 1.); }`), { uTex: a }); full();
+  },
+  join(a, b, w, h) {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.now.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, a.fbo); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.fbo); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
   },
   /* Light is added to the open picture. test: false for light that shines through everything */
   add(f, test = true) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); if (test) { gl.enable(gl.DEPTH_TEST); gl.depthMask(false); } else gl.disable(gl.DEPTH_TEST); f(); gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.DEPTH_TEST); },

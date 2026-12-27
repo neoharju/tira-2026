@@ -136,6 +136,21 @@ const into = (t) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null); gl.v
 const full = () => { gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); };
 const smaller = (t, i = 0) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.all[i]); gl.generateMipmap(gl.TEXTURE_2D); };
 /* Two targets that take turns: read from .a, draw into .b, then swap() */
+/* A pass that would get exactly the same values as last time gives the same picture again, so it can be left out: if (!Same.as("land", picture, …values)) { draw it }.
+   The values can be numbers, textures, and arrays or objects of them. A new picture (another size, a lost context) is never the same, and other colours start again too */
+const Same = {
+  kept: new Map(), old: null, now: 0, same: false,
+  walk(x) {
+    if (x !== null && typeof x === "object" && !(typeof WebGLTexture !== "undefined" && x instanceof WebGLTexture)) {
+      if (x.tex) return this.walk(x.tex); const list = Array.isArray(x) || ArrayBuffer.isView(x) ? x : Object.values(x); this.walk(list.length); for (let i = 0; i < list.length; i++) this.walk(list[i]); return;
+    }
+    if (this.old[this.now] !== x) { this.old[this.now] = x; this.same = false; } this.now++;
+  },
+  as(name, picture, ...values) {
+    let k = this.kept.get(name); this.same = !!k && k.picture === picture; if (!k) this.kept.set(name, (k = { picture, list: [] })); k.picture = picture; this.old = k.list; this.now = 0; this.walk(values);
+    if (k.list.length !== this.now) { k.list.length = this.now; this.same = false; } return this.same;
+  },
+};
 function pair(name, w, h, o) { const p = { a: target(`${name}A`, w, h, o), b: target(`${name}B`, w, h, o), swap() { [p.a, p.b] = [p.b, p.a]; } }; return p; }
 /* mesh({ aPos: { at: 0, data, size: 3, each: 0 } … }, index): each = 1 is one value for each instance. .set(name, data) replaces the data. */
 function mesh(parts, index = null) {
@@ -152,10 +167,11 @@ function mesh(parts, index = null) {
      Type.get(s, { size, weight, mono, scale })   → { tex, w, h, u0, v0, u1, v1, width }   for own geometry: scale 2 or 3 gives room for a camera
    color is linear, as in G.c. halo: a soft edge in the colour of the page, for letters over a busy ground. */
 const Type = {
-  size: 2048, cells: new Map(), x: 0, y: 0, row: 0, tex: null, ctx: null, dirty: false, vao: null, buffer: null,
+  size: 2048, room: 256, cells: new Map(), x: 0, y: 0, row: 0, tex: null, ctx: null, sheet: [], fresh: [], top: 0, whole: false, epoch: 0, vao: null, buffer: null,
   start() {
-    const c = new OffscreenCanvas(this.size, this.size); this.ctx = c.getContext("2d", { willReadFrequently: false }); this.cells.clear(); this.x = this.y = this.row = 0;
-    this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 5, gl.RGBA8, this.size, this.size);
+    const c = new OffscreenCanvas(this.size, this.room), n = this.size; this.ctx = c.getContext("2d", { willReadFrequently: true }); this.sheet = [0, 1, 2, 3, 4].map((k) => new Uint8Array((n >> k) ** 2));
+    this.cells.clear(); this.x = this.y = this.row = this.top = 0; this.fresh = []; this.whole = false;
+    this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 5, gl.R8, n, n);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const a = gl.getExtension("EXT_texture_filter_anisotropic"); if (a) gl.texParameterf(gl.TEXTURE_2D, a.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     this.vao = gl.createVertexArray(); this.buffer = gl.createBuffer(); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
@@ -163,23 +179,42 @@ const Type = {
   },
   get(s, { size = 16, weight = 600, mono = false, scale = 1 } = {}) {
     const px = Math.round(size * G.dpr * scale), key = `${s}|${px}|${weight}|${mono}`; let c = this.cells.get(key); if (c) return c;
-    const x = this.ctx; x.font = `${weight} ${px}px ${mono ? "'Geist Mono', ui-monospace, monospace" : "Geist, system-ui, sans-serif"}`; const m = x.measureText(s), pad = Math.ceil(px * 0.16) + 2, w = Math.ceil(m.width) + 2 * pad, h = Math.ceil(px * 1.1) + 2 * pad;
+    const x = this.ctx, font = `${weight} ${px}px ${mono ? "'Geist Mono', ui-monospace, monospace" : "Geist, system-ui, sans-serif"}`; x.font = font; const m = x.measureText(s), pad = Math.ceil(px * 0.16) + 2, w = Math.ceil(m.width) + 2 * pad, h = Math.ceil(px * 1.1) + 2 * pad;
     if (this.x + w > this.size) { this.x = 0; this.y += this.row; this.row = 0; }
-    if (this.y + h > this.size) { x.clearRect(0, 0, this.size, this.size); this.cells.clear(); this.x = this.y = this.row = 0; }
-    x.fillStyle = "#fff"; x.textBaseline = "alphabetic"; x.fillText(s, this.x + pad, this.y + pad + px * 0.90);
+    if (this.y + h > this.size) { this.wipe(); this.sheet.forEach((q) => q.fill(0)); this.cells.clear(); this.x = this.y = this.row = 0; this.whole = true; this.epoch++; }      // full: it starts again
+    if (this.fresh.length && this.y + h - this.top > this.room) this.send();
+    if (!this.fresh.length) { this.top = this.y; if (h > this.room) x.canvas.height = this.room = h; }
+    const line = this.fresh.at(-1); if (line && line.y === this.y) { line.x1 = this.x + w; line.h = Math.max(line.h, h); } else this.fresh.push({ x0: this.x, x1: this.x + w, y: this.y, h });
+    x.font = font; x.fillStyle = "#fff"; x.textBaseline = "alphabetic"; x.fillText(s, this.x + pad, this.y - this.top + pad + px * 0.90);
     c = { x: this.x, y: this.y, u0: this.x / this.size, v0: this.y / this.size, u1: (this.x + w) / this.size, v1: (this.y + h) / this.size, w: w / G.dpr / scale, h: h / G.dpr / scale, width: m.width / G.dpr / scale, base: (pad + px * 0.90) / G.dpr / scale, middle: (pad + px * 0.545) / G.dpr / scale, tex: this.tex };
-    this.x += w + 2; this.row = Math.max(this.row, h + 2); this.cells.set(key, c); this.dirty = true; return c;
+    this.x += w + 2; this.row = Math.max(this.row, h + 2); this.cells.set(key, c); return c;
   },
   /* After the last get() and before a draw call with its texture. */
-  ready() { if (!this.dirty) return this.tex; this.dirty = false; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.ctx.canvas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); return this.tex; },
+  ready() { if (this.fresh.length) this.send(); return this.tex; },
+  wipe(x = 0, w = this.size, h = this.room) { this.ctx.clearRect(x, 0, w, h); this.fresh = []; },
+  /* The new words wait in a strip, and all of them are read and sent at once. `sheet` has the whole texture in five sizes, each half as wide as the one before, so only the places of the new words
+     are made and sent again, and not 2048 x 2048 pixels for one new digit. */
+  send() {
+    const { size, sheet, fresh, top } = this, last = fresh.at(-1), left = Math.min(...fresh.map((q) => q.x0)), wide = Math.max(...fresh.map((q) => q.x1)) - left, px = this.ctx.getImageData(left, 0, wide, last.y + last.h - top).data;
+    for (const q of fresh) for (let y = 0; y < q.h; y++) for (let x = q.x0, i = 4 * ((q.y - top + y) * wide + x - left) + 3, o = (q.y + y) * size + x; x < q.x1; x++, i += 4) sheet[0][o++] = px[i];
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    for (const q of this.whole ? [{ x0: 0, x1: size, y: 0, h: size }] : fresh) {
+      let a = q.x0, b = q.x1, c = q.y, d = q.y + q.h;
+      for (let k = 0, n = size; k < sheet.length; k++) {
+        if (k) { const from = sheet[k - 1], to = sheet[k], m = n; n >>= 1; a >>= 1; c >>= 1; b = Math.min(n, (b + 1) >> 1); d = Math.min(n, (d + 1) >> 1); for (let y = c; y < d; y++) for (let x = a, i = 2 * (y * m + x), o = y * n + x; x < b; x++, i += 2) to[o++] = (from[i] + from[i + 1] + from[i + m] + from[i + m + 1] + 2) >> 2; }
+        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, n); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, a); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, c); gl.texSubImage2D(gl.TEXTURE_2D, k, a, c, b - a, d - c, gl.RED, gl.UNSIGNED_BYTE, sheet[k]);
+      }
+    }
+    for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(k, 0); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); this.whole = false; this.wipe(left, wide, last.y + last.h - top);
+  },
   put(list) {
-    const D = []; for (const t of list) { if ((t.alpha ?? 1) < 0.004 || !t.s) continue; const c = this.get(String(t.s), t), x = t.x - (t.align === "left" ? (c.w - c.width) / 2 : t.align === "right" ? c.w - (c.w - c.width) / 2 : c.w / 2); D.push(x, t.y - c.middle, c.w, c.h, c.u0, c.v0, c.u1, c.v1, ...(t.color || G.c.ink), t.alpha ?? 1, t.halo ?? 0, 0, 0, 0); }
+    const D = []; let e, tries = 0; do { e = this.epoch; D.length = 0; for (const t of list) { if ((t.alpha ?? 1) < 0.004 || !t.s) continue; const c = this.get(String(t.s), t), x = t.x - (t.align === "left" ? (c.w - c.width) / 2 : t.align === "right" ? c.w - (c.w - c.width) / 2 : c.w / 2); D.push(x, t.y - c.middle, c.w, c.h, c.u0, c.v0, c.u1, c.v1, ...(t.color || G.c.ink), t.alpha ?? 1, t.halo ?? 0, 0, 0, 0); } } while (e !== this.epoch && ++tries < 3);
     if (!D.length) return; this.ready(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(D), gl.DYNAMIC_DRAW);
     const p = program("type", `${HEAD}layout(location=0) in vec4 aBox; layout(location=1) in vec4 aUV; layout(location=2) in vec4 aColor; layout(location=3) in vec4 aMore; uniform vec2 uSize; out vec2 vUV; flat out vec4 vColor; flat out float vHalo;
 void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vUV = mix(aUV.xy, aUV.zw, q); vColor = aColor; vHalo = aMore.x; vec2 p = (aBox.xy + aBox.zw * q) / uSize; gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.); }`,
     `${HEAD}uniform sampler2D uTex; uniform vec3 uPage; in vec2 vUV; flat in vec4 vColor; flat in float vHalo; out vec4 o;
 vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
-void main() { float a = texture(uTex, vUV).a, h = vHalo > 0. ? sat(textureLod(uTex, vUV, 2.).a * .9 + textureLod(uTex, vUV, 3.).a * 1.2) * vHalo : 0.; float all = a + h * (1. - a); o = vec4((srgb(vColor.rgb) * a + srgb(uPage) * h * (1. - a)), all) * vColor.a; if (o.a < .003) discard; }`);
+void main() { float a = texture(uTex, vUV).r, h = vHalo > 0. ? sat(textureLod(uTex, vUV, 2.).r * .9 + textureLod(uTex, vUV, 3.).r * 1.2) * vHalo : 0.; float all = a + h * (1. - a); o = vec4((srgb(vColor.rgb) * a + srgb(uPage) * h * (1. - a)), all) * vColor.a; if (o.a < .003) discard; }`);
     into(null); use(p, { uTex: { tex: this.tex }, uSize: [G.W, G.H], uPage: G.c.page }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, D.length / 16); gl.disable(gl.BLEND);
   },
 };
@@ -270,9 +305,9 @@ function Scene(scene) {
   function begin() {
     gl = G.gl = G.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false }); if (!gl) throw new Error("no WebGL 2");
     for (const e of ["EXT_color_buffer_float", "EXT_color_buffer_half_float", "OES_texture_float_linear", "EXT_float_blend"]) gl.getExtension(e);
-    timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); kill = gl.getExtension("WEBGL_lose_context"); programs.clear(); targets.clear(); query = null; clearTimeout(look); away.length = look = free = 0; parallel = gl.getExtension("KHR_parallel_shader_compile");
+    timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); kill = gl.getExtension("WEBGL_lose_context"); programs.clear(); targets.clear(); Same.kept.clear(); query = null; clearTimeout(look); away.length = look = free = 0; parallel = gl.getExtension("KHR_parallel_shader_compile");
   }
-  const sized = (m) => { G.W = m.w; G.H = m.h; G.dpr = m.dpr; G.w = Math.round(m.w * m.dpr); G.h = Math.round(m.h * m.dpr); G.canvas.width = G.w; G.canvas.height = G.h; }, themed = (t) => { G.dark = t !== "light"; G.c = COLOURS[G.dark ? "dark" : "light"]; };
+  const sized = (m) => { G.W = m.w; G.H = m.h; G.dpr = m.dpr; G.w = Math.round(m.w * m.dpr); G.h = Math.round(m.h * m.dpr); G.canvas.width = G.w; G.canvas.height = G.h; }, themed = (t) => { G.dark = t !== "light"; G.c = COLOURS[G.dark ? "dark" : "light"]; Same.kept.clear(); };
   let ready = null;
   onmessage = async ({ data: m }) => {
     try {

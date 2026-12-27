@@ -204,6 +204,6 @@ void main() {
   const INK_VS = `${HEAD}layout(location = 0) in vec4 aBox; layout(location = 1) in vec4 aUV; layout(location = 2) in vec4 aColor; layout(location = 3) in vec4 aMore; uniform vec2 uSize; out vec2 vUV, vPx; flat out vec4 vColor; flat out float vFront;
 void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), p = aBox.xy + aBox.zw * q; vUV = mix(aUV.xy, aUV.zw, q); vPx = p; vColor = aColor; vFront = aMore.x; p /= uSize; gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.); }`;
   const INK_FS = `${HEAD}${FILM}uniform sampler2D uTex; uniform vec4 uFront[${LAMPS}]; in vec2 vUV, vPx; flat in vec4 vColor; flat in float vFront; out vec4 o;
-void main() { float a = texture(uTex, vUV).a * vColor.a; for (int i = 0; i < ${LAMPS}; i++) { if (float(i) >= vFront) break; vec2 d = abs(vPx - uFront[i].xy) / uFront[i].zw; a *= smoothstep(.97, 1.02, pow(pow(d.x, 3.2) + pow(d.y, 3.2), 1. / 3.2)); } if (a < .003) discard; o = vec4(srgb(vColor.rgb) * a, a); }`;
+void main() { float a = texture(uTex, vUV).r * vColor.a; for (int i = 0; i < ${LAMPS}; i++) { if (float(i) >= vFront) break; vec2 d = abs(vPx - uFront[i].xy) / uFront[i].zw; a *= smoothstep(.97, 1.02, pow(pow(d.x, 3.2) + pow(d.y, 3.2), 1. / 3.2)); } if (a < .003) discard; o = vec4(srgb(vColor.rgb) * a, a); }`;
   return { LAMPS, PARTS, lantern, bake, HAZE_FS, FLOOR_FS, GROUND_FS, MASK_FS, EDGE_FS, LANTERN_VS, LANTERN_FS, THREAD_VS, THREAD_FS, INK_VS, INK_FS };
 })();

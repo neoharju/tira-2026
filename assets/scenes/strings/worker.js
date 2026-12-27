@@ -129,7 +129,7 @@ function write(list, still) {
   use(program("words", `${HEAD}layout(location = 0) in vec4 aBox; layout(location = 1) in vec4 aUV; layout(location = 2) in vec4 aColor; layout(location = 3) in vec4 aMore; uniform vec2 uSize; out vec2 vUV; flat out vec4 vColor, vMore;
 void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), p = (aBox.xy + aBox.zw * q) / uSize; vUV = mix(aUV.xy, aUV.zw, q); vColor = aColor; vMore = aMore; gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.); }`,
   `${HEAD}${FILM}uniform sampler2D uTex; in vec2 vUV; flat in vec4 vColor, vMore; out vec4 o;
-void main() { float a = texture(uTex, vUV).a, h = vMore.x > 0. ? sat(textureLod(uTex, vUV, 2.).a * .9 + textureLod(uTex, vUV, 3.).a * 1.2) * vMore.x : 0.; o = vec4(srgb(vColor.rgb) * a + srgb(vMore.yzw) * h * (1. - a), a + h * (1. - a)) * vColor.a; if (o.a < .003) discard; }`), { uTex: { tex: Type.tex }, uSize: [G.W, G.H] });
+void main() { float a = texture(uTex, vUV).r, h = vMore.x > 0. ? sat(textureLod(uTex, vUV, 2.).r * .9 + textureLod(uTex, vUV, 3.).r * 1.2) * vMore.x : 0.; o = vec4(srgb(vColor.rgb) * a + srgb(vMore.yzw) * h * (1. - a), a + h * (1. - a)) * vColor.a; if (o.a < .003) discard; }`), { uTex: { tex: Type.tex }, uSize: [G.W, G.H] });
   gl.bindVertexArray(words.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, D.length / 16);
 }
 

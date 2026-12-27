@@ -65,6 +65,7 @@ function world(s, cam, set, flip) {      // the bodies. flip: the height of the 
 /* What the water mirrors. Each part of the canal has its own height, so each gets its own picture, and a stencil keeps them apart */
 function mirror(s, cam, set) {
   const w = Math.max(2, cam.w >> 1), h = Math.max(2, cam.h >> 1), T = target("mirror", w, h, { mips: true }); if (!R.stencil || R.stencil.w !== w || R.stencil.h !== h) { if (R.stencil) gl.deleteRenderbuffer(R.stencil.b); const b = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, w, h); R.stencil = { b, w, h }; }
+  if (Same.as("mirror", T, R.stencil.b, s, cam.m, cam.eye, cam.span, set.uPhase, set.uPt, set.uPtC, set.uPtD)) return T;
   into(T); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, R.stencil.b); gl.depthMask(true); gl.clearColor(0.0030, 0.0075, 0.0170, 5); gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.STENCIL_TEST);
   const X = [-70, ...GATES, SECOND + 70], a = s.view.x - cam.span / 2 - 1, b = s.view.x + cam.span / 2 + 1;
   for (let k = 0; k < 6; k++) {
