@@ -17,7 +17,7 @@
      the list of the user. The colour of an element says where it is in the list: a new one at the back gets the next
      colour of the scale, and a new one at the front gets the colour before the first one. */
   V.register("ring", (fig) => {
-    const ui = V.frame(fig, { title: t("Where does the list begin?", "Mistä lista alkaa?"), split: true });
+    const ui = V.frame(fig, { title: t("A list that can begin anywhere", "Mistä lista alkaa?"), split: true });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = phone ? 516 : 372;
     const board = new Board(ui, W, H, { min: phone ? 340 : 660 }), tubes = [58, 44].map((width) => new Pool(board, ["var(--vz-cur)"], { width: phone ? width * 0.8 : width, edge: 34, tint: 11 })), show = facts(ui.stage);
     const FIRST = () => (inPython() ? "_first" : "first_"), PLACES = () => (inPython() ? "_places" : "places_");
@@ -93,33 +93,33 @@ self._first = 0  §take` },
       const F = [], step = (more) => F.push({ code: [atBack ? "back" : "front", "add"], ms: ms || 2600, x, ...more });
       if (s.size === s.places.length) {
         const n = s.size;
-        F.push({ s, p: "room", code: ["room", "new"], ms: 4200, cap: t(`All ${n} places are used, and we want to add one more element. So the class takes a new block with **${2 * n} places**.`, `Kaikki ${n} paikkaa ovat käytössä, ja listalle pitäisi lisätä vielä yksi alkio. Siksi luokka varaa uuden lohkon, jossa on **${2 * n} paikkaa**.`) });
-        F.push({ s, p: "copy", code: ["room", "copy"], ms: 3800, cap: t("The class copies the elements in the order of the list, so the first one gets the place 0.", "Luokka kopioi alkiot listan järjestyksessä, joten ensimmäinen alkio saa paikan 0.") });
+        F.push({ s, p: "room", code: ["room", "new"], ms: 4200, cap: t(`All ${n} places are in use. To make room for one more element, the class takes a new block with **${2 * n} places**.`, `Kaikki ${n} paikkaa ovat käytössä, ja listalle pitäisi lisätä vielä yksi alkio. Siksi luokka varaa uuden lohkon, jossa on **${2 * n} paikkaa**.`) });
+        F.push({ s, p: "copy", code: ["room", "copy"], ms: 3800, cap: t("The elements are copied in the order of the list, so the first one goes to the place 0.", "Luokka kopioi alkiot listan järjestyksessä, joten ensimmäinen alkio saa paikan 0.") });
         s = larger(s);
-        F.push({ s, code: ["room", "take"], ms: 2600, cap: t("Now the list begins at the place 0 again, and there's room for more elements.", "Nyt lista alkaa taas paikasta 0, ja uusille alkioille on tilaa.") });
+        F.push({ s, code: ["room", "take"], ms: 2600, cap: t("The list now begins at the place 0 again, with room for more elements.", "Nyt lista alkaa taas paikasta 0, ja uusille alkioille on tilaa.") });
       }
       const next = atBack ? back(s, x) : front(s, x), { first } = next, i = next.size - 1;
       step({ s: next, cap: cap || (atBack
-        ? t(`The ${x} gets the index ${i}, so it goes to the place ${formula(next, i)} = **${at(next, i)}**.`, `Luvun ${x} indeksi on ${i}, joten se tulee paikkaan ${formula(next, i)} = **${at(next, i)}**.`)
-        : () => (s.first ? t(`At the front, \`${FIRST()}\` goes one place back, from ${s.first} to **${first}**, and the ${x} goes there.`, `Alussa \`${FIRST()}\` siirtyy yhden paikan taaksepäin, paikasta ${s.first} paikkaan **${first}**, ja luku ${x} tulee siihen.`)
-          : t(`At the front, \`${FIRST()}\` goes one place back. Before the place 0 comes the place **${first}**, and the ${x} goes there.`, `Alussa \`${FIRST()}\` siirtyy yhden paikan taaksepäin. Ennen paikkaa 0 tulee paikka **${first}**, ja luku ${x} tulee siihen.`))) });
+        ? t(`The ${x} gets the index ${i}, which means that it goes to the place ${formula(next, i)} = **${at(next, i)}**.`, `Luvun ${x} indeksi on ${i}, joten se tulee paikkaan ${formula(next, i)} = **${at(next, i)}**.`)
+        : () => (s.first ? t(`At the front, \`${FIRST()}\` moves back by one place, from ${s.first} to **${first}**. This is where the ${x} goes.`, `Alussa \`${FIRST()}\` siirtyy yhden paikan taaksepäin, paikasta ${s.first} paikkaan **${first}**, ja luku ${x} tulee siihen.`)
+          : t(`At the front, \`${FIRST()}\` moves back by one place. Since the places form a ring, the one before 0 is **${first}**, and the ${x} goes there.`, `Alussa \`${FIRST()}\` siirtyy yhden paikan taaksepäin. Ennen paikkaa 0 tulee paikka **${first}**, ja luku ${x} tulee siihen.`))) });
       return F;
     }
     function popped(s, atBack, ms) {
       const { x } = s.places[atBack ? at(s, s.size - 1) : s.first], next = atBack ? popBack(s) : popFront(s);
       return [{ s: next, code: [atBack ? "popback" : "popfront", "less"], ms: ms || 2400, cap: atBack
-        ? t(`When the last element is removed, the list only becomes shorter by one. The ${x} stays in the memory until something else is written there.`, `Kun viimeinen alkio poistetaan, lista vain lyhenee yhdellä. Luku ${x} jää muistiin, kunnes sen päälle kirjoitetaan jotain muuta.`)
-        : () => t(`When the first element is removed, \`${FIRST()}\` only goes one place forward${next.first ? "" : ", and after the last place comes the place 0"}. No other element moves.`, `Kun ensimmäinen alkio poistetaan, \`${FIRST()}\` vain siirtyy yhden paikan eteenpäin${next.first ? "" : ", ja viimeisen paikan jälkeen tulee paikka 0"}. Muut alkiot eivät liiku.`) }];
+        ? t(`Removing the last element only makes the list shorter by one. The ${x} stays in the memory until something else is written there.`, `Kun viimeinen alkio poistetaan, lista vain lyhenee yhdellä. Luku ${x} jää muistiin, kunnes sen päälle kirjoitetaan jotain muuta.`)
+        : () => t(`To remove the first element, \`${FIRST()}\` only has to move forward by one place${next.first ? "" : ", which takes it from the last one to the place 0"}. None of the other elements moves.`, `Kun ensimmäinen alkio poistetaan, \`${FIRST()}\` vain siirtyy yhden paikan eteenpäin${next.first ? "" : ", ja viimeisen paikan jälkeen tulee paikka 0"}. Muut alkiot eivät liiku.`) }];
     }
-    const find = (s, i) => () => t(`The element \`items[${i}]\` is ${i ? plural(i, "place", "places") : "right"} ${i ? "after" : "at"} \`${FIRST()}\`, so it's at the place ${formula(s, i)} = **${at(s, i)}**.`, `Alkio \`items[${i}]\` on ${i ? `${plural(i, "paikan", "paikkaa")} kohdan \`${FIRST()}\` jälkeen` : `kohdassa \`${FIRST()}\``}, joten sen paikka on ${formula(s, i)} = **${at(s, i)}**.`);
+    const find = (s, i) => () => t(`The element \`items[${i}]\` is ${i ? plural(i, "place", "places") : "right"} ${i ? "after" : "at"} \`${FIRST()}\`. In the memory, this is the place ${formula(s, i)} = **${at(s, i)}**.`, `Alkio \`items[${i}]\` on ${i ? `${plural(i, "paikan", "paikkaa")} kohdan \`${FIRST()}\` jälkeen` : `kohdassa \`${FIRST()}\``}, joten sen paikka on ${formula(s, i)} = **${at(s, i)}**.`);
 
     function opening() {
       const F = [], now = () => F[F.length - 1].s, add = (more) => F.push(...more);
       let s = EMPTY;
       for (const [atBack, x] of [[1, 1], [1, 2], [0, 3], [1, 4], [0, 5]]) s = atBack ? back(s, x) : front(s, x);
       F.push({ s, own: 3, paper: true, code: ["index", "index"], ms: 5600, cap: find(s, 3) });
-      F.push({ s: EMPTY, code: ["back"], ms: 2400, cap: t("The eight places of the memory form a ring. At first the list is empty.", "Muistin kahdeksan paikkaa muodostavat renkaan. Aluksi lista on tyhjä.") });
-      add(pushed(now(), 1, 1, t("We add a 1 at the back. It's the first element, and it gets the place 0.", "Lisätään listan loppuun luku 1. Se on ensimmäinen alkio ja saa paikan 0."), 2600));
+      F.push({ s: EMPTY, code: ["back"], ms: 2400, cap: t("The eight places of the memory form a ring. At first, the list is empty.", "Muistin kahdeksan paikkaa muodostavat renkaan. Aluksi lista on tyhjä.") });
+      add(pushed(now(), 1, 1, t("We add a 1 at the back. As the first element, it gets the place 0.", "Lisätään listan loppuun luku 1. Se on ensimmäinen alkio ja saa paikan 0."), 2600));
       add(pushed(now(), 1, 2, null, 3000));
       add(pushed(now(), 0, 3, null, 4600));
       add(pushed(now(), 1, 4, null, 2800));
@@ -127,9 +127,9 @@ self._first = 0  §take` },
       F.push({ s: now(), own: 3, code: ["index", "index"], ms: 5600, cap: find(now(), 3) });
       add(popped(now(), 0, 4000));
       add(popped(now(), 1, 4400));
-      for (const [atBack, x, ms] of [[1, 6, 1500], [1, 7, 1000], [0, 8, 1000], [1, 9, 800], [0, 10, 800]]) add(pushed(now(), atBack, x, t("Then more elements are added at both ends, until all places are used.", "Sitten molempiin päihin lisätään alkioita, kunnes kaikki paikat ovat käytössä."), ms));
+      for (const [atBack, x, ms] of [[1, 6, 1500], [1, 7, 1000], [0, 8, 1000], [1, 9, 800], [0, 10, 800]]) add(pushed(now(), atBack, x, t("More elements are added at both ends, until all of the places are in use.", "Sitten molempiin päihin lisätään alkioita, kunnes kaikki paikat ovat käytössä."), ms));
       add(pushed(now(), 1, 11, null, 3600));
-      F.push({ s: now(), code: [], ms: 3000, cap: t("The elements have to be copied again only when all **16 places** are used. You can add or remove elements at both ends.", "Alkiot täytyy kopioida uudestaan vasta, kun kaikki **16 paikkaa** ovat käytössä. Voit lisätä ja poistaa alkioita molemmissa päissä.") });
+      F.push({ s: now(), code: [], ms: 3000, cap: t("The elements only have to be copied again once all **16 places** are in use. You can add or remove elements at both ends.", "Alkiot täytyy kopioida uudestaan vasta, kun kaikki **16 paikkaa** ovat käytössä. Voit lisätä ja poistaa alkioita molemmissa päissä.") });
       return F;
     }
 
@@ -230,7 +230,7 @@ self._first = 0  §take` },
      light of all houses at the end of the stairs that aren't higher. On each roof somebody looks to the left. The stack
      on the right is a pyramid, because the width of a block is the height of its house. */
   V.register("skyline", (fig) => {
-    const TITLE = { few: t("Which house blocks the view?", "Mikä talo on näköalan edessä?"), many: t("How often do the lights change?", "Kuinka usein valot vaihtuvat?") };
+    const TITLE = { few: t("The first higher house to the left", "Mikä talo on näköalan edessä?"), many: t("The lights of 60 houses", "Kuinka usein valot vaihtuvat?") };
     let view = "few";
     const ui = V.frame(fig, { title: TITLE.few, split: true, tabs: [["few", t("Seven houses", "Seitsemän taloa")], ["many", t("60 houses", "60 taloa")]], tab: view, onTab: (key) => { view = key; see(); own = null; replay(player, make()); } });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, GROUND = phone ? 252 : 292, H0 = phone ? 326 : 372;
@@ -348,25 +348,26 @@ candidates.append(i)  §push`,
       const H = SETS[view], steps = run(H), last = steps[steps.length - 1], F = [], told = new Set(), once = (k, cap) => (told.has(k) ? null : told.add(k) && cap), step = (f) => F.push({ H, ...f });
       const end = { ...last, i: null, end: true, code: [] };
       if (view === "many") {
-        if (opening) step({ ...end, hold: 5, paper: true, cap: t("Here are 60 houses with a ray from each roof. The houses with light are on the stack at the end.", "Tässä on 60 taloa ja säde jokaisen talon katolta. Talot, joissa on valot, ovat lopuksi pinossa.") });
+        if (opening) step({ ...end, hold: 5, paper: true, cap: t("These are 60 houses with a ray from every roof. The houses with light are the ones on the stack at the end.", "Tässä on 60 taloa ja säde jokaisen talon katolta. Talot, joissa on valot, ovat lopuksi pinossa.") });
         const each = steps.filter((q) => q.top != null);
-        each.forEach((q, j) => step({ ...q, out: null, code: ["pop", q.top < 0 ? "none" : "found", "push"], hold: j < 3 ? 0.6 : 0.16, cap: t("When a new house comes, its light goes on, and the light of the lower houses at the end of the stairs goes off.", "Kun uusi talo tulee, sen valot syttyvät, ja portaiden lopussa olevien matalampien talojen valot sammuvat.") }));
-        step({ ...end, hold: 5, cap: t(`The light went on **${last.added} times** and off **${last.removed} times**. A house never gets its light back, so there are at most ${nb("2 · 60 = 120")} changes.`, `Valot syttyivät **${last.added} kertaa** ja sammuivat **${last.removed} kertaa**. Talo ei saa valojaan takaisin, joten muutoksia on enintään ${nb("2 · 60 = 120")}.`) });
+        each.forEach((q, j) => step({ ...q, out: null, code: ["pop", q.top < 0 ? "none" : "found", "push"], hold: j < 3 ? 0.6 : 0.16, cap: t("The light of every new house goes on, while the lower houses at the end of the stairs go dark.", "Kun uusi talo tulee, sen valot syttyvät, ja portaiden lopussa olevien matalampien talojen valot sammuvat.") }));
+        step({ ...end, hold: 5, cap: t(`The light went on **${last.added} times** and off **${last.removed} times**. Since a house never gets its light back, there are at most ${nb("2 · 60 = 120")} changes.`, `Valot syttyivät **${last.added} kertaa** ja sammuivat **${last.removed} kertaa**. Talo ei saa valojaan takaisin, joten muutoksia on enintään ${nb("2 · 60 = 120")}.`) });
         return F;
       }
-      if (opening) step({ ...end, hold: 5.2, paper: true, cap: t("On each roof, somebody looks to the left. The ray stops at the first **higher house**, and the row `result` has the position of this house.", "Jokaisella katolla joku katsoo vasemmalle. Säde pysähtyy ensimmäiseen **korkeampaan taloon**, ja rivillä `result` on tämän talon kohta.") });
-      step({ stack: [], result: [], added: 0, removed: 0, i: null, code: [], hold: 3.6, cap: t("We go through the houses from the left to the right. A house gets light in its windows when it goes onto the stack.", "Käydään talot läpi vasemmalta oikealle. Talon ikkunoihin syttyy valo, kun talo lisätään pinoon.") });
+      if (opening) step({ ...end, hold: 5.2, paper: true, cap: t("From every roof, somebody looks to the left. The ray ends at the first **higher house**, and the position of this house goes into the row `result`.", "Jokaisella katolla joku katsoo vasemmalle. Säde pysähtyy ensimmäiseen **korkeampaan taloon**, ja rivillä `result` on tämän talon kohta.") });
+      step({ stack: [], result: [], added: 0, removed: 0, i: null, code: [], hold: 3.6, cap: t("We go through the houses from left to right. When a house is put onto the stack, the light in its windows goes on.", "Käydään talot läpi vasemmalta oikealle. Talon ikkunoihin syttyy valo, kun talo lisätään pinoon.") });
+      const rest = t(`In the same way, every new house removes the lower ones from the stack. The answer is the house that is then at the top, or ${minus1} if the stack is empty.`, `Samalla tavalla jokainen uusi talo poistaa matalammat talot pinosta. Vastaus on sen jälkeen pinon ylin talo, tai ${minus1}, jos pino on tyhjä.`);
       for (const q of steps) {
         const { i, out, top } = q, h = H[i];
         if (out != null) {
           const same = H[out] === h;
-          step({ ...q, code: ["pop"], hold: told.has("pop") ? 2.2 : 5, cap: once("pop", t(`The house ${out} isn't higher than the new one. The new house stands in front of it, so it **can't be an answer** any more. It leaves the stack.`, `Talo ${out} ei ole uutta taloa korkeampi. Uusi talo on sen edessä, joten se **ei voi enää olla vastaus**. Se poistetaan pinosta.`))
-            || (same ? t(`The house ${out} has the same height as the new one, so it leaves the stack too.`, `Talo ${out} on yhtä korkea kuin uusi, joten sekin poistetaan pinosta.`) : t(`The house ${out} is lower than the new one, so it leaves the stack.`, `Talo ${out} on uutta taloa matalampi, joten se poistetaan pinosta.`)) });
-        } else step({ ...q, code: [top < 0 ? "none" : "found", "push"], hold: told.has(top < 0 ? "none" : "found") ? 2.6 : 4.2, cap: top < 0
-          ? once("none", t(`The stack is empty, so there's no higher house, and the result is ${minus1}. Then the house ${i} goes onto the stack.`, `Pino on tyhjä, joten korkeampaa taloa ei ole ja tulos on ${minus1}. Sitten talo ${i} lisätään pinoon.`)) || t(`Now the stack is empty, so the result for the house ${i} is **${minus1}**.`, `Nyt pino on tyhjä, joten talon ${i} tulos on **${minus1}**.`)
-          : once("found", t(`The house ${top} at the top of the stack is higher, so this is the answer for the house ${i}. Then the house ${i} goes onto the stack.`, `Pinon ylin talo ${top} on korkeampi, joten se on talon ${i} vastaus. Sitten talo ${i} lisätään pinoon.`)) || t(`The house ${top} at the top of the stack is higher, so the result for the house ${i} is **${top}**.`, `Pinon ylin talo ${top} on korkeampi, joten talon ${i} tulos on **${top}**.`) });
+          step({ ...q, code: ["pop"], hold: told.has("pop") ? 1.6 : 5, cap: once("pop", t(`The house ${out} isn't higher than the new one in front of it, so it **can't be an answer** any more. It's removed from the stack.`, `Talo ${out} ei ole uutta taloa korkeampi. Uusi talo on sen edessä, joten se **ei voi enää olla vastaus**. Se poistetaan pinosta.`))
+            || (same && once("same", t(`The house ${out} is just as high as the new one, so it can't be an answer any more either.`, `Talo ${out} on yhtä korkea kuin uusi, joten sekään ei voi enää olla vastaus.`))) || rest });
+        } else step({ ...q, code: [top < 0 ? "none" : "found", "push"], hold: told.has(top < 0 ? "none" : "found") ? 1.6 : 4.2, cap: (top < 0
+          ? once("none", t(`The stack is empty, which means that there's no higher house. The result is ${minus1}, and the house ${i} goes onto the stack.`, `Pino on tyhjä, joten korkeampaa taloa ei ole ja tulos on ${minus1}. Sitten talo ${i} lisätään pinoon.`)) || (!told.has("found") && once("empty", t(`The stack is empty again, so the result for the house ${i} is also **${minus1}**.`, `Pino on taas tyhjä, joten myös talon ${i} tulos on **${minus1}**.`)))
+          : once("found", t(`The house ${top} at the top of the stack is higher, so this is the answer for the house ${i}. The house ${i} then goes onto the stack.`, `Pinon ylin talo ${top} on korkeampi, joten se on talon ${i} vastaus. Sitten talo ${i} lisätään pinoon.`))) || rest });
       }
-      step({ ...end, hold: 5, cap: t(`Each house was added to the stack once, and ${last.removed} of the ${H.length} houses were removed again. You can drag the roofs up and down.`, `Jokainen talo lisättiin pinoon kerran, ja taloista ${last.removed} poistettiin. Voit vetää kattoja ylös ja alas.`) });
+      step({ ...end, hold: 5, cap: t(`Every house was put onto the stack once, and ${last.removed} of the ${H.length} houses were removed again. You can drag the roofs up and down.`, `Jokainen talo lisättiin pinoon kerran, ja taloista ${last.removed} poistettiin. Voit vetää kattoja ylös ja alas.`) });
       return F;
     }
 
@@ -445,8 +446,8 @@ candidates.append(i)  §push`,
       show([[t("added to the stack", "lisätty pinoon"), f.added], [t("removed", "poistettu"), f.removed]]);
       ui.setCaption(own != null && end ? about(own, H, result) : f.cap);
     }
-    const about = (j, H, result) => (result[j] < 0 ? t(`The house ${j} has the height ${H[j]}, and there's no higher house to the left of it. So the result is **${minus1}**.`, `Talon ${j} korkeus on ${H[j]}, eikä sen vasemmalla puolella ole korkeampaa taloa. Siksi tulos on **${minus1}**.`)
-      : t(`The house ${j} has the height ${H[j]}. The first higher house to the left of it is the house **${result[j]}** with the height ${H[result[j]]}.`, `Talon ${j} korkeus on ${H[j]}. Ensimmäinen korkeampi talo sen vasemmalla puolella on talo **${result[j]}**, jonka korkeus on ${H[result[j]]}.`));
+    const about = (j, H, result) => (result[j] < 0 ? t(`The house ${j} has the height ${H[j]}, and none of the houses to its left is higher. The result is therefore **${minus1}**.`, `Talon ${j} korkeus on ${H[j]}, eikä sen vasemmalla puolella ole korkeampaa taloa. Siksi tulos on **${minus1}**.`)
+      : t(`The house ${j} has the height ${H[j]}. The first higher house to its left is the house **${result[j]}** with the height ${H[result[j]]}.`, `Talon ${j} korkeus on ${H[j]}. Ensimmäinen korkeampi talo sen vasemmalla puolella on talo **${result[j]}**, jonka korkeus on ${H[result[j]]}.`));
 
     const T = tools(ui), see = () => { G = GEO(); ui.head.querySelector(".viz-title").textContent = TITLE[view]; if (again) again.hidden = view === "many"; };
     player = film(fig, make(), 1000, (f, instant) => { own = null; draw(f, instant); });
@@ -487,7 +488,7 @@ candidates.append(i)  §push`,
 
   V.register("heap", (fig, { mode }) => {
     const m = mode || "structure", play = m === "playground", phone = fig.clientWidth < 560, W = phone ? 430 : 860;
-    const ui = V.frame(fig, { split: play, title: { structure: t("How does the tree become a list?", "Miten puusta tulee lista?"), playground: t("How does an element find its place?", "Miten alkio löytää paikkansa?"), push: t("How does a new element find its place?", "Miten uusi alkio löytää paikkansa?"), pop: t("Which element takes the place of the smallest one?", "Mikä alkio tulee pienimmän tilalle?") }[m] });
+    const ui = V.frame(fig, { split: play, title: { structure: t("A heap as a tree and as a list", "Miten puusta tulee lista?"), playground: t("The way to the right place", "Miten alkio löytää paikkansa?"), push: t("The way up for a new element", "Miten uusi alkio löytää paikkansa?"), pop: t("The way down for the last element", "Mikä alkio tulee pienimmän tilalle?") }[m] });
     const board = new Board(ui, W, phone ? 348 : 402, { min: phone ? 340 : 660 }), pass = passing(board), show = facts(ui.stage);
     const program = play && new Program(ui, {
       cpp: { push: `
@@ -555,32 +556,32 @@ while 2 * k + 1 < n:  §more
       const F = [], x = { id: s.next, v }, next = s.next + 1;
       let els = [...s.els, x], k = els.length - 1, steps = 0;
       const step = (more) => F.push({ els, out: s.out, next, k, steps, code: ["push", "compare"], ...more });
-      step({ fresh: true, code: ["push", "add"], ms: slow ? 3000 : 1500, cap: k ? t(`The ${v} goes to the end of the list, so it's the last node of the tree.`, `Alkio ${v} lisätään listan loppuun, joten se on puun viimeinen solmu.`) : t(`The ${v} is the first element, so it's at the root.`, `Alkio ${v} on ensimmäinen, joten se on juuressa.`) });
+      step({ fresh: true, code: ["push", "add"], ms: slow ? 3000 : 1500, cap: k ? t(`The ${v} goes to the end of the list, which makes it the last node of the tree.`, `Alkio ${v} lisätään listan loppuun, joten se on puun viimeinen solmu.`) : t(`The ${v} is the first element, so it becomes the root.`, `Alkio ${v} on ensimmäinen, joten se on juuressa.`) });
       if (!k) return bound(F, { els, out: s.out, next });
       while (k > 0 && els[k].v < els[up(k)].v) {
         const p = up(k), w = els[p].v;
-        step({ vs: p, ms: slow ? 3000 : 1300, cap: steps ? t(`Now its parent is the ${w}. The ${v} is smaller again, so it moves up once more.`, `Nyt vanhempi on ${w}. Alkio ${v} on taas pienempi, joten se nousee vielä yhden tason.`) : t(`Its parent is the ${w}. The ${v} is smaller, so the two **change places**.`, `Sen vanhempi on ${w}. Alkio ${v} on pienempi, joten alkiot **vaihdetaan keskenään**.`) });
+        step({ vs: p, ms: slow ? 3000 : 1300, cap: steps ? t(`The next parent is the ${w}. The ${v} is smaller again, so it moves up once more.`, `Nyt vanhempi on ${w}. Alkio ${v} on taas pienempi, joten se nousee vielä yhden tason.`) : t(`Its parent is the ${w}. Since the ${v} is smaller, the two **change places**.`, `Sen vanhempi on ${w}. Alkio ${v} on pienempi, joten alkiot **vaihdetaan keskenään**.`) });
         els = swapped(els, k, p); steps++;
         const from = k; k = p;
         step({ swap: [from, p], code: ["push", "swap"], ms: slow ? 1500 : 900 });
       }
-      step({ vs: k ? up(k) : null, good: true, ms: slow ? 3600 : 1500, cap: k && els[up(k)].v === v ? t(`The parent is a ${v} too, so the new element is in the **right place**.`, `Myös vanhempi on ${v}, joten uusi alkio on **oikealla paikalla**.`) : k ? t(`The parent is the ${els[up(k)].v}, and it isn't larger than the ${v}. So the ${v} is in the **right place**.`, `Vanhempi on ${els[up(k)].v}, eikä se ole suurempi kuin ${v}. Alkio ${v} on siis **oikealla paikalla**.`) : t(`The ${v} is at the root now, and no element of the heap is smaller.`, `Alkio ${v} on nyt juuressa, eikä keossa ole pienempää alkiota.`) });
+      step({ vs: k ? up(k) : null, good: true, ms: slow ? 3600 : 1500, cap: k && els[up(k)].v === v ? t(`The parent is also a ${v}, so the new element is in the **right place**.`, `Myös vanhempi on ${v}, joten uusi alkio on **oikealla paikalla**.`) : k ? t(`The parent is now the ${els[up(k)].v}, which isn't larger than the ${v}. This means that the ${v} is in the **right place**.`, `Vanhempi on ${els[up(k)].v}, eikä se ole suurempi kuin ${v}. Alkio ${v} on siis **oikealla paikalla**.`) : t(`The ${v} is now at the root, and no element of the heap is smaller.`, `Alkio ${v} on nyt juuressa, eikä keossa ole pienempää alkiota.`) });
       return bound(F, { els, out: s.out, next });
     }
     function removing(s, slow) {
       const F = [], [root] = s.els, x = s.els[s.els.length - 1], n = s.els.length - 1, out = [...s.out, root], { next } = s;
-      F.push({ ...s, k: 0, root: true, steps: 0, code: ["pop", "smallest"], ms: slow ? 3000 : 1300, cap: t(`The smallest element is always at the root. Here it's the ${root.v}, and we remove it.`, `Pienin alkio on aina juuressa. Tässä se on ${root.v}, ja se poistetaan.`) });
-      if (!n) { F.push({ els: [], out, next, k: null, steps: 0, code: ["pop", "last"], cap: t("Now the heap is empty.", "Nyt keko on tyhjä.") }); return bound(F, { els: [], out, next }); }
+      F.push({ ...s, k: 0, root: true, steps: 0, code: ["pop", "smallest"], ms: slow ? 3000 : 1300, cap: t(`The smallest element is always at the root. Here it's the ${root.v}, which we're now going to remove.`, `Pienin alkio on aina juuressa. Tässä se on ${root.v}, ja se poistetaan.`) });
+      if (!n) { F.push({ els: [], out, next, k: null, steps: 0, code: ["pop", "last"], cap: t("The heap is now empty.", "Nyt keko on tyhjä.") }); return bound(F, { els: [], out, next }); }
       let els = [x, ...s.els.slice(1, n)], k = 0, steps = 0;
       const step = (more) => F.push({ els, out, next, k, steps, code: ["down", "child"], ...more });
-      step({ jump: true, code: ["pop", "last"], ms: slow ? 3200 : 1500, cap: t(`The last element of the list, the ${x.v}, goes to the root. Now it may be **too large** for this place.`, `Juureen siirretään listan viimeinen alkio, joka on ${x.v}. Nyt se voi olla **liian suuri** tähän paikkaan.`) });
+      step({ jump: true, code: ["pop", "last"], ms: slow ? 3200 : 1500, cap: t(`The last element of the list, the ${x.v}, takes the place at the root, where it may be **too large**.`, `Juureen siirretään listan viimeinen alkio, joka on ${x.v}. Nyt se voi olla **liian suuri** tähän paikkaan.`) });
       for (;;) {
         const l = 2 * k + 1;
         if (l >= n) { step({ good: true, code: ["down", "more"], ms: slow ? 3400 : 1500, cap: t(`The ${x.v} has no children here, so it's in the **right place**.`, `Alkiolla ${x.v} ei ole tässä lapsia, joten se on **oikealla paikalla**.`) }); break; }
         const two = l + 1 < n, child = two && els[l + 1].v < els[l].v ? l + 1 : l, a = els[l].v, b = two && els[l + 1].v, w = els[child].v;
-        if (slow) step({ kids: two ? [l, l + 1] : [l], child, ms: steps ? 2400 : 3400, cap: !two ? t(`The ${x.v} has only one child here, the ${a}.`, `Alkiolla ${x.v} on tässä vain yksi lapsi, joka on ${a}.`) : a === b ? t(`Both children of the ${x.v} are ${a}, so we take the left one.`, `Alkion ${x.v} molemmat lapset ovat ${a}, joten valitaan vasen.`) : t(`The ${x.v} has the children ${a} and ${b}. The **smaller one** is the ${w}.`, `Alkion ${x.v} lapset ovat ${a} ja ${b}. Niistä **pienempi** on ${w}.`) });
-        if (x.v <= w) { step({ vs: child, good: true, code: ["down", "stop"], ms: slow ? 3400 : 1500, cap: x.v === w && !two ? t("The child isn't smaller, so the element from the end is in the **right place**.", "Lapsi ei ole pienempi, joten listan lopusta siirretty alkio on **oikealla paikalla**.") : x.v === w ? t(`The smaller child is a ${w} too, so the element from the end is in the **right place**.`, `Myös pienempi lapsi on ${w}, joten listan lopusta siirretty alkio on **oikealla paikalla**.`) : t(`The ${w} isn't smaller than the ${x.v}, so the ${x.v} is in the **right place**.`, `Alkio ${w} ei ole pienempi kuin ${x.v}, joten ${x.v} on **oikealla paikalla**.`) }); break; }
-        step({ vs: child, ms: slow ? 2200 : 1300, code: slow ? ["down", "swap"] : ["down", "child", "swap"], cap: slow ? t(`The ${w} is smaller than the ${x.v}, so the two **change places**.`, `Alkio ${w} on pienempi kuin ${x.v}, joten alkiot **vaihdetaan keskenään**.`) : t(`The ${two ? "smaller" : "only"} child is the ${w}, and it's smaller than the ${x.v}. So the two **change places**.`, `${two ? "Pienempi" : "Ainoa"} lapsi on ${w}, ja se on pienempi kuin ${x.v}. Siksi alkiot **vaihdetaan keskenään**.`) });
+        if (slow) step({ kids: two ? [l, l + 1] : [l], child, ms: steps ? 2400 : 3400, cap: !two ? t(`The ${x.v} has only one child here, the ${a}.`, `Alkiolla ${x.v} on tässä vain yksi lapsi, joka on ${a}.`) : a === b ? t(`Both children of the ${x.v} are ${a}, so we take the left one.`, `Alkion ${x.v} molemmat lapset ovat ${a}, joten valitaan vasen.`) : t(`The children of the ${x.v} are ${a} and ${b}, and the **smaller one** is the ${w}.`, `Alkion ${x.v} lapset ovat ${a} ja ${b}. Niistä **pienempi** on ${w}.`) });
+        if (x.v <= w) { step({ vs: child, good: true, code: ["down", "stop"], ms: slow ? 3400 : 1500, cap: x.v === w && !two ? t("The child isn't smaller, so the element from the end is in the **right place**.", "Lapsi ei ole pienempi, joten listan lopusta siirretty alkio on **oikealla paikalla**.") : x.v === w ? t(`The smaller child is also a ${w}, so the element from the end is in the **right place**.`, `Myös pienempi lapsi on ${w}, joten listan lopusta siirretty alkio on **oikealla paikalla**.`) : t(`The ${w} isn't smaller than the ${x.v}, so the ${x.v} is in the **right place**.`, `Alkio ${w} ei ole pienempi kuin ${x.v}, joten ${x.v} on **oikealla paikalla**.`) }); break; }
+        step({ vs: child, ms: slow ? 2200 : 1300, code: slow ? ["down", "swap"] : ["down", "child", "swap"], cap: slow ? t(`Since the ${w} is smaller than the ${x.v}, the two **change places**.`, `Alkio ${w} on pienempi kuin ${x.v}, joten alkiot **vaihdetaan keskenään**.`) : t(`The ${two ? "smaller" : "only"} child is the ${w}. Since it's smaller than the ${x.v}, the two **change places**.`, `${two ? "Pienempi" : "Ainoa"} lapsi on ${w}, ja se on pienempi kuin ${x.v}. Siksi alkiot **vaihdetaan keskenään**.`) });
         els = swapped(els, k, child); steps++;
         const from = k; k = child;
         step({ swap: [from, child], code: ["down", "swap"], ms: slow ? 1500 : 900 });
@@ -595,27 +596,27 @@ while 2 * k + 1 < n:  §more
         const s = { ...FIRST, after: FIRST, code: [] }, kin = (k) => (2 * k + 2 < HEAP.length ? [2 * k + 1, 2 * k + 2] : [2 * k + 1]);
         return [
           { ...s, own: 1, paper: true, ms: 6400, cap: relatives(FIRST.els, 1) },
-          { ...s, list: 0, ms: 3600, cap: t("A heap is a tree that is filled **level by level**, from the left to the right.", "Keko on puu, joka täytetään **taso kerrallaan** vasemmalta oikealle.") },
-          ...range(4, (L) => ({ ...s, list: L + 1, ms: L ? 1700 : 2200, cap: t("We write the elements into a list, one level after the other.", "Kirjoitetaan alkiot listaan yksi taso toisensa jälkeen.") })),
-          ...range(5, (k) => ({ ...s, own: k, only: true, arcs: range(k), ms: k ? 2600 : 3600, cap: !k ? t("The root is at the index 0, and its children have the indexes **1 and 2**.", "Juuri on kohdassa 0, ja sen lapset ovat kohdissa **1 ja 2**.")
-            : kin(k).length < 2 ? t(`The node at the index ${k} has only one child, at the index **${2 * k + 1}**.`, `Kohdassa ${k} olevalla solmulla on vain yksi lapsi, kohdassa **${2 * k + 1}**.`)
-            : t(`The node at the index ${k} gets the next two places, **${2 * k + 1} and ${2 * k + 2}**.`, `Kohdassa ${k} oleva solmu saa seuraavat kaksi paikkaa, **${2 * k + 1} ja ${2 * k + 2}**.`) })),
-          { ...s, arcs: range(5), ms: 4000, cap: t("Each node gets the next two places, so the children of the index k are at **2k + 1** and **2k + 2**. You can point at any node.", "Jokainen solmu saa seuraavat kaksi paikkaa, joten kohdan k lapset ovat kohdissa **2k + 1** ja **2k + 2**. Voit osoittaa mitä tahansa solmua.") },
+          { ...s, list: 0, ms: 3600, cap: t("A heap is a tree that is filled **level by level**, from left to right.", "Keko on puu, joka täytetään **taso kerrallaan** vasemmalta oikealle.") },
+          ...range(4, (L) => ({ ...s, list: L + 1, ms: L ? 1700 : 2200, cap: t("The list contains the elements of the tree, one level after the other.", "Kirjoitetaan alkiot listaan yksi taso toisensa jälkeen.") })),
+          ...range(5, (k) => ({ ...s, own: k, only: true, arcs: range(k), ms: k ? 2600 : 3600, cap: !k ? t("The root is at the index 0, and its children are at the indexes **1 and 2**.", "Juuri on kohdassa 0, ja sen lapset ovat kohdissa **1 ja 2**.")
+            : kin(k).length < 2 ? t(`The last of these nodes has only one child, at the index **${2 * k + 1}**.`, `Kohdassa ${k} olevalla solmulla on vain yksi lapsi, kohdassa **${2 * k + 1}**.`)
+            : t(`The next two places belong to the children of the next node, and so on.`, `Kohdassa ${k} oleva solmu saa seuraavat kaksi paikkaa, **${2 * k + 1} ja ${2 * k + 2}**.`) })),
+          { ...s, arcs: range(5), ms: 4000, cap: t("Every node uses the next two places, which puts the children of the index k at **2k + 1** and **2k + 2**. You can point at any node.", "Jokainen solmu saa seuraavat kaksi paikkaa, joten kohdan k lapset ovat kohdissa **2k + 1** ja **2k + 2**. Voit osoittaa mitä tahansa solmua.") },
         ];
       }
       const plus = adding(FIRST, 2, true), minus = removing(m === "pop" ? FIRST : last(plus).after, true), start = { ...FIRST, after: FIRST, steps: 0, code: ["push"] };
-      const added = { ...last(plus), k: 1, vs: null, way: [10, 4, 1], paper: true, ms: 5600, cap: t("The 2 was added at the end of the list. It's smaller than the 5 and the 3, so it moved up **two levels**.", "Alkio 2 lisättiin listan loppuun. Se on pienempi kuin 5 ja 3, joten se nousi **kaksi tasoa** ylöspäin.") };
-      const removed = { ...last(minus), k: 3, vs: null, way: [0, 1, 3], gone: 9, paper: true, ms: 5600, cap: t("The 1 was removed, and the last element, a 5, went to the root. From there it moved down **two levels**.", "Alkio 1 poistettiin, ja juureen siirrettiin viimeinen alkio 5. Sieltä se laskeutui **kaksi tasoa** alaspäin.") };
+      const added = { ...last(plus), k: 1, vs: null, way: [10, 4, 1], paper: true, ms: 5600, cap: t("The 2 was added at the end of the list. Since it's smaller than the 5 and the 3, it moved up by **two levels**.", "Alkio 2 lisättiin listan loppuun. Se on pienempi kuin 5 ja 3, joten se nousi **kaksi tasoa** ylöspäin.") };
+      const removed = { ...last(minus), k: 3, vs: null, way: [0, 1, 3], gone: 9, paper: true, ms: 5600, cap: t("The 1 was removed, and the last element, a 5, took its place at the root. From there, it moved down by **two levels**.", "Alkio 1 poistettiin, ja juureen siirrettiin viimeinen alkio 5. Sieltä se laskeutui **kaksi tasoa** alaspäin.") };
       if (m === "push") return [added, { ...start, ms: 2600, cap: t("This is the heap without the 2.", "Tässä on keko ennen alkion 2 lisäämistä.") }, ...plus];
       if (m === "pop") return [removed, { ...start, ms: 2600, cap: t("This is the heap with the 1.", "Tässä on keko ennen alkion 1 poistamista.") }, ...minus];
-      return [added, { ...start, ms: 2600, cap: t("This is the heap without the 2. Now we add the 2.", "Tässä on keko ilman alkiota 2. Lisätään se nyt.") }, ...plus, ...minus,
-        { ...last(minus), k: null, vs: null, good: false, ms: 4000, cap: t("The smallest element is at the root again, but the list isn't sorted. You can add numbers, or remove the smallest one again.", "Pienin alkio on taas juuressa, mutta lista ei ole järjestyksessä. Voit lisätä lukuja tai poistaa taas pienimmän.") }];
+      return [added, { ...start, ms: 2600, cap: t("This is the heap without the 2, which we're now going to add.", "Tässä on keko ilman alkiota 2. Lisätään se nyt.") }, ...plus, ...minus,
+        { ...last(minus), k: null, vs: null, good: false, ms: 4000, cap: t("The smallest element is at the root again, although the list isn't sorted. You can add numbers or remove the smallest one again.", "Pienin alkio on taas juuressa, mutta lista ei ole järjestyksessä. Voit lisätä lukuja tai poistaa taas pienimmän.") }];
     }
     function relatives(els, k) {
       const n = els.length, l = 2 * k + 1, p = up(k), half = (k - 1) / 2, f = (text) => nb(text);
       const kids = l + 1 < n ? t(`Its children are at ${f(`2 · ${k} + 1 = `)}**${l}** and ${f(`2 · ${k} + 2 = `)}**${l + 1}**`, `Sen vasen lapsi on kohdassa ${f(`2 · ${k} + 1 = `)}**${l}** ja oikea lapsi kohdassa ${f(`2 · ${k} + 2 = `)}**${l + 1}**`)
         : l < n ? t(`Its only child is at ${f(`2 · ${k} + 1 = `)}**${l}**`, `Sen ainoa lapsi on kohdassa ${f(`2 · ${k} + 1 = `)}**${l}**`) : t("It has no children", "Sillä ei ole lapsia");
-      const above = !k ? t("It's the root, so it has no parent.", "Se on juuri, joten sillä ei ole vanhempaa.") : Number.isInteger(half) ? t(`its parent is at ${f(`(${k} \u2212 1)/2 = `)}**${p}**.`, `sen vanhempi on kohdassa ${f(`(${k} \u2212 1)/2 = `)}**${p}**.`)
+      const above = !k ? t("As the root, it has no parent.", "Se on juuri, joten sillä ei ole vanhempaa.") : Number.isInteger(half) ? t(`its parent is at ${f(`(${k} \u2212 1)/2 = `)}**${p}**.`, `sen vanhempi on kohdassa ${f(`(${k} \u2212 1)/2 = `)}**${p}**.`)
         : t(`its parent is at ${f(`(${k} \u2212 1)/2 = ${fixed(half, 1)}`)}, rounded down to **${p}**.`, `sen vanhempi on kohdassa ${f(`(${k} \u2212 1)/2 = ${fixed(half, 1)}`)} eli alaspäin pyöristettynä **${p}**.`);
       return `${t(`The element ${els[k].v} is at the index ${k}.`, `Alkio ${els[k].v} on kohdassa ${k}.`)} ${kids}${k ? t(", and ", ", ja ") : ". "}${above}`;
     }
@@ -729,7 +730,7 @@ while 2 * k + 1 < n:  §more
      swap on both sides. The colour of a place shows by how many levels a number moved from there in its turn. So the long
      ways begin at the wide bottom of the left tree, and at the narrow top of the right one. */
   V.register("heapify", (fig) => {
-    const TITLE = { trees: t("How far do the numbers have to move?", "Kuinka pitkälle luvut joutuvat siirtymään?"), chart: t("How many swaps for each number?", "Montako vaihtoa lukua kohti?") };
+    const TITLE = { trees: t("Two ways to build a heap", "Kuinka pitkälle luvut joutuvat siirtymään?"), chart: t("The swaps for each number", "Montako vaihtoa lukua kohti?") };
     let view = "trees";
     const ui = V.frame(fig, { title: TITLE.trees, split: true, tabs: [["trees", t("Two trees", "Kaksi puuta")], ["chart", t("Up to a million", "Miljoonaan asti")]], tab: view, onTab(key) { view = key; see(); replay(player, make()); } });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = { trees: phone ? 508 : 384, chart: phone ? 330 : 384 };
@@ -821,31 +822,31 @@ def build_heap(items):
 
     function make() {
       if (view === "chart") return [
-        { n: 1e6, clock: 1.2, paper: true, hold: 5.6, cap: () => t(`With a million numbers in falling order, the first way needs about **${fixed(oneByOne(1e6) / 1e6)} swaps** for each number, and \`build_heap\` needs **one**.`, `Kun laskevassa järjestyksessä on miljoona lukua, ensimmäinen tapa tekee noin **${fixed(oneByOne(1e6) / 1e6)} vaihtoa** lukua kohti ja \`build_heap\` **yhden**.`) },
-        ...[10, 100, 1e3, 1e4, 1e5, 1e6].slice(+phone).map((n, i) => ({ n, clock: n < 1e6 ? Math.log10(n) / 6 : 1.2, hold: i ? 1.6 : 3, cap: () => t(`With ten times as many numbers, each number on the first way needs about three more swaps, because ${nb("log₂ 10")} is about ${fixed(Math.log2(10), 1)}.`, `Kun lukuja on kymmenen kertaa enemmän, ensimmäisellä tavalla yhtä lukua kohti tulee noin kolme vaihtoa lisää, koska ${nb("log₂ 10")} on noin ${fixed(Math.log2(10), 1)}.`) })),
+        { n: 1e6, clock: 1.2, paper: true, hold: 5.6, cap: () => t(`For a million numbers in falling order, adding them one by one takes about **${fixed(oneByOne(1e6) / 1e6)} swaps** for each number, compared to only **one** with \`build_heap\`.`, `Kun laskevassa järjestyksessä on miljoona lukua, ensimmäinen tapa tekee noin **${fixed(oneByOne(1e6) / 1e6)} vaihtoa** lukua kohti ja \`build_heap\` **yhden**.`) },
+        ...[10, 100, 1e3, 1e4, 1e5, 1e6].slice(+phone).map((n, i) => ({ n, clock: n < 1e6 ? Math.log10(n) / 6 : 1.2, hold: i ? 1.6 : 3, cap: () => t(`With ten times as many numbers, the tree has about three more levels, since ${nb("log₂ 10")} is about ${fixed(Math.log2(10), 1)}. If the numbers are added one by one, each of them moves up through these levels too.`, `Kun lukuja on kymmenen kertaa enemmän, ensimmäisellä tavalla yhtä lukua kohti tulee noin kolme vaihtoa lisää, koska ${nb("log₂ 10")} on noin ${fixed(Math.log2(10), 1)}.`) })),
       ];
       const [A, B] = ways, n = items.length, T = Math.max(A.swaps.length, B.swaps.length), first = Math.min(A.swaps.length, B.swaps.length), quick = B.swaps.length <= A.swaps.length, F = [], book = n === 31 && order === "falling";
-      const place = t("A colour shows how far a number moved from this place.", "Väri kertoo, kuinka pitkälle luku siirtyi tästä paikasta.");
-      F.push({ time: T, paper: true, hold: 6, cap: order === "falling" ? `${place} ${t("On the left, the long ways begin at the **wide bottom**, and on the right at the **narrow top**.", "Vasemmalla pitkät matkat alkavat **leveältä alatasolta** ja oikealla **kapealta huipulta**.")}`
-        : order === "random" ? `${place} ${t("In a random order, most of the ways are short on both sides.", "Satunnaisessa järjestyksessä useimmat matkat ovat lyhyitä molemmilla puolilla.")}` : t("These numbers are already a heap, so no number has to move on either side.", "Nämä luvut ovat jo valmiiksi keko, joten kummallakaan puolella mikään luku ei siirry.") });
+      const place = t("The colours show how far the number from each place had to move.", "Väri kertoo, kuinka pitkälle luku siirtyi tästä paikasta.");
+      F.push({ time: T, paper: true, hold: 6, cap: order === "falling" ? `${place} ${t("On the left, the long ways begin at the **wide bottom**, on the right at the **narrow top**.", "Vasemmalla pitkät matkat alkavat **leveältä alatasolta** ja oikealla **kapealta huipulta**.")}`
+        : order === "random" ? `${place} ${t("With the numbers in a random order, most of the ways are short on both sides.", "Satunnaisessa järjestyksessä useimmat matkat ovat lyhyitä molemmilla puolilla.")}` : t("These numbers are already a heap, so none of them has to move on either side.", "Nämä luvut ovat jo valmiiksi keko, joten kummallakaan puolella mikään luku ei siirry.") });
       if (!T) return F;
-      F.push({ time: 0, hold: 4, cap: t("On the left, the first number is in the tree. On the right, all numbers are there already, in the order of the list.", "Vasemmalla puussa on ensimmäinen luku. Oikealla kaikki luvut ovat jo puussa listan järjestyksessä.") });
+      F.push({ time: 0, hold: 4, cap: t("On the left, the tree contains only the first number. On the right, all of the numbers are already there, in the order of the list.", "Vasemmalla puussa on ensimmäinen luku. Oikealla kaikki luvut ovat jo puussa listan järjestyksessä.") });
       const jump = n <= 31 ? 1 : Math.ceil(T / 90), times = new Set([...range(Math.floor((T - 1) / jump), (i) => jump * (i + 1)), first]);
-      const early = !book ? () => [0.1, t("Each step is one swap on both sides.", "Joka askeleella kummallakin puolella tehdään yksi vaihto.")]
-        : (q) => (q < 4 ? [q < 3 ? 2 : 1.4, t("On the left, a new number comes to the end of the tree. It's the smallest one so far, so it moves up to the **root**.", "Vasemmalla puun loppuun tulee uusi luku. Se on tähän asti pienin, joten se nousee **juureen**.")]
-          : q < 9 ? [q < 6 ? 1.5 : 0.8, t("On the right, we begin with the last node that has children. The nodes here can move down by **one level** at most.", "Oikealla aloitetaan viimeisestä solmusta, jolla on lapsia. Täällä solmut voivat laskeutua enintään **yhden tason**.")]
-          : q < 17 ? [0.5, t("The next four nodes on the right are one level higher, so they can move down by **two levels**.", "Seuraavat neljä solmua oikealla ovat yhtä tasoa ylempänä, joten ne voivat laskeutua **kaksi tasoa**.")]
-          : [0.5, t("Only the last three nodes on the right have a longer way.", "Vain oikean puun kolmella viimeisellä solmulla on pidempi matka.")]);
+      const early = !book ? () => [0.1, t("Every step is one swap on both sides.", "Joka askeleella kummallakin puolella tehdään yksi vaihto.")]
+        : (q) => (q < 4 ? [q < 3 ? 2 : 1.4, t("On the left, a new number comes to the end of the tree. It's the smallest one so far, so it moves all the way up to the **root**.", "Vasemmalla puun loppuun tulee uusi luku. Se on tähän asti pienin, joten se nousee **juureen**.")]
+          : q < 9 ? [q < 6 ? 1.5 : 0.8, t("On the right, we start with the last node that has children. From this level, a number can move down by **one level** at most.", "Oikealla aloitetaan viimeisestä solmusta, jolla on lapsia. Täällä solmut voivat laskeutua enintään **yhden tason**.")]
+          : q < 17 ? [0.5, t("The next four nodes on the right are one level higher, so their numbers can move down by **two levels**.", "Seuraavat neljä solmua oikealla ovat yhtä tasoa ylempänä, joten ne voivat laskeutua **kaksi tasoa**.")]
+          : [0.5, t("Only the numbers of the last three nodes on the right have a longer way.", "Vain oikean puun kolmella viimeisellä solmulla on pidempi matka.")]);
       for (const q of [...times].sort((a, b) => a - b)) {
         const count = after(A, q).at.length;
-        if (q === first && first < T) F.push({ time: q, hold: 4.2, cap: quick ? t(`On the right, the heap is finished after **${plural(first, "swap", "swaps")}**. On the left, ${count} of the ${comma(n)} numbers are in the tree now.`, `Oikealla keko on valmis **${plural(first, "vaihdon", "vaihdon")}** jälkeen. Vasemmalla puussa on nyt ${count} lukua, kun kaikkiaan lukuja on ${comma(n)}.`)
-          : t(`On the left, all numbers are in the heap after **${plural(first, "swap", "swaps")}**. The right side isn't finished yet.`, `Vasemmalla kaikki luvut ovat keossa **${plural(first, "vaihdon", "vaihdon")}** jälkeen. Oikea puoli ei ole vielä valmis.`) });
+        if (q === first && first < T) F.push({ time: q, hold: 4.2, cap: quick ? t(`On the right, the heap is finished after **${plural(first, "swap", "swaps")}**. By then, ${count} of the ${comma(n)} numbers are in the tree on the left.`, `Oikealla keko on valmis **${plural(first, "vaihdon", "vaihdon")}** jälkeen. Vasemmalla puussa on nyt ${count} lukua, kun kaikkiaan lukuja on ${comma(n)}.`)
+          : t(`On the left, all numbers are in the heap after **${plural(first, "swap", "swaps")}**, whereas the right side isn't finished yet.`, `Vasemmalla kaikki luvut ovat keossa **${plural(first, "vaihdon", "vaihdon")}** jälkeen. Oikea puoli ei ole vielä valmis.`) });
         else if (q < first) { const [hold, cap] = early(q); F.push({ time: q, hold, cap }); }
-        else F.push({ time: q, hold: 0.1, cap: quick && order === "falling" ? t("Half of the numbers come to the lowest level on the left, and each of them goes all the way up.", "Vasemmalla puolet luvuista tulee alimmalle tasolle, ja jokainen niistä nousee ylös asti.") : null });
+        else F.push({ time: q, hold: 0.1, cap: quick && order === "falling" ? t("On the left, half of the numbers come to the lowest level, and all of them go up to the root.", "Vasemmalla puolet luvuista tulee alimmalle tasolle, ja jokainen niistä nousee ylös asti.") : null });
       }
       const [a, b] = ways.map((w) => w.swaps.length);
-      F.push({ time: T, hold: 5, cap: order === "falling" ? t(`There were **${plural(a, "swap", "swaps")}** on the left and **${comma(b)}** on the right. The many numbers at the bottom have a long way up, but only a short way down.`, `Vasemmalla tehtiin **${plural(a, "vaihto", "vaihtoa")}** ja oikealla **${comma(b)}**. Suurin osa luvuista on alhaalla, ja sieltä on pitkä matka ylös mutta lyhyt matka alas.`)
-        : t(`There were **${plural(a, "swap", "swaps")}** on the left and **${comma(b)}** on the right. The left way needs many more swaps only if the new numbers often have to go far up.`, `Vasemmalla tehtiin **${plural(a, "vaihto", "vaihtoa")}** ja oikealla **${comma(b)}**. Vasemmalla vaihtoja on paljon enemmän vain silloin, kun uudet luvut joutuvat usein nousemaan pitkälle.`) });
+      F.push({ time: T, hold: 5, cap: order === "falling" ? t(`There were **${plural(a, "swap", "swaps")}** on the left and **${comma(b)}** on the right. For the many numbers at the bottom, the way up is long and the way down is short.`, `Vasemmalla tehtiin **${plural(a, "vaihto", "vaihtoa")}** ja oikealla **${comma(b)}**. Suurin osa luvuista on alhaalla, ja sieltä on pitkä matka ylös mutta lyhyt matka alas.`)
+        : t(`There were **${plural(a, "swap", "swaps")}** on the left and **${comma(b)}** on the right. The left way only needs many more swaps if the new numbers often have to go far up.`, `Vasemmalla tehtiin **${plural(a, "vaihto", "vaihtoa")}** ja oikealla **${comma(b)}**. Vasemmalla vaihtoja on paljon enemmän vain silloin, kun uudet luvut joutuvat usein nousemaan pitkälle.`) });
       let cap = "";
       return F.map((f) => ({ ...f, cap: (cap = f.cap || cap) }));
     }
@@ -929,7 +930,7 @@ def build_heap(items):
     player = film(fig, make(), 1000, (f, instant) => { own = null; draw(f, instant); });
     const orders = T.toggle(t("Order", "Järjestys"), [["falling", t("falling", "laskeva")], ["random", t("random", "satunnainen")], ["heap", t("already a heap", "valmis keko")]], order, (key) => { order = key; prepare(); swap(player, make()); });
     const many = T.slider(t("Numbers", "Lukuja"), { min: 3, max: 10, value: size, format: (v) => comma(2 ** v - 1) }, (v) => { size = v; prepare(); swap(player, make()); });
-    scale = T.slider(t("Numbers", "Lukuja"), { min: 0, max: STEPS.length - 1, value: STEPS.length - 1, format: (v) => comma(STEPS[v]) }, (v) => { const n = STEPS[v]; swap(player, [...make(), { n, clock: 1.2, cap: t(`With ${comma(n)} numbers in falling order, there are **${comma(oneByOne(n))} swaps** if we add them one by one, and **${comma(together(n))}** with \`build_heap\`.`, `Kun laskevassa järjestyksessä on ${comma(n)} lukua, vaihtoja on **${comma(oneByOne(n))}**, jos luvut lisätään yksi kerrallaan, ja **${comma(together(n))}** funktiolla \`build_heap\`.`) }]); });
+    scale = T.slider(t("Numbers", "Lukuja"), { min: 0, max: STEPS.length - 1, value: STEPS.length - 1, format: (v) => comma(STEPS[v]) }, (v) => { const n = STEPS[v]; swap(player, [...make(), { n, clock: 1.2, cap: t(`For ${comma(n)} numbers in falling order, adding them one by one takes **${comma(oneByOne(n))} swaps**, compared to **${comma(together(n))}** with \`build_heap\`.`, `Kun laskevassa järjestyksessä on ${comma(n)} lukua, vaihtoja on **${comma(oneByOne(n))}**, jos luvut lisätään yksi kerrallaan, ja **${comma(together(n))}** funktiolla \`build_heap\`.`) }]); });
     const see = () => { ui.head.querySelector(".viz-title").textContent = TITLE[view]; board.size(W, H[view]); orders.el.hidden = many.el.hidden = view === "chart"; scale.el.hidden = view === "trees"; };
     const look = (key) => { const m = /^([ab])z(\d+)$/.exec(key); if (m && view === "trees") { own = { side: +(m[1] === "b"), steps: +m[2] }; draw(player.frames[player.i], false); } };
     pointed(board, player, look);
@@ -943,7 +944,7 @@ def build_heap(items):
      that joins their tops rises from the left to the right. Below them, the deque has their positions. With a heap the
      old numbers stay in this row, although the window has gone on. The second view has 200 numbers. */
   V.register("window-minima", (fig) => {
-    const TITLE = { few: t("Which numbers can still be the smallest?", "Mitkä luvut voivat vielä olla pienimpiä?"), many: t("How many steps do 200 numbers need?", "Montako askelta 200 lukuun kuluu?") };
+    const TITLE = { few: t("The candidates for the smallest number", "Mitkä luvut voivat vielä olla pienimpiä?"), many: t("The steps for 200 numbers", "Montako askelta 200 lukuun kuluu?") };
     let view = "few", kind = "deque";
     const ui = V.frame(fig, { title: TITLE.few, split: true, tabs: [["few", t("Eight numbers", "Kahdeksan lukua")], ["many", t("200 numbers", "200 lukua")]], tab: view, onTab(key) { view = key; see(); replay(player, make()); } });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = { few: phone ? 338 : 372, many: phone ? 300 : 356 };
@@ -1018,36 +1019,42 @@ if i >= k - 1:  §result
       const xs = SETS[view], k = size[view], way = view === "few" ? kind : "deque", { steps, ends } = run(xs, k, way), end = ends[ends.length - 1], F = [], told = new Set(), once = (key, cap) => (told.has(key) ? null : told.add(key) && cap), step = (f) => F.push({ xs, k, way, ends, ...f });
       const full = (i, more) => step({ ...ends[i], all: end, clock: 1.1, ...more });
       if (view === "many") {
-        const each = (N - k + 1) * k, cost = t(`Each position goes into the deque once and leaves it at most once. So there are never more than ${nb(`2 · ${N} = ${2 * N}`)} steps, however long the window is.`, `Jokainen paikka lisätään pakkaan kerran ja poistetaan enintään kerran. Askelia on siis aina enintään ${nb(`2 · ${N} = ${2 * N}`)}, vaikka ikkuna olisi kuinka pitkä.`);
-        full(best(ends, xs, k, 70, 170), { hold: 5.6, paper: true, cap: t(`The green line shows the smallest one of the last ${k} numbers. The deque needs **${end.added + end.removed} steps** for it, and looking at all whole windows would take **${comma(each)}**.`, `Vihreä viiva näyttää ${k} viimeisen luvun pienimmän. Pakan kanssa askelia on **${end.added + end.removed}**, ja kaikkien ikkunoiden läpikäynti veisi **${comma(each)}**.`) });
+        const each = (N - k + 1) * k, cost = t(`Every position goes into the deque once and leaves it at most once. There are therefore never more than ${nb(`2 · ${N} = ${2 * N}`)} steps, however long the window is.`, `Jokainen paikka lisätään pakkaan kerran ja poistetaan enintään kerran. Askelia on siis aina enintään ${nb(`2 · ${N} = ${2 * N}`)}, vaikka ikkuna olisi kuinka pitkä.`);
+        full(best(ends, xs, k, 70, 170), { hold: 5.6, paper: true, cap: t(`The green line shows the smallest of the last ${k} numbers. ${end.added + end.removed < each ? `The deque finds it with **${end.added + end.removed} steps** in total, compared to **${comma(each)}** if we look at all of the windows as a whole.` : `For such a short window, the deque saves nothing: both methods take **${comma(each)} steps**.`}`, `Vihreä viiva näyttää ${k} viimeisen luvun pienimmän. Pakan kanssa askelia on **${end.added + end.removed}**, ja kaikkien ikkunoiden läpikäynti veisi **${comma(each)}**.`) });
         const stride = 2;
-        for (let i = k - 1; i < N; i += stride) step({ ...ends[Math.min(N - 1, i)], clock: (i + 1) / N, hold: i === k - 1 ? 2.4 : 0.09, cap: t("The points are the candidates of the window. When a low number comes in, it removes the higher candidates before it.", "Pisteet ovat ikkunan ehdokkaita. Kun ikkunaan tulee pieni luku, se poistaa sitä ennen olevat suuremmat ehdokkaat.") });
+        for (let i = k - 1; i < N; i += stride) step({ ...ends[Math.min(N - 1, i)], clock: (i + 1) / N, hold: i === k - 1 ? 2.4 : 0.09, cap: t("The points are the candidates of the window. When a low number comes in, the higher candidates before it are removed.", "Pisteet ovat ikkunan ehdokkaita. Kun ikkunaan tulee pieni luku, se poistaa sitä ennen olevat suuremmat ehdokkaat.") });
         full(last ?? N - 1, { hold: 5, cap: cost });
         return F;
       }
       full(best(ends, xs, k, k - 1, xs.length - 1), { hold: 5.4, paper: true });
-      for (const q of steps) {
+      const rest = way === "deque" ? t("The next windows work in the same way: larger candidates are removed at the back, and old ones at the front.", "Seuraavat ikkunat toimivat samalla tavalla: suuremmat ehdokkaat poistetaan lopusta ja vanhat alusta.")
+        : t("Every new number goes into the heap, and an old one is removed when it comes to the top.", "Jokainen uusi luku lisätään kekoon, ja vanha luku poistetaan, kun se tulee huipulle.");
+      // The number at the back that a new number x removes. The step in which the x comes in has this caption, too.
+      const leaves = (y, x) => (y > x ? once("back", t(`A ${x} comes into the window. The ${y} is larger and leaves the window earlier, so it can never be the smallest number again. It's removed at the **back**.`, `Ikkunaan tulee luku ${x}. Luku ${y} on suurempi ja poistuu ikkunasta aikaisemmin, joten se ei voi enää olla pienin. Se poistetaan **lopusta**.`))
+        : once("same", t(`Another ${x} comes into the window. Since the older one leaves the window earlier, it's no longer needed and is removed at the back.`, `Ikkunaan tulee toinen ${x}. Vanhempi poistuu ikkunasta aikaisemmin, joten sitä ei enää tarvita ja se poistetaan lopusta.`)));
+      let coming = null;
+      steps.forEach((q, z) => {
         const { i, act, out, old, top } = q, x = xs[i];
         if (way === "deque") {
-          if (act === "come") step({ ...q, code: ["back"], hold: 1.6, cap: t(`The window moves on, and a ${x} comes in.`, `Ikkuna siirtyy eteenpäin, ja siihen tulee luku ${x}.`) });
-          if (act === "back") { const y = xs[out]; step({ ...q, code: ["back"], hold: told.has("back") ? 2.2 : 5, cap: once("back", y > x ? t(`The ${y} is larger than the ${x} and leaves the window earlier. It can never be the smallest number again, so it's removed at the **back**.`, `Luku ${y} on suurempi kuin ${x} ja poistuu ikkunasta aikaisemmin. Se ei voi enää olla pienin, joten se poistetaan **lopusta**.`) : t(`The older ${y} leaves the window earlier, so we don't need it any more. It's removed at the **back**.`, `Vanhempi ${y} poistuu ikkunasta aikaisemmin, joten sitä ei enää tarvita. Se poistetaan **lopusta**.`))
-            || (y > x ? t(`The ${y} is larger than the ${x}, so it's removed too.`, `Luku ${y} on suurempi kuin ${x}, joten sekin poistetaan.`) : t(`The older ${y} leaves the window earlier, so it's removed too.`, `Vanhempi ${y} poistuu ikkunasta aikaisemmin, joten sekin poistetaan.`)) }); }
-          if (act === "push") step({ ...q, code: old != null ? ["push", "front"] : ["push"], hold: i < 2 ? 3.4 : old != null && !told.has("front") ? 3.8 : 1.6, cap: i === 0 ? t("The window moves over the numbers. The first number is a candidate, so its position goes into the deque.", "Ikkuna kulkee lukujen yli. Ensimmäinen luku on ehdokas, joten sen paikka lisätään pakkaan.")
-            : old != null ? once("front", t(`The position of the ${x} goes in at the back. The ${xs[old]} isn't in the window any more, so its position leaves the deque at the **front**.`, `Luvun ${x} paikka lisätään loppuun. Luku ${xs[old]} ei ole enää ikkunassa, joten sen paikka poistetaan pakan **alusta**.`)) || t(`The ${x} goes in at the back, and the ${xs[old]} leaves the window.`, `Luku ${x} lisätään loppuun, ja luku ${xs[old]} poistuu ikkunasta.`)
-            : q.inside.length > 1 ? once("larger", t(`The ${x} is larger than the ${xs[q.inside[q.inside.length - 2]]}, but it stays in the window for longer. So it's a candidate too.`, `Luku ${x} on suurempi kuin ${xs[q.inside[q.inside.length - 2]]}, mutta se pysyy ikkunassa pidempään. Siksi sekin on ehdokas.`)) || t(`The ${x} is a candidate too.`, `Myös luku ${x} on ehdokas.`) : t(`The ${x} goes into the deque.`, `Luku ${x} lisätään pakkaan.`) });
+          if (act === "come") { const next = steps[z + 1]; coming = (next.act === "back" && leaves(xs[next.out], x)) || rest; step({ ...q, code: ["back"], hold: 1.2, cap: coming }); }
+          if (act === "back") { step({ ...q, code: ["back"], hold: 1.8, cap: coming || leaves(xs[out], x) || rest }); coming = null; }
+          if (act === "push") step({ ...q, code: old != null ? ["push", "front"] : ["push"], hold: i < 2 ? 3.4 : old != null && !told.has("front") ? 3.8 : 1.6, cap: i === 0 ? t("The window moves over the numbers. Since the first number is a candidate, its position goes into the deque.", "Ikkuna kulkee lukujen yli. Ensimmäinen luku on ehdokas, joten sen paikka lisätään pakkaan.")
+            : (old != null ? once("front", t(`The position of the ${x} goes in at the back. The ${xs[old]} is no longer in the window, so its position leaves the deque at the **front**.`, `Luvun ${x} paikka lisätään loppuun. Luku ${xs[old]} ei ole enää ikkunassa, joten sen paikka poistetaan pakan **alusta**.`))
+            : q.inside.length > 1 ? once("larger", t(`The ${x} is larger than the ${xs[q.inside[q.inside.length - 2]]}, but it will stay in the window for longer. This makes it a candidate as well.`, `Luku ${x} on suurempi kuin ${xs[q.inside[q.inside.length - 2]]}, mutta se pysyy ikkunassa pidempään. Siksi sekin on ehdokas.`)) || (!told.has("result") && t(`For the same reason, the ${x} is a candidate too.`, `Samasta syystä myös luku ${x} on ehdokas.`)) : null) || rest });
         } else {
-          if (act === "push") step({ ...q, code: ["push"], hold: i < 1 ? 3 : 1.4, cap: once("push", t("With a heap, every number goes in, together with its position.", "Kekoon lisätään jokainen luku ja sen paikka.")) || t(`The ${x} goes into the heap.`, `Luku ${x} lisätään kekoon.`) });
-          if (act === "old") step({ ...q, code: ["old"], hold: told.has("old") ? 2 : 4, cap: once("old", t(`The ${xs[out]} is at the top of the heap, but it isn't in the window any more. So we remove it.`, `Luku ${xs[out]} on keon huipulla, mutta se ei ole enää ikkunassa. Siksi se poistetaan.`)) || t(`The ${xs[out]} at the top isn't in the window any more, so we remove it.`, `Huipulla oleva ${xs[out]} ei ole enää ikkunassa, joten se poistetaan.`) });
+          if (act === "push") step({ ...q, code: ["push"], hold: i < 1 ? 3 : 1.4, cap: told.has("result") ? rest : t("With a heap, every number goes in, together with its position.", "Kekoon lisätään jokainen luku ja sen paikka.") });
+          if (act === "old") step({ ...q, code: ["old"], hold: told.has("old") ? 1.6 : 4, cap: once("old", t(`The ${xs[out]} is at the top of the heap, although it's no longer in the window. It's therefore removed.`, `Luku ${xs[out]} on keon huipulla, mutta se ei ole enää ikkunassa. Siksi se poistetaan.`)) || rest });
         }
         if (act === "result") {
           const late = q.inside.filter((j) => j <= i - k);
-          step({ ...q, code: ["result"], hold: told.has("result") && (!late.length || told.has("late")) ? 1.5 : 3.6, cap: once("result", way === "deque" ? t(`The window is full. Its smallest number is the first candidate, so a **${xs[top]}** goes into \`result\`.`, `Ikkuna on täynnä. Sen pienin luku on ensimmäinen ehdokas, joten tulokseen \`result\` lisätään **${xs[top]}**.`) : t(`The window is full, and its smallest number is at the top of the heap. So a **${xs[top]}** goes into \`result\`.`, `Ikkuna on täynnä, ja sen pienin luku on keon huipulla. Siksi tulokseen \`result\` lisätään **${xs[top]}**.`))
-            || (late.length && once("late", t(`The result is **${xs[top]}**. The ${xs[late[0]]} isn't in the window any more, but it isn't at the top either, so it **stays in the heap**.`, `Tulos on **${xs[top]}**. Luku ${xs[late[0]]} ei ole enää ikkunassa, mutta se ei ole huipullakaan, joten se **jää kekoon**.`))) || t(`The smallest number of this window is the **${xs[top]}**.`, `Tämän ikkunan pienin luku on **${xs[top]}**.`) });
+          step({ ...q, code: ["result"], hold: told.has("result") && (!late.length || told.has("late")) ? 1.5 : 3.6, cap: once("result", way === "deque" ? t(`The window is full. Its smallest number is the first candidate, so a **${xs[top]}** goes into \`result\`.`, `Ikkuna on täynnä. Sen pienin luku on ensimmäinen ehdokas, joten tulokseen \`result\` lisätään **${xs[top]}**.`) : t(`The window is full, with its smallest number at the top of the heap. A **${xs[top]}** therefore goes into \`result\`.`, `Ikkuna on täynnä, ja sen pienin luku on keon huipulla. Siksi tulokseen \`result\` lisätään **${xs[top]}**.`))
+            || (late.length && once("late", t(`The result is **${xs[top]}**. The ${xs[late[0]]} is no longer in the window, but since it isn't at the top either, it **stays in the heap**.`, `Tulos on **${xs[top]}**. Luku ${xs[late[0]]} ei ole enää ikkunassa, mutta se ei ole huipullakaan, joten se **jää kekoon**.`)))
+            || (told.has("back") || way === "heap" ? rest : t(`The smallest number of this window is the **${xs[top]}**.`, `Tämän ikkunan pienin luku on **${xs[top]}**.`)) });
         }
-      }
+      });
       const i = last ?? xs.length - 1, late = end.inside.filter((j) => j <= xs.length - 1 - k).length;
-      full(i, { hold: 5, cap: last != null ? null : way === "deque" ? t(`Each position goes into the deque once and leaves it at most once, so there are at most ${nb(`2 · ${xs.length} = ${2 * xs.length}`)} of these steps.`, `Jokainen paikka lisätään pakkaan kerran ja poistetaan enintään kerran, joten näitä askelia on enintään ${nb(`2 · ${xs.length} = ${2 * xs.length}`)}.`)
-        : late ? t(`There ${late > 1 ? "are" : "is"} still **${plural(late, "old number", "old numbers")}** in the heap. We only remove an old number when it comes to the top.`, `Keossa on vielä **${plural(late, "vanha luku", "vanhaa lukua")}**. Vanha luku poistetaan vasta, kun se tulee huipulle.`) : t("In the end, there are no old numbers in the heap, because all of them came to the top.", "Lopuksi keossa ei ole vanhoja lukuja, koska ne kaikki tulivat huipulle.") });
+      full(i, { hold: 5, cap: last != null ? null : way === "deque" ? t(`Every position goes into the deque once and leaves it at most once. With ${xs.length} numbers, there are at most ${nb(`2 · ${xs.length} = ${2 * xs.length}`)} of these steps.`, `Jokainen paikka lisätään pakkaan kerran ja poistetaan enintään kerran, joten näitä askelia on enintään ${nb(`2 · ${xs.length} = ${2 * xs.length}`)}.`)
+        : late ? t(`There ${late > 1 ? "are" : "is"} still **${plural(late, "old number", "old numbers")}** in the heap, since an old number is only removed when it comes to the top.`, `Keossa on vielä **${plural(late, "vanha luku", "vanhaa lukua")}**. Vanha luku poistetaan vasta, kun se tulee huipulle.`) : t("At the end, there are no old numbers in the heap, since all of them came to the top.", "Lopuksi keossa ei ole vanhoja lukuja, koska ne kaikki tulivat huipulle.") });
       return F;
     }
     // What the reader sees when the window ends at the position i.
@@ -1055,9 +1062,9 @@ if i >= k - 1:  §result
       const { inside, top } = ends[i], from = Math.max(0, i - k + 1), m = xs[top], first = t(`The smallest number of this window is the **${m}**.`, `Tämän ikkunan pienin luku on **${m}**.`);
       if (way === "heap") { const late = inside.filter((j) => j < from); return late.length ? t(`${first} The ${and(late.map((j) => xs[j]))} ${late.length > 1 ? "are" : "is"} still in the heap, although the window has moved on.`, `${first} ${late.length > 1 ? "Luvut" : "Luku"} ${and(late.map((j) => xs[j]))} ${late.length > 1 ? "ovat" : "on"} yhä keossa, vaikka ikkuna on jo siirtynyt eteenpäin.`) : t(`${first} There are no old numbers in the heap.`, `${first} Keossa ei ole vanhoja lukuja.`); }
       const dark = range(i - from + 1, (q) => from + q).filter((j) => !inside.includes(j));
-      if (!dark.length) return t(`${first} All numbers in it are candidates, because they get larger from the left to the right.`, `${first} Kaikki sen luvut ovat ehdokkaita, koska ne kasvavat vasemmalta oikealle.`);
+      if (!dark.length) return t(`${first} All of its numbers are candidates, since they get larger from left to right.`, `${first} Kaikki sen luvut ovat ehdokkaita, koska ne kasvavat vasemmalta oikealle.`);
       const d = dark[dark.length - 1], by = range(i - d, (q) => d + 1 + q).find((j) => xs[j] <= xs[d]);
-      return xs[by] < xs[d] ? t(`${first} The ${xs[d]} is no longer a candidate, because the **${xs[by]}** is smaller and stays in the window for longer.`, `${first} Luku ${xs[d]} ei ole enää ehdokas, koska **${xs[by]}** on pienempi ja pysyy ikkunassa pidempään.`) : t(`${first} The older ${xs[d]} is no longer a candidate, because the newer one stays in the window for longer.`, `${first} Vanhempi ${xs[d]} ei ole enää ehdokas, koska uudempi pysyy ikkunassa pidempään.`);
+      return xs[by] < xs[d] ? t(`${first} The ${xs[d]} is no longer a candidate, since the **${xs[by]}** is smaller and stays in the window for longer.`, `${first} Luku ${xs[d]} ei ole enää ehdokas, koska **${xs[by]}** on pienempi ja pysyy ikkunassa pidempään.`) : t(`${first} The older ${xs[d]} is no longer a candidate, since the newer one stays in the window for longer.`, `${first} Vanhempi ${xs[d]} ei ole enää ehdokas, koska uudempi pysyy ikkunassa pidempään.`);
     }
 
     const S = phone ? { x0: 15, pitch: 50, w: 37, base: 194, unit: 23, top: 14, band: 62, chip: 28, result: 112 } : { x0: 134, pitch: 78, w: 54, base: 212, unit: 26, top: 12, band: 56, chip: 34, result: 118 };
@@ -1171,7 +1178,7 @@ if i >= k - 1:  §result
      numbers as points, and the lines of the median and of the average. In the second view, the colour of a point says in
      which heap it is, so the line of the median is the border between the two colours. */
   V.register("median", (fig) => {
-    const TITLE = { few: t("Where do the two halves touch?", "Missä puolikkaat koskettavat toisiaan?"), many: t("How long does a request take?", "Kuinka kauan pyyntö kestää?") };
+    const TITLE = { few: t("The median between two heaps", "Missä puolikkaat koskettavat toisiaan?"), many: t("The times of 2,000 requests", "Kuinka kauan pyyntö kestää?") };
     let view = "few";
     const ui = V.frame(fig, { title: TITLE.few, split: true, tabs: [["few", t("Seven numbers", "Seitsemän lukua")], ["many", t("2,000 requests", "2 000 pyyntöä")]], tab: view, onTab(key) { view = key; see(); replay(player, view === "few" ? opening() : flood()); } });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = { few: phone ? 366 : 404, many: phone ? 362 : 410 };
@@ -1219,16 +1226,16 @@ def add(self, x):
       const rise = (q, k) => { const h = half[q]; if (k > 0 && above[q](h[k], h[up(k)])) { const pair = change(h, k, up(k)); return [up(k), pair]; } return null; };
       const sink = (q, k) => { const h = half[q], l = 2 * k + 1; if (l >= h.length) return null; const c = l + 1 < h.length && above[q](h[l + 1], h[l]) ? l + 1 : l; return above[q](h[c], h[k]) ? [c, change(h, k, c)] : null; };
       step({ wait: true, sign: tip == null ? null : `${some(v)} ${v < tip ? "<" : v > tip ? ">" : "="} ${some(tip)}`, code, ms: slow ? 3200 : 1700, cap: tip == null ? t("The two heaps lie on their sides, with their tops in the middle. The first number goes into the **lower half**.", "Keot ovat kyljellään, ja niiden huiput ovat keskellä. Ensimmäinen luku lisätään **alempaan puolikkaaseen**.")
-        : side === "lower" ? t(`The ${some(v)} isn't larger than the ${some(tip)} at the top of the lower half, so it belongs to the **lower half**.`, `Luku ${some(v)} ei ole suurempi kuin alemman puolikkaan huipulla oleva ${some(tip)}, joten se kuuluu **alempaan puolikkaaseen**.`)
-        : t(`The ${some(v)} is larger than the ${some(tip)} at the top of the lower half, so it belongs to the **upper half**.`, `Luku ${some(v)} on suurempi kuin alemman puolikkaan huipulla oleva ${some(tip)}, joten se kuuluu **ylempään puolikkaaseen**.`) });
+        : side === "lower" ? once("low", t(`The ${some(v)} isn't larger than the ${some(tip)} at the top of the lower half, so it belongs to the **lower half** as well.`, `Luku ${some(v)} ei ole suurempi kuin alemman puolikkaan huipulla oleva ${some(tip)}, joten se kuuluu **alempaan puolikkaaseen**.`)) || t(`The ${some(v)} goes into the **lower half**, since it isn't larger than the ${some(tip)}.`, `Luku ${some(v)} lisätään **alempaan puolikkaaseen**, koska se ei ole suurempi kuin ${some(tip)}.`)
+        : once("high", t(`The ${some(v)} is larger than the ${some(tip)} at the top of the lower half, so it belongs to the **upper half**.`, `Luku ${some(v)} on suurempi kuin alemman puolikkaan huipulla oleva ${some(tip)}, joten se kuuluu **ylempään puolikkaaseen**.`)) || t(`The ${some(v)} goes into the **upper half**, since it's larger than the ${some(tip)}.`, `Luku ${some(v)} lisätään **ylempään puolikkaaseen**, koska se on suurempi kuin ${some(tip)}.`) });
       half[side].push(id);
       step({ code, ms: slow ? 1100 : 800 });
-      for (let k = half[side].length - 1, up1; (up1 = rise(side, k)); ) { k = up1[0]; step({ pairs: [up1[1]], code, ms: told.has(side) ? 1100 : 3000, cap: once(side, side === "lower" ? t(`The lower half is a heap with its **largest** number at the top, so the ${some(xs[up1[1][0]])} and the ${some(xs[up1[1][1]])} change places.`, `Alempi puolikas on keko, jonka huipulla on **suurin** luku. Siksi luvut ${some(xs[up1[1][0]])} ja ${some(xs[up1[1][1]])} vaihtavat paikkaa.`)
-        : t(`The upper half is a heap with its **smallest** number at the top, so the ${some(xs[up1[1][0]])} and the ${some(xs[up1[1][1]])} change places.`, `Ylempi puolikas on keko, jonka huipulla on **pienin** luku. Siksi luvut ${some(xs[up1[1][0]])} ja ${some(xs[up1[1][1]])} vaihtavat paikkaa.`)) }); }
+      for (let k = half[side].length - 1, up1; (up1 = rise(side, k)); ) { k = up1[0]; step({ pairs: [up1[1]], code, ms: told.has(side) ? 1100 : 3000, cap: once(side, side === "lower" ? t(`The lower half is a heap with the **largest** number at the top. The ${some(xs[up1[1][0]])} and the ${some(xs[up1[1][1]])} therefore change places.`, `Alempi puolikas on keko, jonka huipulla on **suurin** luku. Siksi luvut ${some(xs[up1[1][0]])} ja ${some(xs[up1[1][1]])} vaihtavat paikkaa.`)
+        : t(`The upper half is a heap with the **smallest** number at the top. The ${some(xs[up1[1][0]])} and the ${some(xs[up1[1][1]])} therefore change places.`, `Ylempi puolikas on keko, jonka huipulla on **pienin** luku. Siksi luvut ${some(xs[up1[1][0]])} ja ${some(xs[up1[1][1]])} vaihtavat paikkaa.`)) }); }
       const from = half.lower.length > half.upper.length + 1 ? "lower" : half.upper.length > half.lower.length ? "upper" : null;
       if (from) {
         const to = from === "lower" ? "upper" : "lower", h = half[from], jump = h[0], end = h.pop(), way = [from === "lower" ? "right" : "left"];
-        step({ mover: null, ready: jump, code: way, ms: slow ? 3000 : 1700, lower: [...s.lower], upper: [...s.upper], ...(from === "lower" ? { lower: [...h, end] } : { upper: [...h, end] }), cap: from === "upper" ? t("Now the upper half has more numbers than the lower half. So its top number has to **move to the other side**.", "Nyt ylemmässä puolikkaassa on enemmän lukuja kuin alemmassa. Siksi sen huipulla oleva luku **siirretään toiselle puolelle**.") : t("Now the lower half has two numbers more than the upper half. So its top number has to **move to the other side**.", "Nyt alemmassa puolikkaassa on kaksi lukua enemmän kuin ylemmässä. Siksi sen huipulla oleva luku **siirretään toiselle puolelle**.") });
+        step({ mover: null, ready: jump, code: way, ms: slow ? 3000 : 1700, lower: [...s.lower], upper: [...s.upper], ...(from === "lower" ? { lower: [...h, end] } : { upper: [...h, end] }), cap: from === "upper" ? t("The upper half now has more numbers than the lower one, so its top number **moves to the other side**.", "Nyt ylemmässä puolikkaassa on enemmän lukuja kuin alemmassa. Siksi sen huipulla oleva luku **siirretään toiselle puolelle**.") : t("The lower half now has two numbers more than the upper one, so its top number **moves to the other side**.", "Nyt alemmassa puolikkaassa on kaksi lukua enemmän kuin ylemmässä. Siksi sen huipulla oleva luku **siirretään toiselle puolelle**.") });
         if (h.length) h[0] = end;
         half[to].push(jump);
         step({ mover: null, jump, code: way, ms: 1300 });
@@ -1239,8 +1246,8 @@ def add(self, x):
         }
       }
       const meds = [...s.meds, xs[half.lower[0]]], mean = means(xs), m = last(meds), old = s.meds.length ? last(s.meds) : m, avg = last(mean), leap = id && avg > 3 * mean[id - 1] && m <= 2 * old;
-      step({ mover: null, meds, done: true, code: [], ms: leap ? 4800 : slow ? 3000 : 2000, cap: once("median", t(`The median is always at the top of the lower half. Now it's **${some(m)}**.`, `Mediaani on aina alemman puolikkaan huipulla. Nyt se on **${some(m)}**.`))
-        || (leap ? (m === old ? t(`The average jumps to **${some(avg)}**, but the median is still **${some(m)}**.`, `Keskiarvo hyppää arvoon **${some(avg)}**, mutta mediaani on edelleen **${some(m)}**.`) : t(`The average jumps to **${some(avg)}**, but the median only goes from ${some(old)} to **${some(m)}**.`, `Keskiarvo hyppää arvoon **${some(avg)}**, mutta mediaani muuttuu vain luvusta ${some(old)} lukuun **${some(m)}**.`)) : t(`Now the median is **${some(m)}**, and the average is ${some(avg)}.`, `Nyt mediaani on **${some(m)}** ja keskiarvo ${some(avg)}.`)) });
+      step({ mover: null, meds, done: true, code: [], ms: leap ? 4800 : slow ? 3000 : 2000, cap: once("median", t(`The median is always at the top of the lower half. At the moment, it's **${some(m)}**.`, `Mediaani on aina alemman puolikkaan huipulla. Nyt se on **${some(m)}**.`))
+        || (leap ? (m === old ? t(`The average jumps to **${some(avg)}**, while the median is still **${some(m)}**.`, `Keskiarvo hyppää arvoon **${some(avg)}**, mutta mediaani on edelleen **${some(m)}**.`) : t(`The average jumps to **${some(avg)}**, while the median only moves from ${some(old)} to **${some(m)}**.`, `Keskiarvo hyppää arvoon **${some(avg)}**, mutta mediaani muuttuu vain luvusta ${some(old)} lukuun **${some(m)}**.`)) : null) });
       const after = { xs, lower: half.lower, upper: half.upper, meds };
       return F.map((f) => ({ ...f, after }));
     }
@@ -1248,8 +1255,8 @@ def add(self, x):
     // The finished picture of a state.
     function full(s, more) {
       const m = last(s.meds), avg = last(means(s.xs)), most = Math.max(...s.xs);
-      return { ...s, after: s, done: true, full: true, code: [], ms: 5600, cap: avg > 2 * m && most > 10 * m ? t(`The ${some(most)} pulls the average up to **${some(avg)}**. The median is where the two halves touch, and it's only **${some(m)}**.`, `Luku ${some(most)} nostaa keskiarvon arvoon **${some(avg)}**. Mediaani on siinä, missä puolikkaat koskettavat toisiaan, ja se on vain **${some(m)}**.`)
-        : t(`The median is where the two halves touch. It's **${some(m)}**, and the average is **${some(avg)}**.`, `Mediaani on siinä, missä puolikkaat koskettavat toisiaan. Se on **${some(m)}**, ja keskiarvo on **${some(avg)}**.`), ...more };
+      return { ...s, after: s, done: true, full: true, code: [], ms: 5600, cap: avg > 2 * m && most > 10 * m ? t(`The ${some(most)} pulls the average up to **${some(avg)}**. The median, which is where the two halves touch, is only **${some(m)}**.`, `Luku ${some(most)} nostaa keskiarvon arvoon **${some(avg)}**. Mediaani on siinä, missä puolikkaat koskettavat toisiaan, ja se on vain **${some(m)}**.`)
+        : t(`The two halves touch at the median, which is **${some(m)}**. The average is **${some(avg)}**.`, `Mediaani on siinä, missä puolikkaat koskettavat toisiaan. Se on **${some(m)}**, ja keskiarvo on **${some(avg)}**.`), ...more };
     }
     const spoken = (F) => { let cap = ""; return F.map((f) => ({ ...f, cap: (cap = f.cap || cap) })); };
     // The whole story of a list of numbers, with the finished picture before and after it.
@@ -1258,7 +1265,7 @@ def add(self, x):
       const F = [full(all(xs), { paper: true })];
       let s = EMPTY;
       xs.forEach((v, j) => { const more = adding(s, v, j < 2); F.push(...more); s = last(more).after; });
-      F.push(full(s, xs !== NUMBERS ? { ms: 5000 } : { ms: 5000, cap: t("The median hasn't changed much. You can add more numbers, or drag one of the points up or down.", "Mediaani ei ole juuri muuttunut. Voit lisätä lukuja tai vetää pisteitä ylös ja alas.") }));
+      F.push(full(s, xs !== NUMBERS ? { ms: 5000 } : { ms: 5000, cap: t("The median has hardly changed. You can add more numbers, or drag one of the points up or down.", "Mediaani ei ole juuri muuttunut. Voit lisätä lukuja tai vetää pisteitä ylös ja alas.") }));
       return spoken(F);
     }
 
@@ -1315,7 +1322,7 @@ def add(self, x):
       border.set({ ends: [], kind: [] });
       board.draw(L, instant);
       program.set(...(f.code || []));
-      ui.setCaption(own != null && f.full ? (own ? t(`After ${own + 1} numbers, the median was **${some(meds[own])}** and the average **${some(mean[own])}**.`, `Kun lukuja oli ${own + 1}, mediaani oli **${some(meds[own])}** ja keskiarvo **${some(mean[own])}**.`) : t(`The first number was ${some(xs[0])}, so the median and the average were **${some(xs[0])}** too.`, `Ensimmäinen luku oli ${some(xs[0])}, joten myös mediaani ja keskiarvo olivat **${some(xs[0])}**.`)) : f.cap);
+      ui.setCaption(own != null && f.full ? (own ? t(`After ${own + 1} numbers, the median was **${some(meds[own])}** and the average **${some(mean[own])}**.`, `Kun lukuja oli ${own + 1}, mediaani oli **${some(meds[own])}** ja keskiarvo **${some(mean[own])}**.`) : t(`The first number was ${some(xs[0])}, so this was also the median and the average.`, `Ensimmäinen luku oli ${some(xs[0])}, joten myös mediaani ja keskiarvo olivat **${some(xs[0])}**.`)) : f.cap);
       if (controls) controls(f.after);
     }
 
@@ -1340,8 +1347,8 @@ def add(self, x):
       }
       const end = { many: true, xs, value, mean, ...last(marks), full: true }, v = time(value[N - 1]), avg = time(mean[N - 1]);
       const far = mean[N - 1] > 1.5 * value[N - 1], words = share === 0.5 ? t(`Half of the requests took at most **${v}**, ${far ? "but" : "and"} the average is **${avg}**.`, `Puolet pyynnöistä kesti enintään **${v}**, ${far ? "mutta" : "ja"} keskiarvo on **${avg}**.`) : t(`99 % of the requests took at most **${v}**. The average is **${avg}**.`, `99 % pyynnöistä kesti enintään **${v}**. Keskiarvo on **${avg}**.`);
-      F.push({ ...end, paper: true, ms: 6000, cap: slow ? t(`These 2,000 times are made up, and ${slow} % of the requests are very slow. ${words}`, `Nämä 2 000 aikaa ovat keksittyjä, ja ${slow} % pyynnöistä on hyvin hitaita. ${words}`) : t(`These 2,000 times are made up, and none of the requests is very slow. ${words}`, `Nämä 2 000 aikaa ovat keksittyjä, eikä mikään pyynnöistä ole hyvin hidas. ${words}`) });
-      marks.forEach((q, i) => F.push({ many: true, xs, value, mean, ...q, ms: i ? 110 : 700, cap: t("Each new time goes into one of the two heaps. The green line is always the border between them.", "Jokainen uusi aika lisätään toiseen keoista. Vihreä viiva on aina niiden raja.") }));
+      F.push({ ...end, paper: true, ms: 6000, cap: slow ? t(`These 2,000 times are made up, with ${slow} % of the requests being very slow. ${words}`, `Nämä 2 000 aikaa ovat keksittyjä, ja ${slow} % pyynnöistä on hyvin hitaita. ${words}`) : t(`These 2,000 times are made up, and none of the requests is very slow. ${words}`, `Nämä 2 000 aikaa ovat keksittyjä, eikä mikään pyynnöistä ole hyvin hidas. ${words}`) });
+      marks.forEach((q, i) => F.push({ many: true, xs, value, mean, ...q, ms: i ? 110 : 700, cap: t("Every new time goes into one of the two heaps, and the green line is always the border between them.", "Jokainen uusi aika lisätään toiseen keoista. Vihreä viiva on aina niiden raja.") }));
       F.push({ ...end, ms: 5000, cap: words });
       return F;
     }

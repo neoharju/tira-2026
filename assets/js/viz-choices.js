@@ -734,7 +734,7 @@ def greedy_coins(coins, x):
       const rest = RESTS[x % 5];
       return f.p === "first" ? `These coins have the sum ${x}. We'll replace some of them with **fewer coins** of the same sum, for as long as we can.`
         : f.p === "rest" ? `No further exchange is possible. ${rest.length ? `Besides the fives, only ${rest.length > 1 ? `the coins ${rest.join(" and ")} are` : `a ${rest[0]} is`} left, with the sum ${x % 5}.` : "There are only fives left."}`
-          : f.p === "done" ? "In a best solution, no exchange is possible, so the coins besides the fives have a sum below 5. There's only one way to get each of these sums, and this is the one that the **greedy algorithm** finds."
+          : f.p === "done" ? "In a best solution, no exchange is possible, and the coins besides the fives have a sum below 5. There's only one way to get such a sum, namely the one that the **greedy algorithm** finds."
             : ["Two coins with the value 1 can be replaced with a **2**.", "Three coins with the value 2 can be replaced with a **5 and a 1**.", "Two coins with the value 2 and one with the value 1 can be replaced with a **5**."][f.rule];
     }
     // Any coins with the sum x, but not the best ones.

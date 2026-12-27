@@ -1141,6 +1141,7 @@ for y, x in queue:
     }
     function say(f) {
       const n = way.length - 1, left = f.p === "way" ? n - f.i : n;
+      if (f.p !== "way" && !n) return "The tiles are already in order, which leaves nothing to search for.";
       if (f.p === "round") return view === "both" ? "One search starts at the board's position (blue), the other one at the solved position (green). In every round, the one with the smaller level goes one step further." : "The search starts at the board's position and goes one step further in every round, until it reaches the solved one.";
       if (f.p === "met") return view === "both" ? `After ${plural(n, "round")}, the two searches have met. Together, they've visited only **${comma(S.two)}** positions, whereas a single search needs ${comma(S.one)}.` : `To find a solution with ${plural(n, "move")}, the search has visited **${comma(S.one)}** of the ${comma(ALL.size)} positions.`;
       if (!left) return tab === "play" ? "The tiles are in order. You can mix them again, and slide them yourself with a click." : "This is the solved position. No other position is more than 31 moves away from it.";

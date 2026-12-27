@@ -57,7 +57,7 @@
   register("hotel", (fig) => {
     const small = narrow(fig), W = small ? 420 : 800, H = small ? 404 : 384, FLOOR = small ? 124 : 136, DOOR = small ? 72 : 78;
     const X0 = small ? 34 : 118, X1 = small ? 348 : 668, END = small ? 392 : 734, UNIT = (X1 - X0) / 8, X = (size) => X0 + (size - 1) * UNIT;
-    const ui = frame(fig, { title: "Which room does each group get?", split: true, tabs: [["few", "A small hotel"], ["many", "40 rooms"]], tab: "few", onTab(key) { tab = key; view(); replay(player, film_()); } });
+    const ui = frame(fig, { title: "The smallest room that is large enough", split: true, tabs: [["few", "A small hotel"], ["many", "40 rooms"]], tab: "few", onTab(key) { tab = key; view(); replay(player, film_()); } });
     const board = new Board(ui, W, H, { min: small ? 0 : 600 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: `
@@ -150,13 +150,17 @@ for group in groups:  §group
       ui.setCaption(say(f));
     }
     function say(f) {
-      const people = plural(f.group, "person", "people"), too = f.rooms.filter((q) => q.size < f.group).length, end = inPython() ? "`len(rooms)`" : "`rooms.end()`";
-      if (f.p === "first") return `The doors are the rooms, and they stand in the order of their size. ${groups.length === 1 ? "One group is" : `${["Two", "Three", "Four", "Five", "Six", "Seven", "Eight"][groups.length - 2]} groups are`} waiting.`;
-      if (f.p === "group") return `The next group has ${people}. ${too === f.rooms.length ? (too ? "All free rooms are too small for it." : "There are no free rooms any more.") : too ? `The ${too === 1 ? "room" : "rooms"} on the left ${too === 1 ? "is" : "are"} too small for it.` : "All free rooms are large enough for it."}`;
-      if (f.p === "find") return f.room ? `The search finds the first room that has **at least ${f.group}** places.${f.twin ? ` There are several rooms with the size ${f.room.size}, and this is the first of them.` : ""}` : `No free room has at least ${f.group} places. So the search ends behind the last room, at ${end}.`;
-      if (f.p === "take") return `The group gets the room with the size ${f.room.size}${f.room.size > f.group ? `, where ${plural(f.room.size - f.group, "bed stays", "beds stay")} empty` : ""}. This room isn't free any more, so we remove it.${inPython() && f.later ? ` ${f.later === 1 ? "The later room gets" : "All later rooms get"} a smaller index.` : ""}`;
-      if (f.p === "none") return "The group doesn't get a room, and the result is **0**.";
-      return `The result is ${f.result.join(", ")}. You can choose other rooms and other groups.`;
+      if (f.p === "many" || f.p === "night") return !f.rows.length ? `This hotel has 40 rooms, the largest of which has ${f.all[f.all.length - 1]} places. 40 groups arrive one after the other.`
+        : f.last ? "Every row is a group, and its line goes from the size of the group to the size of its room. Long lines are **empty beds**, and the red groups don't get a room. A click sends one more group."
+        : "Every group gets the first free room on its right. For the later groups the way is longer, since many rooms are already taken.";
+      if (f.p === "first") return `The doors are the rooms, sorted by size. ${groups.length === 1 ? "One group is" : `${["Two", "Three", "Four", "Five", "Six", "Seven", "Eight"][groups.length - 2]} groups are`} waiting.`;
+      if (f.p === "end") return `The result is ${f.result.join(", ")}. You can choose other rooms and other groups.`;
+      const all = f.rooms.length, too = f.rooms.filter((q) => q.size < f.group).length, size = f.room && f.room.size, places = plural(f.group, "place"), empty = size > f.group ? `, leaving ${plural(size - f.group, "bed")} empty` : "";
+      if (f.p === "group") return `The ${f.g ? "next" : "first"} group has ${plural(f.group, "person", "people")}. ${too === all ? (all ? "All of the free rooms are too small." : "There are no free rooms any more.") : too ? `The ${too === 1 ? "room" : "rooms"} on the left ${too === 1 ? "is" : "are"} too small.` : "All of the free rooms are large enough."}`;
+      if (!f.room) return `No free room has at least ${places}, so the search ends behind the last room, at ${inPython() ? "`len(rooms)`" : "`rooms.end()`"}. The group doesn't get a room, and the result is **0**.`;
+      if (f.g) return `The group gets the first room with at least ${places}. This room has the size ${size}${empty}.`;
+      if (f.p === "find") return `The search finds the first room with **at least ${places}**.${f.twin ? ` There are several rooms with the size ${size}, and this is the first of them.` : ""}`;
+      return `The group gets this room${empty}. Since the room is no longer free, we remove it.${inPython() && f.later ? ` ${f.later === 1 ? "The later room gets" : "All later rooms get"} a smaller index.` : ""}`;
     }
 
     /* 40 rooms with sizes from 1 to 100. Each group gets a row: a point at its size, and a line to the size of its room. */
@@ -194,15 +198,13 @@ for group in groups:  §group
       program.set("");
       const got = f.rows.filter((q) => q.room);
       show([["groups with a room", got.length], ["without a room", f.rows.length - got.length], ["empty beds in these rooms", comma(got.reduce((sum, q) => sum + q.room - q.group, 0))]]);
-      ui.setCaption(!now ? "This hotel has 40 rooms, and the largest one has " + `${f.all[f.all.length - 1]} places. 40 groups arrive one after the other.`
-        : f.last ? "Each row is one group, and its line goes from the size of the group to the size of its room. A long line means many **empty beds**, and the red groups don't get a room. With a click, you can send one more group."
-        : "Each group goes to the first free room on its right. The later groups have longer ways, because many rooms are already taken.");
+      ui.setCaption(say(f));
     }
 
     const film_ = () => (tab === "few" ? find_rooms(sizes, groups).map((f) => ({ ...f, hold: { first: 2.4, group: 1.3, find: 1.6, take: 1.6, none: 1.8 }[f.p] || 1 })) : night());
     const T = tools(ui), clean = (v) => v.replace(/[^1-9 ]/g, ""), numbers = (v) => [...v.replace(/ /g, "")].slice(0, 8).map(Number);
     build();
-    player = film(fig, film_(), 900, draw);
+    player = film(fig, film_(), 900, draw, say);
     const change = () => swap(player, film_());
     const rooms_ = T.text("Rooms", { value: "2 4 4 8", max: 15, width: 8, clean }, (v) => { const q = numbers(v); if (q.length) { sizes = q; change(); } });
     const groups_ = T.text("Groups", { value: "4 6 2 5 2", max: 15, width: 8, clean }, (v) => { const q = numbers(v); if (q.length) { groups = q; change(); } });
@@ -363,7 +365,7 @@ def _add(self, node, x):
 
   function explore(fig, mode) {
     const lo = 1, hi = FI ? 10 : 12, START = tree("5(3(2),8(7,9))"), only = { search: "contains", insert: "add" }[mode] || null;
-    const ui = frame(fig, { title: t("How does a search tree find a number?", { set: "Joukko binäärihakupuuna", search: "Alkion etsiminen", insert: "Alkion lisääminen" }[mode]), split: !FI });
+    const ui = frame(fig, { title: t("The way to a number", { set: "Joukko binäärihakupuuna", search: "Alkion etsiminen", insert: "Alkion lisääminen" }[mode]), split: !FI });
     const B = column(fig, ui, lo, hi), { board, band, X, LINE, CELL } = B, show = mode === "set" ? () => {} : facts(ui.stage);
     const program = FI ? { show() {}, set() {} } : new Program(ui, { cpp: { contains: CONTAINS.cpp, next: NEXT.cpp, add: ADD.cpp }, python: { contains: CONTAINS.python, next: NEXT.python, add: ADD.python } });
     let player = null, x = mode === "insert" ? 4 : 7;
@@ -389,37 +391,37 @@ def _add(self, node, x):
       program.show(f.job || "contains");
       program.set(code);
       show([[t("elements", "alkioita"), n], [t("height", "korkeus"), height(f.root)], [t("nodes on the way", "solmuja reitillä"), path.size || "–"]]);
-      ui.setCaption(say(f, n));
+      ui.setCaption(say(f));
     }
     function sides(root, v) {
       const [low, high] = limits(root, v), q = way(root, v).pop(), right = t(high === Infinity ? `larger than ${v}` : `between ${v} and ${high}`, high === Infinity ? `suurempia kuin ${v}` : `lukujen ${v} ja ${high} välissä`), left = t(low === -Infinity ? `smaller than ${v}` : `between ${low} and ${v}`, low === -Infinity ? `pienempiä kuin ${v}` : `lukujen ${low} ja ${v} välissä`);
-      if (q.l && q.r) return t(`All elements in the **left subtree** of ${v} are ${left}, and all elements in its **right subtree** are ${right}.`, `Solmun ${v} **vasemman alipuun** alkiot ovat ${left}, ja **oikean alipuun** alkiot ovat ${right}.`);
-      const places = [!q.l && Math.max(lo - 1, low) + 1 < v && t(`its left side is a free place for elements ${left}`, "vasen"), !q.r && v + 1 < Math.min(hi + 1, high) && t(`its right side is a free place for elements ${right}`, "oikea")].filter(Boolean);
+      if (q.l && q.r) return t(`The **left subtree** of ${v} contains only elements ${left}, and the **right subtree** only elements ${right}.`, `Solmun ${v} **vasemman alipuun** alkiot ovat ${left}, ja **oikean alipuun** alkiot ovat ${right}.`);
+      const places = [!q.l && Math.max(lo - 1, low) + 1 < v && t(`on its left side, there's a free place for elements ${left}`, "vasen"), !q.r && v + 1 < Math.min(hi + 1, high) && t(`on its right side, there's a free place for elements ${right}`, "oikea")].filter(Boolean);
       if (FI) return q.l ? `Solmun ${v} **vasemman alipuun** alkiot ovat ${left}. Oikeaa lasta ei ole.` : q.r ? `Solmun ${v} **oikean alipuun** alkiot ovat ${right}. Vasenta lasta ei ole.` : `Solmulla ${v} ei ole lapsia, joten se on lehti.`;
-      if (q.l) return `All elements in the **left subtree** of ${v} are ${left}. There's no right child${places.length ? `, so ${places[0]}` : ""}.`;
-      if (q.r) return `All elements in the **right subtree** of ${v} are ${right}. There's no left child${places.length ? `, so ${places[0]}` : ""}.`;
-      return `${v} has no children${places.length ? `, so ${places.join(", and ")}` : ""}.`;
+      if (q.l) return `The **left subtree** of ${v} contains only elements ${left}. There's no right child${places.length ? `: ${places[0]}` : ""}.`;
+      if (q.r) return `The **right subtree** of ${v} contains only elements ${right}. There's no left child${places.length ? `: ${places[0]}` : ""}.`;
+      return `The ${v} has no children${places.length > 1 ? `. Its left side is a free place for elements ${left}, and its right side for elements ${right}` : places.length ? `: ${places[0]}` : ""}.`;
     }
-    function say(f, n) {
-      const { x: v, at, job } = f, side = f.left ? t("left", "vasempaan") : t("right", "oikeaan");
+    function say(f) {
+      const { x: v, at, job } = f, n = size(f.root), side = f.left ? t("left", "vasempaan") : t("right", "oikeaan");
       if (f.p === "rest") return f.why ? `${sides(f.root, f.spot)} ${f.why}` : sides(f.root, f.spot);
       if (f.p === "go" && FI) return `Alkio ${at} on ${f.left ? "suurempi" : "pienempi"} kuin ${v}${f.stop ? `, mutta solmulla ei ole ${f.left ? "vasenta" : "oikeaa"} lasta.` : `, joten siirrytään ${side} lapseen.`}`;
-      if (f.p === "go" && job === "next") return f.left ? `${at} is larger than ${v}, so it may be the answer, and we **remember** it. ${f.stop ? "There's no left child." : "A smaller one could still be on the left."}` : `${at} isn't larger than ${v}, so we go to the right.${f.stop ? " But there's no right child." : ""}`;
+      if (f.p === "go" && job === "next") return f.left ? `Since ${at} is larger than ${v}, it may be the answer, and we **remember** it. ${f.stop ? "There's no left child." : "There could still be a smaller one on the left."}` : `${at} isn't larger than ${v}, so we go to the right.${f.stop ? " But there's no right child." : ""}`;
       if (f.p === "go") return `${v} is ${f.left ? "smaller" : "larger"} than ${at}, ${f.stop ? `but there's no ${side} child` : job === "add" ? `so its place is in the ${side} subtree` : `so it can only be in the ${side} subtree`}.`;
-      if (f.p === "hit") return t(`Here is the ${v}. The search has looked at **${f.seen.length} of the ${n} elements**.`, `Alkio ${v} löytyi. Haku kävi läpi ${plural(f.seen.length, "solmun", "solmua")}.`);
-      if (f.p === "same") return t(`The set already has the ${v}, so nothing changes.`, `Alkio ${v} on jo joukossa, joten sitä ei lisätä.`);
-      if (f.p === "miss") return job === "add" ? t(`The search for ${v} ends at a **free place**.`, `Haku päättyy **vapaaseen paikkaan**, joten alkiota ${v} ei ole vielä puussa.`) : t(`The search ends at a free place, so the set **doesn't have the ${v}**.`, `Haku päättyy, joten alkiota ${v} **ei ole joukossa**.`);
-      if (f.p === "new") return t(`This is exactly where the new node belongs, so **${v} becomes the ${side} child of ${f.up}**.`, `Alkio ${v} lisätään solmun ${f.up} **${f.left ? "vasemmaksi" : "oikeaksi"} lapseksi**.`);
-      return f.keep == null ? `No element on the way was larger than ${v}, so the result is ${inPython() ? "`None`" : "empty"}.` : `The search is over. The last element that we've remembered is **${f.keep}**, so this is the next larger one.`;
+      if (f.p === "hit") return t(`The search has found the ${v} after looking at **${f.seen.length} of the ${n} elements**.`, `Alkio ${v} löytyi. Haku kävi läpi ${plural(f.seen.length, "solmun", "solmua")}.`);
+      if (f.p === "same") return t(`The set already contains the ${v}, so nothing changes.`, `Alkio ${v} on jo joukossa, joten sitä ei lisätä.`);
+      if (f.p === "miss") return job === "add" ? t(`The search for ${v} ends at a **free place**.`, `Haku päättyy **vapaaseen paikkaan**, joten alkiota ${v} ei ole vielä puussa.`) : t(`The search ends at a free place, which means that the set **doesn't contain the ${v}**.`, `Haku päättyy, joten alkiota ${v} **ei ole joukossa**.`);
+      if (f.p === "new") return t(`This is exactly the place where the new node belongs: **${v} becomes the ${side} child of ${f.up}**.`, `Alkio ${v} lisätään solmun ${f.up} **${f.left ? "vasemmaksi" : "oikeaksi"} lapseksi**.`);
+      return f.keep == null ? `None of the elements on the way was larger than ${v}, so the result is ${inPython() ? "`None`" : "empty"}.` : `The search is over. The last element that we remembered was **${f.keep}**, which makes it the next larger one.`;
     }
 
     const rest = (root, spot, why, hold = 2.6) => ({ p: "rest", root, spot, why, hold });
     function opening() {
       if (mode === "set") return [rest(START, 5)];
       if (only) return [{ ...rest(START, 5), hold: 1.8 }, ...search(START, x, only)];
-      return [rest(START, 5, "You can also point at another node."), rest(START, 8, "The whole subtree of 8 is on the right side of 5."), ...search(START, 7, "contains"), ...search(START, 4, "contains"), ...search(START, 4, "add")];
+      return [rest(START, 5, "You can point at any other node."), rest(START, 8, "After all, this whole subtree is on the right side of 5."), ...search(START, 7, "contains"), ...search(START, 4, "contains"), ...search(START, 4, "add")];
     }
-    player = story(fig, opening(), draw, 1500);
+    player = story(fig, opening(), draw, 1500, say);
     const root = () => player.frames[player.i].root, spot = (key) => { if (key[0] === "n") draw({ p: "rest", root: root(), spot: +key.slice(1) }, false); };
     pointed(board, player, spot);
     board.pick((key) => { player.touched = true; player.pause(); spot(key); });
@@ -438,7 +440,7 @@ def _add(self, node, x):
 
   /* Removing an element. In a Finnish figure, the two elements change their places first, as the text says there. */
   function removing(fig) {
-    const ui = frame(fig, { title: t("What takes the place of a removed node?", "Alkion poistaminen") });
+    const ui = frame(fig, { title: t("Three ways to remove a node", "Alkion poistaminen") });
     const START = tree(FI ? "5(3(2),8(7,9))" : "5(3(2,4),8(7,9))"), B = column(fig, ui, 1, 10), { board, X } = B, show = facts(ui.stage);
     let player = null;
 
@@ -468,24 +470,24 @@ def _add(self, node, x):
     }
     function say(f) {
       const { p, x, by, child } = f;
-      if (p === "rest") return f.root ? t("A click on an element removes it from the tree.", "Voit poistaa puusta alkion klikkaamalla sitä.") : t("The set is empty now.", "Joukko on nyt tyhjä.");
-      if (p === "pick" && f.kids === 0) return t(`**${x} has no children**, so we can simply take it away.`, `Alkion ${x} solmulla **ei ole lapsia**, joten sen voi poistaa suoraan.`);
-      if (p === "pick" && f.kids === 1) return t(`**${x} has one child**. The child takes its place, together with everything that's below it.`, `Alkion ${x} solmulla on **yksi lapsi**, joka siirretään solmun tilalle.`);
-      if (p === "pick") return t(`**${x} has two children**, and there's only one place for the two of them. So we look for the next larger element.`, `Alkion ${x} solmulla on **kaksi lasta**, joten etsitään pienin alkiota ${x} suurempi alkio.`);
-      if (p === "gone") return child == null ? t(`The ${x} is gone, and nothing else has changed.`, `Alkio ${x} on poistettu, eikä muu puu muuttunut.`) : t(`${child} has moved up. No node has moved to the side, because the order of the other elements is still the same.`, `Alkio ${child} on nyt alkion ${x} paikalla.`);
+      if (p === "rest") return f.root ? t("A click on an element removes it from the tree.", "Voit poistaa puusta alkion klikkaamalla sitä.") : t("The set is now empty.", "Joukko on nyt tyhjä.");
+      if (p === "pick" && f.kids === 0) return t(`The **${x} has no children**, so its node can simply be taken away.`, `Alkion ${x} solmulla **ei ole lapsia**, joten sen voi poistaa suoraan.`);
+      if (p === "pick" && f.kids === 1) return t(`The **${x} has one child**, which takes its place together with everything below it.`, `Alkion ${x} solmulla on **yksi lapsi**, joka siirretään solmun tilalle.`);
+      if (p === "pick") return t(`The **${x} has two children**, but there's only one place for them. We therefore look for the next larger element.`, `Alkion ${x} solmulla on **kaksi lasta**, joten etsitään pienin alkiota ${x} suurempi alkio.`);
+      if (p === "gone") return child == null ? t(`The ${x} is gone, and the rest of the tree is unchanged.`, `Alkio ${x} on poistettu, eikä muu puu muuttunut.`) : t(`The ${child} has moved up. None of the nodes has moved to the side, since the order of the other elements is still the same.`, `Alkio ${child} on nyt alkion ${x} paikalla.`);
       if (p === "seek" && FI) return f.last ? `Pienin alkiota ${x} suurempi alkio on **${f.at}**, koska solmulla ei ole vasenta lasta.` : "Siirrytään kerran oikeaan lapseen ja sitten vasempaan lapseen niin kauan kuin mahdollista.";
-      if (p === "seek") return f.first && !f.last ? "It's the smallest element of the right subtree. So we go to the right once, and then to the left as long as there's a left child." : `${f.first ? "We go to the right once. " : ""}${f.at} has no left child, so it's the **smallest element** of the right subtree.`;
+      if (p === "seek") return f.first && !f.last ? "The next larger element is the smallest one in the right subtree. To find it, we go to the right once, and then to the left for as long as there's a left child." : `${f.first ? "We go to the right once. " : ""}The ${f.at} has no left child, which makes it the **smallest element** of the right subtree.`;
       if (p === "trade") return `Vaihdetaan keskenään alkiot ${x} ja ${by}.`;
-      if (p === "move") return `We write the ${by} into the node of ${x}. It's larger than everything on the left side, and smaller than everything else on the right side.`;
+      if (p === "move") return `The ${by} is written into the node of the ${x}. It's larger than everything on the left side and smaller than everything else on the right side.`;
       if (FI) return child == null ? `Nyt alkion ${x} solmulla ei ole lapsia, joten sen voi poistaa.` : `Nyt alkion ${x} solmulla on vain yksi lapsi, joten sen voi poistaa, ja ${child} siirtyy sen tilalle.`;
-      return child == null ? `Then we remove the old node of ${by}. It had no children, so this is easy.` : `Then we remove the old node of ${by}. It had only one child, so ${child} takes its place.`;
+      return child == null ? `The old node of the ${by} can now be removed. It had no children, so this is easy.` : `The old node of the ${by} can now be removed. Its only child, the ${child}, takes its place.`;
     }
     const opening = () => {
       const F = [{ p: "rest", root: START, hold: 1.5 }];
       for (const x of FI ? [5] : [2, 3, 5]) F.push(...removal(F[F.length - 1].root, x));
       return F;
     };
-    player = story(fig, opening(), draw, 1700);
+    player = story(fig, opening(), draw, 1700, say);
     board.pick((key) => {
       const f = player.frames[player.i], x = +key.slice(1), root = f.p === "move" || f.p === "trade" ? take(player.frames[player.i - (f.p === "move" || f.p === "trade" ? 1 : 0)].root, f.x) : f.root;
       if (key[0] === "n" && items(root).includes(x)) player.add([...removal(root, x), ...(size(root) === 1 ? [{ p: "rest", root: null }] : [])]);
@@ -524,7 +526,7 @@ def _add(self, node, x):
   function orders(fig) {
     const small = narrow(fig), W = small ? 420 : 800, H = small ? 366 : 408, XL = small ? 29 : 46, XR = small ? 326 : 668, MOST = 40, LOW = H - (small ? 24 : 26);
     const SIZES = [7, 15, 31, 63, 100, 200, 500, 1000], full = (n) => Math.floor(Math.log2(n));
-    const ui = frame(fig, { title: t("How high does the tree become?", "Kuinka korkea puusta tulee?"), tabs: [["one", t("One tree", "Yksi puu")], ["many", t("Many trees", "Monta puuta")]], tab: "one", onTab(key) { tab = key; view(); } });
+    const ui = frame(fig, { title: t("The same numbers in a different order", "Kuinka korkea puusta tulee?"), tabs: [["one", t("One tree", "Yksi puu")], ["many", t("Many trees", "Monta puuta")]], tab: "one", onTab(key) { tab = key; view(); } });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), TONES = range(32, (i) => ramp(i / 31));
     const lines = new Lines(board, TONES.map((c) => [`color-mix(in srgb, ${c} 62%, var(--fig))`, 1.3]), { fade: 0.02 }), points = new Points(board, [XL, 0, XR - XL, H], { palette: TONES, size: 1 });
     const shade = new Lines(board, [["color-mix(in srgb, var(--vz-c7) 22%, var(--fig))", 1]]);       // the whole tree, before its numbers arrive
@@ -626,16 +628,18 @@ def _add(self, node, x):
     }
     function clear() { if (!thick) return; thick = false; for (const q of [lines, shade]) q.set({ ends: [], kind: [] }); points.clear(); }
     function say(f) {
+      if (f.p === "many") return !f.end ? t(`Every tree gets the numbers from 1 to ${comma(f.n)} in another random order.`, `Jokaiseen puuhun lisätään luvut 1–${comma(f.n)} eri satunnaisessa järjestyksessä.`)
+        : t(`The highest of these ${comma(f.trees)} trees has the height **${f.most}**. In sorted order, the height would be ${comma(f.n - 1)}, ${f.n - 1 > Math.max(full(f.n) + (small ? 9 : 14), f.deep + 1) ? "which is far outside of the picture" : "at the right end of the scale"}.`, `Korkeimman puun korkeus on **${f.most}**. Jos alkiot lisättäisiin järjestyksessä, korkeus olisi ${comma(f.n - 1)}.`);
       const m = comma(f.n), low = full(Math.max(1, f.n)), { x: v, by } = f, h = f.p === "large" ? f.deep : height(f.root);
-      if (f.p === "grow" || (f.p === "large" && f.come < f.n)) return { random: t(`${m} numbers arrive in random order. Each one goes down from the root to its free place, and the colours show the depth.`, `${m} alkiota lisätään satunnaisessa järjestyksessä. Väri kertoo solmun syvyyden.`), sorted: t(`The same numbers arrive in sorted order. Each one is larger than all the earlier ones, so it goes to the right every time.`, `Samat alkiot lisätään järjestyksessä 1, 2, …, ${m}. Jokainen on suurempi kuin kaikki aiemmat, joten se menee aina oikealle.`), zigzag: t(`The numbers arrive from both ends: 1, ${m}, 2, ${comma(f.n - 1)} and so on. Each one lies between the two before it.`, `Alkiot lisätään vuorotellen molemmista päistä: 1, ${m}, 2, ${comma(f.n - 1)} ja niin edelleen.`) }[f.kind];
-      if (f.p === "full" || f.p === "large") return f.kind === "random" ? t(`In random order, the height is only **${comma(h)}**. The lowest possible height for ${m} numbers is ${low}, and a chain has the height ${comma(f.n - 1)}.`, `Satunnaisessa järjestyksessä korkeus on vain **${comma(h)}**. Pienin mahdollinen korkeus on ${low}, ja ketjun korkeus olisi ${comma(f.n - 1)}.`) : t(`The tree is a **chain** with the height ${comma(h)}, although the numbers are the same. A search may have to go through all of them.`, `Puusta tuli **ketju**, jonka korkeus on ${comma(h)}, vaikka alkiot ovat samat. Haku voi joutua käymään läpi ne kaikki.`);
+      if (f.p === "grow" || (f.p === "large" && f.come < f.n)) return { random: t(`${m} numbers arrive in random order. Each of them goes down from the root to its free place, and the colour shows its depth.`, `${m} alkiota lisätään satunnaisessa järjestyksessä. Väri kertoo solmun syvyyden.`), sorted: t(`The same numbers arrive in sorted order. Since every number is larger than all of the earlier ones, it goes to the right every time.`, `Samat alkiot lisätään järjestyksessä 1, 2, …, ${m}. Jokainen on suurempi kuin kaikki aiemmat, joten se menee aina oikealle.`), zigzag: t(`The numbers arrive from both ends: 1, ${m}, 2, ${comma(f.n - 1)} and so on. Every number lies between the two before it.`, `Alkiot lisätään vuorotellen molemmista päistä: 1, ${m}, 2, ${comma(f.n - 1)} ja niin edelleen.`) }[f.kind];
+      if (f.p === "full" || f.p === "large") return f.kind === "random" ? t(`In random order, the height is only **${comma(h)}**, compared to ${comma(f.n - 1)} for a chain. The lowest possible height for ${m} numbers is ${low}.`, `Satunnaisessa järjestyksessä korkeus on vain **${comma(h)}**. Pienin mahdollinen korkeus on ${low}, ja ketjun korkeus olisi ${comma(f.n - 1)}.`) : t(`The numbers are the same, but this time the tree is a **chain** with the height ${comma(h)}. A search may have to go through all of them.`, `Puusta tuli **ketju**, jonka korkeus on ${comma(h)}, vaikka alkiot ovat samat. Haku voi joutua käymään läpi ne kaikki.`);
       if (f.p === "way") return t(`On its way down, the ${v} is compared with ${plural(f.path.length, "element")}.`, `Alkiota ${v} verrataan matkalla ${plural(f.path.length, "alkioon", "alkioon")}.`);
-      if (f.p === "placed") return t(`The ${v} is at the depth ${f.path.length} now, and the height of the tree is ${h}.`, `Alkio ${v} on nyt syvyydellä ${f.path.length}, ja puun korkeus on ${h}.`);
-      if (f.p === "same") return t(`The tree already has the ${v}, so nothing changes.`, `Alkio ${v} on jo puussa, joten sitä ei lisätä.`);
-      if (f.p === "crowd") return t(`There's only space for ${MOST} numbers in this figure.`, `Kuvaan mahtuu vain ${MOST} alkiota.`);
+      if (f.p === "placed") return t(`The ${v} is now at the depth ${f.path.length}, and the height of the tree is ${h}.`, `Alkio ${v} on nyt syvyydellä ${f.path.length}, ja puun korkeus on ${h}.`);
+      if (f.p === "same") return t(`The tree already contains the ${v}, so nothing changes.`, `Alkio ${v} on jo puussa, joten sitä ei lisätä.`);
+      if (f.p === "crowd") return t(`There's only room for ${MOST} numbers in this figure.`, `Kuvaan mahtuu vain ${MOST} alkiota.`);
       if (f.p === "hit") return t(`The ${v} is at the depth ${f.path.length - 1}.`, `Alkio ${v} löytyi syvyydeltä ${f.path.length - 1}. Haku kävi läpi ${plural(f.path.length, "solmun", "solmua")}.`);
-      if (f.p === "miss") return t(`The tree doesn't have the ${v}.`, `Alkiota ${v} ei ole puussa. Haku kävi läpi ${plural(f.path.length, "solmun", "solmua")}.`);
-      if (f.p === "out") return by == null ? t(`The ${v} has no children, so we can simply take it away.`, `Alkion ${v} solmulla ei ole lapsia, joten sen voi poistaa suoraan.`) : f.two ? t(`The ${v} has two children, so the next larger element takes its place. This is the ${by}.`, `Alkion ${v} solmulla on kaksi lasta, joten sen tilalle siirretään pienin suurempi alkio ${by}.`) : t(`The ${v} has only one child, so the ${by} takes its place with everything below it.`, `Alkion ${v} solmulla on yksi lapsi, joten ${by} siirtyy sen tilalle.`);
+      if (f.p === "miss") return t(`The tree doesn't contain the ${v}.`, `Alkiota ${v} ei ole puussa. Haku kävi läpi ${plural(f.path.length, "solmun", "solmua")}.`);
+      if (f.p === "out") return by == null ? t(`The ${v} has no children, so its node can simply be taken away.`, `Alkion ${v} solmulla ei ole lapsia, joten sen voi poistaa suoraan.`) : f.two ? t(`The ${v} has two children, so its place is taken by the next larger element, the ${by}.`, `Alkion ${v} solmulla on kaksi lasta, joten sen tilalle siirretään pienin suurempi alkio ${by}.`) : t(`The ${v} has only one child, the ${by}, which takes its place together with everything below it.`, `Alkion ${v} solmulla on yksi lapsi, joten ${by} siirtyy sen tilalle.`);
       return t(`The ${v} is gone, and the height of the tree is ${Math.max(0, h)}.`, `Alkio ${v} on poistettu, ja puun korkeus on ${Math.max(0, h)}.`);
     }
 
@@ -665,8 +669,7 @@ def _add(self, node, x):
       L.push({ k: "low", t: "line", x: X(lo), y: foot, x2: X(lo), y2: Math.min(base - 74, foot - 8), c: "is-ok is-dash", g: 0 }, ...[t("lowest", "pienin"), t("possible", "mahdollinen")].map((s, i) => ({ k: `low${i}`, t: "text", x: X(lo), y: base - 100 + 15 * i, s, f: small ? 11 : 12.5, c: "is-ok" })));
       board.draw(L, instant);
       show([[t("trees", "puita"), comma(f.trees)], [t("numbers in each", "alkioita puussa"), comma(f.n)], [t("average height", "korkeus keskimäärin"), f.trees ? fixed(f.sum / f.trees, 1) : "–"]]);
-      ui.setCaption(!f.end ? t(`Each tree gets the numbers from 1 to ${comma(f.n)} in another random order.`, `Jokaiseen puuhun lisätään luvut 1–${comma(f.n)} eri satunnaisessa järjestyksessä.`)
-        : t(`The highest of these ${comma(f.trees)} trees has the height **${f.most}**. In sorted order, it would be ${comma(f.n - 1)}, far outside of the picture.`, `Korkeimman puun korkeus on **${f.most}**. Jos alkiot lisättäisiin järjestyksessä, korkeus olisi ${comma(f.n - 1)}.`));
+      ui.setCaption(say(f));
     }
 
     const T = tools(ui), order = T.toggle(t("Order", "Järjestys"), [["random", t("Random", "Satunnainen")], ["sorted", t("Sorted", "Suuruusjärjestys")], ["zigzag", t("From both ends", "Molemmista päistä")]], kind, (key) => { kind = key; again.hidden = key !== "random"; replay(player, arrive()); });
@@ -681,7 +684,7 @@ def _add(self, node, x):
       for (const el of [field.el, ...edits]) el.hidden = !little;
       if (player) (changed ? swap : replay)(player, one ? arrive() : many());
     }
-    player = story(fig, arrive(), draw, 260);
+    player = story(fig, arrive(), draw, 260, say);
     order.el.hidden = false; more.hidden = true;
     player.playWhenVisible();
   }
@@ -761,7 +764,7 @@ def rotate_right(node):
     const small = narrow(fig), W = small ? 420 : 800, TOP = small ? 52 : 60, LEVELS = { case1: 4, case2: 4 }[mode] || 6, DY = small ? 36 : mode === "rotation" ? 45 : 56, R = small ? 15 : 22, ROW = TOP + LEVELS * DY + (small ? 44 : 52), H = ROW + (small ? 18 : 22);
     const COLUMN = mode === "case1" ? { A: 0, x: 1, B: 2, y: 3, C: 4, z: 5, D: 6 } : mode === "case2" ? { A: 0, x: 1, B: 2, z: 3, C: 4, y: 5, D: 6 } : { A: 0, x: 1, B: 3, "B₁": 2, z: 3, "B₂": 4, y: 5, C: 6 };
     const X = (id) => (small ? 48 : 139) + COLUMN[id] * (small ? 54 : 87), Y = (d) => TOP + d * DY, KIND = { A: "is-c0", B: "is-c3", "B₁": "is-c3", "B₂": "is-c3", C: mode === "rotation" ? "is-c6" : "is-c1", D: "is-c6" };
-    const ui = frame(fig, { title: { rotation: t("What moves in a rotation?", "Kierto"), case1: "Tapaus 1: yksi kierto", case2: "Tapaus 2: kaksi kiertoa" }[mode], split: !FI });
+    const ui = frame(fig, { title: { rotation: t("The parts that move in a rotation", "Kierto"), case1: "Tapaus 1: yksi kierto", case2: "Tapaus 2: kaksi kiertoa" }[mode], split: !FI });
     const board = new Board(ui, W, H, { min: small ? 0 : 600 }), show = facts(ui.stage), program = FI ? { show() {}, set() {} } : new Program(ui, TURN);
     const high = { A: 1, B: 1, C: 2 };
     let player = null, form = "left";
@@ -797,7 +800,7 @@ def rotate_right(node):
     // What the heights at a node say about the rule.
     function rule(root, id) {
       const q = plan(root).at.get(id).q, a = deep(q.l), b = deep(q.r), gap = Math.abs(a - b);
-      return gap > 1 ? t(`The two sides of ${id} have the heights ${a} and ${b}. They differ by ${gap}, so the rule is **broken** at ${id}.`, `Solmun ${id} alipuiden korkeudet ovat ${a} ja ${b}. Ero on ${gap}, joten ehto **ei ole voimassa**.`) : t(`The two sides of ${id} have the heights ${a} and ${b}, so the rule holds at ${id}.`, `Solmun ${id} alipuiden korkeudet ovat ${a} ja ${b}, joten ehto on voimassa.`);
+      return gap > 1 ? t(`The two sides of ${id} have the heights ${a} and ${b}. Since they differ by ${gap}, the rule is **broken** at ${id}.`, `Solmun ${id} alipuiden korkeudet ovat ${a} ja ${b}. Ero on ${gap}, joten ehto **ei ole voimassa**.`) : t(`The two sides of ${id} have the heights ${a} and ${b}, so the rule holds at ${id}.`, `Solmun ${id} alipuiden korkeudet ovat ${a} ja ${b}, joten ehto on voimassa.`);
     }
     const all = (root) => ["x", "y", "z"].every((id) => { const p = plan(root).at.get(id); return !p || Math.abs(deep(p.q.l) - deep(p.q.r)) < 2; });
 
@@ -806,21 +809,21 @@ def rotate_right(node):
       const left = way === "left", A = part("A", high.A), B = part("B", high.B), C = part("C", high.C), before = left ? knot("x", A, knot("y", B, C)) : knot("y", knot("x", A, B), C), after = turn(before, left ? "x" : "y", way);
       const [p, c, up, down] = left ? ["x", "y", "C", "A"] : ["y", "x", "A", "C"], to = t(way, left ? "vasemmalle" : "oikealle"), side = left ? t("right", "oikea") : t("left", "vasen");
       const F = [{ root: before, cap: rule(before, p), code: way, hold: 2 }];
-      if (!FI) F.push({ root: before, names: { [p]: "node", [c]: "child", at: p }, cap: `We do a rotation to the ${to} at ${p}. The ${side} child ${c} will take the place of ${p}.`, code: way, mark: "child", up: c, hold: 1.6 });
-      F.push({ root: before, loose: [[p, left ? "A" : "C"], [p, "B"], [c, left ? "C" : "A"]], moved: "B", names: FI ? null : { [p]: "node", [c]: "child", at: p }, plain: true, code: way, mark: "inner", hold: 1.8, cap: t(`The subtree B moves from ${c} to ${p}. Its elements are between x and y, so it can be on the ${side} side of ${p}.`, `Alipuu B siirtyy solmulta ${c} solmulle ${p}. Sen alkiot ovat solmujen x ja y välissä.`) });
-      F.push({ root: after, was: before, code: way, mark: "turn", up: c, hold: 2, cap: t(`Now ${p} is below ${c}. ${up} has moved up, ${down} has moved down, and **B has stayed at its depth**. No part has moved to the side, so the order is still the same.`, `Nyt ${c} on ylempänä. Alipuu ${up} nousi, ${down} laski, ja **B pysyi samalla syvyydellä**. Mikään ei siirtynyt sivusuunnassa, joten järjestys on sama.`) });
-      if (!all(before) || !all(after)) F.push({ ...F[F.length - 1], mark: "", hold: 1.6, cap: all(after) ? t("The heights differ by at most 1 now, so the rule **holds again**.", "Korkeuksien ero on nyt kaikkialla enintään 1, joten ehto on **jälleen voimassa**.") : ["x", "y"].map((id) => [id, plan(after).at.get(id).q]).filter(([, q]) => Math.abs(deep(q.l) - deep(q.r)) > 1).map(([id]) => rule(after, id)).slice(0, 1)[0] });
+      if (!FI) F.push({ root: before, names: { [p]: "node", [c]: "child", at: p }, cap: `With a rotation to the ${to} at ${p}, the ${side} child ${c} will take the place of ${p}.`, code: way, mark: "child", up: c, hold: 1.6 });
+      F.push({ root: before, loose: [[p, left ? "A" : "C"], [p, "B"], [c, left ? "C" : "A"]], moved: "B", names: FI ? null : { [p]: "node", [c]: "child", at: p }, plain: true, code: way, mark: "inner", hold: 1.8, cap: t(`The subtree B moves from ${c} to ${p}. Its elements lie between x and y, so it also fits on the ${side} side of ${p}.`, `Alipuu B siirtyy solmulta ${c} solmulle ${p}. Sen alkiot ovat solmujen x ja y välissä.`) });
+      F.push({ root: after, was: before, code: way, mark: "turn", up: c, hold: 2, cap: t(`Now ${p} is below ${c}. ${up} has moved up and ${down} has moved down, while **B is still at the same depth**. None of the parts has moved to the side, so the order hasn't changed.`, `Nyt ${c} on ylempänä. Alipuu ${up} nousi, ${down} laski, ja **B pysyi samalla syvyydellä**. Mikään ei siirtynyt sivusuunnassa, joten järjestys on sama.`) });
+      if (!all(before) || !all(after)) F.push({ ...F[F.length - 1], mark: "", hold: 1.6, cap: all(after) ? t("The heights now differ by at most 1, so the rule **holds again**.", "Korkeuksien ero on nyt kaikkialla enintään 1, joten ehto on **jälleen voimassa**.") : ["x", "y"].map((id) => [id, plan(after).at.get(id).q]).filter(([, q]) => Math.abs(deep(q.l) - deep(q.r)) > 1).map(([id]) => rule(after, id)).slice(0, 1)[0] });
       return F;
     }
     // The case in which B is the higher one.
     function other() {
       const A = part("A", 1), C = part("C", 1), T0 = knot("x", A, knot("y", part("B", 2), C)), T1 = turn(T0, "x", "left"), T2 = knot("x", A, knot("y", knot("z", part("B₁", 1), part("B₂", 0)), C)), T3 = turn(T2, "y", "right"), T4 = turn(T3, "x", "left");
       return [
-        { root: T0, code: "left", hold: 2.2, cap: "The right side of x is too high again. But now B is higher than C." },
-        { root: T1, was: T0, up: "y", code: "left", mark: "turn", hold: 2.4, cap: "One rotation to the left **doesn't help**, because B stays at its depth. Now the rule is broken at y." },
-        { root: T2, code: "right", hold: 2.4, cap: "So we go back and look into B. Its root is z, and one of its two sides is the higher one." },
+        { root: T0, code: "left", hold: 2.2, cap: "The right side of x is too high again, but this time B is higher than C." },
+        { root: T1, was: T0, up: "y", code: "left", mark: "turn", hold: 2.4, cap: "Since B stays at its depth, one rotation to the left **doesn't help**: the rule is now broken at y." },
+        { root: T2, code: "right", hold: 2.4, cap: "We therefore go back and look into B. Its root is z, and one of its two sides is the higher one." },
         { root: T3, was: T2, up: "z", code: "right", mark: "turn", hold: 2.4, cap: "First, a rotation to the **right at y** lifts z. After this, the outer side is the higher one." },
-        { root: T4, was: T3, up: "z", code: "left", mark: "turn", hold: 2, cap: "Then a rotation to the **left at x** works. z is the root now, and the rule holds everywhere." },
+        { root: T4, was: T3, up: "z", code: "left", mark: "turn", hold: 2, cap: "Now a rotation to the **left at x** works: z becomes the root, and the rule holds everywhere." },
       ];
     }
     function cases() {
@@ -908,18 +911,18 @@ def rotate_right(node):
   // What the steps of visit() say, in both languages.
   function tell(f) {
     const { p, v, at, names: n, right, inner, seen } = f, [a, b] = [f.a, f.b].map((x) => num(x)), h = Math.max(0, H(f.root)), up = seen[seen.length - 1];
-    if (p === "down") return t(`${v} is ${v < at ? "smaller" : "larger"} than ${at}, so it goes to the ${v < at ? "left" : "right"}.`, `Alkio ${v} on ${v < at ? "pienempi" : "suurempi"} kuin ${at}, joten siirrytään ${v < at ? "vasempaan" : "oikeaan"} lapseen.`);
-    if (p === "same") return t(`The tree already has the ${v}, so nothing changes.`, `Alkio ${v} on jo puussa, joten sitä ei lisätä.`);
-    if (p === "none") return `The tree doesn't have the ${v}.`;
-    if (p === "new") return up == null ? t(`The tree is empty, so ${v} becomes the root.`, `Puu on tyhjä, joten alkiosta ${v} tulee juuri.`) : t(`${v} takes the free place on the ${v < up ? "left" : "right"} side of ${up}. Now we go back to the root and look at the two heights at each node.`, `Alkio ${v} on nyt solmun ${up} ${v < up ? "vasempana" : "oikeana"} lapsena. Seuraavaksi kuljetaan ylöspäin juureen ja päivitetään korkeudet.`);
-    if (p === "out") return `The ${v} leaves the tree in the same way as in a simple search tree.`;
-    if (p === "gone") return `${f.by == null ? "Its node is gone." : `The next larger element ${f.by} has taken its place.`} Now we go back to the root and look at the two heights at each node.`;
-    if (p === "up") return t(`At ${at}, the heights are ${a} and ${b}, so the rule holds.`, `Solmussa ${at} alipuiden korkeudet ovat ${a} ja ${b}, joten ehto on voimassa.`);
-    if (p === "broken") return t(`At ${n.x}, the heights are ${a} and ${b}, so the rule is **broken**. In the ${right ? "right" : "left"} subtree, the ${inner ? "inner side is the higher one, so we need **two rotations**" : "outer side is the higher one, so **one rotation** is enough"}.`, `Solmussa ${n.x} alipuiden korkeudet ovat ${a} ja ${b}, joten ehto **ei ole voimassa**. Tässä x=${n.x}, y=${n.y} ja z=${n.z}.`);
-    if (p === "first") return t(`The first rotation is at ${n.y}, to the ${right ? "right" : "left"}. It lifts ${n.z}, so that the outer side is the higher one now.`, `Ensin tehdään kierto, jossa solmu **${n.z} nostetaan solmun ${n.y} yli**.`);
-    if (p === "single") return t(`A rotation to the ${right ? "left" : "right"} at ${n.x} lifts ${n.y}, and the rule **holds again**.`, `Kierto **nostaa solmun ${n.y} solmun ${n.x} yli**, ja ehto on jälleen voimassa.`);
-    if (p === "second") return t(`The second rotation is at ${n.x}, to the ${right ? "left" : "right"}. ${n.z} is above both of them now, and the rule **holds again**.`, `Sitten tehdään kierto, jossa solmu **${n.z} nostetaan solmun ${n.x} yli**. Ehto on jälleen voimassa.`);
-    return t(`The rule holds everywhere, and the height of the tree is **${h}**.${f.turns ? ` It took ${plural(f.turns, "rotation")}.` : ""}`, `Ehto on voimassa kaikissa solmuissa, ja puun korkeus on **${h}**.`);
+    if (p === "down") return t(`The ${v} goes down to its free place, as in every search tree.`, `Alkio ${v} on ${v < at ? "pienempi" : "suurempi"} kuin ${at}, joten siirrytään ${v < at ? "vasempaan" : "oikeaan"} lapseen.`);
+    if (p === "same") return t(`The tree already contains the ${v}, so nothing changes.`, `Alkio ${v} on jo puussa, joten sitä ei lisätä.`);
+    if (p === "none") return `The tree doesn't contain the ${v}.`;
+    if (p === "new") return up == null ? t(`The tree is empty, so the ${v} becomes the root.`, `Puu on tyhjä, joten alkiosta ${v} tulee juuri.`) : t(`The ${v} takes the free place on the ${v < up ? "left" : "right"} side of ${up}. On the way back to the root, we now check the two heights at every node.`, `Alkio ${v} on nyt solmun ${up} ${v < up ? "vasempana" : "oikeana"} lapsena. Seuraavaksi kuljetaan ylöspäin juureen ja päivitetään korkeudet.`);
+    if (p === "out") return `The ${v} is removed in the same way as from a simple search tree.`;
+    if (p === "gone") return `${f.by == null ? "Its node is gone." : `The next larger element ${f.by} has taken its place.`} On the way back to the root, we now check the two heights at every node.`;
+    if (p === "up") return t("The two heights at this node differ by at most 1, so the rule holds here.", `Solmussa ${at} alipuiden korkeudet ovat ${a} ja ${b}, joten ehto on voimassa.`);
+    if (p === "broken") return t(`At ${n.x}, the heights are ${a} and ${b}, so the rule is **broken**. The ${inner ? "inner" : "outer"} side of the ${right ? "right" : "left"} subtree is the higher one, which means that ${inner ? "we need **two rotations**" : "**one rotation** is enough"}.`, `Solmussa ${n.x} alipuiden korkeudet ovat ${a} ja ${b}, joten ehto **ei ole voimassa**. Tässä x=${n.x}, y=${n.y} ja z=${n.z}.`);
+    if (p === "first") return t(`The first rotation, to the ${right ? "right" : "left"} at ${n.y}, lifts the ${n.z}. After this, the outer side is the higher one.`, `Ensin tehdään kierto, jossa solmu **${n.z} nostetaan solmun ${n.y} yli**.`);
+    if (p === "single") return t(`A rotation to the ${right ? "left" : "right"} at ${n.x} lifts the ${n.y}, and the rule **holds again**.`, `Kierto **nostaa solmun ${n.y} solmun ${n.x} yli**, ja ehto on jälleen voimassa.`);
+    if (p === "second") return t(`The second rotation, to the ${right ? "left" : "right"} at ${n.x}, puts the ${n.z} above both of them. The rule **holds again**.`, `Sitten tehdään kierto, jossa solmu **${n.z} nostetaan solmun ${n.x} yli**. Ehto on jälleen voimassa.`);
+    return t(`The rule holds everywhere, and the height of the tree is **${h}**.${f.turns ? ` This took ${plural(f.turns, "rotation")}.` : ""}`, `Ehto on voimassa kaikissa solmuissa, ja puun korkeus on **${h}**.`);
   }
   const mood = (f) => (v) => {      // the colour of a node in a step
     const n = f.names;
@@ -936,6 +939,7 @@ def rotate_right(node):
     const ui = frame(fig, { title: { e1: "AVL-puu ennen lisäystä", e2: "Alkion 9 lisääminen", e3: "Kierto", e4: "Alkion 6 lisääminen", e5: "Ensimmäinen kierto", e6: "Toinen kierto" }[mode] });
     const small = narrow(fig), W = small ? 420 : 800, R = small ? 15 : 21, STEP = small ? 40 : 74, TOP = small ? 54 : 60, DY = small ? 58 : 68, ROW = TOP + 3 * DY + (small ? 46 : 54), CELL = small ? 28 : 38, board = new Board(ui, W, ROW + CELL / 2 + 6, { min: 0 }), X = (v) => W / 2 + (v - 5.5) * STEP;
     const six = mode > "e3", all = visit(grown(tree(START)), six ? 6 : 9), at = (p) => all.findIndex((f) => f.p === p), [from, to] = { e2: [0, at("broken")], e3: [at("broken"), at("single")], e4: [0, at("broken")], e5: [at("broken"), at("first")], e6: [at("first"), at("second")] }[mode] || [0, 0];
+    const words = (f) => (f.p === "rest" ? "Tasapainoehto on voimassa kaikissa solmuissa. Solmun yläpuolella ovat vasemman ja oikean alipuun korkeudet, ja tyhjän alipuun korkeus on −1." : tell(f));
     const frames = mode === "e1" ? [{ p: "rest", root: grown(tree(START)) }] : all.slice(from, to + 1);
     const player = film(fig, frames.map((f) => ({ ...f, hold: { broken: 1.8, new: 1.5, down: 0.8 }[f.p] || 1 })), 1200, (f, instant) => {
       const L = [], tone = mood(f), has = new Map(walk(f.root).map((q) => [q.v, q.depth])), Y = (d) => TOP + d * DY;
@@ -943,8 +947,8 @@ def rotate_right(node):
       for (let v = 1; v <= 10; v++) L.push(has.has(v) ? { k: `c${v}`, t: "cell", x: X(v), y: ROW, w: CELL, h: CELL, r: 8, s: String(v), f: small ? 14 : 17, c: tone(v), g: 0, z: 0.3 } : { k: `t${v}`, t: "cell", x: X(v), y: ROW, w: small ? 18 : 22, h: small ? 18 : 22, r: 5, s: String(v), f: 12, c: "is-slot is-thin", o: 0.9 });
       L.push(...crowned(f.root, { at: (v, d) => [X(v), Y(d)], R, f: small ? 15 : 19, small, tone, names: ["broken", "first", "single", "second"].includes(f.p) ? f.names : null, was: f.was, ring: f.p === "rest" ? null : f.p === "broken" ? f.names.x : f.at, seen: f.p === "down" ? f.seen : [] }));
       board.draw(L, instant);
-      ui.setCaption(f.p === "rest" ? "Tasapainoehto on voimassa kaikissa solmuissa. Solmun yläpuolella ovat vasemman ja oikean alipuun korkeudet, ja tyhjän alipuun korkeus on −1." : tell(f));
-    });
+      ui.setCaption(words(f));
+    }, words);
     player.playWhenVisible();
   }
 
@@ -1034,7 +1038,7 @@ def rebalance(node):
      already, so the rotations are the only thing that moves a node, and they move it only up and down. */
   function playground(fig) {
     const small = narrow(fig), W = small ? 420 : 800, PAD = small ? 8 : 34, ROW = small ? 322 : 372, H1 = ROW + (small ? 26 : 30), MOST = 40, ALL = 31;
-    const ui = frame(fig, { title: t("How does an AVL tree stay low?", "AVL-puu pysyy matalana"), split: !FI, tabs: [["tree", t("One tree", "Yksi puu")], ["least", t("The fewest nodes", "Vähiten solmuja")]], tab: "tree", onTab(key) { tab = key; view(); } });
+    const ui = frame(fig, { title: t("An AVL tree after every change", "AVL-puu pysyy matalana"), split: !FI, tabs: [["tree", t("One tree", "Yksi puu")], ["least", t("The fewest nodes", "Vähiten solmuja")]], tab: "tree", onTab(key) { tab = key; view(); } });
     const board = new Board(ui, W, H1, { min: 0 }), show = facts(ui.stage), program = FI ? { show() {}, set() {} } : new Program(ui, REPAIR);
     let tab = "tree", player = null, x = 10, seed = 4;
 
@@ -1090,18 +1094,20 @@ def rebalance(node):
       program.show(["down", "new", "same", "rest"].includes(f.p) ? "add" : "rebalance");
       program.set(f.p === "down" ? (f.v < f.at ? "left" : "right") : f.p === "new" ? "new" : f.p === "up" || (f.fast && f.p === "done" && !f.turns) ? "up" : f.p === "broken" ? (f.right ? "R" : "L") : f.p === "first" ? (f.right ? "Ri" : "Li") : f.p === "single" || f.p === "second" ? (f.right ? "Ro" : "Lo") : "");
       show([[t("elements", "alkioita"), count], [t("height", "korkeus"), count ? now : "–"], [t("highest possible", "suurin mahdollinen"), count ? highest(count) : "–"], [t("rotations", "kiertoja"), f.turned]]);
-      ui.setCaption(say(f, count, now));
+      ui.setCaption(say(f));
     }
-    function say(f, n, h) {
-      if (f.p === "rest") return t("The beam above a node shows the heights of its two subtrees, and it goes down at the higher side. An empty subtree has the height −1.", "Solmun yläpuolella ovat sen alipuiden korkeudet, ja vaaka kallistuu korkeamman alipuun puolelle. Tyhjän alipuun korkeus on −1.");
+    function say(f) {
+      if (f.p === "least") return few(f.h);
+      const n = size(f.root), h = Math.max(0, height(f.root));
+      if (f.p === "rest") return t("The beam above a node shows the heights of its two subtrees, and goes down on the higher side. An empty subtree has the height −1.", "Solmun yläpuolella ovat sen alipuiden korkeudet, ja vaaka kallistuu korkeamman alipuun puolelle. Tyhjän alipuun korkeus on −1.");
       if (f.p === "all") {
         const low = Math.floor(Math.log2(n));
-        return f.kind === "random" ? t(`The numbers arrived in random order. The height is **${h}** after ${plural(f.turned, "rotation")}, and the lowest possible height is ${low}.`, `Alkiot lisättiin satunnaisessa järjestyksessä. Korkeus on **${h}**, ja kiertoja tehtiin ${f.turned}. Pienin mahdollinen korkeus on ${low}.`)
-          : t(`The numbers arrived in sorted order, and the height is only **${h}** after ${plural(f.turned, "rotation")}. Without rotations, the tree would be a chain with the height ${n - 1}.`, `Alkiot lisättiin suuruusjärjestyksessä, mutta korkeus on vain **${h}**. Kiertoja tehtiin ${f.turned}. Ilman kiertoja puu olisi ketju, jonka korkeus on ${n - 1}.`);
+        return f.kind === "random" ? t(`After ${plural(f.turned, "rotation")}, the height is **${h}**. The lowest possible height for these numbers is ${low}.`, `Alkiot lisättiin satunnaisessa järjestyksessä. Korkeus on **${h}**, ja kiertoja tehtiin ${f.turned}. Pienin mahdollinen korkeus on ${low}.`)
+          : t(`After ${plural(f.turned, "rotation")}, the height is only **${h}**, although the numbers arrived in sorted order. Without the rotations, the tree would be a chain with the height ${n - 1}.`, `Alkiot lisättiin suuruusjärjestyksessä, mutta korkeus on vain **${h}**. Kiertoja tehtiin ${f.turned}. Ilman kiertoja puu olisi ketju, jonka korkeus on ${n - 1}.`);
       }
-      if (f.fast || f.p === "none yet") return f.kind === "random" ? t(`The numbers from 1 to ${ALL} arrive in random order. Where the rule is broken, the beam turns red, and a rotation repairs the tree.`, `Luvut 1–${ALL} lisätään satunnaisessa järjestyksessä. Kun ehto ei ole voimassa, vaaka muuttuu punaiseksi ja kierto korjaa puun.`)
-        : t(`The numbers from 1 to ${ALL} arrive in sorted order, which is the worst case for a simple search tree. The right side becomes too high again and again, and a rotation to the left repairs it.`, `Luvut 1–${ALL} lisätään suuruusjärjestyksessä, mikä on pahin tapaus tavalliselle binäärihakupuulle. Oikea alipuu kasvaa aina uudelleen liian korkeaksi, ja kierto korjaa puun.`);
-      if (f.p === "crowd") return t(`There's only space for ${MOST} numbers in this figure.`, `Kuvaan mahtuu vain ${MOST} alkiota.`);
+      if (f.fast || f.p === "none yet") return f.kind === "random" ? t(`The numbers from 1 to ${ALL} arrive in random order. Wherever the rule is broken, the beam turns red, and a rotation repairs the tree.`, `Luvut 1–${ALL} lisätään satunnaisessa järjestyksessä. Kun ehto ei ole voimassa, vaaka muuttuu punaiseksi ja kierto korjaa puun.`)
+        : t(`The numbers from 1 to ${ALL} arrive in sorted order, the worst case for a simple search tree. The right side becomes too high again and again, and is repaired by a rotation to the left.`, `Luvut 1–${ALL} lisätään suuruusjärjestyksessä, mikä on pahin tapaus tavalliselle binäärihakupuulle. Oikea alipuu kasvaa aina uudelleen liian korkeaksi, ja kierto korjaa puun.`);
+      if (f.p === "crowd") return t(`There's only room for ${MOST} numbers in this figure.`, `Kuvaan mahtuu vain ${MOST} alkiota.`);
       return tell(f);
     }
 
@@ -1158,14 +1164,17 @@ def rebalance(node):
       }
       board.draw(L, instant);
       show([[t("height", "korkeus"), i], [t("fewest nodes", "vähiten solmuja"), FEWEST[i]], [t("nodes of a full tree", "täydessä puussa"), 2 ** (i + 1) - 1]]);
+      ui.setCaption(few(i));
+    }
+    function few(i) {
       const [n, a, b] = [FEWEST[i], FEWEST[i - 1], FEWEST[i - 2]];
-      ui.setCaption(!i ? t("A tree with the height 0 is a single node, so f(0) = **1**.", "Puussa, jonka korkeus on 0, on yksi solmu, joten f(0) = **1**.")
-        : i === 1 ? t("For the height 1, we need one more node. The other side can stay empty, so f(1) = **2**.", "Kun korkeus on 1, tarvitaan vähintään kaksi solmua. Toinen alipuu voi olla tyhjä, joten f(1) = **2**.")
-          : i < LEAN.length - 1 ? t(`For the height ${i}, one side needs the height ${i - 1}. Because of the rule, the other side has at least the height ${i - 2}. With the root, this gives us ${a} + ${b} + 1 = **${n}** nodes.`, `Kun korkeus on ${i}, toisen alipuun korkeus on ${i - 1}, ja ehdon vuoksi toisen korkeus on ainakin ${i - 2}. Juuren kanssa solmuja on ${a} + ${b} + 1 = **${n}**.`)
-            : t(`A tree with the height ${i - 2} needs at least ${b} nodes, and one with the height ${i} needs **${n}**. The number more than doubles whenever the height grows by 2, so the height of a tree with n nodes is at most 2 log₂ n.`, `Kun korkeus on ${i - 2}, solmuja on vähintään ${b}, ja kun korkeus on ${i}, niitä on vähintään **${n}**. Määrä yli kaksinkertaistuu aina, kun korkeus kasvaa kahdella, joten korkeus on enintään 2 log₂ n.`));
+      return !i ? t("A tree with the height 0 is a single node, so f(0) = **1**.", "Puussa, jonka korkeus on 0, on yksi solmu, joten f(0) = **1**.")
+        : i === 1 ? t("The height 1 takes one more node. Since the other side can stay empty, f(1) = **2**.", "Kun korkeus on 1, tarvitaan vähintään kaksi solmua. Toinen alipuu voi olla tyhjä, joten f(1) = **2**.")
+          : i < LEAN.length - 1 ? t(`For the height ${i}, one side must have the height ${i - 1}. By the rule, the other side then has at least the height ${i - 2}. Together with the root, this makes ${a} + ${b} + 1 = **${n}** nodes.`, `Kun korkeus on ${i}, toisen alipuun korkeus on ${i - 1}, ja ehdon vuoksi toisen korkeus on ainakin ${i - 2}. Juuren kanssa solmuja on ${a} + ${b} + 1 = **${n}**.`)
+            : t(`The height ${i - 2} takes at least ${b} nodes, and the height ${i} at least **${n}**. Whenever the height grows by 2, this number more than doubles, so a tree with n nodes has at most the height 2 log₂ n.`, `Kun korkeus on ${i - 2}, solmuja on vähintään ${b}, ja kun korkeus on ${i}, niitä on vähintään **${n}**. Määrä yli kaksinkertaistuu aina, kun korkeus kasvaa kahdella, joten korkeus on enintään 2 log₂ n.`);
     }
     board.pick((key) => { if (tab === "least" && /^t\d$/.test(key)) swap(player, fewest(), +key.slice(1)); });
-    player = story(fig, example(9), draw, 1100);
+    player = story(fig, example(9), draw, 1100, say);
     player.playWhenVisible();
   }
 
@@ -1216,7 +1225,7 @@ def update(node):
 
   register("tree-sizes", (fig) => {
     const small = narrow(fig), W = small ? 420 : 800, PAD = small ? 6 : 26, ROW = small ? 262 : 316, MOST = 20, LIST = [17, 23, 28, 31, 36, 40, 44, 49, 53, 57, 62, 68, 71, 75, 80];
-    const ui = frame(fig, { title: "Which element is at the index k?", split: true }), board = new Board(ui, W, ROW + (small ? 94 : 106), { min: 0 }), show = facts(ui.stage), program = new Program(ui, BY_INDEX);
+    const ui = frame(fig, { title: "The element at the index k", split: true }), board = new Board(ui, W, ROW + (small ? 94 : 106), { min: 0 }), show = facts(ui.stage), program = new Program(ui, BY_INDEX);
     const full = (list) => { if (!list.length) return null; const m = list.length >> 1; return note({ v: list[m], l: full(list.slice(0, m)), r: full(list.slice(m + 1)) }); };
     let player = null, k = 9, x = 50;
 
@@ -1293,31 +1302,31 @@ def update(node):
       program.show(job === "add" ? "update" : "find");
       program.set(job === "find" ? { rest: "", left: "left", right: "right", cut: "cut", hit: "hit" }[p] : job === "add" && p !== "down" && p !== "same" && p !== "new" && p !== "broken" ? "size" : "");
       show(job === "find" ? [["elements left", hi - lo + 1], ["k", f.k], ["nodes visited", seen.size]] : job === "rank" ? [["elements", n], [`smaller than ${f.v}`, p === "sum" ? f.count : `${f.count} so far`], ["nodes visited", seen.size]] : [["elements", list.length], ["height", H(root)], ["sizes that changed", f.changed || 0]]);
-      ui.setCaption(say(f, now));
+      ui.setCaption(say(f));
     }
-    function say(f, now) {
+    function say(f) {
       const { p, at, smaller: s, k, lo } = f, els = (m) => plural(m, "element");
       if (f.job === "find") {
-        if (p === "rest") return `The small number above a node is the size of its subtree. We look for the element at the index **${f.start}**.`;
+        if (p === "rest") return `The small number above a node is the size of its subtree. We're looking for the element at the index **${f.start}**.`;
         const left = s ? `The left subtree of ${at} has ${els(s)}` : `${at} has no left subtree`;
         if (p === "right") return `${left}. Since ${k} > ${s}, the answer is on the right side.`;
         if (p === "left") return `${left}. Since ${k} < ${s}, the answer is one of them, and the index stays the same.`;
-        if (p === "cut") return `We leave out ${s ? `${s === 1 ? "this element" : `these ${s} elements`} and ${at} itself` : `only ${at}`}. In the rest, the answer has the index ${k + s + 1} − ${s} − 1 = **${k}**.`;
-        return `${left}, and k is also ${k}. So the answer is **${at}** itself.${lo ? ` In the whole list, it's at the index ${f.start}.` : ""}`;
+        if (p === "cut") return `Without ${s ? `${s === 1 ? "this element" : `these ${s} elements`} and ${at} itself` : `the ${at}`}, the answer has the index ${k + s + 1} − ${s} − 1 = **${k}**.`;
+        return `${left}, and k is also ${k}. This makes **${at}** the answer.${lo ? ` In the whole list, its index is ${f.start}.` : ""}`;
       }
       if (f.job === "rank") {
-        if (p === "more") return `${f.v} is larger than ${at}, so ${at} and its left subtree are smaller than ${f.v}. We add ${s} + 1.`;
-        if (p === "none") return `${f.v} is smaller than ${at}, so we go to the left and add nothing.`;
-        return `${s ? `We also add the ${s === 1 ? "one element" : `${s} elements`} in the left subtree of ${at}` : `${at} has no left subtree`}. So **${els(f.count)}** ${f.count === 1 ? "is" : "are"} smaller than ${at}, and this is its index.`;
+        if (p === "more") return `Since ${f.v} is larger than ${at}, the ${at} and its left subtree come before it. We add ${s} + 1.`;
+        if (p === "none") return `${f.v} is smaller than ${at}, so we go to the left without adding anything.`;
+        return `${s ? `We also add the ${s === 1 ? "one element" : `${s} elements`} in the left subtree of ${at}` : `${at} has no left subtree`}. In total, **${els(f.count)}** ${f.count === 1 ? "is" : "are"} smaller than ${at}, and this number is its index.`;
       }
-      if (p === "same") return `The tree already has the ${f.x}, so nothing changes.`;
-      if (p === "full") return `There's only space for ${MOST} numbers in this figure.`;
-      if (p === "down") return `${f.x} goes down to its free place, as in every search tree.`;
-      if (p === "new") return `${f.x} is a subtree with the size 1. On the way back to the root, the sizes above it are calculated again.`;
-      if (p === "up") return `The new size of ${at} is ${N(now.q.l)} + ${N(now.q.r)} + 1 = **${now.q.n}**.`;
+      if (p === "same") return `The tree already contains the ${f.x}, so nothing changes.`;
+      if (p === "full") return `There's only room for ${MOST} numbers in this figure.`;
+      if (p === "down") return `The ${f.x} goes down to its free place, as in every search tree.`;
+      if (p === "new") return `The ${f.x} is a subtree with the size 1. On the way back to the root, the sizes above it are calculated again.`;
+      if (p === "up") return `The size of a node is the sum of the sizes on its two sides, plus 1 for the node itself.`;
       if (p === "broken") return `At ${at}, the heights of the two sides differ by 2, so a rotation follows.`;
-      if (p === "done") return "Only the sizes on this path have changed. All the others are still right.";
-      return "The rotation also calculates the sizes of the nodes that have changed their children.";
+      if (p === "done") return "Only the sizes on this path have changed, and all of the others are still right.";
+      return "A rotation also has to calculate the sizes of the nodes whose children have changed.";
     }
 
     const T = tools(ui), slider = T.slider("Index k", { min: 0, max: LIST.length - 1, value: k }, (v) => { k = v; swap(player, find(player.frames[player.i].settled, k)); });
@@ -1331,7 +1340,7 @@ def update(node):
       player.add(F);
     });
     T.button("Start again", () => { k = 9; slider.input.max = LIST.length - 1; slider.set(k); replay(player, find(full(LIST), k)); });
-    player = story(fig, find(full(LIST), k), draw, 1900);
+    player = story(fig, find(full(LIST), k), draw, 1900, say);
     board.pick((key) => {
       const root = player.frames[player.i].settled, v = +key.slice(1);
       if (key[0] === "c") { k = items(root).indexOf(v); slider.set(k); replay(player, find(root, k)); }
@@ -1436,7 +1445,7 @@ def merge(a, b):
   register("treap", (fig) => {
     const small = narrow(fig), W = small ? 420 : 800, TOP = small ? 32 : 36, BASE = small ? 226 : 272, ROW = BASE + (small ? 42 : 50), H1 = ROW + (small ? 48 : 54), TEXT = "dogs chase cats", BIG = 2000;
     const WORD = (i) => (i < 4 ? "is-c0" : i < 11 ? "is-c3" : "is-c6"), SPACE = "␣", GAP = 0.8;
-    const ui = frame(fig, { title: "How does a treap move a part of a text?", split: true, tabs: [["text", "15 letters"], ["big", "2,000 letters"]], tab: "text", onTab(key) { tab = key; view(); } });
+    const ui = frame(fig, { title: "Moving a part of a text", split: true, tabs: [["text", "15 letters"], ["big", "2,000 letters"]], tab: "text", onTab(key) { tab = key; view(); } });
     const board = new Board(ui, W, H1, { min: 0 }), show = facts(ui.stage), program = new Program(ui, CUT_JOIN);
     const TONES = range(32, (i) => ramp(i / 31)), X0 = small ? 13 : 30, X1 = W - X0;
     const lines = new Lines(board, TONES.map((c) => [`color-mix(in srgb, ${c} 48%, var(--fig))`, 1.1]), { fade: 0.02 }), points = new Points(board, [X0, TOP, X1 - X0, BASE - TOP], { palette: TONES, size: 1, arc: 0 });
@@ -1515,16 +1524,21 @@ def merge(a, b):
     }
     function say(f) {
       const { p } = f;
-      if (p === "points") return "Each letter has a random **priority**, which is its height in the picture. From the left to the right, the letters are in the order of the text.";
-      if (p === "grow") return "The highest letter is the root. It divides the others into a left and a right side, and on each side the highest letter is the child of the root. Then the same thing happens again below them.";
-      if (p === "tree") return "Only **one tree** fits these letters and priorities. Now we move the parts of the text to other places.";
-      if (p === "cut") return { first: `The first cut is after ${plural(f.k, "letter")}.`, second: `The second cut is after ${plural(f.k, "letter")}.`, only: `The cut is after ${plural(f.k, "letter")}.` }[f.name] + " `split` goes down along it, and at each node one side can stay as it is.";
-      if (p === "apart") return "Only the links that crossed the cut have changed. The letters **stay at the same height**, so both parts are still treaps.";
-      if (p === "order") return "The parts move to their new places. No letter goes up or down.";
-      if (p === "touch") return "`merge` goes down between the two trees. At each step, the higher one of the two roots becomes the next node.";
-      if (p === "joined") return "The two trees are one treap again. Only the links between the visited nodes could change.";
+      if (f.view === "big") return p === "points" ? "These are 2,000 letters with their random priorities, and the colour shows the place in the original text. At the top, where the links are long, the scale is stretched."
+        : p === "cut" ? "Two cuts take the part out of the tree. `split` only visits the nodes on the two paths."
+        : p === "fly" ? "The parts change places, while every letter stays at the same height."
+        : f.moves ? `This move visited **${f.count}** of the 2,000 nodes. All of the other links are the same as before, and with the height ${look(f.root).tall}, the tree is still low.`
+        : `The tree has the height **${look(f.root).tall}**. Choose a part with the two handles, and move it to another place.`;
+      if (p === "points") return "Every letter has a random **priority**, which is its height in the picture. From left to right, the letters are in the order of the text.";
+      if (p === "grow") return "The highest letter is the root, and divides the others into a left and a right side. On each side, the highest letter is a child of the root, and the same thing happens again below it.";
+      if (p === "tree") return "There's only **one tree** that fits these letters and priorities. We can now move parts of the text to other places.";
+      if (p === "cut") return f.name === "second" ? `The second cut is after ${plural(f.k, "letter")}, and \`split\` goes down along it in the same way.` : `The ${f.name === "first" ? "first " : ""}cut is after ${plural(f.k, "letter")}. \`split\` goes down along it, and at every node, one of the two sides can stay as it is.`;
+      if (p === "apart") return "Only the links that crossed the cut have changed. Since all letters **stay at the same height**, both parts are still treaps.";
+      if (p === "order") return "The parts move to their new places, but none of the letters goes up or down.";
+      if (p === "touch") return "`merge` goes down between the two trees. At every step, the higher one of the two roots becomes the next node.";
+      if (p === "joined") return "The two trees are one treap again, and only the links between the visited nodes could change.";
       if (p === "same") return "The part is already there, so nothing changes.";
-      return `The text is “**${letters(f.settled)}**” now. All cuts and joins together visited ${plural(f.visited, "node")}.`;
+      return `The text is now “**${letters(f.settled)}**”. All of the cuts and joins together visited ${plural(f.visited, "node")}.`;
     }
 
     /* The same with 2,000 letters. The points fly, and then the lines of the new tree grow from the top. */
@@ -1565,11 +1579,7 @@ def merge(a, b):
       else if (!drawn || drawn !== f.root || drawn.bare) { board.clock(0); lines.set({ ends: q.ends.slice(), kind: q.kind.slice(), from: q.from.slice(), to: q.to.slice() }); board.clock(1, instant ? 0 : 1.2); }
       drawn = f.root; drawn.bare = bare;
       show([["letters", comma(q.n)], ["nodes visited", f.count], ["height", q.tall], ["moves", f.moves]]);
-      ui.setCaption(f.p === "points" ? "Here are 2,000 letters with their random priorities. The colour shows the place in the original text. The scale is stretched at the top, where the links are long."
-        : f.p === "cut" ? "Two cuts take the part out of the tree. `split` visits only the nodes on the two paths."
-          : f.p === "fly" ? "The parts change their places, and every letter stays at the same height."
-            : f.moves ? `This move visited **${f.count}** of the 2,000 nodes. All other links are the same as before, and the tree is still low: its height is ${q.tall}.`
-              : `The tree has the height **${q.tall}**. Choose a part with the two handles, and move it to another place.`);
+      ui.setCaption(say(f));
     }
 
     // The two handles, for both views.
@@ -1608,7 +1618,7 @@ def merge(a, b):
       mix.hidden = text; again.hidden = !text;
       if (player) replay(player, text ? example() : sea());
     }
-    player = story(fig, example(), draw, 1000);
+    player = story(fig, example(), draw, 1000, say);
     mix.hidden = true;
     board.drag(pull);
     player.playWhenVisible();
