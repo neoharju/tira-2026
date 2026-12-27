@@ -1,6 +1,6 @@
 /* What the reader needs next is prepared while the browser has nothing else to do: the figures further down on the page, the files of
-   their workers, the next two large pictures, and at the end the next chapter. Nothing of this happens while the page is scrolled,
-   and nobody waits for it: whatever isn't ready is loaded as soon as it comes near, as without this file.
+   their workers, the next two large pictures, and at the end the next chapter. Nothing of this happens while the page is scrolled or
+   just after a click or a key, and nobody waits for it: whatever isn't ready is loaded as soon as it comes near, as without this file.
 
    TiraAhead.bring(url, parts)   asks for all files of a worker at once. The browser itself asks for them one after the other, because
                             each importScripts waits for its answer. The worker then finds them in the cache. `parts` is the list from
@@ -27,16 +27,17 @@
   /* ------------------------------------------------------------- the pauses */
   const line = navigator.connection, thrifty = () => !!line && (line.saveData || /2g/.test(line.effectiveType || ""));
   const idle = window.requestIdleCallback ? (f) => window.requestIdleCallback(f) : (f) => setTimeout(f, 150);
-  const STILL = 400, REST = 250, PATIENCE = 5000;      // ms: without scrolling, between two figures, and the longest time that we wait for a large picture
+  const STILL = 400, REST = 250, PATIENCE = 5000;      // ms: after scrolling, a click or a key, between two figures, and the longest time that we wait for a large picture
   const AHEAD = 2, NEAR_END = 0.6;                     // large pictures that wait below the window, and the share of the page from where the next chapter is loaded
   let moved = -1e9, awake = false, open = false, timer = 0;
-  const below = (s) => s.el.isConnected && s.el.getClientRects().length > 0 && s.el.getBoundingClientRect().top > window.innerHeight;
+  const shown = (s) => s.el.isConnected && s.el.getClientRects().length > 0;      // the scenes can be hidden, and then they cost nothing
+  const below = (s) => shown(s) && s.el.getBoundingClientRect().top > window.innerHeight;
 
   /* A large picture compiles its shaders at the start, and the graphics chip does little else meanwhile. So nothing else begins then. */
   const busy = () => stages.some((s) => s.state() === 1 && performance.now() - (s.since = s.since || performance.now()) < PATIENCE);
   const JOBS = [
     () => (busy() ? "wait" : API.figure && API.figure() && "wait"),
-    () => { const s = stages.find((q) => q.url && !asked.has(new URL(q.url, document.baseURI).href)); if (s) bring(s.url, s.parts, "low"); return !!s; },
+    () => { const s = stages.find((q) => q.url && !asked.has(new URL(q.url, document.baseURI).href) && shown(q)); if (s) bring(s.url, s.parts, "low"); return !!s; },
     () => {
       const next = stages.filter(below).sort((a, b) => a.el.getBoundingClientRect().top - b.el.getBoundingClientRect().top).slice(0, AHEAD).find((s) => s.state() === 0);
       if (next) next.start();
@@ -72,7 +73,7 @@
   function start() {
     if (thrifty()) return;
     started = true;
-    window.addEventListener("scroll", () => { moved = performance.now(); later(STILL); }, { passive: true });
+    for (const e of ["scroll", "pointerdown", "keydown"]) window.addEventListener(e, () => { moved = performance.now(); later(STILL); }, { passive: true, capture: true });
     document.addEventListener("visibilitychange", again);
     again();
   }
