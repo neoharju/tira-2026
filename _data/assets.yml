@@ -16,7 +16,7 @@ hash:
   /assets/js/home.js: 5e460534a2
   /assets/js/labyrinth-worker.js: 5033c6f064
   /assets/js/plate-worker.js: 2d03e4a450
-  /assets/js/queens-worker.js: 4c4e0f8c6f
+  /assets/js/queens-worker.js: f7b94bb981
   /assets/js/seam-worker.js: 85d08778b7
   /assets/js/site.js: a11abf1ba0
   /assets/js/skyline-worker.js: 43ad021091
@@ -56,7 +56,7 @@ hash:
   /assets/js/viz-qubits.js: 39c370d918
   /assets/js/viz-query.js: ef41caa988
   /assets/js/viz-queues.js: 7bcb1a6d11
-  /assets/js/viz-recursion.js: 59520d2af6
+  /assets/js/viz-recursion.js: fb8690121b
   /assets/js/viz-scan.js: 0563da4b1f
   /assets/js/viz-scenes.js: 250c97474d
   /assets/js/viz-search.js: 2045f2c33d
