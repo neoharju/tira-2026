@@ -519,6 +519,7 @@ scene:
   mobile: 6d34da90d4
   orbits: f321a3f318
   pendulums: 089cef60f3
+  penguins: 3f08b1a2b2
   petals: 10301d0faa
   ploughs: 65cda0faf9
   points: 0d7ca9e87f
@@ -581,6 +582,7 @@ parts:
   mobile: ../base.js ./shapes.js ./tree.js ./look.js
   orbits: ../base.js ../kit.js ./tale.js ./look.js
   pendulums: ../base.js ../kit.js ./swing.js ./look.js
+  penguins: ../base.js ../kit.js ./look.js
   petals: ../base.js ../kit.js ./ring.js ./look.js
   ploughs: ../base.js ../kit.js ./plan.js ./look.js
   points: ../base.js ../kit.js ./line.js ./look.js
