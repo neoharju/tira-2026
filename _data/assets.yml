@@ -520,6 +520,7 @@ scene:
   river: 66a0667d28
   sieves: b7c89eabc3
   spores: 9b06bdf9ba
+  stalks: a8b9c8442a
   sticks: 24df482897
   street: 749395fbc4
   strings: 31c13fabea
@@ -575,6 +576,7 @@ parts:
   river: ../base.js ./net.js ./shaders.js
   sieves: ../base.js ../kit.js ./stones.js ./machine.js ./roll.js ./story.js ./shape.js ./look.js
   spores: ../base.js ../kit.js ./net.js ./look.js
+  stalks: ../base.js ../kit.js ./steps.js ./look.js
   sticks: ../base.js ../kit.js ./pile.js ./look.js
   street: ../base.js ../kit.js ./table.js ./drive.js ./car.js ./look.js ./story.js
   strings: ../base.js ./net.js ./look.js
