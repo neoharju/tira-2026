@@ -38,7 +38,7 @@ A UTF-8 locale is required; without `LC_ALL=C.UTF-8`, Jekyll will fail on the fi
 
 ## Deployment
 
-The site works out of the box with classic GitHub Pages ("Deploy from a branch"). On every push and pull request, `.github/workflows/pages.yml` builds the site using the pinned `github-pages` gem versions and validates the generated output (`_data/assets.yml`, search index, and unrendered Liquid) before anything goes live.
+The site works out of the box with classic GitHub Pages ("Deploy from a branch"). On every push and pull request, `.github/workflows/pages.yml` builds the site using the pinned `github-pages` gem versions and validates the generated output (`_data/assets.yml`, search index, and unrendered Liquid) before anything goes live. At the end it runs `node _scripts/formulas.mjs _site`, so the published pages come with their formulas and don't load KaTeX's scripts. A local preview and the classic Pages build don't have that step, and there each page makes its formulas itself.
 
 To deploy through GitHub Actions instead of classic branch publishing:
 
@@ -212,6 +212,7 @@ Each folder in `assets/scenes/` holds one scene:
 | `_scripts/asset-data.py` | Generates and verifies `_data/assets.yml` (figure-to-module map, scenes, and asset hashes) |
 | `_scripts/chapter-code.py` | Compiles, runs, and output-checks chapter C++, CUDA, and Python examples |
 | `_scripts/course-map.py` | Validates `_data/course_map.yml` against cross-chapter references in the prose |
+| `_scripts/formulas.mjs` | Makes the formulas of the built site with KaTeX, and fails if one has a mistake |
 | `assets/css/main.css` | Core site theme: colors, typography, layout, code blocks, tables, zen mode, and print styles |
 | `assets/css/viz.css` | Styles for interactive figures and GPU viewports |
 | `assets/scenes/` | Scenes that introduce a topic, one folder each, plus their shared code |

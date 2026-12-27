@@ -29,7 +29,7 @@ katex_files = [
 ]
 
 IMPORT_RE = re.compile(r'(["\'])\.\/([a-z0-9-]+\.js)(?:\?v=[A-Za-z0-9_-]+)?\1')
-WORKER_URL_RE = re.compile(r'(new URL\(["\'])([a-z0-9-]+-worker\.js)(?:\?v=[A-Za-z0-9_-]+)?(["\'])')
+WORKER_URL_RE = re.compile(r'(new URL\(["\'])([a-z0-9-]+-worker\.js|\.\./katex/katex\.min\.js)(?:\?v=[A-Za-z0-9_-]+)?(["\'])')
 
 
 def digest_bytes(data: bytes) -> str:
@@ -109,8 +109,9 @@ def main() -> None:
             contents[p.name] = new_text
             updated[p.name] = new_text
 
-    # Pass 2: hash workers (including any updated importScripts URLs) and update new URL("*-worker.js").
+    # Pass 2: hash workers (including any updated importScripts URLs) and update new URL("*-worker.js") and new URL("../katex/katex.min.js").
     worker_hashes = {name: digest_bytes(text.encode()) for name, text in contents.items() if name.endswith("-worker.js")}
+    worker_hashes["../katex/katex.min.js"] = digest_bytes(katex_files[1].read_bytes())
     for p in js_files:
         if p.name.endswith("-worker.js"):
             continue

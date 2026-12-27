@@ -851,15 +851,19 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   /* A city whose streets are a grid, and a way of light from A to B. A worker of its own draws it with WebGL 2 (city-worker.js).
      The page writes the formula and has a handle on each point, which the reader can drag or move with the arrow keys. Without
      WebGL 2, the same file draws a flat map in the page. */
-  const STREETS = new URL("city-worker.js?v=63ecc425be", document.currentScript.src);
-  let cityScript = null;
-  const loadCity = () => (cityScript ||= new Promise((done, fail) => { const e = document.createElement("script"); e.src = STREETS; e.onload = done; e.onerror = fail; document.head.append(e); }));
+  const STREETS = new URL("city-worker.js?v=63ecc425be", document.currentScript.src), KATEX = new URL("../katex/katex.min.js?v=607cb26db8", document.currentScript.src);
+  const script = (src) => new Promise((done, fail) => { const e = document.createElement("script"); e.src = src; e.onload = done; e.onerror = fail; document.head.append(e); });
+  let cityScript = null, katexScript = null;
+  const loadCity = () => (cityScript ||= script(STREETS));
+  // A published page comes with its formulas and without KaTeX (_scripts/formulas.mjs). This figure is the only one that writes new formulas.
+  const loadKatex = () => (katexScript ||= window.katex ? Promise.resolve() : script(KATEX));
   register("manhattan-distance", (fig) => {
     fig.dataset.plain = "1";      // the renderer of the other figures has nothing to draw here
     const { h, s } = V, ui = frame(fig, { title: "Manhattan distance (L1 norm)" }), box = h("div", { class: "city" }), lines = [h("span"), h("span")], voice = h("div", { class: "bd-voice", "aria-live": "polite" });
     const at = { a: [1, 2], b: [4, 6] }, name = { a: "A", b: "B" }, pair = (p) => `(${p[0]}, ${p[1]})`, holds = {};
-    let canvas = h("canvas", { "aria-hidden": "true" }), worker = null, handle = null, waiting = [], on = false, asked = 0, paper = null, sheet = null, last = "";
+    let canvas = h("canvas", { "aria-hidden": "true" }), worker = null, handle = null, waiting = [], on = false, asked = 0, paper = null, sheet = null, last = "", typeset = !!window.katex;
     const tell = (m) => { if (handle) handle(m); else waiting.push(m); };
+    if (!typeset) { for (const l of lines) l.textContent = "\u00a0"; loadKatex().catch(() => {}).then(() => { typeset = true; write(); }); }
     box.append(canvas);
     for (const k of ["a", "b"]) box.append((holds[k] = h("div", { class: "city-hold", tabindex: 0, role: "application" })));
     ui.stage.append(box, h("div", { class: "city-sum" }, ...lines), voice);
@@ -870,7 +874,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       const [ax, ay] = at.a, [bx, by] = at.b, dx = Math.abs(bx - ax), dy = Math.abs(by - ay), bars = (k, t) => `\\htmlClass{city-${k}}{\\lvert ${t} \\rvert}`, is = (k, n) => `\\htmlClass{city-${k}}{${n}}`;
       const parts = window.katex ? [`d_{\\text{Manhattan}}(A, B) = ${bars("x", "x_2 - x_1")} + ${bars("y", "y_2 - y_1")}`, `= ${bars("x", `${bx} - ${ax}`)} + ${bars("y", `${by} - ${ay}`)} = ${is("x", dx)} + ${is("y", dy)} = ${dx + dy}`]
         : ["d(A, B) = |x₂ − x₁| + |y₂ − y₁|", `= |${bx} − ${ax}| + |${by} − ${ay}| = ${dx} + ${dy} = ${dx + dy}`];
-      parts.forEach((t, i) => { if (lines[i].dataset.t === t) return; lines[i].dataset.t = t; if (window.katex) window.katex.render(t, lines[i], { throwOnError: false, strict: false, trust: (c) => c.command === "\\htmlClass" }); else lines[i].textContent = t; });
+      if (typeset) parts.forEach((t, i) => { if (lines[i].dataset.t === t) return; lines[i].dataset.t = t; if (window.katex) window.katex.render(t, lines[i], { throwOnError: false, strict: false, trust: (c) => c.command === "\\htmlClass" }); else lines[i].textContent = t; });
       for (const k of ["a", "b"]) holds[k].setAttribute("aria-label", `${name[k]} ${pair(at[k])}. The arrow keys move it.`);
       if (moved) voice.textContent = `${name[moved]} ${pair(at[moved])}. The distance is ${dx} + ${dy} = ${dx + dy}.`;
     }
@@ -971,7 +975,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     addEventListener("afterprint", () => { if (!sheet) return; paper({ type: "end" }); sheet.remove(); sheet = paper = null; canvas.style.display = ""; size(); });
   });
   // The reader can print the page before the figure is in sight, and then there's no time to load the script.
-  addEventListener("load", () => { if (document.querySelector('[data-viz="manhattan-distance"]')) (window.requestIdleCallback || setTimeout)(() => loadCity().catch(() => {}), { timeout: 5000 }); });
+  addEventListener("load", () => { if (document.querySelector('[data-viz="manhattan-distance"]')) (window.requestIdleCallback || setTimeout)(() => { loadKatex().catch(() => {}); loadCity().catch(() => {}); }, { timeout: 5000 }); });
 
   /* ======================================================== contraction hierarchies */
   // The map of chapter 20: a highway from 3 to 7, villages on both sides, and a country road through 8 and 9.
