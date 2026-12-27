@@ -510,6 +510,7 @@ scene:
   hike: 1eb9e8895a
   islands: d40802462d
   journey: d518eb5b60
+  knitting: 49851710d2
   lanterns: 45bf41a2ac
   lasers: 15d2149aa0
   light: df5f0aa698
@@ -573,6 +574,7 @@ parts:
   hike: ../base.js ../kit.js ./path.js ./land.js ./look.js
   islands: ../base.js ./land.js ./sea.js
   journey: ../base.js ../kit.js ./graph.js ./look.js
+  knitting: ../base.js ../kit.js ./block.js ./look.js
   lanterns: ../base.js ../kit.js ./tale.js ./look.js
   lasers: ../base.js ../kit.js ./board.js ./look.js
   light: ../base.js ./plan.js ./shaders.js
