@@ -846,7 +846,7 @@
         const idle = !inside; men.set({ x: Float32Array.from({ length: 256 }, (_, w) => (TH.x + ((w & 15) + 0.5) * TH.d) / W), y: Float32Array.from({ length: 256 }, (_, w) => (TH.y + ((w >> 4) + 0.5) * TH.d) / H), c: Uint16Array.from({ length: 256 }, (_, w) => (w === who && inside ? SHADES : shade(w))), size: Float32Array.from({ length: 256 }, (_, w) => (w === who && inside ? 1.35 : idle ? 0.5 : f.phase === "wait" ? 0.72 : 1)) }, { time: 0.4, instant, grow: true });
         L.push({ k: "men", t: "area", x: TH.x - 3, y: TH.y - 3, w: 16 * TH.d + 6, h: 16 * TH.d + 6, r: 5, c: "is-soft is-pick", o: 0.35, say: "the threads" });
         if (inside) {
-          const [wx, wy] = [TH.x + ((who & 15) + 0.5) * TH.d, TH.y + ((who >> 4) + 0.5) * TH.d]; L.push({ k: "me", t: "dot", x: wx, y: wy, r: small ? 5 : 7.5, c: "is-line is-cur", w: 1.6 });
+          const [wx, wy] = [TH.x + ((who & 15) + 0.5) * TH.d, TH.y + ((who >> 4) + 0.5) * TH.d]; L.push({ k: "me", t: "dot", x: wx, y: wy, r: small ? 5 : 7.5, c: "is-ring is-cur", w: 1.6 });
           text("t4", RG.x - RG.r, RG.y - (small ? 36 : 42), small ? `thread ${who}` : `the registers of thread ${who}`, { c: "is-strong" });
           eight(st, who).forEach((i, e) => { const [sx, sy] = cellOf(i), rx = RG.x + (e % RG.cols) * RG.dx, ry = RG.y + Math.floor(e / RG.cols) * RG.dy; L.push({ k: `e${e}`, t: "cell", x: sx, y: sy, w: S.d + 4, h: S.d + 4, r: 3, c: "is-line is-cur" }); if (!small) L.push(...index(`x${e}`, e, 3, rx, ry + RG.r + 13, () => `is-strong ${TARGET}`, 12)); });
         }
@@ -1112,19 +1112,19 @@
       text("t0", small ? 8 : 12, 14, "one of the divisions", { c: "is-strong" }); text("t0b", A.x, small ? 238 : 304, `it cuts ${cut[z]} of the ${EDGES.length} edges`, { a: "middle", f: 12.5 });
       EDGES.forEach(([p, q], i) => { const on = side(p) !== side(q); L.push({ k: `e${i}`, t: "line", x: spot[p][0], y: spot[p][1], x2: spot[q][0], y2: spot[q][1], c: on ? "is-cur" : "is-soft", w: on ? 3 : 1.4, o: on ? 1 : 0.75 }); });
       range(n, (v) => L.push({ k: `v${v}`, t: "dot", x: spot[v][0], y: spot[v][1], r: small ? 13 : 15, s: String(v), f: 13, c: `is-f ${side(v) ? "is-c0" : "is-c3"} is-pick`, say: `the vertex ${v}`, g: f.part === "mix" && f.v === v ? 0.3 : 0 }));
-      if (f.part === "mix") L.push({ k: "ring", t: "dot", x: spot[f.v][0], y: spot[f.v][1], r: small ? 18 : 21, c: "is-line is-cur", w: 2 });
+      if (f.part === "mix") L.push({ k: "ring", t: "dot", x: spot[f.v][0], y: spot[f.v][1], r: small ? 18 : 21, c: "is-ring is-cur", w: 2, g: 0.2, z: 1 });
       // All divisions.
       text("t1", D.x, small ? 292 : 14, small ? "all 256 divisions" : "all 256 divisions, sorted by their cut", { c: "is-strong" }); L.push({ k: "base", t: "line", x: D.x, y: D.y, x2: D.x + 11 * D.w, y2: D.y, c: "is-axis" }); range(BEST + 1, (c) => text(`c${c}`, X(c), D.y + 14, String(c), { a: "middle", c: "is-tick", f: 12 })); text("xn", D.x + 11 * D.w, D.y + 32, "edges that are cut", { a: "end", f: 12 });
-      dials.set(range(N, (q) => { const [x, y] = place(q); return { k: q, x, y, r: D.r, re: s[2 * q] / top, im: s[2 * q + 1] / top, ...(f.part === "phase" && !instant ? { turn: -f.g * cut[q] } : {}) }; }), { instant, time: f.part === "phase" ? (f.l ? 1.3 : 2.4) : f.part === "mix" ? (f.l ? 0.35 : 0.6) : f.fast ? 0.2 : 0.6 });
-      const [mx, my] = place(z); L.push({ k: "me", t: "dot", x: mx, y: my, r: D.r + 2.6, c: "is-line is-cur", w: 2, g: f.part === "measure" ? 0.3 : 0 });
-      if (f.part === "mix") { const [nx, ny] = place(z ^ (1 << f.v)); L.push({ k: "to", t: "line", x: mx, y: my, x2: nx, y2: ny, c: "is-cur", w: 2 }, { k: "you", t: "dot", x: nx, y: ny, r: D.r + 2.6, c: "is-line is-cur", w: 2 }); }
+      dials.set(range(N, (q) => { const [x, y] = place(q); return { k: q, x, y, r: D.r, ...(f.part === "measure" && q !== z ? { o: 0.3 } : {}), re: s[2 * q] / top, im: s[2 * q + 1] / top, ...(f.part === "phase" && !instant ? { turn: -f.g * cut[q] } : {}) }; }), { instant, time: f.part === "phase" ? (f.l ? 1.3 : 2.4) : f.part === "mix" ? (f.l ? 0.35 : 0.6) : f.fast ? 0.2 : 0.6 });
+      const [mx, my] = place(z); L.push({ k: "me", t: "dot", x: mx, y: my, r: D.r + 2.6, c: "is-ring is-cur", w: 2, g: 0.3, z: 1 });
+      if (f.part === "mix") { const [nx, ny] = place(z ^ (1 << f.v)); L.push({ k: "to", t: "line", x: mx, y: my, x2: nx, y2: ny, c: "is-cur", w: 2 }, { k: "you", t: "dot", x: nx, y: ny, r: D.r + 2.6, c: "is-ring is-cur", w: 2, g: 0.3, z: 1 }); }
       const ex = X(E); L.push({ k: "ex", t: "line", x: ex, y: small ? 322 : 48, x2: ex, y2: D.y + 3, c: "is-c2", w: 2.4 }); text("ext", ex + (E > 7 ? -7 : 7), small ? 324 : 52, `expected cut ${fixed(E, 2)}`, { a: E > 7 ? "end" : "start", c: "is-c2 is-strong is-over" });
       for (let q = 0; q < N; q++) { const [x, y] = place(q); L.push({ k: `h${q}`, t: "dot", x, y, r: D.p / 2, c: "is-soft is-pick", o: 0.01, say: `a division that cuts ${cut[q]} edges` }); }
       // The map, with the angles of the last layer and the way of the search.
       text("t2", K.x - 2, 14, small ? "expected cut" : "the expected cut for all angles", { c: "is-strong" }); text("t2b", K.x - 2, small ? 31 : 33, gammas.length > 1 ? (small ? "last layer" : "of the last layer") : "", { f: 12 });
       text("g0", K.x, K.y + K.s + 15, "0", { a: "middle", c: "is-tick" }); text("g1", K.x + K.s, K.y + K.s + 15, "\u03c0", { a: "middle", c: "is-tick" }); text("gn", K.x + K.s / 2, K.y + K.s + 15, "\u03b3", { a: "middle", c: "is-strong", f: 15 }); text("b0", K.x - 8, K.y + K.s - 4, "0", { a: "end", c: "is-tick" }); text("b1", K.x - 8, K.y + 6, "\u03c0/2", { a: "end", c: "is-tick" }); text("bn", K.x - 8, K.y + K.s / 2, "\u03b2", { a: "end", c: "is-strong", f: 15 });
       const way = f.way || []; way.slice(1).forEach((p, i) => { const [x, y] = onMap(...way[i]), [x2, y2] = onMap(...p); L.push({ k: `y${i}`, t: "line", x, y, x2, y2, c: "is-v is-over", tone: "var(--fg)", w: 1.8 }); });
-      const [px, py] = onMap(g, b); L.push({ k: "at", t: "dot", x: px, y: py, r: 7, c: "is-line is-cur", w: 2.6, time: f.fast ? 0.2 : 0.5 }, { k: "map", t: "area", x: K.x, y: K.y, w: K.s, h: K.s, r: 2, c: "is-soft is-grab", o: 0.01, say: "the two angles", grip: [px, py] });
+      const [px, py] = onMap(g, b); L.push({ k: "at", t: "dot", x: px, y: py, r: 4.6, c: "is-f is-cur", w: 2.6, g: 0.3, z: 1, time: f.fast ? 0.2 : 0.5 }, { k: "map", t: "area", x: K.x, y: K.y, w: K.s, h: K.s, r: 2, c: "is-soft is-grab", o: 0.01, say: "the two angles", grip: [px, py] });
       board.draw(L, instant);
       show([["expected cut", fixed(E, 2)], ["best cut", `${BEST} of ${EDGES.length}`], ["probability of a best cut", fixed(lucky(s), 3)]]);
       ui.setCaption(f.say);
