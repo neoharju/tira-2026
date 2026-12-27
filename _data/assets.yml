@@ -497,6 +497,7 @@ scene:
   fuses: fc24d0e26e
   galleys: 546cfbd66a
   glacier: bcc7b11fa3
+  grains: 45cecd708b
   harbour: bfe4206730
   hike: 1eb9e8895a
   islands: d40802462d
@@ -542,6 +543,7 @@ parts:
   fuses: ../base.js ../kit.js ./plan.js ./look.js
   galleys: ../base.js ../kit.js ./crew.js ./look.js
   glacier: ../base.js ../kit.js ./store.js ./state.js ./bake.js ./look.js
+  grains: ../base.js ../kit.js ./sand.js ./look.js
   harbour: ../base.js ../kit.js ./look.js
   hike: ../base.js ../kit.js ./path.js ./land.js ./look.js
   islands: ../base.js ./land.js ./sea.js
