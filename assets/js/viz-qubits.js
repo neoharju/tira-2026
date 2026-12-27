@@ -139,7 +139,7 @@
   register("state-array", (fig) => {
     const DRAWS = 1000, small = narrow(fig), W = small ? 430 : 860, H = small ? 520 : 374;
     let n = 4, target = 0, player = null, last = null, seed = 11, over = null;
-    const ui = frame(fig, { title: "What is in a state?" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board), F = small ? 12 : 13;
+    const ui = frame(fig, { title: "The amplitudes of a state" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board), F = small ? 12 : 13;
     const grains = new Points(board, [0, 0, W, H], { palette: ["var(--vz-c3)"], size: 1, arc: 0 });
     const LINE = small ? { x: 10, w: 410, y: 34, h: 13 } : { x: 22, w: 816, y: 32, h: 14 };
     const G = () => { const N = 1 << n, rows = small && n === 4 ? 2 : 1, cols = N / rows, step = Math.min(small ? 48 : 80, (W - (small ? 40 : 48)) / cols); return { rows, cols, step, r: Math.min(0.43 * step, small ? 19 : 28), top: small ? 92 : 104, tall: rows === 2 ? 96 : small ? 230 : 188, gap: 214, mid: W / 2 - (small ? 14 : 12) }; };
@@ -153,12 +153,12 @@
     function measure(s, u) {
       const i = pick(chances(s), u), left = begin(n, i), sure = chances(s)[i] > 1 - 1e-9;
       left[2 * i] = 0; const len = Math.hypot(s[2 * i], s[2 * i + 1]); left[2 * i] = s[2 * i] / len; left[2 * i + 1] = s[2 * i + 1] / len;
-      return [frameOf(s, `A measurement corresponds to a random number between 0 and 1. The sum of the probabilities first exceeds this one at the index ${bits(i, n)}.`, { u, hit: i, ms: 3600 }),
-        frameOf(left, sure ? "Since only one result is possible, a measurement doesn't change this state any more." : "The measurement leaves only this amplitude, now with the length 1, and the old state is lost.", { hit: i, fall: u, ms: 3800 })];
+      return [frameOf(s, "For a measurement, we draw a random number between 0 and 1 (the ball). It falls into the part of the line that belongs to one of the indices, and this is our result.", { u, hit: i, ms: 3600 }),
+        frameOf(left, sure ? "Only one result was possible here. We can measure this state as often as we like, and nothing changes any more." : "A real quantum computer only leaves us with this single amplitude. Everything else that was in the state is lost.", { hit: i, fall: u, ms: 3800 })];
     }
-    const draws = (s) => frameOf(s, "A simulation, however, still has the old state and can draw 1,000 indices from it, whose numbers roughly follow the bars.", { draw: ++seed, ms: 5200 });
-    const intro = () => [frameOf(begin(n), `Since the first amplitude is 1 and all others are 0, a measurement of this state always gives the index ${bits(0, n)}.`, { ms: 3400 }),
-      ...range(n, (q) => ({ ...frameOf(all(q + 1), q === 0 ? "The gate `H` on the qubit 0 divides this probability equally between two indices, which only differ in the lowest bit." : q < n - 1 ? "Each further `H` again divides every bar into two equal ones." : `After an \`H\` on each qubit, all ${1 << n} indices have the same probability.`), q, ms: q === 0 ? 3600 : q === n - 1 ? 3200 : 1700 })),
+    const draws = (s) => frameOf(s, "Since our simulation still has the old state, we can draw from it as often as we like. The results (the grains) follow the bars fairly well.", { draw: ++seed, ms: 5200 });
+    const intro = () => [frameOf(begin(n), "At the beginning, only the first amplitude isn't 0. However often you prepare and measure this state, you'll always get the same index.", { ms: 3400 }),
+      ...range(n, (q) => ({ ...frameOf(all(q + 1), "Every `H` divides each bar into two equal ones. Once we've used it on all qubits, a measurement can give us any index, and all of them are equally likely."), q, ms: q === 0 ? 3600 : q === n - 1 ? 3200 : 1700 })),
       ...measure(all(n), 0.418), draws(all(n))];
 
     function draw(f, instant) {
@@ -209,12 +209,12 @@
     T.toggle("Qubits", [[3, "3"], [4, "4"]], n, (v) => { n = v; target = Math.min(target, n - 1); which.el.querySelectorAll("button")[3].hidden = n < 4; which.set(target); V.kit.replay(player, intro()); });
     T.space();
     const which = T.toggle("Qubit", range(4, (q) => [q, String(q)]), target, (v) => { target = v; const f = now(); player.touched = true; player.pause(); f.q = v; last = null; draw(f, true); });
-    group(T, "Gate", [["H", "divides the probabilities of each pair, or brings them together again."], ["X", "exchanges the two amplitudes of each pair."], ["Z", "changes the sign of each amplitude with a 1 in this bit, leaving all probabilities as they are."]].map(([name, does]) =>
-      [name, () => player.add([frameOf(apply(now().s, GATE[name](), target), `The gate \`${name}\` on the qubit ${target} ${does}`)])]));
+    group(T, "Gate", [["H", "An `H` divides each bar into two equal ones. After a second `H` on the same qubit, they're together again."], ["X", "An `X` flips the bit of its qubit in every index, meaning that the amplitudes change places."], ["Z", "A `Z` only turns the hands with a 1 in this bit by half a circle. The probabilities don't notice anything."]].map(([name, does]) =>
+      [name, () => player.add([frameOf(apply(now().s, GATE[name](), target), does)])]));
     T.space();
     T.button("Measure", () => player.add(measure(now().s, rng(++seed)())));
     T.button("Draw 1,000 times", () => player.add([draws(now().s)]));
-    T.button("Start again", () => player.add([frameOf(begin(n), "The first amplitude is 1 again, and all others are 0.")]));
+    T.button("Start again", () => player.add([frameOf(begin(n), "We're back at the beginning, with a single amplitude.")]));
     player = story(fig, intro(), draw, 2200);
     board.pick((k) => { over = +k.slice(1); player.touched = true; player.pause(); last = null; draw(player.frames[player.i], true); });
     board.hover((k, moved) => { if (moved === false) return; const i = k && k[0] === "h" ? +k.slice(1) : null; if (i !== over) { over = i; const f = player.frames[player.i]; facts_(f, chances(f.s), null); } });
@@ -228,7 +228,7 @@
   register("gate-pairs", (fig) => {
     const n = 4, N = 16, small = narrow(fig), W = small ? 430 : 860, H = small ? 602 : 436, F = small ? 12.5 : 13;
     let name = "H", angle = 0.25, target = 0, controls = new Set(), over = null, player = null, last = null;
-    const ui = frame(fig, { title: "Which amplitudes does a gate change together?" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board), cells = new Dials(board, { plain: true });
+    const ui = frame(fig, { title: "The pairs of a gate" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board), cells = new Dials(board, { plain: true });
     const step = small ? 51 : 51.5, r = small ? 20 : 22, cols = small ? 8 : 16, X = (i) => W / 2 + ((i % cols) - (cols - 1) / 2) * step, Y = (i) => (small ? 112 + (i >> 3) * 148 : 128);
     const Q = small ? { x: 216, y: 376, d: 12.6 } : { x: 634, y: 212, d: 12.8 }, P = small ? { x: 24, y: 436, r: 14, d: 36, b: 5 } : { x: 60, y: 300, r: 22, d: 58, b: 8 };
     const mask = () => sum([...controls].map((q) => 1 << q)), matrix = () => GATE[name](angle * Math.PI), title = () => (name === "phase" || name === "rotate_x" ? `${name}(${nb(`${fixed(angle, 2)}π`)})` : name);
@@ -236,13 +236,14 @@
     const radius = (s) => (Math.max(...chances(s)) > 0.2501 ? 1 : 0.5);
     const first = () => { const s = new Float64Array(2 * N); range(N, (i) => { const a = 2 * Math.PI * ((i * 5) % 16) / 16, l = 0.25; s[2 * i] = l * Math.cos(a); s[2 * i + 1] = l * Math.sin(a); }); return s; };
     const frameOf = (s, say, more) => ({ s, t: target, c: mask(), m: matrix(), title: title(), gate: name, say, ...more });
-    const active = (f, i) => (i & f.c) === f.c, pairSay = (t) => (t === 0 ? "With the qubit 0 as the target, the two indices of a pair only differ in the lowest bit, which makes the amplitudes neighbours." : t < 3 ? `For the qubit ${t}, the two amplitudes of a pair already have the distance ${1 << t}.` : "For the qubit 3, the distance has grown to 8, which is half of the whole state.");
+    const active = (f, i) => (i & f.c) === f.c, PAIRS = "The target decides which amplitudes belong together. For the qubit 0 they're neighbours, and with every further qubit their distance doubles.",
+      RUN = "All pairs go through the same small matrix. Since none of them needs the result of another one, we can do them in any order, or all at once.", CONTROL = "With a control, only the pairs with a 1 in this bit take part. The other rows of the large matrix are those of the unit matrix, and their amplitudes stay as they are.";
     const intro = () => {
       const s = first(), set = (t, c, say, more) => ({ s, t, c, m: GATE.H(), title: "H", gate: "H", say, ...more }), done = apply(s, GATE.H(), 3), next = apply(done, GATE.H(), 3, 0b0010);
-      return [set(0, 0, pairSay(0), { ms: 3400 }), set(1, 0, pairSay(1), { ms: 2400 }), set(2, 0, pairSay(2), { ms: 2400 }), set(3, 0, pairSay(3), { ms: 3400 }),
-        set(3, 0, "All eight pairs are multiplied by the matrix of the gate at the same time, since none of them requires the result of another one.", { s: done, old: s, run: true, ms: 4200 }),
-        set(3, 0b0010, "A control on the qubit 1 restricts the gate to the pairs whose indices have a 1 in this bit.", { s: done, ms: 3800 }),
-        set(3, 0b0010, "The other four pairs keep their values, which corresponds to rows of the matrix with a single 1 on the diagonal.", { s: next, old: done, run: true, ms: 5000 })];
+      return [set(0, 0, PAIRS, { ms: 3400 }), set(1, 0, PAIRS, { ms: 1900 }), set(2, 0, PAIRS, { ms: 1900 }), set(3, 0, PAIRS, { ms: 3000 }),
+        set(3, 0, RUN, { s: done, old: s, run: true, ms: 4200 }),
+        set(3, 0b0010, CONTROL, { s: done, ms: 3800 }),
+        set(3, 0b0010, CONTROL, { s: next, old: done, run: true, ms: 5000 })];
     };
 
     function draw(f, instant) {
@@ -297,14 +298,14 @@
     const now = () => player.frames[player.i];
     const again = (say) => player.add([frameOf(now().s, say)]);
     const T = tools(ui);
-    const gates = T.toggle("Gate", ["H", "X", "Z", "phase", "rotate_x"].map((g) => [g, g]), name, (v) => { name = v; slide.el.hidden = !/phase|rotate/.test(v); again(v === "Z" || v === "phase" ? `Since the matrix of \`${v}\` is diagonal, no amplitude requires its partner.` : v === "X" ? "The gate `X` merely exchanges the two amplitudes of each pair." : `The gate \`${v}\` mixes the two amplitudes of each pair.`); });
+    const gates = T.toggle("Gate", ["H", "X", "Z", "phase", "rotate_x"].map((g) => [g, g]), name, (v) => { name = v; slide.el.hidden = !/phase|rotate/.test(v); again(v === "Z" || v === "phase" ? `The matrix of \`${v}\` is diagonal, meaning that every amplitude is merely multiplied by a number. It doesn't need its partner at all.` : v === "X" ? "An `X` leaves us nothing to calculate. It only exchanges the two amplitudes of each pair." : "Both new amplitudes of a pair depend on both old ones. We always have to load the two of them together."); });
     const slide = T.slider("Angle", { min: 0, max: 2, step: 0.05, value: angle, format: (v) => nb(`${fixed(v, 2)}π`) }, (v) => { angle = v; const f = now(); player.touched = true; player.pause(); Object.assign(f, { m: matrix(), title: title(), run: false }); draw(f, false); });
     slide.el.hidden = true;
-    const goal = T.toggle("Target", range(4, (q) => [q, String(q)]), target, (v) => { target = v; controls.delete(v); ctl.show([v]); again(pairSay(v)); });
-    const ctl = flags(T, "Controls", [0, 1, 2, 3], controls, () => { const k = controls.size; ctl.show([target]); again(k === 0 ? "Without a control, the gate changes all eight pairs." : `Each control halves the number of pairs, leaving ${8 >> k === 1 ? "a single one" : `${word(8 >> k)} of them`}.`); });
+    const goal = T.toggle("Target", range(4, (q) => [q, String(q)]), target, (v) => { target = v; controls.delete(v); ctl.show([v]); again(PAIRS); });
+    const ctl = flags(T, "Controls", [0, 1, 2, 3], controls, () => { const k = controls.size; ctl.show([target]); again(k === 0 ? "Without a control, all pairs take part again." : k === 1 ? CONTROL : "Every further control takes away half of the pairs that are left. Those that stay have a 1 in all of these bits."); });
     ctl.show([target]);
     const run = (m, say) => { const old = now().s; player.add([frameOf(apply(old, m, target, mask()), say, { run: true, old })]); };
-    group(T, "", [["Run", () => run(matrix(), "All pairs change at the same time, since none of them requires the result of another one.")], ["Inverse", () => run(inverse(matrix()), "The inverse arises from exchanging rows and columns and conjugating each element. Applied right after the gate, it restores the old state.")]]);
+    group(T, "", [["Run", () => run(matrix(), RUN)], ["Inverse", () => run(inverse(matrix()), "Right after a gate, its inverse takes us back to the old state. We get it by exchanging rows and columns and conjugating every element.")]]);
     player = story(fig, intro(), draw, 2600);
     // The buttons follow the film.
     const sync = () => { const f = now(); target = f.t; controls.clear(); range(4, (q) => (f.c >> q) & 1 && controls.add(q)); name = f.gate; gates.set(name); goal.set(target); ctl.show([target]); slide.el.hidden = !/phase|rotate/.test(name); };
@@ -432,7 +433,7 @@
   register("pairs-for-threads", (fig) => {
     const n = 5, N = 32, P = 16, TH = 4, small = narrow(fig), W = small ? 430 : 860, H = small ? 532 : 424, F = small ? 12.5 : 13;
     let view = "blocks", target = 4, chosen = 13, own = false, player = null;
-    const ui = frame(fig, { title: "Who gets which pairs?", tabs: [["blocks", "Whole blocks"], ["pairs", "Numbered pairs"]], tab: view, onTab: (v) => { view = v; own = false; change(player, film_()); } });
+    const ui = frame(fig, { title: "The pairs of the four threads", tabs: [["blocks", "Whole blocks"], ["pairs", "Numbered pairs"]], tab: view, onTab: (v) => { view = v; own = false; change(player, film_()); } });
     const board = new Board(ui, W, H), show = facts(ui.stage), hue = (t) => `var(--vz-c${t})`;
     const step = small ? 26 : 26, X = (i) => (small ? 7 + ((i % 16) + 0.5) * step : 14 + (i + 0.5) * step), Y = (i) => (small ? 92 + (i >> 4) * 86 : 118);
     // Without the bits of a number, the lines of the threads have more room.
@@ -583,7 +584,7 @@
   register("blocks-of-gates", (fig) => {
     const n = 9, N = 512, small = narrow(fig), W = small ? 430 : 860, H = small ? 640 : 428, F = small ? 12.5 : 13;
     let room = 6, only = false, dense = false, gates = null, X = null, plan = null, states = null, player = null, last = null, asked = null;
-    const ui = frame(fig, { title: "Which gates can run in the same pass?" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board, { plain: true });
+    const ui = frame(fig, { title: "Gates that share a pass" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board, { plain: true });
     const C = small ? { x: 36, y: 52, d: 26, box: 19, u: 35, z: 20, gap: 13 } : { x: 38, y: 58, d: 37, box: 25, u: 37, z: 22, gap: 14 };
     const P = small ? { x: 12, y: 316, c: 12.7 } : { x: 452, y: 50, c: 12.4 }, Q = small ? { x: 12, y: 562, c: 11.6, gap: 5.1 } : { x: 452, y: 302, c: 11.4, gap: 5.1 };
     const start = (() => { const rand = rng(8), z = Float64Array.from({ length: 2 * N }, () => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand())), l = Math.sqrt(sum([...z].map((x) => x * x))); return z.map((x) => x / l); })();
@@ -607,12 +608,12 @@
     }
     const reason = (i, w) => {
       const g = gates[i], j = w.by != null ? gates[w.by] : null, a = nameOf(g), A = a[0].toUpperCase() + a.slice(1);
-      return { room: `Since the ${word(room)} places of the tile are already taken, ${a} has to wait for a later pass.`,
-        apart: `${A} has no qubit in common with the skipped gates, which means that it may run before them.`,
-        both: `${A} may run before the skipped ${j && nameOf(j).slice(4)}, since both of them only read the qubit ${w.q}.`,
-        changed: `${A} reads the qubit ${w.q}, which a skipped gate still has to change. It therefore has to wait as well.`,
-        read: `${A} would change a qubit that the skipped ${j && nameOf(j).slice(4)} still has to read, which forces it to wait as well.`,
-        same: `${A} has to wait as well, since a skipped gate changes the same qubit before it.` }[w.kind];
+      return { room: `All ${word(room)} places of the tile are taken, and ${a} would need another one. It has to wait for a later pass.`,
+        apart: `${A} may still join the group, although other gates before it have to wait. They have no qubit in common.`,
+        both: `${A} may overtake the ${j && nameOf(j).slice(4)}, since both of them only read the qubit ${w.q}.`,
+        changed: `${A} has to wait as well. It reads the qubit ${w.q}, which one of the waiting gates still has to change.`,
+        read: `${A} has to wait as well, because the ${j && nameOf(j).slice(4)} still has to read the qubit that it changes.`,
+        same: `${A} has to wait as well, because one of the waiting gates changes the same qubit before it.` }[w.kind];
     };
     const tiles = (p) => N >> count(p.tile), most = (s) => Math.sqrt(Math.max(...chances(s)));
     function build() {
@@ -621,9 +622,9 @@
       asked = null;
     }
     function film_() {
-      const told = new Set(), L = [{ phase: "start", g: 0, upto: 0, ms: 3600, say: `Each of the ${gates.length} gates changes the whole state, which means ${gates.length} passes over the memory if they run one after the other.` }];
+      const told = new Set(), L = [{ phase: "start", g: 0, upto: 0, ms: 3600, say: "If we did these gates one after the other, every single one of them would go over the whole memory. We'd rather do many of them in the same pass." }];
       plan.forEach((p, g) => {
-        const all = p.taken.length, left = p.skipped.length, low = p.tile === 2 ** count(p.tile) - 1, T = tiles(p), some = all === 1 ? "this one gate" : `these ${word(all)} gates`;
+        const all = p.taken.length, left = p.skipped.length, low = p.tile === 2 ** count(p.tile) - 1;
         let from = 0;
         p.rest.forEach((i, at) => {
           const w = p.why.get(i), kind = w && (w.kind === "same" ? "changed" : w.kind);
@@ -631,18 +632,18 @@
           told.add(kind);
           L.push({ phase: "scan", g, from, upto: at + 1, event: i, by: w.kind === "apart" ? p.skipped.filter((j) => j < i) : w.by != null ? [w.by] : [], say: reason(i, w), ms: 3600 + 70 * (at + 1 - from) }); from = at + 1;
         });
-        const first = g === 0 ? `In this way, the first group takes ${word(all)} of the ${gates.length} gates, leaving ${word(left)} for later passes.` : `Group ${g + 1} begins with the first gate that had to wait, and it takes ${left ? `${word(all)} of the ${word(p.rest.length)} gates that are left` : all === 1 ? "the last gate" : `the last ${word(all)} gates`}.`;
+        const first = g === 0 ? "This is our first group. All other gates are left for later passes." : `The next group begins with the first gate that had to wait. ${left ? "Again we take every gate that we can get." : "This time, nothing is left over."}`;
         const detail = g < 2;
         if (from < p.rest.length || !detail) L.push({ phase: "scan", g, from, upto: p.rest.length, say: first, ms: (detail ? 2400 : 1500) + 60 * (p.rest.length - from) });
         else L.push({ phase: "scan", g, from, upto: from, say: first, ms: 2400 });
-        if (detail) L.push({ phase: "load", g, upto: p.rest.length, say: low ? `The first tile consists of ${1 << count(p.tile)} neighbouring amplitudes, which are copied into a small array.` : `Since this tile has some of the higher qubits, its rows of four amplitudes are spread over the whole state. They are copied into the small array as well.`, ms: 3600 },
-          { phase: "run", g, upto: p.rest.length, say: all === 1 ? "The gate only changes amplitudes inside of the tile, so it runs in the small array." : `None of the ${word(all)} gates changes anything outside of the tile, which allows all of them to run in the small array.`, ms: 2000 + 90 * all });
-        L.push({ phase: "pass", g, upto: p.rest.length, say: detail ? `The rows go back, and the other ${word(T - 1)} tiles follow, which completes a single pass over the memory for ${some}.` : `${all === 1 ? "The gate" : `The ${word(all)} gates`} of this group require${all === 1 ? "s" : ""} another pass over all ${word(T)} tiles.`, ms: detail ? 4600 : 3000 });
+        if (detail) L.push({ phase: "load", g, upto: p.rest.length, say: low ? "For this group, the first tile is simply the beginning of the state. We copy it into a small array." : "This tile has some of the higher qubits, and its rows are spread over the whole state. In the small array, they lie next to each other.", ms: 3600 },
+          { phase: "run", g, upto: p.rest.length, say: "Now the gates of the group run one after the other. None of them needs an amplitude from outside of the tile, and we never leave the small array.", ms: 2000 + 90 * all });
+        L.push({ phase: "pass", g, upto: p.rest.length, say: detail ? "The rows go back to their places, and we do the same with the next tile. After the last one, the whole group is done in a single pass." : "Another group, and another pass over all tiles.", ms: detail ? 4600 : 3000 });
       });
       const end = plan[plan.length - 1], read = !only && end.taken.every((i) => gates[i].diag);
-      L.push({ phase: "end", g: plan.length - 1, upto: end.rest.length, ms: 6000, say: read ? `The state is read and written ${word(plan.length)} times instead of ${gates.length}. The gates of the last pass only read their qubits, however, and wouldn't need a place in the tile.`
-        : only ? `If only changed qubits need a place, ${plan.length === 1 ? "one pass is" : `${word(plan.length)} passes are`} enough. For all other qubits, the number of the tile already determines the bit.` : `The groups replace ${gates.length} passes over the memory by ${word(plan.length)}.` });
-      return L.map((f) => ({ ...f, hold: f.ms / 1000 }));      // film() counts in steps of one second
+      L.push({ phase: "end", g: plan.length - 1, upto: end.rest.length, ms: 6000, say: read ? "We go over the memory far less often now. The last pass is a little annoying, though, since its gates merely read their qubits and wouldn't really need a place in the tile."
+        : only ? "Here only the changed qubits need a place in the tile. For all others, the number of the tile already tells us the bit, and we get away with fewer passes." : "We go over the memory far less often now, although every gate still does the same work." });
+      return L.map(({ ms, ...f }) => ({ ...f, hold: ms / 1000 }));      // film() counts in steps of one second
     }
 
     const home = (i) => [P.x + ((i & 31) + 0.5) * P.c, P.y + ((i >> 5) + 0.5) * P.c];
@@ -705,7 +706,7 @@
     const blame = (f, i) => { const g = groupOf(i), w = g > 0 ? plan[g - 1].why.get(i) : plan[0].why.get(i); return w && w.by != null ? [w.by] : []; };
     function answer(i) {
       const g = groupOf(i), w = g > 0 ? plan[g - 1].why.get(i) : null, a = nameOf(gates[i]), A = a[0].toUpperCase() + a.slice(1);
-      return w ? `${A} belongs to group ${g + 1}. ${{ room: `In group ${g}, there was no place left for the qubit ${w.q}.`, changed: `In group ${g}, a skipped gate still had to change the qubit ${w.q}.`, same: `In group ${g}, a skipped gate still had to change the same qubit.`, read: `In group ${g}, the skipped ${nameOf(gates[w.by]).slice(4)} still had to read the qubit ${w.q}.` }[w.kind]}` : `${A} belongs to the first group, since all its qubits have a place in the tile and no skipped gate stands in its way.`;
+      return w ? `${A} had to wait for group ${g + 1}. ${{ room: `Group ${g} had no place left for the qubit ${w.q}.`, changed: `In group ${g}, one of the waiting gates still had to change the qubit ${w.q}.`, same: `In group ${g}, one of the waiting gates still had to change the same qubit.`, read: `In group ${g}, the ${nameOf(gates[w.by]).slice(4)} had to wait and still had to read the qubit ${w.q}.` }[w.kind]}` : `${A} is in the first group. All of its qubits have a place in the tile, and none of the waiting gates stands in its way.`;
     }
     const T = tools(ui), fresh = () => { build(); V.kit.replay(player, film_()); };
     T.toggle(small ? "Qubits in a tile" : "Qubits in a tile", [4, 5, 6, 7].map((q) => [q, String(q)]), room, (v) => { room = v; fresh(); });
@@ -725,7 +726,7 @@
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 442 : 398, F = small ? 12.5 : 13, LOW = 3, CELLS = 52;      // from 8 bytes to 36 PB
     const MEM = [["L2 cache", "the L2 cache", 2 ** 18, "256 KB"], ["L3 cache", "the L3 cache", 2 ** 24, "16 MB"], ["GPU", "the memory of the GPU", 6 * 2 ** 30, "6 GB"], ["laptop", "the memory of the laptop", 2 ** 36, "64 GB"], ["supercomputer", "the supercomputer", 1e15, "1 PB"]].map(([name, full, bytes, size]) => ({ name, full, bytes, size }));
     let type = 8, arrays = 1, n = 29, player = null;
-    const ui = frame(fig, { title: "How many qubits fit?" }), board = new Board(ui, W, H), show = facts(ui.stage);
+    const ui = frame(fig, { title: "The largest state for every memory" }), board = new Board(ui, W, H), show = facts(ui.stage);
     const bytes = (q) => 2 ** q * type * arrays, room = (m) => range(60).filter((q) => bytes(q) < m.bytes).pop(), extra = () => Math.log2((type * arrays) / 8);
     // As in the chapter: 1 KB is 1,024 bytes, because caches are measured like this, and from 1 MB on, the units are decimal.
     const size = (b) => { if (b < 1e6) return nb(b < 1024 ? `${b} bytes` : `${comma(b / 1024)} KB`); let u = 0; b /= 1e6; while (b >= 999.5 && u < 3) { b /= 1000; u++; } return nb(`${b < 10 ? fixed(b, 1) : comma(b)} ${["MB", "GB", "TB", "PB"][u]}`); };
@@ -1155,7 +1156,7 @@
   register("two-gpus", (fig) => {
     const n = 4, N = 16, small = narrow(fig), W = small ? 430 : 860, H = small ? 588 : 432, F = small ? 12.5 : 13;
     let way = "late", player = null;
-    const ui = frame(fig, { title: "Which qubit becomes global?" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board);
+    const ui = frame(fig, { title: "A state on two GPUs" }), board = new Board(ui, W, H), show = facts(ui.stage), dials = new Dials(board);
     const gates = grid(2, 2, 4), first = (() => { const r = rng(8), s = new Float64Array(2 * N); range(N, (i) => { const a = 2 * Math.PI * r(), l = 0.15 + 0.2 * r(); s[2 * i] = l * Math.cos(a); s[2 * i + 1] = l * Math.sin(a); }); const k = Math.sqrt(sum(chances(s))); return s.map((v) => v / k); })();
     const groups = groupsOf(gates, 3, true, 0), WAYS = [["back", "back at once"], ["late", "needed the latest"], ["groups", "groups first"]];
     const order = (w) => (w === "groups" ? groups.flatMap((g, j) => g.taken.map((i) => ({ i, j }))) : gates.map((_, i) => ({ i, j: 0 })));
