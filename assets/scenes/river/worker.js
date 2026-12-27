@@ -35,6 +35,8 @@ function layout() {
 }
 /* The tiles of a list that are in the picture, as a mesh */
 function show(k, l) { const cam = camera(), out = [], m = 7 * unit(); for (let i = 0; i < l.length; i += 2) { const [x, y] = project(cam, [l[i] + 2, l[i + 1] + 2, 3]); if (x > -m && x < G.W + m && y > -m && y < G.H + m) out.push(l[i], l[i + 1]); } land_[k].set("aTile", new Float32Array(out)); land_[k].n = out.length / 2; }
+/* The depth of a mesh, before its picture is drawn (see SPOT) */
+function below(m, w, h, view) { const t = target("spot", w, h, { count: 0 }); into(t); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); use(program("spot", GROUND_VS, NOTHING_FS), view); m.draw(gl.TRIANGLES, m.n); gl.disable(gl.DEPTH_TEST); return t; }
 /* Only the rivers and lakes that have water, had it before the change, or get it now are computed at all. The others are dry, and they stay as they are. */
 function flowing() {
   const e = EDGES.map((_, i) => i).filter((i) => flowNow[i] > 0.03 || (change && change.from[i] > 0.03)), n = [0, 1, 2, 3, 4].filter((i) => !i || i === 4 || fill[i].x > 0.001 || fill[i].to > 0 || (change && change.wet[i]));
@@ -144,12 +146,14 @@ Scene({
       this.turn = !this.turn; const [now, old] = this.turn ? [a, b] : [b, a], J = HALTON[land % 16].map((x) => (x * G.W) / w), last = lastCam || cam, part = whole >= 28, tiles = part ? land_.shore : land_.ground;
       const n = part ? land : Math.min(land, whole), keep = n / (n + 1), before = { uCam0: last.uCam, uRight0: last.uRight, uUp0: last.uUp, uFwd0: last.uFwd };
       if (part) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, old.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, now.fbo); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }      // the rest of the land stays as it is
-      into(now); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); use(program("land", GROUND_VS, LAND_FS), { ...view, uOld: old, uCutLine: line_, uCoord: at, ...before, uCur: c.cur, uOk: c.ok, uJitter: J, uKeep: keep, uPick: picked < 0 ? [-1, 0, 0, 0] : [picked, pick.x, curves[picked].gate + 0.4, curves[picked].mouth] }); tiles.draw(gl.TRIANGLES, tiles.n);
+      const spot = below(tiles, w, h, { ...view, uJitter: J });
+      into(now); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthFunc(gl.ALWAYS); use(program("land", FULL_VS, LAND_FS), { ...view, uOld: old, uCutLine: line_, uCoord: at, ...before, uCur: c.cur, uOk: c.ok, uJitter: J, uKeep: keep, uPick: picked < 0 ? [-1, 0, 0, 0] : [picked, pick.x, curves[picked].gate + 0.4, curves[picked].mouth], uSpot: spot }); full(); gl.depthFunc(gl.LESS);
       use(program("plate", PLATE_VS, PLATE_FS), { ...view, uJitter: J, uOld: old, uKeep: keep, ...before }); gl.bindVertexArray(gateMesh.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, part ? 2 * busy.length : 12); gl.disable(gl.DEPTH_TEST); this.land = now; land++; if (!part) whole++; on = true;
     } lastCam = cam;
     const main = target("main", w, h, { depth: true }), px = unit() * (w / G.W);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.land.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.fbo); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    into(main); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); use(program("water", GROUND_VS, WATER_FS), { ...view, uJitter: [0, 0], uLand: this.land, uFlow: flow, uDrift: drift.a, uTile: target("tile", 512, 512), uCoord: at, uBeds: lands, uCutLine: line_, uShallow: c.c1, uDeep: c.c5, uCur: c.cur, uOk: c.ok, uNow: G.now, uSpeed: SPEED, uLod: Math.log2(512 / px) }); land_.water.draw(gl.TRIANGLES, land_.water.n); gl.disable(gl.DEPTH_TEST);
+    const wet = below(land_.water, w, h, { ...view, uJitter: [0, 0] });
+    into(main); use(program("water", FULL_VS, WATER_FS), { ...view, uSpot: wet, uLand: this.land, uFlow: flow, uDrift: drift.a, uTile: target("tile", 512, 512), uCoord: at, uBeds: lands, uCutLine: line_, uShallow: c.c1, uDeep: c.c5, uCur: c.cur, uOk: c.ok, uNow: G.now, uSpeed: SPEED, uLod: Math.log2(512 / px) }); full();
     const B = [2, 4, 8].map((k, i) => target(`bloom${i}`, w / k, h / k)); if (G.dark) B.forEach((t, i) => { into(t); use(program("down", FULL_VS, DOWN_FS), { uTex: i ? B[i - 1] : main, uOver: i ? 0 : 0.5 }); full(); });
     into(null); use(program("out", FULL_VS, OUT_FS), { uTex: main, uB1: B[0], uB2: B[1], uB3: B[2], uBloom: G.dark ? 0.5 : 0, uSize: [G.W, G.H], uPage: c.page }); full();
     this.text(cam, f); return on;

@@ -198,15 +198,24 @@ void main() {
   vec2 p = aTile + ${TILE}. * aCell, s = textureLod(uSurf, at(p), 0.).rg; vP = vec3(p, max(s.r, s.g)); vec3 v = vP - uCam; float z = dot(v, uFwd);
   vec2 q = uCentre + vec2(dot(v, uRight), -dot(v, uUp)) / z * uFocal - uJitter; gl_Position = vec4((q.x / uSize.x * 2. - 1.) * z, (1. - q.y / uSize.y * 2.) * z, z * 1.5 - 150., z);
 }`;
+/* First only the depth of the mesh is drawn. Its triangles are so small that the chip would work out most pixels two or three times, so the picture itself comes after that, once for each pixel.
+   spot: the place on the mesh behind a pixel, from its depth. */
+const NOTHING_FS = `${HEAD}void main() {}`;
+const SPOT = `
+uniform sampler2D uSpot;
+vec3 spot(vec2 shift) {
+  float d = texelFetch(uSpot, ivec2(gl_FragCoord.xy), 0).r; if (d == 1.) discard;
+  vec2 res = vec2(textureSize(uSpot, 0)), q = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y) / res * uSize + shift - uCentre; return uCam + (uFwd + (uRight * q.x - uUp * q.y) / uFocal) * (75. / (1.25 - d));
+}`;
 /* The picture before, at the place where this point was then. Mixing with it makes the edges smooth, because each picture is shifted a little. */
 const KEEP = `
 uniform sampler2D uOld; uniform vec3 uCam0, uRight0, uUp0, uFwd0; uniform vec2 uJitter; uniform float uKeep;
 vec4 kept(vec3 P, vec4 c) { vec3 v = P - uCam0; float z = dot(v, uFwd0); vec2 b = uCentre + vec2(dot(v, uRight0), -dot(v, uUp0)) / z * uFocal, back = vec2(b.x, uSize.y - b.y) / uSize + vec2(-uJitter.x, uJitter.y) / uSize; if (any(lessThan(back, vec2(0.))) || any(greaterThan(back, vec2(1.)))) return c; return mix(c, texture(uOld, back), uKeep); }`;
 /* The land. It's drawn with a small shift each time and kept, so its edges get smooth, and when nothing changes it isn't drawn any more. a: the share of land in a pixel. */
-const LAND_FS = `${HEAD}${NOISE}${PLAN}${CAMERA}${KEEP}
-uniform sampler2D uCutLine, uCoord; uniform vec3 uCur, uOk; uniform float uCut; uniform vec4 uPick; in vec3 vP; out vec4 o;
+const LAND_FS = `${HEAD}${NOISE}${PLAN}${CAMERA}${SPOT}${KEEP}
+uniform sampler2D uCutLine, uCoord; uniform vec3 uCur, uOk; uniform float uCut; uniform vec4 uPick; out vec4 o;
 void main() {
-  vec3 P = exact(vP, normalize(vP - uCam)); vec2 uv = at(P.xy), h = surf(P.xy); vec4 c = vec4(0.);
+  vec3 vP = spot(uJitter), P = exact(vP, normalize(vP - uCam)); gl_FragDepth = texelFetch(uSpot, ivec2(gl_FragCoord.xy), 0).r; vec2 uv = at(P.xy), h = surf(P.xy); vec4 c = vec4(0.);
   if (h.r >= h.g) {
     vec4 sh = texture(uShade, uv); float gap = texture(uCoord, uv).r, wet = smoothstep(.40, .0, P.z - textureLod(uSurf, uv, 0.).g) * smoothstep(.25, -.05, gap); c = vec4(earth(P.xy, sh, wet * .8), 1.); vec2 slope = (sh.ba - .5) * 8.;
     // The water shines on its banks: from the side where it's brighter
@@ -229,15 +238,15 @@ void main() {
   float up = .55 + .45 * vN.z, sun = max(dot(vN, uSun), 0.) / uSun.z, low = smoothstep(.0, 1.1, vP.z - surf(vP.xy).r + .2); vec3 c = uDark > .5 ? vec3(.085, .135, .235) * (up * .9 + sun * .75) : vec3(.40, .50, .64) * (up * .62 + min(sun, 1.2) * .52); c *= mix(.62, 1., low);
   if (uDark > .5) c += textureLod(uGlow, at(vP.xy + vN.xy * .9), 1.6).rgb * vec3(.45, .80, 1.) * (vN.z > .5 ? .25 : .9); o = kept(vP, vec4(c, 1.));
 }`;
-const WATER_FS = `${HEAD}${NOISE}${PLAN}${CAMERA}
-uniform sampler2D uLand, uFlow, uDrift, uTile, uCoord, uBeds, uCutLine; uniform vec3 uShallow, uDeep, uCur, uOk; uniform float uNow, uSpeed, uCut, uLod; in vec3 vP; out vec4 o;
+const WATER_FS = `${HEAD}${NOISE}${PLAN}${CAMERA}${SPOT}
+uniform sampler2D uLand, uFlow, uDrift, uTile, uCoord, uBeds, uCutLine; uniform vec3 uShallow, uDeep, uCur, uOk; uniform float uNow, uSpeed, uCut, uLod; out vec4 o;
 vec4 tile(vec2 p, float size) { return textureLod(uTile, p / size, max(0., uLod - log2(size))); }
 vec3 sky(vec3 r) { float up = max(r.z, 0.); vec2 q = r.xy / (up + .25) - vec2(-.35, -.95); float big = exp(-dot(q, q) * 2.2); return uDark > .5 ? vec3(.010, .020, .045) + vec3(.16, .30, .52) * big : vec3(.55, .70, .86) + vec3(.9) * big; }
 /* A picture that moves with the water: two copies that start again in turns, so no place is ever torn far apart. */
 vec4 carried(vec2 p, vec2 v, float size, float len) { float t = uNow / len + noise(p * .35) * 2.; vec2 ph = fract(vec2(t, t + .5)); vec4 a = tile(p - v * uSpeed * len * (ph.x - .5) + floor(t) * 2.7, size), b = tile(p - v * uSpeed * len * (ph.y - .5) + floor(t + .5) * 2.7 + 4., size); return mix(a, b, abs(2. * ph.x - 1.)); }
 void main() {
   vec4 land = texelFetch(uLand, ivec2(gl_FragCoord.xy), 0); if (land.a > .996) discard;
-  vec3 ray = normalize(vP - uCam), W = exact(vP, ray); vec2 h = surf(W.xy); if (h.r >= h.g) { o = vec4(land.a > .25 ? land.rgb / land.a : earth(W.xy, texture(uShade, at(W.xy)), .8) + (uDark > .5 ? textureLod(uGlow, at(W.xy), 1.).rgb * vec3(.2, .38, .5) : vec3(0.)), 1.); return; }
+  vec3 vP = spot(vec2(0.)), ray = normalize(vP - uCam), W = exact(vP, ray); vec2 h = surf(W.xy); if (h.r >= h.g) { o = vec4(land.a > .25 ? land.rgb / land.a : earth(W.xy, texture(uShade, at(W.xy)), .8) + (uDark > .5 ? textureLod(uGlow, at(W.xy), 1.).rgb * vec3(.2, .38, .5) : vec3(0.)), 1.); return; }
   vec2 uv = at(W.xy), e = vec2(1.) / vec2(textureSize(uDrift, 0)); vec4 f = texture(uFlow, uv), d = texture(uDrift, uv); vec2 v = f.xy; float speed = length(v), fall = f.w, lev = h.g;
   // The surface: the fall itself, waves of the lakes, and the fine picture that the river carries
   float k = .16; vec2 sx = surf(W.xy + vec2(k, 0.)), sx2 = surf(W.xy - vec2(k, 0.)), sy = surf(W.xy + vec2(0., k)), sy2 = surf(W.xy - vec2(0., k)); vec2 big = clamp(vec2(max(sx2.g, lev - 1.) - max(sx.g, lev - 1.), max(sy2.g, lev - 1.) - max(sy.g, lev - 1.)) / (2. * k), -2.2, 2.2);
