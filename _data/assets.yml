@@ -529,6 +529,7 @@ scene:
   sticks: 24df482897
   street: 749395fbc4
   strings: 31c13fabea
+  swallows: 62888097c1
   thread: a5cb15abfe
   threads: 4d16184381
   tide: dd23e7f60e
@@ -590,6 +591,7 @@ parts:
   sticks: ../base.js ../kit.js ./pile.js ./look.js
   street: ../base.js ../kit.js ./table.js ./drive.js ./car.js ./look.js ./story.js
   strings: ../base.js ./net.js ./look.js
+  swallows: ../base.js ../kit.js ./look.js
   thread: ../base.js ../kit.js ./maze.js ./look.js
   threads: ../base.js ../kit.js ./look.js
   tide: ../base.js ../kit.js ./heap.js ./look.js
