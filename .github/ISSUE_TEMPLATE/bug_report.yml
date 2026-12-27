@@ -3,12 +3,17 @@ description: Report a broken page, interactive figure, C++ test/benchmark, or gr
 title: "fix(scope): "
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: Please don't post solutions of graded tasks here. Everybody can read this page.
+
   - type: dropdown
     id: component
     attributes:
       label: Component
       options:
         - Interactive figure (WebGL 2 / SVG)
+        - Scene at the beginning of a topic (WebGL 2)
         - Course site (layout, navigation, search, math)
         - C++ starter code / tests / benchmarks
         - Grader / sandbox

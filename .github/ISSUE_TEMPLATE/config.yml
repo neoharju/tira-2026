@@ -3,6 +3,9 @@ contact_links:
   - name: Live Course Site
     url: https://neoharju.github.io/tira-2026
     about: Browse the English (C++23 / Python) and Finnish (Python) chapters and interactive figures.
+  - name: Licenses
+    url: https://github.com/neoharju/tira-2026/blob/main/LICENSE.md
+    about: What you may do with the text, the figures and the code, and how to name the authors.
   - name: Original Course (University of Helsinki)
     url: https://tira.mooc.fi/kevat-2026/
     about: Upstream Tietorakenteet ja algoritmit course material by Antti Laaksonen.

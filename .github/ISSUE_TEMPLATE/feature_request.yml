@@ -10,6 +10,7 @@ body:
       options:
         - New interactive figure
         - Upgrade existing figure
+        - New or changed scene
         - Course content / exercises
         - Site UX / accessibility
         - CI / DevOps / tooling
