@@ -8,7 +8,7 @@
      canyon embers (640 particles), and 3x3 YCoCg temporal variance clipping. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
+importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=55a7cad5b8");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -28,7 +28,7 @@ importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
     const cloudy = (x, y, n) => { let sum = 0, a = 1, all = 0; for (let k = 0; k < n; k++) { sum += a * noise(x, y); all += a; a /= 2; x = 2 * x + 17.3; y = 2 * y + 31.7; } return sum / all; };
     const back = new Float32Array(3 * W * H), front = new Float32Array(4 * W * H), MX = 236, MY = 82, MR = 25;
 
-    const SKY = [[0, [0.032, 0.048, 0.175]], [0.3, [0.105, 0.095, 0.325]], [0.55, [0.33, 0.18, 0.45]], [0.76, [0.78, 0.36, 0.47]], [0.92, [0.98, 0.62, 0.45]], [1, [1, 0.78, 0.55]]], MIST = [0.93, 0.62, 0.58];
+    const SKY = [[0, [0.015, 0.045, 0.15]], [0.3, [0.02, 0.13, 0.33]], [0.55, [0.04, 0.32, 0.52]], [0.76, [0.16, 0.58, 0.70]], [0.92, [0.52, 0.84, 0.85]], [1, [0.80, 0.95, 0.90]]], MIST = [0.48, 0.78, 0.82];
     for (let y = 0; y < WATER; y++) {
       const q = y / (WATER - 18);
       let n = 1; while (n < SKY.length - 1 && SKY[n][0] < q) n++;
@@ -38,7 +38,7 @@ importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
         const cloud = y > 70 ? 0.44 * sstep(0.5, 0.82, cloudy(x / 120 + 3, y / 13, 4)) * sstep(70, 130, y) : 0;
         const halo = 0.36 * Math.exp(-Math.max(0, d - MR) / 26) + 0.14 * Math.exp(-d / 90);
         const disc = sstep(MR + 0.8, MR - 0.8, d), sea = disc ? 0.94 + 0.3 * (cloudy(x / 12 + 5, y / 12, 3) - 0.5) : 0;
-        for (let c = 0; c < 3; c++) back[i + c] = mix(mix(base[c], [1, 0.66, 0.56][c], cloud) + halo * [1, 0.8, 0.62][c], [1, 0.95, 0.86][c] * sea, disc);
+        for (let c = 0; c < 3; c++) back[i + c] = mix(mix(base[c], [0.72, 0.93, 0.96][c], cloud) + halo * [0.72, 0.92, 1][c], [1, 0.98, 0.93][c] * sea, disc);
         if (disc > 0.5) who[y * W + x] = 3;
       }
     }
@@ -50,7 +50,7 @@ importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
         for (let c = 0; c < 3; c++) back[3 * (y * W + x) + c] += q * [0.9, 0.92, 1][c];
       }
     }
-    for (const [n, level, high, wide, teeth, colour, haze] of [[0, 172, 40, 150, 0, [0.6, 0.34, 0.5], 0.75], [1, 190, 32, 105, 0, [0.42, 0.25, 0.45], 0.62], [2, 206, 24, 80, 1.6, [0.23, 0.17, 0.36], 0.5], [3, 224, 14, 60, 5, [0.075, 0.09, 0.2], 0.24]]) {
+    for (const [n, level, high, wide, teeth, colour, haze] of [[0, 172, 40, 150, 0, [0.16, 0.48, 0.62], 0.75], [1, 190, 32, 105, 0, [0.10, 0.34, 0.49], 0.62], [2, 206, 24, 80, 1.6, [0.05, 0.21, 0.34], 0.5], [3, 224, 14, 60, 5, [0.03, 0.10, 0.19], 0.24]]) {
       for (let x = 0; x < W; x++) {
         const ridge = level - high * (cloudy(x / wide + 11 * n, 3.7 * n, 3) - 0.42);
         const top = ridge - (teeth && teeth * (Math.abs(((x * (0.19 + 0.05 * noise(x / 23, n)) + noise(x / 7, n)) % 1) - 0.5) * 2 + noise(x / 3, 40 + n) - 0.9));
@@ -84,7 +84,7 @@ importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
     const land = (x0, x1, high, seed) => {
       for (let x = x0; x < Math.min(W, x1); x++) {
         const top = SHORE - high * Math.sin((PI * (x - x0)) / (x1 - x0)) ** 0.6 * (0.8 + 0.4 * noise(x / 17, seed)) - 1.6 * noise(x / 2, seed + 4);
-        for (let y = Math.floor(top); y < SHORE; y++) { const dark = sstep(0, 9, y - top), g = 0.6 + 0.8 * cloudy(x / 5, y / 3, 2); put(x, y, [mix(0.2, 0.07, dark) * g, mix(0.21, 0.075, dark) * g, mix(0.17, 0.11, dark) * g], clamp(y + 1 - top)); }
+        for (let y = Math.floor(top); y < SHORE; y++) { const dark = sstep(0, 9, y - top), g = 0.6 + 0.8 * cloudy(x / 5, y / 3, 2); put(x, y, [mix(0.10, 0.03, dark) * g, mix(0.23, 0.08, dark) * g, mix(0.20, 0.11, dark) * g], clamp(y + 1 - top)); }
       }
     };
     const spruce = (x0, y1, high, id, seed) => {
@@ -105,14 +105,14 @@ importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
     land(396, 660, 17, 2);
     for (const [x, y, high, seed] of [[584, 236, 104, 31], [612, 238, 78, 37], [560, 236, 66, 41], [424, 240, 54, 47]]) spruce(x, y, high, 0, seed);
 
-    const hx = 452, hy = 237, F = 40, L = 62, T = 33, G = 27, warm = [1, 0.76, 0.36], frame = [0.8, 0.72, 0.68], part = (v) => v - Math.floor(v);
+    const hx = 452, hy = 237, F = 40, L = 62, T = 33, G = 27, warm = [1, 0.84, 0.36], frame = [0.88, 0.93, 0.95], part = (v) => v - Math.floor(v);
     const planks = (a, b) => (x, y) => { const q = part((x - hx) / 4), k = (q < 0.26 ? 0.5 : 1.12 - 0.34 * q) * (0.93 + 0.14 * hash(Math.floor(x), Math.floor(y / 3))); return a.map((v, c) => mix(v, b[c], (x - hx) / (F + L)) * k); };
-    box(hx + 70, hy - T - G - 11, 9, G - 1, (x, y) => [0.36, 0.24, 0.25].map((v) => v * (part(y / 3) < 0.3 ? 0.7 : 1)), 2);
-    box(hx + F, hy - T, L, T, planks([0.42, 0.13, 0.13], [0.3, 0.09, 0.12]), 2);
-    shape([[hx, hy], [hx, hy - T], [hx + F / 2, hy - T - G], [hx + F, hy - T], [hx + F, hy]], planks([0.62, 0.19, 0.16], [0.5, 0.15, 0.15]), 2);
-    shape([[hx + F / 2 - 2, hy - T - G - 4], [hx + F / 2 + L, hy - T - G - 4], [hx + F + L + 5, hy - T + 4], [hx + F + 3, hy - T + 4]], (x, y) => { const row = Math.floor((hy - y) / 4), k = (0.72 + 0.62 * hash(Math.floor(x / 3.5 + (row % 2) / 2), row)) * (1.05 - 0.4 * part((hy - y) / 4)); return [0.2 * k, 0.175 * k, 0.27 * k]; }, 2);
-    shape([[hx + F / 2 - 1, hy - T - G - 5], [hx + F / 2 + 2.5, hy - T - G - 3], [hx - 3.5, hy - T + 5], [hx - 6, hy - T + 2]], [0.34, 0.26, 0.34], 2);
-    shape([[hx + F / 2 - 1.5, hy - T - G - 3], [hx + F / 2 + 2, hy - T - G - 5], [hx + F + 5, hy - T + 3], [hx + F + 2, hy - T + 6]], [0.27, 0.21, 0.3], 2);
+    box(hx + 70, hy - T - G - 11, 9, G - 1, (x, y) => [0.26, 0.32, 0.38].map((v) => v * (part(y / 3) < 0.3 ? 0.7 : 1)), 2);
+    box(hx + F, hy - T, L, T, planks([0.62, 0.10, 0.13], [0.46, 0.06, 0.11]), 2);
+    shape([[hx, hy], [hx, hy - T], [hx + F / 2, hy - T - G], [hx + F, hy - T], [hx + F, hy]], planks([0.86, 0.17, 0.17], [0.72, 0.13, 0.15]), 2);
+    shape([[hx + F / 2 - 2, hy - T - G - 4], [hx + F / 2 + L, hy - T - G - 4], [hx + F + L + 5, hy - T + 4], [hx + F + 3, hy - T + 4]], (x, y) => { const row = Math.floor((hy - y) / 4), k = (0.72 + 0.62 * hash(Math.floor(x / 3.5 + (row % 2) / 2), row)) * (1.05 - 0.4 * part((hy - y) / 4)); return [0.12 * k, 0.19 * k, 0.29 * k]; }, 2);
+    shape([[hx + F / 2 - 1, hy - T - G - 5], [hx + F / 2 + 2.5, hy - T - G - 3], [hx - 3.5, hy - T + 5], [hx - 6, hy - T + 2]], [0.24, 0.32, 0.42], 2);
+    shape([[hx + F / 2 - 1.5, hy - T - G - 3], [hx + F / 2 + 2, hy - T - G - 5], [hx + F + 5, hy - T + 3], [hx + F + 2, hy - T + 6]], [0.18, 0.25, 0.34], 2);
     for (const x of [hx, hx + F - 1.5, hx + F + L - 2]) box(x, hy - T + (x === hx ? 0 : 2), 2, T - (x === hx ? 0 : 2), frame, 2);
     const windows = [[hx + 12, hy - 26, 15, 14], [hx + F + 9, hy - 26, 14, 14], [hx + F + 37, hy - 26, 14, 14], [hx + F / 2 - 4, hy - T - 11, 8, 8]];
     for (const [x, y, w, h] of windows) {
@@ -126,7 +126,7 @@ importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
       const d = y - WATER, deep = mix(0.8, 0.52, sstep(0, 128, d));
       for (let x = 0; x < W; x++) {
         const [ax, ay] = wave(x, y, d), moon = 0.85 * Math.exp(-(((x - MX) / (7 + 0.24 * d)) ** 2)) * sstep(0.5, 0.72, noise(x / 10 + 3, y / 1.25)) * sstep(2, 16, d), line = 0.07 * sstep(0.62, 0.86, cloudy(x / 60, y / 1.6 + 5, 2)) + 0.18 * Math.exp(-d / 2.2);
-        for (let c = 0; c < 3; c++) back[3 * (y * W + x) + c] = at(back, 3, x + ax, WATER - 1 - 1.12 * d + ay, c, WATER) * deep + [0.008, 0.02, 0.055][c] + moon * [1, 0.84, 0.6][c] + line * [0.9, 0.75, 0.8][c];
+        for (let c = 0; c < 3; c++) back[3 * (y * W + x) + c] = at(back, 3, x + ax, WATER - 1 - 1.12 * d + ay, c, WATER) * deep + [0.008, 0.02, 0.055][c] + moon * [0.92, 0.97, 0.94][c] + line * [0.7, 0.9, 0.95][c];
       }
     }
     const thick = front.map((v, i) => (i % 4 === 3 ? v : v * front[i - (i % 4) + 3]));
@@ -150,7 +150,7 @@ importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
           const dx = Math.max(0, Math.abs(x - wx - ww / 2) - ww / 2), dy = Math.max(0, Math.abs(y - wy - hh / 2) - hh / 2), low = Math.max(0, Math.abs(y - 2 * SHORE + wy + hh / 2) - hh / 2 - 5);
           glow += y < SHORE ? (dx + dy > 0 ? 0.32 * Math.exp(-Math.hypot(dx, dy) / 7) : 0) : 0.14 * Math.exp(-dx / 6 - low / 12);
         }
-        for (let c = 0; c < 3; c++) pix[4 * i + c] = 255 * clamp((mix(mix(back[3 * i + c], [0.86, 0.6, 0.66][c], smoke), front[4 * i + c], a) + glow * warm[c]) * dark);
+        for (let c = 0; c < 3; c++) pix[4 * i + c] = 255 * clamp((mix(mix(back[3 * i + c], [0.66, 0.86, 0.90][c], smoke), front[4 * i + c], a) + glow * warm[c]) * dark);
         pix[4 * i + 3] = 255;
       }
     }
@@ -205,6 +205,18 @@ precision highp float;
 precision highp int;
 `;
 
+  // From dark blue to yellow, with the colours of our other maps. The brightness only goes in one direction.
+  const HEAT_GLSL = `vec3 heat(float t) {
+  t = clamp(t, 0., 1.);
+  if (t < .13) return mix(vec3(.006, .011, .027), vec3(.007, .025, .089), t / .13);
+  if (t < .29) return mix(vec3(.007, .025, .089), vec3(.011, .089, .332), (t - .13) / .16);
+  if (t < .43) return mix(vec3(.011, .089, .332), vec3(.009, .270, .491), (t - .29) / .14);
+  if (t < .56) return mix(vec3(.009, .270, .491), vec3(.016, .479, .262), (t - .43) / .13);
+  if (t < .7) return mix(vec3(.016, .479, .262), vec3(.287, .617, .054), (t - .56) / .14);
+  if (t < .84) return mix(vec3(.287, .617, .054), vec3(.973, .631, .061), (t - .7) / .14);
+  return mix(vec3(.973, .631, .061), vec3(1.22, 1.19, .909), (t - .84) / .16);
+}`;
+
   const COMP_FS = `${HEAD}
 ${SPECTRAL_CORE_GLSL}
 uniform sampler2D uCarved, uOrig, uData;
@@ -215,15 +227,7 @@ uniform float uMode, uPart, uGlow, uReach, uSweep, uTime, uDark, uCalm, uHasR;
 in vec2 vUV;
 out vec4 o;
 
-vec3 magma(float t) {
-  t = clamp(t, 0., 1.);
-  vec3 c0 = vec3(.018, .024, .09), c1 = vec3(.14, .08, .36), c2 = vec3(.52, .16, .66), c3 = vec3(.95, .36, .44), c4 = vec3(1.05, .74, .28), c5 = vec3(1.25, 1.15, .88);
-  if (t < .22) return mix(c0, c1, t / .22);
-  if (t < .45) return mix(c1, c2, (t - .22) / .23);
-  if (t < .68) return mix(c2, c3, (t - .45) / .23);
-  if (t < .86) return mix(c3, c4, (t - .68) / .18);
-  return mix(c4, c5, (t - .86) / .14);
-}
+${HEAT_GLSL}
 vec3 toLin(vec3 s) { return mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s)); }
 float sdRound(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 
@@ -246,7 +250,7 @@ vec3 samplePic(sampler2D tex, vec2 uv, float xMax) {
       float sp = pow(max(0., sin(q.x * 92. + uTime * 1.6 + shift) * sin(q.y * 210. - uTime * 3.1 - shift * 0.6)), 6.0);
       xyz += spectralWeightXYZ(lam, 5.0) * sp;
     }
-    c += mix(vec3(1.0, .82, .56), xyzToLinearRGB(xyz) * 1.35, 0.55) * moonCol * 0.34;
+    c += mix(vec3(.84, .95, 1.0), xyzToLinearRGB(xyz) * 1.35, 0.55) * moonCol * 0.34;
   }
   return c;
 }
@@ -258,7 +262,7 @@ vec3 addSeamGlow(vec3 c, vec2 uv) {
   if (g <= .004) return c;
   float head = uReach < .999 ? exp(-(uReach - uv.y) * 14.) : 0.;
   float pulse = .86 + .18 * sin(uv.y * 22. - uTime * 6.5);
-  float lam = 450.0 + fract(uv.y * 1.8 - uTime * 0.25) * 185.0;
+  float lam = 470.0 + fract(uv.y * 1.8 - uTime * 0.25) * 105.0;      // from blue to yellow. With red in it, the line would be pink
   vec3 prism = xyzToLinearRGB(cie1931XYZ(lam));
   vec3 seamC = mix(mix(vec3(.22, .85, 1.55), prism * 1.4, 0.28), vec3(1.4, 1.8, 2.0), d.a) * (1. + 1.35 * head) * pulse;
   return c + seamC * g * (uDark > .5 ? 1.28 : .96);
@@ -280,7 +284,7 @@ vec4 drawPanel(vec2 px, vec4 rect, bool isLeft) {
       vec4 dat = texture(uData, vec2(uv.x * uPart, uv.y));
       float cutY = 1. - uSweep;
       float val = (uMode > 1.5 && uv.y >= cutY) ? dat.g : dat.r;
-      col = magma(val);
+      col = heat(val);
       if (uMode > 1.5 && uSweep > .005 && uSweep < .995) {
         float line = exp(-abs(uv.y - cutY) * 260.);
         col += vec3(.55, 1.25, 1.75) * line * 1.4;
@@ -388,15 +392,7 @@ in vec2 vUV;
 in vec3 vW;
 in float vH;
 out vec4 o;
-vec3 magma(float t) {
-  t = clamp(t, 0., 1.);
-  vec3 c0 = vec3(.02, .03, .11), c1 = vec3(.14, .09, .38), c2 = vec3(.54, .16, .68), c3 = vec3(.96, .36, .45), c4 = vec3(1.08, .75, .28), c5 = vec3(1.3, 1.18, .9);
-  if (t < .22) return mix(c0, c1, t / .22);
-  if (t < .45) return mix(c1, c2, (t - .22) / .23);
-  if (t < .68) return mix(c2, c3, (t - .45) / .23);
-  if (t < .86) return mix(c3, c4, (t - .68) / .18);
-  return mix(c4, c5, (t - .86) / .14);
-}
+${HEAT_GLSL}
 float hAt(vec2 uv) {
   vec4 d = texture(uData, vec2(clamp(uv.x, 0., 1.) * uPart, clamp(uv.y, 0., 1.)));
   return (uMode > 1.5 && uv.y >= 1. - uSweep) ? d.g : d.r;
@@ -416,8 +412,8 @@ void main() {
   float jitter = specHash(gl_FragCoord.xy, uFrame);
 
   // Reflection, diffuse base and absorption do not depend on the wavelength
-  vec3 base = magma(vH);
-  vec3 sigma = tintToAbsorption(mix(base, vec3(0.62, 0.34, 0.85), 0.25), 1.65);
+  vec3 base = heat(vH);
+  vec3 sigma = tintToAbsorption(mix(base, vec3(0.30, 0.56, 0.85), 0.25), 1.65);
   float cosV = dot(V, N);
   vec3 R = reflect(I, N);
   vec3 envR = crystalEnv(R);
@@ -486,7 +482,7 @@ void main() {
 
   const stage = createStage({
     name: "seam", w: 860, h: 340,
-    look: { levels: 3, knee: "1.8", exposure: "1.05", shoulder: [".2", ".88"], rim: "", clean: false, dither: false },
+    look: { levels: 3, knee: "1.8", exposure: "1.05", shoulder: [".2", ".88"], rim: "", clean: true, dither: false },
     programs: { comp: [FULL_VS, COMP_FS], tcaustic: [TCAUSTIC_VS, TCAUSTIC_FS], terrain: [TERRAIN_VS, TERRAIN_FS] },
     setup, frame,
     targets: (tw, th) => ({ main: createTarget(stage.gl, stage.hdr, tw, th, { depth: true }) }),
@@ -779,7 +775,7 @@ void main() {
 
       if (tfParts) {
         gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-        tfParts.draw(vp, right, up, time, dark, [0.28, 0.92, 1.0], [0.95, 0.52, 0.88], 0.042);
+        tfParts.draw(vp, right, up, time, dark, [0.28, 0.92, 1.0], [0.62, 0.86, 1.0], 0.042);
         draws++;
         gl.depthMask(true); gl.disable(gl.BLEND);
       }

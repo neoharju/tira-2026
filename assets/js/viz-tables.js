@@ -6,7 +6,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { Board, Lines, Points, Program, inPython, t, tools, facts, crown, film, swap, replay, plural, comma, nb, range, rng, ramp, workerStage } = V.kit;
-  const SEAM_WORKER = new URL("seam-worker.js?v=dc29a96f21", document.currentScript.src).href;
+  const SEAM_WORKER = new URL("seam-worker.js?v=85d08778b7", document.currentScript.src).href;
 
   const list = (xs, word) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${word} ${xs[xs.length - 1]}`);
   const and = (xs) => list(xs, t("and", "ja")), or = (xs) => list(xs, t("or", "tai"));
@@ -803,7 +803,7 @@ return memory[missing, depth]  §back` },
     const back = new Float32Array(3 * W * H), front = new Float32Array(4 * W * H), WATER = 232, SHORE = 249, MX = 236, MY = 82, MR = 25;
 
     // The sky, the moon and the stars.
-    const SKY = [[0, [0.035, 0.05, 0.17]], [0.3, [0.11, 0.1, 0.32]], [0.55, [0.33, 0.18, 0.45]], [0.76, [0.78, 0.36, 0.47]], [0.92, [0.98, 0.62, 0.45]], [1, [1, 0.78, 0.55]]], MIST = [0.93, 0.62, 0.58];
+    const SKY = [[0, [0.015, 0.045, 0.15]], [0.3, [0.02, 0.13, 0.33]], [0.55, [0.04, 0.32, 0.52]], [0.76, [0.16, 0.58, 0.70]], [0.92, [0.52, 0.84, 0.85]], [1, [0.80, 0.95, 0.90]]], MIST = [0.48, 0.78, 0.82];
     for (let y = 0; y < WATER; y++) {
       const q = y / (WATER - 18);
       let n = 1;
@@ -811,7 +811,7 @@ return memory[missing, depth]  §back` },
       const base = [0, 1, 2].map((c) => mix(SKY[n - 1][1][c], SKY[n][1][c], step(SKY[n - 1][0], SKY[n][0], q)));
       for (let x = 0; x < W; x++) {
         const i = 3 * (y * W + x), d = Math.hypot(x - MX, y - MY), cloud = y > 70 ? 0.42 * step(0.5, 0.82, cloudy(x / 120 + 3, y / 13, 4)) * step(70, 130, y) : 0, halo = 0.34 * Math.exp(-Math.max(0, d - MR) / 26) + 0.12 * Math.exp(-d / 90), disc = step(MR + 0.8, MR - 0.8, d), sea = disc ? 0.94 + 0.3 * (cloudy(x / 12 + 5, y / 12, 3) - 0.5) : 0;
-        for (let c = 0; c < 3; c++) back[i + c] = mix(mix(base[c], [1, 0.66, 0.56][c], cloud) + halo * [1, 0.8, 0.62][c], [1, 0.95, 0.86][c] * sea, disc);
+        for (let c = 0; c < 3; c++) back[i + c] = mix(mix(base[c], [0.72, 0.93, 0.96][c], cloud) + halo * [0.72, 0.92, 1][c], [1, 0.98, 0.93][c] * sea, disc);
         if (disc > 0.5) who[y * W + x] = 3;
       }
       yield;
@@ -823,7 +823,7 @@ return memory[missing, depth]  §back` },
     }
 
     // Four rows of hills with mist between them. The nearer a row is, the darker it is, and the last two have trees.
-    for (const [n, level, high, wide, teeth, colour, haze] of [[0, 172, 40, 150, 0, [0.6, 0.34, 0.5], 0.75], [1, 190, 32, 105, 0, [0.42, 0.25, 0.45], 0.62], [2, 206, 24, 80, 1.6, [0.23, 0.17, 0.36], 0.5], [3, 224, 14, 60, 5, [0.075, 0.09, 0.2], 0.24]]) {
+    for (const [n, level, high, wide, teeth, colour, haze] of [[0, 172, 40, 150, 0, [0.16, 0.48, 0.62], 0.75], [1, 190, 32, 105, 0, [0.10, 0.34, 0.49], 0.62], [2, 206, 24, 80, 1.6, [0.05, 0.21, 0.34], 0.5], [3, 224, 14, 60, 5, [0.03, 0.10, 0.19], 0.24]]) {
       for (let x = 0; x < W; x++) {
         const ridge = level - high * (cloudy(x / wide + 11 * n, 3.7 * n, 3) - 0.42), top = ridge - (teeth && teeth * (Math.abs(((x * (0.19 + 0.05 * noise(x / 23, n)) + noise(x / 7, n)) % 1) - 0.5) * 2 + noise(x / 3, 40 + n) - 0.9));
         for (let y = Math.max(0, Math.floor(top) - 1); y < WATER; y++) {
@@ -854,7 +854,7 @@ return memory[missing, depth]  §back` },
     const land = (x0, x1, high, seed) => {
       for (let x = x0; x < Math.min(W, x1); x++) {
         const top = SHORE - high * Math.sin((Math.PI * (x - x0)) / (x1 - x0)) ** 0.6 * (0.8 + 0.4 * noise(x / 17, seed)) - 1.6 * noise(x / 2, seed + 4);
-        for (let y = Math.floor(top); y < SHORE; y++) { const dark = step(0, 9, y - top), g = 0.6 + 0.8 * cloudy(x / 5, y / 3, 2); put(x, y, [mix(0.2, 0.07, dark) * g, mix(0.21, 0.075, dark) * g, mix(0.17, 0.11, dark) * g], clamp(y + 1 - top)); }
+        for (let y = Math.floor(top); y < SHORE; y++) { const dark = step(0, 9, y - top), g = 0.6 + 0.8 * cloudy(x / 5, y / 3, 2); put(x, y, [mix(0.10, 0.03, dark) * g, mix(0.23, 0.08, dark) * g, mix(0.20, 0.11, dark) * g], clamp(y + 1 - top)); }
       }
     };
     // A spruce: each row of branches becomes wider, and the next one begins closer to the trunk again.
@@ -876,15 +876,15 @@ return memory[missing, depth]  §back` },
     for (const [x, y, high, seed] of [[584, 236, 104, 31], [612, 238, 78, 37], [560, 236, 66, 41], [424, 240, 54, 47]]) { spruce(x, y, high, 0, seed); yield; }
 
     // The house: the chimney, the long side, the front, the roof with its boards, and the windows.
-    const hx = 452, hy = 237, F = 40, L = 62, T = 33, G = 27, warm = [1, 0.76, 0.36], frame = [0.8, 0.72, 0.68], part = (v) => v - Math.floor(v);
+    const hx = 452, hy = 237, F = 40, L = 62, T = 33, G = 27, warm = [1, 0.84, 0.36], frame = [0.88, 0.93, 0.95], part = (v) => v - Math.floor(v);
     const planks = (a, b) => (x, y) => { const q = part((x - hx) / 4), k = (q < 0.26 ? 0.5 : 1.12 - 0.34 * q) * (0.93 + 0.14 * hash(Math.floor(x), Math.floor(y / 3))); return a.map((v, c) => mix(v, b[c], (x - hx) / (F + L)) * k); };
-    box(hx + 70, hy - T - G - 11, 9, G - 1, (x, y) => [0.36, 0.24, 0.25].map((v) => v * (part(y / 3) < 0.3 ? 0.7 : 1)), 2);
-    box(hx + F, hy - T, L, T, planks([0.42, 0.13, 0.13], [0.3, 0.09, 0.12]), 2);
-    shape([[hx, hy], [hx, hy - T], [hx + F / 2, hy - T - G], [hx + F, hy - T], [hx + F, hy]], planks([0.62, 0.19, 0.16], [0.5, 0.15, 0.15]), 2);
+    box(hx + 70, hy - T - G - 11, 9, G - 1, (x, y) => [0.26, 0.32, 0.38].map((v) => v * (part(y / 3) < 0.3 ? 0.7 : 1)), 2);
+    box(hx + F, hy - T, L, T, planks([0.62, 0.10, 0.13], [0.46, 0.06, 0.11]), 2);
+    shape([[hx, hy], [hx, hy - T], [hx + F / 2, hy - T - G], [hx + F, hy - T], [hx + F, hy]], planks([0.86, 0.17, 0.17], [0.72, 0.13, 0.15]), 2);
     yield;
-    shape([[hx + F / 2 - 2, hy - T - G - 4], [hx + F / 2 + L, hy - T - G - 4], [hx + F + L + 5, hy - T + 4], [hx + F + 3, hy - T + 4]], (x, y) => { const row = Math.floor((hy - y) / 4), k = (0.72 + 0.62 * hash(Math.floor(x / 3.5 + (row % 2) / 2), row)) * (1.05 - 0.4 * part((hy - y) / 4)); return [0.2 * k, 0.175 * k, 0.27 * k]; }, 2);
-    shape([[hx + F / 2 - 1, hy - T - G - 5], [hx + F / 2 + 2.5, hy - T - G - 3], [hx - 3.5, hy - T + 5], [hx - 6, hy - T + 2]], [0.34, 0.26, 0.34], 2);
-    shape([[hx + F / 2 - 1.5, hy - T - G - 3], [hx + F / 2 + 2, hy - T - G - 5], [hx + F + 5, hy - T + 3], [hx + F + 2, hy - T + 6]], [0.27, 0.21, 0.3], 2);
+    shape([[hx + F / 2 - 2, hy - T - G - 4], [hx + F / 2 + L, hy - T - G - 4], [hx + F + L + 5, hy - T + 4], [hx + F + 3, hy - T + 4]], (x, y) => { const row = Math.floor((hy - y) / 4), k = (0.72 + 0.62 * hash(Math.floor(x / 3.5 + (row % 2) / 2), row)) * (1.05 - 0.4 * part((hy - y) / 4)); return [0.12 * k, 0.19 * k, 0.29 * k]; }, 2);
+    shape([[hx + F / 2 - 1, hy - T - G - 5], [hx + F / 2 + 2.5, hy - T - G - 3], [hx - 3.5, hy - T + 5], [hx - 6, hy - T + 2]], [0.24, 0.32, 0.42], 2);
+    shape([[hx + F / 2 - 1.5, hy - T - G - 3], [hx + F / 2 + 2, hy - T - G - 5], [hx + F + 5, hy - T + 3], [hx + F + 2, hy - T + 6]], [0.18, 0.25, 0.34], 2);
     for (const x of [hx, hx + F - 1.5, hx + F + L - 2]) box(x, hy - T + (x === hx ? 0 : 2), 2, T - (x === hx ? 0 : 2), frame, 2);
     const windows = [[hx + 12, hy - 26, 15, 14], [hx + F + 9, hy - 26, 14, 14], [hx + F + 37, hy - 26, 14, 14], [hx + F / 2 - 4, hy - T - 11, 8, 8]];
     for (const [x, y, w, h] of windows) {
@@ -900,7 +900,7 @@ return memory[missing, depth]  §back` },
       const d = y - WATER, deep = mix(0.8, 0.52, step(0, 128, d));
       for (let x = 0; x < W; x++) {
         const [ax, ay] = wave(x, y, d), moon = 0.85 * Math.exp(-(((x - MX) / (7 + 0.24 * d)) ** 2)) * step(0.5, 0.72, noise(x / 10 + 3, y / 1.25)) * step(2, 16, d), line = 0.07 * step(0.62, 0.86, cloudy(x / 60, y / 1.6 + 5, 2)) + 0.18 * Math.exp(-d / 2.2);
-        for (let c = 0; c < 3; c++) back[3 * (y * W + x) + c] = at(back, 3, x + ax, WATER - 1 - 1.12 * d + ay, c, WATER) * deep + [0.008, 0.02, 0.055][c] + moon * [1, 0.84, 0.6][c] + line * [0.9, 0.75, 0.8][c];
+        for (let c = 0; c < 3; c++) back[3 * (y * W + x) + c] = at(back, 3, x + ax, WATER - 1 - 1.12 * d + ay, c, WATER) * deep + [0.008, 0.02, 0.055][c] + moon * [0.92, 0.97, 0.94][c] + line * [0.7, 0.9, 0.95][c];
       }
       yield;
     }
@@ -926,7 +926,7 @@ return memory[missing, depth]  §back` },
         let smoke = 0, glow = 0;
         if (up > 0 && up < 96 && Math.abs(x - sx) < 60) smoke = 0.36 * Math.exp(-(((x - sx) / (3 + 0.16 * up)) ** 2)) * step(96, 20, up) * (0.55 + 0.7 * noise(x / 8, y / 9));
         if (x > hx - 60 && x < hx + F + L + 60 && y > hy - 110) for (const [wx, wy, w, h] of windows) { const dx = Math.max(0, Math.abs(x - wx - w / 2) - w / 2), dy = Math.max(0, Math.abs(y - wy - h / 2) - h / 2), low = Math.max(0, Math.abs(y - 2 * SHORE + wy + h / 2) - h / 2 - 5); glow += y < SHORE ? (dx + dy > 0 ? 0.3 * Math.exp(-Math.hypot(dx, dy) / 7) : 0) : 0.13 * Math.exp(-dx / 6 - low / 12); }
-        for (let c = 0; c < 3; c++) pix[4 * i + c] = 255 * clamp((mix(mix(back[3 * i + c], [0.86, 0.6, 0.66][c], smoke), front[4 * i + c], a) + glow * warm[c]) * dark) + hash(x, y + 999 * c) - 0.5;
+        for (let c = 0; c < 3; c++) pix[4 * i + c] = 255 * clamp((mix(mix(back[3 * i + c], [0.66, 0.86, 0.90][c], smoke), front[4 * i + c], a) + glow * warm[c]) * dark) + hash(x, y + 999 * c) - 0.5;
         pix[4 * i + 3] = 255;
       }
       yield;
@@ -1062,7 +1062,7 @@ return memory[missing, depth]  §back` },
     };
     const wake = () => { if (!useGPU() && !running) { running = true; requestAnimationFrame(tick); } };
 
-    const lut = Int32Array.from({ length: 256 }, (_, i) => { const S = [[0, [7, 10, 26]], [0.22, [30, 32, 104]], [0.45, [124, 58, 190]], [0.68, [240, 100, 130]], [0.86, [255, 184, 92]], [1, [255, 246, 214]]]; let n = 1; while (S[n][0] < i / 255) n++; const q = (i / 255 - S[n - 1][0]) / (S[n][0] - S[n - 1][0]), [r, g, b] = S[n - 1][1].map((v, c) => Math.round(v + (S[n][1][c] - v) * q)); return (255 << 24) | (b << 16) | (g << 8) | r; });
+    const lut = Int32Array.from({ length: 256 }, (_, i) => { const S = [[0, [18, 27, 46]], [0.13, [21, 44, 84]], [0.29, [27, 84, 156]], [0.43, [24, 142, 186]], [0.56, [34, 184, 140]], [0.7, [146, 206, 66]], [0.84, [252, 208, 70]], [1, [255, 252, 224]]]; let n = 1; while (S[n][0] < i / 255) n++; const q = (i / 255 - S[n - 1][0]) / (S[n][0] - S[n - 1][0]), [r, g, b] = S[n - 1][1].map((v, c) => Math.round(v + (S[n][1][c] - v) * q)); return (255 << 24) | (b << 16) | (g << 8) | r; });
     const imgs = [new ImageData(W, H), new ImageData(W, H)], px = imgs.map((i) => new Int32Array(i.data.buffer)), source = new Int32Array(W * H), next = new Int16Array(NEXT * H), cost = new Int32Array(W * H), sum = new Int32Array((W + 2) * H);
     function light(data, w) {
       for (let y = 0; y < H * Math.min(1, now.reach); y++) {

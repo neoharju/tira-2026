@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Writes _data/assets.yml and keeps ?v=<hash> cache-busters synchronized for
 every stylesheet, script, KaTeX asset, Web Worker URL, and importScripts() call.
+A scene in assets/scenes has one hash for all of its files and for the shared
+files of the scenes, because its worker gives its own version to each file that
+it imports.
 
     python3 _scripts/asset-data.py          # Update worker/import URLs and _data/assets.yml.
     python3 _scripts/asset-data.py --check  # Fail if any URL or _data/assets.yml is out of date.
 
-Run this script after changing files in assets/js, assets/css, or assets/katex,
-or after adding a figure, then commit the result.
+Run this script after changing files in assets/js, assets/css, assets/katex, or
+assets/scenes, or after adding a figure or a scene, then commit the result.
 """
 import hashlib
 import pathlib
@@ -15,6 +18,7 @@ import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
 js_dir = root / "assets/js"
+scenes_dir = root / "assets/scenes"
 katex_files = [
     root / "assets/katex/katex.min.css",
     root / "assets/katex/katex.min.js",
@@ -50,6 +54,22 @@ def rewrite_worker_urls(text: str, hashes: dict[str, str]) -> str:
         return f"{prefix}{name}?v={h}{suffix}" if h else match.group(0)
 
     return WORKER_URL_RE.sub(repl, text)
+
+
+def scene_hashes() -> dict[str, str]:
+    shared = sorted(scenes_dir.glob("*.js"))
+    hashes = {}
+    for folder in sorted(p.parent for p in scenes_dir.glob("*/worker.js")):
+        digest = hashlib.sha256()
+        for p in shared + sorted(folder.rglob("*.js")):
+            digest.update(p.relative_to(root).as_posix().encode() + b"\0" + p.read_bytes() + b"\0")
+        hashes[folder.name] = digest.hexdigest()[:10]
+    # A chapter must not ask for a scene that doesn't exist.
+    for p in sorted(root.glob("_*/*.md")):
+        for name in re.findall(r'include scene\.html id="([^"]*)"', p.read_text()):
+            if name not in hashes:
+                sys.exit(f"{p.relative_to(root)} has a scene {name}, and there is no assets/scenes/{name}/worker.js")
+    return hashes
 
 
 def main() -> None:
@@ -99,6 +119,9 @@ def main() -> None:
             seen[name] = module
     for name in sorted(seen):
         lines.append(f"  {name}: {seen[name]}")
+    scenes = scene_hashes()
+    lines.append("scene:")
+    lines += [f"  {name}: {h}" for name, h in scenes.items()]
     text = "\n".join(lines) + "\n"
 
     target = root / "_data/assets.yml"
@@ -108,12 +131,12 @@ def main() -> None:
             stale.append("_data/assets.yml")
         if stale:
             sys.exit(f"asset hashes are out of date ({', '.join(stale)}): run python3 _scripts/asset-data.py and commit")
-        print(f"asset hashes and _data/assets.yml are up to date ({len(assets)} assets, {len(seen)} figures)")
+        print(f"asset hashes and _data/assets.yml are up to date ({len(assets)} assets, {len(seen)} figures, {len(scenes)} scenes)")
     else:
         for name, new_text in updated.items():
             (js_dir / name).write_text(new_text)
         target.write_text(text)
-        print(f"wrote {target.relative_to(root)}: {len(assets)} assets, {len(seen)} figures ({len(updated)} JS URLs updated)")
+        print(f"wrote {target.relative_to(root)}: {len(assets)} assets, {len(seen)} figures, {len(scenes)} scenes ({len(updated)} JS URLs updated)")
 
 
 if __name__ == "__main__":

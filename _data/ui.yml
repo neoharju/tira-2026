@@ -49,6 +49,8 @@ fi:
   chapter: Luku
   reading_time: noin %d min
   code_switch: Koodin kieli
+  scenes: 3D-kuvat
+  scenes_title: Näytä tai piilota lukujen 3D-kuvat
   chapters_label: Luvut
   prev_chapter: Edellinen luku
   next_chapter: Seuraava luku
@@ -102,6 +104,8 @@ en:
   chapter: Chapter
   reading_time: about %d min
   code_switch: Language of the code
+  scenes: 3D scenes
+  scenes_title: Show or hide the 3D scenes of all chapters
   chapters_label: Chapters
   prev_chapter: Previous chapter
   next_chapter: Next chapter

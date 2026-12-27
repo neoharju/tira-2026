@@ -1,10 +1,17 @@
 ---
 layout: base
 ---
+{%- include ui.html -%}
+{%- assign collection = site.collections | where: "label", page.collection-label | first %}
+{%- assign with_scenes = collection.docs | where_exp: "p", "p.content contains 'data-scene-id='" %}
+{%- if with_scenes.size > 0 %}
+<div class="page-eyebrow">
+  {% include scene-switch.html %}
+</div>
+{%- endif %}
 <article class="prose" data-url="{{ page.url }}">
 {{ content }}
 </article>
-{%- assign collection = site.collections | where: "label", page.collection-label | first %}
 {%- for p in collection.docs %}
 {%- comment %} Heading ids repeat between chapters, so each chapter's ids (and links to them) get a prefix such as "osa5-". {% endcomment %}
 {%- assign part = p.url | remove: "/" %}

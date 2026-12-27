@@ -7,7 +7,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
   const { Board, Lines, Points, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed, nb, onView, workerStage } = V.kit;
-  const CUTOUT_WORKER = new URL("cutout-worker.js?v=75c99044d1", document.currentScript.src).href;
+  const CUTOUT_WORKER = new URL("cutout-worker.js?v=79c9cf81f7", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;
@@ -1307,7 +1307,7 @@ def add_flow(self, node, sink, most):
 
   /* A blackbird sings on a branch in the evening. The branch is as dark as the bird. */
   const BIRD = (() => {
-    const C = Object.fromEntries(Object.entries({ top: "#232456", mid: "#7c4687", rose: "#e06a66", low: "#ffc070", sun: "#fff0c4", hill: "#3a1f4a", hill2: "#5d3163", bark: "#1f1824", barklit: "#8a4a40", bird: "#1c1826", rim: "#f0935e", wing: "#373049", beak: "#f7a92c", leaf: "#3d2030" }).map(([k, v]) => [k, rgb(v)]));
+    const C = Object.fromEntries(Object.entries({ top: "#0f2244", mid: "#1c5c88", rose: "#4fa9bd", low: "#c2ecdf", sun: "#f3fbff", hill: "#0c2438", hill2: "#154460", bark: "#101b27", barklit: "#3f7690", bird: "#0f1a27", rim: "#cdeee8", wing: "#2b465c", beak: "#f7a92c", leaf: "#11303a" }).map(([k, v]) => [k, rgb(v)]));
     const trunk = (x, y) => melt(melt(oval(x, y, 61, 37, 14, 10, 0.16), oval(x, y, 49.5, 23.2, 7.1, 6.4, 0.1), 5), limb(x, y, 68, 34.5, 77, 32, 5.4, 3), 3), tail = (x, y) => Math.max(limb(x, y, 74, 32.6, 92, 25.8, 2.6, 3.4), x + 0.25 * y - 99.5);
     const beak = (x, y) => Math.min(limb(x, y, 43.6, 21.6, 36.8, 19, 1.5, 0.4), limb(x, y, 43.6, 23.8, 37.6, 25.4, 1.3, 0.4)), legs = (x, y) => Math.min(limb(x, y, 57, 43, 55.5, 47.5, 1.1, 1.3), limb(x, y, 63, 43, 62.5, 48, 1.1, 1.3));
     const bark = (x, y) => Math.min(bow(x, y, [116, 41], [78, 52.5], [18, 42.5], (u) => blend(4, 1.1, u))[0], limb(x, y, 44, 44.6, 30, 53, 1.1, 0.5), limb(x, y, 96, 43, 104, 55, 1.3, 0.5), limb(x, y, 27, 43, 17, 36, 0.9, 0.4));

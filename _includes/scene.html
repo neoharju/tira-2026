@@ -1,0 +1,9 @@
+{%- comment -%}
+A scene: a picture in WebGL 2 that begins a topic. Usage in Markdown (on its own line):
+  {% include scene.html id="river" %}
+`id` is the name of a folder in assets/scenes/, which has the texts and the worker of the scene. The reader can hide all scenes with
+one switch (scene-switch.html and site.js). So the text and the other figures have to work without them.
+{%- endcomment -%}
+<figure class="viz is-scene" data-scene-id="{{ include.id }}" data-v="{{ site.data.assets.scene[include.id] }}" role="group">
+<div class="viz-placeholder" aria-hidden="true"></div>
+</figure>

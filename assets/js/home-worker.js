@@ -711,9 +711,16 @@ in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uShow; void main(
     }
 
     /* ----------------------------------------------------------------- time */
+    // Chrome stops a worker that has four unfinished pictures, but Firefox lets the queue get longer and longer. So the loop itself waits when there are four, and the time between two frames shows how slow the GPU is.
+    const pending = [];
+    function behind() {
+      while (pending.length && gl.clientWaitSync(pending[0], 0, 0) !== gl.TIMEOUT_EXPIRED) gl.deleteSync(pending.shift());
+      return pending.length > 3;
+    }
     function frame(ms) {
       looping = false;
       if (lost || !scene || !theme || !visible) { last = 0; return; }
+      if (behind()) { loop(); return; }
       const dt = Math.min(0.05, last ? (ms - last) / 1000 : 0.016), run = !paused && !still;
       if (last && run) measure(ms - last);
       last = ms;
@@ -731,6 +738,8 @@ in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uShow; void main(
       for (const k of ["yaw", "pitch", "far"]) { const d = goal[k] - pose[k]; pose[k] += d * f; if (Math.abs(d) > 0.002) near = false; }
       for (let i = 0; i < 3; i++) { const d = goal.at[i] - pose.at[i]; pose.at[i] += d * f; if (Math.abs(d) > 0.002) near = false; }
       draw();
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (fence) { gl.flush(); pending.push(fence); }
       if (run || !near) loop(); else last = 0;
     }
     function loop() { if (looping || lost || !visible) return; looping = true; self.requestAnimationFrame ? self.requestAnimationFrame(frame) : setTimeout(() => frame(performance.now()), 16); }
@@ -745,7 +754,7 @@ in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uShow; void main(
 
     /* ------------------------------------------------------------- messages */
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; });
-    canvas.addEventListener("webglcontextrestored", () => { lost = false; setup(); loop(); });
+    canvas.addEventListener("webglcontextrestored", () => { lost = false; pending.length = 0; setup(); loop(); });
     setup();
     return (m) => {
       switch (m.type) {

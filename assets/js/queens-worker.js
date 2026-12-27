@@ -5,7 +5,7 @@
    transform-feedback sparkles, temporal variance clipping, and Kawase dual-filter bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
+importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=55a7cad5b8");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, createTFParticles } = self.TiraSpectral;
@@ -500,7 +500,7 @@ void main() {
 
   const stage = createStage({
     name: "queens", w: 860, h: 376,
-    look: { levels: 4, knee: "1.85", exposure: "1.08", shoulder: [".22", ".85"], rim: "34.", clean: true, dither: true },
+    look: { levels: 4, knee: "1.85", exposure: "1.08", shoulder: [".22", ".85"], rim: "34.", clean: "all", dither: true },
     programs: {
       shadow: [SH_VS, SH_FS], caustic: [CAUSTIC_VS, CAUSTIC_FS], box: [BOX_VS, BOX_FS],
       queen: [QUEEN_VS, QUEEN_FS], floor: [FLOOR_VS, FLOOR_FS], beam: [BEAM_VS, BEAM_FS], mirror: [MIRROR_VS, MIRROR_FS],

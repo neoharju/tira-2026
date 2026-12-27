@@ -146,7 +146,8 @@
   color-scheme: light;
 }
 
-html.dark {
+/* A scene (viz-scenes.js) is a picture at night, so it has these colours on a light page too. */
+html.dark, .is-scene {
   /* The dark theme of the intro-to-ai site: navy surfaces, slate text, light blue accent */
   --bg: #0e1525;
   --bg-elev: #131c2f;
@@ -878,6 +879,32 @@ html[data-code="python"] .is-two .in-py { display: revert; }
 .code-switch button:hover { color: var(--fg); }
 .code-switch button[aria-pressed="true"] { background: var(--bg-elev); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 0 0 1px var(--border); }
 .page-eyebrow .code-switch { margin-left: auto; }
+
+/* The switch that hides the 3D scenes of all chapters. The attribute on <html> decides how it looks, because boot.js sets it
+   before the first paint. */
+.scene-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  margin: -.2rem 0 -.2rem auto;  /* the padding doesn't make the row higher */
+  padding: .2rem 0;
+  border: 0;
+  background: none;
+  color: var(--fg-mute);
+  font: inherit;
+  cursor: pointer;
+  transition: color .2s;
+}
+.scene-switch:hover { color: var(--fg); }
+.scene-switch i { position: relative; width: 30px; height: 18px; border-radius: 999px; background: var(--accent); transition: background .2s; }
+.scene-switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--on-accent); translate: 12px; transition: translate .25s var(--ease); }
+html[data-scenes="off"] .scene-switch i { background: var(--fg-faint); }
+html[data-scenes="off"] .scene-switch i::after { background: var(--bg); translate: 0; }
+.page-eyebrow .scene-switch + .code-switch { margin-left: .35rem; }
+html[data-scenes="off"] figure.is-scene, html[data-scenes="off"] .viz-fold:has(+ .is-scene) { display: none !important; }
+.scene-note { color: var(--fg-mute); font-size: .92rem; }
+.scene-note button { padding: 0; border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; }
+.scene-note button:hover { color: var(--link-hover); text-decoration: underline; text-underline-offset: .2em; }
 .code-head .code-switch { margin-left: -.55rem; background: transparent; box-shadow: none; padding: 0; }
 .code-title + .code-switch { margin-left: 0; }
 
@@ -1678,7 +1705,7 @@ html.zen .viz-fold[aria-expanded="true"] .icon { transform: rotate(-90deg); }
 .plain-nodes circle { fill: var(--bg); }
 
 /* ---------- Without JavaScript ------------------------------------------- */
-html:not(.js) [data-open-search], html:not(.js) [data-zen-toggle], html:not(.js) [data-theme-toggle], html:not(.js) .nav-toggle, html:not(.js) .tour { display: none !important; }
+html:not(.js) [data-open-search], html:not(.js) [data-zen-toggle], html:not(.js) [data-theme-toggle], html:not(.js) .nav-toggle, html:not(.js) .tour, html:not(.js) .scene-switch, html:not(.js) .is-scene { display: none !important; }
 @media (max-width: 1023px) {
   html:not(.js) .sidebar { position: static; width: auto; transform: none; visibility: visible; box-shadow: none; border-right: 0; border-bottom: 1px solid var(--border); }
 }
@@ -1686,7 +1713,7 @@ html:not(.js) [data-open-search], html:not(.js) [data-zen-toggle], html:not(.js)
 /* ---------- Print ---------------------------------------------------------- */
 @media print {
   *, *::before, *::after { transition: none !important; animation: none !important; }
-  .topbar, .sidebar, .toc, .scrim, .zen-pill, .read-progress, .pager, .footer-edit, .copy-btn, .skip-link, .search, .tour, .hero-actions, .page-eyebrow .code-switch, .viz-head .code-switch, .code-switch button[aria-pressed="false"] { display: none !important; }
+  .topbar, .sidebar, .toc, .scrim, .zen-pill, .read-progress, .pager, .footer-edit, .copy-btn, .skip-link, .search, .tour, .hero-actions, .scene-switch, .scene-note, .is-scene, .page-eyebrow .code-switch, .viz-head .code-switch, .code-switch button[aria-pressed="false"] { display: none !important; }
   html, body { background: #fff !important; color: #000 !important; }
   .shell { display: block; }
   .main { padding: 0; }

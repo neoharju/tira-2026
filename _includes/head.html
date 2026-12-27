@@ -2,6 +2,16 @@
 {%- if content contains '\(' or content contains '\[' -%}{%- assign has_math = true -%}{%- endif -%}
 {%- assign has_viz = false -%}
 {%- if content contains 'data-viz=' -%}{%- assign has_viz = true -%}{%- endif -%}
+{%- comment -%} The scenes of this page (_includes/scene.html). {%- endcomment -%}
+{%- assign scenes = "" | split: "" -%}
+{%- if content contains 'data-scene-id="' -%}
+  {%- assign parts = content | split: 'data-scene-id="' -%}
+  {%- for part in parts offset: 1 -%}
+    {%- assign id = part | split: '"' | first -%}
+    {%- assign scenes = scenes | push: id -%}
+  {%- endfor -%}
+  {%- assign scenes = scenes | uniq -%}
+{%- endif -%}
 {%- comment -%}
 The version of each asset is a short hash of the file from _data/assets.yml
 (_scripts/asset-data.py makes it). Thus a URL changes only when its file
@@ -61,9 +71,11 @@ the modules of its part (`viz` in _config.yml), as before.
 <script defer src="{{ '/assets/katex/katex.min.js' | relative_url }}?v={{ hash['/assets/katex/katex.min.js'] | default: v }}"></script>
 <script defer src="{{ '/assets/katex/contrib/auto-render.min.js' | relative_url }}?v={{ hash['/assets/katex/contrib/auto-render.min.js'] | default: v }}"></script>
 {%- endif %}
-{%- if has_viz %}
+{%- if has_viz or scenes.size > 0 %}
 <link rel="stylesheet" href="{{ '/assets/css/viz.css' | relative_url }}?v={{ hash['/assets/css/viz.css'] | default: v }}">
 <script defer src="{{ '/assets/js/viz-core.js' | relative_url }}?v={{ hash['/assets/js/viz-core.js'] | default: v }}"></script>
+{%- endif %}
+{%- if has_viz %}
 <script defer src="{{ '/assets/js/viz-gpu.js' | relative_url }}?v={{ hash['/assets/js/viz-gpu.js'] | default: v }}" data-worker="{{ '/assets/js/gpu-worker.js' | relative_url }}?v={{ hash['/assets/js/gpu-worker.js'] | default: v }}" data-font-sans="{{ '/assets/fonts/geist-latin-wght-normal.woff2' | relative_url }}" data-font-mono="{{ '/assets/fonts/geist-mono-latin-wght-normal.woff2' | relative_url }}"></script>
 
 <script defer src="{{ '/assets/js/viz-kit.js' | relative_url }}?v={{ hash['/assets/js/viz-kit.js'] | default: v }}"></script>
@@ -71,4 +83,10 @@ the modules of its part (`viz` in _config.yml), as before.
 {%- assign path = '/assets/js/viz-' | append: module | append: '.js' %}
 <script defer src="{{ path | relative_url }}?v={{ hash[path] | default: v }}"></script>
 {%- endfor %}
+{%- endif %}
+{%- if scenes.size > 0 %}
+{%- for id in scenes %}
+<script defer src="{{ '/assets/scenes/' | append: id | append: '/meta.js' | relative_url }}?v={{ site.data.assets.scene[id] | default: v }}"></script>
+{%- endfor %}
+<script defer src="{{ '/assets/js/viz-scenes.js' | relative_url }}?v={{ hash['/assets/js/viz-scenes.js'] | default: v }}"></script>
 {%- endif %}

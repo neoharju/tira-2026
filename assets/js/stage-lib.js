@@ -206,7 +206,7 @@
      exposure   the light of the dark theme before the tone mapping
      shoulder   in the light theme, how much a light loses, and from which light on
      rim        the last pixels before the border of the picture, where the glow ends softly ("": it does not end)
-     clean      no purple and no brown (see CLEAN_GLSL)
+     clean      no purple, and with "all" no brown either (see CLEAN_GLSL)
      dither     a little noise against visible steps in dark places
 
      All but the levels are GLSL, so a number needs its point. */
@@ -227,7 +227,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
     c += texture(uBloom, vUV).rgb * uBloomK * smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));` : "c += texture(uBloom, vUV).rgb * uBloomK;"}
   }
   c = uDark > .5 ? aces(c * ${exposure}) : clamp(c / (1. + ${shoulder[0]} * max(c - ${shoulder[1]}, 0.)), 0., 1.);
-  c = srgb(${clean ? "clean(c)" : "c"});${dither ? "\n  c = clamp(c + (hash(gl_FragCoord.xy) - .5) / 360., 0., 1.);" : ""}
+  c = srgb(${clean ? `clean(c, ${clean === "all" ? "1." : "0."})` : "c"});${dither ? "\n  c = clamp(c + (hash(gl_FragCoord.xy) - .5) / 360., 0., 1.);" : ""}
   o = vec4(c, 1.);
 }`],
   });
@@ -327,6 +327,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
   function createStage({ name, w, h, antialias = false, look, programs, setup, targets, frame, on = {}, ready = () => true }) {
     const stage = { canvas: null, gl: null, hdr: false, programs: null, targets: {}, post: null, w, h, dpr: 1, calm: false, time: 0, drawn: false, draws: 0, wake, share };
     const cpu = new Ring(180), gaps = new Ring(180);
+    const pending = [];      // a fence for each picture that the GPU hasn't finished yet
     let visible = true, fresh = true, raf = 0, last = 0, frames = 0, lastEnd = 0;
 
     const attempt = (f) => { try { f(); } catch (err) { self.postMessage({ type: "error", message: String((err && err.message) || err) }); } };
@@ -340,8 +341,16 @@ ${clean ? CLEAN_GLSL : ""}void main() {
       stage.programs = compilePrograms(gl, { ...programs, ...postShaders(look) });
       stage.post = createPost(gl, stage.hdr, stage.programs, look.levels);
       stage.targets = {};
+      pending.length = 0;
       setup(gl);
       fresh = true;
+    }
+    /* Chrome stops a worker that has four unfinished pictures, but Firefox lets the queue get longer and longer. Then everything on
+       the page comes many seconds late, also the figures of the other workers. So the loop itself waits when there are four. */
+    function behind() {
+      const { gl } = stage;
+      while (pending.length && gl.clientWaitSync(pending[0], 0, 0) !== gl.TIMEOUT_EXPIRED) gl.deleteSync(pending.shift());
+      return pending.length > 3;
     }
     /* Only a frame changes the size of the canvas, because a new size makes it empty. So the page never shows an empty one, and
        many sizes in a row cost only one set of targets. */
@@ -373,11 +382,13 @@ ${clean ? CLEAN_GLSL : ""}void main() {
     function tick(ts) {
       raf = 0;
       if (!canDraw()) return;
+      if (behind()) { raf = requestAnimationFrame(tick); return; }
       const begin = performance.now(), dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
       last = ts;
       stage.time += dt;
       fit();
-      const moving = frame(dt), end = performance.now();
+      const moving = frame(dt), fence = stage.gl.fenceSync(stage.gl.SYNC_GPU_COMMANDS_COMPLETE, 0), end = performance.now();
+      if (fence) { stage.gl.flush(); pending.push(fence); }
       if (lastEnd) gaps.add(end - lastEnd);
       lastEnd = end;
       cpu.add(end - begin);

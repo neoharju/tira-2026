@@ -4,7 +4,7 @@
    billboarded crisp 3D glyph labels, and HDR bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
+importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=55a7cad5b8");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, NEWTON_SSR_GLSL, createTFParticles } = self.TiraSpectral;
@@ -437,7 +437,7 @@ void main() {
 
   const stage = createStage({
     name: "floors", w: 780, h: 430, antialias: true,
-    look: { levels: 3, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: true, dither: false },
+    look: { levels: 3, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: "all", dither: false },
     programs: {
       solid: [SLAB_VS, SLAB_OPAQUE_FS], glass: [SLAB_VS, SLAB_GLASS_FS], fluid: [PIPE_VS, PIPE_FLUID_FS], shell: [PIPE_VS, PIPE_GLASS_FS],
       node: [NODE_VS, NODE_FS], shaft: [SHAFT_VS, SHAFT_FS], text: [TXT_VS, TXT_FS],
