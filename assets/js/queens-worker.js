@@ -5,7 +5,7 @@
    transform-feedback sparkles, temporal variance clipping, and Kawase dual-filter bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=879d7cbd8c");
+importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=1ba27a50a9");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -423,7 +423,7 @@ void main() {
   const FLOOR_FS = `${HEAD}${PBR_LIB}
 uniform vec4 uBoardRect[2];
 uniform int uBoards;
-uniform vec2 uSize;
+uniform vec2 uSize; uniform float uFine;
 in vec3 vW;
 out vec4 o;
 void main() {
@@ -442,7 +442,7 @@ void main() {
   float dotA = (1. - smoothstep(.03, .065, length(cell))) * (uDark > .5 ? .18 : .14);
   col += (uDark > .5 ? vec3(.08, .12, .22) : vec3(-.06, -.06, -.05)) * dotA * ao;
   vec2 scr = gl_FragCoord.xy / uSize;
-  vec2 rim = min(scr, 1. - scr) * uSize / 46.;
+  vec2 rim = min(scr, 1. - scr) * uSize / (46. * uFine);
   float inside = smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   float rad = 1. - smoothstep(4.5, 11.5, length(vW.xz * vec2(.65, 1.)));
   col = mix(uEdgeCol, col, inside * rad);

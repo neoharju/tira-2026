@@ -4,7 +4,7 @@
    transform-feedback contour photons via the shared stage pipeline. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=879d7cbd8c");
+importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=1ba27a50a9");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, FULL_VS } = self.TiraSpectral;
@@ -769,7 +769,7 @@ void main() {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, distTex);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, T.caustic.tex);
-      gl.uniform2f(progs.main.u.uSize, T.main.w, T.main.h);
+      gl.uniform2f(progs.main.u.uSize, gl.canvas.width, gl.canvas.height);
       gl.uniform2fv(progs.main.u.uLoupe, loupe);
       gl.uniform2fv(progs.main.u.uMouse, mouseUV);
       gl.uniform1f(progs.main.u.uView, curView);
@@ -786,7 +786,7 @@ void main() {
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
         gl.useProgram(progs.tfDrw.p);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, distTex);
-        gl.uniform2f(progs.tfDrw.u.uSize, T.main.w, T.main.h);
+        gl.uniform2f(progs.tfDrw.u.uSize, gl.canvas.width, gl.canvas.height);
         gl.uniform1f(progs.tfDrw.u.uTime, stage.time);
         gl.bindVertexArray(tfState.drwVAO[tfState.idx]);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, TF_COUNT);

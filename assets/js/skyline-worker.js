@@ -11,7 +11,7 @@
    - Ping-pong temporal accumulation with 3x3 YCoCg variance neighborhood clipping + Kawase HDR bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=879d7cbd8c");
+importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=1ba27a50a9");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, MULTI_VOLUME_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -317,7 +317,7 @@ void main() {
 }`;
   const AVE_FS = `${HEAD}${LIB}
 uniform sampler2D uRefl;
-uniform vec2 uSize;
+uniform vec2 uSize; uniform float uFine;
 uniform vec3 uStackPos;
 uniform vec3 uCurPos;
 in vec3 vW;
@@ -363,7 +363,7 @@ void main() {
   col = mix(col, refl, fres * (uDark > .5 ? .76 : .32));
   col += spectralBoulevardCaustic(vW.xz) * (.35 + .65 * sh);
 
-  vec2 rim = min(scr, 1. - scr) * uSize / 40.;
+  vec2 rim = min(scr, 1. - scr) * uSize / (40. * uFine);
   float inside = smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   float rad = 1. - smoothstep(4.2, 11.5, length(vW.xz * vec2(.65, 1.3)));
   col = mix(uEdgeCol, col, inside * rad);

@@ -6,7 +6,7 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { Board, Lines, Points, Program, inPython, t, tools, facts, crown, film, swap, replay, plural, comma, nb, range, rng, ramp, workerStage } = V.kit;
-  const SEAM_WORKER = new URL("seam-worker.js?v=e1427af569", document.currentScript.src).href;
+  const SEAM_WORKER = new URL("seam-worker.js?v=a6c048aeb2", document.currentScript.src).href;
 
   const list = (xs, word) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${word} ${xs[xs.length - 1]}`);
   const and = (xs) => list(xs, t("and", "ja")), or = (xs) => list(xs, t("or", "tai"));

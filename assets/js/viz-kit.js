@@ -1007,11 +1007,11 @@
     const syncSize = () => {
       if (!worker || !alive || !active) return;
       const rect = own.getBoundingClientRect();
-      const rw = Math.round(rect.width), rh = Math.round(rect.height), dpr = Math.min(2, window.devicePixelRatio || 1);
+      const rw = Math.round(rect.width), rh = Math.round(rect.height), dpr = Math.min(2, window.devicePixelRatio || 1), full = document.fullscreenElement === fig;
       if (rw < 2 || rh < 2) return;
       if (rw === lastW && rh === lastH && dpr === lastDpr) return;
       lastW = rw; lastH = rh; lastDpr = dpr;
-      worker.postMessage({ type: "size", w: rw, h: rh, dpr, phone: fig.clientWidth < 560 });
+      worker.postMessage({ type: "size", w: rw, h: rh, dpr, full, phone: fig.clientWidth < 560 });
     };
     /* It draws while we see it. Before that, it only draws its first picture, when it's near or when ahead.js asks for it. */
     const syncVis = () => {

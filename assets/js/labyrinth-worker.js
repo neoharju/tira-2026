@@ -11,7 +11,7 @@
    - 3x3 YCoCg temporal variance clipping + Kawase HDR bloom + PCF soft shadows. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=879d7cbd8c");
+importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=1ba27a50a9");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, GPU_MARCHING_ISO_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -100,7 +100,7 @@ uniform sampler2D uField;
 uniform sampler2D uCaustic;
 uniform mat4 uVP, uLightVP;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uEye, uEdgeCol;
-uniform vec2 uGrid, uBoardHalf, uSize;
+uniform vec2 uGrid, uBoardHalf, uSize; uniform float uFine;
 uniform float uDark, uTime, uFrame;
 
 vec2 worldToGridUV(vec2 xz) {
@@ -424,7 +424,7 @@ void main() {
     vec3 base = uDark > .5 ? vec3(.018, .025, .045) : vec3(.88, .90, .94);
     vec3 col = base * (uDark > .5 ? .55 + .45 * nl * sh : .80 + .22 * nl * sh) * ao;
     vec2 scr = gl_FragCoord.xy / uSize;
-    vec2 rim = min(scr, 1. - scr) * uSize / 42.;
+    vec2 rim = min(scr, 1. - scr) * uSize / (42. * uFine);
     float inside = smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
     float rad = 1. - smoothstep(.35, 3.6, distOut);
     col = mix(uEdgeCol, col, inside * rad);

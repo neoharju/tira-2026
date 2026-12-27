@@ -23,10 +23,14 @@
     }
     return o;
   }
+  /* `nudge` moves the picture by a part of a pixel, each time to another place. The temporal filter puts these pictures together,
+     and then the edges have no stairs. */
+  const HALTON = [[0, -0.1667], [-0.25, 0.1667], [0.25, -0.3889], [-0.375, -0.0556], [0.125, 0.2778], [-0.125, -0.2778], [0.375, 0.0556], [-0.4375, 0.3889]];
+  let nudge = [0, 0];
   function perspective(fov, aspect, near, far, o = new Float32Array(16)) {
     const f = 1 / Math.tan(fov * 0.5), nf = 1 / (near - far);
     o.fill(0);
-    o[0] = f / aspect; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
+    o[0] = f / aspect; o[5] = f; o[8] = nudge[0]; o[9] = nudge[1]; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
     return o;
   }
   function ortho(l, r, b, t, n, f, o = new Float32Array(16)) {
@@ -230,12 +234,25 @@ ${clean ? CLEAN_GLSL : ""}void main() {
   c = srgb(${clean ? `clean(c, ${clean === "all" ? "1." : "0."})` : "c"});${dither ? "\n  c = clamp(c + (hash(gl_FragCoord.xy) - .5) / 360., 0., 1.);" : ""}
   o = vec4(c, 1.);
 }`],
+    /* Makes a picture larger with a cubic curve (Catmull-Rom), which stays sharper than a straight line. Between the pixels, the
+       chip mixes two of them in one read, so five reads are enough for the sixteen pixels around a point (without the corners). */
+    grow: [FULL_VS, `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uSize; in vec2 vUV; out vec4 o;
+void main() {
+  vec2 p = vUV * uSize, m = floor(p - .5) + .5, f = p - m;
+  vec2 a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), bc = b + c;
+  vec2 A = (m - 1.) / uSize, M = (m + c / bc) / uSize, D = (m + 2.) / uSize;
+  float n = bc.x * a.y, w = a.x * bc.y, mid = bc.x * bc.y, e = d.x * bc.y, s = bc.x * d.y;
+  vec3 t = texture(uTex, vec2(M.x, A.y)).rgb * n + texture(uTex, vec2(A.x, M.y)).rgb * w + texture(uTex, M).rgb * mid + texture(uTex, vec2(D.x, M.y)).rgb * e + texture(uTex, vec2(M.x, D.y)).rgb * s;
+  o = vec4(t / (n + w + mid + e + s), 1.);
+}`],
   });
 
-  function createPost(gl, hdr, { temporal, down, up, out }, levels) {
+  function createPost(gl, hdr, { temporal, down, up, out, grow }, levels) {
     const vao = gl.createVertexArray();      // no attributes: FULL_VS makes one triangle that covers everything
-    let past = [], glow = [], at = 0, valid = false, draws = 0;
-    for (const [prog, names] of [[temporal, ["uCurr", "uHist"]], [down, ["uTex"]], [up, ["uTex"]], [out, ["uTex", "uBloom"]]]) {
+    let past = [], glow = [], used = levels, small = null, at = 0, valid = false, mixes = false, draws = 0;      // small: the finished picture, if the canvas has more pixels
+    for (const [prog, names] of [[temporal, ["uCurr", "uHist"]], [down, ["uTex"]], [up, ["uTex"]], [out, ["uTex", "uBloom"]], [grow, ["uTex"]]]) {
       gl.useProgram(prog.p);
       names.forEach((name, unit) => gl.uniform1i(prog.u[name], unit));
       if (prog.u.uMaxUV) gl.uniform2f(prog.u.uMaxUV, 1, 1);
@@ -253,10 +270,14 @@ ${clean ? CLEAN_GLSL : ""}void main() {
 
     return {
       vao,
+      get mixes() { return mixes; },      // did the last picture get a part of the ones before it?
+      steady: false,      // nothing moves but light and water. Then the edges may take longer, and they don't flicker
       resize(W, H) {
-        deleteTargets(gl, [...past, ...glow]);
+        deleteTargets(gl, small ? [...past, ...glow, small] : [...past, ...glow]);
+        small = W === gl.canvas.width && H === gl.canvas.height ? null : createTarget(gl, false, W, H);
         past = [createTarget(gl, hdr, W, H), createTarget(gl, hdr, W, H)];
-        glow = Array.from({ length: levels }, (_, i) => createTarget(gl, hdr, W >> (i + 1), H >> (i + 1)));
+        used = levels > 1 && W < 0.7 * gl.canvas.width ? levels - 1 : levels;      // a picture with half as many pixels in a row: the glow stays as wide as before
+        glow = Array.from({ length: used }, (_, i) => createTarget(gl, hdr, W >> (i + 1), H >> (i + 1)));
         valid = false;
       },
       /* The next picture has nothing in common with the ones before it. */
@@ -266,8 +287,9 @@ ${clean ? CLEAN_GLSL : ""}void main() {
         begin();
         const to = past[at];
         gl.useProgram(temporal.p);
-        gl.uniform1f(temporal.u.uBlend, valid ? blend : 1);
-        gl.uniform1f(temporal.u.uGamma, 1.15);
+        mixes = valid && blend < 0.5;
+        gl.uniform1f(temporal.u.uBlend, !valid ? 1 : mixes && this.steady ? 0.4 * blend : blend);
+        gl.uniform1f(temporal.u.uGamma, mixes && this.steady ? 1.6 : 1.15);
         bind(1, past[1 - at]);
         pass(temporal, to, picture);
         valid = true;
@@ -281,26 +303,34 @@ ${clean ? CLEAN_GLSL : ""}void main() {
         if (!hdr) strength = 0;
         if (strength > 0) {
           gl.useProgram(down.p);
-          for (let i = 0; i < levels; i++) {
+          for (let i = 0; i < used; i++) {
             gl.uniform1f(down.u.uThreshold, i === 0 ? threshold : 0);
             pass(down, glow[i], i === 0 ? picture : glow[i - 1]);
           }
           gl.useProgram(up.p);
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.ONE, gl.ONE);
-          for (let i = levels - 1; i > 0; i--) pass(up, glow[i - 1], glow[i]);
+          for (let i = used - 1; i > 0; i--) pass(up, glow[i - 1], glow[i]);
           gl.disable(gl.BLEND);
         }
-        const { width, height } = gl.canvas, all = draws + 1;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, width, height);
+        const { width, height } = gl.canvas, all = draws + (small ? 2 : 1);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, small ? small.fbo : null);
+        gl.viewport(0, 0, picture.w, picture.h);
         gl.useProgram(out.p);
         bind(0, picture);
         bind(1, glow[0]);
-        gl.uniform1f(out.u.uBloomK, strength);
+        gl.uniform1f(out.u.uBloomK, (strength * levels) / used);
         gl.uniform1f(out.u.uDark, dark ? 1 : 0);
         gl.uniform2f(out.u.uSize, width, height);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (small) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.viewport(0, 0, width, height);
+          gl.useProgram(grow.p);
+          bind(0, small);
+          gl.uniform2f(grow.u.uSize, small.w, small.h);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
         draws = 0;
         return all;
       },
@@ -311,9 +341,12 @@ ${clean ? CLEAN_GLSL : ""}void main() {
      The canvas of one figure, with its context, its loop and its messages.
 
      look            the last passes, see above
+     smooth          false: no smooth edges. Thin and very bright lines (the rims of glass) would flicker with them.
      programs        { name: [vertex shader, fragment shader] }, then in stage.programs
      setup(gl)       builds the meshes and all else that does not depend on the size of the canvas
-     targets(W, H)   makes the render targets for a canvas of W times H pixels, then in stage.targets. The stage deletes the old ones.
+     targets(W, H)   makes the render targets for a picture of W times H pixels, then in stage.targets. The stage deletes the old ones.
+                     On a slow chip, the picture has fewer pixels than the canvas (see "how fine a picture is"). A shader that has a
+                     size in pixels of the canvas multiplies it with uFine.
      frame(dt)       draws one picture. It returns true as long as something moves. (Without `calm`, the loop never ends, because
                      water, sparks and light always move.)
      on              the messages of this figure, { type: function }. A function can also follow a message of the stage itself.
@@ -324,13 +357,13 @@ ${clean ? CLEAN_GLSL : ""}void main() {
 
      The page sends init, size, calm, visible and stats to each stage. It gets drawn after the first picture, stats, and error if
      the figure has to go on without the GPU. */
-  function createStage({ name, w, h, antialias = false, look, programs, setup, targets, frame, on = {}, ready = () => true }) {
-    const stage = { canvas: null, gl: null, hdr: false, programs: null, targets: {}, post: null, w, h, dpr: 1, calm: false, time: 0, drawn: false, draws: 0, wake, share };
+  function createStage({ name, w, h, antialias = false, smooth = true, look, programs, setup, targets, frame, on = {}, ready = () => true }) {
+    const stage = { canvas: null, gl: null, hdr: false, programs: null, targets: {}, post: null, w, h, dpr: 1, fine: 1, calm: false, time: 0, drawn: false, draws: 0, wake, share };
     const cpu = new Ring(180), gaps = new Ring(180);
     const pending = [];      // a fence for each picture that the GPU hasn't finished yet
     const waiting = [];      // messages that came before the figure was ready for them
     let made = false, open = false;      // made: setup() is done. open: all programs are done too
-    let visible = true, fresh = true, raf = 0, last = 0, frames = 0, lastEnd = 0;
+    let visible = true, fresh = true, raf = 0, last = 0, frames = 0, lastEnd = 0, now = [0, 0];      // now: the size of the picture
 
     const attempt = (f) => { try { f(); } catch (err) { self.postMessage({ type: "error", message: String((err && err.message) || err) }); } };
     const canDraw = () => visible && open && !stage.gl.isContextLost() && ready();
@@ -354,6 +387,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
         stage.post = createPost(gl, stage.hdr, stage.programs, look.levels);
         stage.targets = {};
         pending.length = 0;
+        timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); query = null; times = []; skip = 5;
         setup(gl);
         fresh = true;
         for (const m of waiting.splice(0)) attempt(() => take(m));
@@ -364,22 +398,71 @@ ${clean ? CLEAN_GLSL : ""}void main() {
     }
     /* Chrome stops a worker that has four unfinished pictures, but Firefox lets the queue get longer and longer. Then everything on
        the page comes many seconds late, also the figures of the other workers. So the loop itself waits when there are four. */
-    function behind() {
-      const { gl } = stage;
-      while (pending.length && gl.clientWaitSync(pending[0], 0, 0) !== gl.TIMEOUT_EXPIRED) gl.deleteSync(pending.shift());
-      return pending.length > 3;
+    function behind() { landed(); return pending.length > 3; }
+
+    /* ---- how fine a picture is
+       A chip that needs too long for a picture draws fewer pixels: `stage.fine` times as many in a row. The last pass makes the
+       picture as large as the canvas again, and texts that are drawn after it stay sharp. In motion, the figure should have 60
+       pictures in a second. In full screen, nothing else moves on the page, and at rest we want to see a sharp picture there, so
+       it may take twice as long. Motion and rest have their own share, because the same figure needs much more time in motion. */
+    const LEAST = 0.45, LIMIT = 15.8, paces = [{ fine: 1, most: 1, fast: 0 }, { fine: 1, most: 1, fast: 0 }];
+    let timer = null, query = null, times = [], skip = 5, still = 0, rest = 0, full = false, poll = 0, free = 0;
+    function measure(ms) {
+      if (skip > 0) { skip--; return; }
+      times.push(ms);
+      const n = times.length, t = [...times].sort((a, b) => a - b)[n >> 1], limit = rest && full ? 2 * LIMIT : LIMIT, p = paces[rest];
+      if (n < 24 && !(n > 7 && t > 2.4 * limit) && !(n > 15 && t > 1.4 * limit)) return;      // far too slow: we know it after a few pictures
+      times = [];
+      if (t > limit && p.fine > LEAST) {
+        p.fine = Math.max(LEAST, p.fine * Math.max(0.55, Math.sqrt((0.88 * limit) / t))); p.fast = 0; skip = 3;
+        if (t > 1.4 * limit) p.most = Math.min(1, p.fine * 1.1);
+      } else if (t < 0.6 * limit && p.fine < 1) {
+        if (++p.fast > 8) p.most = Math.min(1, p.most * 1.15);      // after a slow spell, the limit goes up again bit by bit
+        if (p.fine < p.most) { p.fine = Math.min(p.most, p.fine * 1.12); skip = 3; }
+      } else p.fast = 0;
     }
+    /* Firefox and Safari have no timer for the GPU. There, the fences tell us when a picture is done. As long as the pictures come
+       as fast as the screen shows them, there is no need for less work. (5: Firefox tells us a little late.) */
+    function landed() {
+      const { gl } = stage, at = performance.now();
+      let n = 0, from = 0, gap = 0;
+      while (pending.length && gl.clientWaitSync(pending[0].fence, 0, 0) !== gl.TIMEOUT_EXPIRED) {
+        const p = pending.shift();
+        gl.deleteSync(p.fence);
+        if (!n++) from = Math.max(p.at + 5, free);
+        gap = p.gap;
+      }
+      if (n) free = at;
+      if (n && !timer && !stage.calm && gap) measure(Math.min(0.9 * gap, Math.max(0, at - from) / n));
+    }
+    function watch() { poll = 0; if (stage.gl.isContextLost()) return; landed(); if (pending.length && !timer) poll = setTimeout(watch, 2); }
+    function ask() {      // a slow query would stop the worker, so the answer to one comes with a later picture
+      const { gl } = stage;
+      if (!query || !gl.getQueryParameter(query.q, gl.QUERY_RESULT_AVAILABLE)) return;
+      if (!gl.getParameter(timer.GPU_DISJOINT_EXT) && query.fine === stage.fine && query.rest === rest) measure(gl.getQueryParameter(query.q, gl.QUERY_RESULT) / 1e6);
+      gl.deleteQuery(query.q);
+      query = null;
+    }
+    function settle(moving, dt) {
+      still = moving ? 0 : still + dt;
+      const next = still > 2.5 ? 1 : 0;      // the pauses between the steps of a film are shorter
+      if (next !== rest) { rest = next; times = []; skip = 3; }
+    }
+
     /* Only a frame changes the size of the canvas, because a new size makes it empty. So the page never shows an empty one, and
        many sizes in a row cost only one set of targets. */
     function fit() {
       const { canvas, gl } = stage, W = Math.max(2, Math.round(stage.w * stage.dpr)), H = Math.max(2, Math.round(stage.h * stage.dpr));
-      if (!fresh && canvas.width === W && canvas.height === H) return;
+      const fine = stage.calm ? 1 : paces[rest].fine, w = Math.max(2, Math.round(W * fine)), h = Math.max(2, Math.round(H * fine));
+      if (!fresh && canvas.width === W && canvas.height === H && now[0] === w && now[1] === h) return;
       fresh = false;
-      canvas.width = W;
-      canvas.height = H;
+      stage.fine = fine;
+      now = [w, h];
+      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       deleteTargets(gl, Object.values(stage.targets));
-      stage.targets = targets(W, H);
-      stage.post.resize(W, H);
+      stage.targets = targets(w, h);
+      stage.post.resize(w, h);
+      share({ uFine: fine });
     }
     /* Uniforms keep their values. So a value that only changes with the theme goes to all programs once, and not in each frame. */
     function share(values) {
@@ -400,12 +483,21 @@ ${clean ? CLEAN_GLSL : ""}void main() {
       raf = 0;
       if (!canDraw()) return;
       if (behind()) { raf = requestAnimationFrame(tick); return; }
-      const begin = performance.now(), dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
+      const { gl } = stage, begin = performance.now(), gap = last ? ts - last : 0, dt = last ? Math.min(0.05, gap / 1000) : 0.016;
       last = ts;
       stage.time += dt;
+      ask();
       fit();
-      const moving = frame(dt), fence = stage.gl.fenceSync(stage.gl.SYNC_GPU_COMMANDS_COMPLETE, 0), end = performance.now();
-      if (fence) { stage.gl.flush(); pending.push(fence); }
+      const timed = timer && !query && !stage.calm && (frames % 3 === 0 || times.length < 9);
+      if (timed) { query = { q: gl.createQuery(), fine: stage.fine, rest }; gl.beginQuery(timer.TIME_ELAPSED_EXT, query.q); }
+      const [jx, jy] = smooth && stage.post.mixes ? HALTON[frames % 8] : [0, 0];
+      nudge = [(2 * jx) / now[0], (2 * jy) / now[1]];
+      const moving = frame(dt);
+      if (timed) gl.endQuery(timer.TIME_ELAPSED_EXT);
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), end = performance.now();
+      if (fence) { gl.flush(); pending.push({ fence, at: end, gap }); if (!timer && !poll) poll = setTimeout(watch, 2); }
+      settle(moving, dt);
+      stage.post.steady = smooth && still > 0.2;
       if (lastEnd) gaps.add(end - lastEnd);
       lastEnd = end;
       cpu.add(end - begin);
@@ -429,7 +521,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
           start();      // the first picture waits for the next message, which is about the size or the scene
           break;
         case "size":
-          stage.w = Math.max(1, m.w); stage.h = Math.max(1, m.h); stage.dpr = Math.min(2, m.dpr || 1); wake();
+          stage.w = Math.max(1, m.w); stage.h = Math.max(1, m.h); stage.dpr = Math.min(2, m.dpr || 1); full = !!m.full; times = []; wake();
           break;
         case "calm":
           stage.calm = !!m.on; wake();
@@ -442,7 +534,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
           if (m.reset) { frames = 0; cpu.clear(); gaps.clear(); lastEnd = 0; }
           const sorted = gaps.newest().sort((a, b) => a - b), times = cpu.newest();
           self.postMessage({
-            type: "stats", token: m.token, frames, drawCalls: stage.draws, hdr: stage.hdr,
+            type: "stats", token: m.token, frames, drawCalls: stage.draws, hdr: stage.hdr, fine: stage.fine,
             avgCpu: times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0,
             p50Gap: sorted.length ? sorted[sorted.length >> 1] : 0,
             p95Gap: sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0,
