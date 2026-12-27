@@ -738,9 +738,9 @@
 
   /* A film that the reader can continue. `add` cuts off the steps after the present one, puts new steps there and plays
      them, so the line of the player is also the way back. A step can have its own length in milliseconds (`ms`). */
-  function story(fig, frames, draw, interval = 1500) {
+  function story(fig, frames, draw, interval = 1500, say = undefined) {
     let soft = false;
-    const player = new V.Player(fig, { frames, interval, apply(f, i, instant) { this.interval = f.ms || interval; draw(f, instant && !soft && !this.soft); } });
+    const player = new V.Player(fig, { frames, interval, say, apply(f, i, instant) { this.interval = f.ms || interval; draw(f, instant && !soft && !this.soft); } });
     player.add = (more) => {
       player.touched = true;
       const old = player.frames.slice(0, player.i + 1).slice(-60);
@@ -753,9 +753,9 @@
   }
 
   // A film whose steps come from a list. The first one is drawn at once, and the others move.
-  function film(fig, frames, interval, draw) {
+  function film(fig, frames, interval, draw, say) {      // say(frame, i): the caption of a step, if it isn't in `cap` or `say`
     let player = null;
-    player = new V.Player(fig, { frames, interval, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
+    player = new V.Player(fig, { frames, interval, say, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
     return player;
   }
   // Shows a new film at step i. It counts as a change by the reader, so the figure doesn't begin to play by itself.
