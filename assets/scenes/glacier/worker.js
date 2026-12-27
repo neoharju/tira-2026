@@ -51,9 +51,13 @@ function passes(w, h, j, strip, onto) {
   /* what lies close behind the surface */
   const near = target("near" + size, w, h); on(near, 4); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); over();
   for (const q of s.holes) { use(program("hole", QUAD_VS, HOLE_FS), { ...set, uDepth: 18, uBox: [q.x - 30, q.z - 8, q.x + 30, s.surface[P.at(q.x)] + 14], uHole: [q.x, q.z - 1, 12, q.open] }); quads(none, 1); }
-  const A = [], D = [], C = []; for (const c of s.crystals) { A.push(c.x, c.z, c.y, c.R); D.push(c.turn, c.lean, c.kind, c.frozen); C.push(c.fresh, c.found, c.melt, c.sky); }
-  if (A.length) { gems.set("aA", new Float32Array(A)); gems.set("aB", new Float32Array(D)); gems.set("aC", new Float32Array(C)); use(program("crystal", CRYSTAL_VS, CRYSTAL_FS), { ...set, uFresh: { tex: B.flakes.all[0] }, uFrozen: { tex: B.flakes.all[1] }, uGrain: B.grain }); quads(gems.vao, s.crystals.length); }
+  const crystals = (list) => {
+    if (!list.length) return; gems.set("aA", new Float32Array(list.flatMap((c) => [c.x, c.z, c.y, c.R]))); gems.set("aB", new Float32Array(list.flatMap((c) => [c.turn, c.lean, c.kind, c.frozen]))); gems.set("aC", new Float32Array(list.flatMap((c) => [c.fresh, c.found, c.melt, c.sky])));
+    use(program("crystal", CRYSTAL_VS, CRYSTAL_FS), { ...set, uFresh: { tex: B.flakes.all[0] }, uFrozen: { tex: B.flakes.all[1] }, uGrain: B.grain }); quads(gems.vao, list.length);
+  };
+  crystals(s.crystals.filter((c) => c.y >= 7));
   if (s.drill) { const d = s.drill; use(program("drill", QUAD_VS, DRILL_FS), { ...set, uDepth: 18, uBox: [d.x - 15, d.z - 4, d.x + 15, s.zTop + 6], uTool: [d.x, d.z, d.spin * 23, 18], uRing: [...d.tint, d.power] }); quads(none, 1); }
+  crystals(s.crystals.filter((c) => c.y < 7));      // these are still in the air, in front of the drill
   if (s.dust) { const [now, a, b, top, x] = s.dust; use(program("dust", DUST_VS, DUST_FS), { ...set, uTool: [x, 0, 0, 0], uWhen: [now, a, b, 0], uTop: top }); quads(none, 260); }
   gl.disable(gl.BLEND); set.uNear = near;
   /* the surface of the cut and the bed. At rest, its light is added to that of the pictures before, and the last channel counts them */

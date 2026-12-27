@@ -64,17 +64,19 @@ void main() {
 }`;
 
 /* ---- the lasers: a thin bright line and the smoke that it shines through */
-const BEAM_VS = `${HEAD}${SHARED}out float vX, vS; flat out float vLong, vPower; out vec2 vAt, vUnder;
+const BEAM_VS = `${HEAD}${SHARED}out float vX, vS; flat out float vLong, vPower; out vec2 vAt, vUnder; out float vZ;
 const vec2 CORNER[6] = vec2[6](vec2(0., 0.), vec2(1., 0.), vec2(0., 1.), vec2(1., 0.), vec2(1., 1.), vec2(0., 1.));
 void main() {
   vec4 q = uQ[gl_InstanceID / 8]; float a = float(gl_InstanceID % 8) * .78539816; vec2 d = vec2(cos(a), sin(a)); vec2 u = CORNER[gl_VertexID];
   float W = uSize + .062, tx = abs(d.x) < .01 ? 99. : (W - sign(d.x) * q.x) / abs(d.x), ty = abs(d.y) < .01 ? 99. : (W - sign(d.y) * q.y) / abs(d.y), ends = min(tx, ty); vLong = ends; vPower = q.w; vS = mix(.27, ends, u.x); vX = mix(-.34, .34, u.y);
-  vec3 A = vec3(q.xy, .046 * uFlip), D = vec3(d, 0.), P = A + D * vS, E = normalize(uEye - P), side = normalize(cross(D, E)); P += side * vX; vAt = P.xy; E = normalize(uEye - P); vUnder = P.xy - E.xy / E.z * P.z; vec4 c = uVP * vec4(P, 1.), n = uVP * vec4(P + E * .30, 1.); gl_Position = q.w < .004 || ends < .3 ? vec4(2., 2., 2., 1.) : vec4(c.xy, n.z / n.w * c.w, c.w);
+  vec3 A = vec3(q.xy, .046 * uFlip), D = vec3(d, 0.), P = A + D * vS, E = normalize(uEye - P), side = normalize(cross(D, E)); P += side * vX; vAt = P.xy; vZ = P.z; E = normalize(uEye - P); vUnder = P.xy - E.xy / E.z * P.z; vec4 c = uVP * vec4(P, 1.), n = uVP * vec4(P + E * .30, 1.); gl_Position = q.w < .004 || ends < .3 ? vec4(2., 2., 2., 1.) : vec4(c.xy, n.z / n.w * c.w, c.w);
 }`;
-const BEAM_FS = `${HEAD}${DICE}${SHARED}in float vX, vS; flat in float vLong, vPower; in vec2 vAt, vUnder; out vec4 o;
+const BEAM_FS = `${HEAD}${DICE}${SHARED}in float vX, vS; flat in float vLong, vPower; in vec2 vAt, vUnder; in float vZ; out vec4 o;
+/* The side of the frame in front hides the end of a beam. over: how far above its round edge one looks at this point */
+float seen() { vec2 e = normalize(uEye.yz - vec2(vAt.y, vZ)); float over = dot(vec2(e.y, -e.x), vec2(vAt.y + uSize + .068, vZ - .084)) - .014, w = fwidth(over) * .7; return uFlip > 0. ? smoothstep(-w, w, over) : 1.; }
 void main() {
   float x = abs(vX), smoke = fbm(vAt * 1.7 + vec2(uTime * .10, -uTime * .06)), wisp = fbm(vAt * 4.6 + vec2(-uTime * .16, uTime * .12) + smoke * 2.); smoke = pow(smoothstep(.30, .82, smoke * .62 + wisp * .48), 1.5) * 1.6;
   float core = exp(-x * x / .000052), glow = exp(-x / .017), wide = exp(-x / .115) * smoke, ends = smoothstep(.27, .30, vS) * smoothstep(0., .02, vLong - vS), start = exp(-(vS - .27) / .10), stop = exp(-(vLong - vS) / .05);
   vec2 cell = floor(vUnder) + .5; float bad = blocked(cell) * step(max(abs(vUnder.x), abs(vUnder.y)), uSize + .02), in2 = smoothstep(uSize + .15, uSize - .02, max(abs(vAt.x), abs(vAt.y))); wide *= in2 * smoothstep(.0, .30, vLong - vS); stop = exp(-length(vec2(vX, vLong - vS)) / .035); glow *= mix(.25, 1., in2); vec3 col = mix(uLaser, uRed * .62, bad);
-  vec3 c = col * (4.6 * core + .55 * glow * (.45 + 1.1 * smoke) + .34 * wide + .9 * start * glow + 1.5 * stop) + mix(vec3(.50, .58, .62), vec3(.62, .20, .20), bad) * core * 1.6; o = vec4(c * ends * vPower * (1. - smoothstep(.26, .34, x)), 1.);
+  vec3 c = col * (4.6 * core + .55 * glow * (.45 + 1.1 * smoke) + .34 * wide + .9 * start * glow + 1.5 * stop) + mix(vec3(.50, .58, .62), vec3(.62, .20, .20), bad) * core * 1.6; o = vec4(c * ends * seen() * vPower * (1. - smoothstep(.26, .34, x)), 1.);
 }`;

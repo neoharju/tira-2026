@@ -9,7 +9,7 @@ uniform vec4 uS[${N_STONES}]; uniform vec4 uH[${N_STONES}]; uniform vec3 uEye, u
 /* uS: place and size, uH: heat, a number of its own, how far it has turned, and the mark of the coldest one */
 vec3 glow(float h) { return vec3(1.70 * pow(h, 1.25), .86 * pow(h, 2.7), .30 * pow(h, 5.2)) * h; }
 float n3(vec3 p) { return (noise(p.xy + p.z * .31) + noise(p.yz * 1.03 + 11. + p.x * .27) + noise(p.zx * .97 + 23. + p.y * .33)) / 3.; }`;
-const STONE_FS = `${HEAD}${GLOSS}${DICE}${EXACT}${COMMON}in vec3 vRay; in vec2 vUV; out vec4 o;
+const STONE_FS = `${HEAD}${GLOSS}${DICE}${EXACT}${COMMON}${DEPTH}in vec3 vRay; in vec2 vUV; out vec4 o;
 vec3 own(vec3 q, float turn) { float c = cos(turn), s = sin(turn); return vec3(q.x * c - q.z * s, q.y, q.x * s + q.z * c); }
 float bump(vec3 u, float id) { return (n3(u * 1.5 + id * 3.7) - .5) * .42 + (n3(u * 3.6 + id * 5.1) - .5) * .15; }
 float body(vec3 p, vec4 s, float id, float turn) { vec3 u = own((p - s.xyz) / s.w, turn); return (length(u * vec3(1., 1.06, 1.18)) - 1. - bump(normalize(u), id)) * s.w * .72; }
@@ -32,7 +32,7 @@ void main() {
     float sh = 1.; for (int i = 0; i < ${N_STONES}; i++) { vec4 s = uS[i]; if (s.w < .02) continue; vec3 w = P - s.xyz; float b = dot(w, L), k = dot(w, w) - b * b; if (b < 0.) sh *= smoothstep(.72, 1.12, sqrt(max(k, 0.)) / s.w); }
     vec3 base = vec3(.020, .027, .035) * (.55 + .9 * grain); c = base * (uMoon * sat(dot(N, L)) * sh + uSky) * ao + base * lamps(P, N, -1) * 2.6 * (.25 + .75 * ao); float spark = step(.9965, hash1(floor(q * 48.) + 3.)); c += spark * (uMoon * .05 + lamps(P, vec3(0., 0., 1.), -1) * .35) * ao; c = mix(c, uPage * .5, smoothstep(6., 13., far));
   } else c = uPage * .5;
-  o = vec4(c, 1.);
+  o = vec4(c, 1.); gl_FragDepth = best < tg || tg < 1e4 ? depthOf(P) : .9999;
 }`;
 /* Sparks: they fly up where a hot stone lands, and a few rise from every hot stone. aSeed: four random numbers */
 const SPARK_VS = `${HEAD}${NOISE}${COMMON}uniform mat4 uVP; uniform vec4 uHit; uniform vec2 uView; layout(location=0) in vec4 aSeed; out vec2 vQ; flat out vec3 vC;

@@ -31,6 +31,8 @@ Scene({
     const tops = [lists.a[lists.a.length - 1], lists.b[lists.b.length - 1]]; warm = warm.map((w, k) => { const to = (tops.includes(k) && !(fly && fly.k === k)) || (fly && fly.k === k) ? 1 : k === over ? 0.6 : 0, v = w + (to - w) * (1 - Math.exp(-dt / 0.12)); if (G.calm) return to; if (Math.abs(v - to) > 0.01) busy = true; return v; });
     const W = Math.round(G.w * G.q), H = Math.round(G.h * G.q), c = camera(), main = target("light", W, H), tones = [[0.05, 0.36, 1.0], [0.02, 0.80, 0.88], G.c.c6, [1.0, 0.76, 0.12], G.c.c4, [0.75, 0.92, 1.0]];
     into(main); use(program("beach", RAY_VS, BEACH_FS), { ...c.set, uDice: dice(), uPage: G.c.page, uTime: time, uPix: (2 * V.len(c.set.uRight)) / W, uTone: tones.flat(), uForm: FORM.flat(), uAt: spots.flat(), uTurn: YAW.flatMap((y, k) => turn(y, tilt[k])), uGlow: warm }); full(); Kit.w = W; Kit.h = H; Kit.main = main; Kit.show({ glow: 0.10, rim: 60, still: false });
-    const s = clamp(G.W / 52, 12, 21), say = spots.map((p, k) => { const q = c.project([p[0], p[1] - FORM[k][1] * 0.9, p[2]]); return { s: String(k + 1), x: q[0], y: q[1], size: s, weight: 750, color: G.c.ink, halo: 0.9, alpha: 1 }; }); Type.put(say); return busy;
+    /* the outline of the stone in the air, because it can pass in front of numbers */
+    let cover = null; if (fly) { const k = fly.k; cover = target("cover", W, H, { format: "RGBA8" }); into(cover); use(program("cover", RAY_VS, COVER_FS), { ...c.set, uPix: (2 * V.len(c.set.uRight)) / W, uForm: FORM[k], uAt: spots[k], uTurn: turn(YAW[k], tilt[k]) }); full(); } const away = (p) => V.len(V.sub(p, c.eye));
+    const s = clamp(G.W / 52, 12, 21), say = spots.map((p, k) => { const at = [p[0], p[1] - FORM[k][1] * 0.9, p[2]], q = c.project(at); return { s: String(k + 1), x: q[0], y: q[1], size: s, weight: 750, color: G.c.ink, halo: 0.9, alpha: 1, under: !!fly && k !== fly.k && away(spots[fly.k]) < away(at) }; }); Type.put(say, cover); return busy;
   },
 });

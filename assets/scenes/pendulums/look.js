@@ -12,7 +12,7 @@ vec4 seen(vec3 p) { p.z *= uMirror; return uVP * vec4(p, 1.); }`;
 const HALL = `vec3 hall(vec3 d) { float up = d.z; vec3 c = mix(vec3(.006, .010, .016), vec3(.030, .050, .075), smoothstep(-.3, .9, up)); c += vec3(1.5, 1.8, 2.0) * smoothstep(.90, .985, up) ; c += vec3(.55, .80, 1.1) * smoothstep(.93, .99, dot(d, normalize(vec3(-.8, -.45, .30)))) + vec3(.20, .30, .42) * (1. - smoothstep(0., .16, abs(up - .02))) * .35; return c; }`;
 /* One pendulum with all of its light, in four strips: the string, the whole swing as a faint arc, the trail of the last moments, and the ball. They are drawn together, and one pendulum after the other from
    the far end of the bar to the near one. Each pendulum moves in a plane of its own, so whatever is nearer to us then covers what is behind it. Light has no alpha: it's added to the picture.
-   uFirst: only the light of the equal pendulums. It comes before everything else, because it would make the glass of the balls behind it dull.
+   uFirst: only the light of the equal pendulums. It comes before all strings and balls, because it would make the glass of the balls behind it dull.
    The arc is the light of many swings on one photo, brighter at its ends, where the ball is slow. uWide: how far the two kinds swing.
    Where a ball turns around or starts, its trail gets a round end. uEnds: the two ends of the trail across the bar, first for the equal ones and then for the marked one. */
 const ARC = 41, PARTS = [2, ARC, TRAIL, 2], FIRST = PARTS.map((_, i) => 2 * PARTS.slice(0, i).reduce((x, y) => x + y, 0));
@@ -33,7 +33,7 @@ void main() {
   vQ = vec3(side * 1.08, (float(k) * 2. - 1.) * 1.08, 0.); gl_Position = uVP * vec4(vP * vec3(1., 1., uMirror) + (uR * vQ.x + uU * vQ.y) * uSize * (1. + .25 * vHot), 1.); }`;
 const ONE_FS = `${HEAD}${HALL}${COMMON}in vec3 vQ; flat in vec3 vP; flat in float vHot, vOver; flat in int vPart; out vec4 o; void main() {
   float r = length(vQ.xy), px = fwidth(r), x = vQ.x; vec3 T = mix(uTone, uMark, vHot); bool under = uMirror < 0.;
-  if (vPart == 0) { float a = exp(-x * x * 3.) * .62; o = vec4(mix(vec3(.20, .27, .34), uMark * .8, vHot) * mix(.55 + .6 * vQ.y, .95 + .2 * vQ.y, vHot) * a, min(a * 1.5, 1.)) * (under ? vec4(.5, .5, .5, 1.) : vec4(1.)); return; }
+  if (vPart == 0) { float a = mix(exp(-x * x * 3.), smoothstep(1., .3, abs(x)), vHot) * .62; o = vec4(mix(vec3(.20, .27, .34), uMark * .8, vHot) * mix(.55 + .6 * vQ.y, .95 + .2 * vQ.y, vHot) * a, smoothstep(1., .5, abs(x))) * (under ? vec4(.5, .5, .5, 1.) : vec4(1.)); return; }
   if (vPart == 1) { float soft = clamp(uSize * .5 / max(vQ.z, 1e-3), .03, 1.); o = vec4(T * (.10 * exp(-x * x * 4.) + .34 * exp(-x * x * 40.)) / sqrt(1. + max(.06, .36 * soft * soft) - vQ.y * vQ.y) * .55 * smoothstep(.02, .25, vQ.z) * smoothstep(1., 1. - soft, abs(vQ.y)), 0.) * (under ? .7 : 1.); return; }      // soft: a short arc has no hard ends
   if (vPart == 2) { float old = 1. - vQ.y, q = length(vec2(x, max(vQ.z, 0.))); o = vec4(T * (.52 * exp(-q * q * 5.) + 1.1 * exp(-q * q * 60.)) * old * old * smoothstep(1., .7, q) * .62, 0.) * (under ? .55 : 1.); return; }
   float a = smoothstep(1., 1. - 1.5 * px, r); if (a < .004) discard; float z = sqrt(max(1. - r * r, 0.)); vec3 f = normalize(uFwd), N = normalize(uR * vQ.x + uU * vQ.y - f * z), V = f; if (under) { N.z = -N.z; V.z = -V.z; } vec3 R = reflect(V, N);

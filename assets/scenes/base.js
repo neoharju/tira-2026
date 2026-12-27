@@ -175,9 +175,10 @@ function mesh(parts, index = null) {
 
 /* ------------------------------------------------------------------- text */
 /* Letters come from a 2D canvas: once for each text, size and weight, and as sharp as the screen needs them.
-     Type.put([{ s, x, y, size, color, align: "center" | "left" | "right", weight, mono, alpha, halo }])   on the screen, in CSS pixels, after film()
+     Type.put([{ s, x, y, size, color, align: "center" | "left" | "right", weight, mono, alpha, halo, under }], cover)   on the screen, in CSS pixels, after film()
      Type.get(s, { size, weight, mono, scale })   → { tex, w, h, u0, v0, u1, v1, width }   for own geometry: scale 2 or 3 gives room for a camera
-   color is linear, as in G.c. halo: a soft edge in the colour of the page, for letters over a busy ground. */
+   color is linear, as in G.c. halo: a soft edge in the colour of the page, for letters over a busy ground.
+   cover: a picture of the things in front of the letters. The words with under: true are cut away where it isn't clear, so a thing that passes in front of a number hides it */
 const Type = {
   size: 2048, room: 256, cells: new Map(), x: 0, y: 0, row: 0, tex: null, ctx: null, sheet: [], fresh: [], top: 0, whole: false, epoch: 0, vao: null, buffer: null,
   start() {
@@ -219,15 +220,15 @@ const Type = {
     }
     for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(k, 0); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); this.whole = false; this.wipe(left, wide, last.y + last.h - top);
   },
-  put(list) {
-    const D = []; let e, tries = 0; do { e = this.epoch; D.length = 0; for (const t of list) { if ((t.alpha ?? 1) < 0.004 || !t.s) continue; const c = this.get(String(t.s), t), x = t.x - (t.align === "left" ? (c.w - c.width) / 2 : t.align === "right" ? c.w - (c.w - c.width) / 2 : c.w / 2); D.push(x, t.y - c.middle, c.w, c.h, c.u0, c.v0, c.u1, c.v1, ...(t.color || G.c.ink), t.alpha ?? 1, t.halo ?? 0, 0, 0, 0); } } while (e !== this.epoch && ++tries < 3);
+  put(list, cover = null) {
+    const D = []; let e, tries = 0; do { e = this.epoch; D.length = 0; for (const t of list) { if ((t.alpha ?? 1) < 0.004 || !t.s) continue; const c = this.get(String(t.s), t), x = t.x - (t.align === "left" ? (c.w - c.width) / 2 : t.align === "right" ? c.w - (c.w - c.width) / 2 : c.w / 2); D.push(x, t.y - c.middle, c.w, c.h, c.u0, c.v0, c.u1, c.v1, ...(t.color || G.c.ink), t.alpha ?? 1, t.halo ?? 0, cover && t.under ? 1 : 0, 0, 0); } } while (e !== this.epoch && ++tries < 3);
     if (!D.length) return; this.ready(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(D), gl.DYNAMIC_DRAW);
-    const p = program("type", `${HEAD}layout(location=0) in vec4 aBox; layout(location=1) in vec4 aUV; layout(location=2) in vec4 aColor; layout(location=3) in vec4 aMore; uniform vec2 uSize; out vec2 vUV; flat out vec4 vColor; flat out float vHalo;
-void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vUV = mix(aUV.xy, aUV.zw, q); vColor = aColor; vHalo = aMore.x; vec2 p = (aBox.xy + aBox.zw * q) / uSize; gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.); }`,
-    `${HEAD}uniform sampler2D uTex; uniform vec3 uPage; in vec2 vUV; flat in vec4 vColor; flat in float vHalo; out vec4 o;
+    const p = program("type", `${HEAD}layout(location=0) in vec4 aBox; layout(location=1) in vec4 aUV; layout(location=2) in vec4 aColor; layout(location=3) in vec4 aMore; uniform vec2 uSize; out vec2 vUV, vAt; flat out vec4 vColor; flat out vec2 vMore;
+void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vUV = mix(aUV.xy, aUV.zw, q); vColor = aColor; vMore = aMore.xy; vec2 p = (aBox.xy + aBox.zw * q) / uSize; vAt = vec2(p.x, 1. - p.y); gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.); }`,
+    `${HEAD}uniform sampler2D uTex, uCover; uniform vec3 uPage; in vec2 vUV, vAt; flat in vec4 vColor; flat in vec2 vMore; out vec4 o;
 vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
-void main() { float a = texture(uTex, vUV).r, h = vHalo > 0. ? sat(textureLod(uTex, vUV, 2.).r * .9 + textureLod(uTex, vUV, 3.).r * 1.2) * vHalo : 0.; float all = a + h * (1. - a); o = vec4((srgb(vColor.rgb) * a + srgb(uPage) * h * (1. - a)), all) * vColor.a; if (o.a < .003) discard; }`);
-    into(null); use(p, { uTex: { tex: this.tex }, uSize: [G.W, G.H], uPage: G.c.page }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, D.length / 16); gl.disable(gl.BLEND);
+void main() { float a = texture(uTex, vUV).r, h = vMore.x > 0. ? sat(textureLod(uTex, vUV, 2.).r * .9 + textureLod(uTex, vUV, 3.).r * 1.2) * vMore.x : 0.; float all = a + h * (1. - a); o = vec4((srgb(vColor.rgb) * a + srgb(uPage) * h * (1. - a)), all) * vColor.a; if (vMore.y > 0.) o *= 1. - textureLod(uCover, vAt, 0.).a; if (o.a < .003) discard; }`);
+    into(null); use(p, { uTex: { tex: this.tex }, uCover: cover || { tex: this.tex }, uSize: [G.W, G.H], uPage: G.c.page }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, D.length / 16); gl.disable(gl.BLEND);
   },
 };
 
