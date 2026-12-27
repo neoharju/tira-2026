@@ -28,7 +28,7 @@
   register("malloc-heap", (fig) => {
     const W = 820, H = 306, U = 32, X0 = 34, Y = 90, BH = 56, YL = 230, CACHE = 3, KEEP = 2, GROW = 4, COUNT = 12, MAX = 23, B = 1008;
     let chunks, top, cache, name, say, moved;
-    const ui = frame(fig, { title: "Where is the memory after free?" });
+    const ui = frame(fig, { title: "A heap that only shrinks at its end" });
     const board = new Board(ui, W, H, { min: 700 });
     const show = facts(ui.stage);
     const used = () => chunks.filter((c) => c.s === "used");
@@ -63,7 +63,7 @@
     function reset() {
       chunks = []; cache = []; top = 0; name = 0; moved = { cache: 0, bins: 0, grow: 0, back: 0 };
       for (let i = 0; i < COUNT; i++) malloc();
-      say = "The program has 12 blocks of 1000 bytes. Click on a block if you want to free it. (This is a small model. The list of the thread has room for 3 chunks, and at most 2 stay free at the end of the heap. In glibc, these numbers are 16 chunks and 128 KB.)";
+      say = "The program uses 12 blocks of 1000 bytes. Click on a block to free it. (In this small model, the list of the thread has room for 3 chunks, and at most 2 chunks stay free at the end.)";
     }
     function draw(instant) {
       const list = [], total = size(), end = X0 + total * U, live = used(), lastUsed = live[live.length - 1];
@@ -104,20 +104,20 @@
     const act = (now, list, end, ms = 130) => { moved = { cache: 0, bins: 0, grow: 0, back: 0 }; say = { now, end }; play.run(list, ms); };
     const freeAll = (keep, now, end) => { play.finish(); const list = used().filter(keep); act(now, list.length ? list.map((c) => () => free(c)) : [() => {}], end); };
     const T = tools(ui);
-    T.button("Free all but the last", () => freeAll((_, i, a) => i < a.length - 1, "One `free` after another …", () => (used().length === 1 && size() > 6 ? `**One block is in use, and the heap hasn't become shorter.** It can only give memory back at its end, and the last block is still there. ${cache.length ? `${plural(cache.length, "chunk")} went to the list of the thread, and the others are next to each other, so they became one large chunk.` : ""}` : "Only the last block is in use now.")), "is-primary");
-    T.button("Free the last one", () => freeAll((_, i, a) => i === a.length - 1, "", () => (moved.back ? `**Now the end of the heap is free**, so glibc gives ${comma(moved.back * B)} bytes back to the system. ${cache.length ? `The ${plural(cache.length, "chunk")} in the list of the thread ${cache.length === 1 ? "stays" : "stay"} where ${cache.length === 1 ? "it is" : "they are"}.` : ""}` : moved.cache ? "This chunk went to the list of the thread. For the heap it's still in use, so nothing goes back." : used().length ? "The heap has given nothing back, because only a little memory is free at its end." : "All blocks are free.")));
-    T.button("Free every second one", () => freeAll((_, i) => i % 2 === 0, "One `free` after another …", () => (moved.back ? `The heap could give ${comma(moved.back * B)} bytes back.` : "**Nothing goes back to the system.** Each free chunk is between two blocks that are in use, so the free chunks can't join. A request for 2000 bytes would not fit into any of them.")));
+    T.button("Free all but the last", () => freeAll((_, i, a) => i < a.length - 1, "One `free` after another …", () => (used().length === 1 && size() > 6 ? `A single block is in use, and the heap **hasn't become shorter**, since memory can only go back at its end.${cache.length ? ` ${plural(cache.length, "chunk")} went to the list of the thread, and the others have merged into a large one.` : ""}` : "Only the last block is in use now.")), "is-primary");
+    T.button("Free the last one", () => freeAll((_, i, a) => i === a.length - 1, "", () => (moved.back ? `Now the end of the heap is free, and glibc **gives ${comma(moved.back * B)} bytes back** to the system.${cache.length ? ` The ${plural(cache.length, "chunk")} in the list of the thread ${cache.length === 1 ? "stays" : "stay"} where ${cache.length === 1 ? "it is" : "they are"}.` : ""}` : moved.cache ? "This chunk went to the list of the thread. As far as the heap is concerned, it's **still in use**, and nothing goes back." : used().length ? "The heap gives nothing back, since only a little memory is free at its end." : "All blocks are free.")));
+    T.button("Free every second one", () => freeAll((_, i) => i % 2 === 0, "One `free` after another …", () => (moved.back ? `The heap was able to give ${comma(moved.back * B)} bytes back.` : "**Nothing goes back** to the system. Every free chunk lies between two blocks in use and can't merge with another one. A request for 2000 bytes wouldn't fit into any of them.")));
     T.button("Allocate 12 blocks", () => {
       play.finish();
       const n = COUNT - used().length;
       if (!n) { say = "The program already has its 12 blocks. Free some of them first."; draw(true); return; }
-      act("One `malloc` after another …", range(n, () => malloc), () => (moved.grow ? `The lists didn't have enough chunks, so the heap had to grow by ${comma(moved.grow * B)} bytes.` : `**The heap didn't grow.** ${moved.cache ? `${plural(moved.cache, "block")} came from the list of the thread` : "No block came from the list of the thread"}, and ${moved.bins ? `${moved.bins} from the common lists` : "the others from the free end"}.`));
+      act("One `malloc` after another …", range(n, () => malloc), () => (moved.grow ? `The lists didn't contain enough chunks, and the heap had to **grow** by ${comma(moved.grow * B)} bytes.` : `The heap **didn't have to grow**. ${moved.cache ? `${plural(moved.cache, "block")} came from the list of the thread` : "No block came from the list of the thread"}, and ${moved.bins ? `${moved.bins} from the common lists` : "the others from the free end"}.`));
     });
     board.pick((k) => {
       play.finish();
       const c = chunks.find((q) => `c${q.k}` === k);
       if (!c || c.s !== "used") return;
-      act("", [() => free(c)], () => (c.s === "cache" ? "This chunk went to the **list of the thread**. The next `malloc` of the same size will take it from there." : moved.back ? `The chunk was at the end of the heap, so ${comma(moved.back * B)} bytes go back to the system.` : "The list of the thread is full, so this chunk went to the **common lists**. If a neighbour is free too, they become one chunk."));
+      act("", [() => free(c)], () => (c.s === "cache" ? "This chunk went into the **list of the thread**, where the next `malloc` of the same size will find it." : moved.back ? `The chunk was at the **end of the heap**, and ${comma(moved.back * B)} bytes go back to the system.` : "The list of the thread is full, and this chunk went to the **common lists**. If one of its neighbours is free as well, the two of them merge."));
     });
     reset();
     draw(true);
@@ -128,7 +128,7 @@
     const W = 860, H = 452, N = 15, COLS = 13, ROWS = 7, HC = 28, HX = 26, HY = 238, AX = 468, AC = 23, AY = [252, 314, 376];
     const rand = rng(39), spots = shuffle(range(COLS * ROWS), rand), other = new Set(spots.slice(0, 48)), hole = spots.slice(48);
     let docs = 0, place, arena, calls, read, say, state = "empty";
-    const ui = frame(fig, { title: "Give back a whole document at once" });
+    const ui = frame(fig, { title: "A document in the heap and in an arena" });
     const board = new Board(ui, W, H, { min: 740 });
     // The nodes in the order in which a parser builds them: a node, then everything below it.
     const order = [];
@@ -181,15 +181,15 @@
       if (state === "built") throwAway(true);
       const again = docs > 0;
       docs++; place = []; read = 0; calls = { malloc: 0, free: 0, amalloc: 0, afree: 0 };
-      state = "build"; say = "Each node needs a block. On the left, `malloc` finds a free place somewhere in the heap. On the right, the arena moves its pointer forward.";
-      play.run([...range(N, () => build), () => { state = "built"; say = again && calls.amalloc === 0 ? "**The arena didn't need a new block this time**, because its largest block has room for the whole document. On the left, we need 15 calls of `malloc` again." : `On the left there were 15 calls of \`malloc\`, and the nodes are spread over the heap. The arena needed only ${calls.amalloc} blocks, and each one is twice as large as the one before.`; }], 210);
+      state = "build"; say = "Every node requires a block. On the left, `malloc` finds a free place somewhere in the heap, while the arena on the right merely **moves its pointer** forward.";
+      play.run([...range(N, () => build), () => { state = "built"; say = again && calls.amalloc === 0 ? "This time, the arena **didn't need any new block**, since its largest one has room for the whole document. On the left, there were 15 calls of `malloc` again." : `This took 15 calls of \`malloc\` on the left, and the nodes are spread over the heap. The arena took only ${calls.amalloc} blocks, each of them **twice as large** as the one before.`; }], 210);
     };
     const throwAway = (quick) => {
       if (state === "empty") return;
       read = 0;
       const right = () => { place.forEach((q) => { q.kept = false; }); calls.afree = arena.blocks.length - 1; arena.blocks = arena.blocks.slice(-1); arena.at = 0; };
-      const steps = [() => { right(); say = "The arena is done after one step. On the left, we have to visit each node and call `free` for it."; }, ...range(N, (i) => () => { place[i].alive = false; calls.free++; })];
-      steps.push(() => { state = "empty"; place = []; say = "**Both documents are gone.** On the left this took 15 calls of `free`. On the right, the pointer went back to the start, and the arena kept its largest block for the next document."; });
+      const steps = [() => { right(); say = "The arena is done after a **single step**. On the left, we must visit every node and call `free` for it."; }, ...range(N, (i) => () => { place[i].alive = false; calls.free++; })];
+      steps.push(() => { state = "empty"; place = []; say = "Both documents are gone. On the left, this took **15 calls** of `free`. On the right, the pointer simply went back to the start, and the largest block stays for the next document."; });
       if (quick) { steps.forEach((f) => f()); return; }
       play.run(steps, 190);
     };
@@ -197,13 +197,13 @@
     T.button("Read it", () => {
       play.finish();
       if (state !== "built") { say = "There's no document. Build one first."; draw(true); return; }
-      read = 0; say = "We read the nodes in the order of the tree. On the left, the next node can be anywhere in the heap. On the right, it's directly behind the last one, so it's often in the same cache line.";
+      read = 0; say = "We read the nodes in the order of the tree. On the left, the next one can be anywhere in the heap. On the right, it directly follows the last one, often **in the same cache line**.";
       play.run(range(N, () => () => { read++; }), 230);
     });
     T.button("Throw it away", () => { play.finish(); if (state === "empty") { say = "There's no document. Build one first."; draw(true); return; } throwAway(); });
     fresh();
     range(N).forEach(build); docs = 1; state = "built";
-    say = "The same document two times, in the heap and in an arena. The colours show the order in which its nodes were built.";
+    say = "This is the same document twice, in the heap and in an arena. The colours show the order in which its nodes were built.";
     draw(true);
   });
 
@@ -211,7 +211,7 @@
   register("size-class-span", (fig) => {
     const W = 872, H = 500, BIT = 18, BX = 150, BY = 52, RX = 26, RY = 176, RC = 25, SPAN = 37, SX = 476, SY = 176, SW = 46, SH = 45, CX = 262, CY = 408, CW = 9.4, CH = 8.4, N = 32, BLOCK = 2048, BASE = 0x2a400000;
     let used, list0, freshAt, picked, step = 3, apart = false, say;
-    const ui = frame(fig, { title: "How does free know the size?" });
+    const ui = frame(fig, { title: "The size behind an address" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const spanAt = (i) => [RX + (i % 8 + 0.5) * RC, RY + (Math.floor(i / 8) + 0.5) * RC], blockAt = (b) => [SX + (b % 8 + 0.5) * SW, SY + (Math.floor(b / 8) + 0.5) * SH];
     // Some other spans of the region are in use, each one with another size of its blocks.
@@ -264,39 +264,39 @@
         list.push({ k: `l${apart ? "a" : "t"}${i}`, t: "cell", x, y, w: CW - 2, h: CH - 1.6, r: 1.6, c: `${fits ? (i === SPAN ? "is-c0" : "is-c1") : "is-bad"} is-f is-thin bd-flat`, start: [fx, fy], delay: instant ? 0 : i * 0.016, z: 0.3, o: fits ? 1 : 0.75 });
       });
       if (apart) list.push({ k: "no", t: "text", x: CX - 110, y: CY - 17, s: "56 have no place", a: "start", c: "is-bad", f: 12.5 }, { k: "set", t: "text", x: CX + 18, y: CY + 8 * CH + 16, s: "all of them want set 0", a: "start", c: "is-bad", f: 12.5 });
-      else list.push({ k: "set", t: "text", x: CX, y: CY + 8 * CH + 16, s: "the 64 descriptions use 32 different sets, so all of them fit", a: "start", c: "is-ok", f: 12.5 });
+      else list.push({ k: "set", t: "text", x: CX, y: CY + 8 * CH + 16, s: "the 64 descriptions use 32 different sets, and all of them fit", a: "start", c: "is-ok", f: 12.5 });
       board.draw(list, instant);
-      ui.setCaption(play.busy ? ["We have an address `p`, and we want to know the size of its block.", "**The upper bits are the start of the region**, because each region begins at a multiple of 4 MB.", `**The next 6 bits are the number of the span**, and its description has the size: ${comma(BLOCK)} bytes.`, "**The last 16 bits are the place in the span.**"][step] : say);
+      ui.setCaption(play.busy ? ["We have an address `p` and want to know the size of its block.", "The upper bits are the start of the **region**, since all regions begin at a multiple of 4 MB.", `The next 6 bits are the number of the **span**. Its description contains the size of the blocks: ${comma(BLOCK)} bytes.`, "The last 16 bits are the place **inside the span**."][step] : say);
     }
     const play = script(draw);
     const route = (end, last) => { play.finish(); say = end; step = 0; play.run([() => {}, () => { step = 1; }, () => { step = 2; }, () => { step = 3; }, ...(last ? [last] : [])], 700); };
     const T = tools(ui);
     T.button("Allocate a block", () => {
       play.finish();
-      if (!list0.length && freshAt === N) { say = "The span is full, so the heap would take another span now. Free a block first."; draw(true); return; }
+      if (!list0.length && freshAt === N) { say = "The span is full, and the heap would take a new one now. Free a block first."; draw(true); return; }
       const old = list0.length > 0;
       picked = old ? list0.shift() : freshAt++; used.add(picked); step = 3;
-      say = old ? `We take the first block of the list, which is block ${picked}. The description now points to the block after it.` : `The list is empty, so we take block ${picked}, which nobody has used before.`;
+      say = old ? `We take the first block of the list, which is block ${picked}. From now on, the description points to the **next free block**.` : `The list is empty, and we take block ${picked}, which **nobody has used** before.`;
       draw(false);
     }, "is-primary");
     T.button("Free this block", () => {
       if (!used.has(picked)) { play.finish(); say = `Block ${picked} is already free. Click on a blue block.`; draw(true); return; }
       const b = picked;
-      route(`Block ${b} is the first one of the list now. We wrote the address of the next free block into its first 8 bytes.`, () => { used.delete(b); list0.unshift(b); });
+      route(`Block ${b} is now the first one of the list. Its first 8 bytes contain the **address of the next free block**.`, () => { used.delete(b); list0.unshift(b); });
     });
-    T.toggle("The descriptions", [["together", "in the first span"], ["apart", "at the start of each span"]], "together", (k) => { play.finish(); apart = k === "apart"; say = apart ? "**All descriptions have addresses that are multiples of 64 KB**, so all of them belong to the same set of the L1 cache. Only 8 of the 64 can stay there." : "The descriptions are next to each other, one every 128 bytes. So they use many different sets, and all of them fit into the L1 cache."; draw(false); });
-    board.pick((k) => { const b = +k.slice(1); if (k[0] !== "k") return; picked = b; route(`**The last 16 bits are the place in the span.** ${comma(b * BLOCK)} / ${comma(BLOCK)} = ${b}, so this is block ${b}. ${used.has(b) ? "It's in use." : list0.includes(b) ? "It's free, and it's in the list." : "Nobody has used it yet."}`); });
+    T.toggle("The descriptions", [["together", "in the first span"], ["apart", "at the start of each span"]], "together", (k) => { play.finish(); apart = k === "apart"; say = apart ? "All descriptions begin at a multiple of 64 KB, and therefore belong to the **same set** of the L1 cache. Only 8 of the 64 can stay there." : "The descriptions are next to each other, one every 128 bytes. They belong to many different sets, and **all of them fit** into the L1 cache."; draw(false); });
+    board.pick((k) => { const b = +k.slice(1); if (k[0] !== "k") return; picked = b; route(`The last 16 bits are the place **inside the span**. ${comma(b * BLOCK)} / ${comma(BLOCK)} = ${b}, which makes this block ${b}. ${used.has(b) ? "It's in use." : list0.includes(b) ? "It's free and waits in the list." : "Nobody has used it yet."}`); });
     reset();
-    say = "The address `p` has three parts: the region, the span, and the place in the span. Click on a block to see its address.";
+    say = "The address `p` consists of three parts: the region, the span, and the place in the span. Click on a block to see its address.";
     draw(true);
-    onView(fig, () => { if (!play.busy && picked === 11 && !apart) route("**The last 16 bits are the place in the span.** We didn't have to write the size in front of the block. Click on another block to see its address."); });
+    onView(fig, () => { if (!play.busy && picked === 11 && !apart) route("The last 16 bits are the place **inside the span**. We know the size now, although it isn't written in front of the block. Click on another block to see its address."); });
   });
 
   /* ============================================ when does a thread need the lock? */
   register("thread-caches", (fig) => {
     const W = 860, H = 424, M = 4, TX = [22, 452], TW = 386, PY = 70, MY = 168, HY = [320, 366], SHELF = 4, HOLD = 8, TONE = ["is-c5", "is-c0"];
     let two = true, prog, mags, common, calls, locks, visit, next, say;
-    const ui = frame(fig, { title: "When does a thread need the lock?" });
+    const ui = frame(fig, { title: "Two threads and their magazines" });
     const board = new Board(ui, W, H, { min: 760 });
     const show = facts(ui.stage);
     const other = (t) => 1 - t, name = (t) => `Thread ${t + 1}`;
@@ -314,20 +314,20 @@
       const q = mags[t];
       let how = "It comes from the magazine in use.";
       if (!q[0].length) {
-        if (two && q[1].length) { [q[0], q[1]] = [q[1], []]; how = "The magazine in use was empty, so the thread **changed to the other one**."; }
-        else { q[0] = takeOne(); visit = t; how = `${two ? "Both magazines were" : "The magazine was"} empty, so the thread **took the lock** and got ${M} blocks from the common heap.`; }
+        if (two && q[1].length) { [q[0], q[1]] = [q[1], []]; how = "The magazine in use was empty, and the thread **changed to the other one**."; }
+        else { q[0] = takeOne(); visit = t; how = `${two ? "Both magazines were" : "The magazine was"} empty, and the thread **took the lock** to get ${M} blocks from the common heap.`; }
       }
       const b = q[0].pop(), far = b.tone === other(t);
       b.tone = t; prog[t].push(b);
-      return `${name(t)} allocates a block. ${how}${far ? " (The lines of this block are still in the cache of the other core.)" : ""}`;
+      return `${name(t)} allocates a block. ${how}${far ? " (Its lines are still in the cache of the other core.)" : ""}`;
     }
     function free(t) {
       calls++; visit = null;
       const q = mags[t], b = prog[t].shift();
       let how = "It goes into the magazine in use.";
       if (q[0].length === M) {
-        if (two) { const gave = giveOne(q[1]); if (gave) visit = t; [q[0], q[1]] = [[], q[0]]; how = gave ? `Both magazines were full, so the thread **took the lock** and gave one of them back to the common heap.` : "The magazine in use was full, so the thread **changed to the other one**."; }
-        else { giveOne(q[0]); q[0] = []; visit = t; how = `The magazine was full, so the thread **took the lock** and gave its ${M} blocks back to the common heap.`; }
+        if (two) { const gave = giveOne(q[1]); if (gave) visit = t; [q[0], q[1]] = [[], q[0]]; how = gave ? `Both magazines were full, and the thread **took the lock** to give one of them to the common heap.` : "The magazine in use was full, and the thread **changed to the other one**."; }
+        else { giveOne(q[0]); q[0] = []; visit = t; how = `The magazine was full, and the thread **took the lock** to give its ${M} blocks to the common heap.`; }
       }
       b.tone = t; q[0].push(b);
       return `${name(t)} frees a block. ${how}`;
@@ -377,24 +377,24 @@
     // Two calls of allocate and two calls of free in turn, for a cache that is full.
     T.button("The difficult case", () => {
       play.finish(); reset([[M, two ? M : 0], [2, 0]], [2, 2]);
-      say = { now: `The ${two ? "magazines of thread 1 are" : "magazine of thread 1 is"} full. Now the program frees two blocks, allocates two, frees two, and so on.` };
+      say = { now: `The ${two ? "magazines of thread 1 are" : "magazine of thread 1 is"} full. The program now frees two blocks, allocates two, frees two, and so on.` };
       draw(false);
-      const steps = range(17, (i) => () => { say.now = (i === 0 || i % 4 === 3 || (i % 4 === 0) ? free : allocate)(0); });
-      say.end = () => (two ? `**Thread 1 needed the lock only ${locks === 1 ? "once" : `${locks} times`} for ${calls} calls.** When a magazine is full or empty, the other one still has room or blocks for the next calls.` : `**Thread 1 needed the lock ${locks} times for ${calls} calls.** Its magazine is always just full or just empty, so every second call has to go to the common heap.`);
+      const steps = range(17, (i) => () => { (i % 4 === 3 || i % 4 === 0 ? free : allocate)(0); });
+      say.end = () => (two ? `Thread 1 needed the lock **only ${locks === 1 ? "once" : `${locks} times`}** for ${calls} calls. Whenever a magazine is full or empty, the other one still has room or blocks for the next calls.` : `Thread 1 needed the lock **${locks} times** for ${calls} calls. Its magazine is constantly on the edge between full and empty, and every second call must go to the common heap.`);
       play.run([() => {}, ...steps], 620);
     }, "is-primary");
     T.button("Thread 2 frees what thread 1 allocates", () => {
       play.finish(); reset([[M, 0], [0, 0]], [0, 0]);
-      say = { now: "Thread 1 allocates blocks and gives them to thread 2, which frees them." };
+      say = { now: "Thread 1 allocates blocks and hands them over to thread 2, which frees them." };
       draw(false);
-      const steps = range(24, () => [() => { say.now = allocate(0); }, () => { visit = null; prog[1].push(prog[0].pop()); say.now = "Thread 1 gives the block to thread 2."; }, () => { say.now = free(1); }]).flat();
-      say.end = () => `**The blocks go round in a circle.** Thread 2 gives its full magazines to the common heap, and thread 1 gets them from there. So the program doesn't need more and more memory, and only ${locks} of the ${calls} calls needed the lock.`;
+      const steps = range(24, () => [() => { allocate(0); }, () => { visit = null; prog[1].push(prog[0].pop()); }, () => { free(1); }]).flat();
+      say.end = () => `The blocks go **round in a circle**: thread 2 gives its full magazines to the common heap, where thread 1 gets them again. Only ${locks} of the ${calls} calls needed the lock.`;
       play.run([() => {}, ...steps], 330);
     });
     [0, 1].forEach((t) => { T.button(`${name(t)}: allocate`, () => single(t, allocate)); T.button(`${name(t)}: free`, () => single(t, free)); });
-    T.toggle("Magazines", [["two", "two for each thread"], ["one", "only one"]], "two", (k) => { play.finish(); two = k === "two"; reset(); say = { now: two ? "Each thread has two magazines again." : "Now each thread has only one magazine. Try the difficult case again." }; draw(false); });
+    T.toggle("Magazines", [["two", "two for each thread"], ["one", "only one"]], "two", (k) => { play.finish(); two = k === "two"; reset(); say = { now: two ? "Every thread has two magazines again." : "Now every thread has a single magazine. Try the difficult case again." }; draw(false); });
     reset();
-    say = { now: "Each thread has some free blocks in its magazines. It only needs the lock when it goes to the common heap. (The colour of a block shows which core has its cache lines.)" };
+    say = { now: "Every thread keeps some free blocks in its magazines and only needs the lock when it goes to the common heap. (The colour of a block shows which core has its cache lines.)" };
     draw(true);
   });
 
@@ -403,7 +403,7 @@
     const W = 872, H = 498, S = 24, SPAN = 65536, X0 = 26, Y0 = 34, GX = 103.5, GY = 74, SW = 96, SH = 60, CX = 64, CY = 312, CW = 400, CH = 122, BX = 560, BY = 330, BW = 286;
     const SIZES = [64, 112, 256, 512, 1024, 2048, 4096, 8192], name = (b) => (b < 1024 ? `${b} bytes` : `${b / 1024} KB`);
     let size = 112, k = 10, cloud, order, last = -1;
-    const ui = frame(fig, { title: "Which spans can go back to the system?" });
+    const ui = frame(fig, { title: "Spans that could go back to the system" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const points = new Points(board, [X0, Y0, 8 * GX, 3 * GY], { palette: ["var(--vz-c5)", "color-mix(in srgb, var(--fg-faint) 34%, transparent)", "transparent"], size: 1, arc: 0 });
     // The slider is a scale for the blocks that are left: 100 %, 10 %, 1 % …
@@ -437,7 +437,7 @@
       bars.forEach(([s, v, tone], i) => { const y = BY + i * 60; list.push({ k: `bn${i}`, t: "text", x: BX, y: y - 18, s, a: "start", c: "is-strong", f: 12.5 }, { k: `bv${i}`, t: "text", x: BX + BW, y: y - 18, s: `${comma(v / 1024)} KB`, a: "end", c: "is-num" }, { k: `bb${i}`, t: "area", x: BX, y: y - 6, w: BW, h: 18, r: 6, c: "is-soft" }, { k: `bf${i}`, t: "area", x: BX, y: y - 6, w: Math.max(1, (BW * v) / all), h: 18, r: 6, c: `${tone} bd-solid` }); });
       board.draw(list, instant);
       const kb = p > 0.001 ? `${(100 * p).toFixed(p > 0.1 ? 0 : 1)} %` : p === 0 ? "0 %" : "almost 0 %";
-      ui.setCaption(k === 0 ? `The program uses all of its blocks of ${name(size)}. Let it free some of them, at random places.` : `The program has freed ${percent(f)} of its blocks, and ${gone === 0 ? "**none of the 24 spans is empty**" : gone === S ? "**all of the spans are empty**" : `**${gone} of the 24 spans ${gone === 1 ? "is" : "are"} empty**`}. ${`All ${comma(per)} blocks of a span have to be free, and the probability for this is ${kb}.`}`);
+      ui.setCaption(k === 0 ? `The program uses all of its blocks of ${name(size)}. Let it free some of them, at random places.` : `The program has freed ${percent(f)} of its blocks, and ${gone === 0 ? "**none of the 24 spans** is empty" : gone === S ? "**all of the spans** are empty" : `**${gone} of the 24 spans** ${gone === 1 ? "is" : "are"} empty`}. For this, all ${comma(per)} blocks of a span must be free, which has a probability of ${kb}.`);
       last = gone;
     }
     const T = tools(ui);
@@ -454,7 +454,7 @@
     const rand = rng(4), PEAK = { 3: 60, 5: 100, 9: 38, 13: 74, 14: 30, 21: 88, 27: 26, 33: 52, 34: 20, 41: 34, 50: 44, 55: 16 };
     const count = range(N, (i) => (PEAK[i] || 0) + Math.round(rand() * 7 * Math.exp(-i / 60)) + 1);
     let lines = [8, 16, 32, 55], best = false, held = null;
-    const ui = frame(fig, { title: "Where should the size classes be?" });
+    const ui = frame(fig, { title: "Size classes for one program" });
     const board = new Board(ui, W, H, { min: 740 });
     const X = (i) => X0 + (i + 0.5) * BW, name = (i) => comma((i + 1) * UNIT), up = (i) => lines.find((l) => l >= i);
     const asked = count.reduce((a, c, i) => a + c * (i + 1), 0);
@@ -486,7 +486,7 @@
       list.push({ k: "gn", t: "text", x: GX - 14, y: GY, s: "all blocks", a: "end", c: "is-strong", f: 13 }, { k: "gu", t: "area", x: GX, y: GY - 13, w: GW * (1 - waste), h: 26, r: 5, c: "is-c5 bd-solid" }, { k: "gw", t: "area", x: GX + GW * (1 - waste), y: GY - 13, w: Math.max(1, GW * waste), h: 26, r: 5, c: "is-bad bd-solid" });
       list.push({ k: "g1", t: "text", x: GX, y: GY + 26, s: "used", a: "start", c: "is-c5" }, { k: "g2", t: "text", x: GX + GW + 14, y: GY, s: `${(100 * waste).toFixed(1)} % waste`, a: "start", c: "is-bad is-strong", f: 14 });
       board.draw(list, instant);
-      ui.setCaption(best ? `**These are the best ${lines.length} classes for this program.** The dynamic program found them, and the waste is ${(100 * waste).toFixed(1)} %. ${plural(lines.filter((l) => PEAK[l]).length, "class is", "classes are")} directly at one of the high bars, where many blocks waste nothing.` : `Each block has the size of the next line on the right, and the red part is wasted. With these ${lines.length} classes it's ${(100 * waste).toFixed(1)} %. You can move the lines.`);
+      ui.setCaption(best ? `These are the **best ${lines.length} classes** for this program, with a waste of ${(100 * waste).toFixed(1)} %. ${lines.every((l) => PEAK[l]) ? "All of them are" : plural(lines.filter((l) => PEAK[l]).length, "class is", "classes are")} right at one of the high bars, where a large number of blocks waste nothing.` : `A block has the size of the next line on the right, and the red part is wasted. With these ${lines.length} classes, the waste is **${(100 * waste).toFixed(1)} %**. You can move the lines.`);
     }
     const T = tools(ui);
     T.button("Find the best places", () => { lines = dynamic(lines.length); best = true; draw(false); }, "is-primary");
@@ -513,7 +513,7 @@
     const W = 860, H = 392, X = [20, 236, 452, 668], BW = 172, Y0 = 48, RH = 48, NAME = ["A", "B", "C", "D"], TONE = ["is-c5", "is-c3", "is-c2", "is-c6", "is-c1", "is-c0"], TURN = [0, 2, 1, 3];
     const PLACE = ["the program", "the page cache", "the cache of the SSD", "the flash"];
     let prog, cache, ssd, flash, newest, turn = 0, lostAll = 0, direct = false, dead, waits, say;
-    const ui = frame(fig, { title: "What is still there after a crash?" });
+    const ui = frame(fig, { title: "Four places for a page" });
     const board = new Board(ui, W, H, { min: 760 });
     const show = facts(ui.stage);
     function reset() { prog = [1, 1, 1, 1]; cache = range(4, () => ({ v: 1, dirty: false })); ssd = [0, 0, 0, 0]; flash = [1, 1, 1, 1]; newest = 1; dead = []; waits = false; }
@@ -557,20 +557,23 @@
     T.button("write", () => {
       alive();
       const r = TURN[turn++ % 4];
-      play.run([() => { prog[r] = ++newest; say = `The program changes page ${NAME[r]}. This is version ${newest}.`; }, () => {
-        if (direct) { cache[r] = null; if (ssd[r]) flash[r] = ssd[r]; ssd[r] = prog[r]; say = `**\`write\` returns when the SSD has the page.** But it can still be in the cache of the SSD, and not in the flash.`; }
-        else { cache[r] = { v: prog[r], dirty: true }; say = "**`write` returns immediately.** The kernel has only copied the page into the page cache, and no disk has seen it."; }
+      play.run([() => {
+        prog[r] = ++newest;
+        say = direct ? `The program changes page ${NAME[r]}. Now, \`write\` returns when the SSD has the page, but this page may still be in the **cache of the SSD** rather than in the flash.`
+          : `The program changes page ${NAME[r]}, and \`write\` **returns immediately**. The kernel has only copied the page into the page cache, and the SSD hasn't seen it yet.`;
+      }, () => {
+        if (direct) { cache[r] = null; if (ssd[r]) flash[r] = ssd[r]; ssd[r] = prog[r]; } else cache[r] = { v: prog[r], dirty: true };
       }], 750);
     }, "is-primary");
     T.button("30 seconds later", () => {
       alive();
       const dirty = range(4).filter((r) => cache[r] && cache[r].dirty), old = range(4).filter((r) => ssd[r]);
-      if (!dirty.length && !old.length) { say = "There's no dirty page, so nothing happens. Write a page first."; draw(false); return; }
-      play.run([() => { old.forEach((r) => { flash[r] = ssd[r]; ssd[r] = 0; }); dirty.forEach((r) => { ssd[r] = cache[r].v; cache[r].dirty = false; }); say = `${dirty.length ? "**The kernel writes the dirty pages to the SSD.** But the SSD first puts them into its own cache." : ""}${old.length ? `${dirty.length ? " What was there before is in the flash now." : "The SSD had some time and wrote its cache to the flash."}` : ""}`; }], 100);
+      if (!dirty.length && !old.length) { say = "There's no dirty page, and nothing happens. Write a page first."; draw(false); return; }
+      play.run([() => { old.forEach((r) => { flash[r] = ssd[r]; ssd[r] = 0; }); dirty.forEach((r) => { ssd[r] = cache[r].v; cache[r].dirty = false; }); say = `${dirty.length ? "The kernel **writes the dirty pages** to the SSD, which first puts them into its own cache." : ""}${old.length ? `${dirty.length ? " What was there before is in the flash by now." : "In the meantime, the SSD has **written its cache** to the flash."}` : ""}`; }], 100);
     });
     T.button("fdatasync", () => {
       alive();
-      play.run([() => { waits = true; say = "**The program waits.** The kernel writes the dirty pages to the SSD …"; range(4).forEach((r) => { if (cache[r] && cache[r].dirty) { if (ssd[r]) flash[r] = ssd[r]; ssd[r] = cache[r].v; cache[r].dirty = false; } }); }, () => { say = "**The program waits.** … and then it tells the SSD to empty its cache."; range(4).forEach((r) => { if (ssd[r]) { flash[r] = ssd[r]; ssd[r] = 0; } }); }, () => { waits = false; say = "**Everything is in the flash now**, and `fdatasync` returns. From now on, no crash can delete these versions."; }], 950);
+      play.run([() => { waits = true; say = "The program **must wait**. The kernel writes the dirty pages to the SSD, and then tells the SSD to empty its cache."; range(4).forEach((r) => { if (cache[r] && cache[r].dirty) { if (ssd[r]) flash[r] = ssd[r]; ssd[r] = cache[r].v; cache[r].dirty = false; } }); }, () => { range(4).forEach((r) => { if (ssd[r]) { flash[r] = ssd[r]; ssd[r] = 0; } }); }, () => { waits = false; say = "Everything is **in the flash** now, and `fdatasync` returns. From now on, no crash can delete these versions."; }], 1900);
     });
     const fail = (boxes, text) => {
       alive();
@@ -579,14 +582,14 @@
         restart();
         const lost = range(4).filter((r) => prog[r] < before[r]);
         lostAll += lost.length;
-        say = `The program starts again and reads its pages. ${lost.length ? `**${lost.length === 1 ? `Page ${NAME[lost[0]]} is` : `${lost.map((r) => NAME[r]).join(" and ").replace(/ and (?=.* and )/g, ", ")} are`} old now**: ${lost.map((r) => `${NAME[r]} has version ${prog[r]} instead of ${before[r]}`).join(", ")}.` : "**No version is lost.**"}`;
-      }], 1500);
+        say = `The program starts again and reads its pages ${boxes.length > 1 ? "from the flash" : direct ? "from the SSD" : "from the page cache, which belongs to the kernel"}. ${lost.length ? `**${lost.length === 1 ? `Page ${NAME[lost[0]]} is` : `${lost.map((r) => NAME[r]).join(" and ").replace(/ and (?=.* and )/g, ", ")} are`} old now**: ${lost.map((r) => `${NAME[r]} has version ${prog[r]} rather than ${before[r]}`).join(", ")}.` : "**No version is lost.**"}`;
+      }], 2800);
     };
-    T.button("The program crashes", () => fail([0], "**The program crashes.** Its memory is gone, but the kernel still runs, so the page cache is still there."));
-    T.button("The power fails", () => fail([0, 1, 2], "**The power fails.** All memory is gone, also the cache inside the SSD. Only the flash is left."));
-    T.toggle("Direct I/O", [[0, "off"], [1, "on"]], 0, (v) => { alive(); direct = !!v; range(4).forEach((r) => { if (cache[r] && cache[r].dirty) ssd[r] = cache[r].v; }); cache = direct ? [null, null, null, null] : range(4, (r) => ({ v: ssd[r] || flash[r], dirty: false })); say = direct ? "With `O_DIRECT`, the page cache isn't used. The SSD takes the bytes directly from the memory of the program." : "The program uses the page cache again."; draw(false); });
+    T.button("The program crashes", () => fail([0], "The program **crashes**, and its own memory is gone."));
+    T.button("The power fails", () => fail([0, 1, 2], "The **power fails**, and everything except the flash is gone."));
+    T.toggle("Direct I/O", [[0, "off"], [1, "on"]], 0, (v) => { alive(); direct = !!v; range(4).forEach((r) => { if (cache[r] && cache[r].dirty) ssd[r] = cache[r].v; }); cache = direct ? [null, null, null, null] : range(4, (r) => ({ v: ssd[r] || flash[r], dirty: false })); say = direct ? "With `O_DIRECT`, the page cache isn't used at all. The SSD takes the bytes **directly from the memory** of the program." : "The program uses the page cache again."; draw(false); });
     reset();
-    say = "The program works with four pages, and all of them are in the flash. Write some new versions, and then let the program crash or the power fail.";
+    say = "The program works with four pages, which are all in the flash. Write a few new versions, and then let the program crash or the power fail.";
     draw(true);
   });
 
@@ -639,17 +642,20 @@
       const safe = film.records.filter((r) => r.end != null && r.end <= now), done = film.syncs.filter((q) => q.end <= now), wait = safe.length ? safe.reduce((a, r) => a + r.end - r.add, 0) / safe.length : 0;
       show([["records that are safe", safe.length], ["syncs", done.length], ["records for each sync", done.length ? (safe.length / done.length).toFixed(1) : "–", mode === "group" && done.length > 2 ? "is-ok" : ""], ["average wait", safe.length ? `${wait.toFixed(1)} ms` : "–", mode === "group" || !safe.length ? "" : "is-bad"]]);
       // The mean over all pairs of a small and a large group.
-      const k = done.length, even = film.syncs.slice(0, film.syncs.length & ~1), pairs = Math.round(even.reduce((a, q) => a + q.n, 0) / Math.max(1, even.length));
-      ui.setCaption(now === 0 ? `${n === 1 ? "One thread writes" : `${n} threads write`} to the same log. A sync takes ${sync} ms. (This is a model, and you can change both numbers.)`
-        : mode === "one" ? (n === 1 ? "With one thread, there's never a second record that could wait." : "**Each record has its own sync**, and the others have to wait for their turn. The thin bars show how long a record waits, and the thick ones show its own sync.")
-        : n === 1 ? "With one thread, each group has only one record. So group commit doesn't help here."
-        : k === 0 ? "The first leader writes only its own record. In the meantime, the other threads add theirs, and they have to wait."
-        : k < 3 ? `**The second group has ${film.syncs[1] ? film.syncs[1].n : 0} records**, because so many came while the first leader was waiting for the disk.`
-        : `**Two groups take turns.** While one of them waits for its sync, the other one collects. So with ${n} threads, a sync is for about ${pairs} records on average, and not for ${n}.`);
+      ui.setCaption(say(now));
+    }
+    function say(f) {
+      const k = film.syncs.filter((q) => q.end <= f).length, even = film.syncs.slice(0, film.syncs.length & ~1), pairs = Math.round(even.reduce((a, q) => a + q.n, 0) / Math.max(1, even.length));
+      if (!f) return `${n === 1 ? "One thread writes" : `${n} threads write`} to the same log, and a sync takes ${sync} ms. (This is a model, and you can change both numbers.)`;
+      if (n === 1) return mode === "one" ? "With a single thread, there's never a second record that could wait." : "With a single thread, every group consists of one record, and group commit is no help at all.";
+      if (mode === "one") return "Every record has **its own sync**, and the others must wait for their turn. The thin bars show how long a record waits, and the thick ones show its sync.";
+      return k === 0 ? "The first leader only writes **its own record**. While it waits for the disk, the other threads add theirs."
+        : k < 3 ? `The second group contains **${plural(film.syncs[1] ? film.syncs[1].n : 0, "record")}**, which arrived while the first leader was waiting for the disk.`
+        : `**Two groups take turns**: while one of them waits for its sync, the other one collects. With ${n} threads, a sync therefore covers about ${plural(pairs, "record")} rather than ${n}.`;
     }
     let player = null;
     film = simulate();
-    player = new Player(fig, { frames: range(T + 1), interval: 340, apply: draw });
+    player = new Player(fig, { frames: range(T + 1), interval: 340, say, apply: draw });
     const again = () => { film = simulate(); player.go(0); player.play(); };
     const tool = tools(ui);
     tool.toggle("Each sync is for", [["group", "all records that wait"], ["one", "one record"]], mode, (m) => { mode = m; again(); });
@@ -664,7 +670,7 @@
     const CURVE = null;
     const W = 872, H = 452, CHIPS = 16, READ = 60, REST = 12, STEP = 12, FILM = 40, DEPTH = range(9, (i) => 2 ** i), Y0 = 50, RH = 23.4, XC = 418, GX = 548, GW = 292, GH = 128, GY = [54, 262];
     let level = 0, film;
-    const ui = frame(fig, { title: "How many reads at the same time?" });
+    const ui = frame(fig, { title: "Reads in flight and busy chips" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     /* The model of an SSD: a read needs one chip for 60 µs, and 12 µs for everything else. As soon as a
        read is done, the program starts the next one, so the number of reads in flight stays the same. */
@@ -711,13 +717,20 @@
         list.push({ k: `t${r}`, t: "text", x: g.X(depth) + (first ? -5 : -10), y: g.Y(now[q.v]) - (first ? 19 : 13), s: r ? `${comma(now[2])} µs` : comma(Math.round(now[1] / 100) * 100), a: first ? "start" : "end", c: "is-num is-over", f: 13.5 });
       });
       board.draw(list, instant);
-      const work = busy.filter(Boolean).length, more = `(${CURVE ? "The curves are from our laptop, and the SSD on the left is a model." : "This is a model, in which a read needs one chip for 60 µs."})`;
-      ui.setCaption(level === 0 ? `**With one read in flight, only one chip works**, and the other 15 have nothing to do. ${more}` : level < 4 ? `**${plural(work, "chip works", "chips work")} now.** With ${depth} reads in flight, there are more reads per second, and each of them takes ${now[2] < 1.25 * curveOf[0][2] ? "almost the same time as alone" : "a bit longer than alone"}.` : level < 6 ? `**${work} of the 16 chips work now.** Some reads want a chip that is busy, so they have to wait, but all in all we get more of them.` : `**${work === CHIPS ? "All chips work" : `${work} of the 16 chips work`}, so more reads in flight don't help much.** They only wait longer in front of the chips.`);
+      ui.setCaption(say());
+    }
+    // One caption for the whole film, with the mean number of chips that work.
+    function say() {
+      const depth = DEPTH[level], work = Math.round(film.reduce((a, s) => a + s.reads.filter((r) => s.t >= r.begin && s.t < r.end).length, 0) / film.length);
+      return level === 0 ? "With a single read in flight, **only one chip works**, and the other 15 have nothing to do. (This is a model, in which a read keeps a chip busy for 60 µs.)"
+        : level < 4 ? `With ${depth} reads in flight, about **${work} of the 16 chips** are busy. We get more reads per second, and a read takes ${curveOf[level][2] < 1.25 * curveOf[0][2] ? "hardly any longer than alone" : "a bit longer than alone"}.`
+        : level < 6 ? `About **${work} of the 16 chips** are busy now. Some reads want a chip that is already working and must wait, but all in all we get more of them.`
+        : `${work === CHIPS ? "**All of the chips** are busy" : `About **${work} of the 16 chips** are busy`}, and more reads in flight hardly help. They only wait longer in front of the chips.`;
     }
     let player = null;
     const film0 = () => { film = simulate(DEPTH[level], 700 + 30 * DEPTH[level], FILM).shots; };
     film0();
-    player = new Player(fig, { frames: film, interval: 230, apply: draw });
+    player = new Player(fig, { frames: film, interval: 230, say, apply: draw });
     tools(ui).slider("Reads in flight", { min: 0, max: 8, value: 0, format: (i) => String(2 ** i) }, (v) => { level = v; film0(); player.setFrames(film); player.play(); });
     player.playWhenVisible();
   });
@@ -728,29 +741,29 @@
     // What is left in the rings from the last round. The positions never go back: place = position % 8.
     const OLD = ["page 40", "page 41", "page 8", "page 22", "page 9", "page 40", "page 17", "page 30"], WANT = [7, 3, 12];
     let early = false;
-    const ui = frame(fig, { title: "Who moves which position?" });
+    const ui = frame(fig, { title: "The two queues of io_uring" });
     const board = new Board(ui, W, H, { min: 760 });
     const base = { sh: 13, st: 13, ch: 13, ct: 13, sq: OLD.map((s) => ({ s, old: true })), cq: range(N, () => ({ s: "old", old: true })), ssd: [], buf: [null, null, null], act: null };
     function frames() {
       const list = [], push = (more) => list.push({ ...(list[list.length - 1] || base), act: null, ...more }), sq = (n) => range(N, (i) => { const j = WANT.findIndex((_, q) => (13 + q) % N === i); return j >= 0 && j < n ? { s: `page ${WANT[j]}`, id: j } : base.sq[i]; });
       const cq = (ids) => range(N, (i) => { const j = ids.findIndex((_, q) => (13 + q) % N === i); return j >= 0 ? { s: `read ${ids[j]}`, id: ids[j] } : base.cq[i]; });
-      push({ say: "Both queues are ring buffers with 8 places. The pale entries are old ones from the last round. The program moves the two blue positions, and the kernel moves the two orange ones." });
+      push({ say: "Both queues are ring buffers with 8 places. The program moves the two blue positions, and the kernel moves the two orange ones. (The pale entries are old ones from the last round.)" });
       if (!early) {
-        push({ sq: sq(1), act: "write", say: "**The program writes an entry** for page 7 into the place at the tail: 13 mod 8 = 5. The kernel doesn't know this yet." });
-        push({ sq: sq(3), act: "write", say: "Two more entries, for the pages 3 and 12." });
-        push({ st: 16, act: "st", say: "**Now the program moves the tail**, one time for all three entries. This store has the order `release`, so whoever sees the new tail also sees the entries." });
-        push({ act: "enter", say: "**One system call** tells the kernel that there are three new entries, and the program can wait for the first result with the same call." });
-        push({ sh: 16, ssd: [0, 1, 2], act: "sh", say: "**The kernel takes the entries** from the head up to the tail, and moves the head. Now the program can use these places again. The SSD reads all three pages at the same time." });
-        push({ ssd: [0, 2], buf: [null, 1, null], cq: cq([1]), act: "result", say: "**Page 3 is ready first.** The SSD has written it directly into the buffer of the program. The kernel writes the result into the completion queue, with the number of the read." });
-        push({ ct: 14, act: "ct", say: "**The kernel moves the tail** of the completion queue, so the program can see the result." });
-        push({ ch: 14, act: "ch", say: "**The program takes the result and moves the head.** It doesn't need a system call for this. From now on, the buffer belongs to the program again." });
-        push({ ssd: [], buf: [0, 1, 2], cq: cq([1, 2, 0]), ct: 16, act: "ct", say: "The other two pages come later, and not in the order in which we asked for them. This is why each read has a number." });
-        push({ ch: 16, act: "ch", say: "**The program takes both results.** All reads are done, and three reads needed only one system call." });
+        push({ sq: sq(1), act: "write", say: "The program writes an entry for page 7 into the place at the tail, which is 13 mod 8 = 5. The kernel **doesn't know** about it yet." });
+        push({ sq: sq(3), act: "write", say: "Two more entries follow, for the pages 3 and 12." });
+        push({ st: 16, act: "st", say: "Only now does the program **move the tail**, once for all three entries. This store has the order `release`, so whoever sees the new tail sees the entries as well." });
+        push({ act: "enter", say: "A **single system call** tells the kernel that there are three new entries. The same call can also wait for the first result." });
+        push({ sh: 16, ssd: [0, 1, 2], act: "sh", say: "The kernel takes all entries between the head and the tail. Moving the head **frees these places** for the program, and the SSD now reads three pages at once." });
+        push({ ssd: [0, 2], buf: [null, 1, null], cq: cq([1]), act: "result", say: "Page 3 is the **first to arrive**. The SSD has written it directly into the buffer of the program, and the kernel adds the result to the completion queue, with the number of the read." });
+        push({ ct: 14, act: "ct", say: "The kernel moves the tail of the completion queue, and the program can **see the result**." });
+        push({ ch: 14, act: "ch", say: "The program takes the result and moves the head, which requires **no system call**. From now on, the buffer belongs to the program again." });
+        push({ ssd: [], buf: [0, 1, 2], cq: cq([1, 2, 0]), ct: 16, act: "ct", say: "The other two pages arrive later, and not in the order in which we asked for them. Their **numbers** tell us which read is which." });
+        push({ ch: 16, act: "ch", say: "The program takes both results. All three reads are done, and they required only **one system call**." });
       } else {
-        push({ st: 14, act: "st", bad: true, say: "**The program moves the tail too early.** At place 5, there's still an old entry from the last round." });
-        push({ sh: 14, ssd: [-1], act: "sh", bad: true, say: "**A thread of the kernel sees the new tail at once and takes the entry at place 5.** This is the old one, so the SSD now reads page 40 and not page 7." });
-        push({ sq: sq(1), act: "write", bad: true, say: "Now the program writes its entry for page 7, but it's too late. The kernel has already moved its head and won't look at this place again." });
-        push({ ssd: [], buf: [-1, null, null], cq: cq([0]).map((e, i) => (i === 5 ? { ...e, wrong: true } : e)), ct: 14, act: "ct", bad: true, say: "**The program gets a result for the old entry.** Its buffer has the bytes of page 40, and nobody reads page 7. With an ordinary store instead of `release`, the CPU or the compiler could swap the two writes, and the same would happen." });
+        push({ st: 14, act: "st", bad: true, say: "The program moves the tail **too early**. At place 5, there's still an old entry from the last round." });
+        push({ sh: 14, ssd: [-1], act: "sh", bad: true, say: "A thread of the kernel sees the new tail at once and takes the entry at place 5. The SSD now reads **page 40** rather than page 7." });
+        push({ sq: sq(1), act: "write", bad: true, say: "Now the program writes its entry for page 7, but this is **too late**. The kernel has already moved the head and won't look at this place again." });
+        push({ ssd: [], buf: [-1, null, null], cq: cq([0]).map((e, i) => (i === 5 ? { ...e, wrong: true } : e)), ct: 14, act: "ct", bad: true, say: "The program gets a result for the **old entry**, and nobody reads page 7. Without the `release`, the CPU or the compiler could swap the two writes, with the same outcome." });
       }
       return list;
     }
@@ -796,7 +809,7 @@
     const W = 872, H = 470, X0 = 108, TW = 11.4, READ = 8, WRITE = 12, COPY = 1, LIST = [4, 17, 9, 23, 5, 31, 12, 28], HIT = [4, 9, 5], MISS = [17, 23, 31, 12, 28], VICTIM = { 17: 8, 31: 3 }, TONE = { 17: "is-c5", 23: "is-c1", 31: "is-c6", 12: "is-c3", 28: "is-c0" };
     const YA = 122, YB = 178, LANE = 13, YP = 372, END = 66;
     let again = false;
-    const ui = frame(fig, { title: "Start all reads together" });
+    const ui = frame(fig, { title: "One list of pages for two pools" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (t) => X0 + t * TW;
     // Both pools do the same work: five reads and two writes. A read takes 8 steps of time in this model, and a write 12.
@@ -838,16 +851,19 @@
         list.push({ k: "ax", t: "cell", x, y: YP, w: 60, h: 42, r: 8, s: 3, f: 14, c: "is-mono is-ok is-thick is-on", start: [BX + 36, YP], hop: 24, sub: "page 3 again", z: 0.9 }, { k: "al", t: "line", x: BX + 70, y: YP, x2: x - 33, y2: YP, c: "is-ok is-bold", head: 10, start: [BX + 70, YP] });
       }
       board.draw(list, instant);
-      ui.setCaption(again ? "**Page 3 is needed again while its write is still in flight.** The file may still have the old bytes, so the pool copies the page from the write buffer."
-        : t === 0 ? "Eight pages, and five of them are missing. To make room, five old pages have to leave the pool, and two of these are dirty. (This is a model. A read takes 80 µs and a write 120 µs.)"
-        : t === 1 ? "The first pool begins to write page 8, because it's dirty. The second pool copies both dirty pages into its write buffers, and starts five reads and two writes together."
-        : t === 5 ? "The first pool still waits for a write that the program doesn't need. The SSD does all the work of the second pool at the same time."
-        : t === 10 ? "**The second pool has all of its pages**, and the program can work. The two writes are still in flight. The first pool hasn't read a single page yet."
-        : t === 14 ? "The writes of the second pool are done now, and nobody had to wait for them."
-        : t < t0 ? `The first pool does one thing after another. It has read ${one.filter((q) => !q.w && q.b <= t).length} of the 5 pages.`
-        : `**The first pool needed ${t0 * 10} µs, and the second one ${Math.round(ready * 10)} µs**, for the same five reads and two writes.`);
+      ui.setCaption(say(t));
     }
-    const player = new Player(fig, { frames: TIMES, interval: 1900, apply: (t, i, instant) => { if (t !== 10) again = false; draw(t, i, instant); } });
+    function say(t) {
+      return again ? "Page 3 is needed again while its write is **still in flight**. The file may still contain the old bytes, and the pool copies the page from the write buffer."
+        : t === 0 ? "The program wants eight pages, five of which are missing. Five old pages must leave the pool, two of them dirty. (In this model, a read takes 80 µs and a write 120 µs.)"
+        : t === 1 ? "The first pool begins by writing page 8, which is dirty. The second pool copies both dirty pages into its write buffers and **starts everything at once**."
+        : t === 5 ? "The first pool is still waiting for a write that the program **doesn't even need**. Meanwhile, the SSD does all of the work for the second pool in parallel."
+        : t === 10 ? "The second pool has **all of its pages**, and the program can work, although two writes are still in flight. The first pool hasn't read a single page yet."
+        : t === 14 ? "By now, the writes of the second pool are done as well, and nobody had to wait for them."
+        : t < t0 ? "The first pool does **one thing after the other**, and the program must wait for all of it."
+        : `The first pool took **${t0 * 10} µs**, and the second one ${Math.round(ready * 10)} µs, for the same five reads and two writes.`;
+    }
+    const player = new Player(fig, { frames: TIMES, interval: 1900, say, apply: (t, i, instant) => { if (t !== 10) again = false; draw(t, i, instant); } });
     tools(ui).button("Ask for page 3 again", () => { player.pause(); const i = TIMES.indexOf(10); if (player.i !== i) player.go(i); setTimeout(() => { again = true; draw(10, i, false); }, reduced.matches ? 0 : 500); });
     player.playWhenVisible();
   });

@@ -6,7 +6,7 @@
 "use strict";
 
 (() => {
-  const { CLEAN_GLSL, TEMPORAL_CLIP_FS, FULL_VS, kawaseDownFS, KAWASE_UP_FS, Ring, compilePrograms } = self.TiraSpectral;
+  const { CLEAN_GLSL, TEMPORAL_CLIP_FS, FULL_VS, kawaseDownFS, KAWASE_UP_FS, GROW_FS, Ring, Pace, Clock, compilePrograms, compiled } = self.TiraSpectral;
 
   /* ---------------------------------------------------------------- vectors and matrices
      A matrix is a Float32Array of 16 numbers, column by column, as in WebGL. Most functions can write into an old matrix `o`,
@@ -23,10 +23,14 @@
     }
     return o;
   }
+  /* `nudge` moves the picture by a part of a pixel, each time to another place. The temporal filter puts these pictures together,
+     and then the edges have no stairs. */
+  const HALTON = [[0, -0.1667], [-0.25, 0.1667], [0.25, -0.3889], [-0.375, -0.0556], [0.125, 0.2778], [-0.125, -0.2778], [0.375, 0.0556], [-0.4375, 0.3889]];
+  let nudge = [0, 0];
   function perspective(fov, aspect, near, far, o = new Float32Array(16)) {
     const f = 1 / Math.tan(fov * 0.5), nf = 1 / (near - far);
     o.fill(0);
-    o[0] = f / aspect; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
+    o[0] = f / aspect; o[5] = f; o[8] = nudge[0]; o[9] = nudge[1]; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
     return o;
   }
   function ortho(l, r, b, t, n, f, o = new Float32Array(16)) {
@@ -206,7 +210,7 @@
      exposure   the light of the dark theme before the tone mapping
      shoulder   in the light theme, how much a light loses, and from which light on
      rim        the last pixels before the border of the picture, where the glow ends softly ("": it does not end)
-     clean      no purple and no brown (see CLEAN_GLSL)
+     clean      no purple, and with "all" no brown either (see CLEAN_GLSL)
      dither     a little noise against visible steps in dark places
 
      All but the levels are GLSL, so a number needs its point. */
@@ -227,15 +231,16 @@ ${clean ? CLEAN_GLSL : ""}void main() {
     c += texture(uBloom, vUV).rgb * uBloomK * smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));` : "c += texture(uBloom, vUV).rgb * uBloomK;"}
   }
   c = uDark > .5 ? aces(c * ${exposure}) : clamp(c / (1. + ${shoulder[0]} * max(c - ${shoulder[1]}, 0.)), 0., 1.);
-  c = srgb(${clean ? "clean(c)" : "c"});${dither ? "\n  c = clamp(c + (hash(gl_FragCoord.xy) - .5) / 360., 0., 1.);" : ""}
+  c = srgb(${clean ? `clean(c, ${clean === "all" ? "1." : "0."})` : "c"});${dither ? "\n  c = clamp(c + (hash(gl_FragCoord.xy) - .5) / 360., 0., 1.);" : ""}
   o = vec4(c, 1.);
 }`],
+    grow: [FULL_VS, GROW_FS],
   });
 
-  function createPost(gl, hdr, { temporal, down, up, out }, levels) {
+  function createPost(gl, hdr, { temporal, down, up, out, grow }, levels) {
     const vao = gl.createVertexArray();      // no attributes: FULL_VS makes one triangle that covers everything
-    let past = [], glow = [], at = 0, valid = false, draws = 0;
-    for (const [prog, names] of [[temporal, ["uCurr", "uHist"]], [down, ["uTex"]], [up, ["uTex"]], [out, ["uTex", "uBloom"]]]) {
+    let past = [], glow = [], used = levels, small = null, at = 0, valid = false, wants = false, mixes = false, count = 0, draws = 0;      // small: the finished picture, if the canvas has more pixels
+    for (const [prog, names] of [[temporal, ["uCurr", "uHist"]], [down, ["uTex"]], [up, ["uTex"]], [out, ["uTex", "uBloom"]], [grow, ["uTex"]]]) {
       gl.useProgram(prog.p);
       names.forEach((name, unit) => gl.uniform1i(prog.u[name], unit));
       if (prog.u.uMaxUV) gl.uniform2f(prog.u.uMaxUV, 1, 1);
@@ -253,21 +258,34 @@ ${clean ? CLEAN_GLSL : ""}void main() {
 
     return {
       vao,
+      get mixes() { return mixes; },      // did the last picture get a part of the ones before it?
+      get young() { return wants && count < 20; },      // more pictures would still make it better, also in a figure without motion
+      steady: false,      // nothing moves but light and water. Then the edges may take longer, and they don't flicker
       resize(W, H) {
-        deleteTargets(gl, [...past, ...glow]);
+        deleteTargets(gl, small ? [...past, ...glow, small] : [...past, ...glow]);
+        small = W === gl.canvas.width && H === gl.canvas.height ? null : createTarget(gl, false, W, H);
         past = [createTarget(gl, hdr, W, H), createTarget(gl, hdr, W, H)];
-        glow = Array.from({ length: levels }, (_, i) => createTarget(gl, hdr, W >> (i + 1), H >> (i + 1)));
+        used = levels > 1 && W < 0.7 * gl.canvas.width ? levels - 1 : levels;      // a picture with half as many pixels in a row: the glow stays as wide as before
+        glow = Array.from({ length: used }, (_, i) => createTarget(gl, hdr, W >> (i + 1), H >> (i + 1)));
         valid = false;
       },
+      free() { deleteTargets(gl, small ? [...past, ...glow, small] : [...past, ...glow]); past = []; glow = []; small = null; valid = false; },
       /* The next picture has nothing in common with the ones before it. */
       forget() { valid = false; },
       /* Mixes a picture with the ones before it, against noise. `blend` is the part of the new picture. Returns the result. */
       accumulate(picture, blend) {
         begin();
+        if (picture.depth) {      // nobody needs these depths any more, so the chip of a phone doesn't have to write them into its memory
+          gl.bindFramebuffer(gl.FRAMEBUFFER, picture.fbo);
+          gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+        }
         const to = past[at];
         gl.useProgram(temporal.p);
-        gl.uniform1f(temporal.u.uBlend, valid ? blend : 1);
-        gl.uniform1f(temporal.u.uGamma, 1.15);
+        wants = blend < 0.5;
+        mixes = valid && wants;
+        count = mixes ? count + 1 : 0;
+        gl.uniform1f(temporal.u.uBlend, !valid ? 1 : mixes && this.steady ? 0.4 * blend : blend);
+        gl.uniform1f(temporal.u.uGamma, mixes && this.steady ? 1.6 : 1.15);
         bind(1, past[1 - at]);
         pass(temporal, to, picture);
         valid = true;
@@ -281,26 +299,35 @@ ${clean ? CLEAN_GLSL : ""}void main() {
         if (!hdr) strength = 0;
         if (strength > 0) {
           gl.useProgram(down.p);
-          for (let i = 0; i < levels; i++) {
+          for (let i = 0; i < used; i++) {
             gl.uniform1f(down.u.uThreshold, i === 0 ? threshold : 0);
             pass(down, glow[i], i === 0 ? picture : glow[i - 1]);
           }
           gl.useProgram(up.p);
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.ONE, gl.ONE);
-          for (let i = levels - 1; i > 0; i--) pass(up, glow[i - 1], glow[i]);
+          for (let i = used - 1; i > 0; i--) pass(up, glow[i - 1], glow[i]);
           gl.disable(gl.BLEND);
         }
-        const { width, height } = gl.canvas, all = draws + 1;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, width, height);
+        const { width, height } = gl.canvas, all = draws + (small ? 2 : 1);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, small ? small.fbo : null);
+        gl.viewport(0, 0, picture.w, picture.h);
         gl.useProgram(out.p);
         bind(0, picture);
         bind(1, glow[0]);
-        gl.uniform1f(out.u.uBloomK, strength);
+        gl.uniform1f(out.u.uBloomK, (strength * levels) / used);
         gl.uniform1f(out.u.uDark, dark ? 1 : 0);
         gl.uniform2f(out.u.uSize, width, height);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (small) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.viewport(0, 0, width, height);
+          gl.useProgram(grow.p);
+          bind(0, small);
+          gl.uniform2f(grow.u.uSize, small.w, small.h);
+          gl.uniform2f(grow.u.uAll, small.w, small.h);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
         draws = 0;
         return all;
       },
@@ -311,9 +338,12 @@ ${clean ? CLEAN_GLSL : ""}void main() {
      The canvas of one figure, with its context, its loop and its messages.
 
      look            the last passes, see above
+     smooth          false: no smooth edges. Thin and very bright lines (the rims of glass) would flicker with them.
      programs        { name: [vertex shader, fragment shader] }, then in stage.programs
      setup(gl)       builds the meshes and all else that does not depend on the size of the canvas
-     targets(W, H)   makes the render targets for a canvas of W times H pixels, then in stage.targets. The stage deletes the old ones.
+     targets(W, H)   makes the render targets for a picture of W times H pixels, then in stage.targets. The stage deletes the old ones.
+                     On a slow chip, the picture has fewer pixels than the canvas (see "how fine a picture is"). A shader that has a
+                     size in pixels of the canvas multiplies it with uFine.
      frame(dt)       draws one picture. It returns true as long as something moves. (Without `calm`, the loop never ends, because
                      water, sparks and light always move.)
      on              the messages of this figure, { type: function }. A function can also follow a message of the stage itself.
@@ -324,13 +354,15 @@ ${clean ? CLEAN_GLSL : ""}void main() {
 
      The page sends init, size, calm, visible and stats to each stage. It gets drawn after the first picture, stats, and error if
      the figure has to go on without the GPU. */
-  function createStage({ name, w, h, antialias = false, look, programs, setup, targets, frame, on = {}, ready = () => true }) {
-    const stage = { canvas: null, gl: null, hdr: false, programs: null, targets: {}, post: null, w, h, dpr: 1, calm: false, time: 0, drawn: false, draws: 0, wake, share };
+  function createStage({ name, w, h, antialias = false, smooth = true, look, programs, setup, targets, frame, on = {}, ready = () => true }) {
+    const stage = { canvas: null, gl: null, hdr: false, programs: null, targets: {}, post: null, w, h, dpr: 1, fine: 1, calm: false, time: 0, drawn: false, draws: 0, wake, share };
     const cpu = new Ring(180), gaps = new Ring(180);
-    let visible = true, fresh = true, raf = 0, last = 0, frames = 0, lastEnd = 0;
+    const waiting = [];      // messages that came before the figure was ready for them
+    let made = false, open = false;      // made: setup() is done. open: all programs are done too
+    let visible = true, fresh = true, gone = 0, raf = 0, last = 0, frames = 0, lastEnd = 0, now = [0, 0];      // now: the size of the picture
 
     const attempt = (f) => { try { f(); } catch (err) { self.postMessage({ type: "error", message: String((err && err.message) || err) }); } };
-    const canDraw = () => visible && stage.gl && !stage.gl.isContextLost() && ready();
+    const canDraw = () => visible && open && !stage.gl.isContextLost() && ready();
 
     function start() {
       const gl = stage.canvas.getContext("webgl2", { alpha: false, antialias, depth: false, stencil: false, powerPreference: "high-performance" });
@@ -338,22 +370,56 @@ ${clean ? CLEAN_GLSL : ""}void main() {
       stage.gl = gl;
       stage.hdr = canDrawHalfFloat(gl);
       stage.programs = compilePrograms(gl, { ...programs, ...postShaders(look) });
-      stage.post = createPost(gl, stage.hdr, stage.programs, look.levels);
-      stage.targets = {};
-      setup(gl);
-      fresh = true;
+      made = open = false;
+      prepare();
     }
+    /* The browser compiles the programs in the background, and the rest of the page goes on meanwhile. Everything that asks for a
+       program waits until then, also the messages of the page. setup() can start more programs (the particles). */
+    function prepare() {
+      const { gl } = stage;
+      if (gl.isContextLost()) return;      // it starts again when it's back
+      if (compiled() && !made) {
+        made = true;
+        stage.post = createPost(gl, stage.hdr, stage.programs, look.levels);
+        stage.targets = {};
+        if (clock) clock.stop();
+        clock = new Clock(gl, (ms, { fine, rest: r }, sure) => { if (!stage.calm && r === rest && fine === stage.fine) paces[rest].add(ms, rest && full ? 2 : 1, sure); });
+        paces.forEach((p) => p.forget(5));
+        setup(gl);
+        fresh = true;
+        for (const m of waiting.splice(0)) attempt(() => take(m));
+      }
+      if (!compiled()) { setTimeout(() => attempt(prepare), 8); return; }
+      open = true;
+      wake();
+    }
+    /* ---- how fine a picture is
+       A chip that needs too long for a picture draws fewer pixels: `stage.fine` times as many in a row (see Pace). The last pass
+       makes the picture as large as the canvas again, and texts that are drawn after it stay sharp. In full screen, nothing else
+       moves on the page, and at rest we want to see a sharp picture there, so it may take twice as long. Motion and rest have
+       their own share, because the same figure needs much more time in motion. */
+    const paces = [new Pace(), new Pace()];
+    let clock = null, still = 0, rest = 0, full = false;
+    function settle(moving, dt) {
+      still = moving ? 0 : still + dt;
+      const next = still > 2.5 ? 1 : 0;      // the pauses between the steps of a film are shorter
+      if (next !== rest) { rest = next; paces[rest].forget(); if (!rest) paces[0].follow(paces[1]); }
+    }
+
     /* Only a frame changes the size of the canvas, because a new size makes it empty. So the page never shows an empty one, and
        many sizes in a row cost only one set of targets. */
     function fit() {
       const { canvas, gl } = stage, W = Math.max(2, Math.round(stage.w * stage.dpr)), H = Math.max(2, Math.round(stage.h * stage.dpr));
-      if (!fresh && canvas.width === W && canvas.height === H) return;
+      const fine = stage.calm ? 1 : paces[rest].fine, w = Math.max(2, Math.round(W * fine)), h = Math.max(2, Math.round(H * fine));
+      if (!fresh && canvas.width === W && canvas.height === H && now[0] === w && now[1] === h) return;
       fresh = false;
-      canvas.width = W;
-      canvas.height = H;
+      stage.fine = fine;
+      now = [w, h];
+      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; paces.forEach((p) => p.forget(3, true)); }
       deleteTargets(gl, Object.values(stage.targets));
-      stage.targets = targets(W, H);
-      stage.post.resize(W, H);
+      stage.targets = targets(w, h);
+      stage.post.resize(w, h);
+      share({ uFine: fine });
     }
     /* Uniforms keep their values. So a value that only changes with the theme goes to all programs once, and not in each frame. */
     function share(values) {
@@ -369,49 +435,71 @@ ${clean ? CLEAN_GLSL : ""}void main() {
       }
     }
     function stop() { cancelAnimationFrame(raf); raf = 0; }
+    /* Nobody has seen the figure for a while. Its last picture stays in the canvas, but the pictures in between go: about 20 MB for
+       a figure. fit() makes them again. */
+    function free() {
+      if (!made || visible || stage.gl.isContextLost()) return;
+      deleteTargets(stage.gl, Object.values(stage.targets));
+      stage.targets = {};
+      stage.post.free();
+      fresh = true;
+    }
     function wake() { if (!raf && canDraw()) { last = 0; raf = requestAnimationFrame(tick); } }
     function tick(ts) {
       raf = 0;
       if (!canDraw()) return;
-      const begin = performance.now(), dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
+      if (clock.behind) { raf = requestAnimationFrame(tick); return; }
+      const begin = performance.now(), gap = last ? ts - last : 0, dt = last ? Math.min(0.05, gap / 1000) : 0.016;
       last = ts;
       stage.time += dt;
+      clock.ask();
       fit();
-      const moving = frame(dt), end = performance.now();
+      clock.begin({ fine: stage.fine, rest }, !stage.calm && (frames % 3 === 0 || paces[rest].times.length < 9));
+      const [jx, jy] = smooth && stage.post.mixes ? HALTON[frames % 8] : [0, 0];
+      nudge = [(2 * jx) / now[0], (2 * jy) / now[1]];
+      const moving = frame(dt);
+      clock.end(gap);
+      const end = performance.now();
+      settle(moving, dt);
+      stage.post.steady = smooth && still > 0.2;
       if (lastEnd) gaps.add(end - lastEnd);
       lastEnd = end;
       cpu.add(end - begin);
       frames++;
       if (!stage.drawn) { stage.drawn = true; self.postMessage({ type: "drawn" }); }
-      if (moving || !stage.calm) raf = requestAnimationFrame(tick);
+      if (moving || !stage.calm || stage.post.young) raf = requestAnimationFrame(tick);
     }
 
     const handlers = new Map(Object.entries(on).filter(([, fn]) => typeof fn === "function"));
     self.onmessage = ({ data: m }) => attempt(() => {
       if (!m || typeof m.type !== "string") return;
       if (!stage.gl && m.type !== "init") return;      // without a context, the page already knows that it has to go on alone
+      if (stage.gl && !made) waiting.push(m); else take(m);
+    });
+    function take(m) {
       switch (m.type) {
         case "init":
           stage.canvas = m.canvas;
           m.canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop(); });      // without this, the context never comes back
-          m.canvas.addEventListener("webglcontextrestored", () => attempt(() => { start(); wake(); }));
+          m.canvas.addEventListener("webglcontextrestored", () => attempt(start));
           start();      // the first picture waits for the next message, which is about the size or the scene
           break;
         case "size":
-          stage.w = Math.max(1, m.w); stage.h = Math.max(1, m.h); stage.dpr = Math.min(2, m.dpr || 1); wake();
+          stage.w = Math.max(1, m.w); stage.h = Math.max(1, m.h); stage.dpr = Math.min(2, m.dpr || 1); full = !!m.full; paces.forEach((p) => p.forget()); wake();
           break;
         case "calm":
           stage.calm = !!m.on; wake();
           break;
         case "visible":
           visible = !!m.on;
-          if (visible) wake(); else { stop(); lastEnd = 0; }
+          clearTimeout(gone);
+          if (visible) wake(); else { stop(); lastEnd = 0; gone = setTimeout(() => attempt(free), 15000); }
           break;
         case "stats": {
           if (m.reset) { frames = 0; cpu.clear(); gaps.clear(); lastEnd = 0; }
           const sorted = gaps.newest().sort((a, b) => a - b), times = cpu.newest();
           self.postMessage({
-            type: "stats", token: m.token, frames, drawCalls: stage.draws, hdr: stage.hdr,
+            type: "stats", token: m.token, frames, drawCalls: stage.draws, hdr: stage.hdr, fine: stage.fine,
             avgCpu: times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0,
             p50Gap: sorted.length ? sorted[sorted.length >> 1] : 0,
             p95Gap: sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0,
@@ -422,7 +510,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
       }
       const handler = handlers.get(m.type);
       if (typeof handler === "function") handler(m);
-    });
+    }
     return stage;
   }
 

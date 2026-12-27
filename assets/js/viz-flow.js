@@ -7,7 +7,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
   const { Board, Lines, Points, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed, nb, onView, workerStage } = V.kit;
-  const CUTOUT_WORKER = new URL("cutout-worker.js?v=75c99044d1", document.currentScript.src).href;
+  const CUTOUT_WORKER = new URL("cutout-worker.js?v=c43daff022", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;
@@ -215,7 +215,7 @@
      can't be right. */
   register("flow", (fig) => {
     const small = narrow(fig), W = small ? 420 : 760, H = small ? 392 : 372, R = small ? 21 : 27, U = small ? 2.7 : 3.7, AT = small ? places(38, 62, 334, 268) : places(72, 66, 566, 240);
-    const ui = frame(fig, { title: t("Can the water flow like this?", "Voiko virtaus olla tällainen?") });
+    const ui = frame(fig, { title: t("A flow from the source to the sink", "Voiko virtaus olla tällainen?") });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     let now = [...FLOW], sel = 3, hold = null;
     const into = (v, f = now) => EDGES.reduce((s, q, e) => s + (q[1] === v ? f[e] : 0), 0), out = (v, f = now) => EDGES.reduce((s, q, e) => s + (q[0] === v ? f[e] : 0), 0);
@@ -252,11 +252,11 @@
       if (i >= 0) {
         const a = into(v), b = out(v);
         if (FI) return `Solmuun ${name(v)} tulee ${a}, mutta siitä lähtee ${b}. Virtauksessa näiden täytyy olla yhtä suuret.`;
-        return a > b ? `Into node ${v} ${a === 1 ? "comes" : "come"} ${litres(a)}, but ${b ? `only ${b} ${b === 1 ? "goes" : "go"} on` : "nothing goes on"}. The rest can't disappear, so this **isn't a flow**.` : `Out of node ${v} ${b === 1 ? "goes" : "go"} ${litres(b)}, but ${a ? `only ${a} ${a === 1 ? "comes" : "come"} in` : "nothing comes in"}. This isn't possible, so it **isn't a flow**.`;
+        return a > b ? `Node ${v} gets ${litres(a)} but ${b ? `sends on only ${b}` : "sends nothing on"}. The rest can't just disappear, so this **isn't a flow**.` : `Node ${v} sends on ${litres(b)} but ${a ? `gets only ${a}` : "gets nothing"}. Water can't come out of nowhere, so this **isn't a flow**.`;
       }
-      if (sum === 7) return t("Each node gets as much water as it sends on, so this is a **flow**. 7 litres arrive, and more isn't possible. You can change the number of each pipe.", "Jokaiseen solmuun tulee yhtä paljon kuin siitä lähtee, joten tämä on **virtaus**. Sen suuruus on 7, eikä suurempaa ole. Voit muuttaa jokaisen kaaren lukua.");
-      if (sum === 0) return t("All pipes are empty. This is a flow too, but nothing arrives. You can fill the pipes with + and −, or drag a number up.", "Kaikki kaaret ovat tyhjiä. Tämäkin on virtaus, mutta sen suuruus on 0. Voit lisätä virtausta painamalla + tai vetämällä lukua ylöspäin.");
-      return t(`Each node gets as much water as it sends on, so this is a **flow**. ${sum === 1 ? "Only 1 litre arrives" : `${sum} litres arrive`}, but more is possible.`, `Jokaiseen solmuun tulee yhtä paljon kuin siitä lähtee, joten tämä on **virtaus**. Sen suuruus on ${sum}, mutta suurempikin on mahdollinen.`);
+      if (sum === 7) return t("This is a **flow**, since every node sends on as much water as it gets. No other flow brings more water to the sink. You can change the amount in every pipe.", "Jokaiseen solmuun tulee yhtä paljon kuin siitä lähtee, joten tämä on **virtaus**. Sen suuruus on 7, eikä suurempaa ole. Voit muuttaa jokaisen kaaren lukua.");
+      if (sum === 0) return t("Empty pipes are a flow as well, although nothing arrives at the sink. You can fill them with + and −, or drag a number up.", "Kaikki kaaret ovat tyhjiä. Tämäkin on virtaus, mutta sen suuruus on 0. Voit lisätä virtausta painamalla + tai vetämällä lukua ylöspäin.");
+      return t("This is a **flow** as well, since every node sends on what it gets. The pipes could bring more water to the sink, though.", `Jokaiseen solmuun tulee yhtä paljon kuin siitä lähtee, joten tämä on **virtaus**. Sen suuruus on ${sum}, mutta suurempikin on mahdollinen.`);
     }
     const change = (e, f) => { const x = Math.max(0, Math.min(EDGES[e][2], f)); sel = e; now = now.map((q, j) => (j === e ? x : q)); draw(); };
     board.pick((k) => { if (k === "up" || k === "down") change(sel, now[sel] + (k === "up" ? 1 : -1)); });
@@ -276,7 +276,7 @@
   /* One path at a time. A film shows the two paths of the text, and the reader can click the nodes of other paths. */
   register("residual", (fig) => {
     const small = narrow(fig), W = small ? 420 : 760, H = small ? 440 : 430, R = small ? 20 : 25, AT = small ? places(34, 50, 350, 280) : places(82, 52, 596, 248), ROW = small ? 402 : 390;
-    const ui = frame(fig, { title: t("How much can we still send?", "Löytyykö vielä täydennyspolku?") });
+    const ui = frame(fig, { title: t("Looking for paths with room", "Löytyykö vielä täydennyspolku?") });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), G = new Residual({ at: AT, unit: small ? 2.5 : 3.4, r: R, gap: small ? 10 : 12, plate: small ? [24, 20] : [28, 22], f: small ? 16 : 17 });
     let player = null, both = true, shown = null;
 
@@ -307,7 +307,7 @@
 
     function draw(s, instant) {
       const N = netOf(s), L = [], from = shown && s.p === "sent" && !instant ? s.last.old : null, hot = s.p === "full" ? s.edges.filter((i) => s.rooms[i] === s.added) : [], path = s.p === "sent" ? s.last.edges : s.edges;
-      const next = s.p === "full" ? [] : onward(s, N).map((i) => N.edges[i].to), over = s.nodes.length === 1 && !reach(s).includes(4), hide = (i) => (both || i % 2 === 0 ? 1 : 0);
+      const next = ahead(s, N), over = s.nodes.length === 1 && !reach(s).includes(4), hide = (i) => (both || i % 2 === 0 ? 1 : 0);
       shown = s;
       L.push(...G.lanes(N, (i) => ({ o: hide(i) })));
       if (s.p !== "sent") L.push(...G.light(N, path));
@@ -326,27 +326,29 @@
       board.draw(L, instant);
       const sum = s.ready.reduce((x, q) => x + q.added, 0);
       show([[t("litres so far", "virtaus tähän mennessä"), sum, sum === 7 ? "is-ok" : ""]]);
-      ui.setCaption(say(s, next));
+      ui.setCaption(say(s));
     }
     const arrow = (nodes) => nodes.map(name).join("\u00a0→\u00a0");
-    function say(s, next) {
-      const last = s.nodes[s.nodes.length - 1], sum = s.ready.reduce((x, q) => x + q.added, 0), can = reach(s).includes(4);
-      if (s.p === "full") { const rooms = s.edges.map((i) => s.rooms[i]); return t(`The edges of the path ${arrow(s.nodes)} have room for ${list(rooms)}. The smallest of these numbers is **${s.added}**, so this is how much we can send.`, `Polun ${arrow(s.nodes)} kaarten kapasiteetit ovat ${list(rooms)}. Pienin niistä on **${s.added}**, joten polku lisää virtausta ${s.added}:llä.`); }
-      if (s.p === "sent" && can) return t(`${plural(s.last.added, "litre")} ${s.last.added === 1 ? "goes" : "go"} along the path. Each edge loses this much room, and its opposite edge gets it.`, `Polun jokaisen kaaren kapasiteetti pienenee ${s.last.added}:llä, ja vastakkaisen kaaren kapasiteetti kasvaa ${s.last.added}:llä.`);
+    // The nodes that the path can go to from its last node.
+    const ahead = (s, N = netOf(s)) => (s.p === "full" ? [] : onward(s, N).map((i) => N.edges[i].to));
+    function say(s) {
+      const last = s.nodes[s.nodes.length - 1], sum = s.ready.reduce((x, q) => x + q.added, 0), can = reach(s).includes(4), next = ahead(s);
+      if (s.p === "full") { const rooms = s.edges.map((i) => s.rooms[i]); return t(`The narrowest edge of this path only has room for **${s.added}**. This limits how much water we can send.`, `Polun ${arrow(s.nodes)} kaarten kapasiteetit ovat ${list(rooms)}. Pienin niistä on **${s.added}**, joten polku lisää virtausta ${s.added}:llä.`); }
+      if (s.p === "sent" && can) return t("Every edge of the path loses as much room as we've sent, and its opposite edge gains the same amount.", `Polun jokaisen kaaren kapasiteetti pienenee ${s.last.added}:llä, ja vastakkaisen kaaren kapasiteetti kasvaa ${s.last.added}:llä.`);
       if (!can && s.nodes.length === 1) {
-        if (sum === 7) return t("No path from node 0 to node 4 has room any more. We've sent **7 litres**, and more isn't possible.", "Solmusta 1 ei pääse enää solmuun 5. **Maksimivirtaus on 7**.");
-        return t(`Without the opposite edges, there's no path from node 0 to node 4 any more, so we're stuck with ${plural(sum, "litre")}. You can turn them on again.`, `Ilman vastakkaisia kaaria solmusta 1 ei pääse enää solmuun 5, ja virtaus jää ${sum}:ään. Voit ottaa ne takaisin käyttöön.`);
+        if (sum === 7) return t("There's no path with room any more. This is the **maximum flow**, since the pipes can't bring more water to the sink.", "Solmusta 1 ei pääse enää solmuun 5. **Maksimivirtaus on 7**.");
+        return t(`We're stuck with ${plural(sum, "litre")}, although 7 are possible. With the opposite edges, we could correct this, and you can turn them on again.`, `Ilman vastakkaisia kaaria solmusta 1 ei pääse enää solmuun 5, ja virtaus jää ${sum}:ään. Voit ottaa ne takaisin käyttöön.`);
       }
-      if (s.nodes.length === 1 && !both && !s.ready.length) return t("The opposite edges are off, so a path can't send any water back. You can click the nodes of a path, one after the other.", "Vastakkaiset kaaret ovat pois käytöstä, joten polku ei voi perua virtausta. Voit muodostaa polun valitsemalla sen solmut järjestyksessä.");
-      if (s.nodes.length === 1) return s.ready.length ? t(`Is there another path with room? You can click node ${list(next.map(name))}.`, `Löytyykö vielä uusi polku? Voit valita solmun ${list(next.map(name))}.`)
-        : t(`Each edge shows how much **room** it has, and the thin opposite edges have none yet. You can click the nodes of a path, one after the other.`, `Jokaisen kaaren vieressä on vastakkainen kaari, jonka kapasiteetti on aluksi 0. Voit muodostaa polun valitsemalla sen solmut järjestyksessä.`);
+      if (s.nodes.length === 1 && !both && !s.ready.length) return t("The opposite edges are off, which means that a path can't take any water back. You can click the nodes of a path, one after the other.", "Vastakkaiset kaaret ovat pois käytöstä, joten polku ei voi perua virtausta. Voit muodostaa polun valitsemalla sen solmut järjestyksessä.");
+      if (s.nodes.length === 1) return s.ready.length ? t(`Is there another path with room? You can start with node ${list(next.map(name)).replace(" and ", " or ")}.`, `Löytyykö vielä uusi polku? Voit valita solmun ${list(next.map(name))}.`)
+        : t("Every edge shows how much **room** it has. The thin opposite edges have none yet. You can click the nodes of a path from the source to the sink, one after the other.", `Jokaisen kaaren vieressä on vastakkainen kaari, jonka kapasiteetti on aluksi 0. Voit muodostaa polun valitsemalla sen solmut järjestyksessä.`);
       const i = s.edges[s.edges.length - 1], back = i % 2 === 1, [a, b] = back ? [last, s.nodes[s.nodes.length - 2]] : [];
-      if (!next.length) return t(`None of the edges out of node ${last} leads on. You can click an earlier node of the path to go back.`, `Solmusta ${name(last)} ei pääse eteenpäin. Voit palata valitsemalla polun aiemman solmun.`);
-      if (back) return t(`This is an **opposite edge**. It takes water back from the edge ${a}\u00a0→\u00a0${b}, so its room is the water in this pipe.`, `Tämä on **vastakkainen kaari**. Se peruu virtausta kaarelta ${name(a)}\u00a0→\u00a0${name(b)}, joten sen kapasiteetti on tämän kaaren virtaus.`);
-      return t(`The path goes on to node ${last}. From here, it can go to node ${list(next.map(name)).replace(" and ", " or ")}.`, `Polku jatkuu solmuun ${name(last)}. Siitä pääsee solmuun ${list(next.map(name)).replace(" ja ", " tai ")}.`);
+      if (!next.length) return t(`This is a dead end, since no edge with room leads on from node ${last}. You can click an earlier node of the path to go back.`, `Solmusta ${name(last)} ei pääse eteenpäin. Voit palata valitsemalla polun aiemman solmun.`);
+      if (back) return t(`This is an **opposite edge**, which takes water back from the edge ${a}\u00a0→\u00a0${b}. It can't take back more than there is in the pipe.`, `Tämä on **vastakkainen kaari**. Se peruu virtausta kaarelta ${name(a)}\u00a0→\u00a0${name(b)}, joten sen kapasiteetti on tämän kaaren virtaus.`);
+      return t(`From node ${last}, the path can go on to node ${list(next.map(name)).replace(" and ", " or ")}, since ${next.length > 1 ? "these edges still have" : "this edge still has"} room.`, `Polku jatkuu solmuun ${name(last)}. Siitä pääsee solmuun ${list(next.map(name)).replace(" ja ", " tai ")}.`);
     }
 
-    player = film(fig, film1(), 900, draw);
+    player = film(fig, film1(), 900, draw, say);
     // The steps of the reader come after the present one, so the line of the player is also the way back.
     const then = (steps) => { if (!steps.length) return; const old = player.frames.slice(0, player.i + 1); player.pause(); swap(player, [...old, ...steps], old.length); if (steps.length > 1) player.play(); };
     board.pick((k) => {
@@ -448,7 +450,7 @@ def add_flow(self, node, sink, most):  §call
   /* The program: depth-first search goes along edges with room, and on its way back it changes the numbers. */
   register("ford-fulkerson", (fig) => {
     const small = narrow(fig), W = small ? 420 : 640, H = small ? 404 : 396, R = small ? 20 : 25, AT = small ? places(34, 66, 350, 270) : places(62, 72, 516, 248), MOST = t("most", "flow"), ADDED = t("added", "inc");
-    const ui = frame(fig, { title: t("How does the search change the numbers?", "Miten haku muuttaa kapasiteetteja?"), split: true });
+    const ui = frame(fig, { title: t("The search for a path in the program", "Miten haku muuttaa kapasiteetteja?"), split: true });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), program = new Program(ui, FLOW_CODE), G = new Residual({ at: AT, unit: small ? 2.5 : 3.3, r: R, gap: small ? 10 : 12, plate: small ? [24, 20] : [27, 21], f: small ? 16 : 16.5 });
     // Where the small sign with `most` stands next to each node.
     const SIGN = [[0, -1], [0, -1], [0, 1], [0, -1], [0, -1]].map(([x, y], v) => [Math.max(38, Math.min(W - 38, AT[v][0] + x)), AT[v][1] + y * (R + 17)]);
@@ -479,6 +481,31 @@ def add_flow(self, node, sink, most):  §call
         add({ p: "total", added, nodes, hold: 2.6 });
       }
       add({ p: "end", reached: seen(), hold: 3 });
+      return tell(F);
+    }
+    // The English captions. A step that is like an earlier one shares its caption.
+    function tell(F) {
+      let search = 1, back = false, none = false, seen = false;
+      for (const s of F) {
+        const at = s.p === "at" || s.p === "again";
+        if (s.p === "start") s.en = "The first call is for node 0. The parameter `most` says how much can go along the path so far. At the start, there's no limit yet.";
+        else if (s.p === "total") {
+          search++;
+          s.en = search === 2 ? "The first path is finished. The next search starts from the beginning, and no node is visited yet." : "The program can't know yet whether there's another path, and so one more search is necessary.";
+        }
+        else if (s.p === "end") s.en = `The last search never reaches the sink. This means that there's no path left, and we have the maximum flow, **${s.total}**.`;
+        else if (s.none) { s.en = none ? "This call has no other edge with room either, and returns 0 as well." : "No edge with room leads to a new node from here. The call returns **0**, and the call before it tries its next edge."; none = true; }
+        else if (search > 2) s.en = "This search also finds edges with room at first.";
+        else if (search === 2 && !at) s.en = "Once more, the smallest room is returned. On the way back, every call changes its edge and the opposite edge.";
+        else if (search === 2) {
+          const now = s.take % 2 === 1;
+          s.en = now ? "The first edge with room is an **opposite edge** here. For the program, it's an edge like any other." : back ? "The path goes on from there. Edges to visited nodes are skipped as well." : "The first edge is full now, and so the program takes the next one.";
+          back ||= now;
+        }
+        else if (s.p === "sink") s.en = "This is the sink. We can send as much as the smallest room on the path, and the call returns this number.";
+        else if (s.p === "back") s.en = "On the way back, every call takes this amount from its edge and adds it to the opposite edge.";
+        else { s.en = seen ? "Edges without room are skipped. The value of `most` is always the smallest room that we've seen on the path so far." : `The program takes the first edge with room. It leads to node ${name(N0.edges[s.take].to)}, and this edge limits \`most\` to ${s.rooms[s.take]}.`; seen = true; }
+      }
       return F;
     }
     const COUNT = (s) => (s === Infinity ? "\u221e" : String(s));
@@ -507,23 +534,25 @@ def add_flow(self, node, sink, most):  §call
       program.show(top ? "max" : "add");
       program.set(...{ start: ["start"], at: ["look", s.none ? "none" : "go"], again: ["look", s.none ? "none" : "go"], sink: ["sink"], back: ["back"], total: ["total"], end: ["end"] }[s.p]);
       show([[t("total", "total"), s.total, s.p === "end" ? "is-ok" : ""]]);
-      ui.setCaption(say(s, N));
+      ui.setCaption(say(s));
     }
     const edge = (N, i) => `${name(N.edges[i].from)}\u00a0→\u00a0${name(N.edges[i].to)}`;
-    function say(s, N) {
-      if (s.p === "start") return t("Each search begins at node 0. The parameter `most` says how much can go along the path so far, so it's ∞ at the beginning.", "Jokainen haku alkaa solmusta 1. Parametri `flow` kertoo, paljonko polkua pitkin voi kulkea virtausta, joten se on aluksi ∞.");
-      if (s.p === "total") return t(`The first call returns ${s.added}, so ${s.total === s.added ? `we've sent ${s.total} litres so far` : `the total is ${s.total} now`}. Then the next search begins, and no node is visited yet.`, `Haku palauttaa arvon ${s.added}, joten virtaus on nyt ${s.total}. Sitten alkaa uusi haku, eikä yhtään solmua ole vielä käsitelty.`);
-      if (s.p === "end") return t(`The search has only reached the nodes ${list([...s.reached].sort().map(name))}, so it returns 0. The maximum flow is **${s.total}**.`, `Haku pääsi vain solmuihin ${list([...s.reached].sort().map(name))}, joten se palauttaa arvon 0. Maksimivirtaus on **${s.total}**.`);
-      if (s.p === "sink") return t(`This is the sink. The smallest room on the path was ${s.most}, so the call returns **${s.most}**.`, `Tämä on loppusolmu. Pienin kapasiteetti polulla oli ${s.most}, joten metodi palauttaa arvon **${s.most}**.`);
-      if (s.p === "back") return t(`On the way back, the edge ${edge(N, s.i)} loses ${s.added}, and its opposite edge gets ${s.added}. Then this call returns ${s.added} too.`, `Paluumatkalla kaaren ${edge(N, s.i)} kapasiteetti pienenee ${s.added}:llä ja vastakkaisen kaaren kapasiteetti kasvaa ${s.added}:llä.`);
+    const N0 = net(5, EDGES);
+    function say(s) {
+      if (!FI) return s.en;
+      if (s.p === "start") return "Jokainen haku alkaa solmusta 1. Parametri `flow` kertoo, paljonko polkua pitkin voi kulkea virtausta, joten se on aluksi ∞.";
+      if (s.p === "total") return `Haku palauttaa arvon ${s.added}, joten virtaus on nyt ${s.total}. Sitten alkaa uusi haku, eikä yhtään solmua ole vielä käsitelty.`;
+      if (s.p === "end") return `Haku pääsi vain solmuihin ${list([...s.reached].sort().map(name))}, joten se palauttaa arvon 0. Maksimivirtaus on **${s.total}**.`;
+      if (s.p === "sink") return `Tämä on loppusolmu. Pienin kapasiteetti polulla oli ${s.most}, joten metodi palauttaa arvon **${s.most}**.`;
+      if (s.p === "back") return `Paluumatkalla kaaren ${edge(N0, s.i)} kapasiteetti pienenee ${s.added}:llä ja vastakkaisen kaaren kapasiteetti kasvaa ${s.added}:llä.`;
       const full = s.no.filter((q) => q.room === 0), old = s.no.filter((q) => q.room > 0);
-      const why = [full.length && t(`the ${full.length > 1 ? "edges to the nodes" : "edge to node"} ${list(full.map((q) => name(q.to)))} ${full.length > 1 ? "have" : "has"} no room`, `${full.length > 1 ? "kaarten" : "kaaren"} kapasiteetti solmuun ${list(full.map((q) => name(q.to)))} on 0`), old.length && t(`${old.length > 1 ? "the nodes" : "node"} ${list(old.map((q) => name(q.to)))} ${old.length > 1 ? "have" : "has"} been visited`, `${old.length > 1 ? "solmut" : "solmu"} ${list(old.map((q) => name(q.to)))} on jo käsitelty`)].filter(Boolean);
-      const upper = (x) => x[0].toUpperCase() + x.slice(1), reason = why.length ? upper(why.join(t(", and ", ", ja "))) : "";
-      if (s.none) return t(`${reason ? `${reason}. The` : `There's no other edge at node ${s.node}. The`} search can't go on from here, so this call returns **0**.`, `${reason ? `${reason}. ` : ""}Haku ei pääse eteenpäin solmusta ${name(s.node)}, joten metodi palauttaa arvon **0**.`);
-      const { to } = N.edges[s.take], room = s.rooms[s.take], back = s.take % 2 === 1, least = Math.min(s.most ?? s.keep, room);
-      return `${reason ? `${reason}. ` : ""}${t(`${back ? `The **opposite edge** to node ${to}` : `The edge to node ${to}`} has room for ${room}, so \`most\` ${least === s.most ? `stays ${least}` : `becomes ${least}`}.`, `${back ? `**Vastakkaisen kaaren** kapasiteetti solmuun ${name(to)}` : `Kaaren kapasiteetti solmuun ${name(to)}`} on ${room}, joten \`flow\` ${least === s.most ? `on edelleen ${least}` : `on seuraavaksi ${least}`}.`)}`;
+      const why = [full.length && `${full.length > 1 ? "kaarten" : "kaaren"} kapasiteetti solmuun ${list(full.map((q) => name(q.to)))} on 0`, old.length && `${old.length > 1 ? "solmut" : "solmu"} ${list(old.map((q) => name(q.to)))} on jo käsitelty`].filter(Boolean).join(", ja ");
+      const reason = why ? `${why[0].toUpperCase()}${why.slice(1)}. ` : "";
+      if (s.none) return `${reason}Haku ei pääse eteenpäin solmusta ${name(s.node)}, joten metodi palauttaa arvon **0**.`;
+      const { to } = N0.edges[s.take], room = s.rooms[s.take], back = s.take % 2 === 1, least = Math.min(s.most ?? s.keep, room);
+      return `${reason}${back ? `**Vastakkaisen kaaren** kapasiteetti solmuun ${name(to)}` : `Kaaren kapasiteetti solmuun ${name(to)}`} on ${room}, joten \`flow\` ${least === s.most ? `on edelleen ${least}` : `on seuraavaksi ${least}`}.`;
     }
-    film(fig, film1(), 1500, draw).playWhenVisible();
+    film(fig, film1(), 1500, draw, say).playWhenVisible();
   });
 
   /* Two groups of nodes, and a line between them. In the first view, the reader moves the nodes to the other group. In the
@@ -532,7 +561,7 @@ def add_flow(self, node, sink, most):  §call
     const small = narrow(fig), edge = (a, b) => `${name(a)}\u00a0→\u00a0${name(b)}`;
     if (fig.dataset.mode === "reach") { reached(); return; }
     const W = small ? 420 : 760, H = small ? 556 : 442, R = small ? 21 : 26, AT = small ? places(36, 64, 336, 250) : places(92, 60, 576, 214), LOW = small ? 352 : 316, U = small ? 2.7 : 3.6;
-    const ui = frame(fig, { title: t("How much can cross the line?", "Kuinka suuri leikkaus on?") });
+    const ui = frame(fig, { title: t("Cuts between the source and the sink", "Kuinka suuri leikkaus on?") });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), floor = new Sides(board, W, LOW, small ? 17 : 19);
     const ALL = [[0], [0, 1], [0, 2], [0, 3], [0, 1, 2], [0, 1, 3], [0, 2, 3], [0, 1, 2, 3]], BEST = 4;
     const across = (S, back) => EDGES.map((_, e) => e).filter((e) => S.includes(EDGES[e][back ? 1 : 0]) && !S.includes(EDGES[e][back ? 0 : 1])), sum = (S) => across(S).reduce((x, e) => x + EDGES[e][2], 0);
@@ -585,14 +614,14 @@ def add_flow(self, node, sink, most):  §call
       ui.setCaption(say(S, cut, back, total));
     }
     function say(S, cut, back, total) {
-      const names = list(cut.map((e) => edge(...EDGES[e]))), caps = list(cut.map((e) => String(EDGES[e][2]))), lead = back.length ? t(` The ${back.length > 1 ? "edges" : "edge"} ${list(back.map((e) => edge(...EDGES[e])))} ${back.length > 1 ? "lead" : "leads"} back, so ${back.length > 1 ? "they don't" : "it doesn't"} count.`, ` ${back.length > 1 ? "Kaaret" : "Kaari"} ${list(back.map((e) => edge(...EDGES[e])))} ${back.length > 1 ? "johtavat" : "johtaa"} takaisin, joten ${back.length > 1 ? "niitä" : "sitä"} ei lasketa mukaan.`) : "";
+      const names = list(cut.map((e) => edge(...EDGES[e]))), lead = back.length ? t(` The ${back.length > 1 ? "edges" : "edge"} ${list(back.map((e) => edge(...EDGES[e])))} ${back.length > 1 ? "lead" : "leads"} back and ${back.length > 1 ? "don't" : "doesn't"} count.`, ` ${back.length > 1 ? "Kaaret" : "Kaari"} ${list(back.map((e) => edge(...EDGES[e])))} ${back.length > 1 ? "johtavat" : "johtaa"} takaisin, joten ${back.length > 1 ? "niitä" : "sitä"} ei lasketa mukaan.`) : "";
       if (FI) {
         if (now === BEST) return `Leikkauksen kaaret ovat ${names}, ja niiden yhteispaino on **${total}**. Pienempää leikkausta ei ole, koska virtaus 7 on mahdollinen.${first ? " Voit siirtää solmut 2, 3 ja 4 viivan toiselle puolelle." : ""}`;
         return `Leikkauksen kaaret ovat ${names}, joten virtaus on enintään **${total}**.${lead}`;
       }
-      if (first) return `Only the source is in the first group. The edges that lead out of it have the capacities ${caps}, so no flow can be larger than **${total}**. You can click the nodes 1, 2 and 3 to change the groups.`;
-      if (now === BEST) return `The edges ${names} lead over the line, so no flow can be larger than **7**. We've already found a flow with 7 litres, so this is the **smallest cut**.`;
-      return `The edges over the line have the capacities ${caps}, so no flow can be larger than **${total}**.${lead}`;
+      if (first) return "Only the source is in the first group here. All of the water must cross the line, so no flow can be larger than the sum of these edges. You can click the nodes 1, 2 and 3 to change the groups.";
+      if (now === BEST) return "This is the **smallest cut**. Since no flow can be larger than a cut, our flow with 7 litres must be the maximum flow.";
+      return `This cut only tells us that no flow can be larger than **${total}**.${lead}`;
     }
     const go = (i, from) => { if (i === now) return; now = i; first = false; seen.add(i); draw({ from }); };
     board.pick((k) => {
@@ -608,7 +637,7 @@ def add_flow(self, node, sink, most):  §call
     // The search of the chapter in the network after the last path.
     function reached() {
       const W = small ? 420 : 760, H = small ? 432 : 366, R = small ? 20 : 25, AT = small ? places(34, 62, 350, 264) : places(92, 62, 576, 242), LOW = small ? 358 : 354, TY = small ? 398 : 322;
-      const ui = frame(fig, { title: t("Which nodes can we still reach?", "Mihin solmuihin pääsee vielä?") });
+      const ui = frame(fig, { title: t("The first group of the minimum cut", "Mihin solmuihin pääsee vielä?") });
       const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), floor = new Sides(board, W, LOW, small ? 17 : 19), G = new Residual({ at: AT, unit: small ? 2.5 : 3.4, r: R, gap: small ? 10 : 12, plate: small ? [24, 20] : [28, 22], f: small ? 16 : 17 });
       const N = net(5, EDGES), F = [{ p: "start", group: [0], light: [], hold: 3 }], light = [], group = [0];
       while (N.anyPath(0, 4) > 0);
@@ -622,7 +651,8 @@ def add_flow(self, node, sink, most):  §call
       };
       const first = N.reachable(0), cut = EDGES.map((_, e) => e).filter((e) => first[EDGES[e][0]] && !first[EDGES[e][1]]);
       F.push({ p: "cut", group: [...group].sort(), light: [...light], hold: 3 });
-      film(fig, F, 1300, (s, instant) => {
+      film(fig, F, 1300, draw, tell).playWhenVisible();
+      function draw(s, instant) {
         const L = [], end = s.p === "cut", path = cutLine(s.group.join(""), AT, R, LOW, W), full = s.p === "node" ? s.full.map((q) => q.i) : [], stop = [...new Set(F.slice(0, F.indexOf(s) + 1).flatMap((f) => (f.full || []).map((q) => q.i)))];
         floor.set(path, s.node != null ? AT[s.node] : AT[1], instant);
         const over = (i) => end && i % 2 === 1 && cut.includes((i - 1) / 2);
@@ -644,13 +674,13 @@ def add_flow(self, node, sink, most):  §call
         board.draw(L, instant);
         show([[t("reached", "saavutetut solmut"), s.group.map(name).join(" ")]]);
         ui.setCaption(tell(s));
-      }).playWhenVisible();
+      }
       function tell(s) {
-        if (s.p === "start") return t("This is the room after the last path. The search begins at node 0, and it only goes along edges that have room.", "Nämä ovat kapasiteetit viimeisen polun jälkeen. Haku alkaa solmusta 1 ja kulkee vain kaaria, joiden kapasiteetti on suurempi kuin 0.");
-        if (s.p === "cut") return t(`The nodes ${list(s.group.map(name))} are the first group. The edges ${list(cut.map((e) => edge(...EDGES[e])))} lead out of it, and both are full, so ${nb(cut.map((e) => EDGES[e][2]).join(" + "))}\u00a0=\u00a0**7** litres go over the line.`, `Alkusolmusta pääsee solmuihin ${list(s.group.map(name))}. Niiden ulkopuolelle johtavat kaaret ${list(cut.map((e) => edge(...EDGES[e])))} ovat täynnä, joten viivan yli kulkee virtausta ${nb(cut.map((e) => EDGES[e][2]).join(" + "))}\u00a0=\u00a0**7**.`);
+        if (s.p === "start") return t("After the last path, we start one more search from the source. It only uses edges with room.", "Nämä ovat kapasiteetit viimeisen polun jälkeen. Haku alkaa solmusta 1 ja kulkee vain kaaria, joiden kapasiteetti on suurempi kuin 0.");
+        if (s.p === "cut") return t("The nodes that we've reached are the first group. All of the edges that lead out of it are full, so this cut is exactly as large as our flow.", `Alkusolmusta pääsee solmuihin ${list(s.group.map(name))}. Niiden ulkopuolelle johtavat kaaret ${list(cut.map((e) => edge(...EDGES[e])))} ovat täynnä, joten viivan yli kulkee virtausta ${nb(cut.map((e) => EDGES[e][2]).join(" + "))}\u00a0=\u00a0**7**.`);
         const { node, open: [q], full: [w] } = s, back = q && q.i % 2 === 1;
-        if (!q) return t(`The edge from node ${node} to node ${w.to} is full, so the search ends here.`, `Kaaren ${edge(node, w.to)} kapasiteetti on 0, joten haku päättyy tähän.`);
-        return t(`From node ${node}, we can go to node ${q.to}, because this ${back ? "**opposite edge**" : "edge"} has room for ${q.room}. The edge to node ${w.to} is full.`, `Solmusta ${name(node)} pääsee solmuun ${name(q.to)}, koska ${back ? "**vastakkaisen kaaren**" : "kaaren"} kapasiteetti on ${q.room}. Kaaren kapasiteetti solmuun ${name(w.to)} on 0.`);
+        if (!q) return t(`From node ${node}, the only way on is the edge to node ${w.to}, and it's full. The search ends here.`, `Kaaren ${edge(node, w.to)} kapasiteetti on 0, joten haku päättyy tähän.`);
+        return t(back ? `The search can also use an **opposite edge**. It leads from node ${node} to node ${q.to}, while the edge to node ${w.to} is full.` : `From node ${node}, we get to node ${q.to}, since this edge still has room. The edge to node ${w.to} is full.`, `Solmusta ${name(node)} pääsee solmuun ${name(q.to)}, koska ${back ? "**vastakkaisen kaaren**" : "kaaren"} kapasiteetti on ${q.room}. Kaaren kapasiteetti solmuun ${name(w.to)} on 0.`);
       }
     }
   });
@@ -660,7 +690,7 @@ def add_flow(self, node, sink, most):  §call
   register("flow-slow", (fig) => {
     const small = narrow(fig), W = small ? 420 : 760, H = small ? 448 : 396, R = small ? 18 : 23, WIDE = small ? 17 : 23, VALUES = [5, 10, 20, 50, 100, 200, 500, 1000];
     const AT = small ? [[26, 106], [132, 32], [132, 180], [238, 106]] : [[64, 168], [190, 72], [190, 264], [316, 168]], SHIFT = small ? [0, 230] : [380, 0];
-    const ui = frame(fig, { title: t("How many paths do we need?", "Montako täydennyspolkua tarvitaan?") });
+    const ui = frame(fig, { title: t("Good and bad paths for the same flow", "Montako täydennyspolkua tarvitaan?") });
     const board = new Board(ui, W, H, { min: 0 });
     let Z = 5, player = null;
 
@@ -720,13 +750,13 @@ def add_flow(self, node, sink, most):  §call
     }
     const arrow = (nodes) => nodes.map(name).join("\u00a0→\u00a0");
     function say(s) {
-      if (s.k === 0) return t(`Four edges have the capacity Z\u00a0=\u00a0${comma(Z)}, and the one in the middle only has 1. ${small ? "At the top" : "On the left"}, the paths go through the middle. ${small ? "At the bottom" : "On the right"}, they have as few edges as possible.`, `Neljän kaaren kapasiteetti on Z\u00a0=\u00a0${comma(Z)}, mutta keskimmäisen kaaren vain 1. ${small ? "Ylhäällä" : "Vasemmalla"} polut kulkevat keskeltä, ja ${small ? "alhaalla" : "oikealla"} niissä on mahdollisimman vähän kaaria.`);
-      if (s.k === 1) return t(`The path ${arrow(s.l.way)} goes through the edge in the middle, so it only adds **1**. The shorter path ${arrow(s.r.way)} adds ${comma(s.r.added)}.`, `Polku ${arrow(s.l.way)} kulkee keskimmäistä kaarta, joten se lisää virtausta vain **1**:llä. Lyhyempi polku ${arrow(s.r.way)} lisää virtausta ${comma(s.r.added)}:llä.`);
-      if (s.k === 2) return t(`The path ${arrow(s.l.way)} takes this litre back from the middle, so it only adds **1** too. With the shortest paths, all edges are already full.`, `Polku ${arrow(s.l.way)} kääntää keskimmäisen kaaren suunnan, joten sekin lisää virtausta vain **1**:llä. Lyhimmillä poluilla maksimivirtaus on jo löytynyt.`);
-      if (s.k < s.last) return t(`The two paths through the middle take turns, and each of them only adds 1.`, `Keskeltä kulkevat kaksi polkua vuorottelevat, ja jokainen niistä lisää virtausta vain 1:llä.`);
-      return t(`Through the middle, we needed 2Z\u00a0=\u00a0**${comma(s.last)} paths** for the same flow. The shortest paths did it with ${s.few}, and this number doesn't depend on Z.`, `Keskeltä kulkevia polkuja tarvittiin 2Z\u00a0=\u00a0**${comma(s.last)}**. Lyhimpiä polkuja tarvittiin vain ${s.few}, eikä tämä määrä riipu Z:n arvosta.`);
+      if (s.k === 0) return t(`Both networks are the same, with four wide edges and a narrow one in the middle. ${small ? "At the top" : "On the left"}, the paths go through the middle, and ${small ? "at the bottom" : "on the right"}, they avoid it.`, `Neljän kaaren kapasiteetti on Z\u00a0=\u00a0${comma(Z)}, mutta keskimmäisen kaaren vain 1. ${small ? "Ylhäällä" : "Vasemmalla"} polut kulkevat keskeltä, ja ${small ? "alhaalla" : "oikealla"} niissä on mahdollisimman vähän kaaria.`);
+      if (s.k === 1) return t("The path through the middle can only add **1**, while the path in the other network fills two edges at once.", `Polku ${arrow(s.l.way)} kulkee keskimmäistä kaarta, joten se lisää virtausta vain **1**:llä. Lyhyempi polku ${arrow(s.r.way)} lisää virtausta ${comma(s.r.added)}:llä.`);
+      if (s.k === 2) return t("The next path takes this litre back from the middle and only adds **1** as well. In the other network, everything is already full.", `Polku ${arrow(s.l.way)} kääntää keskimmäisen kaaren suunnan, joten sekin lisää virtausta vain **1**:llä. Lyhimmillä poluilla maksimivirtaus on jo löytynyt.`);
+      if (s.k < s.last) return t("The two paths through the middle take turns, and every one of them only adds 1.", `Keskeltä kulkevat kaksi polkua vuorottelevat, ja jokainen niistä lisää virtausta vain 1:llä.`);
+      return t(`Through the middle, we needed **${comma(s.last)} paths** for the same flow. With the shortest paths, it's always ${s.few}, no matter how large Z is.`, `Keskeltä kulkevia polkuja tarvittiin 2Z\u00a0=\u00a0**${comma(s.last)}**. Lyhimpiä polkuja tarvittiin vain ${s.few}, eikä tämä määrä riipu Z:n arvosta.`);
     }
-    player = film(fig, build(), 1000, draw);
+    player = film(fig, build(), 1000, draw, say);
     player.playWhenVisible();
     tools(ui).slider(t("Capacity Z", "Kapasiteetti Z"), { min: 0, max: VALUES.length - 1, value: 0, format: (i) => comma(VALUES[i]) }, (i) => { Z = VALUES[i]; replay(player, build()); });
   });
@@ -825,7 +855,7 @@ def add_flow(self, node, sink, most):
     const ROWS = [[1, 1, 0, 2, 0, 1, 2, 1], [1, 1, 2, 0.4, 0, 1.6, 1, 1], [1, 0.4, 1.6, 1.6, 0.4, 1.6, 0.4, 1]];
     const small = narrow(fig), W = small ? 420 : 760, H = small ? 566 : 400, R = small ? 16 : 20, STEP = small ? 60 : 94;
     const place = (level, row) => (small ? [104 + 122 * row, 28 + STEP * level] : [52 + STEP * level, 78 + 82 * row]);
-    const ui = frame(fig, { title: "How far is it to the sink?", split: true });
+    const ui = frame(fig, { title: "Paths from level to level", split: true });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), program = new Program(ui, ROUND_CODE);
     const N = net(8, PIPES), index = N.edges.map((q, i) => N.of[q.from].indexOf(i));
 
@@ -843,6 +873,25 @@ def add_flow(self, node, sink, most):
     N.maxFlow(0, 7);
     F[F.length - 1].p = "end";
     F[F.length - 1].hold = 3;
+    const seen = { wave: 0, round: 0, path: 0, sent: 0, over: 0, end: 0 };
+    for (const s of F) {
+      const n = ++seen[s.p], undo = s.p === "path" && s.way.find((i) => i % 2 === 1);
+      s.en = {
+        wave: n === 1 ? "Breadth-first search gives every node a **level**, which is its distance from the source."
+          : n === 2 ? "Some edges are full now, and breadth-first search calculates the levels again. The sink is further away than before."
+          : "The levels are calculated once more, and the way to the sink gets even longer.",
+        round: n === 1 ? "Every node moves to the column of its level. In this round, a path may only go from one level to the next."
+          : "Every node moves to the column of its new level, and the next round begins.",
+        path: undo ? `This long path even uses an **opposite edge**, which takes water back from the edge ${N.edges[undo].to}\u00a0→\u00a0${N.edges[undo].from}.`
+          : n === 1 ? "This path goes from level to level, and its narrowest edge decides how much we can send."
+          : s.round ? "The paths are longer in this round, but the program finds them in the same way."
+          : "There may be several paths like this. We use all of them before we calculate new levels.",
+        over: n === 1 ? "There's no other path from level to level. The list `tried` says how many edges of a node have led nowhere, so that this round doesn't try them again."
+          : "This round is over as well, and we need new levels.",
+        end: `Breadth-first search can't even leave the source, since all of its edges are full. The maximum flow is **${s.total}**.`,
+      }[s.p];
+      if (s.p === "sent") s.en = n === 1 ? "After this path, at least one of its edges is full. It can't be used again in this round." : F[F.indexOf(s) - 1].en;
+    }
 
     // A pale edge is a straight line or an arc that doesn't touch any other node.
     function arc(p, q, others) {
@@ -887,21 +936,9 @@ def add_flow(self, node, sink, most):
       program.show(s.p === "wave" ? "levels" : s.p === "round" || s.p === "end" ? "max" : "add");
       program.set(s.p);
       show([["round", s.p === "end" ? "–" : s.p === "wave" ? s.round + (F.indexOf(s) ? 2 : 1) : s.round + 1], ["paths", s.paths], ["total", s.total, s.p === "end" ? "is-ok" : ""]]);
-      ui.setCaption(say(s, was));
+      ui.setCaption(s.en);
     }
-    const arrow = (e) => [N.edges[e[0]].from, ...e.map((i) => N.edges[i].to)].join("\u00a0→\u00a0");
-    function say(s, was) {
-      if (s.p === "wave") return was ? "Breadth-first search calculates the levels again. It only goes along edges that have room now, so some nodes get a **larger level** than before." : "At the beginning of a round, breadth-first search calculates the **level** of each node. This is its distance from the source, the node 0.";
-      if (s.p === "round") return `Each node moves to the column of its level, and the sink has the level **${s.level[7]}**. In this round, the paths only use edges that lead from one level to the next.`;
-      if (s.p === "path") {
-        const back = s.way.filter((i) => i % 2 === 1).map((i) => `${N.edges[i].to}\u00a0→\u00a0${N.edges[i].from}`);
-        return `The path ${arrow(s.way)} goes from each level to the next one, and its smallest room is **${s.added}**.${back.length ? ` It uses the opposite edge of ${list(back)}.` : ""}`;
-      }
-      if (s.p === "sent") { const full = s.way.filter((i) => s.rooms[i] === 0).map((i) => arrow([i])); return `${s.added === 1 ? "1 litre goes" : `${s.added} litres go`} along this path, so the total is **${s.total}**. The ${full.length > 1 ? "edges" : "edge"} ${list(full)} ${full.length > 1 ? "are" : "is"} full now.`; }
-      if (s.p === "over") return s.round ? `There's no other path in this round, so we need new levels.` : `There's no other path in this round. The list \`tried\` says how many edges of each node have led nowhere, and a round never tries them again.`;
-      return `Breadth-first search can't leave the source, because all of its edges are full. So the maximum flow is **${s.total}**, and it took ${s.paths} paths in ${s.round + 1} rounds.`;
-    }
-    film(fig, F, 1000, draw).playWhenVisible();
+    film(fig, F, 1000, draw, (s) => s.en).playWhenVisible();
   });
 
   /* A person as a list of shapes, with the feet at (x, y). Without a bicycle, the person is grey. */
@@ -943,7 +980,7 @@ def add_flow(self, node, sink, most):
     const color = (p) => (FI ? "is-ok" : COLOR[p]), fitting = (p) => FITS.filter((q) => q[0] === p).map((q) => q[1]);
 
     if (flow) { network(); return; }
-    const ui = frame(fig, { title: t("Who gets a bicycle?", "Kuinka monta paria löytyy?") }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
+    const ui = frame(fig, { title: t("Bicycles for four people", "Kuinka monta paria löytyy?") }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     let mate = [...START], sel = null, news = { p: "start" };
     const owner = (b) => mate.indexOf(b), count = () => mate.filter((b) => b != null).length;
 
@@ -967,14 +1004,17 @@ def add_flow(self, node, sink, most):
     }
     function say(n) {
       const open = FITS.filter(([p, b]) => mate[p] == null && owner(b) < 0), lonely = range(4).filter((p) => mate[p] == null);
-      if (sel && !FI) return sel[0] === "p" ? `Person ${sel[1]} fits on the ${fitting(sel[1]).length > 1 ? "bicycles" : "bicycle"} ${list(fitting(sel[1]).map(right))}. A click on ${fitting(sel[1]).length > 1 ? "one of them" : "it"} makes a pair.` : `The bicycle ${sel[1]} fits the people ${list(FITS.filter((q) => q[1] === sel[1]).map((q) => left(q[0])))}. A click on one of them makes a pair.`;
+      if (sel && !FI) {
+        const all = sel[0] === "p" ? fitting(sel[1]).map(right) : FITS.filter((q) => q[1] === sel[1]).map((q) => left(q[0])), many = all.length > 1;
+        return sel[0] === "p" ? `Person ${sel[1]} can ride the ${many ? "bicycles" : "bicycle"} ${list(all)}. You can click ${many ? "one of them" : "it"} to make a pair.` : `${many ? "The people" : "Only person"} ${list(all)} can ride the bicycle ${sel[1]}. You can click ${many ? "one of them" : "this person"} to make a pair.`;
+      }
       if (sel && (sel[0] === "p" ? fitting(sel[1]) : FITS.filter((q) => q[1] === sel[1])).length === 1) { const [p, b] = FITS.find((q) => q[sel[0] === "p" ? 0 : 1] === sel[1]); return `Solmusta ${sel[0] === "p" ? left(p) : right(b)} on kaari vain solmuun ${sel[0] === "p" ? right(b) : left(p)}. Jos valitset sen, ne muodostavat parin.`; }
       if (sel) return sel[0] === "p" ? `Solmusta ${left(sel[1])} on kaari ${fitting(sel[1]).length > 1 ? "solmuihin" : "solmuun"} ${list(fitting(sel[1]).map(right))}. Valitse, minkä solmun kanssa se muodostaa parin.` : `Solmusta ${right(sel[1])} on kaari ${FITS.filter((q) => q[1] === sel[1]).length > 1 ? "solmuihin" : "solmuun"} ${list(FITS.filter((q) => q[1] === sel[1]).map((q) => left(q[0])))}. Valitse, minkä solmun kanssa se muodostaa parin.`;
-      const first = news.p === "start" && !FI ? "Person 0 has the bicycle 0, and person 2 has the bicycle 1. " : news.p === "pair" ? (news.old != null ? t(`Person ${news.p2} takes the bicycle ${news.b} from person ${news.old}. `, `Solmu ${right(news.b)} vaihtoi paria, joten kaari ${pair(news.old, news.b)} poistui. `) : "") : "";
-      if (n === 3) return first + t("There are **3 pairs** and only three bicycles, so more pairs aren't possible.", `Paritus on ${list(mate.map((b, p) => (b == null ? null : pair(p, b))).filter(Boolean))}. Oikealla on vain kolme solmua, joten tämä on **maksimiparitus**.${news.p === "start" ? " Voit muodostaa myös muita pareja valitsemalla kaaria." : ""}`);
-      if (n === 0) return t("Nobody has a bicycle. You can click an edge, or a person and then a bicycle.", "Paritus on tyhjä. Voit valita kaaren, jolloin sen solmut muodostavat parin.");
+      const first = news.p === "pair" ? (news.old != null ? t(`Person ${news.p2} gets the bicycle of person ${news.old}. `, `Solmu ${right(news.b)} vaihtoi paria, joten kaari ${pair(news.old, news.b)} poistui. `) : "") : "";
+      if (n === 3) return first + t("There are only three bicycles, so **3 pairs** are the best that we can do.", `Paritus on ${list(mate.map((b, p) => (b == null ? null : pair(p, b))).filter(Boolean))}. Oikealla on vain kolme solmua, joten tämä on **maksimiparitus**.${news.p === "start" ? " Voit muodostaa myös muita pareja valitsemalla kaaria." : ""}`);
+      if (n === 0) return t("Nobody has a bicycle yet. You can click an edge, or a person and then a bicycle.", "Paritus on tyhjä. Voit valita kaaren, jolloin sen solmut muodostavat parin.");
       if (open.length) return first + t(`Another pair is possible right away: ${list(open.map(([p, b]) => pair(p, b))).replace(" and ", " or ")}.`, `Paritukseen voi lisätä vielä kaaren ${list(open.map(([p, b]) => pair(p, b))).replace(" ja ", " tai ")}.`);
-      return first + t(news.p === "start" ? "Nobody else fits on the free one, but **more pairs** are possible. You can click the edges." : `${lonely.length > 1 ? `The people ${list(lonely.map(left))} don't` : `Person ${left(lonely[0])} doesn't`} fit on a free bicycle. But if someone changes, **more pairs** are possible.`, `Paritukseen ei voi lisätä kaarta, mutta suurempi paritus on mahdollinen, jos jokin pari vaihtuu.`);
+      return first + t(news.p === "start" ? "Two people have a bicycle, and nobody else can ride the free one. Still, **more pairs** are possible if somebody changes. You can click the edges." : `${lonely.length > 1 ? `The people ${list(lonely.map(left))} can't` : `Person ${left(lonely[0])} can't`} ride a free bicycle, but **more pairs** are possible if somebody changes.`, `Paritukseen ei voi lisätä kaarta, mutta suurempi paritus on mahdollinen, jos jokin pari vaihtuu.`);
     }
     function join(p, b) {
       const other = owner(b);
@@ -1002,7 +1042,7 @@ def add_flow(self, node, sink, most):
 
     /* The film: the network is the one of the program, with its edges in the same order. */
     function network() {
-      const ui2 = frame(fig, { title: t("How does a flow find the pairs?", "Paritus maksimivirtauksena") }), board2 = new Board(ui2, W, H, { min: 0 }), show2 = facts(ui2.stage), RS = small ? 19 : 23;
+      const ui2 = frame(fig, { title: t("The pairs as a flow", "Paritus maksimivirtauksena") }), board2 = new Board(ui2, W, H, { min: 0 }), show2 = facts(ui2.stage), RS = small ? 19 : 23;
       const SRC = 7, SNK = 8, S = [small ? 22 : 56, 200], E = [W - S[0], 200], EDGE = [...FITS.map(([p, b]) => [p, 4 + b, 1]), ...range(4, (p) => [SRC, p, 1]), ...range(3, (b) => [4 + b, SNK, 1])];
       const N = net(9, EDGE), F = [], flows = () => EDGE.map((_, e) => N.flow(e)), near = N.of.map((q) => [...q]);
       const step = (p, more) => F.push({ p, flows: flows(), way: [], ...more });
@@ -1025,8 +1065,10 @@ def add_flow(self, node, sink, most):
       }
       step("end", { hold: 3 });
       const ends = ([a, b]) => [a === SRC ? S : a < 4 ? pOut(a) : bOut(a - 4), b === SNK ? E : b < 4 ? pIn(b) : bIn(b - 4)];
-      film(fig, F, 1000, (s, instant) => {
-        const L = [], on = new Set(nodes(s.way)), WIDE = small ? 6 : 7, pairs = FITS.filter((_, e) => s.flows[e] === 1), hot = s.p === "path";
+      const got = (s) => FITS.filter((_, e) => s.flows[e] === 1), say = (s) => tell(s, got(s));
+      film(fig, F, 1000, draw, say).playWhenVisible();
+      function draw(s, instant) {
+        const L = [], on = new Set(nodes(s.way)), WIDE = small ? 6 : 7, pairs = got(s), hot = s.p === "path";
         EDGE.forEach((q, e) => { const [a, b] = ends(q), dot = FI ? R : 0; L.push(...pipe(`w${e}`, a, b, { wide: WIDE, water: WIDE * s.flows[e], r: q[0] === SRC || q[1] === SNK ? Math.max(dot, RS / 2) : dot, arrows: [q[0] < 4 ? 0.22 : 0.55] })); });
         if (hot) s.way.forEach((i, j) => { const { from, to } = N.edges[i], back = i % 2 === 1, [a, b] = ends(back ? [to, from] : [from, to]), [p, q] = back ? [b, a] : [a, b]; L.push(line(`g${j}`, p, q, { c: `${back ? "is-c3" : "is-cur"} is-wide is-path`, g: 0.24, start: p, time: 0.34, delay: instant ? 0 : 0.26 * j })); });
         range(4, (p) => { const has = pairs.find((q) => q[0] === p), lit = hot && on.has(p); L.push(...people(p, lit ? "is-cur" : has ? color(p) : "", { delay: lit && !instant ? 0.26 * nodes(s.way).indexOf(p) : 0 }).map((q) => ({ ...q, c: q.c.replace("is-pick", "") }))); });
@@ -1034,17 +1076,17 @@ def add_flow(self, node, sink, most):
         for (const [k, [x, y], text] of [["src", S, t("source", "alku")], ["snk", E, t("sink", "loppu")]]) L.push({ k, t: "dot", x, y, r: RS, c: hot ? "is-cur" : "", g: 0, z: 0.4 }, { k: `${k}t`, t: "text", x: small ? (k === "src" ? 3 : W - 3) : x, y: y + RS + (small ? 27 : 15), s: text, f: 13, a: small ? (k === "src" ? "start" : "end") : "middle" });
         board2.draw(L, instant);
         show2([[t("flow", "virtaus"), s.flows.slice(FITS.length, FITS.length + 4).reduce((x, y) => x + y, 0), s.p === "end" ? "is-ok" : ""], [t("pairs", "pareja"), pairs.length, s.p === "end" ? "is-ok" : ""]]);
-        ui2.setCaption(tell(s, pairs));
-      }).playWhenVisible();
+        ui2.setCaption(say(s));
+      }
       function tell(s, pairs) {
         const names = list(pairs.map(([p, b]) => pair(p, b)));
-        if (s.p === "start") return t("The source has an edge to each person, and each bicycle has an edge to the sink. All edges have the capacity 1, so nobody can get two bicycles.", "Alkusolmusta on kaari jokaiseen vasemman ryhmän solmuun, ja jokaisesta oikean ryhmän solmusta on kaari loppusolmuun. Jokaisen kaaren kapasiteetti on 1.");
-        if (s.p === "end") return t(`There's no other path with room, so the maximum flow is ${pairs.length}. The edges in the middle with water are the pairs: **${names}**.`, `Uutta polkua ei löydy, joten maksimivirtaus on ${pairs.length}. Maksimiparitus on **${names}**.`);
+        if (s.p === "start") return t("All edges of this network have the capacity 1. A person therefore can't get two bicycles, and a bicycle can't go to two people.", "Alkusolmusta on kaari jokaiseen vasemman ryhmän solmuun, ja jokaisesta oikean ryhmän solmusta on kaari loppusolmuun. Jokaisen kaaren kapasiteetti on 1.");
+        if (s.p === "end") return t("There's no other path with room, so this is the largest matching. The edges in the middle with water are our pairs.", `Uutta polkua ei löydy, joten maksimivirtaus on ${pairs.length}. Maksimiparitus on **${names}**.`);
         const v = nodes(s.way), who = v[1], skipped = F.indexOf(s) < 4 ? range(who).filter((p) => !s.flows[FITS.length + p]) : [], back = s.way.find((i) => i % 2 === 1);
-        if (s.p === "sent") return t(pairs.length > 1 ? `One more litre arrives at the sink, and the pairs are ${names} now.` : `One litre arrives at the sink, and the first pair is ${names}.`, `Virtaus kasvaa 1:llä. Paritus on nyt ${names}.`);
-        if (back != null) { const q = N.edges[back]; return t(`Person ${who} takes the bicycle ${v[2] - 4}. The path goes **back** along the pair ${pair(q.to, q.from - 4)}, and person ${q.to} takes the bicycle ${v[4] - 4} instead.`, ""); }
-        if (skipped.length) return t(`Person ${list(skipped.map(left))} only fits on the bicycle ${list(fitting(skipped[0]).map(right))}, which is taken. The next path goes through person ${who} and the bicycle ${v[2] - 4}.`, `Solmusta ${left(skipped[0])} on kaari vain solmuun ${right(fitting(skipped[0])[0])}, joka on jo varattu. Seuraava polku kulkee kaarta ${left(who)}\u00a0→\u00a0${right(v[2] - 4)}.`);
-        return t(`A path goes from the source through person ${who} and the bicycle ${v[2] - 4} to the sink.`, `Polku kulkee alkusolmusta kaarta ${left(who)}\u00a0→\u00a0${right(v[2] - 4)} loppusolmuun.`);
+        if (s.p === "sent") return t(pairs.length > 1 ? "With every litre that arrives at the sink, there's one more pair." : "One litre arrives at the sink, and the edge in the middle is our first pair.", `Virtaus kasvaa 1:llä. Paritus on nyt ${names}.`);
+        if (back != null) { const q = N.edges[back]; return t(`Person ${who} takes the bicycle of person ${q.to}. The path goes **back** along this pair, and person ${q.to} gets another bicycle.`, ""); }
+        if (skipped.length) return t(`Person ${list(skipped.map(left))} can only ride a bicycle that's already taken. The next path goes through person ${who} instead.`, `Solmusta ${left(skipped[0])} on kaari vain solmuun ${right(fitting(skipped[0])[0])}, joka on jo varattu. Seuraava polku kulkee kaarta ${left(who)}\u00a0→\u00a0${right(v[2] - 4)}.`);
+        return t("The first path goes through a person and a bicycle to the sink.", `Polku kulkee alkusolmusta kaarta ${left(who)}\u00a0→\u00a0${right(v[2] - 4)} loppusolmuun.`);
       }
     }
   });
@@ -1054,7 +1096,7 @@ def add_flow(self, node, sink, most):
   register("split-node", (fig) => {
     const small = narrow(fig), W = small ? 420 : 760, H = small ? 420 : 396, R = small ? 16 : 19, BIG = small ? 21 : 26, U = small ? 2.5 : 3.3, GAP = small ? 66 : 88;
     const AT = small ? [[27, 194], [130, 66], [130, 322], [290, 66], [392, 194]] : [[52, 194], [238, 74], [238, 314], [494, 74], [656, 194]];
-    const ui = frame(fig, { title: "How much can go through a node?" }), board = new Board(ui, W, H, { min: 0 });
+    const ui = frame(fig, { title: "A node with a limit" }), board = new Board(ui, W, H, { min: 0 });
     let limits = [9, 9, 2, 9, 9], program = false, player = null;
 
     // limited_flow of the chapter. It gives the amount in each pipe and through each node.
@@ -1098,15 +1140,14 @@ def add_flow(self, node, sink, most):
       ui.setCaption(say(s));
     }
     function say(s) {
-      if (s.p === "old") { const bad = [1, 2, 3].filter((v) => s.inside[v] > limits[v]); return bad.length ? `The pipes let ${s.total} litres through. But ${s.inside[bad[0]]} of them go through node ${bad[0]}, which only has the limit **${limits[bad[0]]}**.` : `The pipes let ${s.total} litres through, and no node gets more than its limit.`; }
-      if (s.p === "open") return "Each node opens into an **entrance** and an **exit**. The edge between them has the limit of the node as its capacity, and everything has to go through it.";
+      if (s.p === "old") { const bad = [1, 2, 3].find((v) => s.inside[v] > limits[v]); return bad ? `The pipes could bring ${plural(s.total, "litre")} to the sink, but node ${bad} would get more water than its limit allows.` : "The pipes bring this much water to the sink, and no node gets more than its limit allows."; }
+      if (s.p === "open") return "Every node opens into an **entrance** and an **exit**. The edge between them has the limit of the node as its capacity, and all of the water must go through it.";
       const full = [1, 2, 3].filter((v) => s.inside[v] === limits[v]);
-      if (s.total === 7) return `The maximum flow is **7**, as without limits. You can make the limits smaller.`;
-      if (s.total === 0) return `The maximum flow is **0**, because ${full.length > 1 ? `nothing can go through the nodes ${list(full)}` : `nothing can go through node ${full[0]}`}.`;
-      const parts = [2, 3].filter((v) => s.inside[v]).map((v) => `${plural(s.inside[v], "litre")} ${s.inside[v] === 1 ? "goes" : "go"} through node ${v}`);
-      return `Now the maximum flow is **${s.total}**: ${list(parts)}. ${full.length > 1 ? `The nodes ${list(full)} are` : `Node ${full[0]} is`} at ${full.length > 1 ? "their limits" : "its limit"}.`;
+      if (s.total === 7) return "The maximum flow is as large as without limits. You can make the limits smaller.";
+      if (s.total === 0) return `Nothing arrives at the sink, since ${full.length > 1 ? `the nodes ${list(full)} don't` : `node ${full[0]} doesn't`} let any water through.`;
+      return `Now there are only limits at the edges, and the maximum flow is **${s.total}**. ${full.length > 1 ? `The nodes ${list(full)} let as much water through as they can.` : `Node ${full[0]} lets as much water through as it can.`}`;
     }
-    player = film(fig, film1(), 1000, draw);
+    player = film(fig, film1(), 1000, draw, say);
     player.playWhenVisible();
     const T = tools(ui);
     for (const v of [1, 2, 3]) T.slider(`Node ${v}`, { min: 0, max: 9, value: limits[v] }, (x) => { limits = limits.map((c, i) => (i === v ? x : c)); swap(player, film1()); });
@@ -1126,7 +1167,7 @@ def add_flow(self, node, sink, most):
   register("projects", (fig) => {
     const small = narrow(fig), W = small ? 420 : 760, H = small ? 552 : 456, PW = small ? 62 : 80, PH = small ? 28 : 34, U = small ? 1.9 : 2.5, X = W / 2, NAMES = ["piano", "drums", "guitar", "harp"], NEEDS = [[0, 1], [1, 2], [3]], PAY = [8, 6, 4], RENT = [5, 4, 3, 7];
     const CX = small ? [94, 256] : [172, 462], IX = small ? [169, 332] : [300, 578], CY = small ? [82, 172, 262] : [84, 172, 260], IY = small ? [57, 133, 211, 287] : [58, 134, 210, 286], S = [small ? 16 : 44, 172], E = [W - S[0], 172], LOW = small ? 322 : 326, TW = small ? 44 : 56, TH = small ? 45 : 52;
-    const ui = frame(fig, { title: "Which concerts should the band play?" }), board = new Board(ui, W, H, { min: 0 }), floor = new Sides(board, W, LOW, small ? 17 : 19);
+    const ui = frame(fig, { title: "Concerts and instruments for a band" }), board = new Board(ui, W, H, { min: 0 }), floor = new Sides(board, W, LOW, small ? 17 : 19);
     const CHOICES = [[], [0], [1], [2], [0, 1], [0, 2], [1, 2], [0, 1, 2]];
     let pay = [...PAY], rent = [...RENT], play = [0], have = [0, 1], sel = null, hold = null, first = true;
     const seen = new Set([1]), needed = (c) => [...new Set(c.flatMap((i) => NEEDS[i]))].sort(), total = () => pay.reduce((a, b) => a + b, 0);
@@ -1209,14 +1250,14 @@ def add_flow(self, node, sink, most):
       });
     }
     function say(sum, broken) {
-      const all = total(), gain = all - sum, away = range(3).filter((i) => !play.includes(i)), extra = have.filter((j) => !needed(play).includes(j)), top = Math.max(...CHOICES.map(profit));
+      const all = total(), gain = all - sum, extra = have.filter((j) => !needed(play).includes(j)), top = Math.max(...CHOICES.map(profit));
       const it = (js) => (js.length > 1 || js[0] === 1 ? "them" : "it");      // "drums" is a plural
-      if (broken.length) { const [i, j] = broken[0]; return `The concert ${i} needs the ${NAMES[j]}, but we don't rent ${it([j])}. The edge between them has the capacity **∞** and leads over the line, so a minimum cut never does this.`; }
-      if (extra.length) return `We rent the ${list(extra.map((j) => NAMES[j]))}, but we don't play a concert that needs ${it(extra)}. This only makes the cut larger.`;
-      if (first) return `We play the concert 0. The payments 6 and 4 are lost, and the piano and the drums cost 5 and 4. This cut is **19**, but all concerts together only pay 18. You can click the concerts.`;
-      const what = play.length ? `We rent the ${list(have.map((j) => NAMES[j]))}${away.length ? ` and lose the ${away.length > 1 ? "payments" : "payment"} of the ${away.length > 1 ? "concerts" : "concert"} ${list(away.map(String))}` : ""}` : "Without a concert, we lose all payments";
-      const end = gain > 0 ? `so ${gain} ${gain === 1 ? "is" : "are"} left of the ${all}` : gain === 0 ? "so nothing is left" : `which is more than the ${all} that all concerts pay`;
-      return `${what}. The cut is **${sum}**, ${end}.${gain === top && [...seen].length > 1 ? gain > 0 ? " This is the **minimum cut**, so no choice is better." : "" : ""}`;
+      if (broken.length) { const [i, j] = broken[0]; return `The concert ${i} needs the ${NAMES[j]}, but we don't rent ${it([j])}. The edge between them has the capacity **∞** and leads over the line, which never happens in a minimum cut.`; }
+      if (extra.length) return `We rent the ${list(extra.map((j) => NAMES[j]))}, although no concert that we play needs ${it(extra)}. This only makes the cut larger.`;
+      if (first) return "We only play the concert 0 here. The **cut** is everything that we lose, which means the payments of the other concerts and the rent of two instruments. You can click the concerts.";
+      if (gain === top) return gain > 0 ? "This is the **minimum cut**, so no other choice leaves us more money." : "Nothing is left here, but no other choice is better.";
+      if (!play.length) return "Without a concert, there's no rent, but we lose all of the payments and earn nothing.";
+      return gain > 0 ? "There's some money left with this choice. The cut could still be smaller, though." : gain === 0 ? "The rent is as high as the payments here, so nothing is left." : `The cut is larger than all of the payments together, so we'd lose money with ${play.length > 1 ? "these concerts" : "this concert"}.`;
     }
     const mark = () => { const i = CHOICES.findIndex((c) => same(c, play)); if (same(have, needed(play))) seen.add(i); };
     function choose(c, from) { const old = needed(play), extra = have.filter((j) => !old.includes(j)); play = [...c].sort(); have = [...new Set([...needed(play), ...extra])].sort(); first = false; sel = null; mark(); draw(false, from); }
@@ -1307,7 +1348,7 @@ def add_flow(self, node, sink, most):
 
   /* A blackbird sings on a branch in the evening. The branch is as dark as the bird. */
   const BIRD = (() => {
-    const C = Object.fromEntries(Object.entries({ top: "#232456", mid: "#7c4687", rose: "#e06a66", low: "#ffc070", sun: "#fff0c4", hill: "#3a1f4a", hill2: "#5d3163", bark: "#1f1824", barklit: "#8a4a40", bird: "#1c1826", rim: "#f0935e", wing: "#373049", beak: "#f7a92c", leaf: "#3d2030" }).map(([k, v]) => [k, rgb(v)]));
+    const C = Object.fromEntries(Object.entries({ top: "#0f2244", mid: "#1c5c88", rose: "#4fa9bd", low: "#c2ecdf", sun: "#f3fbff", hill: "#0c2438", hill2: "#154460", bark: "#101b27", barklit: "#3f7690", bird: "#0f1a27", rim: "#cdeee8", wing: "#2b465c", beak: "#f7a92c", leaf: "#11303a" }).map(([k, v]) => [k, rgb(v)]));
     const trunk = (x, y) => melt(melt(oval(x, y, 61, 37, 14, 10, 0.16), oval(x, y, 49.5, 23.2, 7.1, 6.4, 0.1), 5), limb(x, y, 68, 34.5, 77, 32, 5.4, 3), 3), tail = (x, y) => Math.max(limb(x, y, 74, 32.6, 92, 25.8, 2.6, 3.4), x + 0.25 * y - 99.5);
     const beak = (x, y) => Math.min(limb(x, y, 43.6, 21.6, 36.8, 19, 1.5, 0.4), limb(x, y, 43.6, 23.8, 37.6, 25.4, 1.3, 0.4)), legs = (x, y) => Math.min(limb(x, y, 57, 43, 55.5, 47.5, 1.1, 1.3), limb(x, y, 63, 43, 62.5, 48, 1.1, 1.3));
     const bark = (x, y) => Math.min(bow(x, y, [116, 41], [78, 52.5], [18, 42.5], (u) => blend(4, 1.1, u))[0], limb(x, y, 44, 44.6, 30, 53, 1.1, 0.5), limb(x, y, 96, 43, 104, 55, 1.3, 0.5), limb(x, y, 27, 43, 17, 36, 0.9, 0.4));
@@ -1449,13 +1490,16 @@ def add_flow(self, node, sink, most):
     const PICTURES = {
       // `least`: the share of the object that has to be inside of a good line. The beak of the bird has a colour of its own.
       fox: { of: FOX, strokes: [[1, [34, 25.4], [44, 23], [51, 25], [56, 38], [66, 48], [76, 55], [88, 57.5]]], look: [67.5, 36], least: 0.93,
-        first: "The white stroke marks the fox, and the border of the picture belongs to the background. The line is the **minimum cut** between them. The white tip of the tail is still outside, because it looks like the snow. You can draw over it.", then: "Now the tip of the tail belongs to the fox too. The line around it is longer, so" },
+        first: "The line is the **minimum cut** between the white stroke and the border of the picture. The white tip of the fox's tail looks like the snow, so it's still outside. You can draw over it.", then: "Now the tip of the tail belongs to the fox as well. The line around it is longer, which makes the minimum cut larger." },
       bird: { of: BIRD, strokes: [[1, [46.5, 25], [52, 25], [60, 35], [72, 35], [88, 28]]], look: [72.5, 45], least: 0.8,
-        first: "The white stroke marks the bird. The branch is as dark as the bird, so a piece of the branch is inside of the line. You can draw over the branch with the brush for the background.", then: "Now the line follows the belly of the bird. The colour hardly changes there, so" },
+        first: "The white stroke marks the bird. Its beak has another colour and is still outside of the line. You can draw over it.", then: "The line must now go around your stroke as well, and this makes the minimum cut larger." },
       fish: { of: FISH, strokes: [[1, [24, 34], [70, 33]]], look: [78.5, 30.5], least: 0.93,
-        first: "The white stroke only marks the body of the fish, and the tail is outside of the line. You can draw over the tail.", then: "Now the tail belongs to the fish too, and" },
+        first: "The white stroke only marks the body of the fish, and the tail is still outside of the line. You can draw over the tail.", then: "Now the tail belongs to the fish as well. The line around it is longer, which makes the minimum cut larger." },
     };
-    const ui = frame(fig, { title: "How does a cut find an outline?" }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
+    const EMPTY = "Nothing is marked as the object. The minimum cut is therefore 0, and everything belongs to the background.", FREE = "This is the minimum cut between your strokes. You can go on drawing to correct the line.";
+    const ROOM = "Every line is an edge between two pixels. The more similar their colours are, the brighter the line is and the larger its capacity. The cut prefers dark places, where the edges are cheap.";
+    const EXTRA = "A piece of the background is inside of the line. You can draw over it with the brush for the background.", missing = (p) => `A part of the ${p.of.name.toLowerCase()} is still outside of the line. You can draw over it with the brush for the object.`;
+    const ui = frame(fig, { title: "Cutting an animal out of a picture" }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     const LW = small ? 4 : 5, LH = small ? 3 : 4, LU = small ? [35, 31] : [53, 42];      // the magnifying glass: its pixels, and their distance
     let P = null, view = "colours", side = 1, now = null, held = null, wide = null, work = 0, end = 0, before = null, glass = null, forPaper = false, curPicId = "fox", wSolved = null;
     const gpu = workerStage(fig, board.wrap, CUTOUT_WORKER, {
@@ -1473,13 +1517,12 @@ def add_flow(self, node, sink, most):
     const useGPU = () => !!(gpu && gpu.alive && !forPaper);
     function sayWorker(m) {
       const pic = PICTURES[m.id] || PICTURES.fox;
-      if (!m.hasObj) return "Nothing is marked as the object, so the minimum cut is 0, and everything belongs to the background.";
-      if (view !== "colours") return "Each line is an edge between two pixels. If their colours are similar, the capacity is large, and the line is bright. The minimum cut is yellow, and the refractive loupe magnifies the pixel capacity grid below the pointer.";
+      if (!m.hasObj) return EMPTY;
+      if (view !== "colours") return ROOM;
       if (m.strokes === 1 && m.cut === m.before) return pic.first;
-      if (m.extra > 50) return "A piece of the background is inside of the line. You can draw over it with the brush for the background.";
-      if (m.found < pic.least) return `A part of the ${pic.of.name.toLowerCase()} is outside of the line. You can draw over it with the brush for the object.`;
-      if (m.cut > m.before) return `${pic.then} the minimum cut has grown from ${comma(m.before)} to **${comma(m.cut)}**.`;
-      return `The minimum cut between the strokes is now **${comma(m.cut)}**. It goes through ${plural(m.edges, "edge")} between the pixels.`;
+      if (m.extra > 50) return EXTRA;
+      if (m.found < pic.least) return missing(pic);
+      return m.cut > m.before ? pic.then : FREE;
     }
     if (gpu) {
       gpu.own.style.setProperty("--w", W);
@@ -1652,13 +1695,12 @@ def add_flow(self, node, sink, most):
       L.push(...plates);
     }
     function say() {
-      if (!P.strokes.some((s) => s[0] > 0)) return "Nothing is marked as the object, so the minimum cut is 0, and everything belongs to the background.";
-      if (view !== "colours") return "Each line is an edge between two pixels. If their colours are similar, the capacity is large, and the line is bright. The minimum cut is yellow. Most of it goes through dark places, where the edges are cheap. The corner shows a few pixels in large.";
+      if (!P.strokes.some((s) => s[0] > 0)) return EMPTY;
+      if (view !== "colours") return ROOM;
       if (P.strokes.length === 1 && P.strokes[0] === P.start[0]) return P.first;
-      if (now.extra > 50) return "A piece of the background is inside of the line. You can draw over it with the brush for the background.";
-      if (now.found < P.least) return `A part of the ${P.of.name.toLowerCase()} is outside of the line. You can draw over it with the brush for the object.`;
-      if (now.cut > before) return `${P.then} the minimum cut has grown from ${comma(before)} to **${comma(now.cut)}**.`;
-      return `The minimum cut between the strokes is now **${comma(now.cut)}**. It goes through ${plural(now.edges, "edge")} between the pixels.`;
+      if (now.extra > 50) return EXTRA;
+      if (now.found < P.least) return missing(P);
+      return now.cut > before ? P.then : FREE;
     }
 
     // The search for the cut works in small pieces between the frames, so the brush never has to wait for it.

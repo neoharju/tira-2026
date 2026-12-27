@@ -11,7 +11,7 @@
    - Ping-pong temporal accumulation with 3x3 YCoCg variance neighborhood clipping + Kawase HDR bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
+importScripts("./spectral-lib.js?v=71ac0b64d2", "./stage-lib.js?v=20d1b80dbe");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, MULTI_VOLUME_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -317,7 +317,7 @@ void main() {
 }`;
   const AVE_FS = `${HEAD}${LIB}
 uniform sampler2D uRefl;
-uniform vec2 uSize;
+uniform vec2 uSize; uniform float uFine;
 uniform vec3 uStackPos;
 uniform vec3 uCurPos;
 in vec3 vW;
@@ -363,7 +363,7 @@ void main() {
   col = mix(col, refl, fres * (uDark > .5 ? .76 : .32));
   col += spectralBoulevardCaustic(vW.xz) * (.35 + .65 * sh);
 
-  vec2 rim = min(scr, 1. - scr) * uSize / 40.;
+  vec2 rim = min(scr, 1. - scr) * uSize / (40. * uFine);
   float inside = smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   float rad = 1. - smoothstep(4.2, 11.5, length(vW.xz * vec2(.65, 1.3)));
   col = mix(uEdgeCol, col, inside * rad);
@@ -437,7 +437,7 @@ void main() {
 
   const stage = createStage({
     name: "skyline", w: 860, h: 372,
-    look: { levels: 4, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: true, dither: false },
+    look: { levels: 4, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: "all", dither: false },
     programs: { shadow: [SH_VS, SH_FS], bldg: [BLDG_VS, BLDG_FS], sky: [FULL_VS, SKY_FS], ave: [AVE_VS, AVE_FS], ray: [RAY_VS, RAY_FS] },
     setup, frame,
     targets: (W, H) => ({ main: createTarget(stage.gl, stage.hdr, W, H, { depth: true }), refl: createTarget(stage.gl, stage.hdr, W >> 1, H >> 1, { depth: true }) }),
@@ -687,7 +687,7 @@ void main() {
     gl.depthMask(true);
 
     /* Passes 4 and 5: the temporal filter, then the glow and the tone mapping */
-    const picture = post.accumulate(main, calm ? 1.0 : moving ? 0.62 : 0.24);
+    const picture = post.accumulate(main, !moving ? 0.24 : calm ? 1.0 : 0.62);
     stage.draws = draws + post.present(picture, { glow: dark ? 0.44 : 0.14, threshold: dark ? 0.80 : 1.15, dark });
     return moving;
   }

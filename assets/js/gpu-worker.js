@@ -15,8 +15,8 @@
 
    All positions are CSS pixels of the figure. Colours are linear. */
 "use strict";
-importScripts("./spectral-lib.js?v=ddba00116a");
-const { SPECTRAL_CORE_GLSL: SPEC_GLSL, CLEAN_GLSL: CLEAN, Ring } = self.TiraSpectral;
+importScripts("./spectral-lib.js?v=71ac0b64d2");
+const { SPECTRAL_CORE_GLSL: SPEC_GLSL, CLEAN_GLSL: CLEAN, GROW_FS, Ring, Pace, Clock, Program, compiled } = self.TiraSpectral;
 
 /* ----------------------------------------------------------------- shaders */
 const HEAD = `#version 300 es
@@ -518,7 +518,7 @@ void main() {
   }
   o = vec4(srgb(clean(uBloomK > 0. ? shoulder(c) : min(c, 1.))), 1.);     // the light theme has no light above white
 }`;
-importScripts("./gpu-looks.js?v=bb78684ad2");      // the look of the figures: it uses the shader parts above
+importScripts("./gpu-looks.js?v=e95cd527a7");      // the look of the figures: it uses the shader parts above
 /* A mesh: thousands of straight lines that stay where they are, such as the streets of a map. They live in
    buffers of the GPU, so a picture costs one call. A line can have two moments. Then it grows from its first
    end to its second end while the clock of the figure goes from one to the other, and its tip is hot. */
@@ -575,10 +575,12 @@ flat out vec4 vCol; flat out vec3 vCap; out vec2 vL;    // speed, half length an
 flat out float vHot;                                    // 1 for orange and yellow. A dark side or a dark gap would make them brown
 float warm(vec3 c) { float s = c.r - c.b, q = (c.g - c.b) / max(s, 1e-4); return step(.12, s) * smoothstep(.05, .11, q) * (1. - smoothstep(1.3, 1.9, q)); }
 void main() {
-  float since = uClock - aData.z; bool on = uTimed < .5 || since >= 0.;
-  float size = on ? aData.y : aWas.y, heat = uTimed > .5 && on ? exp(-since / uFade) : 0.;
+  // uTimed: 0 a cloud that moves, 1 a cloud with moments, 2 a cloud that moves and changes its colours and sizes on the way
+  float since = uClock - aData.z, k = ease(own(uT)); bool grows = uTimed > 1.5, on = uTimed < .5 || grows || since >= 0.;
+  float size = grows ? mix(aWas.y, aData.y, k) : on ? aData.y : aWas.y, heat = uTimed > .5 && !grows && on ? exp(-since / uFade) : 0.;
   if (size <= 0.) { gl_Position = vec4(2., 2., 0., 1.); return; }
   vec4 col = texelFetch(uPalette, ivec2(int((on ? aData.x : aWas.x) + .5), 0), 0);
+  if (grows) col = mix(texelFetch(uPalette, ivec2(int(aWas.x + .5), 0), 0), col, k);
   vec2 A = uFrame.xy + at(uBefore) * uFrame.zw, B = uFrame.xy + at(uT) * uFrame.zw, d = B - A;
   float len = length(d), speed = max(min(len / 26., 1.), heat);
   vec2 dir = len > .02 ? d / len : vec2(1., 0.);
@@ -606,6 +608,61 @@ void main() {
   vec3 c = vCol.rgb * (uDark > .5 ? mix(.6 + .6 * l, 1.12, vHot) + .55 * vCap.x + .5 * uLit : .8 + .26 * l) + pow(l, 24.) * (uDark > .5 ? .45 : .3) * (1. - vCap.x);
   o = vec4(c, 1.) * a * mix(1., spread, vCap.x);
 }`;
+/* A complex number as the hand of a clock, in a circle that stands for the length 1. A hand goes from its old length and
+   angle to the new ones, so it turns and never shrinks through the middle. A large state has plain cells instead: the hue is
+   the angle, and the brightness is the length. */
+const DIAL_VS = `${HEAD}${COMMON}
+layout(location=0) in vec2 aQuad;
+layout(location=1) in vec4 aFrom; layout(location=2) in vec4 aTo;    // x, y, radius, opacity
+layout(location=3) in vec4 aHand;                                    // length and angle before, length and angle after
+layout(location=4) in vec4 aTime;                                    // delay, duration, hop, light
+uniform vec4 uFrame; uniform float uT, uMode;
+flat out vec4 vDial; flat out float vLit; out vec2 vP;               // radius, length, angle, opacity
+float ease(float t) { return t < .5 ? 4. * t * t * t : 1. - pow(-2. * t + 2., 3.) / 2.; }
+void main() {
+  float u = aTime.y > 0. ? clamp((uT - aTime.x) / aTime.y, 0., 1.) : step(aTime.x, uT), k = ease(u);
+  vec4 q = mix(aFrom, aTo, k); vec2 hand = mix(aHand.xy, aHand.zw, k);
+  if (q.z <= 0. || q.w <= .002) { gl_Position = vec4(2., 2., 0., 1.); return; }
+  float r = q.z * uFrame.z, up = 4. * k * (1. - k);
+  vec2 c = uFrame.xy + vec2(q.x, q.y - aTime.z * up) * uFrame.z;
+  vDial = vec4(r, hand.x, hand.y, q.w); vLit = aTime.w;
+  vP = aQuad * (uMode > 1.5 ? 1.6 * r + 16. : max(1., hand.x) * r + 4.);
+  gl_Position = toClip(c + vP);
+}`;
+const DIAL_FS = `${HEAD}${COMMON}
+flat in vec4 vDial; flat in float vLit; in vec2 vP; uniform float uMode, uPlain; uniform vec3 uHue[8]; uniform vec3 uFace, uRim; out vec4 o;
+vec3 hue(float a) { float t = fract(a / 6.2831853) * 8.; int i = int(t) % 8; return mix(uHue[i], uHue[(i + 1) % 8], fract(t)); }
+vec4 over(vec4 below, vec3 c, float a) { return vec4(c, 1.) * a + below * (1. - a); }
+void main() {
+  float R = vDial.x, len = vDial.y, op = vDial.w, d = length(vP), px = 1. / uDpr;
+  vec3 c = hue(vDial.z);
+  if (uMode > 1.5) {                                                 // the light for the floor
+    float reach = 1.6 * R + 16., f = sat(1. - d / reach), much = sat(len) * sat(len);
+    o = vec4(c * op * f * f * (much * (uPlain > .5 ? .16 : .3) + .5 * vLit), 0.); return;
+  }
+  if (uPlain > .5) {                                                 // a cell of a large state
+    vec2 q = abs(vP) - R * .9 + R * .3; float e = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - R * .3, a = sat(.5 - e / px) * op;
+    if (a <= 0.) discard;
+    float much = pow(sat(len), .72);
+    vec3 k = mix(uFace, c, .1 * step(.004, len) + .9 * much) * (1. + uDark * .55 * much);
+    k += pow(sat(1. - length(vP / R + vec2(.42, .5))), 3.) * .16 * much;
+    o = vec4(k, 1.) * a; return;
+  }
+  vec2 tip = vec2(cos(vDial.z), -sin(vDial.z)) * len * R;
+  float show = smoothstep(.004, .03, len), wide = clamp(R * .062, .8, 1.9);
+  vec4 q = vec4(0.);
+  float face = sat(.5 - (d - R) / px), dip = smoothstep(.55 * R, R, d);
+  q = over(q, uFace * (1. - .1 * dip * (.5 - .5 * vP.y / R)), face * .92);
+  float disc = sat(.5 - (d - len * R) / px);                         // how much of the circle the length fills
+  q = over(q, c, disc * show * (.17 + .2 * smoothstep(.2, 1., d / max(len * R, 1.))));
+  q = over(q, mix(uRim, c, .55 * show * sat(len)), sat(.5 - (abs(d - R + .55) - .55) / px));
+  float t = sat(dot(vP, tip) / max(dot(tip, tip), 1e-4)), line = length(vP - tip * t) - wide * mix(1.15, .8, t), ball = length(vP - tip) - wide * 1.75, hub = d - wide * 1.25;
+  float hand = max(sat(.5 - min(line, ball) / px), sat(.5 - hub / px));
+  q = over(q, c * (uDark > .5 ? 1.35 + .5 * vLit : .92), hand * show);
+  q = over(q, uRim, sat(.5 - hub / px) * (1. - show));
+  if (q.a <= .002) discard;
+  o = q * op;
+}`;
 const BAKE_VS = `${HEAD}${POINT_MOVE}
 out vec2 vOut; void main() { vOut = at(uT); gl_Position = vec4(0.); }`;
 const BAKE_FS = `${HEAD}
@@ -614,30 +671,29 @@ out vec4 o; void main() { o = vec4(0.); }`;
 /* ------------------------------------------------------------------- state */
 let canvas, gl, prog, vaos, buffers, bufCap, targets = null, atlas, halfFloat = false, lost = false, sparks = null;
 let fontReport = [], theme = null, reduced = false, looping = false, fontsReady = false, last = 0;
-let lastLookFig = null, lastLookEpoch = 0;
+let clock = null, fine = 1;      // fine: how many times as many pixels in a row the picture has that is just being drawn
+let lastLookFig = null, lastLookEpoch = 0, wholeFloor = false, waits = false, open = false;      // waits: another worker goes first. open: the programs of the start are done
 const figures = new Map();
 const stats = { frames: 0, cpu: new Ring(2000), gaps: new Ring(2000), lastFrame: 0 };
 const post = (m) => self.postMessage(m);
 
-function compile(vs, fs, feedback) {
-  const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-    const sh = gl.createShader(type);
-    gl.shaderSource(sh, src);
-    gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(sh) + src.split("\n").map((l, i) => `${i + 1}: ${l}`).slice(0, 80).join("\n"));
-    gl.attachShader(p, sh);
-    gl.deleteShader(sh);
+/* The programs by their names. Each one is started when somebody asks for it the first time: those of the glass look right at the
+   start (startLook in gpu-looks.js), those for points, lines and dials with the first of them, and the plain look only if a figure
+   uses it. */
+const SOURCES = () => ({
+  shape: [SHAPE_VS, SHAPE_FS], link: [LINK_VS, LINK_FS], poly: [POLY_VS, POLY_FS], text: [TEXT_VS, TEXT_FS],
+  floor: [FULL_VS, FLOOR_FS], shaft: [FULL_VS, SHAFT_FS],
+  sparkUpd: [SPARK_UPD_VS, BAKE_FS, ["vNext"]], sparkDraw: [SPARK_DRAW_VS, SPARK_DRAW_FS],
+  down: [FULL_VS, DOWN_FS], up: [FULL_VS, UP_FS], out: [FULL_VS, OUT_FS],
+  point: [POINT_VS, POINT_FS], bake: [BAKE_VS, BAKE_FS, ["vOut"]], mesh: [MESH_VS, MESH_FS], dial: [DIAL_VS, DIAL_FS],
+});
+function programs() {
+  const all = {};
+  for (const [name, source] of Object.entries(SOURCES())) {
+    let made = null;
+    Object.defineProperty(all, name, { get: () => made || (made = new Program(gl, ...source)) });
   }
-  if (feedback) gl.transformFeedbackVaryings(p, feedback, gl.SEPARATE_ATTRIBS);
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
-  const u = {};
-  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
-    const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
-    u[name] = gl.getUniformLocation(p, name);
-  }
-  return { p, u };
+  return all;
 }
 
 function setup() {
@@ -645,13 +701,11 @@ function setup() {
   if (!gl) throw new Error("no WebGL 2 in the worker");
   if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) throw new Error("no float render targets");
   halfFloat = true;
-  prog = {
-    shape: compile(SHAPE_VS, SHAPE_FS), link: compile(LINK_VS, LINK_FS), poly: compile(POLY_VS, POLY_FS), text: compile(TEXT_VS, TEXT_FS),
-    floor: compile(FULL_VS, FLOOR_FS), shaft: compile(FULL_VS, SHAFT_FS),
-    sparkUpd: compile(SPARK_UPD_VS, BAKE_FS, ["vNext"]), sparkDraw: compile(SPARK_DRAW_VS, SPARK_DRAW_FS),
-    down: compile(FULL_VS, DOWN_FS), up: compile(FULL_VS, UP_FS), out: compile(FULL_VS, OUT_FS),
-    point: compile(POINT_VS, POINT_FS), bake: compile(BAKE_VS, BAKE_FS, ["vOut"]), mesh: compile(MESH_VS, MESH_FS),
-  };
+  prog = programs();
+  open = false;
+  if (clock) clock.stop();
+  clock = new Clock(gl, (ms, note, sure) => { if (note.fig.pace.fine === note.fine) note.fig.pace.add(ms, 1, sure); });
+  if (!waits) startLook();
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -702,7 +756,7 @@ function setup() {
   targets = null;
   lastLookFig = null;
   atlas = new Atlas();
-  for (const f of figures.values()) { for (const q of f.clouds.values()) q.upload(); for (const q of f.meshes.values()) q.upload(); f.dirty = true; }
+  for (const f of figures.values()) { for (const q of f.clouds.values()) q.upload(); for (const q of f.meshes.values()) q.upload(); for (const q of f.dials.values()) q.upload(); f.dirty = true; }
 }
 
 function texture(w, h, internal, format, type, filter) {
@@ -716,7 +770,7 @@ function texture(w, h, internal, format, type, filter) {
   return t;
 }
 function target(w, h, hdr) {
-  const tex = hdr ? texture(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR) : texture(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+  const tex = hdr === 8 ? texture(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR) : hdr ? texture(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR) : texture(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -990,7 +1044,7 @@ class Cloud {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
-  move(to, data, dur, instant, was) {
+  move(to, data, dur, instant, was, grows) {
     // Write the present positions into `bake`, and make them the start of the new step.
     if (this.b && !instant && this.t < 1) {
       gl.useProgram(prog.bake.p);
@@ -1013,10 +1067,11 @@ class Cloud {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.b.to);
     gl.bufferData(gl.ARRAY_BUFFER, to, gl.DYNAMIC_COPY);
     if (data) { this.data = data; gl.bindBuffer(gl.ARRAY_BUFFER, this.b.data); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_COPY); }
-    this.was = was || null;
+    this.grows = !!grows && !instant;       // `was` has the colours and the sizes from which the points come
+    this.was = (!grows && was) || null;
     if (was) { gl.bindBuffer(gl.ARRAY_BUFFER, this.b.was); gl.bufferData(gl.ARRAY_BUFFER, was, gl.DYNAMIC_COPY); }
     this.bind();
-    this.t = instant || was ? 2 : 0;
+    this.t = instant || this.was ? 2 : 0;
     this.dur = dur || 1.4;
   }
   free() {
@@ -1042,6 +1097,43 @@ class Mesh {
   free() { if (!this.b) return; this.b.forEach((b) => gl.deleteBuffer(b)); gl.deleteVertexArray(this.vao); this.b = null; }
 }
 
+/* ------------------------------------------------------------------- dials */
+/* `to` has ten numbers for each dial: x, y, radius, opacity, length, angle, delay, duration, hop, light. `prev` is the number
+   that this dial had in the last list, or -1. */
+class Dials {
+  constructor(m) { this.n = this.t = this.end = 0; this.list = new Float32Array(0); this.set(m); }
+  now(i) {                                                           // where is this dial at the moment?
+    const q = this.list.subarray(16 * i, 16 * i + 16), u = q[13] > 0 ? Math.min(1, Math.max(0, (this.t - q[12]) / q[13])) : +(this.t >= q[12]), k = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2, at = (a, b) => a + (b - a) * k;
+    return [at(q[0], q[4]), at(q[1], q[5]) - q[14] * 4 * k * (1 - k), at(q[2], q[6]), at(q[3], q[7]), at(q[8], q[10]), at(q[9], q[11])];
+  }
+  set(m) {
+    if (m.frame) this.frame = m.frame;
+    if (m.palette) this.colors(m.palette);
+    if (m.under != null) { this.under = m.under; this.plain = m.plain ? 1 : 0; }
+    const n = m.to.length / 10, list = new Float32Array(16 * n);
+    let end = 0;
+    for (let i = 0; i < n; i++) {
+      const q = m.to.subarray(10 * i, 10 * i + 10), p = m.prev[i], old = p >= 0 && p < this.n ? this.now(p) : [q[0], q[1], 0.5 * q[2], 0, q[4], q[5]];
+      let [, , , , len, angle] = q, a = old[5];
+      if (old[4] < 1e-3) a = angle; else if (len < 1e-3) angle = a;  // a hand without a length has no angle
+      list.set([old[0], old[1], old[2], old[3], q[0], q[1], q[2], q[3], old[4], a, len, angle, q[6], q[7], q[8], q[9]], 16 * i);
+      end = Math.max(end, q[6] + q[7]);
+    }
+    Object.assign(this, { n, list, end, t: m.instant ? end + 1 : 0 });
+    if (gl) this.upload();
+  }
+  colors(list) { this.hues = new Float32Array(list.slice(0, 8).flatMap((c) => c.slice(0, 3))); this.face = list[8]; this.rim = list[9]; }
+  upload() {
+    if (!this.vao || !gl.isVertexArray(this.vao)) { this.vao = gl.createVertexArray(); this.b = gl.createBuffer(); }
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers.quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.b); gl.bufferData(gl.ARRAY_BUFFER, this.list, gl.DYNAMIC_DRAW);
+    for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(1 + i); gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 64, 16 * i); gl.vertexAttribDivisor(1 + i, 1); }
+    gl.bindVertexArray(null);
+  }
+  free() { if (this.vao) { gl.deleteVertexArray(this.vao); gl.deleteBuffer(this.b); this.vao = null; } }
+}
+
 /* ----------------------------------------------------------------- figures */
 class Figure {
   constructor(m) {
@@ -1051,6 +1143,7 @@ class Figure {
     this.items = new Map();
     this.meshes = new Map();
     this.clouds = new Map();
+    this.dials = new Map();
     this.clock = this.goal = this.rate = 0;    // the time of the meshes and of the clouds with moments
     this.visible = false;
     this.dirty = true;
@@ -1060,6 +1153,8 @@ class Figure {
     this.look = 0;                             // a number from LOOK in gpu-looks.js, or 0 for the plain material of this file
     this.grid = 1;
     this.first = true;
+    this.fine = 1;                             // of its last picture
+    this.pace = new Pace(13);                  // the copy into the page takes up to 3 ms more
     this.resize(m);
   }
   resize(m) {
@@ -1067,12 +1162,19 @@ class Figure {
     this.pw = Math.max(1, Math.round(m.w * m.dpr)); this.ph = Math.max(1, Math.round(m.h * m.dpr));
     if (this.canvas.width !== this.pw) this.canvas.width = this.pw;
     if (this.canvas.height !== this.ph) this.canvas.height = this.ph;
+    this.pace.forget();
     this.dirty = true;
   }
   update(list, instant) {
     const seen = new Set();
     let fresh = 0;
     list.forEach((spec, i) => {
+      if (typeof spec === "string") {                // only its key: this shape is the same as before
+        const it = this.items.get(spec);
+        seen.add(spec); it.order = i; it.gone = false;
+        if (instant || reduced) it.snap();
+        return;
+      }
       seen.add(spec.k);
       let it = this.items.get(spec.k);
       if (it && it.s.t !== spec.t) { this.items.delete(spec.k); it = null; }
@@ -1087,7 +1189,13 @@ class Figure {
   ripple(spec) {
     if (this.ripples.length < 6 && spec.w * spec.h > 260) this.ripples.push({ x: spec.x, y: spec.y, r: Math.max(spec.w, spec.h) * 0.5, t: 0.001, c: spec.stroke && spec.stroke[3] > 0.5 ? spec.stroke : spec.fill });
   }
+  get filled() { return this.items.size + this.meshes.size + this.clouds.size + this.dials.size > 0; }
   // Bit 1: needs another frame. Bit 2: scene state changed (cannot reuse static look targets).
+  /* Points, lines and dials have programs of their own. Until they're done, this figure waits, and the others go on. */
+  get ready() {
+    const { clouds, meshes, dials } = this;
+    return (!clouds.size || (prog.point.done && prog.bake.done)) && (!meshes.size || (prog.mesh.done && strand().done)) && (!dials.size || prog.dial.done);
+  }
   step(dt) {
     let moving = false, changed = false;
     for (const [k, it] of this.items) {
@@ -1119,6 +1227,7 @@ class Figure {
       if (Math.abs(d) > 0.004) { cl.glow += d * (1 - Math.exp(-dt * 4)); moving = changed = true; }
       else if (d !== 0) { cl.glow = cl.lit; changed = true; }
     }
+    for (const q of this.dials.values()) if (q.t <= q.end) { q.t += dt; moving = changed = true; }
     let flows = false;
     if (!reduced) {
       for (const it of this.items.values()) {
@@ -1136,7 +1245,7 @@ function room(name, floats) { if (F[name].length < floats) { const b = new Float
 function common(p, fig, now, mode) {
   gl.useProgram(p.p);
   gl.uniform2f(p.u.uSize, fig.w, fig.h);
-  if (p.u.uDpr) gl.uniform1f(p.u.uDpr, fig.dpr);
+  if (p.u.uDpr) gl.uniform1f(p.u.uDpr, fig.dpr * fine);
   if (p.u.uLight) gl.uniform3f(p.u.uLight, fig.lamp[0], fig.lamp[1], fig.lamp[2]);
   if (p.u.uDark) gl.uniform1f(p.u.uDark, theme.dark ? 1 : 0);
   if (p.u.uTime) gl.uniform1f(p.u.uTime, now);
@@ -1291,10 +1400,20 @@ function drawCloud(c, fig, now, mode) {
   gl.uniform1f(p.u.uPointScale, c.scale); gl.uniform1f(p.u.uLit, c.glow);
   gl.uniform1f(p.u.uBefore, reduced ? c.t : Math.max(0, c.t - 0.03 / c.dur));
   gl.uniform1i(p.u.uSkip, Math.max(1, Math.round(c.n / 2500)));
-  gl.uniform1f(p.u.uTimed, c.was ? 1 : 0); gl.uniform1f(p.u.uClock, fig.clock); gl.uniform1f(p.u.uFade, 0.03);
+  gl.uniform1f(p.u.uTimed, c.grows ? 2 : c.was ? 1 : 0); gl.uniform1f(p.u.uClock, fig.clock); gl.uniform1f(p.u.uFade, 0.03);
   bindTex(3, c.pal, p.u.uPalette);
   gl.bindVertexArray(c.vao);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n);
+}
+
+function drawDials(q, fig, now, mode) {
+  if (!q.n) return;
+  const p = prog.dial;
+  common(p, fig, now, mode);
+  gl.uniform4fv(p.u.uFrame, q.frame); gl.uniform1f(p.u.uT, q.t); gl.uniform1f(p.u.uPlain, q.plain);
+  gl.uniform3fv(p.u.uHue, q.hues); gl.uniform3f(p.u.uFace, q.face[0], q.face[1], q.face[2]); gl.uniform3f(p.u.uRim, q.rim[0], q.rim[1], q.rim[2]);
+  gl.bindVertexArray(q.vao);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.n);
 }
 
 function drawMesh(q, fig, now, mode, p = prog.mesh) {
@@ -1305,23 +1424,27 @@ function drawMesh(q, fig, now, mode, p = prog.mesh) {
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.n);
 }
 
-/* What a figure has besides its items: points and lines. Both materials draw them in this order. */
+/* What a figure has besides its items: points, lines and dials. Both materials draw them in this order. */
 function drawLamps(fig, now) {                // their light on the floor
   for (const c of fig.clouds.values()) if (!c.ground) drawCloud(c, fig, now, 2);
   for (const q of fig.meshes.values()) if (q.timed) drawMesh(q, fig, now, 2);
+  for (const q of fig.dials.values()) drawDials(q, fig, now, 2);
 }
-function drawBelow(fig, now, mesh) {          // below the items. mesh: the program for the lines
+function drawBelow(fig, now, mesh) {          // below the items. mesh(): the program for the lines
   for (const c of fig.clouds.values()) if (c.ground) drawCloud(c, fig, now, 0);
-  for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0, mesh);
+  for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0, mesh && mesh());
   for (const c of fig.clouds.values()) if (c.under && !c.ground) drawCloud(c, fig, now, 0);
+  for (const q of fig.dials.values()) if (q.under) drawDials(q, fig, now, 0);
 }
 function drawAbove(fig, now) {
+  for (const q of fig.dials.values()) if (!q.under) drawDials(q, fig, now, 0);
   for (const c of fig.clouds.values()) if (!c.under && !c.ground) drawCloud(c, fig, now, 0);
 }
 
 function draw(fig, now, flowOnly = false) {
   if (fig.look) { drawLook(fig, now, flowOnly); return; }
   lastLookFig = null;
+  fine = 1;
   ensureTargets(fig.pw, fig.ph);
   const T = targets, dark = theme.dark, w = fig.pw, h = fig.ph;
   const p = fig.pointer;
@@ -1479,23 +1602,34 @@ function draw(fig, now, flowOnly = false) {
 
 function present(fig, w, h) {
   fig.cx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
-  if (!fig.shown && fig.items.size + fig.meshes.size + fig.clouds.size > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
+  if (!fig.shown && fig.filled) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
 }
 
 function frame(ms) {
   looping = false;
   if (lost || !gl || !theme || !fontsReady) return;
-  const now = ms / 1000, dt = Math.min(0.05, last ? now - last : 0.016);
+  if (!open && !(open = !waits && compiled())) { loop(); return; }
+  if (clock.behind) { loop(); return; }
+  clock.ask();
+  const now = ms / 1000, dt = Math.min(0.05, last ? now - last : 0.016), gap = last ? 1000 * (now - last) : 0;
   const t0 = performance.now();
-  let again = false, drew = false;
+  let again = false, drew = false, timed = false, later = false, next = null;      // later: a figure waits for its programs. next: a figure outside the window that has no picture yet
   for (const fig of figures.values()) {
-    if (!fig.visible || !fig.w || !fig.h) continue;
+    if (!fig.w || !fig.h) continue;
+    if (!fig.ready) { later = true; continue; }
+    if (!fig.visible) { if (!fig.shown && fig.dirty && fig.filled && !next) next = fig; continue; }
     const st = fig.step(dt);
-    const fullRedraw = fig.dirty || (st & 2) !== 0;
-    const againFig = (st & 1) !== 0;
-    if (fullRedraw || againFig) { fig.dirty = false; draw(fig, now, !fullRedraw); drew = true; }
+    // On a slow chip, the pictures of a motion have fewer pixels (see Pace). Its last picture always has all of them.
+    const quick = st === 3 && fig.look > 0, againFig = (st & 1) !== 0, fullRedraw = fig.dirty || (st & 2) !== 0 || (fig.fine < 1 && !quick), first = quick && !timed;
+    if (fullRedraw || againFig) {
+      fig.dirty = false; fig.fine = quick ? fig.pace.fine : 1;
+      if (first) { timed = true; clock.begin({ fig, fine: fig.fine }); }
+      draw(fig, now, !fullRedraw); drew = true;
+      if (first) clock.end(gap);
+    }
     if (againFig) again = true;
   }
+  if (next && !drew) { next.step(dt); next.dirty = false; draw(next, now); }      // it's there when the reader comes, and it never disturbs a motion
   if (drew) {
     stats.frames++;
     stats.cpu.add(performance.now() - t0);
@@ -1504,7 +1638,7 @@ function frame(ms) {
   }
   last = again ? now : 0;
   if (!again) stats.lastFrame = 0;
-  if (again) loop();
+  if (again || next || later) loop();
 }
 function loop() {
   if (looping) return;
@@ -1521,6 +1655,7 @@ self.onmessage = async ({ data: m }) => {
       case "init":
         theme = m.theme;
         reduced = m.reduced;
+        waits = !!m.wait;
         canvas = new OffscreenCanvas(64, 64);
         setup();
         canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; post({ type: "lost" }); });
@@ -1535,19 +1670,23 @@ self.onmessage = async ({ data: m }) => {
         for (const r of fontReport) if (r.status === "rejected") post({ type: "note", message: `a font did not load: ${r.reason}` });
         post({ type: "ready", halfFloat });
         break;
+      case "go": if (waits) { waits = false; if (gl && !lost) startLook(); } break;
       case "add": figures.set(m.id, new Figure(m)); break;
-      case "remove": if (fig) { if (lastLookFig === fig) lastLookFig = null; for (const q of fig.clouds.values()) q.free(); for (const q of fig.meshes.values()) q.free(); figures.delete(m.id); } break;
+      case "remove": if (fig) { if (lastLookFig === fig) lastLookFig = null; for (const q of fig.clouds.values()) q.free(); for (const q of fig.meshes.values()) q.free(); for (const q of fig.dials.values()) q.free(); figures.delete(m.id); } break;
       case "resize": if (fig) fig.resize(m); break;
       case "items": if (fig) { fig.look = LOOK[m.look] || 0; fig.update(m.items, m.instant); } break;
       case "grid": if (fig) { fig.grid = m.value; fig.dirty = true; } break;
       case "cloud": if (fig) { if (cloud) cloud.free(); fig.clouds.set(m.layer || 0, new Cloud(m)); fig.dirty = true; } break;
       case "cloud-frame": if (cloud) { cloud.frame = m.frame; if (m.scale) cloud.scale = m.scale; fig.dirty = true; } break;
-      case "cloud-move": if (cloud) { cloud.move(m.to, m.data, m.duration, m.instant || reduced, m.was); if (m.lit != null) cloud.lit = m.lit; fig.dirty = true; } break;
+      case "cloud-move": if (cloud) { cloud.move(m.to, m.data, m.duration, m.instant || reduced, m.was, m.grows); if (m.lit != null) cloud.lit = m.lit; fig.dirty = true; } break;
       case "cloud-clear": if (cloud) { cloud.free(); fig.clouds.delete(m.layer || 0); fig.dirty = true; } break;
       case "cloud-colors": if (cloud) { cloud.colors(m.palette); fig.dirty = true; } break;
       case "mesh": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.set(m); else fig.meshes.set(m.layer, new Mesh(m)); fig.dirty = true; } break;
       case "mesh-frame": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.frame = m.frame; fig.dirty = true; } break;
       case "mesh-colors": if (fig) { const q = fig.meshes.get(m.layer); if (q) q.colors(m.kinds); fig.dirty = true; } break;
+      case "dials": if (fig) { const q = fig.dials.get(m.layer); if (reduced) m.instant = true; if (q) q.set(m); else fig.dials.set(m.layer, new Dials(m)); fig.dirty = true; } break;
+      case "dials-frame": if (fig) { const q = fig.dials.get(m.layer); if (q) q.frame = m.frame; fig.dirty = true; } break;
+      case "dials-colors": if (fig) { const q = fig.dials.get(m.layer); if (q) q.colors(m.palette); fig.dirty = true; } break;
       case "clock": if (fig) { fig.goal = m.to; if (m.time > 0 && !reduced) fig.rate = Math.abs(m.to - fig.clock) / m.time; else fig.clock = m.to; fig.dirty = true; } break;
       case "pointer": if (fig) { const p = fig.pointer; if (m.on && p.on < 0.02) { p.x = m.x; p.y = m.y; } p.tx = m.x; p.ty = m.y; p.to = m.on && !reduced ? 1 : 0; } break;
       case "visible": if (fig) { fig.visible = m.on; fig.dirty = true; } break;
@@ -1555,7 +1694,7 @@ self.onmessage = async ({ data: m }) => {
       case "reduced": reduced = m.on; break;
       case "stats": {
         const q = (a, p) => { const s = a.sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(2) : null; };
-        post({ type: "stats", token: m.token, frames: stats.frames, cpu50: q(stats.cpu.newest(), 0.5), cpu99: q(stats.cpu.newest(), 0.99), gap50: q(stats.gaps.newest(), 0.5), gap99: q(stats.gaps.newest(), 0.99), gapMax: q(stats.gaps.newest(), 1), figures: figures.size, fonts: fontsReady });
+        post({ type: "stats", token: m.token, frames: stats.frames, fine: Math.min(1, ...[...figures.values()].filter((f) => f.visible).map((f) => f.pace.fine)), cpu50: q(stats.cpu.newest(), 0.5), cpu99: q(stats.cpu.newest(), 0.99), gap50: q(stats.gaps.newest(), 0.5), gap99: q(stats.gaps.newest(), 0.99), gapMax: q(stats.gaps.newest(), 1), figures: figures.size, fonts: fontsReady });
         if (m.reset) { stats.frames = 0; stats.cpu.clear(); stats.gaps.clear(); }
         return;
       }

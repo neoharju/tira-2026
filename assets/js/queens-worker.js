@@ -5,12 +5,12 @@
    transform-feedback sparkles, temporal variance clipping, and Kawase dual-filter bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
+importScripts("./spectral-lib.js?v=71ac0b64d2", "./stage-lib.js?v=20d1b80dbe");
 
 (() => {
-  const { SPECTRAL_CORE_GLSL, createTFParticles } = self.TiraSpectral;
+  const { SPECTRAL_CORE_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
   const {
-    clamp, sub, cross, norm, matMul, perspective, ortho, lookAt, invert4,
+    clamp, sub, dot, cross, norm, matMul, perspective, ortho, lookAt, invert4,
     createTarget, createShadowTarget, Instances, createBuffer, createVertexArray, createStage,
   } = self.TiraStage;
   const PI = Math.PI, TAU = 2 * PI;
@@ -70,6 +70,35 @@ importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
       vtx[p + 3] = nrm[i]; vtx[p + 4] = nrm[i + 1]; vtx[p + 5] = nrm[i + 2];
     }
     return { vtx, idx: new Uint16Array(idx) };
+  }
+
+  const SUN = { dark: norm([-0.46, 0.86, 0.42]), light: norm([-0.42, 0.90, 0.46]) };
+
+  /* How strong is the light that each triangle of a queen throws onto the board? A strong light is small and sharp. A weak one covers
+     so much of the board that all of them together would fill the map 35 times, with a veil that has no details. So a triangle goes
+     into the smallest of four maps that can still show it (LAYERS). The light goes the same way here as in CAUSTIC_VS, for both
+     themes, for a small and a large queen, and for the heights of a queen that falls. */
+  const LAYERS = [[64, 0.0003], [128, 0.001], [256, 0.004], [512, Infinity]];      // [the side of the map, the strongest light in it]
+  function splitLight({ vtx, idx }) {
+    const most = new Float32Array(idx.length / 3), P = [], H = [];
+    const along = (a, b, k) => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]], area = (Q, i, j, m) => { const c = cross(sub(Q[j], Q[i]), sub(Q[m], Q[i])); return Math.hypot(c[0], c[1], c[2]); };
+    const bend = (I, N, eta) => {
+      const c = clamp(-dot(I, N), -1, 1), k = 1 - eta * eta * (1 - c * c);
+      return k < 0 ? null : norm([0, 1, 2].map((q) => eta * I[q] + (eta * c - Math.sqrt(k)) * N[q]));
+    };
+    for (const sun of Object.values(SUN)) for (const scale of [0.5, 0.9]) for (const y0 of [0.14, 0.5, 1.15]) for (const lambda of [395, 705]) {
+      const I = sun.map((v) => -v), m2 = (lambda / 1000) ** 2, ior = 2.375 + 0.0285 / m2 + 0.0038 / (m2 * m2);      // CAUCHY_DIAMOND
+      for (let v = 0, i = 0; v < vtx.length; v += 6, i++) {
+        const p = [vtx[v] * scale, vtx[v + 1] * scale + y0, vtx[v + 2] * scale], N = norm([vtx[v + 3], vtx[v + 4], vtx[v + 5]]);
+        const T = bend(I, dot(I, N) < 0 ? N : N.map((q) => -q), 1 / ior), out = bend(T, norm([-0.65 * N[0], -0.55, -0.65 * N[2]]), ior) || norm([T[0], T[1] - 0.5, T[2]]);
+        P[i] = p; H[i] = along(p, out, Math.min(3.8, Math.max(0, (0.14 - p[1]) / Math.min(out[1], -0.18))));
+      }
+      for (let t = 0; t < most.length; t++) { const i = idx[3 * t], j = idx[3 * t + 1], m = idx[3 * t + 2]; most[t] = Math.max(most[t], area(P, i, j, m) / Math.max(area(H, i, j, m), 1e-4)); }
+    }
+    // Inside a layer the triangles keep their order, so neighbours still share their corners.
+    const layer = (c) => LAYERS.findIndex(([, top]) => c < top), of = Array.from(most, layer), list = [...most.keys()].sort((a, b) => of[a] - of[b]);
+    const ends = LAYERS.map((_, i) => 3 * of.filter((l) => l <= i).length);
+    return { idx: new Uint16Array(list.flatMap((t) => [idx[3 * t], idx[3 * t + 1], idx[3 * t + 2]])), parts: ends.map((end, i) => [i ? ends[i - 1] : 0, end]) };
   }
 
   // Unit beveled box [-0.5, 0.5] in X/Z, [0, 1] in Y with chamfered top rim for crisp specular catchlights.
@@ -220,6 +249,12 @@ void main() {
   vec3 xyz = spectralWeightXYZ(uLambdaNm, uBands) * energy * (uDark > .5 ? 1.45 : 0.85);
   o = vec4(xyz, 0.0);
 }`;
+
+  const SPREAD_FS = `${HEAD}
+uniform sampler2D uTex;
+in vec2 vUV;
+out vec4 o;
+void main() { o = texture(uTex, vUV); }`;
 
   const SH_VS = `${HEAD}
 layout(location=0) in vec3 aPos;
@@ -388,7 +423,7 @@ void main() {
   const FLOOR_FS = `${HEAD}${PBR_LIB}
 uniform vec4 uBoardRect[2];
 uniform int uBoards;
-uniform vec2 uSize;
+uniform vec2 uSize; uniform float uFine;
 in vec3 vW;
 out vec4 o;
 void main() {
@@ -407,7 +442,7 @@ void main() {
   float dotA = (1. - smoothstep(.03, .065, length(cell))) * (uDark > .5 ? .18 : .14);
   col += (uDark > .5 ? vec3(.08, .12, .22) : vec3(-.06, -.06, -.05)) * dotA * ao;
   vec2 scr = gl_FragCoord.xy / uSize;
-  vec2 rim = min(scr, 1. - scr) * uSize / 46.;
+  vec2 rim = min(scr, 1. - scr) * uSize / (46. * uFine);
   float inside = smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
   float rad = 1. - smoothstep(4.5, 11.5, length(vW.xz * vec2(.65, 1.)));
   col = mix(uEdgeCol, col, inside * rad);
@@ -494,15 +529,16 @@ void main() {
   const queenSprings = new Map(), tileGlows = new Map(), seen = new Set(), tileMap = new Map();
   const boardRects = new Float32Array(8), proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16), invVP = new Float32Array(16);
   let hasInvVP = false, settled = false, shadowOld = true;
-  let mesh = null, boxes = null, queens = null, beams = null, shadow = null, caustic = null, particles = null;
+  let mesh = null, boxes = null, queens = null, beams = null, shadow = null, caustic = null, rays = null, particles = null, lit = 0;
+  const LIGHTS = 32;      // at rest the map takes in the light of so many pictures, and then it's done until something moves
   let lastBoxGeom = new Float32Array(0), lastBoxN = 0, lastQueenGeom = new Float32Array(0), lastQueenN = 0;
   const SPARK_OPT = { speed: 0.75, spread: 1.4, height: 1.5 };
 
   const stage = createStage({
     name: "queens", w: 860, h: 376,
-    look: { levels: 4, knee: "1.85", exposure: "1.08", shoulder: [".22", ".85"], rim: "34.", clean: true, dither: true },
+    look: { levels: 4, knee: "1.85", exposure: "1.08", shoulder: [".22", ".85"], rim: "34.", clean: "all", dither: true },
     programs: {
-      shadow: [SH_VS, SH_FS], caustic: [CAUSTIC_VS, CAUSTIC_FS], box: [BOX_VS, BOX_FS],
+      shadow: [SH_VS, SH_FS], caustic: [CAUSTIC_VS, CAUSTIC_FS], spread: [FULL_VS, SPREAD_FS], box: [BOX_VS, BOX_FS],
       queen: [QUEEN_VS, QUEEN_FS], floor: [FLOOR_VS, FLOOR_FS], beam: [BEAM_VS, BEAM_FS], mirror: [MIRROR_VS, MIRROR_FS],
     },
     setup, frame,
@@ -558,18 +594,21 @@ void main() {
     boxes = new Instances(gl, 12, 96);
     queens = new Instances(gl, 8, 16);
     beams = new Instances(gl, 12, 32);
-    const quad = createBuffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
+    const quad = createBuffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])), body = createBuffer(gl, qMesh.vtx), light = splitLight(qMesh);
     const beamQuad = createBuffer(gl, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]));
     mesh = {
       box: createVertexArray(gl, [[createBuffer(gl, bMesh.vtx), [3, 3]], [boxes, [4, 4, 4]]], createBuffer(gl, bMesh.idx, gl.ELEMENT_ARRAY_BUFFER)),
       bCount: bMesh.idx.length,
-      queen: createVertexArray(gl, [[createBuffer(gl, qMesh.vtx), [3, 3]], [queens, [4, 4]]], createBuffer(gl, qMesh.idx, gl.ELEMENT_ARRAY_BUFFER)),
+      queen: createVertexArray(gl, [[body, [3, 3]], [queens, [4, 4]]], createBuffer(gl, qMesh.idx, gl.ELEMENT_ARRAY_BUFFER)),
       qCount: qMesh.idx.length,
+      light: createVertexArray(gl, [[body, [3, 3]], [queens, [4, 4]]], createBuffer(gl, light.idx, gl.ELEMENT_ARRAY_BUFFER)),
+      parts: light.parts,
       floor: createVertexArray(gl, [[quad, [2]]]),
       beam: createVertexArray(gl, [[beamQuad, [2]], [beams, [4, 4, 4]]]),
     };
     shadow = createShadowTarget(gl, 1024);
     caustic = createTarget(gl, stage.hdr, 512, 512);
+    rays = LAYERS.map(([side]) => createTarget(gl, stage.hdr, side, side));
     particles = createTFParticles(gl, 768, [-4.5, 0.22, -2.5], [4.5, 2.3, 2.5]);
     for (const { p, u } of Object.values(stage.programs)) {
       gl.useProgram(p);
@@ -581,7 +620,7 @@ void main() {
   }
 
   function paint() {
-    const sunDir = norm(dark ? [-0.46, 0.86, 0.42] : [-0.42, 0.90, 0.46]);
+    const sunDir = dark ? SUN.dark : SUN.light;
     stage.share({
       uDark: dark ? 1 : 0, uSunDir: sunDir,
       uSunCol: dark ? [2.15, 1.98, 1.82] : [2.35, 2.28, 2.16],
@@ -801,7 +840,7 @@ void main() {
 
   function frame(dt) {
     const { gl, post, time, calm, targets: { main } } = stage;
-    const { shadow: shade, caustic: shine, box, queen, floor, beam, mirror } = stage.programs;
+    const { shadow: shade, caustic: shine, spread, box, queen, floor, beam, mirror } = stage.programs;
     const { moving, springsActive } = stepPhysics(dt);
     const layouts = boardLayouts();
     let draws = 0;
@@ -809,6 +848,7 @@ void main() {
     if (springsActive || !settled) {
       const glowsActive = build(dt, layouts);
       settled = !springsActive && !glowsActive;
+      lit = 0;
     }
 
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
@@ -849,21 +889,29 @@ void main() {
       }
     }
 
-    /* Pass 1b: multi-band spectral photon-grid Jacobian caustics */
-    gl.bindFramebuffer(gl.FRAMEBUFFER, caustic.fbo);
-    gl.viewport(0, 0, caustic.w, caustic.h);
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    if (queens.count) {
+    /* Pass 1b: multi-band spectral photon-grid Jacobian caustics. The wavelengths are a bit different in each picture. While the queens
+       move, the map shows the light of the newest picture. At rest it becomes the average of more and more pictures, up to LIGHTS. */
+    if (lit < LIGHTS) {
+      const jit = (frameIdx * 0.6180339887) % 1, full = rays[rays.length - 1];
+      const into = (target) => { gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.viewport(0, 0, target.w, target.h); };
+      const add = ({ tex }) => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.drawArrays(gl.TRIANGLES, 0, 3); draws++; };
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      gl.useProgram(shine.p);
-      gl.bindVertexArray(mesh.queen);
-      const jit = (frameIdx * 0.6180339887) % 1;
-      for (let b = 0; b < 5; b++) {
-        gl.uniform1f(shine.u.uLambdaNm, 395 + (b + jit) * (310 / 5));
-        gl.drawElementsInstanced(gl.TRIANGLES, mesh.qCount, gl.UNSIGNED_SHORT, 0, queens.count);
-        draws++;
-      }
+      gl.clearColor(0, 0, 0, 0);
+      gl.useProgram(shine.p); gl.bindVertexArray(mesh.light);
+      rays.forEach((map, i) => {
+        const [from, to] = mesh.parts[i];
+        into(map); gl.clear(gl.COLOR_BUFFER_BIT);
+        for (let b = 0; b < 5 && queens.count; b++) {
+          gl.uniform1f(shine.u.uLambdaNm, 395 + (b + jit) * (310 / 5));
+          gl.drawElementsInstanced(gl.TRIANGLES, to - from, gl.UNSIGNED_SHORT, 2 * from, queens.count);
+          draws++;
+        }
+      });
+      gl.useProgram(spread.p); gl.bindVertexArray(post.vao); gl.activeTexture(gl.TEXTURE0);
+      for (const map of rays) if (map !== full) add(map);
+      gl.blendColor(0, 0, 0, 1 / ++lit); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+      into(caustic); add(full);
       gl.disable(gl.BLEND);
     }
 
@@ -944,6 +992,6 @@ void main() {
     const picture = post.accumulate(main, camMoved ? 1.0 : 0.24);
     frameIdx++;
     stage.draws = draws + post.present(picture, { glow: dark ? 0.44 : 0.16, threshold: dark ? 0.85 : 1.15, dark });
-    return moving;
+    return moving || lit < LIGHTS;
   }
 })();

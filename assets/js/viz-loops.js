@@ -11,7 +11,7 @@
      The prices are columns. The line is the smallest price so far, and the part of a column above it is the profit of a
      sale on this day. A copy of this part flies to the right, where it stands next to the best one. */
   V.register("stock", (fig) => {
-    const ui = V.frame(fig, { title: t("What's the best day to sell?", "Milloin osake kannattaa myydä?"), split: true });
+    const ui = V.frame(fig, { title: t("The best day to sell", "Milloin osake kannattaa myydä?"), split: true });
     const board = new Board(ui, 860, 354, { min: 620 }), NAME = t("min_price", "min_buy_price");
     const program = new Program(ui, {
       cpp: `
@@ -36,29 +36,27 @@ for sell_day in range(n):
       const F = [], lows = [], gains = [];                        // for each day: the smallest price so far, and the profit
       let min = prices[0], buy = 0, best = 0, pair = null, quiet = 0;
       const step = (what, day, cap, hold) => F.push({ what, day, min, buy, best, pair, lows: lows.slice(), gains: gains.slice(), cap, hold });
-      step("start", -1, t(`Each column is the price of a share on one day. The loop goes through the days once, and \`${NAME}\` is the smallest price that it has seen so far.`, `Jokainen pylväs on osakkeen hinta yhtenä päivänä. Silmukka käy päivät läpi kerran, ja \`${NAME}\` on halvin tähän mennessä nähty hinta.`), 4);
+      step("start", -1, t(`Each column is the price of a share on one day. The loop goes through the days once and keeps track of the smallest price so far, \`${NAME}\`.`, `Jokainen pylväs on osakkeen hinta yhtenä päivänä. Silmukka käy päivät läpi kerran, ja \`${NAME}\` on halvin tähän mennessä nähty hinta.`), 4);
       prices.forEach((p, d) => {
         const drop = p < min;
         if (drop) { min = p; buy = d; }
         lows.push(min);
-        const gain = p - min, more = gain > best, slow = d < 2 || drop || more;
-        quiet = slow ? 0 : quiet + 1;
-        const boring = quiet > 1;                                   // the same words stay while nothing new happens
-        step("min", d, d === 0 ? t(`On day 0, the smallest price so far is the first one, ${p}.`, `Päivänä 0 halvin hinta tähän mennessä on ensimmäinen hinta ${p}.`)
-          : drop ? t(`On day ${d}, the price is only ${p}. This is a **new smallest price**, so the line drops.`, `Päivänä ${d} hinta on vain ${p}. Se on **uusi halvin hinta**, joten viiva laskee.`)
-            : boring ? t(`The loop goes on in the same way. The profit of day ${d} isn't larger than \`best\` either.`, `Silmukka jatkaa samalla tavalla. Myöskään päivän ${d} tuotto ei ole suurempi kuin \`best\`.`)
-              : t(`On day ${d}, the price is ${p}. The smallest price so far is still ${min}.`, `Päivänä ${d} hinta on ${p}. Halvin hinta tähän mennessä on yhä ${min}.`), drop && d ? 3 : d < 2 ? 2.4 : boring ? 0.8 : 1.6);
+        const gain = p - min, more = gain > best;
+        quiet = d < 2 || drop || more ? 0 : quiet + 1;
+        const long = d < 2 || drop || more ? 2.8 : quiet > 1 ? 0.8 : 2;
+        // Both steps of a day share their text.
+        const cap = d === 0 ? t(`Buying and selling on the same day gives us nothing. All we get from day 0 is a first value for \`${NAME}\`.`, `Ostaminen ja myyminen samana päivänä ei tuota mitään. Päivästä 0 saadaan vain ensimmäinen arvo muuttujalle \`${NAME}\`.`)
+          : drop ? t(`Day ${d} has the **lowest price so far**. Selling on this day would give us nothing, but the later days can now start from a lower line.`, `Päivänä ${d} hinta on **halvin tähän mennessä**. Myynti tänä päivänä ei tuota mitään, mutta myöhemmät päivät voivat käyttää uutta, halvempaa hintaa.`)
+            : more ? t(`Selling on day ${d} gives us the part of the column above the line. This is the **largest profit so far**.`, `Jos myymme päivänä ${d}, tuotto on viivan yläpuolinen osa pylväästä. Se on **suurin tuotto tähän mennessä**.`)
+              : t("The price isn't lower than before, nor does selling give us more than `best`. Nothing changes here.", "Hinta ei ole aiempaa halvempi, eikä myynti tuota enempää kuin `best`. Mikään ei muutu.");
+        step("min", d, cap, long);
         gains.push(gain);
         if (more) { best = gain; pair = [buy, d]; }
-        step("best", d, d === 0 ? t("If we buy and sell on the same day, we get nothing, so `best` stays at 0.", "Jos ostamme ja myymme samana päivänä, emme saa mitään, joten `best` pysyy arvossa 0.")
-          : boring && !drop ? F[F.length - 1].cap
-            : drop ? t("A sale on this day gives nothing. But the later days can now use the lower price.", "Myynti tänä päivänä ei tuota mitään. Myöhemmät päivät voivat kuitenkin käyttää uutta, halvempaa hintaa.")
-              : more ? t(`If we sell on day ${d}, the profit is ${minus(p, min)} = **${gain}**. This is the part of the column above the line, and it's the largest one so far.`, `Jos myymme päivänä ${d}, tuotto on ${minus(p, min)} = **${gain}**. Se on viivan yläpuolinen osa pylväästä, ja se on suurin tähän mennessä.`)
-                : t(`A sale on day ${d} gives ${minus(p, min)} = ${gain}. This isn't more than ${best}, so \`best\` stays as it is.`, `Myynti päivänä ${d} tuottaa ${minus(p, min)} = ${gain}. Se ei ole enemmän kuin ${best}, joten \`best\` ei muutu.`), more ? 3.6 : d === 0 ? 2.6 : boring ? 0.9 : drop ? 3 : 2.6);
+        step("best", d, cap, long);
       });
       step("end", -1, pair
-        ? t(`The largest profit is **${best}**: we buy on day ${pair[0]} and sell on day ${pair[1]}. The loop looked at each day only once.`, `Suurin tuotto on **${best}**. Osake ostetaan päivänä ${pair[0]} ja myydään päivänä ${pair[1]}. Silmukka katsoi jokaista päivää vain kerran.`)
-        : t("The price never goes up, so it's best not to buy at all, and the answer is **0**.", "Hinta ei nouse koskaan, joten osaketta ei kannata ostaa lainkaan, ja vastaus on **0**."));
+        ? t(`We should buy on day ${pair[0]} and sell on day ${pair[1]}. To find this out, the loop had to look at every day only **once**.`, `Suurin tuotto on **${best}**. Osake ostetaan päivänä ${pair[0]} ja myydään päivänä ${pair[1]}. Silmukka katsoi jokaista päivää vain kerran.`)
+        : t("The price never goes up. In this case, it's best not to buy at all, which means that the answer is **0**.", "Hinta ei nouse koskaan, joten osaketta ei kannata ostaa lainkaan, ja vastaus on **0**."));
       return F;
     }
 
@@ -115,7 +113,7 @@ for sell_day in range(n):
      Each arc is one pair. The arcs of the present 1 are shapes of the board. The older ones are thin lines below them,
      because a string of 64 bits has about 500 pairs. */
   V.register("bit-pairs", (fig) => {
-    const ui = V.frame(fig, { title: t("How many pairs end at this 1?", "Montako paria päättyy tähän ykköseen?"), split: true });
+    const ui = V.frame(fig, { title: t("Pairs that end at a 1", "Montako paria päättyy tähän ykköseen?"), split: true });
     const W = 860, TOP = 180, HIGH = 46, ROW = 312, board = new Board(ui, W, 338, { min: 620 });
     const program = new Program(ui, {
       cpp: `
@@ -153,24 +151,21 @@ for bit in bits:
     }
     function steps() {
       const F = [], n = bits.length, fast = n > 8, terms = [];
-      let zeros = 0, result = 0, seen = [0, 0];
-      F.push({ at: -1, zeros, result, terms: [], hold: 3.6, cap: t("Each arc is a pair with a 0 on the left and a 1 on the right. We want to know how many there are.", "Jokainen kaari on pari, jossa vasemmalla on 0 ja oikealla 1. Haluamme tietää, montako niitä on.") });
+      let zeros = 0, result = 0;
+      const seen = [0, 0];
+      F.push({ at: -1, zeros, result, terms: [], hold: 3.6, cap: t("Each arc is a pair, with a 0 on the left and a 1 on the right. We'd like to count them without looking at them one by one.", "Jokainen kaari on pari, jossa vasemmalla on 0 ja oikealla 1. Haluamme tietää, montako niitä on.") });
       bits.forEach((bit, i) => {
-        const first = seen[bit]++ < 2;
-        let cap;
-        if (!bit) { zeros++; cap = seen[0] === 1 ? t("This bit is 0. It forms a pair with each 1 that comes later. For now, it's enough to count it, so `zeros` goes up by 1.", "Tämä bitti on 0. Se muodostaa parin jokaisen myöhemmän ykkösen kanssa. Nyt riittää laskea se mukaan, joten `zeros` kasvaa yhdellä.") : t(`This is another 0, so \`zeros\` is now ${zeros}.`, `Tämäkin bitti on 0, joten \`zeros\` on nyt ${zeros}.`); } else {
-          result += zeros; terms.push(zeros);
-          cap = !zeros ? t("This bit is 1, but there is no 0 before it. No pair ends here.", "Tämä bitti on 1, mutta sitä ennen ei ole yhtään nollaa. Tähän ei pääty yhtään paria.")
-            : seen[1] === 1 || zeros === 1 ? t(`This bit is 1, and ${zeros === 1 ? "there is one 0" : `there are ${zeros} zeros`} before it. So ${zeros === 1 ? "one pair ends" : `${zeros} pairs end`} here, and \`result\` goes up by ${zeros}.`, `Tämä bitti on 1, ja sitä ennen on ${zeros === 1 ? "yksi nolla" : `${zeros} nollaa`}. Siksi tähän päättyy ${zeros === 1 ? "yksi pari" : `${zeros} paria`}, ja \`result\` kasvaa luvulla ${zeros}.`)
-              : first ? t(`There are ${zeros} zeros before this 1, so **${zeros} pairs** end here. The loop doesn't look for them again. It only adds the number \`zeros\`.`, `Ennen tätä ykköstä on ${zeros} nollaa, joten tähän päättyy **${zeros} paria**. Silmukka ei etsi niitä uudestaan. Se vain lisää luvun \`zeros\`.`)
-                : t(`There are ${zeros} zeros before this 1, so ${zeros} more pairs end here.`, `Ennen tätä ykköstä on ${zeros} nollaa, joten tähän päättyy ${zeros} paria lisää.`);
-        }
-        if (fast) cap = t("Each 0 makes `zeros` larger by 1, and each 1 adds all of its pairs to `result` in a single step.", "Jokainen 0 kasvattaa muuttujaa `zeros` yhdellä, ja jokainen 1 lisää kaikki parinsa muuttujaan `result` yhdellä askeleella.");
-        F.push({ at: i, zeros, result, terms: terms.slice(), cap, hold: fast ? 10 / n : seen[bit] === 1 ? 3 : first && bit ? 3.8 : 1.7 });
+        const first = !seen[bit]++;
+        if (bit) { result += zeros; terms.push(zeros); } else zeros++;
+        const cap = fast || !first ? t("Every 0 is counted, and every 1 adds all of its pairs to `result` in a single step.", "Jokainen 0 lasketaan mukaan, ja jokainen 1 lisää kaikki parinsa muuttujaan `result` yhdellä askeleella.")
+          : !bit ? t("A 0 forms a pair with every 1 that comes later. For now, all we have to do is count it.", "Nolla muodostaa parin jokaisen myöhemmän ykkösen kanssa. Nyt riittää, että se lasketaan mukaan.")
+            : zeros ? t("This 1 forms a pair with every 0 before it. We know how many there are: it's simply the value of `zeros`, which we add to `result`.", "Tämä 1 muodostaa parin jokaisen sitä edeltävän nollan kanssa. Niiden määrä on muuttujassa `zeros`, joka lisätään muuttujaan `result`.")
+              : t("There's no 0 before this 1, which means that no pair ends here.", "Ennen tätä ykköstä ei ole yhtään nollaa, joten tähän ei pääty yhtään paria.");
+        F.push({ at: i, zeros, result, terms: terms.slice(), cap, hold: fast ? 10 / n : first ? 3 : 1.7 });
       });
       F.push({ at: n, zeros, result, terms, end: true, cap: n <= 8 && terms.length > 1
-        ? t(`The ones add ${nb(terms.join(" + "))}, so there are **${plural(result, "pair")}**. The loop took ${n} steps, and it never looked at a single pair.`, `Ykköset lisäävät ${nb(terms.join(" + "))}, joten pareja on **${result}**. Silmukka suoritti ${n} askelta eikä katsonut yhtäkään paria erikseen.`)
-        : t(`There are **${plural(result, "pair")}**, and the loop took ${n} steps. If the string is twice as long, there are about four times as many pairs, but only twice as many steps.`, `Pareja on **${comma(result)}**, ja silmukka suoritti ${n} askelta. Kun jonon pituus kaksinkertaistuu, pareja on noin neljä kertaa niin monta, mutta askelia vain kaksi kertaa niin monta.`) });
+        ? t(`We've found **${plural(result, "pair")}** in only ${n} steps. The loop has never looked at a single one of them.`, `Ykköset lisäävät ${nb(terms.join(" + "))}, joten pareja on **${result}**. Silmukka suoritti ${n} askelta eikä katsonut yhtäkään paria erikseen.`)
+        : t("A string of twice this length has about four times as many pairs. The loop, however, only needs **twice as many steps**.", `Pareja on **${comma(result)}**, ja silmukka suoritti ${n} askelta. Kun jonon pituus kaksinkertaistuu, pareja on noin neljä kertaa niin monta, mutta askelia vain kaksi kertaa niin monta.`) });
       return F;
     }
 
@@ -218,7 +213,7 @@ for bit in bits:
      The columns stand between the elements: sums[k] is at the left edge of element k. So the two ends of a part of the
      list stand exactly above the two columns that we have to subtract. */
   V.register("prefix-sums", (fig) => {
-    const ui = V.frame(fig, { title: t("How can one subtraction give the sum?", "Miten yksi vähennyslasku antaa summan?"), split: true });
+    const ui = V.frame(fig, { title: t("The sum of a part from two prefix sums", "Miten yksi vähennyslasku antaa summan?"), split: true });
     const board = new Board(ui, 860, 386, { min: 620 });
     const program = new Program(ui, {
       cpp: `
@@ -240,18 +235,16 @@ part = sums[b + 1] - sums[a]  §ask`,
     const U = 8.2, BASE = 318, W = 42, TOP = 52, X = (k) => 116 + 84 * k, Y = (v) => BASE - U * v, mid = (i) => X(i) + 42;
     let a = 2, b = 5, player = null;
 
-    const F = [{ what: "build", k: 0, line: "zero", hold: 3, cap: t("The prefix sums stand between the elements. The first one is 0, because there are no elements on its left.", "Alkusummat ovat alkioiden väleissä. Ensimmäinen on 0, koska sen vasemmalla puolella ei ole yhtään alkiota.") }];
-    LIST.forEach((x, i) => F.push({ what: "build", k: i + 1, line: "add", hold: i === 0 || x < 0 ? 3.2 : i < 3 ? 1.9 : 1.2, cap: i === 0 ? t("The next prefix sum is the one before it plus the element between them.", "Seuraava alkusumma on edellinen alkusumma, johon lisätään niiden välissä oleva alkio.")
-      : x < 0 ? t(`The element ${num(x)} is negative, so the sum gets smaller, from ${SUMS[i]} to ${SUMS[i + 1]}.`, `Alkio ${num(x)} on negatiivinen, joten summa pienenee arvosta ${SUMS[i]} arvoon ${SUMS[i + 1]}.`)
-        : i < 3 ? t(`The sum of the first ${i + 1} elements is ${nb(`${SUMS[i]} + ${x} = ${SUMS[i + 1]}`)}.`, `Ensimmäisten ${i + 1} alkion summa on ${nb(`${SUMS[i]} + ${x} = ${SUMS[i + 1]}`)}.`)
-          : t("Each element is added only once, so all prefix sums together take O(n) time.", "Jokainen alkio lisätään vain kerran, joten kaikkien alkusummien laskeminen vie yhteensä aikaa O(n).") }));
+    const F = [{ what: "build", k: 0, line: "zero", hold: 3, cap: t("Let's place the prefix sums between the elements. The first one is 0, because there's nothing to its left.", "Alkusummat ovat alkioiden väleissä. Ensimmäinen on 0, koska sen vasemmalla puolella ei ole yhtään alkiota.") }];
+    const add = t("For the next prefix sum, we add the element in between. Since every element is added only once, all prefix sums together take O(n) time.", "Seuraava alkusumma saadaan lisäämällä välissä oleva alkio. Jokainen alkio lisätään vain kerran, joten kaikkien alkusummien laskeminen vie yhteensä aikaa O(n).");
+    LIST.forEach((x, i) => F.push({ what: "build", k: i + 1, line: "add", hold: i < 3 ? 1.9 : 1.2, cap: add }));
     F.push({ what: "right", k: n, line: "ask", hold: 3.4 }, { what: "left", k: n, line: "ask", hold: 3.6 }, { what: "ask", k: n, line: "ask" });
     function words(f) {
       if (f.cap) return f.cap;
       const right = SUMS[b + 1], left = SUMS[a], part = right - left;
-      if (f.what === "right") return t(`What's the sum from index ${a} to index ${b}? The column at the right end of this part is the sum of everything before it, ${right}.`, `Mikä on summa indeksistä ${a} indeksiin ${b}? Osan oikeassa reunassa oleva pylväs on kaiken sitä edeltävän summa, ${right}.`);
-      if (f.what === "left") return a ? t(`This is too much, because it also has the elements before index ${a}. Their sum is the column at the left end, ${left}.`, `Tämä on liikaa, koska mukana ovat myös alkiot ennen indeksiä ${a}. Niiden summa on vasemmassa reunassa oleva pylväs, ${left}.`) : t("There's nothing before index 0, so the column at the left end is 0.", "Ennen indeksiä 0 ei ole mitään, joten vasemmassa reunassa oleva pylväs on 0.");
-      return t(`We subtract it, and what's left is the sum of the part, ${minus(right, left)} = **${num(part)}**. This takes O(1) time, no matter how long the part is.`, `Kun se vähennetään, jäljelle jää osan summa, ${minus(right, left)} = **${num(part)}**. Aikaa kuluu O(1), oli osa kuinka pitkä tahansa.`);
+      if (f.what === "right") return t((a ? `Now we want the sum from index ${a} to index ${b}. The prefix sum at the right end is too large: it also contains everything before index ${a}.` : `Now we want the sum from index 0 to index ${b}. The prefix sum at the right end contains exactly these elements.`), `Mikä on summa indeksistä ${a} indeksiin ${b}? Osan oikeassa reunassa oleva pylväs on kaiken sitä edeltävän summa, ${right}.`);
+      if (f.what === "left") return a ? t("We know this surplus as well. It's the prefix sum at the left end of the part.", `Tämä on liikaa, koska mukana ovat myös alkiot ennen indeksiä ${a}. Niiden summa on vasemmassa reunassa oleva pylväs, ${left}.`) : t("There's nothing before index 0, so the prefix sum at the left end is 0.", "Ennen indeksiä 0 ei ole mitään, joten vasemmassa reunassa oleva pylväs on 0.");
+      return t("A single subtraction leaves us with the sum of the part. This takes only **O(1)** time, no matter how long the part is.", `Kun se vähennetään, jäljelle jää osan summa, ${minus(right, left)} = **${num(part)}**. Aikaa kuluu O(1), oli osa kuinka pitkä tahansa.`);
     }
 
     function draw(f, instant) {
@@ -289,7 +282,7 @@ part = sums[b + 1] - sums[a]  §ask`,
       program.set(f.line);
       ui.setCaption(words(f));
     }
-    player = film(fig, F, 900, draw);
+    player = film(fig, F, 900, draw, words);
     board.drag((key, x) => {
       const k = Math.max(0, Math.min(n, Math.round((x - X(0)) / 84))), [from, to] = key === "ha" ? [Math.min(k, b), b] : [a, Math.max(k - 1, a)];
       if (from === a && to === b) return;
@@ -305,7 +298,7 @@ part = sums[b + 1] - sums[a]  §ask`,
      The width of a block is the length of the leg, and the bar below the window shows its length next to the limit. Each
      move of `left` or `right` puts a token into its row, and a row has only n places. */
   V.register("sliding-window", (fig) => {
-    const ui = V.frame(fig, { title: t("When does the left side have to move?", "Milloin vasemman reunan pitää siirtyä?"), split: true });
+    const ui = V.frame(fig, { title: t("The longest walk within a limit", "Milloin vasemman reunan pitää siirtyä?"), split: true });
     const board = new Board(ui, 860, 374, { min: 620 });
     const program = new Program(ui, {
       cpp: `
@@ -334,25 +327,26 @@ for right in range(n):
       const F = [];
       let left = 0, length = 0, best = 0, walk = null, outs = 0, long = 0;
       const step = (what, right, lines, cap, hold) => F.push({ what, left, right, length, best, walk, outs, lines, cap, hold });
-      step("start", -1, [], t(`Each block is one leg of the trail, and its width is the length in kilometres. We want to walk as many legs in a row as possible, but at most ${km(limit)}.`, `Jokainen lohko on yksi polun osuus, ja lohkon leveys kertoo osuuden pituuden. Haluamme kävellä mahdollisimman monta peräkkäistä osuutta, mutta enintään ${km(limit)}.`), 4);
+      step("start", -1, [], t(`Each block is one leg of a trail, as wide as the leg is long. We want to walk as many legs in a row as possible, but not more than ${km(limit)}.`, `Jokainen lohko on yksi polun osuus, ja lohkon leveys kertoo osuuden pituuden. Haluamme kävellä mahdollisimman monta peräkkäistä osuutta, mutta enintään ${km(limit)}.`), 4);
       for (let right = 0; right < n; right++) {
         length += LEGS[right];
         const over = length > limit, take = () => { const more = right - left + 1 > best; if (more) { best = right - left + 1; walk = [left, right]; } return more; };
-        const good = (more) => (more && right > 1 ? t(` It has ${legs(best)}, which is the best so far.`, ` Siinä on ${legs(best)}, mikä on eniten tähän mennessä.`) : "");
-        if (!over) { const more = take(); step("add", right, ["add", "best"], (right === 0 ? t(`The walk begins with the first leg, and it's ${km(length)} long.`, `Kävely alkaa ensimmäisestä osuudesta, ja sen pituus on ${km(length)}.`) : t(`The right side moves on by one leg. The walk is now ${km(length)} long, and this is short enough.`, `Oikea reuna siirtyy yhden osuuden eteenpäin. Kävelyn pituus on nyt ${km(length)}, mikä ei ole liikaa.`)) + good(more), right < 2 || more ? 2.6 : 2); continue; }
+        // Until the walk is too long for the first time, and after that, the same words stay for many steps.
+        const early = t("As long as the walk isn't too long, its right side moves on, one leg at a time.", "Niin kauan kuin kävely ei ole liian pitkä, sen oikea reuna siirtyy osuus kerrallaan eteenpäin.");
+        const later = t("From now on, it's always the same: the right side moves on, and the left side follows when the walk gets too long.", "Sama jatkuu loppuun asti: oikea reuna siirtyy eteenpäin, ja vasen seuraa sitä, kun kävely on liian pitkä.");
+        if (!over) { const more = take(); step("add", right, ["add", "best"], long ? later : early, right < 2 || more ? 2 : 1.6); continue; }
         long++;
-        step("over", right, ["add"], long === 1 ? t(`With the next leg, the walk is ${km(length)} long. This is **too much**, so the left side has to move.`, `Seuraavan osuuden kanssa kävelyn pituus on ${km(length)}. Se on **liikaa**, joten vasemman reunan pitää siirtyä.`) : t(`The right side moves on, and now the walk is too long again, ${km(length)}.`, `Oikea reuna siirtyy, ja kävely on taas liian pitkä, ${km(length)}.`), long === 1 ? 3.6 : 2);
-        for (let q = 0; length > limit; q++) {
+        const cap = long > 1 ? later : t("Now the walk is **too long**. We leave out legs on the left until it's short enough again.", "Nyt kävely on **liian pitkä**. Jätämme vasemmalta osuuksia pois, kunnes se on taas tarpeeksi lyhyt.");
+        step("over", right, ["add"], cap, long === 1 ? 3 : 1.6);
+        for (; length > limit; ) {
           length -= LEGS[left]; left++; outs++;
-          const fits = length <= limit, more = fits && take();
-          step(fits ? "add" : "over", right, fits ? ["while", "out", "best"] : ["while", "out"], (left > right ? t("This leg alone is longer than the limit, so the window is empty.", "Jo tämä osuus yksinään on liian pitkä, joten ikkuna on tyhjä.")
-            : !fits ? t(`We leave out the first leg, but ${km(length)} is still too much.`, `Jätämme ensimmäisen osuuden pois, mutta ${km(length)} on vieläkin liikaa.`)
-              : q ? t(`We leave out one more leg, and now the walk is short enough, ${km(length)}.`, `Jätämme vielä yhden osuuden pois, ja nyt kävely on tarpeeksi lyhyt, ${km(length)}.`)
-                : t(`We leave out the first leg, and the walk is short enough again, ${km(length)}.`, `Jätämme ensimmäisen osuuden pois, ja kävely on taas tarpeeksi lyhyt, ${km(length)}.`)) + good(more), long === 1 ? 3 : 2);
+          const fits = length <= limit;
+          if (fits) take();
+          step(fits ? "add" : "over", right, fits ? ["while", "out", "best"] : ["while", "out"], left > right ? t("This leg alone is longer than the limit, which leaves us with an empty window.", "Jo tämä osuus yksinään on liian pitkä, joten ikkuna on tyhjä.") : cap, long === 1 ? 3 : 1.6);
         }
       }
-      step("end", n - 1, [], best ? t(`The best walk has **${legs(best)}**. The right side moved ${n} times and the left side ${outs === 1 ? "once" : plural(outs, "time")}. They never go back, so each of them can move at most ${n} times.`, `Parhaassa kävelyssä on **${legs(best)}**. Oikea reuna siirtyi ${n} kertaa ja vasen ${plural(outs, "kerran", "kertaa")}. Kumpikaan ei koskaan palaa taaksepäin, joten molemmat siirtyvät enintään ${n} kertaa.`)
-        : t("Every leg is longer than the limit, so we can't walk at all.", "Jokainen osuus on liian pitkä, joten emme voi kävellä lainkaan."));
+      step("end", n - 1, [], best ? t(`The best walk has **${legs(best)}**. Since neither side ever goes back, each of them can move at most ${n} times.`, `Parhaassa kävelyssä on **${legs(best)}**. Oikea reuna siirtyi ${n} kertaa ja vasen ${plural(outs, "kerran", "kertaa")}. Kumpikaan ei koskaan palaa taaksepäin, joten molemmat siirtyvät enintään ${n} kertaa.`)
+        : t("Every single leg is longer than the limit, so we can't walk at all.", "Jokainen osuus on liian pitkä, joten emme voi kävellä lainkaan."));
       return F;
     }
 
@@ -394,7 +388,7 @@ for right in range(n):
      Each bar below the list is a sublist that ends at i. Its key is the place where it begins, so a bar gets longer when
      i moves on and its sublist still has two values. The first and the last picture show all of these sublists. */
   V.register("two-values", (fig) => {
-    const ui = V.frame(fig, { title: t("Where can the sublist begin?", "Mistä osalista voi alkaa?"), split: true });
+    const ui = V.frame(fig, { title: t("Sublists with exactly two values", "Mistä osalista voi alkaa?"), split: true });
     const board = new Board(ui, 860, 320, { min: 640 });
     const program = new Program(ui, {
       cpp: `
@@ -426,28 +420,28 @@ for i in range(1, n):
       const new_ = (key) => (done[key] ? false : (done[key] = true));
       const count = (i) => { result += a - b; counts.push(a - b); shown = { i, a, b }; for (let s = b + 1; s <= a; s++) every.push([s, i]); };
       every = [];
-      step(-1, [], t("Each bar is a sublist with exactly two different values. For each index `i`, we ask how many of them end there. At the beginning, `a` and `b` stand in front of the list.", "Jokainen palkki on osalista, jossa on tasan kaksi eri lukua. Kysymme jokaisessa kohdassa `i`, montako niistä päättyy siihen. Alussa `a` ja `b` ovat listan edessä."), 4.8);
+      step(-1, [], t("Each bar is a sublist with exactly two different values. For every index `i`, we'd like to know how many of them end there. This is what `a` and `b` are for.", "Jokainen palkki on osalista, jossa on tasan kaksi eri lukua. Kysymme jokaisessa kohdassa `i`, montako niistä päättyy siihen. Alussa `a` ja `b` ovat listan edessä."), 4.8);
       for (let i = 1; i < n; i++) {
         const v = list[i];
         if (v === list[i - 1]) {
           count(i);
-          step(i, ["if", "add"], a < 0 ? t("All values so far are the same, so no sublist with two values ends here.", "Kaikki luvut tähän asti ovat samoja, joten tähän ei pääty yhtään sopivaa osalistaa.")
-            : t(`The value is ${v} again. So \`a\` and \`b\` stay where they are, and ${a - b === 1 ? "one sublist ends" : `${a - b} sublists end`} here too.`, `Luku on taas ${v}. Siksi \`a\` ja \`b\` pysyvät paikallaan, ja tähänkin päättyy ${lists(a - b)}.`), new_("same") ? 3.4 : 2.4);
+          step(i, ["if", "add"], a < 0 ? t("So far, all values are the same. No sublist with two values can end here.", "Kaikki luvut tähän asti ovat samoja, joten tähän ei pääty yhtään sopivaa osalistaa.")
+            : t(`The ${v} is repeated, so neither \`a\` nor \`b\` has to move. Just as many sublists end here as at the index before.`, `Luku ${v} toistuu, joten \`a\` ja \`b\` pysyvät paikallaan. Tähän päättyy yhtä monta osalistaa kuin edelliseen kohtaan.`), new_("same") ? 3.4 : 2.4);
           continue;
         }
         const far = a >= 0 && v !== list[a], slow = new_(`move${far}`) || i > 5;
-        step(i, far || a < 0 ? ["if"] : ["if", "if2"], a < 0 ? t(`The value ${v} at index ${i} is different from the one before it.`, `Kohdassa ${i} on luku ${v}, joka on eri kuin edellinen.`)
-          : far ? t(`The value ${v} is different from the one before it, and also from the value at \`a\`, which is ${list[a]}.`, `Luku ${v} on eri kuin edellinen ja myös eri kuin kohdan \`a\` luku ${list[a]}.`)
-            : t(`The value ${v} is different from the one before it, but it's **the same as the value at \`a\`**.`, `Luku ${v} on eri kuin edellinen, mutta **sama kuin kohdan \`a\` luku**.`), slow ? 3.4 : 1.8);
-        if (far) { b = a; step(i, ["b"], t("A sublist that begins at `a` would now have three different values. So `b` moves to this place.", "Kohdasta `a` alkavassa osalistassa olisi nyt kolme eri lukua. Siksi `b` siirtyy tähän kohtaan."), slow ? 3.4 : 1.8, { was: a }); }
-        const stays = !far && a >= 0;
+        // All steps of an index share their text.
+        const cap = a < 0 ? t(`The ${v} is the second value. A sublist that ends here has to begin at the last index with the first value, or further to the left. This index becomes \`a\`.`, `Luku ${v} on toinen arvo. Tähän päättyvän osalistan pitää alkaa viimeistään viimeisestä kohdasta, jossa on ensimmäinen arvo. Tämä kohta on \`a\`.`)
+          : far ? t(`The ${v} is a third value. A sublist that ends here can't reach back to the old \`a\` any more, so \`b\` takes over this place. Then \`a\` moves on.`, `Luku ${v} on kolmas arvo. Tähän päättyvä osalista ei voi enää ulottua vanhaan kohtaan \`a\`, joten \`b\` siirtyy siihen. Sen jälkeen \`a\` siirtyy eteenpäin.`)
+            : t(`The ${v} is the value that we already have at \`a\`. The sublists can still begin anywhere behind \`b\`, and only \`a\` has to move.`, `Luku ${v} on sama kuin kohdassa \`a\`. Osalistat voivat yhä alkaa mistä tahansa kohdan \`b\` jälkeen, ja vain \`a\` siirtyy.`);
+        step(i, far || a < 0 ? ["if"] : ["if", "if2"], cap, slow ? 2.4 : 1.6);
+        if (far) { b = a; step(i, ["b"], cap, slow ? 2.4 : 1.6, { was: a }); }
         a = i - 1;
-        step(i, ["a"], stays ? t(`So \`b\` stays where it is, and only \`a\` moves, to index ${a}.`, `Siksi \`b\` pysyy paikallaan, ja vain \`a\` siirtyy kohtaan ${a}.`) : t(`The last index with another value is now ${a}, so \`a\` moves there.`, `Viimeinen kohta, jossa on eri luku, on nyt ${a}, joten \`a\` siirtyy siihen.`), slow ? 2.8 : 1.6);
+        step(i, ["a"], cap, slow ? 2.4 : 1.6);
         count(i);
-        step(i, ["add"], a - b === 1 ? t(`A sublist that ends at index ${i} can only begin at index ${a}. This is ${minus(a, b)} = **1** sublist.`, `Kohtaan ${i} päättyvä osalista voi alkaa vain kohdasta ${a}. Osalistoja on ${minus(a, b)} = **1**.`)
-          : t(`A sublist that ends at index ${i} can begin at ${a - b === 2 ? `index ${b + 1} or ${a}` : `any index from ${b + 1} to ${a}`}. These are ${minus(a, b)} = **${a - b}** sublists.`, `Kohtaan ${i} päättyvä osalista voi alkaa ${a - b === 2 ? `kohdasta ${b + 1} tai ${a}` : `mistä tahansa kohdasta väliltä ${b + 1}\u2013${a}`}. Osalistoja on ${minus(a, b)} = **${a - b}**.`), slow ? 3.4 : 2.2);
+        step(i, ["add"], cap, slow ? 2.4 : 1.6);
       }
-      step(n, [], t(`Altogether, there are **${lists(result)}** with two different values. The loop goes through the list once, and all it needs are \`a\` and \`b\`.`, `Yhteensä osalistoja, joissa on kaksi eri lukua, on **${result}**. Silmukka käy listan läpi kerran ja tarvitsee vain muuttujat \`a\` ja \`b\`.`), 1);
+      step(n, [], t(`Altogether, there are **${lists(result)}** with two different values. To find them in a single pass, the loop needed nothing but \`a\` and \`b\`.`, `Yhteensä osalistoja, joissa on kaksi eri lukua, on **${result}**. Silmukka käy listan läpi kerran ja tarvitsee vain muuttujat \`a\` ja \`b\`.`), 1);
       return F;
     }
 
@@ -492,7 +486,7 @@ for i in range(1, n):
      show the sums of all sublists as a map. A column of the map has the sublists with the same end, and the loop takes
      only the best one of each column. */
   V.register("largest-sum", (fig) => {
-    const ui = V.frame(fig, { title: t("When is it better to begin again?", "Milloin kannattaa aloittaa alusta?"), split: true });
+    const ui = V.frame(fig, { title: t("The largest sum that ends here", "Milloin kannattaa aloittaa alusta?"), split: true });
     const board = new Board(ui, 860, 376, { min: 620 });
     const program = new Program(ui, {
       cpp: `
@@ -538,23 +532,21 @@ for x in numbers:
     function steps() {
       const F = [], R = run(view === "big" ? long : list), last = R[R.length - 1];
       if (view === "loop") {
-        const done = {}, new_ = (key) => (done[key] ? false : (done[key] = true));
-        F.push({ i: -1, R, lines: [], hold: 4, cap: t("We look for the sublist with the largest sum. For each number, the loop finds the best sublist that **ends there**.", "Etsimme osalistan, jonka summa on suurin. Silmukka laskee jokaisen luvun kohdalla parhaan osalistan, joka **päättyy siihen**.") });
+        F.push({ i: -1, R, lines: [], hold: 4, cap: t("We want the sublist with the largest sum. For every number, the loop finds the best sublist that **ends there**. The best of these is the answer.", "Etsimme osalistan, jonka summa on suurin. Silmukka laskee jokaisen luvun kohdalla parhaan osalistan, joka **päättyy siihen**.") });
         R.forEach((q, i) => {
-          const good = q.more && i ? t(" This is the largest sum so far.", " Se on suurin summa tähän mennessä.") : "", slow = new_(`${q.again}${q.sum < 0}`);
-          F.push({ i, R, lines: q.more ? ["sum", "best"] : ["sum"], hold: slow ? 3.8 : q.more ? 2.4 : 1.8, cap: i === 0 ? t(`At the first number, there's only one sublist, and its sum is ${num(q.sum)}.`, `Ensimmäisen luvun kohdalla on vain yksi osalista, ja sen summa on ${num(q.sum)}.`)
-            : q.again ? t(`The sum so far is ${num(q.before)}, and this would only make the new sum smaller. So the old sublist is left out, and we **begin again** with ${num(q.x)}.`, `Summa on tähän mennessä ${num(q.before)}, ja se vain pienentäisi uutta summaa. Siksi vanha osalista jää pois, ja **aloitamme alusta** luvusta ${num(q.x)}.`) + good
-              : q.sum < 0 ? t(`The sublist goes on with ${num(q.x)}, and its sum is ${plus(q.before, q.x)} = ${num(q.sum)}. The sum is now negative.`, `Osalista jatkuu luvulla ${num(q.x)}, ja sen summa on ${plus(q.before, q.x)} = ${num(q.sum)}. Summa on nyt negatiivinen.`)
-                : t(`The sum so far is ${q.before}. It isn't negative, so the sublist goes on, and the new sum is ${plus(q.before, q.x)} = ${q.sum}.`, `Summa on tähän mennessä ${q.before}. Se ei ole negatiivinen, joten osalista jatkuu, ja uusi summa on ${plus(q.before, q.x)} = ${q.sum}.`) + good });
+          F.push({ i, R, lines: q.more ? ["sum", "best"] : ["sum"], hold: q.more ? 2.2 : 1.8, cap: i === 0 ? t("At the first number, there's no choice: the sublist consists of this number alone.", "Ensimmäisen luvun kohdalla ei ole vaihtoehtoja: osalistassa on vain tämä luku.")
+            : q.again ? t("A negative sum would only make the next one smaller. We therefore drop the old sublist and **begin again** with this number.", "Negatiivinen summa vain pienentäisi seuraavaa. Siksi vanha osalista jää pois, ja **aloitamme alusta** tästä luvusta.")
+              : q.sum < 0 ? t("The sublist goes on with the next number, which makes its sum **negative**.", "Osalista jatkuu seuraavalla luvulla, ja sen summa on nyt **negatiivinen**.")
+                : t("As long as the sum isn't negative, it's better to keep the old sublist and go on with it.", "Niin kauan kuin summa ei ole negatiivinen, vanha osalista kannattaa säilyttää ja sitä kannattaa jatkaa.") });
         });
-        F.push({ i: n, R, lines: [], cap: t(`The largest sum is **${num(last.best)}**, and its sublist ${last.pair[0] === last.pair[1] ? "has only this number" : `is ${part(R)}`}. For each number, the loop only had to compare two sums.`, `Suurin summa on **${num(last.best)}**, ja sen osalistassa on ${last.pair[0] === last.pair[1] ? "vain tämä luku" : `luvut ${part(R)}`}. Silmukka vertasi jokaisen luvun kohdalla vain kahta summaa.`) });
+        F.push({ i: n, R, lines: [], cap: t(`The largest sum is **${num(last.best)}**. For every number, the loop only had to compare two sums: one with the old sublist and one without it.`, `Suurin summa on **${num(last.best)}**, ja sen osalistassa on ${last.pair[0] === last.pair[1] ? "vain tämä luku" : `luvut ${part(R)}`}. Silmukka vertasi jokaisen luvun kohdalla vain kahta summaa.`) });
         return F;
       }
       const m = R.length, all = (m * (m + 1)) / 2, map = table(R.map((q) => q.x));
-      F.push({ i: -1, R, map, lines: [], hold: 4, cap: t(`Each cell is one of the ${comma(all)} sublists, and its colour is the sum. The sublists in the same column end at the same number.`, `Jokainen ruutu on yksi ${comma(all)} osalistasta, ja väri kertoo sen summan. Samassa sarakkeessa olevat osalistat päättyvät samaan lukuun.`) });
-      const walk = t("The loop goes from column to column, and in each one it finds the **best** cell. When the sum so far is negative, it goes down to a sublist with only one number.", "Silmukka kulkee sarakkeesta toiseen ja löytää jokaisesta **parhaan** ruudun. Kun summa on tähän mennessä negatiivinen, se siirtyy alas osalistaan, jossa on vain yksi luku.");
+      F.push({ i: -1, R, map, lines: [], hold: 4, cap: t(`Each cell is one of the ${comma(all)} sublists, coloured by its sum. All sublists in the same column end at the same number.`, `Jokainen ruutu on yksi ${comma(all)} osalistasta, ja väri kertoo sen summan. Samassa sarakkeessa olevat osalistat päättyvät samaan lukuun.`) });
+      const walk = t("Going from column to column, the loop finds the **best** cell in each of them. After a negative sum, it drops down to a sublist with only one number.", "Silmukka kulkee sarakkeesta toiseen ja löytää jokaisesta **parhaan** ruudun. Kun summa on tähän mennessä negatiivinen, se siirtyy alas osalistaan, jossa on vain yksi luku.");
       if (view === "map") R.forEach((q, i) => F.push({ i, R, map, lines: q.more ? ["sum", "best"] : ["sum"], hold: i ? 1.3 : 2.6, cap: walk })); else F.push({ i: m - 1, R, map, lines: ["sum", "best"], hold: 8.5, cap: walk, runs: true });
-      F.push({ i: m, R, map, lines: [], cap: t(`The largest sum is **${num(last.best)}**. The loop needed only ${m} of the ${comma(all)} sums, one for each column.`, `Suurin summa on **${num(last.best)}**. Silmukka tarvitsi vain ${m} summaa kaikkiaan ${comma(all)} summasta, yhden jokaisesta sarakkeesta.`) });
+      F.push({ i: m, R, map, lines: [], cap: t(`The best of these cells is the answer. To find it, the loop had to look at only ${m} of the ${comma(all)} sums.`, `Suurin summa on **${num(last.best)}**. Silmukka tarvitsi vain ${m} summaa kaikkiaan ${comma(all)} summasta, yhden jokaisesta sarakkeesta.`) });
       return F;
     }
 

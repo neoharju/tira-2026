@@ -4,7 +4,7 @@
    billboarded crisp 3D glyph labels, and HDR bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
+importScripts("./spectral-lib.js?v=71ac0b64d2", "./stage-lib.js?v=20d1b80dbe");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, NEWTON_SSR_GLSL, createTFParticles } = self.TiraSpectral;
@@ -436,8 +436,8 @@ void main() {
   const proj = new Float32Array(16), invProj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16);
 
   const stage = createStage({
-    name: "floors", w: 780, h: 430, antialias: true,
-    look: { levels: 3, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: true, dither: false },
+    name: "floors", w: 780, h: 430, antialias: true, smooth: false,
+    look: { levels: 3, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: "all", dither: false },
     programs: {
       solid: [SLAB_VS, SLAB_OPAQUE_FS], glass: [SLAB_VS, SLAB_GLASS_FS], fluid: [PIPE_VS, PIPE_FLUID_FS], shell: [PIPE_VS, PIPE_GLASS_FS],
       node: [NODE_VS, NODE_FS], shaft: [SHAFT_VS, SHAFT_FS], text: [TXT_VS, TXT_FS],
@@ -568,7 +568,7 @@ void main() {
   /* ---------------------------------------------------------------- the building
      The floors of glass, the pipes with the light in them, the stairs between the floors, the nodes, and all texts. */
   function build() {
-    const { weights, at, w0, w1, end, to, fi, labels } = scene, { gl, dpr, programs } = stage, { top } = cam;
+    const { weights, at, w0, w1, end, to, fi, labels } = scene, { gl, programs } = stage, { top } = cam, dpr = stage.dpr * stage.fine;
     const [solid, glass, fluid, shell, node, shaft, text] = Object.values(parts).map(({ copies }) => { copies.clear(); return copies; });
     const floors = Math.ceil(top - 0.004) + 1, gap = top > 1.5 ? 1.15 : 1.55;
     const floorY = (j) => (Math.min(j, top) - top * 0.5) * gap, { starts } = atlas;
@@ -644,7 +644,7 @@ void main() {
     const moving = step(dt), number = frames++;
     const jump = AXES.reduce((sum, k) => sum + Math.abs(cam[k] - shown[k]), 0);      // how far the camera went since the last picture
     let draws = 0;
-    if (stale || cam.top !== shown.top || clock !== shown.clock || stage.dpr !== shown.dpr) build();
+    if (stale || cam.top !== shown.top || clock !== shown.clock || stage.dpr * stage.fine !== shown.dpr) build();
     if (jump > 0 || stage.w !== shown.w || stage.h !== shown.h) aim();
 
     const draw = (name) => {

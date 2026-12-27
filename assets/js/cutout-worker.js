@@ -4,7 +4,7 @@
    transform-feedback contour photons via the shared stage pipeline. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
+importScripts("./spectral-lib.js?v=71ac0b64d2", "./stage-lib.js?v=20d1b80dbe");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, FULL_VS } = self.TiraSpectral;
@@ -673,7 +673,7 @@ void main() {
     w: 760,
     h: 420,
     antialias: true,
-    look: { levels: 3, knee: "1.8", exposure: "1.05", shoulder: [".18", ".88"], rim: "", clean: false, dither: false },
+    look: { levels: 3, knee: "1.8", exposure: "1.05", shoulder: [".18", ".88"], rim: "", clean: true, dither: false },
     programs: {
       caustic: [LOUPE_CAUSTIC_VS, LOUPE_CAUSTIC_FS],
       main: [FULL_VS, MAIN_FS],
@@ -769,7 +769,7 @@ void main() {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, distTex);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, T.caustic.tex);
-      gl.uniform2f(progs.main.u.uSize, T.main.w, T.main.h);
+      gl.uniform2f(progs.main.u.uSize, gl.canvas.width, gl.canvas.height);
       gl.uniform2fv(progs.main.u.uLoupe, loupe);
       gl.uniform2fv(progs.main.u.uMouse, mouseUV);
       gl.uniform1f(progs.main.u.uView, curView);
@@ -786,7 +786,7 @@ void main() {
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
         gl.useProgram(progs.tfDrw.p);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, distTex);
-        gl.uniform2f(progs.tfDrw.u.uSize, T.main.w, T.main.h);
+        gl.uniform2f(progs.tfDrw.u.uSize, gl.canvas.width, gl.canvas.height);
         gl.uniform1f(progs.tfDrw.u.uTime, stage.time);
         gl.bindVertexArray(tfState.drwVAO[tfState.idx]);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, TF_COUNT);

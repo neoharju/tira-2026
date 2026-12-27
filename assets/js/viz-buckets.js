@@ -19,7 +19,7 @@
   /* 4,096 keys with 16 digits. In each step, a counter takes one key of its line. Both ways run on the same clock: on the left,
      there's one histogram in the memory, and on the right, there are four blocks with a histogram in their shared memory. */
   register("block-histograms", (fig) => {
-    const N = 4096, D = 16, BLOCKS = 4, EACH = N / BLOCKS, ui = frame(fig, { title: "Who has to wait for a counter?" });
+    const N = 4096, D = 16, BLOCKS = 4, EACH = N / BLOCKS, ui = frame(fig, { title: "Two ways to count the digits" });
     const small = narrow(fig), W = small ? 430 : 860, H = 430, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x0: 6, pitch: 9.2, sm: 64, gap: 5, right: 159, size: 1.6, file: 1.7 } : { x0: 10, pitch: 23.2, sm: 107, gap: 8, right: 398, size: 2.3, file: 2.7 };
     const TOP = 34, HEAP = 330, BAND = 352, BASE = 408, LINE = 264, FOOT = 318;      // where the keys, the lines and the bars are
@@ -83,18 +83,19 @@
       board.draw(L, instant);
       const done = (list) => list.reduce((s, n) => s + taken(n, t), 0), merges = block.flat().filter(Boolean).length;      // atomic operations so far
       show([["step", comma(Math.max(0, t))], [small ? "in the memory" : "atomic operations in the memory", small ? `${comma(done(all))} and ${f.added ? merges : 0}` : `${comma(done(all))} left, ${f.added ? merges : 0} right`], ...(small ? [] : [["in the shared memory", comma(done(block.flat()))]])]);
-      ui.setCaption(words(f, long, short, merges));
+      ui.setCaption(words(f));
     }
-    const words = (f, long, short, merges) => {
-      if (f.t < 0) return keys.same ? "Now all 4,096 keys have the same digit." : "The colour of a key is its digit. On the left, all threads use one histogram in the memory of the GPU. On the right, each block has its own.";
-      if (f.t === 0) return keys.same ? "All keys want the same counter, so there's one long line on the left, and one in each block on the right." : `A counter takes one key at a time, so the keys wait in lines. The longest line has ${long} keys on the left, and only ${short} on the right.`;
-      if (f.t < short) return "In each step, every counter takes one key from its line: on the left in the memory of the GPU, and on the right in the shared memory.";
-      if (f.t === short) return `The blocks are done after ${comma(short)} steps, and until now they've only used their **shared memory**.`;
-      if (f.t === short + 4) return keys.same ? `Now each block adds its counters to the ones in the memory. All of them but one are 0, so there are only **${merges} atomic operations**.` : `Now each block adds its 16 counters to the ones in the memory. These are only **${merges} atomic operations**.`;
-      if (f.t < long) return "On the left, the keys are still waiting, because each of them needs an atomic operation in the memory of the GPU.";
-      return `Both histograms are the same. The memory has done 4,096 atomic operations for the left one, and ${merges} for the right one.`;
+    const words = (f) => {
+      const { long, short } = keys, merges = keys.block.flat().filter(Boolean).length;
+      if (f.t < 0) return keys.same ? "Now all 4,096 keys have the same digit." : "The colour of a key is its digit. On the left, all threads share one histogram in the memory of the GPU. On the right, every block has a histogram of its own.";
+      if (f.t === 0) return keys.same ? "All keys want the same counter. On the left, they form a single long line, and on the right, there's a line in every block." : "A counter only takes one key at a time, and the others must wait in a line. The lines on the right are shorter, since a block only counts its own keys.";
+      if (f.t < short) return "In every step, a counter takes one key from its line. On the left, this happens in the memory of the GPU, and on the right in the **shared memory**.";
+      if (f.t === short) return `The blocks are done after ${comma(short)} steps. Until now, they've only used their **shared memory**.`;
+      if (f.t === short + 4) return keys.same ? `Now every block adds its counters to the ones in the memory. All of them but one are 0, which only leaves **${merges} atomic operations**.` : `Now every block adds its 16 counters to the ones in the memory. This only takes **${merges} atomic operations**.`;
+      if (f.t < long) return "On the left, the keys are still waiting, since every one of them requires an atomic operation in the memory of the GPU.";
+      return `The two histograms agree. The left one took 4,096 atomic operations in the memory of the GPU, and the right one **only ${merges}**.`;
     };
-    player = film(fig, make(false), 400, draw);
+    player = film(fig, make(false), 400, draw, words);
     const T = tools(ui);
     T.toggle("Keys", [["random", "Random"], ["same", "All the same"]], "random", (k) => replay(player, make(k === "same")));
     if (reduced.matches) player.go(player.frames.findIndex((f) => f.paper), true); else player.playWhenVisible();
@@ -104,7 +105,7 @@
   /* 16 lanes vote with the three bits of their digits. The square (i, j) is in the column of lane i and in the row of lane j,
      and it has the colour of the digit of lane j. It stays bright as long as lane j may have the same digit as lane i. */
   register("same-digit", (fig) => {
-    const ui = frame(fig, { title: "Which lanes have the same digit?" }), small = narrow(fig), W = small ? 430 : 860, board = new Board(ui, W, 430), show = facts(ui.stage);
+    const ui = frame(fig, { title: "Lanes with the same digit" }), small = narrow(fig), W = small ? 430 : 860, board = new Board(ui, W, 430), show = facts(ui.stage);
     const LEFT = small ? 42 : 84, PITCH = (W - LEFT - 4) / 16, X = (i) => LEFT + (i + 0.5) * PITCH, Y = (j) => 88 + (j + 0.5) * 11, WORD = LEFT - (small ? 13 : 16), SLOT = (W - LEFT - 4) / 26.4;
     const GAPS = [4, 5, 3, 3, 3, 3, 2, 3], r = rng(7), bit = (d, b) => (d >> b) & 1, code = (d) => d.toString(2).padStart(3, "0");      // GAPS: places of other warps
     let digits = [3, 5, 3, 0, 7, 5, 3, 1, 0, 5, 3, 7, 2, 2, 5, 3], look = 6, S = null, player = null;
@@ -153,14 +154,14 @@
       ui.setCaption(WORDS[f.k](f));
     }
     const WORDS = {
-      start: () => "The squares below a lane are the lanes that may have the same **digit**. At the beginning, these are all 16.",
-      vote: (f) => `Vote ${f.b + 1}: each lane gives ${["its lowest bit", "its middle bit", "its highest bit"][f.b]}, and all lanes get a number with the bits of the whole warp.`,
-      keep: (f) => (f.b < 2 ? "A lane with a 1 keeps only the lanes with a 1, and a lane with a 0 only the ones with a 0. The other squares go dark." : "Now each column has only one colour. These are the lanes with the same digit. `warp_match_any` does all of this at once."),
-      before: () => "How many of these lanes come **before** this one? They are the bright squares above its own row.",
-      write: () => "Each key goes to the place `next[digit] + before`. Lanes with the same digit get different places, in the same order.",
-      move: () => "At the end, the first lane of each digit adds the number of its lanes to `next[digit]`. Then the next row of keys can come.",
+      start: () => "The squares in the column of a lane stand for the lanes that may have the same **digit**. At first, these are all 16 of them.",
+      vote: (f) => ["In the first vote, every lane gives its lowest bit. All of the lanes then get a number with the bits of the whole warp.", "In the second vote, the lanes give their middle bit.", "In the last vote, the lanes give their highest bit."][f.b],
+      keep: (f) => ["A lane with a 1 only keeps the lanes with a 1, and a lane with a 0 only those with a 0. The other squares go dark.", "Again, a lane only keeps the lanes that agree with it.", "Now every column has a single colour. These are the lanes with the same digit, and `warp_match_any` finds them all at once."][f.b],
+      before: () => "How many of these lanes come **before** the lane itself? They're the bright squares above its own row, which are now counted.",
+      write: () => "Every key goes to the place `next[digit] + before`. Keys with the same digit therefore get different places, **in the same order as before**.",
+      move: () => "Finally, the first lane of every digit moves `next[digit]` forward by the number of its lanes. This makes room for the next row of keys.",
     };
-    player = film(fig, make(), 1000, draw);
+    player = film(fig, make(), 1000, draw, (f) => WORDS[f.k](f));
     const T = tools(ui);
     const change = (list) => { digits = list; swap(player, make()); };
     const field = T.text("Digits", { value: digits.join(""), max: 16, width: small ? 10.5 : 12, clean: (v) => v.replace(/[^0-7]/g, "") }, (v) => { if (v) change([...v].map(Number)); });
@@ -180,7 +181,7 @@
      out, so the array still has this size, and the cache becomes smaller. A light to the memory needs three times as long as one
      to the cache. This is only a picture, and not a measured time. */
   register("random-access", (fig) => {
-    const ui = frame(fig, { title: "How fast are random accesses?" }), small = narrow(fig), W = small ? 430 : 860, H = 430, board = new Board(ui, W, H), show = facts(ui.stage);
+    const ui = frame(fig, { title: "Random accesses on our GPU" }), small = narrow(fig), W = small ? 430 : 860, H = 430, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 8, w: 350, lane: 14, strip: 42, cache: 72, array: 134, h: 100, cols: 119, rows: 34 } : { x: 14, w: 440, lane: 20, strip: 56, cache: 92, array: 196, h: 176, cols: 104, rows: 42 }, HIGH = (G.h * CACHE) / 8, N = G.cols * G.rows, MID = G.x + G.w / 2, SIDE = G.x + G.w + 12;
     const chartBox = small ? { x: 30, y: 280, w: 388, h: 112 } : { x: 574, y: 44, w: 272, h: 312 };
     const ax = chart({ ...chartBox, xs: [0.5, 1024], ys: [0.4, 100], logx: true, logy: true, xt: [0.5, 4, 32, 256], yt: small ? [1, 10, 100] : [0.5, 1, 2, 5, 10, 20, 50, 100], xf: size, xname: small ? "" : "size of the array", yname: small ? "billion operations in a second" : "billion operations in a second on our GPU" });
@@ -236,13 +237,16 @@
       const share = Math.min(1, CACHE / mb), part = share === 1 ? "100 %" : share < 0.01 ? "0.3 %" : `${Math.round(100 * share)} %`;
       const speed = ordered && mb <= CACHE ? null : ["loads in a second", `${ordered ? BANDWIDTH / 4 : f.rate[1].toFixed(1)} billion`];
       show(small ? [speed || ["sectors", 4]] : [["sectors for 32 loads", ordered ? 4 : new Set(loads).size], ["in the cache", `${part} of the array`], speed].filter(Boolean));
-      ui.setCaption(ordered ? "32 values next to each other are in only **4 sectors**. With 264 GB in a second, the memory can load 66 billion values."
-        : mb <= CACHE ? "The whole array is in the L2 cache, so every load (green) finds its sector there."
-          : mb === 4 ? "A quarter of the loads (red) now have to go on to the memory, and our GPU does less than half as many in a second."
-            : mb < 256 ? `Only ${part} of the array is in the cache, so most loads go on to the memory. The cache and the array have the same scale in this picture.`
-              : "The cache is tiny next to this array, and almost all loads go to the memory. On our GPU, this is about ten times slower.");
+      ui.setCaption(say(f));
     }
-    player = film(fig, RATES.map((rate, i) => ({ rate, i, hold: 3 })), 1000, draw);
+    function say({ rate: [mb] }) {
+      return mode === "order" ? "When the values are next to each other, 32 of them are in only **4 sectors**. At 264 GB/s, this amounts to 66 billion values in a second."
+        : mb <= CACHE ? "The whole array is in the L2 cache, where every load (green) finds its sector."
+        : mb === 4 ? "A quarter of the loads (red) must now go on to the memory. This alone makes them **less than half as fast** on our GPU."
+        : mb < 256 ? "By now, only a small part of the array is in the cache, and most loads go on to the memory. (The cache and the array are drawn at the same scale.)"
+        : "The cache is tiny compared with this array, and almost all loads go to the memory. On our GPU, this is about **ten times slower**.";
+    }
+    player = film(fig, RATES.map((rate, i) => ({ rate, i, hold: 3 })), 1000, draw, say);
     const T = tools(ui), again = () => { player.pause(); player.touched = true; draw(player.frames[player.i], false); };
     T.toggle("Places", [["random", "Random"], ["order", "In order"]], mode, (k) => { mode = k; again(); });
     T.button("The next warp", () => { turn++; again(); });
@@ -258,7 +262,7 @@
      the tile first. The sort is stable, so each key goes to the same place on both sides. On a phone, one side is above the
      other, and the keys fly from left to right. */
   register("tile-order", (fig) => {
-    const ui = frame(fig, { title: "Where do the 32 keys of a warp go?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 440 : 430, board = new Board(ui, W, H), show = facts(ui.stage);
+    const ui = frame(fig, { title: "The 32 keys of a warp" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 440 : 430, board = new Board(ui, W, H), show = facts(ui.stage);
     // `across` runs along a row of 32 keys, and `along` from the tile to the output.
     const G = small ? { wide: 180, tile: 8, side: 106, row: 136, out: 268, deep: 152 } : { wide: 416, tile: 32, side: 150, row: 208, out: 322, deep: 66 };
     const at = (s, across, along) => (small ? [along, 28 + s * 224 + across] : [s * 436 + 4 + across, along]), COLORS = 16;
@@ -328,17 +332,18 @@
       board.draw(L, instant);
       const mean = [SECTORS[bits][0], SECTORS[bits][level + 1]].map((v) => v.toFixed(1));
       show([["sectors on average", small ? `${mean[0]} and ${mean[1]}` : `${mean[0]} directly, ${mean[1]} after the sort`], ["best case", 4]]);
-      ui.setCaption(WORDS[f.k](T, mean));
+      ui.setCaption(say(f));
     }
+    const say = (f) => WORDS[f.k](256 << level, [SECTORS[bits][0], SECTORS[bits][level + 1]].map((v) => v.toFixed(1)));
     const WORDS = {
-      start: (T) => `A tile has ${comma(T)} keys, and each row of 32 keys belongs to one warp. The colour of a key is its digit. The output has a part for each digit.`,
-      sort: () => "On the right, the tile is in the shared memory of a block, and the block sorts it by the digit. This sort is **stable**.",
+      start: (T) => `This is a tile with ${comma(T)} keys. A row of 32 keys belongs to one warp, and the colour of a key is its digit. The output has a part for every digit.`,
+      sort: () => "On the right, a block first sorts the tile by the digit in its shared memory. This sort is **stable**.",
       take: () => "Now the warps store their keys, one row after the other.",
-      store: () => "On the left, a warp writes to many sectors. On the right, neighbours mostly have the same digit, and share a sector.",
-      end: (T, mean) => `Both outputs are the same. Without the sort, the memory moves ${mean[0]} bytes for each key of 4 bytes, and with it only **${mean[1]} bytes**.`,
+      store: () => "On the left, a warp writes to many different sectors. On the right, neighbouring keys mostly have the same digit and **share a sector**.",
+      end: (T, mean) => `Both outputs are the same. For a key of 4 bytes, the memory must move ${mean[0]} bytes without the sort, and only **${mean[1]} bytes** with it.`,
     };
     const best = (list) => list.findIndex((f) => f.paper);
-    player = film(fig, make(), 420, draw);
+    player = film(fig, make(), 420, draw, say);
     const T = tools(ui), change = () => { const list = make(); swap(player, list, best(list)); };
     T.slider("Keys in the tile", { min: 0, max: 5, value: level, format: (v) => comma(256 << v) }, (v) => { level = v; change(); });
     T.toggle("Digit", [[4, "4 bits"], [8, "8 bits"]], bits, (v) => { bits = v; change(); });
@@ -353,7 +358,7 @@
   register("one-sweep", (fig) => {
     const N = 4096, TILES = 16, EACH = N / TILES, D = 8, small = narrow(fig), W = small ? 430 : 860;
     let view = "one", player = null;
-    const ui = frame(fig, { title: "One sweep for each digit", tabs: [["one", "One sweep"], ["four", "Four sweeps"]], tab: view, onTab: (k) => { view = k; const list = make(); if (reduced.matches) swap(player, list); else { player.setFrames(list); player.touched = true; player.play(); } } });
+    const ui = frame(fig, { title: "The sweeps of a radix sort", tabs: [["one", "One sweep"], ["four", "Four sweeps"]], tab: view, onTab: (k) => { view = k; const list = make(); if (reduced.matches) swap(player, list); else { player.setFrames(list); player.touched = true; player.play(); } } });
     const board = new Board(ui, W, 430), show = facts(ui.stage), cloud = new Points(board, [0, 0, W, 430], { palette: range(D, (d) => ramp(d / 7)), size: 1, arc: 0.12 });
     const value = shuffle(range(N), rng(4)), digit = (i, k) => (value[i] >> (3 * k)) & 7, sweeps = [range(N)];      // sweeps[k]: the keys in their order after k sweeps
     for (let k = 0; k < 4; k++) sweeps.push(range(N).map((p) => sweeps[k][p]).map((i, p) => [digit(i, k), p, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((q) => q[2]));
@@ -395,13 +400,7 @@
         cloud.set({ x, y, c, size: big, delay }, { instant, time: 2.4 / pace });
         board.draw(four(f, instant), instant);
         show([["sweeps", f.done], ["bits in order", 3 * f.done], ["bytes for each key", 4 + 8 * f.done]]);
-        ui.setCaption([
-          "The height of a point is its key, and its colour is the lowest digit. To count all four digits, we've loaded each key once.",
-          "After the first sweep, the lowest digits are in order. The cloud looks the same as before, but its colours are sorted.",
-          "The second sweep sorts by the next digit, and it's stable. So now the lowest 6 bits are in order, and we see 64 flat lines.",
-          "After three sweeps, there are only 8 lines. Each of them has the keys with the same highest digit.",
-          "Now the array is sorted. Each key has moved **36 bytes**: 4 for the histograms, and 8 in each of the four sweeps.",
-        ][f.done]);
+        ui.setCaption(say(f));
         return;
       }
       const time = f.time, L = [];
@@ -429,7 +428,7 @@
       board.draw(L, instant);
       const done = range(TILES).filter((t) => time >= S.whole[t]), waits = range(TILES).filter((t) => S.look[t].at[time] && S.look[t].at[time].wait).length, looked = done.filter((t) => t);
       show([small ? ["next tile", Math.min(next, TILES)] : ["tiles done", done.length], [small ? "looked at" : "tiles that a block looked at, on average", looked.length ? (looked.reduce((s, t) => s + S.read[t], 0) / looked.length).toFixed(1) : "–"], ["waiting", small ? waits : plural(waits, "block")]]);
-      ui.setCaption(WORDS[f.say]);
+      ui.setCaption(say(f));
     }
     const eyed = (t, time) => S.look.some((q) => q.at[time] && q.at[time].wait && q.at[time].eye === t);      // somebody waits for the numbers of this tile
     function four(f, instant) {
@@ -439,14 +438,21 @@
       return L;
     }
     const WORDS = {
-      take: "The histograms have told us where each digit begins in the output. A counter in the memory gives each of the four blocks its next tile.",
-      sort: "A block sorts its tile by the digit. In the column below, it writes how many keys each digit has. The thin frames say that this is only its own tile.",
-      look: "For each digit, the block **looks back** and adds up the numbers, until a thick frame gives it the sum of all tiles up to there.",
-      write: "The block writes its own sums with thick frames, and its keys go to the output, right behind the keys of the tiles before it.",
-      wait: "Tile 6 needs more time. The blocks behind it find an empty place, and have to wait until its numbers are there.",
-      end: "All keys were loaded and stored only once. With 40 million keys, a thread looked at 4 tiles on average, and at most at 25.",
+      take: "The histograms have told us where every digit begins in the output. The four blocks get their next tile from a counter in the memory.",
+      sort: "A block sorts its tile by the digit and writes down how many keys every digit has. The **thin frames** say that these numbers only belong to this tile.",
+      look: "For every digit, the block **looks back** and adds up the numbers of the tiles before, until a thick frame gives it the sum of everything up to there.",
+      write: "The block writes its own sums with thick frames. Its keys go to the output, right behind the keys of the tiles before it.",
+      wait: "Tile 6 takes longer than the others. The blocks behind it find an empty place, and **must wait** for its numbers.",
+      end: "All keys were only loaded and stored once. For 40 million keys, a thread looked at 4 tiles on average, and never at more than 25.",
     };
-    player = film(fig, make(), 640, draw);
+    const say = (f) => (f.k === "four" ? FOUR[f.done] : WORDS[f.say]), FOUR = [
+      "The height of a point is its key, and the colour is the lowest digit. We've already loaded all of the keys once to count their four digits.",
+      "After the first sweep, the lowest digits are in order. At first glance, the cloud looks the same as before, but **its colours are sorted**.",
+      "The second sweep sorts by the next digit. Since it's stable, the lowest 6 bits are now in order, and we see **64 flat lines**.",
+      "After three sweeps, only 8 lines are left. A line consists of all keys with the same highest digit.",
+      "Now the array is sorted. For every key, **36 bytes** were moved: 4 for the histograms and 8 in every one of the four sweeps.",
+    ];
+    player = film(fig, make(), 640, draw, say);
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
 
@@ -471,7 +477,7 @@
   register("merge-path", (fig) => {
     const small = narrow(fig), W = small ? 430 : 860, A = [1, 2, 3, 4, 5, 9, 14, 20, 21, 24, 26, 27], B = [6, 7, 8, 9, 10, 11, 12, 13, 17, 19, 23, 30], ALL = mergeSteps(A, B), TONE = range(4, (k) => `var(--vz-c${k})`);
     let view = "path", cuts = [6, 12, 18], focus = null, kind = "random", big = null, player = null, keys = null, reset = null;
-    const ui = frame(fig, { title: "Where does each thread begin?", tabs: [["path", "The path"], ["many", "400 items"]], tab: view, onTab: (k) => { view = k; keys.el.hidden = k !== "many"; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); } });
+    const ui = frame(fig, { title: "The path of a merge", tabs: [["path", "The path"], ["many", "400 items"]], tab: view, onTab: (k) => { view = k; keys.el.hidden = k !== "many"; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); } });
     const board = new Board(ui, W, 430), show = facts(ui.stage), join = (list) => `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`, P = small ? 24 : 26, GX = small ? 48 : 64, GY = 62, X = (j) => GX + j * P, Y = (i) => GY + i * P;
     const lines = new Lines(board, [...range(20, (k) => [ramp(k / 19), 3]), ["var(--vz-grid)", 1]], { fade: 0.02, light: 0.2 }), dots = new Points(board, [0, 0, W, 430], { palette: ["var(--fg)"], size: small ? 4.5 : 5.5 });
 
@@ -537,13 +543,7 @@
       board.draw(L, instant);
       const one = focus != null ? S[focus] : null, equal = new Set(range(4, (k) => ends[k + 1] - ends[k])).size === 1;
       show(one ? [...(small ? [] : [["diagonal", one.d]]), ["items of a", one.a], ["items of b", one.b], ["comparisons", one.steps.length]] : [["parts", range(4, (k) => ends[k + 1] - ends[k]).join(" + ")], [small ? "comparisons" : "comparisons of the searches", total], [small ? "steps" : "steps of a thread", merging ? f.t : 0]]);
-      ui.setCaption(one ? `After ${plural(one.d, "step")}, the merge has taken ${plural(one.a, "item")} of \`a\` and ${one.b} of \`b\`. Now the parts of the four threads have ${join(range(4, (k) => ends[k + 1] - ends[k]))} steps.`
-        : f.k === "path" ? "A merge is a path through this grid. A step down takes the next item of `a`, and a step to the right the next one of `b`."
-          : f.k === "cut" ? `After ${ends[1]} steps, the path is always on the diagonal ${ends[1]}. So the three diagonals cut it into four parts${equal ? " of the same length" : ", one for each thread"}.`
-            : searching ? "The threads don't know the path, so each of them does a binary search. If `a[i] <= b[d - i - 1]`, the path is further down."
-              : f.k === "found" ? "Now each thread knows how many items of `a` and `b` come before its part. For this, it didn't have to wait for another thread."
-                : f.t < Math.max(...range(4, (k) => ends[k + 1] - ends[k])) ? "The four threads merge at the same time, each with the simple loop. The solid cells come from `a`, and the hollow ones from `b`."
-                  : equal ? "Each thread has made **6 steps**, although all of them took different numbers of items from `a` and `b`." : "The merge is done, but the threads didn't have the same work, because their diagonals don't have equal distances.");
+      ui.setCaption(say(f));
       if (reset) reset.hidden = view !== "path" || equal;
     }
 
@@ -576,12 +576,23 @@
       board.draw(L, instant);
       if (reset) reset.hidden = true;
       show([["threads", 20], [small ? "steps" : "steps of each thread", 4 * f.t], [small ? "comparisons" : "comparisons of a search, at most", `${small ? "\u2264 " : ""}${big.most}`]]);
-      ui.setCaption(f.t === 0 ? "Two arrays with 400 items, and 19 diagonals. On its diagonal, each thread has found the point where its part of the path begins."
-        : f.t < 10 ? "All 20 threads make a step at the same time. The bars show how many items they've taken from `a` (solid) and from `b` (hollow)."
-          : kind === "random" ? "Each thread has made exactly **40 steps**, whatever the keys are." : kind === "equal" ? "With many equal keys, the path has long straight parts, because `a` comes first. Each thread still has **40 steps**." : "All items of `a` are smaller, so the path goes down first, and then to the right. Each thread still has **40 steps**.");
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      if (f.k === "many") return f.t === 0 ? "Here are two arrays with 400 items, and 19 diagonals. The threads have already found the points at which their parts of the path begin."
+        : f.t < 10 ? "All 20 threads make their steps at the same time. The bars show how many items they've taken from `a` (solid) and from `b` (hollow)."
+        : kind === "random" ? "All threads have made exactly **40 steps**, whatever the keys are." : kind === "equal" ? "With many equal keys, the path has long straight parts, since `a` comes first. Every thread still makes **40 steps**." : "All items of `a` are smaller. The path first goes down and then to the right, but every thread still makes **40 steps**.";
+      const { S, ends } = f, parts = range(4, (k) => ends[k + 1] - ends[k]), equal = new Set(parts).size === 1, one = focus != null && f.k === "found" ? S[focus] : null;
+      return one ? `After ${plural(one.d, "step")}, the merge has taken ${plural(one.a, "item")} of \`a\` and ${one.b} of \`b\`. The parts of the four threads now have ${join(parts)} steps.`
+        : f.k === "path" ? "A merge is a path through this grid. A step down takes the next item of `a`, and a step to the right takes the next item of `b`."
+        : f.k === "cut" ? `After ${ends[1]} steps, the path is always on the diagonal ${ends[1]}. The three diagonals therefore cut it into **four parts${equal ? " of the same length" : ""}**${equal ? "" : ", one for every thread"}.`
+        : f.k === "search" ? "To find out where their parts begin, the threads do a **binary search** on their diagonals. If `a[i] <= b[d - i - 1]`, the path is further down."
+        : f.k === "found" ? "Every thread now knows how many items of `a` and `b` come before its part. For this, it didn't need any other thread."
+        : f.t < Math.max(...parts) ? "The four threads merge their parts at the same time, with the simple loop. Solid cells come from `a`, and hollow ones from `b`."
+        : equal ? "All threads have made **6 steps**, although they took different numbers of items from `a` and `b`." : "The merge is done, but the threads didn't have the same amount of work, since the distances between their diagonals differ.";
     }
 
-    player = film(fig, make(), 760, draw);
+    player = film(fig, make(), 760, draw, say);
     const T = tools(ui);
     keys = T.toggle("Keys", [["random", "Random"], ["equal", "Mostly equal"], ["less", small ? "a is smaller" : "All of a smaller"]], kind, (k) => { kind = k; if (reduced.matches) swap(player, make()); else replay(player, make()); });
     reset = T.button("Equal parts", () => { cuts = [6, 12, 18]; focus = null; const list = make(); swap(player, list, list.findIndex((q) => q.k === "found")); });
@@ -601,7 +612,7 @@
   /* 12 threads insert their pairs at the same time into a table with 8 buckets of 4 slots. In each round, all threads that aren't
      done look at one slot. If several of them want the same empty slot, the one that arrives first gets it. */
   register("table-insert", (fig) => {
-    const ui = frame(fig, { title: "Who gets the empty slot?" }), small = narrow(fig), W = small ? 430 : 860, board = new Board(ui, W, small ? 420 : 400), show = facts(ui.stage);
+    const ui = frame(fig, { title: "12 threads and one hash table" }), small = narrow(fig), W = small ? 430 : 860, board = new Board(ui, W, small ? 420 : 400), show = facts(ui.stage);
     const PAIRS = [[33, 5], [43, 2], [57, 8], [57, 3], [10, 6], [17, 1], [20, 4], [12, 9], [11, 7], [16, 5], [22, 2], [18, 6]], OLD = [[13, 4], [25, 7], [29, 1]], N = PAIRS.length;
     const KEYS = [...new Set([...OLD, ...PAIRS].map((p) => p[0]))].sort((a, b) => a - b), tone = (key) => KEYS.indexOf(key) / (KEYS.length - 1), text = (p) => `${p[0]}, ${p[1]}`, r = rng(3);
     const G = small ? { per: 2, slot: 51.5, x: 4, row: [128, 198, 268, 338], w: 47, h: 24, token: 17, up: 22, back: 5 } : { per: 4, slot: 51, x: 14, row: [172, 286], w: 47, h: 32, token: 26, up: 36, back: 9 }, GAP = small ? 6 : 8;
@@ -664,18 +675,17 @@
       board.draw(L, instant);
       const q = f.log[look], slot = q && `bucket ${q.slot >> 2}, slot ${q.slot % 4}`, finds = q && (f.k === "reach" ? "?" : q.finds ? text(q.finds) : "empty");
       show(small ? [["thread", text(pair)], ["slot", q ? q.slot : "–"], ["finds", finds || "–"]] : [["thread with", text(pair)], ["looks at", slot || "–"], ["expects", q && q.expects ? "empty" : "–"], ["finds", finds || "–"]]);
-      ui.setCaption(words(f, q));
+      ui.setCaption(words(f));
     }
-    function words(f, q) {
-      if (f.k === "start") return "All 12 threads start at the same moment, each with a key and a value. If two of them want the same slot, the left one arrives first.";
-      if (f.k === "end") return "Each key is in the table once. If the threads arrive in another order, some pairs get other places, but these are always the same 14 pairs.";
-      if (f.k === "reach") return f.round === 1 ? "The hash of a key gives the first bucket of its path. Some threads find a pair there, and some come to the same empty slot." : "The threads that didn't get a slot go on to the next slot of their paths.";
-      if (f.events.has("last")) { const lost = f.active.find((t) => !f.won.includes(t) && f.at[t] === 11), won = f.won[0]; return `The keys ${PAIRS[won][0]} and ${PAIRS[lost][0]} both want the last slot of bucket 2. Only **${PAIRS[won][0]}** gets it, and ${PAIRS[lost][0]} has to go to the next bucket of its path.`; }
-      if (f.events.has("same")) return "With compare-and-swap, only one thread gets an empty slot (orange). Two threads have the key 57, and the smaller value stays.";
-      if (f.won.length) return "The slot is still empty, so the compare-and-swap writes the pair, and this thread is done.";
-      return "These slots have pairs with other keys, so the threads go on.";
+    function words(f) {
+      if (f.k === "start") return "All 12 threads start at the same moment with a key and a value. If two of them want the same slot, the left one arrives first.";
+      if (f.k === "end") return "Every key is in the table once. If the threads arrive in another order, some pairs end up in other slots, but they're always **the same 14 pairs**.";
+      if (f.k === "reach" && f.round === 1) return "The hash of a key gives us the first bucket of its path. Some threads find a pair there, and some come to the same empty slot.";
+      if (f.k === "result" && f.events.has("last")) { const lost = f.active.find((t) => !f.won.includes(t) && f.at[t] === 11), won = f.won[0]; return `The keys ${PAIRS[won][0]} and ${PAIRS[lost][0]} both want the last slot of bucket 2. Only **${PAIRS[won][0]}** gets it, while ${PAIRS[lost][0]} must go to the next bucket of its path.`; }
+      if (f.k === "result" && f.events.has("same")) return "Compare-and-swap ensures that only **one thread** gets an empty slot (orange). Two threads have the key 57, and the smaller value stays.";
+      return "The remaining threads go on along their paths, past the slots with other keys, until they find one that is **still empty**.";
     }
-    player = film(fig, make(), 1000, draw);
+    player = film(fig, make(), 1000, draw, words);
     const T = tools(ui);
     T.button("Another order", () => { order = shuffle(range(N), r); if (reduced.matches) swap(player, make()); else replay(player, make()); });
     board.pick((k) => { look = +k.slice(1); draw(player.frames[player.i], true); });
@@ -694,7 +704,7 @@
      and the slots of a bucket are next to each other. A later insert never moves an older pair, so one table is enough for each
      size of the buckets: if it's less full, its last pairs aren't there yet. */
   register("search-lengths", (fig) => {
-    const SLOTS = 4096, MOST = Math.round(0.95 * SLOTS), ui = frame(fig, { title: "How long does a warp search?" }), small = narrow(fig), W = small ? 430 : 860, H = 424, board = new Board(ui, W, H), show = facts(ui.stage);
+    const SLOTS = 4096, MOST = Math.round(0.95 * SLOTS), ui = frame(fig, { title: "The searches of a warp" }), small = narrow(fig), W = small ? 430 : 860, H = 424, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 8, wide: 414, top: 22, base: 150, lane: 162, table: 200, high: 202, cols: 64 } : { x: 14, wide: 832, top: 22, base: 176, lane: 189, table: 250, high: 150, cols: 128 }, ROWS = SLOTS / G.cols, px = G.wide / G.cols, py = G.high / ROWS;
     const lane = (l) => G.x + (l + 0.5) * (G.wide / 32), blue = (share) => `color-mix(in srgb, var(--vz-c5) ${share}%, var(--fig))`;
     const field = new Points(board, [0, 0, W, H], { palette: [blue(20), blue(70)], size: small ? 2.3 : 3.1, arc: 0 }), lights = new Lines(board, range(32, (l) => [ramp(l / 31), 1.3]), { fade: 0.05, light: 0.14 });
@@ -751,12 +761,16 @@
       board.draw(L, instant);
       const at = LOADS[size][(full - 50) / 5], mean = at[0] + (at[1] - at[0]) * (missing / 100);
       show([[small ? "average" : "average in a large table", small ? mean.toFixed(1) : `${mean.toFixed(1)} loads`], [small ? "longest" : "longest search of this warp", f.end || f.t === long ? long : "?"], [small ? "sectors" : "sectors that this warp has loaded", size === 8 && f.t ? `${sum(f.t)} to ${2 * sum(f.t)}` : sum(f.t)]]);
-      ui.setCaption(f.t === 0 ? size === 8 ? "The 32 lanes search for one key each. A bucket with 8 slots has 64 bytes, so each step loads one or two sectors." : `The 32 lanes of a warp search for one key each. In each step, a lane loads ${size === 1 ? "one slot" : `a bucket with ${size} slots`}. The bright points are full slots.`
-        : f.end ? `The warp needs **${plural(long, "step")}**, but a key only ${mean.toFixed(1)} loads on average. In the empty boxes, a lane has only waited.`
-          : f.t < long ? "A lane that has found its key (green), or an empty slot (grey), is done. The others go on with the next bucket of their paths." : `Now the last lane is done too. All ${total} loads of this warp went to random places.`);
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      const { long, total } = W32, at = LOADS[size][(full - 50) / 5], mean = at[0] + (at[1] - at[0]) * (missing / 100);
+      return f.t === 0 ? (size === 8 ? "The 32 lanes search for one key each. A bucket with 8 slots takes up 64 bytes, and a step therefore loads one or two sectors." : `The 32 lanes of a warp search for one key each. In every step, a lane loads ${size === 1 ? "a single slot" : `a bucket with ${size} slots`}. The bright points are full slots.`)
+        : f.end ? `The warp needs **${plural(long, "step")}**, although a search only takes ${mean.toFixed(1)} loads on average. In the empty boxes, a lane was merely waiting.`
+        : f.t < long ? `A lane is done when it has found its key (green) or an empty slot (grey). The others go on with the next ${size === 1 ? "slot" : "bucket"} of their paths.` : `Now the last lane is done as well. All ${total} loads of this warp went to random places.`;
     }
     const sum = (t) => W32.searches.reduce((s, p) => s + Math.min(t, p.path.length), 0);
-    player = film(fig, make(), 640, draw);
+    player = film(fig, make(), 640, draw, say);
     const T = tools(ui), change = () => swap(player, make());
     T.slider("Full", { min: 50, max: 95, step: 5, value: full, format: (v) => `${v} %` }, (v) => { full = v; change(); });
     T.toggle("Slots", [1, 2, 4, 8].map((s) => [s, String(s)]), size, (v) => { size = v; change(); });
@@ -771,7 +785,7 @@
      that finds no place there after 4 tries goes to the large table directly. The L2 cache has room for 512 slots of this table.
      The bars are a model: the bytes that move, and the atomic operations of the keys that went to the large table directly. */
   register("group-tables", (fig) => {
-    const N = 4096, EACH = N / 4, PLACES = 32, ROOM = 512, SHADES = 64, ui = frame(fig, { title: "Sort or hash?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 428 : 404, board = new Board(ui, W, H);
+    const N = 4096, EACH = N / 4, PLACES = 32, ROOM = 512, SHADES = 64, ui = frame(fig, { title: "Two ways to count the groups" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 428 : 404, board = new Board(ui, W, H);
     const G = small ? { x: 8, wide: 414, top: 20, rows: 27, cols: 152, len: 98, low: 135, side: 96, gap: 10, table: 240, th: 8.5, big: [8, 265, 200], bars: 398, line: 19, b0: 52, ns: 181, most: 16 }
       : { x: 14, wide: 832, top: 22, rows: 19, cols: 216, len: 100, low: 148, side: 118.4, gap: 10, table: 281, th: 10, big: [546, 148, 300], bars: 367, line: 24, b0: 104, ns: 371, most: 16 };
     const palette = [...range(SHADES, (i) => ramp(i / (SHADES - 1))), "var(--vz-c2)", "var(--vz-cur)", "var(--vz-bad)", "color-mix(in srgb, var(--vz-c5) 26%, var(--fig))"], [SHARED, CACHE_, MEMORY, EMPTY] = range(4, (i) => SHADES + i), all = [0, 0, W, H];
@@ -847,14 +861,14 @@
     }
     function words(k) {
       const { groups, direct, size, sums, sort, hash } = S, total = hash.reduce((a, b) => a + b, 0);
-      if (k === "start") return `How often does each of the **${comma(groups)} groups** occur? Above, the keys are sorted. Below, four blocks count them in hash tables.`;
-      if (k === "small") return `Each block has a table with ${PLACES} places in its shared memory. The keys that find a place there are counted in it (green).`;
-      if (k === "direct") return `The other keys go to the large table directly, ${size <= ROOM ? "which is still in the L2 cache (blue)" : "to the L2 cache (blue) or on to the memory (red)"}.`;
-      if (k === "sum") return `At the end, the blocks add their ${sums} counters to the large table. In the sorted array, the lengths of the pieces are the result.`;
-      if (total > sort) return "The large table doesn't fit into the L2 cache any more. In our model, the **sort** is better now, because it moves the keys in order.";
-      return direct < N / 10 ? `With so few groups, ${direct ? "nearly " : ""}all keys stay in the shared memory. In our model, the **hash tables** need less time than the sort.` : `${direct > N / 2 ? "Most" : "Many"} keys go to the large table directly, but it's in the L2 cache. In our model, the **hash tables** are still better.`;
+      if (k === "start") return `How often do the **${comma(groups)} groups** occur? At the top, we sort the keys. At the bottom, four blocks count them in hash tables.`;
+      if (k === "small") return `Every block has a table with ${PLACES} places in its shared memory. Keys that find a place there are counted in this table (green).`;
+      if (k === "direct") return `The other keys go directly to the large table, which is ${size <= ROOM ? "still in the L2 cache (blue)" : "partly in the L2 cache (blue) and partly in the memory (red)"}.`;
+      if (k === "sum") return `At the end, the blocks add their ${sums} counters to the large table. In the sorted array, we only need the lengths of the pieces.`;
+      if (total > sort) return "The large table doesn't fit into the L2 cache any more. In our model, **the sort** is better now, since it moves the keys in order.";
+      return direct < N / 10 ? `With so few groups, ${direct ? "nearly " : ""}all keys stay in the shared memory. In our model, **the hash tables** take less time than the sort.` : `${direct > N / 2 ? "Most" : "Many"} keys go directly to the large table, but this table is in the L2 cache. In our model, **the hash tables** are still better.`;
     }
-    player = film(fig, make(), 1000, draw);
+    player = film(fig, make(), 1000, draw, (f) => words(f.k));
     tools(ui).slider("Groups", { min: 2, max: 12, step: 1, value: bits, format: (v) => comma(2 ** v) }, (v) => { bits = v; swap(player, make()); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
@@ -864,7 +878,7 @@
      a sweep that sorts them by the part of the table. The L2 cache has room for 128 sectors, and the one that wasn't used for the
      longest time has to leave. All pairs of this example find a slot in their first bucket. */
   register("table-parts", (fig) => {
-    const N = 3072, SECTORS = 1024, ROOM = 128, STEP = 96, STEPS = N / STEP, ui = frame(fig, { title: "Which sectors are in the cache?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 414 : 358, board = new Board(ui, W, H);
+    const N = 3072, SECTORS = 1024, ROOM = 128, STEP = 96, STEPS = N / STEP, ui = frame(fig, { title: "A large table and a small cache" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 414 : 358, board = new Board(ui, W, H);
     const G = small ? { wide: 414, at: [[8, 0], [8, 211]], top: 20, row: 1.9, table: 89, line: 2.5, chart: 175, high: 24, dot: 1.9 } : { wide: 402, at: [[14, 0], [444, 0]], top: 23, row: 3.1, table: 143, line: 4.1, chart: 289, high: 48, dot: 2.5 }, COL = G.wide / 16, all = [0, 0, W, H];
     const blue = (share) => `color-mix(in srgb, var(--vz-c5) ${share}%, var(--fig))`, tones = range(16, (j) => ramp(j / 15)), slots = new Points(board, all, { palette: [blue(18), blue(62)], size: G.dot, arc: 0 });
     const lines = new Lines(board, [["var(--vz-ok)", 1.1], ["var(--vz-bad)", 1.1]], { fade: 0.05, light: 0.14, order: true }), pairs = new Points(board, all, { palette: [...tones, ...tones.map((c) => `color-mix(in srgb, ${c} 42%, var(--fig))`)], size: G.dot, arc: 0.06 });
@@ -918,13 +932,13 @@
     }
     function words(k) {
       const [a, b] = S.map((s) => Math.round((100 * s.sum) / N));
-      if (k === "start") return `The same 3,072 pairs go into two tables with ${parts} parts. The L2 cache has room for an eighth of a table.`;
-      if (k === "sweep") return "On the right, one sweep of the radix sort first brings the pairs into the order of their parts.";
-      if (k === "in") return "A pair finds its sector in the L2 cache (green), or it has to go to the memory (red). The bright sectors are in the cache now.";
-      if (parts < 8) return `In random order, **${a} %** of the pairs went to the memory, and **${b} %** after the sweep, because these parts don't fit into the cache.`;
-      return `Both tables are the same. In random order, **${a} %** of the pairs went to the memory. After the sweep, each sector is loaded only once (**${b} %**).`;
+      if (k === "start") return `The same 3,072 pairs go into two tables with ${parts} parts. The L2 cache only has room for an eighth of a table.`;
+      if (k === "sweep") return "On the right, one sweep of a radix sort first brings the pairs into the order of their parts.";
+      if (k === "in") return "A pair either finds its sector in the L2 cache (green) or must go to the memory (red). The bright sectors are in the cache at the moment.";
+      if (parts < 8) return `In random order, ${a} % of the pairs went to the memory. After the sweep, it's still **${b} %**, since these parts don't fit into the cache.`;
+      return `Both tables are the same. In random order, ${a} % of the pairs went to the memory. After the sweep, every sector is only loaded once, which is **${b} %**.`;
     }
-    player = film(fig, make(), 460, draw);
+    player = film(fig, make(), 460, draw, (f) => words(f.k));
     tools(ui).toggle("Parts", [2, 4, 8, 16].map((p) => [p, String(p)]), parts, (v) => { parts = v; swap(player, make()); });
     if (reduced.matches) player.go(player.frames.findIndex((q) => q.paper), true); else player.playWhenVisible();
   });
@@ -940,7 +954,7 @@
   register("cuckoo-buckets", (fig) => {
     const small = narrow(fig), W = small ? 430 : 860, SLOTS = 4096, MOST = 500, LEVELS = 6, SETS = [[21920, 45], [26597, 107], [31438, 5], [39298, 104]];      // random numbers that give clear examples
     let view = "one", set = 0, many = null, look = null, last = null, player = null;
-    const ui = frame(fig, { title: "What if a bucket is full?", tabs: [["one", "One pair after the other"], ["many", "4,096 slots"]], tab: view, onTab: (k) => { view = k; look = null; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); } });
+    const ui = frame(fig, { title: "A cuckoo hash table with buckets", tabs: [["one", "One pair after the other"], ["many", "4,096 slots"]], tab: view, onTab: (k) => { view = k; look = null; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); } });
     const H = small ? [274, 412] : [318, 372], board = new Board(ui, W, H[0]), show = facts(ui.stage);
     const G = small ? { x: 8, step: 25.9, w: 22.5, h: 23, top: 96, dy: 27, hand: 20, chain: 256 } : { x: 14, step: 52, w: 44, h: 28, top: 108, dy: 33, hand: 24, chain: 296 }, X = (b) => G.x + (b + 0.5) * G.step, Y = (s) => G.top + (3 - s + 0.5) * G.dy;
     const F = small ? { x: 8, y: 14, buckets: 32, wide: 12.94, pitch: 2.95, line: 5, dot: 2.5 } : { x: 14, y: 16, buckets: 16, wide: 21.2, pitch: 4.9, line: 5, dot: 3.8 }, box = [0, 0, W, H[1]];
@@ -951,7 +965,7 @@
     function makeOne() {
       const r = rng(SETS[set % SETS.length][0]), table = range(16, () => []), frames = [];
       let sum = 0, moves = 0, chain = [], n = 0, quiet = true;
-      const keep = (more) => frames.push({ view: "one", table: table.map((b) => b.map((p) => ({ ...p }))), n, sum, moves, chain: chain.slice(), ...more });
+      const keep = (more) => frames.push({ view: "one", turn: frames.filter((q) => q.k === "new").length + (more.k === "new"), table: table.map((b) => b.map((p) => ({ ...p }))), n, sum, moves, chain: chain.slice(), ...more });
       shuffle(GOOD.slice(), r).slice(0, 56).forEach((key) => {
         let pair = { key, c: 0 }, b = bucketOf(key, 0, 16);
         if (quiet && table[b].length === 4) { quiet = false; chain = []; keep({ k: "start", hand: { ...pair, from: null }, hold: 7 }); }      // the film begins when the first pair has to move
@@ -1024,12 +1038,22 @@
       board.draw(L, instant);
       show([["pairs", `${f.n} of 64`], f.ask ? [small ? "loads" : "loads for this search", f.ask.c + 1] : [small ? "moves" : "moves for this insert", f.moves], [small ? "average" : "moves for each insert, on average", (f.sum / Math.max(1, f.n)).toFixed(2)]]);
       const three = (key) => range(3, (c) => bucketOf(key, c, 16)), name = ["first", "second", "third"];
-      if (note) { const q = three(note.key); ui.setCaption(`The pair **${note.key}** is in its ${name[note.c]} bucket. Its three buckets are ${q[0]}, ${q[1]} and ${q[2]}.`); return; }
-      ui.setCaption(f.k === "start" ? `Each key has three possible buckets with 4 slots. So far, all ${f.n} pairs are in their first ones (blue).`
-        : f.k === "new" ? `The buckets of the new pair **${f.hand.key}** are ${three(f.hand.key)[0]}, ${three(f.hand.key)[1]} and ${three(f.hand.key)[2]}. It goes to the first one.`
-          : f.k === "out" ? `Bucket ${f.b} is full, so **${f.by}** takes the place of **${f.hand.key}**. Now ${f.hand.key} has to go to its next bucket, ${f.next}.`
-            : f.k === "in" ? `Bucket ${f.b} has an empty slot, so **${f.key}** stays there. This insert needed ${plural(f.moves, "move")}.`
-              : `A search for **${f.ask.key}** looks at its buckets one after the other, and finds it in the third one. No search needs more than three loads.`);
+      if (note) { const q = three(note.key); ui.setCaption(`The pair **${note.key}** is in its ${name[note.c]} bucket. The three possible buckets are ${q[0]}, ${q[1]} and ${q[2]}.`); return; }
+      ui.setCaption(say(f));
+    }
+    // The first insert is told step by step, and all later ones share their captions.
+    function say(f) {
+      if (f.view === "one") return f.k === "start" ? `Every key has three possible buckets with 4 slots. So far, all ${f.n} pairs are in their first ones (blue).`
+        : f.k === "end" ? `A search for **${f.ask.key}** looks at its three buckets one after the other, and finds the key in the last one. No search needs more than three loads.`
+        : f.turn > 1 ? (f.moves > 2 ? "This time, a whole chain of pairs must move until one of them finds an empty slot." : "The next pairs are treated in the same way: a pair that has lost its slot goes on to the next one of its three buckets.")
+        : f.k === "new" ? `The new pair has the key **${f.hand.key}** and goes to the first of its three buckets.`
+        : f.k === "in" ? `In bucket ${f.b}, **${f.key}** finds an empty slot and can stay. This insert took ${plural(f.moves, "move")}.`
+        : f.moves > 1 ? `Bucket ${f.b} is full as well, and **${f.by}** takes the place of ${f.hand.key}.` : `Bucket ${f.b} is already full. The new pair therefore takes the place of **${f.hand.key}**, which must go on to its next bucket.`;
+      const { full } = many.stops[f.j];
+      return f.j === many.stops.length - 1 ? `At ${full.toFixed(1)} %, a pair still has no place after 500 moves. We now need other hash functions or a larger table.`
+        : full < 60 ? "This table is larger. Until it's about 60 % full, nearly all pairs find an empty slot in their first bucket."
+        : full <= 95 ? "The fuller the table is, the more pairs must move. But up to 95 %, an insert takes **less than one move** on average."
+        : "Now a new pair sends many others through the table, and the average **goes up steeply**.";
     }
 
     const inField = (p) => { const b = p >> 2, col = b % F.buckets; return [F.x + col * F.wide + ((p & 3) + 0.5) * F.pitch, F.y + (Math.floor(b / F.buckets) + 0.5) * F.line]; };
@@ -1051,12 +1075,9 @@
       L.push(...curve("own", pts, "is-cur is-bold", { g: 0.1 }), { k: "now", t: "dot", x: pts[pts.length - 1][0], y: pts[pts.length - 1][1], r: small ? 4.5 : 5.5, c: "is-cur is-f", g: 0.4, z: 1 });
       board.draw(L, instant);
       show([["full", `${over ? full.toFixed(1) : full} %`], [small ? "average" : "moves for each insert, on average", (sum / Math.max(1, n)).toFixed(2)], small ? ["longest", longest] : ["longest insert", plural(longest, "move")]]);
-      ui.setCaption(over ? `At ${full.toFixed(1)} %, one pair has found no place after 500 moves. Now we need other hash functions, or a larger table.`
-        : full < 60 ? "In a larger table, nearly all pairs find an empty slot in their first bucket until it's about 60 % full."
-          : full <= 95 ? "The fuller the table is, the more pairs have to move. But up to 95 %, it's less than one move for each insert."
-            : "Now a new pair sends many others through the table, and the average goes up steeply.");
+      ui.setCaption(say(f));
     }
-    player = film(fig, make(), 500, draw);
+    player = film(fig, make(), 500, draw, say);
     tools(ui).button("Other keys", () => { set++; look = null; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); });
     board.pick((k) => { const key = +k.slice(1); player.pause(); look = look === key ? null : key; draw(player.frames[player.i], true); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();

@@ -154,6 +154,14 @@ void main() {
   o = vec4(texture(uBare, vec2(vWorld.x / uSize.x, 1. - vWorld.y / uSize.y) * uBareUV).rgb, 1.) * k;
 }`;
 
+/* A copy of a picture, only around these shapes. The glass bends what lies below it by at most 5 px, so nobody reads the rest, and in
+   full screen a copy of everything takes 3 ms on the chip of a laptop. uPart 1: only the bodies. */
+const COPY_VS = LOOK_VS.replace("uniform float uMode;", "uniform float uPart;\nuniform float uMode;").replace("float pad = 2. + aShape.y;", "float pad = 8.;")
+  .replace("gl_Position = toClip(vWorld);", "gl_Position = uPart > .5 && ((aRole.x > .5 && aRole.x < 1.5) || (aRole.x > 2.5 && aRole.x < 4.5)) ? vec4(2., 2., 2., 1.) : toClip(vWorld);");
+const COPY_FS = `${HEAD}
+uniform sampler2D uFrom; out vec4 o;
+void main() { o = texelFetch(uFrom, ivec2(gl_FragCoord.xy), 0); }`;
+
 /* The floor of a figure: lighter in the light of the lamp, and near the borders it fades into the surface of the figure. */
 const GROUND = `
 uniform vec3 uFloorA, uFloorB, uEdge; uniform float uFade, uRound;
@@ -345,8 +353,13 @@ const strand = () => prog.strand || program("strand", MESH_VS.replace(" * (1. + 
   MESH_FS.replace("  o = vec4(mix(vCol.rgb,", "  float hot = vCap.z * exp((vL.x - vCap.x) / 9.);\n  o = vec4(mix(vCol.rgb,").replace("uDark * .45 * vCap.z", "uDark * .5 * hot").replace("uDark * 1.1 * vCap.z", "uDark * 1.6 * hot"));
 
 /* --------------------------------------------------------------- setting up */
-/* The programs of a look are compiled when a figure asks for it the first time. */
-function program(name, vs, fs) { return prog[name] || (prog[name] = compile(vs, fs)); }
+/* The programs of this file. startLook() starts those that nearly each figure needs, and "strand" comes with the first lines. */
+function program(name, vs, fs) { return prog[name] || (prog[name] = new Program(gl, vs, fs)); }
+function startLook() {
+  program("lookFlat", LOOK_VS, FLAT_FS); program("lookPlace", PLACE_VS, PLACE_FS); program("lookCover", COVER_VS, COVER_FS); program("lookCopy", COPY_VS, COPY_FS); program("thread", LINK_VS, THREAD_FS);
+  program("glassCast", LOOK_VS, GLASS_CAST_FS); program("glass", LOOK_VS, GLASS_FS); program("glassFloor", FULL_VS, GLASS_FLOOR_FS); program("lookOut", FULL_VS, OUT_LOOK_FS);
+  for (const name of ["poly", "text", "down", "up"]) void prog[name];
+}
 function compileLooks() {
   buffers.extra = gl.createBuffer();
   vaos.look = gl.createVertexArray();
@@ -414,11 +427,12 @@ function pushExtra(it, n) {
 /* What every look does in the same way. `x` is the frame of a figure: x.use(program, mode) sets the uniforms that a shader has,
    x.layers(solids) draws the lines, the places and the labels in their order and calls solids() for the bodies. */
 function lookFrame(fig, now, flowOnly = false) {
-  const T = targets, dark = theme.dark, w = fig.pw, h = fig.ph, name = Object.keys(LOOK)[fig.look - 1], P = PAINT[name][dark ? "dark" : "light"], p = fig.pointer;
+  fine = fig.fine;
+  const T = targets, dark = theme.dark, w = Math.max(1, Math.round(fig.pw * fine)), h = Math.max(1, Math.round(fig.ph * fine)), name = Object.keys(LOOK)[fig.look - 1], P = PAINT[name][dark ? "dark" : "light"], p = fig.pointer;
   const size = (k) => [Math.ceil(w / k), Math.ceil(h / k)];
   fig.lamp = [fig.w * 0.3 + (p.x - fig.w * 0.3) * 0.55 * p.on, -fig.h * 0.25 - 60 + (p.y + 120) * 0.35 * p.on, 300];
-  /* Reuse the last figure's static targets and vertex buffers when only dashed links animate. */
-  const reuse = !!(flowOnly && lastLookFig === fig && fig.lookData && lastLookEpoch === atlas.epoch);
+  /* If only the dashed links of the last figure move, its other pictures and buffers stay. This needs the whole floor without the lines. */
+  const flows = flowOnly && lastLookFig === fig, reuse = !!(flows && wholeFloor && fig.lookData && lastLookEpoch === atlas.epoch);
   let data;
   if (reuse) {
     data = fig.lookData;
@@ -428,8 +442,9 @@ function lookFrame(fig, now, flowOnly = false) {
     fig.lookData = data;
     lastLookFig = fig;
     lastLookEpoch = atlas.epoch;
+    wholeFloor = flows;
   }
-  const x = { fig, now, T, dark, w, h, P, size, data, reuse };
+  const x = { fig, now, T, dark, w, h, P, size, data, reuse, ground: wholeFloor ? T.floorBuf : T.main };      // ground: here comes the floor
   x.use = (pr, mode = 0, part = 0) => {
     common(pr, fig, now, mode);
     const u = pr.u;
@@ -447,6 +462,11 @@ function lookFrame(fig, now, flowOnly = false) {
   // Binds a picture. k: its scale, 1 for the full size of the figure
   x.tex = (pr, unit, key, t, k) => { if (!pr.u[key]) return; bindTex(unit, t.tex, pr.u[key]); if (pr.u[`${key}UV`]) { const [a, b] = size(k); gl.uniform2f(pr.u[`${key}UV`], a / t.w, b / t.h); } };
   x.blit = (from, to) => { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.fbo); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); };
+  x.copy = (from, to, first, count, part) => {
+    into(to, w, h); gl.disable(gl.BLEND);
+    x.tex(x.use(program("lookCopy", COPY_VS, COPY_FS), 0, part), 4, "uFrom", from, 1);
+    drawLookShapes(first, count);
+  };
   x.filter = (pg, from, fk, to, tk, threshold) => {
     const [fw, fh] = size(fk), [tw, th] = size(tk);
     into(to, tw, th);
@@ -457,24 +477,27 @@ function lookFrame(fig, now, flowOnly = false) {
     if (pg.u.uThreshold) gl.uniform1f(pg.u.uThreshold, threshold || 0);
     full();
   };
-  // The floor of a look is ready: the coloured places filter its light, and it goes into the picture.
+  // The floor of a look is ready: the coloured places filter its light. The shapes also need it without the lines.
   x.floor = () => {
-    if (dark && data.nS) { into(T.floorBuf, w, h); x.use(program("lookPlace", PLACE_VS, PLACE_FS)); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); drawLookShapes(0, data.nS); gl.disable(gl.BLEND); }
-    x.blit(T.floorBuf, T.main);
+    if (dark && data.nS) { into(x.ground, w, h); x.use(program("lookPlace", PLACE_VS, PLACE_FS)); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); drawLookShapes(0, data.nS); gl.disable(gl.BLEND); }
+    if (wholeFloor) x.blit(T.floorBuf, T.main); else x.copy(T.main, T.floorBuf, 0, data.nS, 0);
   };
   // The bodies are clear, so the lines below them have to go
   x.layers = (solids) => {
     const covered = data.nL + fig.meshes.size + fig.clouds.size > 0;
+    if (covered && !x.reuse) {
+      extraTarget(T, "bare", 1);
+      for (const r of data.runs) if (r.solid) x.copy(T.floorBuf, T.bare, r.first, r.count, 1);
+    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (covered && !x.reuse) {
-      x.blit(T.floorBuf, extraTarget(T, "bare", 1));
       into(T.bare, w, h); x.use(program("lookFlat", LOOK_VS, FLAT_FS));
       for (const r of data.runs) if (r.kind === "shape") drawLookShapes(r.first, r.count);
     }
     const cover = (r) => { if (!covered) return; const pr = x.use(program("lookCover", COVER_VS, COVER_FS)); x.tex(pr, 4, "uBare", T.bare, 1); drawLookShapes(r.first, r.count); };
     into(T.main, w, h);
-    drawBelow(fig, now, strand());
+    drawBelow(fig, now, strand);
     for (const r of data.runs) {
       if (r.kind === "shape") {
         if (r.solid) { x.use(program("lookFlat", LOOK_VS, FLAT_FS), 0, 1); drawLookShapes(r.first, r.count); cover(r); }
@@ -496,8 +519,8 @@ function lookFrame(fig, now, flowOnly = false) {
       for (let i = 3; i > 0; i--) x.filter(prog.up, B[i], 2 ** (i + 1), B[i - 1], 2 ** i);
       gl.disable(gl.BLEND);
     }
-    const out = program("lookOut", FULL_VS, OUT_LOOK_FS);
-    into(null, w, h);
+    const out = program("lookOut", FULL_VS, OUT_LOOK_FS), small = fine < 1 ? extraTarget(T, "small", 1, 8) : null;
+    into(small, w, h);
     gl.useProgram(out.p);
     bindTex(0, T.main.tex, out.u.uTex); bindTex(1, T.bloom[0].tex, out.u.uBloom);
     gl.uniform2f(out.u.uUV, w / T.main.w, h / T.main.h);
@@ -505,6 +528,14 @@ function lookFrame(fig, now, flowOnly = false) {
     gl.uniform1f(out.u.uBloomK, bloom || 0);
     gl.uniform2f(out.u.uSize, fig.w, fig.h); gl.uniform1f(out.u.uFade, 34);
     full();
+    if (small) {      // a picture with fewer pixels becomes as large as the figure again. The text comes after it, so it's always sharp
+      const grow = program("lookGrow", FULL_VS, GROW_FS);
+      into(null, fig.pw, fig.ph);
+      gl.useProgram(grow.p); bindTex(0, small.tex, grow.u.uTex);
+      gl.uniform2f(grow.u.uSize, w, h); gl.uniform2f(grow.u.uAll, small.w, small.h);
+      full();
+      fine = 1;
+    }
     if (data.nT) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); common(prog.text, fig, now); bindTex(0, atlas.tex, prog.text.u.uAtlas); drawText(0, data.nT); gl.disable(gl.BLEND); }
   };
   return x;
@@ -516,7 +547,7 @@ function drawLook(fig, now, flowOnly = false) {
   ensureTargets(fig.pw, fig.ph);
   const x = lookFrame(fig, now, flowOnly);
   LOOKS[fig.look].draw(x);
-  present(fig, x.w, x.h);
+  present(fig, fig.pw, fig.ph);
 }
 
 /* ------------------------------------------------------------------- glass */
@@ -542,7 +573,7 @@ LOOKS[LOOK.glass] = {
       x.filter(prog.down, T.glow, 4, T.glow2, 8);
       x.filter(prog.up, T.glow2, 8, T.glow, 4);
       const fl = x.use(program("glassFloor", FULL_VS, GLASS_FLOOR_FS));
-      into(T.floorBuf, w, h);
+      into(x.ground, w, h);
       x.tex(fl, 0, "uShadow", T.shadow, 2); x.tex(fl, 1, "uGlow", T.glow, 4); x.tex(fl, 2, "uCaustic", T.caustic, 2);
       full();
       x.floor();
@@ -557,7 +588,7 @@ LOOKS[LOOK.glass] = {
         drawLookShapes(r.first, r.count);
         return;
       }
-      if (copies++ < 6) x.blit(T.main, T.back);      // the glass bends all that lies below it
+      if (copies++ < 6) x.copy(T.main, T.back, r.first, copies < 6 ? r.count : data.nS - r.first, 1);      // the glass bends all that lies below it. After six layers, the rest share one copy
       into(T.main, w, h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       x.use(pane, 0, 2);
       x.tex(pane, 0, "uBack", T.back, 1); x.tex(pane, 1, "uGlow", T.glow, 4); x.tex(pane, 3, "uInner", T.inner, 2);

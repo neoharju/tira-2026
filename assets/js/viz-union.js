@@ -8,7 +8,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
   const { Board, Lines, Points, Pool, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed, workerStage } = V.kit;
-  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=a082278a54", document.currentScript.src).href;
+  const LABYRINTH_WORKER = new URL("labyrinth-worker.js?v=789b1c7b42", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;
@@ -239,7 +239,7 @@
       : [[84, 60], [236, 42], [492, 52], [664, 64], [128, 158], [294, 138], [452, 150], [618, 160], [62, 256], [232, 238], [510, 246], [694, 254], [142, 334], [318, 326], [440, 336], [608, 336]];
     // An order in which both components always have the same size, so one village has to change its number four times.
     const GOOD = [[9, 13], [2, 6], [4, 0], [11, 15], [5, 1], [12, 8], [3, 7], [14, 10], [9, 12], [6, 7], [4, 5], [14, 15], [9, 4], [7, 10], [5, 6]], LONG = 1.25;
-    const ui = frame(fig, { title: "How often does a number change?", tabs: [["map", "16 villages"], ["many", "3,000 villages"]], tab: "map", onTab: (v) => { view = v; open(); } });
+    const ui = frame(fig, { title: "The numbers of the components", tabs: [["map", "16 villages"], ["many", "3,000 villages"]], tab: "map", onTab: (v) => { view = v; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     const hills = [[0.36, 0.3, 0.15, 1], [0.86, 0.36, 0.13, 0.8], [0.5, 0.86, 0.13, 0.75], [0.08, 0.5, 0.13, 0.9], [0.74, 0.8, 0.12, 0.6], [0.6, 0.12, 0.12, 0.5]], ink = (share) => mix("var(--fg)", share, "transparent");
     const land = new Lines(board, [[ink(7), 0.9], [ink(12), 1.1]], { light: 0 }), pool = new Pool(board, SIXTEEN, { width: small ? 50 : 60, tint: 21, edge: 58 });
@@ -274,7 +274,7 @@
       done.forEach(add);
       for (const r of rest) if (number[r[0]] !== number[r[1]]) add(r);
       G = graph({ at: AT, edges: roads, r: R, f: small ? 13.5 : 15 });
-      return F;
+      return tell(F, done.length > 0);
     }
     function draw(f, instant) {
       if (view === "many") { drawMany(f, instant); return; }
@@ -288,16 +288,26 @@
       AT.forEach(([x, y], v) => { for (let j = 0; j < f.marks[v]; j++) L.push({ k: `m${v}-${j}`, t: "dot", x: x + 7 * (j - (f.marks[v] - 1) / 2), y: y + R + 7.5, r: 2.5, c: "is-c7 is-f", g: 0, z: 0.1, delay: late(v) ? late(v) + 0.1 : 0 }); });
       board.draw(L, instant);
       show([["roads", i], ["changed numbers", f.total], ["most changes of one village", Math.max(...f.marks), i === roads.length ? "is-ok" : ""]]);
-      ui.setCaption(first >= 0 ? "Which other village should the road go to?" : say(f, i));
+      ui.setCaption(first >= 0 ? "Now click the village at the other end of the road." : f.en);
     }
-    function say(f, i) {
-      if (!f.road) return "At first, each village is a component of its own, so all numbers are different. You can click two villages to build a road between them.";
-      const [s, l] = f.sizes, most = Math.max(...f.marks), all = new Set(f.number).size === 1;
-      if (all && i === roads.length) return `All villages have the same number now, and ${f.total} numbers have changed on the way. No village has changed more than ${["", "once", "twice", "three times", "four times"][most]}, because its component became **at least twice as large** each time.`;
-      if (f.same) return "The two villages already have the same number, so no number changes.";
-      if (l === 1) return "Two villages become one component, and one of them gets the number of the other one.";
-      if (s === l) return `Both components have ${plural(s, "village")}, so either of them can change. These ${s} villages get the number ${f.to}, and their component is now twice as large.`;
-      return `The **smaller component** has ${plural(s, "village")}, and the other one has ${l}. So only ${s === 1 ? "one number has" : `${s} numbers have`} to change.`;
+    // The first step of each kind says something new, and the later ones share a caption.
+    function tell(F, mine) {
+      const seen = new Set(), text = {
+        start: "Without any roads, every village is a component of its own and has its own number. You can click two villages to build a road between them.",
+        two: "Both villages are alone, so it doesn't matter which of them gets a new number. The dots under a village count its changes.",
+        equal: "If both components are equally large, we can choose freely. Half of the villages in the new component get another number.",
+        small: "The **smaller component** gets the number of the larger one. All villages of the larger component keep theirs.",
+        same: "These two villages already share a number, so the new road doesn't change anything.",
+        end: "All villages are connected now. Whenever a village got a new number, its component became **at least twice as large**. With 16 villages, this can't happen more than four times.",
+      };
+      F.forEach((f, i) => {
+        const [s, l] = f.sizes || [], what = !f.road ? "start" : f.same ? "same" : i === roads.length && new Set(f.number).size === 1 ? "end" : l === 1 ? "two" : s === l ? "equal" : "small";
+        f.en = !seen.has(what) || !["equal", "small"].includes(what) ? text[what]
+          : mine ? "The roads keep joining components, but only the smaller one ever gets new numbers."
+            : "In this order, the two components are always equally large, and one of the villages is on the changing side every time.";
+        seen.add(what);
+      });
+      return F;
     }
 
     /* --- 3,000 villages */
@@ -322,7 +332,13 @@
       L.push({ k: "t1", t: "text", x: x1, y: y0 - 23, a: "end", s: "with the rule", f: 12, c: "is-ok" }, { k: "t0", t: "text", x: x0, y: y1 + 8, a: "start", s: "without it", f: 12, c: "is-bad" });
       board.draw(L, instant);
       show([["roads", comma(at[k])], ["components", comma(S[k].count)], ["changed, with the rule", comma(now[0].changed), "is-ok"], ["without it", comma(now[1].changed), "is-bad"]]);
-      ui.setCaption(k === 0 ? "Here are 3,000 villages. The roads between neighbours come in a random order, and each component has its own colour." : k < at.length - 1 ? (rule ? "The numbers in the **smaller component** change. The large points have just got a new number." : "Now the component of the **first village** always changes, and often it's the larger one. Then more than a thousand numbers can change for a single road.") : `With the rule, ${comma(now[0].changed)} numbers have changed, which is about ${fixed(now[0].changed / crowd.N, 1)} for each village. Without it, **${comma(now[1].changed)}** numbers change.`);
+      ui.setCaption(sayMany(f));
+    }
+    function sayMany({ k }) {
+      if (k === 0) return "There are 3,000 villages here, and the roads between neighbours come in a random order. Every component has its own colour.";
+      if (k < crowd.at.length - 1) return rule ? "The smaller component always gets the number of the larger one. The large points are the villages that have just changed." : "Now it's always the component of the **first village** that changes, even if it's the larger one. A single road can then cost us more than a thousand changes.";
+      const [without, by] = crowd.sides.map((side) => side[k].changed / crowd.N);
+      return `With the rule, a village got a new number ${fixed(by, 1)} times on average. Without it, the average is **${Math.round(without)}**.`;
     }
     function open() {
       const many = view === "many";
@@ -346,7 +362,7 @@
       replay(player, build([], GOOD));
     }
     land.set({ ends: LAND.flatMap((q) => q.slice(0, 4)), kind: LAND.map((q) => (q[4] % 4 === 3 ? 1 : 0)) });
-    player = film(fig, build([], GOOD), 1000, draw);
+    player = film(fig, build([], GOOD), 1000, draw, (f) => (view === "many" ? sayMany(f) : f.en));
     board.pick((key) => {
       if (view !== "map") return;
       const v = +key.slice(1), i = player.i;
@@ -459,7 +475,7 @@ def join(self, a, b):
   register("union-find", (fig, { mode }) => {
     const small = narrow(fig), lists = !FI || mode === "code", N = mode === "union" ? 6 : 8, W = small ? 420 : lists ? 520 : 620, R = small ? 18 : 20, TOP = lists ? 60 : 50, DOWN = 70, ROW = TOP + 2.35 * DOWN + 68, H = lists ? ROW + 60 : TOP + 2 * DOWN + 38, M = 64, HUES = [0, 1, 2, 3, 5, 6];
     const TONES = ["var(--vz-c0)", "var(--vz-c2)", "var(--vz-c3)", "var(--vz-c1)", "var(--vz-c6)", "var(--vz-c5)", mix("var(--vz-c2)", 50, "var(--vz-c5)"), "var(--vz-c7)"];
-    const ui = frame(fig, { title: FI ? { union: "Miten joukot yhdistetään?", code: "Yhdistämiset koodiesimerkissä" }[mode] || "Mikä alkio edustaa joukkoa?" : "How do two trees become one?", split: lists, tabs: FI ? null : [["eight", "Eight nodes"], ["many", "64 nodes"]], tab: "eight", onTab: (v) => { view = v; open(); } });
+    const ui = frame(fig, { title: FI ? { union: "Miten joukot yhdistetään?", code: "Yhdistämiset koodiesimerkissä" }[mode] || "Mikä alkio edustaa joukkoa?" : "Joining two trees with one link", split: lists, tabs: FI ? null : [["eight", "Eight nodes"], ["many", "64 nodes"]], tab: "eight", onTab: (v) => { view = v; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), pool = new Pool(board, TONES, { width: 2 * R + (small ? 13 : 20), tint: 20, edge: 56 }), show = facts(ui.stage), program = lists ? new Program(ui, LINK_CODE) : null;
     const box = { x: small ? 28 : 40, w: W - (small ? 56 : 80), y: TOP, down: DOWN, wide: small ? 62 : 84 };
     let view = "eight", player = null, first = -1, stop = () => {}, pos = [], shown = null, seed = 5, crowd = null, picked = -1, before = null;
@@ -510,7 +526,7 @@ def join(self, a, b):
       if (mode === "code") F.push({ p: "end", ...copy(z) });
       if (!FI && !mode) F.find((f) => f.p === "link").paper = true;
       F[F.length - 1].hold = 1;
-      return F;
+      return tell(F);
     }
 
     function draw(f, instant) {
@@ -520,7 +536,7 @@ def join(self, a, b):
       if (!moved || instant) { pos = goal; paint(f, instant); } else stop = during(0.95, (u) => { pos = between(from, goal, u); paint(f, true); });
       shown = f;
       if (program) program.set(...({ ask: [], climb: ["climb", f.who], found: ["found", f.who], same: ["same"], swap: ["swap"], link: ["link"] }[f.p] || []));
-      ui.setCaption(first >= 0 ? t(`Now click a second node, and the components of the two are joined.`, "Klikkaa vielä toista alkiota.") : say(f));
+      ui.setCaption(first >= 0 ? t("Now click a second node to join the two components.", "Klikkaa vielä toista alkiota.") : say(f));
       if (!FI) show([["components", f.trees.length], ["links followed", f.links]]);
     }
     function paint(f, instant) {
@@ -561,15 +577,36 @@ def join(self, a, b):
         });
       });
     }
+    // The first join is told step by step, and the later ones have one text for the way to both representatives.
+    function tell(F) {
+      let joins = 0, swaps = 0;
+      const end = (path) => name(path[path.length - 1]);
+      for (const f of F) {
+        const A = name(f.a), B = name(f.b);
+        if (f.p === "ask") joins++;
+        if (f.p === "start") f.en = "Each tree is a component, and the node at the top is its **representative**. Only this node has a link to itself. You can click two nodes to join their components.";
+        if (f.p === "same") f.en = `Both ways end at node ${end(f.ways[0])}. The nodes ${A} and ${B} were connected already, and \`join\` has nothing to do.`;
+        if (f.p === "swap") f.en = `${swaps++ ? "Once more, the first component is" : "The first component turns out to be"} the larger one. The names \`small\` and \`large\` must therefore change places.`;
+        if (f.p === "link") f.en = joins > 1 ? "The smaller tree goes under the larger one again, and only its own nodes are now one link further away from the top." : `Node ${name(f.names[0])} now links to node ${name(f.names[1])}, which stores the new size. **One link and one size** are all that had to change, however many nodes there are.`;
+        if (!["ask", "climb", "found"].includes(f.p)) continue;
+        if (joins > 1) f.en = `\`join(${A}, ${B})\` follows the links from both nodes until it has found their representatives.`;
+        else if (f.p === "ask") f.en = `To connect the nodes ${A} and ${B}, \`join\` first looks for their representatives.`;
+        else if (f.p === "climb") f.en = `Node ${end(f.path)} links to yet another node, so we follow this link as well.`;
+        else if (f.who === "a") f.en = f.path.length > 1 ? `From node ${A}, we arrive at node ${end(f.path)}. This node links to itself, so we've found the **representative**.` : `Node ${A} links to itself, which makes it its own **representative**.`;
+        else f.en = f.path.length > 1 ? `In the same way, the links lead us from node ${B} to node ${end(f.path)}.` : `Node ${B} is a representative itself.`;
+      }
+      return F;
+    }
     function say(f) {
+      if (!FI) return f.en;
       const A = name(f.a), B = name(f.b), end = (path) => name(path[path.length - 1]);
-      if (f.p === "start") return FI ? (mode === "code" ? "Aluksi jokainen alkio on omassa joukossaan ja on itse joukkonsa edustaja, joten sen viittaus on `None`." : mode === "union" ? "Joukon {1, 4} edustaja on 1, ja joukon {2, 5, 6} edustaja on 5." : "Joukot ovat {1, 4}, {2, 5, 6} ja {3, 7, 8}. Joukon ylin alkio on sen edustaja, ja kaikista muista alkioista pääsee siihen viittauksia pitkin.") : "Each tree is a component, and its root is the **representative**. It has a link to itself. You can click two nodes to join their components.";
-      if (f.p === "ask") return t(`\`join(${A}, ${B})\` has to make one component out of two. First, it looks for the representatives of the two nodes.`, `Etsitään alkioiden ${A} ja ${B} edustajat.`);
-      if (f.p === "climb") return t(`Node ${end(f.path)} has a link to another node, so the search goes on.`, `Alkiolla ${end(f.path)} on viittaus, joten haku jatkuu.`);
-      if (f.p === "found") return t(f.path.length > 1 ? `The search has followed ${plural(f.path.length - 1, "link")} from node ${name(f.path[0])}, and node ${end(f.path)} has a link to itself. So node ${end(f.path)} is the **representative** of node ${name(f.path[0])}.` : `Node ${end(f.path)} has a link to itself, so it's its own representative.`, `Kutsussa \`union(${A}, ${B})\` alkion ${name(f.path[0])} edustaja on ${end(f.path)}.`);
-      if (f.p === "same") return t(`Both searches come to node ${end(f.ways[0])}. The nodes ${A} and ${B} are already in the same component, so nothing changes.`, `Alkioilla on sama edustaja ${end(f.ways[0])}, joten ne ovat jo samassa joukossa.`);
-      if (f.p === "swap") return t(`The component of node ${name(f.names[1])} has ${f.size[f.names[1]]} nodes, and the one of node ${name(f.names[0])} has only ${f.size[f.names[0]]}. So \`small\` and \`large\` have to change places.`, `Edustajan ${name(f.names[1])} joukossa on ${f.size[f.names[1]]} alkiota ja edustajan ${name(f.names[0])} joukossa ${f.size[f.names[0]]}, joten \`a\` ja \`b\` vaihtavat paikkaa.`);
-      if (f.p === "link") return FI ? (mode === "union" ? "Joukon {1, 4} edustaja 1 asetetaan viittaamaan alkioon 5. Nyt 5 on koko uuden joukon {1, 2, 4, 5, 6} edustaja." : `Alkio ${name(f.names[0])} asetetaan viittaamaan alkioon ${name(f.names[1])}. Uuden joukon koko on ${f.size[f.names[1]]}.`) : `Node ${name(f.names[0])} gets a link to node ${name(f.names[1])}, and the size of node ${name(f.names[1])} becomes ${f.size[f.names[1]]}. **Only one link and one size** have changed.`;
+      if (f.p === "start") return mode === "code" ? "Aluksi jokainen alkio on omassa joukossaan ja on itse joukkonsa edustaja, joten sen viittaus on `None`." : mode === "union" ? "Joukon {1, 4} edustaja on 1, ja joukon {2, 5, 6} edustaja on 5." : "Joukot ovat {1, 4}, {2, 5, 6} ja {3, 7, 8}. Joukon ylin alkio on sen edustaja, ja kaikista muista alkioista pääsee siihen viittauksia pitkin.";
+      if (f.p === "ask") return `Etsitään alkioiden ${A} ja ${B} edustajat.`;
+      if (f.p === "climb") return `Alkiolla ${end(f.path)} on viittaus, joten haku jatkuu.`;
+      if (f.p === "found") return `Kutsussa \`union(${A}, ${B})\` alkion ${name(f.path[0])} edustaja on ${end(f.path)}.`;
+      if (f.p === "same") return `Alkioilla on sama edustaja ${end(f.ways[0])}, joten ne ovat jo samassa joukossa.`;
+      if (f.p === "swap") return `Edustajan ${name(f.names[1])} joukossa on ${f.size[f.names[1]]} alkiota ja edustajan ${name(f.names[0])} joukossa ${f.size[f.names[0]]}, joten \`a\` ja \`b\` vaihtavat paikkaa.`;
+      if (f.p === "link") return mode === "union" ? "Joukon {1, 4} edustaja 1 asetetaan viittaamaan alkioon 5. Nyt 5 on koko uuden joukon {1, 2, 4, 5, 6} edustaja." : `Alkio ${name(f.names[0])} asetetaan viittaamaan alkioon ${name(f.names[1])}. Uuden joukon koko on ${f.size[f.names[1]]}.`;
       if (f.p === "look") return `Alkiosta ${name(f.path[0])} päästään edustajaan polkua ${f.path.map(name).join(" → ")}.`;
       if (f.p === "both") return root(f, f.a) === root(f, f.b) ? `Alkioilla ${A} ja ${B} on **yhteinen edustaja** ${name(root(f, f.a))}, joten ne kuuluvat samaan joukkoon. Voit valita myös muita alkioita.` : `Alkion ${A} edustaja on ${name(root(f, f.a))} ja alkion ${B} edustaja on ${name(root(f, f.b))}, joten ne kuuluvat **eri joukkoihin**. Voit valita myös muita alkioita.`;
       return "Lopuksi joukon {1, 4} edustaja on 4, joukon {2, 5, 6} edustaja on 5 ja joukon {3, 7, 8} edustaja on 7, kuten koodi tulostaa. Voit yhdistää joukkoja myös itse klikkaamalla kahta alkiota.";
@@ -621,8 +658,13 @@ def join(self, a, b):
       before = P;
       board.draw(L, instant);
       show([["joins", k], ["components", M - k]]);
-      ui.setCaption(picked >= 0 ? `The way from node ${picked} to its representative has ${plural(ways[0].length - 1, "link")} with the rule, and ${ways[1].length - 1} without it.` : k === 0 ? "At first, all 64 nodes are alone. The same joins happen twice, with the rule of the smaller component and without it. The row of a node shows how many links it has to its representative."
-        : k < M - 1 ? `${now[1].most > now[0].most + 1 ? "Without the rule, a large component often comes under a smaller one, and all of its nodes move down by one row." : "Both forests still look nearly the same."}` : `With the rule, no node has more than ${now[0].most} links to its representative. Without it, the longest way has **${now[1].most} links**. You can click a node to see its way in both trees.`);
+      ui.setCaption(picked >= 0 ? `From node ${picked}, we reach the representative after ${plural(ways[0].length - 1, "link")} with the rule and after ${ways[1].length - 1} without it.` : sayMany(f));
+    }
+    function sayMany({ k }) {
+      const [by, without] = crowd.states.map((s) => s[k].most);
+      if (k === 0) return "The same 64 nodes are joined twice, once with the rule of the smaller component and once without it. The scale on the left counts the links up to the representative.";
+      if (k === M - 1) return "Without the rule, the nodes end up much further away from their representative. You can click a node to follow its way to the top in both trees.";
+      return without > by + 1 ? "Without the rule, a large tree often ends up under a smaller one, which moves all of its nodes down by one row." : "So far, there's hardly any difference between the two.";
     }
     function open() {
       const many = view === "many";
@@ -636,7 +678,7 @@ def join(self, a, b):
       if (many) { pool.set([]); crowd = joinMany(); }
       replay(player, many ? crowd.frames : film1());
     }
-    player = film(fig, film1(), 1000, draw);
+    player = film(fig, film1(), 1000, draw, (f) => (view === "many" ? sayMany(f) : say(f)));
     // A small point is easier to hit if the nearest one counts.
     board.svg.addEventListener("click", (e) => {
       if (view !== "many" || !before || e.target.closest(".is-pick")) return;
@@ -652,12 +694,12 @@ def join(self, a, b):
       const v = +key.slice(1);
       player.touched = true;
       player.pause();
-      if (first < 0 || first === v) { first = first === v ? -1 : v; paint(shown, false); ui.setCaption(first >= 0 ? t("Now click a second node, and the components of the two are joined.", "Klikkaa vielä toista alkiota.") : say(shown)); return; }
+      if (first < 0 || first === v) { first = first === v ? -1 : v; paint(shown, false); ui.setCaption(first >= 0 ? t("Now click a second node to join the two components.", "Klikkaa vielä toista alkiota.") : say(shown)); return; }
       const a = first, z = copy(shown);
       first = -1;
       if (FI && !mode) { const way = (x) => { const path = [x]; while (z.link[x] !== x) path.push(x = z.link[x]); return path; }; swap(player, [...film1().slice(0, 3), { p: "both", a, b: v, ways: [way(a), way(v)], ...z }]); return; }
       const before = player.frames.slice(0, player.i + 1), more = join(z, a, v);
-      swap(player, [...before, ...more], before.length);
+      swap(player, tell([...before, ...more]), before.length);
       player.play();
     });
     const back = !FI || mode === "code" ? tools(ui).button(t("Back to the start", "Alkuun"), () => { if (view === "many") seed = 1 + Math.floor(1e6 * Math.random()); open(); }) : null;
@@ -686,7 +728,7 @@ def find(self, x):
   register("path-compression", (fig) => {
     const small = narrow(fig), N = 32, W = small ? 420 : 640, R = small ? 10.5 : 14, TOP = small ? 30 : 34, DOWN = small ? 50 : 54, H = TOP + 5 * DOWN + (small ? 78 : 40);
     const MANY = 1000, WM = small ? 420 : 760, HM = small ? 400 : 384, SHADES = 24;
-    const ui = frame(fig, { title: "What does a search change?", split: true, tabs: [["tree", "One tree"], ["three", "Three structures"]], tab: "tree", onTab: (v) => { view = v; open(); } });
+    const ui = frame(fig, { title: "The links after a search", split: true, tabs: [["tree", "One tree"], ["three", "Three structures"]], tab: "tree", onTab: (v) => { view = v; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), program = new Program(ui, SHORT_CODE);
     let view = "tree", player = null, cloud = null, crowd = null, rand = rng(4);
 
@@ -730,7 +772,7 @@ def find(self, x):
       const z = START(), F = [{ p: "start", stops: [], ...copy(z), hold: 2.6 }];
       rand = rng(4);
       F.push(...search(z, 31, true), ...search(z, 31, true), ...all(z));
-      return F;
+      return tell(F);
     }
     // Rows for the depth. If a row is full, its nodes stand a little higher and lower in turn.
     function places(kids) {
@@ -755,16 +797,31 @@ def find(self, x):
       board.draw(L, instant);
       program.set(...({ ask: ["loop"], short: ["short"], next: ["next"], end: ["found"] }[f.p] || []));
       show([["searches", f.searches], ["links in this search", f.stops.length ? f.stops.length - 1 : "–"], ["average number of links to the root", fixed(M[M.length - 1], 2), M.length > 1 ? "is-ok" : ""]]);
-      ui.setCaption(say(f));
+      ui.setCaption(f.en);
     }
-    function say(f) {
-      if (f.p === "start") return "This tree comes from joins of components with the same size, and its deepest node has five links to the root. You can click any node to start a search there.";
-      if (f.p === "ask") return f.path.length === 1 ? "Node 0 is the root, so the search ends at once." : `The search begins at node ${f.v}, and there ${f.path.length === 2 ? "is one link" : `are ${f.path.length - 1} links`} on its way to the root.`;
-      if (f.p === "short") return `Node ${f.x} gets a new link to the **parent of its parent**, which is node ${f.g}.`;
-      if (f.p === "next") return f.p1 === f.g ? `Node ${f.from} is directly below the root, so its link stays the same.` : `The branch moves up, and the search goes on from node ${f.g}. It has left out node ${f.p1}.`;
-      if (f.p === "end") return f.was < 2 ? "The way was already as short as possible, so nothing has changed." : `This search followed **${plural(f.links, "link")} instead of ${f.was}**. ${f.closer === 1 ? "One node is" : `${["Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][f.closer - 2] || f.closer} nodes are`} closer to the root now, so the next searches are faster.`;
-      const near = f.link.filter((p, v) => v && p === 0).length;
-      return f.last ? `After ${f.searches} searches, all of the ${N - 1} other nodes are linked **directly to the root**.` : `Now the searches start from all nodes in a random order. After ${f.searches} of them, ${near} of the ${N - 1} other nodes are linked directly to the root.`;
+    // The first search is told step by step. The later ones have one text for their way to the root.
+    function tell(F) {
+      let searches = 0, before = null, near = false, way = 0;
+      for (const f of F) {
+        if (f.p === "start") f.en = "We get such a deep tree if the joined components always have the same size. You can click any node to look for its representative.";
+        if (f.p === "ask") {
+          const n = f.path.length - 1, shorter = before && before[0] === f.v && n < before[1];
+          f.en = !n ? "Node 0 is the root itself, so there's nothing to look for." : shorter ? `We search from node ${f.v} once more, and the way to the root is already shorter.` : searches ? `The next search starts at node ${f.v}, with ${plural(n, "link")} on its way to the root.` : `We're looking for the representative of node ${f.v}. There ${n === 1 ? "is 1 link" : `are ${n} links`} between this node and the root.`;
+          way = n;
+          before = [f.v, n];
+          searches++;
+        }
+        const later = "Every node at which the search stops gets such a new link. This way, the search only visits about every second node.";
+        if (f.p === "short") f.en = searches > 1 || near ? later : `Before the search moves on, node ${f.x} gets a new link to the **parent of its parent**.`;
+        if (f.p === "next") {
+          const last = f.p1 === f.g;
+          f.en = last && (searches === 1 || way === 1) ? `Node ${f.from} is directly below the root. The parent of its parent is the root as well, so nothing changes here.` : searches > 1 || near ? later : `The search follows this new link and leaves out node ${f.p1} on the way.`;
+          near = true;
+        }
+        if (f.p === "end") f.en = f.was < 2 ? "This way couldn't be any shorter, so nothing has changed." : searches === 1 ? `The search followed **${plural(f.links, "link")} instead of ${f.was}**, and the tree is flatter than before. This helps all searches that come later.` : `This time, ${f.links === 1 ? "1 link was" : `${f.links} links were`} enough, and the tree is a little flatter again.`;
+        if (f.p === "quick") f.en = f.last ? "All nodes now link **directly to the root**. From here on, no search needs more than a single link." : "Now we search from all nodes in a random order, and the tree gets flatter and flatter.";
+      }
+      return F;
     }
 
     /* --- three structures */
@@ -794,7 +851,12 @@ def find(self, x):
       board.draw(L, instant);
       show([["edges", comma(s.edges)], ["components", comma(s.count)], [small ? "depth" : "largest depth", s.sides.map((q) => q.most).join(", ")]]);
       const [a, b, d] = s.sides.map((q) => comma(q.links));
-      ui.setCaption(f.k === 0 ? `Here are three structures with the same ${comma(MANY)} nodes. Each node is a point, and the lower it is, the more links it has to its representative. The same random edges go into all three.` : s.edges < edges ? "Without the sizes, large components often come under smaller ones, so their nodes sink deeper and deeper. The other two structures stay flat." : `After ${comma(edges)} edges, everything is connected. The searches followed ${a} links without the sizes, ${b} with the sizes, and only **${d}** with both ideas.`);
+      ui.setCaption(sayThree(f));
+    }
+    function sayThree({ k }) {
+      if (k === 0) return `The same random edges go into three structures with ${comma(MANY)} nodes each. The lower a point is, the more links there are between this node and its representative.`;
+      if (crowd.shots[k].edges < crowd.edges) return "Without the sizes, large trees keep ending up under smaller ones, and their nodes sink deeper and deeper. The other two structures stay flat.";
+      return "Everything is connected now. The sizes alone save nearly all of the work, and the shorter ways cut the rest almost in half.";
     }
     function open() {
       const three = view === "three";
@@ -807,8 +869,8 @@ def find(self, x):
       cloud = cloud || new Points(board, [0, 0, WM, HM], { palette: range(SHADES, (i) => ramp(i / (SHADES - 1))), size: small ? 3 : 3.8, arc: 0, under: true });
       replay(player, crowd.shots.map((q, k) => ({ k, hold: k ? 0.6 : 3 })));
     }
-    player = film(fig, film1(), 1000, draw);
-    const go = (make) => { const now = player.frames[player.i], z = copy(now), before = player.frames.slice(0, player.i + 1); if (now.p === "short") { z.link = [...player.frames[player.i + 1].link]; z.kids = player.frames[player.i + 1].kids.map((k) => [...k]); } swap(player, [...before, ...make(z)], before.length); player.play(); };
+    player = film(fig, film1(), 1000, draw, (f) => (view === "three" ? sayThree(f) : f.en));
+    const go = (make) => { const now = player.frames[player.i], z = copy(now), before = player.frames.slice(0, player.i + 1); if (now.p === "short") { z.link = [...player.frames[player.i + 1].link]; z.kids = player.frames[player.i + 1].kids.map((k) => [...k]); } swap(player, tell([...before, ...make(z)]), before.length); player.play(); };
     board.pick((key) => { if (view === "tree") go((z) => search(z, +key.slice(1), true)); });
     const T = tools(ui), every = T.button("Search for all nodes", () => go(all)), back = T.button("Back to the start", open);
     player.playWhenVisible();
@@ -821,7 +883,7 @@ def find(self, x):
     const AT = small ? [[84, 46], [84, 176], [226, 176], [226, 46], [352, 46]] : [[166, 48], [166, 184], [324, 184], [324, 48], [474, 48]], EDGES = [[0, 1], [1, 2], [2, 3], [0, 3], [3, 4]], G = graph({ at: AT, edges: EDGES, r: R, f: 17 });
     const TONES = ["var(--vz-c0)", "var(--vz-c1)", "var(--vz-c2)", "var(--vz-c3)", "var(--vz-c6)"], dash = (e) => EDGES[e].join("–"), LONG = 1.3;
     const WM = small ? 420 : 760, MAP = small ? 270 : 292, HM = MAP + (small ? 112 : 104), TOWNS = small ? 120 : 190;
-    const ui = frame(fig, { title: "How do we count when edges disappear?", tabs: [["graph", "Three edges"], ["storm", "A storm"]], tab: "graph", onTab: (v) => { view = v; open(); } });
+    const ui = frame(fig, { title: "Counting components backwards", tabs: [["graph", "Three edges"], ["storm", "A storm"]], tab: "graph", onTab: (v) => { view = v; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), pool = new Pool(board, TONES, { width: 2 * R + 24, tint: 20, edge: 56 }), show = facts(ui.stage);
     let view = "graph", order = [1, 3, 4], drops = [], player = null, seed = 2, storm = null, under = null, net = null, quick = 0, begin = false;
 
@@ -831,7 +893,7 @@ def find(self, x):
       const points = (u, v) => [AT[u], AT[v]], tone = (c) => c;
       order.forEach((e, i) => F.push({ p: "break", e, gone: i + 1, result: [], hold: 1.5 }));
       drops = [];
-      if (!m) return F;
+      if (!m) return tell(F);
       // The components at the end: each of them gets its colour in one go.
       let j = 0;
       for (; j < J.steps.length && J.steps[j].e < left.length; j++) for (const v of J.steps[j].nodes) number[v] = J.steps[j].large;
@@ -848,7 +910,7 @@ def find(self, x):
         if (i < m - 1) result[m - 2 - i] = count;
         F.push({ p: "back", e, gone: m - 1 - i, joined: !!step, count, result: [...result], fresh: m - 2 - i, last: i === m - 1, hold: 2.3 });
       });
-      return F;
+      return tell(F);
     }
     function draw(f, instant) {
       if (view === "storm") { drawStorm(f, instant); return; }
@@ -877,17 +939,24 @@ def find(self, x):
       L.push({ k: "run", t: "line", x: back ? X(m) : x0 - 14, y: TIME, x2: hx, y2: TIME, c: `${tone} is-bold`, g: 0.15, time: 0.55, ease: "io" }, { k: "head", t: "dot", x: hx, y: TIME, r: 7, c: `${tone} is-f`, g: 0.3, z: 0.7, time: 0.55, ease: "io" }, { k: "way", t: "line", x: hx, y: TIME, x2: hx + (back ? -27 : 27), y2: TIME, head: 10, c: `${tone} is-bold`, o: f.last ? 0 : 1, time: 0.55, ease: "io" });
       board.draw(L, instant);
       show([["edges", 5 - f.gone], ["components", f.count == null ? "–" : f.count]]);
-      ui.setCaption(say(f));
+      ui.setCaption(f.en);
     }
-    const all = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-    function say(f) {
+    function tell(F) {
       const m = order.length;
-      if (!m) return "Click an edge to put it into the list of the edges that disappear.";
-      if (f.p === "start") return `${m === 1 ? `The edge ${dash(order[0])} will disappear, and we'd like to know the number of components after that.` : `The edges ${all(order.map(dash))} disappear in this order, and we'd like to know the number of components after each of them.`} You can click the edges to choose others.`;
-      if (f.p === "break") return f.gone < m || m === 1 ? `The edge ${dash(f.e)} disappears. A union–find structure can't take components apart, so we don't count anything yet.` : `The edge ${dash(f.e)} disappears as well. Now we know which edges are left at the end.`;
-      if (f.p === "turn") return `With the edges that are left, there ${f.count === 1 ? "is one component" : `are ${f.count} components`}. We write this down, and from here the **time runs backwards**.`;
-      const what = f.joined ? `The edge ${dash(f.e)} comes back and **joins two components**` : `The edge ${dash(f.e)} comes back, but its two nodes are already in the same component`;
-      return f.last ? `${what}${f.joined ? "" : ", so nothing changes"}. This is the whole graph again, and the list of the results reads ${f.result.join(", ")}.` : `${what}, so there ${f.count === 1 ? "was one component" : `were ${f.count} components`} before it disappeared. We write this down to the left of the last number.`;
+      let first = true;
+      for (const f of F) {
+        if (!m) f.en = "Click the edges that should disappear.";
+        else if (f.p === "start") f.en = m === 1 ? "One edge will disappear, and we'd like to know how many components there are after that. You can click the edges to choose others." : `${["Two edges", "Three edges", "Four edges", "All edges"][m - 2]} will disappear one after the other, and after each of them we'd like to know the number of components. You can click the edges to choose others.`;
+        else if (f.p === "break") f.en = `${m === 1 ? "The edge disappears" : "The edges disappear"}, but we don't count anything yet: a union–find structure is unable to take components apart.`;
+        else if (f.p === "turn") f.en = "At the end, we can count the components of what's left. From here on, the **time runs backwards**.";
+        else {
+          f.en = f.last ? (m === 1 ? "The whole graph is back, and the number that we've written down is the answer." : "The whole graph is back. We've found the numbers from right to left, and now we can read them in the order in which the edges disappeared.")
+            : first ? `The edge that disappeared last comes back first. ${f.joined ? "It **joins two components**, so there must have been one component fewer before it disappeared." : "Its two nodes are connected anyway, so the number stays the same."}`
+              : f.joined ? "The next edge joins two components as well. We write down the numbers from right to left." : "The two nodes of this edge are already connected, so the number stays the same.";
+          first = false;
+        }
+      }
+      return F;
     }
 
     /* --- the storm. The clock of the board is the number of cables that are there. */
@@ -935,8 +1004,11 @@ def find(self, x):
       L.push({ k: "now", t: "line", x, y: y0, x2: x, y2: y1 - 4, c: "is-strong", o: run ? 0 : 0.7, time: t }, { k: "dot", t: "dot", x, y, r: 7, c: "is-grab is-cur is-f", g: 0.3, z: 0.7, o: run ? 0 : 1, time: t, say: `${f.t} broken cables, ${plural(count[c], "part")}` });
       board.draw(L, instant);
       show([["broken cables", f.t], ["parts of the network", count[c]], ["largest part", plural(most[c], "town")]]);
-      ui.setCaption(first ? `The program begins at the end, when all ${T} cables are broken. It puts them back one after the other and joins the components, so it knows the number of parts at each moment.` : f.t < T ? `Now the storm comes from the left and breaks one cable after the other. You can move the point on the curve in both directions.` : `All cables are broken now, and each of the ${TOWNS} towns is alone. The numbers for all ${T + 1} moments came from **one run backwards**.`);
+      ui.setCaption(sayStorm(f));
     }
+    const sayStorm = (f) => (f.p === "count" ? "The program starts at the end of the storm, when all cables are broken. Putting them back one by one gives us the number of parts at every moment."
+      : f.t < storm.T ? "Now the storm moves in from the left and breaks one cable after the other. You can drag the point on the curve to any moment."
+        : "All cables are broken, and every town is on its own. The whole curve comes from a **single run backwards**.");
     function open() {
       const many = view === "storm";
       other.hidden = !many;
@@ -960,7 +1032,7 @@ def find(self, x):
       begin = true;
       replay(player, storm.frames);
     }
-    player = film(fig, film1(), 1000, draw);
+    player = film(fig, film1(), 1000, draw, (f) => (view === "storm" ? sayStorm(f) : f.en));
     const choose = (e) => { player.touched = true; player.pause(); order = order.includes(e) ? order.filter((x) => x !== e) : [...order, e]; swap(player, film1(), 0); };
     const jump = (x) => { const t = Math.max(0, Math.min(storm.T, ((x - storm.x0) / (storm.x1 - storm.x0)) * storm.T)), F = player.frames; let i = 1; while (i < F.length - 1 && F[i].t < t) i++; quick = 0.12; player.touched = true; player.pause(); player.soft = true; player.go(i, true); player.soft = false; quick = 0; };
     board.pick((key, e) => { if (view === "storm") jump(board.at(e)[0]); else if (/^[ex]\d/.test(key)) choose(+key.slice(1)); });
@@ -976,7 +1048,7 @@ def find(self, x):
   register("two-teams", (fig) => {
     const small = narrow(fig), N = 5, W = small ? 420 : 640, R = small ? 18 : 20, UP = small ? 126 : 118, LOW = small ? 262 : 258, H = small ? 322 : 312, X = (p) => (small ? 42 + 84 * p : 150 + 108 * p);
     const AT = [...range(N, (p) => [X(p), UP]), ...range(N, (p) => [X(p), LOW])], LIST = [[0, 1], [1, 2], [3, 4], [2, 3], [4, 0]], LONG = 1.5, TONES = ["var(--vz-c0)", "var(--vz-c5)", "var(--vz-c3)", "var(--vz-c1)"];
-    const ui = frame(fig, { title: "Can everybody's wish come true?" });
+    const ui = frame(fig, { title: "Two teams and a list of wishes" });
     const board = new Board(ui, W, H, { min: 0 }), bands = new Pool(board, TONES, { width: small ? 21 : 24, tint: 24, edge: 58 }), drops = new Pool(board, TONES, { width: 2 * R + 17, tint: 24, edge: 58 }), show = facts(ui.stage);
     let wishes = [...LIST], ribbon = [], spots = [], first = -1, player = null, G = null, begin = -1;
     const same = ([a, b], [c, d]) => (a === c && b === d) || (a === d && b === c), dash = ([a, b]) => `${a}–${b}`;
@@ -1009,7 +1081,7 @@ def find(self, x):
         }
       }
       G = graph({ at: AT, edges, r: R, f: small ? 16 : 17, name: (v) => String(v % N) });
-      return F;
+      return tell(F);
     }
     function draw(f, instant) {
       const L = [], m = wishes.length, w = Math.min(small ? 46 : 54, ((small ? 408 : 520) - 6 * (m - 1)) / m), x0 = small ? W / 2 - ((m - 1) * (w + 6)) / 2 : 108 + w / 2;
@@ -1029,18 +1101,21 @@ def find(self, x):
       board.draw(L, instant);
       const team = (low) => (f.chosen && f.chosen.size ? range(N).filter((p) => f.chosen.has(p + (low ? N : 0))).join(", ") || "–" : "–");
       show([["wishes", f.taken], ["first team", team(false)], ["second team", team(true)], ["two teams are", f.bad ? "impossible" : "possible", f.bad ? "is-bad" : "is-ok"]]);
-      ui.setCaption(first >= 0 ? `Now click a person who doesn't want to be in the same team as person ${first}.` : say(f));
+      ui.setCaption(first >= 0 ? `Now click somebody who doesn't want to be in the same team as person ${first}.` : f.en);
     }
-    function say(f) {
-      if (f.p === "start") return "Each person has two nodes. The upper one means “in the first team”, and the lower one means “in the second team”. You can click two persons who don't want to be in the same team.";
-      const [a, b] = f.wish;
-      if (f.p === "way") return `There's a way from the upper node of person ${f.person} to the lower one. In the first team, ${f.person} would also have to be in the second one, so we can't fulfil this wish. You can click a wish to take it back.`;
-      if (f.bad) return `The wish ${dash(f.wish)} joins two components that were **mirror images** of each other. Now both nodes of person ${b} are in the same component.`;
-      if (f.known) return `The persons ${a} and ${b} have to be in different teams anyway, so the two new edges don't change any component.`;
-      const team = (low) => range(N).filter((p) => f.chosen.has(p + (low ? N : 0)));
-      return f.taken === 1 ? `The persons ${a} and ${b} don't want to be in the same team. If one of them is in the first team, the other one is in the second team, and so we get two edges.` : `The wish ${dash(f.wish)} gives us two more edges. The components are still **mirror images** of each other, and the filled nodes show a possible division: ${list(team(false))} against ${list(team(true))}.`;
+    function tell(F) {
+      for (const f of F) {
+        const [a, b] = f.wish || [];
+        f.en = f.p === "start" ? "Every person has two nodes: the upper one stands for “in the first team”, and the lower one for “in the second team”. You can click two people who want to be in different teams."
+          : f.p === "way" ? `The marked way says that person ${f.person} would have to be in both teams at once. The last wish is therefore impossible, but you can click any wish to take it back.`
+            : f.bad ? `This wish joins a component with its own **mirror image**. Both nodes of person ${b} are in the same component now.`
+              : f.known ? `The earlier wishes have already put ${a} and ${b} into different teams. The two new edges don't change any component.`
+                : f.taken === 1 ? `The persons ${a} and ${b} want to be in different teams. If one of them is in the first team, the other one must be in the second, which gives us two edges.`
+                  : "Every wish adds two crossing edges, and the components remain **mirror images** of each other. The filled nodes show one possible division into teams.";
+      }
+      return F;
     }
-    player = film(fig, build(), 1000, draw);
+    player = film(fig, build(), 1000, draw, (f) => f.en);
     // A new wish comes next, and the ones that aren't taken yet follow after it.
     function next(q) {
       const taken = player.frames[player.i].taken, at = wishes.findIndex((w) => same(w, q));
@@ -1072,10 +1147,10 @@ def find(self, x):
     const small = narrow(fig), W = small ? 420 : 640, H = small ? 296 : 306, R = small ? 19 : 22, N = 5, TONES = ["var(--vz-c1)", "var(--vz-c0)", "var(--vz-c2)", "var(--vz-c3)", "var(--vz-c6)"];
     const TREE = FI ? [[0, 2], [2, 3], [1, 3], [3, 4]] : [[0, 2], [1, 2], [2, 3], [3, 4]], CUT = FI ? 1 : 2, LIFT = 3;
     const HOME = (FI ? [[0.15, 0.5], [0.83, 0.22], [0.38, 0.5], [0.61, 0.5], [0.83, 0.78]] : [[0.17, 0.22], [0.17, 0.78], [0.39, 0.5], [0.62, 0.5], [0.85, 0.5]]).map(([x, y]) => [x * W, y * H]);
-    const ui = frame(fig, { title: t("What happens when we change a tree?", "Mitä tapahtuu, kun puuta muutetaan?") });
+    const ui = frame(fig, { title: t("Changing the edges of a tree", "Mitä tapahtuu, kun puuta muutetaan?") });
     const board = new Board(ui, W, H, { min: 0 }), pool = new Pool(board, TONES, { width: 2 * R + 22, tint: 20, edge: 56 }), show = facts(ui.stage);
     const pos = HOME.map((p) => [...p]), speed = pos.map(() => [0, 0]);
-    let player = null, first = -1, hold = null, now = null, goal = HOME, flows = [], old = Array(N).fill(0), cut = null, fresh = -1, age = 9, tick = 0, raf = 0, last = 0, skip = false;
+    let player = null, shown = null, first = -1, hold = null, now = null, goal = HOME, flows = [], old = Array(N).fill(0), cut = null, fresh = -1, age = 9, tick = 0, raf = 0, last = 0, skip = false;
 
     const key = ([a, b]) => `${Math.min(a, b)}-${Math.max(a, b)}`, state = (gone = [], more = [], root = -1, lift = false) => ({ gone, more, root, lift });
     const edges = (s) => [...TREE.filter((q, e) => !s.gone.includes(e)), ...s.more];
@@ -1158,22 +1233,26 @@ def find(self, x):
       board.draw(L, true);
     }
     function tell() {
-      const { s, E, cycle, cycles, parts, leaves } = now, one = parts.length === 1;
+      const { E, cycle, cycles, parts } = now, one = parts.length === 1;
       show([[t("nodes", "solmuja"), N], [t("edges", "kaaria"), E.length], [t("components", "komponentteja"), parts.length, one ? "" : "is-bad"], [t("cycles", "syklejä"), cycles, cycle ? "is-bad" : ""], [t("a tree", "onko puu"), one && !cycle ? t("yes", "kyllä") : t("no", "ei"), one && !cycle ? "is-ok" : "is-bad"]]);
       if (first >= 0) { ui.setCaption(t(`Click a second node to add an edge, or pull node ${name(first)} upwards to hang the tree from it.`, `Klikkaa toista solmua, niin solmujen välille tulee kaari. Voit myös vetää solmua ${name(first)} ylöspäin.`)); return; }
-      const missing = TREE.filter((q, e) => s.gone.includes(e)), more = s.more.map((q) => q.map(name).join("–"));
-      ui.setCaption(one && !cycle
-        ? (s.root >= 0 ? t(`Now node ${name(s.root)} is at the top, and the rest hangs from it. The edges are the same as before, but with this **root**, the tree looks like the ones in chapter 7.`, `Nyt solmu ${name(s.root)} on ylimpänä ja muut solmut riippuvat siitä. Kaaret ovat samat kuin ennen, mutta puulla on nyt **juuri**.`)
-          : missing.length ? t(`The new ${more.length === 1 ? "edge joins" : "edges join"} the parts again, so this is **another tree**. It has ${N - 1} edges, too.`, `Uusi kaari yhdistää osat, joten tämä on **toinen puu**. Siinäkin on ${N - 1} kaarta.`)
-            : t(`This graph is connected and has no cycle, so it's a **tree**. It has ${N} nodes and ${N - 1} edges, and its leaves are the nodes ${list(leaves.map(name))}. You can click an edge or two nodes.`, `Verkko on yhtenäinen ja syklitön, joten se on **puu**. Solmuja on ${N} ja kaaria ${N - 1}, ja puun lehtiä ovat solmut ${list(leaves.map(name))}. Voit klikata kaarta tai kahta solmua.`))
-        : !one && !cycle ? t(`Without the ${missing.length === 1 ? `edge ${missing[0].map(name).join("–")}, the tree falls into **two parts**` : `${missing.length} edges, the graph has **${parts.length} parts**`}. There isn't any way between them, because a tree has only one way between two nodes.`, `Ilman ${missing.length === 1 ? `kaarta ${missing[0].map(name).join("–")} puu hajoaa **kahteen osaan**` : `poistettuja kaaria verkossa on **${parts.length} osaa**`}. Verkko ei ole enää yhtenäinen.`)
-          : one && s.lift ? t(`Node ${name(s.root)} is at the top now, but the graph has the cycle ${cycle.map(name).join("–")}, so it isn't a tree.`, `Solmu ${name(s.root)} on nyt ylimpänä, mutta verkossa on sykli ${cycle.map(name).join("–")}, joten se ei ole puu.`)
-          : one ? t(`There was already a way between the nodes of the new edge, so we get a **cycle**: ${cycle.map(name).join("–")}.`, `Uuden kaaren päiden välillä oli jo polku, joten syntyy **sykli** ${cycle.map(name).join("–")}. Verkko ei ole enää syklitön.`)
-            : t("One part has a cycle, and there's no way from it to the other nodes. The number of edges alone doesn't make a tree.", "Yhdessä osassa on sykli, eikä siitä pääse muihin solmuihin."));
+      ui.setCaption(say(shown));
     }
-    function draw(f, instant) { first = -1; hold = null; apply(f.s, instant); tell(); }
-    const FILM = () => [{ s: state(), hold: 3.4, paper: true }, { s: state([CUT]), hold: 3.2 }, { s: state(), hold: 1.5 }, { s: state([], [[0, 3]]), hold: 3.6 }, { s: state(), hold: 1.5 }, { s: state([], [], LIFT), hold: 3 }];
-    player = film(fig, FILM(), 1000, draw);
+    function say(f) {
+      const { s } = f, { cycle, parts, leaves } = look(s), one = parts.length === 1, missing = TREE.filter((q, e) => s.gone.includes(e));
+      if (f.back && !FI) return f.back;
+      return one && !cycle
+        ? (s.root >= 0 ? t(`We can hang the tree from any node, here from node ${name(s.root)}. With this **root**, it looks like the trees in chapter 7, although its edges are still the same.`, `Nyt solmu ${name(s.root)} on ylimpänä ja muut solmut riippuvat siitä. Kaaret ovat samat kuin ennen, mutta puulla on nyt **juuri**.`)
+          : missing.length ? t("The new edge joins the parts again, which gives us **another tree**. The number of edges is the same as before.", `Uusi kaari yhdistää osat, joten tämä on **toinen puu**. Siinäkin on ${N - 1} kaarta.`)
+            : t("This graph is connected and has no cycles, which makes it a **tree**. You can click an edge to remove it, or two nodes to add an edge.", `Verkko on yhtenäinen ja syklitön, joten se on **puu**. Solmuja on ${N} ja kaaria ${N - 1}, ja puun lehtiä ovat solmut ${list(leaves.map(name))}. Voit klikata kaarta tai kahta solmua.`))
+        : !one && !cycle ? t(missing.length === 1 ? "There's only one way between two nodes of a tree. If we remove an edge, some of these ways are gone, and the tree falls into **two parts**." : "Every further edge that we remove breaks one of the parts in two.", `Ilman ${missing.length === 1 ? `kaarta ${missing[0].map(name).join("–")} puu hajoaa **kahteen osaan**` : `poistettuja kaaria verkossa on **${parts.length} osaa**`}. Verkko ei ole enää yhtenäinen.`)
+          : one && s.lift ? t(`Node ${name(s.root)} is at the top now. The graph still contains a cycle, though, and this isn't allowed in a tree.`, `Solmu ${name(s.root)} on nyt ylimpänä, mutta verkossa on sykli ${cycle.map(name).join("–")}, joten se ei ole puu.`)
+          : one ? t("There was already a way between these two nodes. The new edge closes it to a **cycle**, and the graph isn't a tree any more.", `Uuden kaaren päiden välillä oli jo polku, joten syntyy **sykli** ${cycle.map(name).join("–")}. Verkko ei ole enää syklitön.`)
+            : t("One part contains a cycle, and there's no way from there to the other nodes. This graph is neither connected nor free of cycles.", "Yhdessä osassa on sykli, eikä siitä pääse muihin solmuihin.");
+    }
+    function draw(f, instant) { first = -1; hold = null; shown = f; apply(f.s, instant); tell(); }
+    const FILM = () => [{ s: state(), hold: 3.4, paper: true }, { s: state([CUT]), hold: 3.2 }, { s: state(), hold: 1.5, back: "The edge is back, and we have our tree again." }, { s: state([], [[0, 3]]), hold: 3.6 }, { s: state(), hold: 1.5, back: "Without the extra edge, it's a tree again." }, { s: state([], [], LIFT), hold: 3 }];
+    player = film(fig, FILM(), 1000, draw, say);
     // A change by the reader is a new step after the present one, so the player also goes back.
     const change = (s) => { const F = [...player.frames.slice(0, player.i + 1), { s }]; first = -1; hold = null; player.pause(); swap(player, F); };
     const cur = () => player.frames[player.i].s;
@@ -1247,7 +1326,7 @@ def find(self, x):
     const W = small ? 420 : explore ? 760 : 700, R = explore ? (small ? 18 : 20) : small ? 15 : 17, MINI = 58, STEP = 66, ROWS = small ? 2 : 1;
     const PLACE = explore ? [five(small ? 72 : 236, 40, small ? 276 : 288, 172)] : mode === "weighted" ? (small ? [five(126, 34, 168, 116), five(28, 226, 148, 116), five(244, 226, 148, 116)] : [five(34, 40, 170, 140), five(266, 40, 170, 140), five(498, 40, 170, 140)]) : [five(small ? 30 : 70, 40, small ? 140 : 210, small ? 120 : 150), five(small ? 248 : 420, 40, small ? 140 : 210, small ? 120 : 150)];
     const H = explore ? 258 + ROWS * (MINI + 26) : mode === "weighted" ? (small ? 392 : 234) : small ? 210 : 240;
-    const ui = frame(fig, { title: explore ? "Which spanning tree is the cheapest?" : mode === "weighted" ? "Kumpi virittävä puu on halvempi?" : "Mikä on virittävä puu?" });
+    const ui = frame(fig, { title: explore ? "Looking for the cheapest spanning tree" : mode === "weighted" ? "Kumpi virittävä puu on halvempi?" : "Mikä on virittävä puu?" });
     const board = new Board(ui, W, H, { min: 0 }), pool = new Pool(board, TONES, { width: 2 * R + (explore ? 20 : 15), tint: 20, edge: 56 }), show = facts(ui.stage);
     // Panel 0 on the Finnish page is the graph itself. In the other ones, some edges are chosen.
     const first = explore ? 0 : 1, G = PLACE.map((at, p) => graph({ at, edges: FIVE, r: R, f: explore ? 17 : small ? 13.5 : 15, name, key: `p${p}` })), X = (i) => (small ? (i < 6 ? 45 : 78) + STEP * (i % 6) : W / 2 + STEP * (i - 5)), Y = (i) => 258 + MINI / 2 + (small && i > 5 ? MINI + 26 : 0);
@@ -1327,20 +1406,26 @@ def find(self, x):
       board.draw(L, instant);
       tell(f);
     }
+    // The English caption: here only the first panel changes.
+    function say(f) {
+      const set = f.sets[0], { cycle, tree } = check(set), sum = sumOf(set);
+      if (f.all) return "The graph has 11 spanning trees, sorted here by their sums. You can click one of them to see it in the graph.";
+      if (tree) return sum === 10 ? "This is the **minimum spanning tree**: no other choice of edges connects all nodes more cheaply." : `Since the edges connect all nodes without a cycle, this is a **spanning tree**. There ${sum > 12 ? "are still cheaper ones" : "is still a cheaper one"}, though.`;
+      if (cycle) return "There's a **cycle** now. We can leave out any of its edges, and the same nodes are still connected.";
+      return set.length ? "Every edge joins two components. The tree is finished when there's only one component left." : "Can you connect all five nodes as cheaply as possible? Click the edges that should belong to your tree.";
+    }
     function tell(f) {
       const p = f.p ?? PLACE.length - 1, set = f.sets[p], { parts, cycle, cycles, tree } = check(set), sum = sumOf(set);
       if (explore) {
         show([["edges", set.length], ["sum", sum, tree ? "is-ok" : ""], ["components", parts], ["cycles", cycles, cycle ? "is-bad" : ""], ["trees found", `${f.found.size} of ${TREES.length}`]]);
-        ui.setCaption(f.all ? "These are all 11 spanning trees of the graph, in the order of their sums. You can click one of them to see it in the graph." : tree ? (sum === 10 ? "This **spanning tree** has the sum 10, and no other one is cheaper. So it's the **minimum spanning tree**." : `The chosen edges connect all nodes without a cycle, so this is a **spanning tree**. Its sum is ${sum}, and ${sum > 12 ? "some others are" : "there's one that is"} cheaper.`)
-          : cycle ? `The edges ${list(cycle.slice(1).map((v, i) => `${Math.min(v, cycle[i])}–${Math.max(v, cycle[i])}`))} form a **cycle**. We can leave out any of them, and the same nodes are still connected.`
-            : !set.length ? "You can click the edges that should belong to the tree. It has to connect all five nodes, and as cheaply as possible." : `There are still ${parts} components, so the tree needs ${parts === 2 ? "one more edge" : `${parts - 1} more edges`}.`);
+        ui.setCaption(say(f));
         return;
       }
       show([["kaaria", set.length], ...(weighted ? [["paino", sum, tree ? "is-ok" : ""]] : []), ["komponentteja", parts], ["syklejä", cycles, cycle ? "is-bad" : ""]]);
       ui.setCaption(!set.length ? (weighted ? "Vasemmalla on painotettu verkko. Sille voi muodostaa monta virittävää puuta." : "Vasemmalla on verkko, jossa on viisi solmua ja kuusi kaarta. Siitä valitaan kaaria puuhun.") : tree ? (weighted ? (sum === 10 ? "Tämän virittävän puun paino on 10, ja se on verkon **pienin virittävä puu**. Voit muuttaa puita klikkaamalla kaaria." : `Tämän virittävän puun paino on ${sum}. Puu sisältää kaikki solmut, mutta se ei ole pienin mahdollinen.`) : "Valitut kaaret yhdistävät kaikki solmut eikä niissä ole sykliä, joten ne muodostavat **virittävän puun**. Voit muuttaa puuta klikkaamalla kaaria.")
         : cycle ? `Valituissa kaarissa on **sykli** ${cycle.map(name).join("–")}, joten ne eivät muodosta puuta.` : `Komponentteja on vielä ${parts}, joten kaaria tarvitaan lisää.`);
     }
-    player = film(fig, FILM(), 1000, draw);
+    player = film(fig, FILM(), 1000, draw, explore ? say : undefined);
     // On paper, nobody can look for the trees, so all of them are there.
     if (explore) V.onPaper(() => { if (!player.touched) draw(step([TREES[0]], null, { all: true }), true); });
     // The reader changes one panel. This is a new step after the present one.
@@ -1435,7 +1520,7 @@ return tree  §end`,
   register("kruskal", (fig) => {
     const small = narrow(fig), W = small ? 420 : 560, R = small ? 18 : 20, AT = small ? five(72, 40, 276, 156) : five(122, 40, 316, 164), ROW = small ? 268 : 276, CW = small ? 60 : 78, GAP = small ? 6 : 8, H = ROW + 72, LONG = 1.25, TONES = ["var(--vz-c0)", "var(--vz-c1)", "var(--vz-c2)", "var(--vz-c3)", "var(--vz-c6)"];
     const WM = small ? 420 : 760, HM = small ? 400 : 370;
-    const ui = frame(fig, { title: t("Which edges belong to the tree?", "Mitkä kaaret tulevat puuhun?"), split: true, tabs: FI ? null : [["five", "Five nodes"], ["many", "400 points"]], tab: "five", onTab: (v) => { view = v; open(); } });
+    const ui = frame(fig, { title: t("Kruskal's algorithm, edge by edge", "Mitkä kaaret tulevat puuhun?"), split: true, tabs: FI ? null : [["five", "Five nodes"], ["many", "400 points"]], tab: "five", onTab: (v) => { view = v; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), pool = new Pool(board, TONES, { width: 2 * R + 20, tint: 20, edge: 56 }), show = facts(ui.stage), program = new Program(ui, KRUSKAL_CODE), X = (i) => W / 2 + (CW + GAP) * (i - 2.5);
     let view = "five", player = null, weights = FIVE.map((q) => q[2]), drops = [], map = null, under = null, net = null, groups = 1;
 
@@ -1458,7 +1543,7 @@ return tree  §end`,
         } else F.push({ p: "skip", order, i, e, cycle: [...wayTo(next, a, b), a], taken: [...taken], sum, hold: 2.4 });
       });
       F.push({ p: "end", order, i: 6, taken: [...taken], sum });
-      return F;
+      return tell(F);
     }
     function draw(f, instant) {
       if (view === "many") { drawMany(f, instant); return; }
@@ -1482,13 +1567,27 @@ return tree  §end`,
       show([[t("edges of the tree", "kaaria puussa"), f.taken.length], [t("components", "komponentteja"), 5 - f.taken.length], [t("sum", "paino"), f.sum, f.p === "end" ? "is-ok" : ""]]);
       ui.setCaption(say(f));
     }
+    // Each edge takes two steps: the look at its nodes and the decision. After the first edge of a kind, both share a caption.
+    function tell(F) {
+      const seen = new Set();
+      let was = "";
+      F.forEach((f, i) => {
+        const what = f.p === "look" ? F[i + 1].p : f.p, fresh = !seen.has(what);
+        if (f.p === "sort") f.en = "The edges are sorted by their weights, and we go through them from the cheapest to the most expensive one. At first, every node is a component of its own.";
+        else if (f.p === "end") f.en = "All nodes are connected now, and no other spanning tree is cheaper. You can click a weight to make this edge more expensive.";
+        else if (what === "take") f.en = !fresh ? (was === "skip" ? "This edge joins two different components again, and we take it." : "The next edge joins two different components as well, and we take it.") : f.p === "look" ? "The cheapest edge comes first. Are its two nodes already connected?" : "No, they belong to **different components**. The edge goes into the tree, and both components get the same colour.";
+        else f.en = !fresh ? "The nodes of this edge are already connected. It would only close another cycle, so we leave it out." : f.p === "look" ? `What about the edge ${dashed(f.e)}? Are its two nodes already connected?` : "Yes, they belong to the same component. The edge would only close a **cycle**, so we leave it out.";
+        if (f.p !== "look") { seen.add(what); was = what; }
+      });
+      return F;
+    }
     function say(f) {
-      if (f.p === "sort") return t("At first, each node is a component of its own. The edges stand in the order of their weights, and the algorithm goes through them from left to right.", "Aluksi jokainen solmu on omassa komponentissaan. Kaaret ovat painojärjestyksessä, ja algoritmi käy ne läpi vasemmalta oikealle.");
-      if (f.p === "end") return t(`The tree has ${f.taken.length} edges now, and its sum is **${f.sum}**. You can click a weight to make this edge more expensive.`, `Puussa on nyt ${f.taken.length} kaarta, ja sen paino on **${f.sum}**. Voit kasvattaa kaaren painoa klikkaamalla sitä.`);
+      if (f.p === "sort") return t(f.en, "Aluksi jokainen solmu on omassa komponentissaan. Kaaret ovat painojärjestyksessä, ja algoritmi käy ne läpi vasemmalta oikealle.");
+      if (f.p === "end") return t(f.en, `Puussa on nyt ${f.taken.length} kaarta, ja sen paino on **${f.sum}**. Voit kasvattaa kaaren painoa klikkaamalla sitä.`);
       const d = dashed(f.e), w = weights[f.e];
-      if (f.p === "look") return t(`The next edge is ${d} with the weight ${w}. Are its two nodes already connected?`, `Seuraava kaari on ${d}, jonka paino on ${w}. Ovatko sen solmut jo samassa komponentissa?`);
-      if (f.p === "take") return t(`The nodes were in **different components**, so the edge ${d} becomes a part of the tree, and the two components get the same colour.`, `Solmut olivat **eri komponenteissa**, joten kaari ${d} tulee puuhun ja komponentit yhdistyvät.`);
-      return t(`The nodes are already in the same component. The edge ${d} would only close a **cycle**, so we leave it out.`, `Solmut ovat jo samassa komponentissa. Kaari ${d} aiheuttaisi **syklin**, joten se ei tule mukaan.`);
+      if (f.p === "look") return t(f.en, `Seuraava kaari on ${d}, jonka paino on ${w}. Ovatko sen solmut jo samassa komponentissa?`);
+      if (f.p === "take") return t(f.en, `Solmut olivat **eri komponenteissa**, joten kaari ${d} tulee puuhun ja komponentit yhdistyvät.`);
+      return t(f.en, `Solmut ovat jo samassa komponentissa. Kaari ${d} aiheuttaisi **syklin**, joten se ei tule mukaan.`);
     }
 
     /* --- 400 points. The clock of the board is the number of edges in the tree. */
@@ -1514,8 +1613,12 @@ return tree  §end`,
       board.clock(f.m + 0.09, instant ? 0 : 0.4);
       board.draw(L, instant);
       show([["groups", k, f.last ? "is-ok" : ""], ["edges of the tree", f.m], ["edges so far", `${comma(f.look)} of ${comma(E.length)}`]]);
-      ui.setCaption(f.m === 0 ? `Here are ${n} villages with edges between neighbours. The weight of an edge is its length, so the algorithm begins with the shortest ones.` : !f.last ? "The shortest edges come first, so many small groups grow inside the towns. The long edges between the towns come at the end." : k === 1 ? `Only one group is left, and its ${f.m} edges are the **minimum spanning tree**. With the slider, the algorithm can stop earlier.` : `The algorithm stops when there are **${k} groups** left. Villages that are close to each other are in the same group.`);
+      ui.setCaption(sayMany(f));
     }
+    const sayMany = (f) => (f.m === 0 ? `The nodes are ${map.n} villages, and the weight of an edge is its length. The algorithm therefore starts with the shortest edges.`
+      : !f.last ? "Many small groups grow at the same time, mostly inside the towns. The long edges between the towns only come at the very end."
+        : map.n - f.m === 1 ? "Only one group is left, and its edges form the **minimum spanning tree**. With the slider, you can stop the algorithm earlier."
+          : "If we stop early, the components divide the villages into **groups**. Villages that are close to each other end up in the same one.");
     function open() {
       const many = view === "many";
       beside(ui, !many);
@@ -1534,9 +1637,9 @@ return tree  §end`,
       put(net, [lines, dots]);
       replay(player, film2());
     }
-    player = film(fig, film1(), 1000, draw);
+    player = film(fig, film1(), 1000, draw, (f) => (view === "many" ? sayMany(f) : say(f)));
     board.pick((key) => { const e = +key.slice(1); weights = weights.map((w, i) => (i === e ? (w % 9) + 1 : w)); player.pause(); swap(player, film1()); });
-    const T = tools(ui), back = T.button(t("Weights of the text", "Tekstin painot"), () => { weights = FIVE.map((q) => q[2]); replay(player, film1()); });
+    const T = tools(ui), back = T.button(t("Weights from the text", "Tekstin painot"), () => { weights = FIVE.map((q) => q[2]); replay(player, film1()); });
     const stopAt = FI ? null : T.slider("Stop when this many groups are left", { min: 1, max: 40, value: 1 }, (v) => { groups = v; if (view === "many") { player.pause(); swap(player, film2()); } });
     if (stopAt) stopAt.el.hidden = true;
     player.playWhenVisible();
@@ -1551,7 +1654,7 @@ return tree  §end`,
   register("exchange-edge", (fig) => {
     const small = narrow(fig), N = 10, W = small ? 420 : 760, R = small ? 13.5 : 16, PW = small ? 152 : 290, PH = small ? 214 : 194, TOP = 48, LONG = 1.2, HUES = [0, 1, 2, 3, 5, 6].map((i) => `var(--vz-c${i})`);
     const AT = [small ? 26 : 38, small ? 242 : 432].map((x) => TEN_AT.map(([u, v]) => (small ? [x + v * PW, TOP + u * PH] : [x + u * PW, TOP + v * PH]))), ROW = TOP + PH + (small ? 48 : 56), CW = small ? 20 : 34, STEP = small ? 23 : 40, BAR = ROW + (small ? 58 : 62), UNIT = small ? 6.9 : 12, LEFT = small ? 70 : 150, H = BAR + 44;
-    const ui = frame(fig, { title: "Can another tree be cheaper?" }), board = new Board(ui, W, H, { min: 0 }), pool = new Pool(board, HUES, { width: 2 * R + (small ? 12 : 16), tint: 20, edge: 56 });
+    const ui = frame(fig, { title: "Exchanging one edge for another" }), board = new Board(ui, W, H, { min: 0 }), pool = new Pool(board, HUES, { width: 2 * R + (small ? 12 : 16), tint: 20, edge: 56 });
     const G = AT.map((at, p) => graph({ at, edges: TEN, r: R, f: small ? 13 : 15, key: `p${p}` })), called = (e) => `${TEN[e][0]}–${TEN[e][1]}`, edgeOf = (u, v) => TEN.findIndex(([a, b]) => (a === u && b === v) || (a === v && b === u)), sum = (T) => T.reduce((s, e) => s + TEN[e][2], 0);
     // All edges in the order of their weights, the ones that the algorithm takes, and the components after each of them.
     const ORDER = range(TEN.length).sort((a, b) => TEN[a][2] - TEN[b][2] || a - b), J = joins(N, ORDER.map((e) => TEN[e])), TREE = J.steps.map((s) => ORDER[s.e]), PART = [range(N)], hue = colours(N, TEN, J, 6, rng(4));
@@ -1588,7 +1691,7 @@ return tree  §end`,
       }
       F.push({ p: "end", s: N - 1, T });
       F.find((f) => f.p === "out").paper = true;
-      return F;
+      return tell(F);
     }
     function draw(f, instant) {
       const L = [], done = f.p === "same" || f.p === "swap", ours = TREE.slice(0, f.s), pos = f.p === "end" ? 99 : ORDER.indexOf(f.e), cyc = f.p === "add" || f.p === "out", mine = f.p !== "end" && f.e;
@@ -1632,18 +1735,26 @@ return tree  §end`,
       // The edge a–b flies from one drawing into the other.
       if (f.p === "add" && !instant) { const { mid, ...l } = G[0].line(f.a, f.b), { mid: m2, ...l2 } = G[1].line(f.a, f.b); board.draw([...L.filter(Boolean), { k: "fly", t: "line", ...l, c: "is-cur is-bold", g: 0.2 }], false); L.push({ k: "fly", t: "line", ...l2, c: "is-cur is-bold", g: 0.2, time: 0.7, ease: "io" }); }
       board.draw(L.filter(Boolean), instant);
-      ui.setCaption(say(f));
+      ui.setCaption(f.en);
     }
-    function say(f) {
-      const ab = f.e === undefined ? "" : called(f.e);
-      if (f.p === "look") return f.s === 0 ? `The algorithm begins with the edge **${ab}**. On the right is a spanning tree that doesn't have this edge.` : `The algorithm has taken ${plural(f.s, "edge")}, and the next one is **${ab}**. On the right is another spanning tree. It has ${f.s === 1 ? "this edge" : `these ${f.s} edges`} too, but not ${ab}.`;
-      if (f.p === "same") return `The next edge is ${ab}, and the tree on the right already has it. So nothing changes there.`;
-      if (f.p === "add") return `If we add the edge ${ab} to the tree on the right, we get a **cycle**.`;
-      if (f.p === "out") { const c = called(f.c); return `${f.first ? `We go along the cycle from node ${f.a}, and the edge **${c}** is the first one that leaves its component.` : `The edge **${c}** also lies between two components.`} The algorithm hasn't come to it yet, so it isn't cheaper than ${ab}.`; }
-      if (f.p === "swap") { const c = called(f.c), [x, y] = [sum(f.old), sum(f.T)]; return `So we can replace the edge ${c} with ${ab}, and we have a spanning tree again. ${x === y ? `Its sum is still **${y}**.` : `Its sum is **${y}** now, and before it was ${x}.`}`; }
-      return `Now both trees are the same, and no exchange has made the sum larger. We can do this with every spanning tree, so none of them is cheaper than the one of the algorithm. Its sum is **${sum(f.T)}**.`;
+    // The first exchange is told step by step, and the later ones share a caption.
+    function tell(F) {
+      let rounds = 0, equal = false;
+      for (const f of F) {
+        const ab = f.e === undefined ? "" : called(f.e), c = f.c === undefined ? "" : called(f.c);
+        if (f.p === "add") rounds++;
+        if (f.p === "look") f.en = f.s ? `The algorithm is about to take the edge **${ab}**. The spanning tree on the right contains all edges that we've taken so far, but not this one.` : `The algorithm is about to take its first edge, **${ab}**. The spanning tree on the right doesn't contain it.`;
+        else if (f.p === "same") f.en = "The tree on the right already contains the next edge, so nothing needs to change.";
+        else if (f.p === "end") f.en = "The tree on the right has turned into ours, and its sum has never grown on the way. This works for any spanning tree, so none of them can be cheaper than ours.";
+        else if (f.p === "swap" && sum(f.old) === sum(f.T) && !equal) { f.en = `The edges ${c} and ${ab} have the same weight, so this exchange doesn't change the sum.`; equal = true; }
+        else if (rounds > 1) f.en = "The same works for the next edge: it closes a cycle, and another edge that isn't cheaper can go.";
+        else if (f.p === "add") f.en = "If we add this edge to the tree on the right, we get a **cycle**. One of the other edges on it can therefore go.";
+        else if (f.p === "out") f.en = `The edge **${c}** on this cycle also connects two different components. The algorithm hasn't come to it yet, so it can't be cheaper than ${ab}.`;
+        else f.en = `We exchange ${c} for ${ab} and have a spanning tree again. Its sum can only have become smaller or stayed the same.`;
+      }
+      return F;
     }
-    player = film(fig, FILM(now), 1000, draw);
+    player = film(fig, FILM(now), 1000, draw, (f) => f.en);
     board.pick((key) => {
       const m = /^(?:p(\d)[ew]|o)(\d+)$/.exec(key);
       if (!m) return;
@@ -1704,7 +1815,7 @@ return total  §end`,
      `kruskal`, where the tree grows from the point that the reader clicks. */
   register("prim", (fig) => {
     const small = narrow(fig), W = small ? 420 : 560, R = small ? 18 : 20, AT = small ? five(72, 40, 276, 150) : five(122, 40, 316, 160), CW = small ? 53 : 60, GAP = small ? 5 : 8, ROW = small ? 268 : 262, OLD = ROW + (small ? 62 : 48), H = OLD + 30, LEFT = small ? 2 : 82, WM = small ? 420 : 760, HM = small ? 400 : 370, B = 12;
-    const ui = frame(fig, { title: "How does the tree grow?", split: true, tabs: [["five", "Five nodes"], ["many", "400 points"]], tab: "five", onTab: (v) => { view = v; open(); } });
+    const ui = frame(fig, { title: "A tree that grows from one node", split: true, tabs: [["five", "Five nodes"], ["many", "400 points"]], tab: "five", onTab: (v) => { view = v; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), pool = new Pool(board, ["var(--vz-c2)"], { width: 2 * R + 20, tint: 20, edge: 56 }), show = facts(ui.stage), program = new Program(ui, PRIM_CODE);
     let view = "five", player = null, weights = FIVE.map((q) => q[2]), start = 0, drops = [], map = null, ice = null, both = false, layers = null;
 
@@ -1733,7 +1844,7 @@ return total  §end`,
         add("visit", { q, fresh, hold: 3 });
       }
       add("end");
-      return F;
+      return tell(F);
     }
     function draw(f, instant) {
       if (view === "many") { drawMany(f, instant); return; }
@@ -1759,16 +1870,23 @@ return total  §end`,
       board.draw(L, instant);
       program.set(...{ start: ["start"], pop: ["pop", "seen"], skip: ["skip"], visit: ["visit", "edge", ...(f.fresh && f.fresh.length ? ["push"] : [])], end: ["end"] }[f.p]);
       show([["nodes in the tree", f.seen.length], ["sum", f.sum, f.p === "end" ? "is-ok" : ""], ["pairs in the heap", f.heap.length]]);
-      ui.setCaption(say(f));
+      ui.setCaption(f.en);
     }
-    function say(f) {
-      if (f.p === "start") return `At first, the heap only has the pair ${pair(f.heap[0])}. It has the weight 0, and ${start} is the node at which the tree begins.`;
-      if (f.p === "end") return `The heap is empty, and the tree has the sum **${f.sum}**, the same as with Kruskal's algorithm. You can click another node to begin there, or a weight to change it.`;
-      const { q } = f;
-      if (f.p === "pop") return f.seen.length ? `The smallest pair in the heap is **${pair(q)}**. ${f.seen.includes(q.v) ? `But has node ${q.v} already been visited?` : `So the cheapest edge out of the tree goes to node ${q.v} and has the weight ${q.w}.`}` : `The first pair that comes out of the heap is ${pair(q)}.`;
-      if (f.p === "skip") return `Node ${q.v} already belongs to the tree, so we **skip** the pair ${pair(q)}. Its edge doesn't lead out of the tree any more.`;
-      const into = f.fresh.map(pair);
-      return `Node ${q.v} belongs to the tree now. ${into.length ? `${f.fresh.length === 1 ? "One more edge leads" : `${f.fresh.length === 2 ? "Two" : "Three"} more edges lead`} out of the tree, and ${into.length === 1 ? `the pair ${list(into)} goes` : `the pairs ${list(into)} go`} into the heap.` : "All of its neighbours are already there, so no new pair goes into the heap."}`;
+    // The first two nodes and the first pair that we skip are told step by step.
+    function tell(F) {
+      let nodes = 0, skips = 0;
+      F.forEach((f, i) => {
+        const { q } = f, old = f.p === "skip" || (f.p === "pop" && F[i + 1].p === "skip");
+        if (f.p === "start") f.en = `We start at node ${start}. In every pair, the first number is the weight of an edge, and the second one is the node to which this edge leads.`;
+        else if (f.p === "end") f.en = "The heap is empty, and the sum is the same as with Kruskal's algorithm. You can click a node to start there, or a weight to change it.";
+        else if (old) f.en = skips ? "This pair also leads to a node inside the tree, and we skip it." : f.p === "pop" ? `The next pair leads to node ${q.v}. But this node is already part of the tree.` : "We **skip** this pair, since its edge doesn't lead out of the tree any more.";
+        else if (nodes === 0) f.en = `Node ${q.v} becomes the first node of the tree, and all of its edges go into the heap.`;
+        else if (nodes === 1) f.en = f.p === "pop" ? `The smallest pair in the heap is now **${pair(q)}**. It belongs to the cheapest edge that leads out of the tree.` : `Node ${q.v} is part of the tree now. Its edges to nodes outside the tree go into the heap as well.`;
+        else f.en = "The cheapest edge that leads out of the tree always comes next, and the tree grows by one node every time.";
+        if (f.p === "visit") nodes++;
+        if (f.p === "skip") skips++;
+      });
+      return F;
     }
 
     /* --- 400 points. The clock of the board is the number of edges in the tree. */
@@ -1811,8 +1929,12 @@ return total  §end`,
       board.draw([{ k: "map", t: "area", x: 0, y: 0, w: WM, h: HM, c: "is-pick is-line is-soft", o: 0, say: "another point" }, { k: "from", t: "dot", x, y, r: 9, c: "is-cur is-line", g: 0.2 }], instant);
       const out = ice.seam.filter((q) => q[4] <= f.m && q[5] > f.m).length;
       show([["points in the tree", f.m + 1], ["edges that lead out", out], ["in both trees", f.last ? `${ice.same} of ${map.n - 1}` : "–", f.last ? "is-ok" : ""]]);
-      ui.setCaption(f.m === 0 ? "The tree begins at this point. You can click any other point to begin there." : !f.last ? "In each step, the **shortest edge that leads out** of the tree is the next one. So the tree fills a whole town before it goes to another one." : both ? `Both trees have the same ${ice.same} edges. All edges have different lengths here, so there's only one minimum spanning tree.` : `The tree has all ${map.n} points now. Its ${map.n - 1} edges are the same as with Kruskal's algorithm, and the colour shows which of them came first.`);
+      ui.setCaption(sayMany(f));
     }
+    const sayMany = (f) => (f.m === 0 ? "The tree starts at the marked point. You can click any other point to start there."
+      : !f.last ? "The **shortest edge that leads out** of the tree always comes next. This means that the tree usually fills a whole town before it moves on to another one."
+        : both ? "Both algorithms have chosen the same edges. Since all edges have different lengths here, there's only one minimum spanning tree."
+          : "The tree has reached all points, and its edges are the same as with Kruskal's algorithm. The colour shows in which order they came.");
     function open() {
       const many = view === "many";
       beside(ui, !many);
@@ -1838,7 +1960,7 @@ return total  §end`,
     }
     const near = (x, y) => { let best = 0; map.P.forEach((p, v) => { if (Math.hypot(p[0] - x, p[1] - y) < Math.hypot(map.P[best][0] - x, map.P[best][1] - y)) best = v; }); return best; };
     const from = (v) => { ice = grow(v); was = 0; paint(); replay(player, film2()); };
-    player = film(fig, film1(), 1000, draw);
+    player = film(fig, film1(), 1000, draw, (f) => (view === "many" ? sayMany(f) : f.en));
     board.pick((key, event) => {
       if (key === "map") { if (event && event.clientX) from(near(...board.at(event))); else from(Math.floor(400 * Math.random())); return; }
       const e = +key.slice(1);
@@ -1847,7 +1969,7 @@ return total  §end`,
       player.pause();
       swap(player, film1());
     });
-    const T = tools(ui), back = T.button("Weights of the text", () => { weights = FIVE.map((q) => q[2]); start = 0; replay(player, film1()); }), another = T.button("Another start", () => from(Math.floor(map.n * Math.random())));
+    const T = tools(ui), back = T.button("Weights from the text", () => { weights = FIVE.map((q) => q[2]); start = 0; replay(player, film1()); }), another = T.button("Another start", () => from(Math.floor(map.n * Math.random())));
     const lay = T.button("Kruskal's tree", (b) => { both = !both; b.setAttribute("aria-pressed", String(both)); paint(); player.go(player.i, true); });
     lay.setAttribute("aria-pressed", "false");
     another.hidden = lay.hidden = true;
@@ -1887,7 +2009,7 @@ return total  §end`,
      side and a bright edge at the other one. */
   register("maze-tree", (fig) => {
     const small = narrow(fig), W = small ? 420 : 760, ROWS = small ? 26 : 18, COLS = small ? 16 : 28, Q = small ? 18 : 23.2, WIDE = 0.68 * Q, DARK = 0.11 * Q, FLOOR = WIDE - DARK, X0 = (W - Q * COLS) / 2 + Q / 2, Y0 = 10 + Q / 2, H = Math.ceil(Q * ROWS + 22), B = 14, at = (v) => [X0 + Q * (v % COLS), Y0 + Q * Math.floor(v / COLS)];
-    const ui = frame(fig, { title: "Which walls can fall?" }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), HUES = [0, 1, 2, 3, 5, 6].map((i) => `var(--vz-c${i})`), floor = (c, share) => mix(c, share, "var(--vz-floor)");
+    const ui = frame(fig, { title: "A maze from a spanning tree" }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), HUES = [0, 1, 2, 3, 5, 6].map((i) => `var(--vz-c${i})`), floor = (c, share) => mix(c, share, "var(--vz-floor)");
     const stone = new Lines(board, [["var(--vz-stone-dark)", Q + 2.2], ["var(--vz-stone-lit)", Q + 1.4], ["var(--vz-stone)", Q + 1]], { light: 0 });
     const flash = new Lines(board, [[mix("var(--vz-stone-lit)", 35, "#fff"), 0.19 * Q]], { fade: 26, light: 0.8 }), cover = new Lines(board, [["var(--vz-stone)", 0.25 * Q]], { light: 0 });
     const rock = new Lines(board, [["var(--vz-stone-lit)", WIDE + 0.6], ["var(--vz-stone-dark)", WIDE], ["var(--vz-floor-dim)", FLOOR]], { light: 0 });
@@ -2093,11 +2215,14 @@ return total  §end`,
       }
       const steps = done && ends.length === 2 ? wayTo(M.next, ...ends).length - 1 : 0;
       show([[deep ? "rooms visited" : "areas", comma(deep ? fallen + 1 : areas)], ["walls that fell", `${comma(fallen)} of ${comma(M.walls.length)}`], ["dead ends", done ? M.dead : "–", done ? "is-ok" : ""], ["steps on the way", steps || "–"]]);
-      ui.setCaption(f.p === "start" ? (deep ? `Here are ${comma(M.n)} rooms with walls between them. Depth-first search begins in the first one and opens a wall to a neighbour that it hasn't visited yet.` : `Here are ${comma(M.n)} rooms with ${comma(M.walls.length)} walls between them. The program goes through the walls in a random order.`)
-        : f.p === "run" ? (deep ? "The search goes on into a new room for as long as it can, and then it goes back to the last room with a new neighbour. The colour shows the order of the rooms." : "A wall falls if the rooms on both sides **aren't connected** yet, and their areas get the same colour. The other walls light up for a moment and stay.")
-          : ends.length < 2 ? "This is the start of the way. You can click a second room now." : `${deep ? `This maze has longer corridors and only **${M.dead} dead ends**.` : "All rooms are connected now, and the open doors form a **spanning tree** of the grid."} You can click any two rooms to see the only way between them.`);
+      ui.setCaption(done && ends.length < 2 ? "The way starts in this room. Now click a second one." : say(f));
     }
-    player = film(fig, FILM(), 1000, draw);
+    function say(f) {
+      if (f.p === "start") return deep ? "Depth-first search can draw a maze, too. It starts in the first room and always opens a wall to a neighbour that it hasn't visited yet." : "At first, there's a wall between any two neighbouring rooms. The program goes through all of these walls in a random order.";
+      if (f.p === "run") return deep ? "The search moves on into new rooms for as long as it can. In a dead end, it returns to the last room with an unvisited neighbour. The colour shows the order of the rooms." : "A wall falls only if the rooms on both sides **aren't connected** yet, and their areas then get the same colour. All other walls light up briefly and stay.";
+      return `${deep ? "With depth-first search, a maze gets longer corridors and fewer dead ends." : "All rooms are connected, and the open doors form a **spanning tree** of the grid."} You can click any two rooms to see the only way between them.`;
+    }
+    player = film(fig, FILM(), 1000, draw, say);
     // The first click chooses the start, and the second one the end. In between, the way follows the mouse.
     const room = (x, y) => { const c = Math.round((x - X0) / Q), r = Math.round((y - Y0) / Q); return c < 0 || r < 0 || c >= COLS || r >= ROWS ? -1 : r * COLS + c; };
     function last() { if (player.playing) player.pause(); if (player.i < player.frames.length - 1) swap(player, player.frames); }

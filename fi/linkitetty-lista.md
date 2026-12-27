@@ -6,6 +6,8 @@ hide: true
 
 # Linkitetty lista
 
+{% include scene.html id="beacons" %}
+
 _Linkitetty lista_ (_linked list_) on tietorakenne, jossa listan alkiot tallennetaan muistiin niin, että jokaisessa alkiossa on viittaus edelliseen tai seuraavaan alkioon. Toisin kuin tavallisessa listassa, alkioiden ei tarvitse olla peräkkäin muistissa.
 
 Tarkastellaan esimerkkinä listan $$[1,2,3]$$ tallentamista tavallisena listana ja linkitettynä listana. Tavallisena listana tilanne voi näyttää tältä:

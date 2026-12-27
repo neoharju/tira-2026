@@ -24,7 +24,7 @@
     const TIMES = [0];
     for (let f = 1, d = STEP; f < FRAMES; f++) { if (f > SLOW) d = Math.min(60, d * 1.07); TIMES.push(TIMES[f - 1] + d); }
     const END = TIMES[FRAMES - 1];
-    const ui = frame(fig, { title: "Why do requests wait before the worker is full?" });
+    const ui = frame(fig, { title: "The latency of a busy worker" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     function simulate() {
@@ -81,15 +81,18 @@
       list.push({ k: "p", t: "dot", x: px, y: py, r: 5, c: `${clock ? "is-ok" : "is-c5"} is-f`, z: 1 });
       board.draw(list, instant);
       show([["requests so far", comma(s.done)], ["the workers had nothing to do for", `${pc(Math.round(100 * s.idle))} of the time`]]);
-      const free = 100 - load;
-      ui.setCaption(clock ? `**The requests come like a clock, and each one needs the same time.** Nobody has to wait, although the worker is busy for ${pc(load)} of the time.`
-        : load < 55 ? `**Most requests find a free worker**, and they take only ${now.toFixed(1)} times as long as their work.`
-        : load < 88 ? `The worker has nothing to do for ${pc(free)} of the time, but it can't save this time for later. **When a few requests come together, they have to wait**, and on average a request takes ${now.toFixed(1)} times as long as its work.`
-        : `**Now a request takes ${now.toFixed(0)} times as long as its work**, although the worker still has nothing to do for ${pc(free)} of the time. The queues are long or empty, and it takes many requests until the average is right.`);
+      ui.setCaption(say());
+    }
+    function say() {
+      const free = 100 - load, times = 1 / (1 - load / 100);
+      return clock ? `The requests arrive **at regular intervals**, and all of them take the same time. Nobody waits for anybody else, although the worker is busy for ${pc(load)} of the time.`
+        : load < 55 ? `Most requests find a **free worker**. On average, a request only takes ${times.toFixed(1)} times as long as its work.`
+        : load < 88 ? `For ${pc(free)} of the time, the worker has nothing to do, but it can't save this time for later. Requests that arrive together must wait, and take **${times.toFixed(1)} times as long** as their work on average.`
+        : `A request now takes **${times.toFixed(0)} times as long** as its work, although the worker still has nothing to do for ${pc(free)} of the time. With queues that are either long or empty, the average only settles slowly.`;
     }
     let player = null;
     film = simulate();
-    player = new Player(fig, { frames: film, interval: 105, apply: draw });
+    player = new Player(fig, { frames: film, interval: 105, say, apply: draw });
     const again = () => { film = simulate(); player.setFrames(film); player.play(); };
     const tool = tools(ui);
     tool.slider("Utilization", { min: 10, max: 96, value: load, format: (v) => `${v} %` }, (v) => { load = v; again(); });
@@ -136,15 +139,18 @@
       board.draw(list, instant);
       const under = sum(range(t, height)) / 2, rows = sum(bars.slice(0, lit).map((b) => b.e - b.a)) / 2;
       show([["area under the curve", `${ms(under)} ms`, end ? "is-ok" : ""], ["the bars together", lit ? `${ms(rows)} ms` : "–", end ? "is-ok" : ""]]);
-      const total = area / 2;
-      ui.setCaption(f === 0 ? "Six requests come to one worker. The pale part of a bar is the time that a request waits, and the full part is its work. Each square is half a millisecond of one request."
-        : f < T ? "**At each moment, we count the requests in the service**, and we add this number to the curve. So we take the squares of the bars column by column."
-        : f === T ? `The area under the curve is ${ms(total)} ms. If we divide it by the 12 ms, we get the mean number of requests in the service, ${(total / 12).toFixed(2)}.`
-        : !end ? "**Now we count the same squares row by row.** The length of a bar is the time that its request spends in the service."
-        : `**It's the same area, so both sums are the same.** The mean number is ${ms(total)}/12 = ${(total / 12).toFixed(2)}. This is the rate, 6/12 = 0.5 requests per ms, times the mean time, ${ms(total)}/6 = ${(total / 6).toFixed(2)} ms.`);
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      const total = sum(bars.map((b) => b.e - b.a)) / 2;
+      return f === 0 ? "Six requests come to one worker. The pale part of a bar is the time that a request waits, and the full part is its work. Every square is half a millisecond of one request."
+        : f < T ? "We go through the time from left to right. At every moment, we count the requests in the service and add this number to the curve, collecting the squares **column by column**."
+        : f === T ? `The area under the curve is ${ms(total)} ms. Dividing it by the 12 ms of the whole run, we get the **mean number of requests** in the service: ${(total / 12).toFixed(2)}.`
+        : f <= T + N ? "Now we count the same squares **row by row**. The length of a bar is the time that its request spends in the service."
+        : `Since it's **the same area**, both sums agree. The mean number of requests, ${ms(total)}/12 = ${(total / 12).toFixed(2)}, is the rate, 6/12 = 0.5 requests per ms, times the mean time, ${ms(total)}/6 = ${(total / 6).toFixed(2)} ms.`;
     }
     bars = serve(arrive);
-    const player = new Player(fig, { frames: range(T + N + 2), interval: 420, apply: draw });
+    const player = new Player(fig, { frames: range(T + N + 2), interval: 420, say, apply: draw });
     const tool = tools(ui);
     let seed = 1;
     tool.button("Other requests", () => {
@@ -160,7 +166,7 @@
     const W = 872, H = 444, WORKERS = 4, T = 160, EVERY = 4, X0 = 96, PX = 4.72, Y0 = 44, RH = 33, BH = 19, FY = 422, FH = 26, FW = 372;
     const TONE = { write: "is-c5 bd-solid", find: "is-c2 bd-solid", reply: "is-c2 bd-solid", lock: "is-c7 bd-solid", idle: "" };
     const STACK = { write: ["main", "work", "handle", "answer", "write_log", "write"], find: ["main", "work", "handle", "answer", "find"], reply: ["main", "work", "handle", "reply"], lock: ["main", "work", "handle", "mutex.lock"], idle: ["main", "work", "wait"] };
-    const ui = frame(fig, { title: "Which profile can see the lock?" });
+    const ui = frame(fig, { title: "Two profiles of the same four workers" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     /* The first version of the service. A worker needs the lock for 1 ms of other work and for 4 ms in
        write. (In the real service this takes some microseconds, but then we couldn't see it.) */
@@ -212,13 +218,16 @@
         flame(mine).forEach((b) => { const w = b.n * unit, key = `${kind}|${b.path}`, picked = chosen && chosen.key === key; list.push({ k: key, t: "cell", x: x + (b.x + b.n / 2) * unit, y: FY - (b.depth - 0.5) * FH, w: Math.max(2, w - 2), h: FH - 2, r: 4, s: w > b.name.length * 7.6 + 6 ? b.name : "", f: 12, c: `is-mono is-pick ${color(b.name)} ${["write", "mutex.lock", "find", "reply"].includes(b.name) ? "is-f" : ""} ${picked ? "is-on is-thick" : ""}`, g: picked ? 1 : 0, z: picked ? 0.8 : 0.2, time: 0.35 }); });
       });
       board.draw(list, instant);
-      const count = (kind, s) => taken.filter((q) => q.kind === kind && q.s === s).length, of = (kind) => taken.filter((q) => q.kind === kind).length;
-      if (chosen) { const all = taken.filter((q) => q.kind === chosen.kind), n = all.filter(on).length; ui.setCaption(`**\`${chosen.name}\` is in ${n} of the ${all.length} samples**${chosen.name === "mutex.lock" ? ". In each of them, a worker waits for the lock and is on no core." : chosen.name === "wait" ? ". In each of them, a worker waits for the next request." : ", and the figure shows where they are."}`); }
-      else ui.setCaption(now === 0 ? "Four workers and one lock. We take two kinds of samples at the same time. (This is a model. In the real service, a click takes only some microseconds.)"
-        : now < T ? `The orange samples come only while a thread is on a core. The turquoise ones come every 4 ms, whatever the thread is doing.`
-        : `**The left profile doesn't know the lock**, because a thread that waits is on no core. In the right one, ${count("wall", "lock")} of the ${of("wall")} samples are in \`mutex.lock\`. You can click on a box to see its samples.`);
+      if (chosen) { const all = taken.filter((q) => q.kind === chosen.kind), n = all.filter(on).length; ui.setCaption(`\`${chosen.name}\` is in **${n} of the ${all.length} samples**.${chosen.name === "mutex.lock" ? " In all of them, a worker waits for the lock and isn't on any core." : chosen.name === "wait" ? " In all of them, a worker waits for the next request." : " The figure shows where they are."}`); }
+      else ui.setCaption(say(now));
     }
-    const player = new Player(fig, { frames: range(T / 4 + 1, (i) => 4 * i), interval: 250, apply: draw });
+    function say(now) {
+      const wall = samples.filter((q) => q.kind === "wall");
+      return now === 0 ? "Four workers share one lock, and we take two kinds of samples from them. (This is a model. In the real service, a click only takes a few microseconds.)"
+        : now < T ? "An orange sample requires 4 ms on a core. The turquoise ones come every 4 ms, **whatever the thread is doing**."
+        : `The left profile **knows nothing about the lock**, since a waiting thread isn't on any core. On the right, ${wall.filter((q) => q.s === "lock").length} of the ${wall.length} samples are in \`mutex.lock\`. Click on a box to see its samples.`;
+    }
+    const player = new Player(fig, { frames: range(T / 4 + 1, (i) => 4 * i), interval: 250, say, apply: draw });
     board.pick((key) => {
       const [kind, path] = key.split("|"), names = path.split(";");
       player.pause();
@@ -232,7 +241,7 @@
   /* ============================================ a system call under the lock */
   register("lock-syscall", (fig) => {
     const W = 872, H = 424, T = 96, X0 = 104, PX = 5.35, RH = 25, BH = 17, YA = 56, YB = 226, FX = 664, COUNT = 1, WRITE = 7, COPY = 0.8, WAKE = 24;
-    const ui = frame(fig, { title: "What does a worker do while it has the lock?" });
+    const ui = frame(fig, { title: "The log, inside and outside of the lock" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const X = (t) => X0 + t * PX;
@@ -282,13 +291,15 @@
       board.draw(list, instant);
       const n = both.map((q) => q.lines.filter((l) => l.at <= now).length), c = both.map((q) => q.calls.filter((k) => k.a < now).length), lost = both[1].lines.filter((l) => l.at <= now && l.safe > now).length;
       show([["clicks that got their answer: before", n[0]], ["after", n[1], n[1] > n[0] ? "is-ok" : ""], ["system calls: before", c[0]], ["after", c[1], c[0] > c[1] ? "is-ok" : ""]]);
-      ui.setCaption(crashed ? `**The service crashes, and the ${plural(lost, "line")} in the buffer ${lost === 1 ? "is" : "are"} lost**, although these clicks have got their answers. In the first version, each click with an answer has its line in the file. The description of the service says that a line can come up to one second late, so this is allowed.`
-        : now === 0 ? "The same clicks come to both versions. (This is a model. In our service, the writer wakes up only every 10 ms, and hundreds of clicks come in this time.)"
-        : now < WAKE + 8 ? "**In the first version, one worker is in `write`, and the others wait for its lock.** In the second one, a click needs the lock only to count."
-        : now < T ? "**The writer takes the whole buffer and writes all lines with one system call.** The workers don't have to wait for this."
-        : `Before, there was one system call for each click. **Now there's one for about ${Math.round(n[1] / Math.max(1, c[1]))} clicks**, and nobody has the lock while it runs.`);
+      ui.setCaption(crashed ? `The service crashes, and the ${plural(lost, "line")} in the buffer ${lost === 1 ? "is" : "are"} **lost**, although these clicks have got their answers. The description of the service allows this, since a line can come up to one second late.` : say(now));
     }
-    const player = new Player(fig, { frames: range(T / 2 + 1, (i) => 2 * i), interval: 250, apply: (t, i, instant) => { crashed = false; draw(t, i, instant); } });
+    function say(now) {
+      return now === 0 ? "Both versions get the same clicks. (This is a model. In our service, the writer only wakes up every 10 ms, and hundreds of clicks come in this time.)"
+        : now < WAKE + 8 ? "In the first version, one worker is in `write`, and the others **wait for its lock**. In the second one, a click only needs the lock to be counted."
+        : now < T ? "The writer takes the whole buffer and writes all of its lines with **one system call**. In the meantime, the workers simply carry on."
+        : `Before, there was one system call for every click. Now there's **one for about ${Math.round(both[1].lines.filter((l) => l.at <= T).length / Math.max(1, both[1].calls.filter((k) => k.a < T).length))} clicks**, and nobody holds the lock while it runs.`;
+    }
+    const player = new Player(fig, { frames: range(T / 2 + 1, (i) => 2 * i), interval: 250, say, apply: (t, i, instant) => { crashed = false; draw(t, i, instant); } });
     tools(ui).button("The service crashes", () => { player.pause(); if (player.i < 4) player.go(20); crashed = true; draw(player.frames[player.i], player.i, false); });
     player.playWhenVisible();
   });
@@ -299,7 +310,7 @@
     // The rates of a model, in dots for each frame. The last section can't become wider.
     const PART = [["the log", "write", 0.55, 9], ["the wake-up", "futex", 1.25, 8], ["the lock", "one for all", 2.3, 7], ["the page", "top ten", 3.4, 8], ["the cores", "8 cores", 4.6, 4.6]];
     let cap, view, bars, dots, credit, film, note = "", turn = 0;
-    const ui = frame(fig, { title: "Where do the requests pile up?" });
+    const ui = frame(fig, { title: "One pipe with five sections" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (s) => X0 + s * SW, tall = (c) => 15 + 30 * Math.log2(1 + c * 1.15);
     /* A closed circle of 76 dots. Each section lets its number of dots through in a frame, the others
@@ -355,24 +366,27 @@
       list.push({ k: "bn", t: "text", x: GX, y: GY - 32, s: "highest rate", a: "start", c: "is-strong", f: 13 }, { k: "bm", t: "text", x: GX, y: GY - 15, s: "after each step", a: "start", c: "" }, { k: "bx", t: "line", x: GX, y: GY + GH, x2: GX + GW, y2: GY + GH, c: "is-axis" });
       f.bars.slice(-max).forEach((b, i) => { const h = (b.rate / top) * (GH - 20), x = GX + 4 + i * (GW / max); list.push({ k: `b${f.bars.length > max ? f.bars.length - max + i : i}`, t: "area", x, y: GY + GH - h, w: bw, h, r: 4, c: `${b.same ? "is-c7" : "is-c5"} bd-solid`, time: 0.7 }, { k: `bl${f.bars.length > max ? f.bars.length - max + i : i}`, t: "text", x: x + bw / 2, y: GY + GH + 15, s: b.s < 0 ? "start" : ["log", "wake", "lock", "page"][b.s], c: "is-tick", f: 10.5 }); });
       board.draw(list, instant);
-      ui.setCaption(f.note || "The requests need five things, one after another, and the narrowest one decides how many get through. **At the start this is the log**, so the requests wait in front of it, and the rest has little to do. Click on a section to make it wider. (This is a model, and its widths aren't measured.)");
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      return f.note || "The requests pass through five sections, and the narrowest one sets the pace. At the start, this is **the log**. Click on a section to make it wider. (The widths of this model aren't measured.)";
     }
     reset();
     film = simulate();
-    const player = new Player(fig, { frames: film.slice(20), interval: 120, apply: draw });
+    const player = new Player(fig, { frames: film.slice(20), interval: 120, say, apply: draw });
     const go = () => { film = simulate(); player.setFrames(film); player.play(); };
     board.pick((key) => {
       if (!/^h\d$/.test(key)) return;
       // Go on from the frame that the reader sees.
       const now = player.frames[player.i], s = +key[1], old = Math.min(...now.cap), slow = now.cap.indexOf(old);
       cap = [...now.cap]; view = [...now.view]; dots = now.dots.map((d) => ({ ...d })); bars = now.bars.map((b) => ({ ...b }));
-      if (s === 4) note = slow === 4 ? "**All cores are busy now.** To get more requests through, each of them has to need less work, or we need a second machine." : "We can't get more cores on this machine. But they aren't the problem yet: other sections are narrower.";
-      else if (cap[s] === PART[s][3]) note = `We've already made this section wide. The narrowest one is ${PART[slow][0]} now.`;
+      if (s === 4) note = slow === 4 ? "**All cores are busy** now. To get more requests through, we must either give them less work for each request, or buy a second machine." : "This machine has no more cores. But the cores **aren't the problem** yet, since other sections are narrower.";
+      else if (cap[s] === PART[s][3]) note = `This section is already wide. The narrowest one is now ${PART[slow][0]}.`;
       else {
         cap[s] = PART[s][3];
         const next = Math.min(...cap), at = cap.indexOf(next);
         bars.push({ s, rate: next, same: s !== slow });
-        note = s === slow ? `**${PART[s][0][0].toUpperCase()}${PART[s][0].slice(1)} isn't the problem any more, and ${(next / old).toFixed(1)} times as many requests get through.** But now they wait in front of ${PART[at][0]}. It was always this narrow, and we just couldn't see it.` : `**Nothing changes.** This section wasn't the narrowest one, so we've improved something that nobody had to wait for. The requests still wait in front of ${PART[slow][0]}.`;
+        note = s === slow ? `${PART[s][0][0].toUpperCase()}${PART[s][0].slice(1)} is no longer the problem, and **${(next / old).toFixed(1)} times as many requests** get through. They now wait in front of ${PART[at][0]}, which was always this narrow. We just couldn't see it.` : `**Nothing changes.** We've improved a section that nobody was waiting for, and the requests still pile up in front of ${PART[slow][0]}.`;
       }
       go();
     });
@@ -384,7 +398,7 @@
   register("page-shards", (fig) => {
     const W = 872, H = 402, S = 16, X0 = 36, CW = 50, YT = 176, TH = 74, YF = 14, PITCH = 9.6, FRAMES = 150, RATE = 3, SERVE = 6, SCAN = 20, PAGES = [16, 90], YC = 290, FALL = 3;
     let shards = false, film;
-    const ui = frame(fig, { title: "Who has to wait while the page reads all links?" });
+    const ui = frame(fig, { title: "The page and the clicks" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     // How many clicks does a shard get? 200,000 links, and the link number k gets a share of 1/k of the clicks. The hash is a random one.
@@ -430,14 +444,17 @@
       });
       board.draw(list, instant);
       show([["clicks", f.n], ["had to wait", f.waited, f.waited ? "is-bad" : "is-ok"], ["longest wait", `${f.worst} ms`, f.worst > 5 ? "is-bad" : ""]]);
-      ui.setCaption(f.t < PAGES[0] ? `Each dot is a click, and it falls into the part of the table that has its link. ${shards ? "Now each of the 16 parts has a lock of its own." : "There's one lock for all links."} (This is a model with 16 parts. Our service has 64.)`
-        : f.scan != null ? (shards ? "**The page takes one lock after another**, so only the clicks for one part have to wait, and only for about a millisecond." : "**The page has the only lock while it reads all links**, so all clicks have to wait.")
-        : shards ? `The longest wait was ${f.worst} ms. A click can change a counter that the page has already read, so **the numbers on the page aren't from one moment**. The description of the service allows this.`
-        : `**The page is done, but the clicks are still late**, because many of them wait in front of the lock. The longest wait was ${f.worst} ms.`);
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      return f.t < PAGES[0] ? `Every dot is a click, which falls into the part of the table that contains its link. ${shards ? "Now all of the parts have **their own lock**." : "There's **one lock** for all links."} (This model has 16 parts, and our service has 64.)`
+        : f.scan != null ? (shards ? "The page takes **one lock after another**. Only the clicks for a single part must wait, and only for about a millisecond." : "The page holds the only lock while it reads all links, and **all clicks must wait**.")
+        : shards ? `The longest wait was ${f.worst} ms. Since a click can change a counter that the page has already read, the numbers on the page **aren't from the same moment**. The description of the service allows this.`
+        : `The page is done, but **the clicks are still late**, with a large number of them waiting for the lock. The longest wait was ${f.worst} ms.`;
     }
     let player = null;
     film = simulate();
-    player = new Player(fig, { frames: film, interval: 110, apply: draw });
+    player = new Player(fig, { frames: film, interval: 110, say, apply: draw });
     tools(ui).toggle("The table has", [["one", "one lock"], ["many", "16 locks"]], "one", (v) => { shards = v === "many"; film = simulate(); player.setFrames(film); player.play(); });
     player.playWhenVisible();
   });
@@ -448,7 +465,7 @@
     const RULE = [["one", "takes one request at a time"], ["wait", "waits until there are 16"], ["take", "takes everything that's there"]], TONE = ["is-c1", "is-c3", "is-c2"];
     const RATES = [10, 14, 20, 28, 40, 56, 70, 80, 90, 95, 98, 110, 130, 160, 200, 250, 300, 350, 400];
     let at = 2, film;
-    const ui = frame(fig, { title: "How large is a batch if nobody waits for it?" });
+    const ui = frame(fig, { title: "Three rules for a batch" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     /* One worker. It needs 8 µs to wake up, and then 2 µs for each request of its batch. */
     function run(rule, rate, count) {
@@ -503,15 +520,17 @@
         if (mine) list.push({ k: `pa${r}`, t: "dot", x: g1.X(rate), y: g1.Y(mine[1]), r: 6, c: `${TONE[r]} is-f is-on`, z: 0.8, g: 0.5 }, { k: `pb${r}`, t: "dot", x: g2.X(rate), y: g2.Y(Math.min(32, mine[2])), r: 6, c: `${TONE[r]} is-f is-on`, z: 0.8, g: 0.5 });
       });
       board.draw(list, instant);
-      const now = curves.map((pts) => pts.find((p) => p[0] === rate));
-      const us = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} ms` : `${Math.round(v)} µs`);
-      ui.setCaption(rate < 60 ? `**There's little to do, but the second worker lets the requests wait** until it has 16 of them, so a request takes ${us(now[1][1])} on average. With the third rule, almost every batch has only one request, and it takes ${us(now[2][1])}.`
-        : rate < 99 ? `The first worker needs 10 µs for each request, so it's busy for ${pc(rate)} of the time, and its queue gets longer. The third one takes ${now[2][2].toFixed(1)} requests at a time and needs ${us(now[2][1])}.`
-        : `**The first worker can't follow any more**, so its queue grows and never becomes empty. When the third one comes back, more requests are waiting, so **its batches grow by themselves**, to ${now[2][2].toFixed(1)} requests on average. A longer queue makes this worker faster.`);
+      ui.setCaption(say());
+    }
+    function say() {
+      const rate = RATES[at], now = curves.map((pts) => pts.find((p) => p[0] === rate)), us = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} ms` : `${Math.round(v)} µs`);
+      return rate < 60 ? `There's little to do, but the second worker lets the requests **wait** until there are 16 of them. A request takes ${us(now[1][1])} on average, and only ${us(now[2][1])} with the third rule.`
+        : rate < 99 ? `The first worker spends 10 µs on every request and is busy for ${pc(rate)} of the time. With the third rule, a batch contains ${now[2][2].toFixed(1)} requests on average, and a request takes **${us(now[2][1])}** rather than ${us(now[0][1])}.`
+        : `The first worker **can't keep up**, and its queue grows for ever. The third one finds more requests when it comes back. With batches of ${now[2][2].toFixed(1)} requests on average, this worker simply **becomes faster**.`;
     }
     let player = null;
     make();
-    player = new Player(fig, { frames: range(FRAMES), interval: 125, apply: draw });
+    player = new Player(fig, { frames: range(FRAMES), interval: 125, say, apply: draw });
     tools(ui).slider("Requests per second", { min: 0, max: RATES.length - 1, value: at, format: (i) => `${RATES[i]},000` }, (v) => { at = v; make(); player.go(0); player.play(); });
     player.playWhenVisible();
   });
@@ -520,7 +539,7 @@
   register("queue-limit", (fig) => {
     const W = 872, H = 466, T = 45, CAN = 1000, LOW = 900, X0 = 66, PX = 14.2, DT = 0.01, GIVE = 1, TRIES = 3, YS = [40, 256], WH = 56, CH = 86;
     let limit = 200, over = 1200, again = false, film;
-    const ui = frame(fig, { title: "Who gets an answer when too many requests come?" });
+    const ui = frame(fig, { title: "Ten seconds of overload" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (t) => X0 + t * PX;
     /* The queue as groups of requests, one for each 10 ms. A request is useful if its answer comes within a
@@ -564,17 +583,21 @@
       });
       if (now < T) list.push({ k: "now", t: "line", x: X(now), y: YS[0] + 14, x2: X(now), y2: H - 28, c: "is-cur is-bold", ...glide });
       board.draw(list, instant);
-      const [a, b] = film, late = sum(a.sec.map((c) => c.late)), bad = a.sec.filter((c) => c.late > c.ok).length;
-      ui.setCaption(now < 3 ? `Both services can answer 1000 requests per second, and for 10 seconds, ${comma(over)} come. A client gives up after one second. (This is a model.)`
-        : now < 10 ? (a.wait[Math.min(a.wait.length - 1, now * 4)][1] > 1 ? "**In the upper service, all new requests already wait for more than a second**, so nobody gets a useful answer, although all workers are busy." : "The upper queue gets longer and longer. The lower one is full, so some requests get the answer no at once.")
-        : now < T ? (again ? "The overload is over, but **the clients of the upper service ask again**, so there are still more requests than it can answer." : "The overload is over, but the upper queue is still long, and it becomes empty only slowly.")
-        : again ? (a.sec[T - 1].late > a.sec[T - 1].ok ? `**The upper service doesn't recover at all**, although the reason for the overload has gone. The lower one gives a useful answer to up to 1000 clients in each second, and ${sum(b.sec.map((c) => c.ok)) > 10 * over + 35 * LOW - 200 ? "those that it rejects get their answer later" : "many of those that it rejects get their answer later"}.` : "In this case, even the upper service recovers, because its clients had only a little time to give up.")
-        : late < 1 ? "The overload wasn't long enough to make the clients of the upper service give up."
-        : `**10 seconds of overload became ${bad} seconds without a useful answer.** The lower service has rejected ${comma(sum(b.sec.map((c) => c.no)))} requests, and ${sum(b.sec.map((c) => c.late)) < 1 ? `all others waited for at most ${(limit / CAN).toFixed(2).replace(/0$/, "")} seconds` : "a part of the others came too late, because its queue is too long"}.`);
+      ui.setCaption(say(now));
+    }
+    function say(now) {
+      const [a, b] = film, total = (q, k) => sum(q.sec.map((c) => c[k])), bad = a.sec.filter((c) => c.late > c.ok).length, stuck = a.sec[T - 1].late > a.sec[T - 1].ok;
+      if (over <= CAN) return "At this rate, both services can answer **all of the requests**, and none of them has to wait.";
+      return now < 3 ? `Both services can answer 1,000 requests per second, but for 10 seconds, **${comma(over)}** of them arrive. A client gives up after one second. (This is a model.)`
+        : now < 10 ? (a.wait[Math.min(a.wait.length - 1, now * 4)][1] > 1 ? "In the upper service, every new request already waits for **more than a second**. Nobody gets a useful answer any more, although all workers are busy." : `The upper queue gets longer and longer. The lower one ${b.sec.slice(0, now).some((c) => c.no > 0) ? "is full, and some requests are **rejected immediately**" : "still has room"}.`)
+        : now < T ? (again ? (stuck ? "The overload is over, but the clients of the upper service **ask again**, and there are still more requests than it can answer." : "The overload is over. Some clients ask again, but the upper queue still becomes shorter.") : "The overload is over, but the upper queue is still long and only **becomes shorter slowly**.")
+        : again ? (stuck ? `The upper service **doesn't recover at all**, although the overload is long gone. The lower one gives a useful answer to up to 1,000 clients per second, and ${total(b, "ok") > 10 * over + 35 * LOW - 200 ? "" : "many of "}those that it rejects get theirs later.` : "In this case, even the upper service recovers, since its clients had little time to give up.")
+        : total(a, "late") < 1 ? "This overload was too short to make the clients of the upper service give up."
+        : `10 seconds of overload have become **${plural(bad, "second")} without a useful answer**. The lower service has rejected ${comma(total(b, "no"))} requests, ${total(b, "late") < 1 ? `but all others only waited for ${(limit / CAN).toFixed(2).replace(/0$/, "")} seconds at most` : "but some of the others came too late as well, since its queue is too long"}.`;
     }
     let player = null;
     make();
-    player = new Player(fig, { frames: range(T + 1), interval: 210, apply: draw });
+    player = new Player(fig, { frames: range(T + 1), interval: 210, say, apply: draw });
     const redo = () => { make(); player.pause(); if (player.i < T) player.go(T); else draw(T, T, false); };
     const tool = tools(ui);
     tool.slider("Room in the queue", { min: 50, max: 2000, step: 50, value: limit, format: comma }, (v) => { limit = v; redo(); });
@@ -588,7 +611,7 @@
     const W = 872, H = 432, BOX = [30, 108, 396, 256], RX = 228, GX = 522, GW = 322, SLOW = 0.01, MORE = 50, ASK = 3.21, SIZES = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000];
     const TIMES = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 8, 12, 20, 30, 40, 50, 50.5, 51, 52, 53, 55, 58, 62, 66];
     let n = 100, hedge = false, common = false, seed = 4, servers, film;
-    const ui = frame(fig, { title: "How often does a request meet a slow server?" });
+    const ui = frame(fig, { title: "One request for many servers" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const cloud = new Points(board, BOX, { palette: ["var(--vz-c7)", "var(--vz-ok)", "var(--vz-c0)", "var(--vz-c1)"], size: 6, arc: 0 });
@@ -634,14 +657,18 @@
       cloud.set({ x: place.x, y: place.y, c }, { time: 0.35, instant, lit: 0 });
       const slow = servers.filter((q) => q.slow).length, second = servers.filter((q) => q.second).length;
       show([["slow servers in this request", slow, slow ? "is-c0" : ""], ["questions", comma(n + second)], ...(hedge ? [["more questions on average", pc((100 * s1(ASK)).toFixed(1))]] : [])]);
-      ui.setCaption(i === 0 ? `One request needs an answer from ${n === 1 ? "one server" : `each of ${comma(n)} servers`}, and it's done when the last answer is there. One answer in 100 takes 50 ms longer. (This is a model.)`
-        : !end ? (t < (hedge ? ASK : 4) ? `Most servers answer in one or two milliseconds.${slow ? ` The orange ${slow === 1 ? "one is" : "ones are"} slow.` : ""}` : hedge ? "**If there's no answer after 3.2 ms, we ask a second server** (turquoise), and we take the answer that comes first." : `**${open === 1 ? "One server is" : `${open} servers are`} slow**, and the whole request has to wait. All others have been ready for a long time.`)
-        : hedge ? (common ? "**The second question doesn't help here**, because the second server is slow for the same reason as the first one, for example because both read from the same disk." : `**The request took ${last.toFixed(1)} ms.** An answer is slow only if both servers are slow, and this happens once in 10,000 times. We pay with 5 % more questions.`)
-        : slow ? `**The request took ${last.toFixed(1)} ms**, although ${pc(Math.round(100 * (1 - slow / n)))} of the servers were fast. With ${comma(n)} ${n === 1 ? "server" : "servers"}, this happens to ${pc(Math.round(100 * meets(n)))} of the requests.`
-        : `This request took only ${last.toFixed(1)} ms, because no server was slow. With ${comma(n)} ${n === 1 ? "server" : "servers"}, ${pc(Math.round(100 * (1 - meets(n))))} of the requests have this luck.`);
+      ui.setCaption(say(t, i));
+    }
+    function say(t, i) {
+      const last = film[film.length - 1], slow = servers.filter((q) => q.slow).length, share = (v) => (v > 0.995 ? "practically all" : `${pc(Math.round(100 * v))} of all`), many = `With ${plural(n, "server")}`;
+      return i === 0 ? `One request needs ${n === 1 ? "the answer of a single server" : `the answers of ${comma(n)} servers, and is only done when **the last one** has arrived`}. One answer in 100 takes 50 ms longer. (This is a model.)`
+        : i < film.length - 1 ? (t < (hedge ? ASK : 4) ? `Most servers answer within one or two milliseconds.${slow ? ` The orange ${slow === 1 ? "one is" : "ones are"} slow.` : ""}` : hedge ? "Without an answer after 3.2 ms, we also ask **a second server** (turquoise). Then we take the answer that comes first." : "The whole request waits for **the last few answers**, although most servers have been ready for a long time.")
+        : !slow ? `This request only took **${last.toFixed(1)} ms**, since none of its servers was slow. ${many}, ${share(1 - meets(n))} requests are this lucky.`
+        : hedge ? (common ? "The second question **doesn't help** here. The second server is slow for the same reason as the first one, for example because both of them read from the same disk." : `The request took **${last.toFixed(1)} ms**. An answer is only slow if both servers are slow, which happens once in 10,000 times. We pay for this with 5 % more questions.`)
+        : `The request took **${last.toFixed(1)} ms**, although ${pc(Math.round(100 * (1 - slow / n)))} of its servers were fast. ${many}, this happens to ${share(meets(n))} requests.`;
     }
     ask(); place = grid(); cloud.size = place.cell * 0.5;
-    const player = new Player(fig, { frames: film, interval: 330, apply: draw });
+    const player = new Player(fig, { frames: film, interval: 330, say, apply: draw });
     const again = () => { ask(); place = grid(); cloud.size = place.cell * 0.5; player.setFrames(film); player.play(); };
     const tool = tools(ui);
     tool.button("Next request", () => { seed++; again(); });
@@ -659,7 +686,7 @@
       c: [["w", 1, 0, 3, 18], ["w", 2, 1, 25, 92], ["r", 2, 2, 32, 48], ["r", 1, 3, 57, 74]],
     };
     let ops, seed = 1;
-    const ui = frame(fig, { title: "Can these answers be right?" });
+    const ui = frame(fig, { title: "Four clients and one key" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (t) => X0 + t * PX;
     const set = (list) => { ops = list.map(([kind, v, c, a, b], id) => ({ id, kind, v, c, a, b })); };
@@ -693,13 +720,13 @@
       const reads = ops.filter((q) => q.kind === "r"), writes = ops.filter((q) => q.kind === "w");
       for (const r of reads) {
         const w = writes.find((q) => q.v === r.v);
-        if (!w && r.v !== 0) return [[r], `Nobody has written the value ${r.v}.`];
-        if (w && r.b < w.a) return [[r, w], `**This can't be right.** The read is over before the write of ${r.v} begins.`];
+        if (!w && r.v !== 0) return [[r], `This **can't be right**, since nobody has written the value ${r.v}.`];
+        if (w && r.b < w.a) return [[r, w], `This **can't be right**. The read is over before the write of ${r.v} begins.`];
         const x = writes.find((q) => q !== w && q.b < r.a && (!w || w.b < q.a));
-        if (x) return [[r, x], w ? `**This can't be right.** The write of ${x.v} lies completely between the write of ${r.v} and the read, so the read got an old value.` : `**This can't be right.** The write of ${x.v} is over before the read begins, so the key can't have the value 0 any more.`];
+        if (x) return [[r, x], w ? `This **can't be right**. The write of ${x.v} lies completely between the write of ${r.v} and the read, which means that the read got an old value.` : `This **can't be right**. The write of ${x.v} is over before the read begins, and the value 0 is gone by then.`];
       }
-      for (const r of reads) for (const q of reads) if (r.b < q.a && r.v !== q.v && find(ops.filter((z) => z !== r)) && find(ops.filter((z) => z !== q))) return [[r, q], `**This can't be right.** One read has already seen ${r.v}, and a later one gets ${q.v}. Each of them alone would be possible, but no order explains both.`];
-      return [ops.filter((q) => find(ops.filter((z) => z !== q))), "**This can't be right.** There's no order that explains all of these answers."];
+      for (const r of reads) for (const q of reads) if (r.b < q.a && r.v !== q.v && find(ops.filter((z) => z !== r)) && find(ops.filter((z) => z !== q))) return [[r, q], `This **can't be right**. One read has already seen ${r.v}, and a later one gets ${q.v}. Either of them would be possible alone, but no order explains both.`];
+      return [ops.filter((q) => find(ops.filter((z) => z !== q))), "This **can't be right**, since no order explains all of these answers."];
     }
     function draw(instant = false) {
       const list = [], order = find(ops), at = order && moments(order), [bad, text] = order ? [[], ""] : why();
@@ -723,7 +750,7 @@
         });
       }
       board.draw(list, instant);
-      ui.setCaption(order ? `**These answers can be right.** Each operation takes effect at one moment between its beginning and its end, and we've found an order that explains all of them. You can drag the bars and their ends, and click on a read to change its value.` : text);
+      ui.setCaption(order ? "These answers **can be right**: in the order that we've found, every operation takes effect between its beginning and its end. Drag the bars or their ends, or click on a read to change its value." : text);
     }
     board.drag((key, x, y, phase) => {
       const q = ops[+key.slice(1)], t = (x - X0) / PX, mine = ops.filter((z) => z.c === q.c && z !== q), lo = Math.max(0, ...mine.filter((z) => z.b <= q.a + 0.01).map((z) => z.b + 1)), hi = Math.min(100, ...mine.filter((z) => z.a >= q.b - 0.01).map((z) => z.a - 1));
@@ -762,42 +789,44 @@
     // What the thread does, and for how many ms.
     const LIFE = [["find", 1.5], ["write", 6], ["lock", 9], ["find", 1], ["write", 6.5], ["reply", 1], ["wait", 7], ["find", 1], ["lock", 6], ["write", 6], ["reply", 1.5], ["wait", 5], ["find", 1.5], ["write", 7], ["lock", 8], ["write", 7], ["reply", 1], ["find", 1], ["write", 9], ["find", 2], ["write", 8]];
     let clock = "wall", bad = false;
-    const ui = frame(fig, { title: "How does the profiler stop a thread?" });
+    const ui = frame(fig, { title: "A sample every 4 ms" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const asleep = (s) => s === "lock" || s === "wait";
     function frames() {
       const out = [], base = { stack: STACK.find, state: "find", timer: 0, samples: [], act: null }, push = (more) => out.push({ ...(out[out.length - 1] || base), act: null, ...more });
       if (bad) {
-        push({ stack: STACK.malloc, state: "malloc", timer: 2.6, heap: "thread", say: "The thread needs memory, so it's inside `malloc`. **It has the lock of the heap** at this moment." });
-        push({ timer: 4, act: "ring", say: "The timer has reached 4 ms, and the signal comes. It doesn't matter what the thread is doing." });
-        push({ stack: [...STACK.malloc, "take_sample"], act: "signal", say: "The kernel starts the handler, on the stack of the same thread. `malloc` is still below it, in the middle of its work." });
-        push({ stack: [...STACK.malloc, "take_sample", "malloc"], heap: "both", act: "stuck", say: "**This handler also calls `malloc`**, and it needs the lock of the heap. Somebody has it already, so it waits." });
-        push({ act: "stuck", say: "**It waits for ever.** The lock belongs to the thread below, and this one can only go on when the handler has returned. So a handler must not take a lock, and it can't use `malloc` or `printf`." });
+        push({ stack: STACK.malloc, state: "malloc", timer: 2.6, heap: "thread", say: "The thread needs memory and is inside `malloc`. At this moment, it **holds the lock of the heap**." });
+        push({ timer: 4, act: "ring", say: "The timer has reached 4 ms, and the signal comes, whatever the thread is doing." });
+        push({ stack: [...STACK.malloc, "take_sample"], act: "signal", say: "The kernel starts the signal handler on the stack of the same thread. `malloc` is still below it, in the middle of its work." });
+        push({ stack: [...STACK.malloc, "take_sample", "malloc"], heap: "both", act: "stuck", say: "This handler **also calls `malloc`**, which needs the lock of the heap. Since somebody already holds it, the handler must wait." });
+        push({ act: "stuck", say: "It waits **for ever**. The lock belongs to the thread below, which can only go on after the handler has returned. A handler must therefore never take a lock, or call `malloc` or `printf`." });
         return out;
       }
-      push({ say: `A thread of our service, with its stack on the left. ${clock === "wall" ? "Its timer uses an ordinary clock, which always runs." : "Its timer counts only the time that the thread is on a core."}` });
+      push({ say: `A thread of our service, with its stack on the left. ${clock === "wall" ? "Its timer uses an ordinary clock, which **always runs**." : "Its timer only runs **while the thread is on a core**."}` });
       // Walk through the life of the thread. At every multiple of 4 ms on the chosen clock there is a sample.
       let used = 0, n = 0;
+      // The signal and its sample share a caption.
+      const next = (state) => (asleep(state) ? `The signal also comes to a thread that is **asleep**, and its sample says \`${STACK[state].at(-1)}\`. With this clock, we also see the time that the thread waits.` : "The next 4 ms are over, and the next sample goes into the array.");
       for (const [state, ms] of LIFE) {
         if (n >= PLACES) break;
         const runs = clock === "wall" || !asleep(state); let left = ms;
-        if (!runs) { push({ stack: STACK[state], state, say: `**The thread ${state === "lock" ? "waits for the lock" : "waits for a request"}, so it's on no core**, and its timer stands still. There won't be a sample of this time.` }); continue; }
+        if (!runs) { push({ stack: STACK[state], state, say: `The thread waits for ${state === "lock" ? "the lock" : "a request"} and isn't on any core. Its timer **stands still**, and there won't be a sample of this time.` }); continue; }
         while (left > 0 && n < PLACES) {
           const need = EVERY - (used % EVERY), step = Math.min(left, need); used += step; left -= step;
           const full = step === need, samples = out[out.length - 1].samples;
-          push({ stack: STACK[state], state, timer: full ? EVERY : used % EVERY, act: full ? "ring" : null, say: full ? (n ? `The next 4 ms are over${asleep(state) ? ", and the signal also comes to a thread that sleeps" : ""}.` : "**The timer has reached 4 ms**, so the kernel sends a signal to this thread.") : n ? "The thread goes on with its work." : "The thread works, and the timer counts." });
+          push({ stack: STACK[state], state, timer: full ? EVERY : used % EVERY, act: full ? "ring" : null, say: full ? (n ? next(state) : "The timer has reached **4 ms**, and the kernel sends a signal to this thread.") : n ? "The thread goes on with its work until the next 4 ms are over." : "The thread works while its timer is running." });
           if (!full) continue;
           if (n === 0) {
-            push({ stack: [...STACK[state], "take_sample"], act: "signal", say: "**The thread stops between two instructions.** The kernel puts a new frame on its stack, and our function `take_sample` begins to run in this thread." });
-            push({ act: "place", say: "It needs a place for the sample. **One atomic addition gives it the next free place** of an array that exists already. So it needs no lock and no `malloc`." });
-            push({ samples: [...samples, state], act: "copy", say: "It walks down the stack and copies the address of each frame into this place." });
-            push({ stack: STACK[state], timer: 0, say: "**The handler returns, and the thread goes on** as if nothing had happened." });
-          } else push({ samples: [...samples, state], timer: 0, act: "copy", say: asleep(state) ? `**This sample says \`${STACK[state].at(-1)}\`.** With this clock, we also see the time that the thread waits.` : `The sample goes into place ${n}.` });
+            push({ stack: [...STACK[state], "take_sample"], act: "signal", say: "The thread stops **between two instructions**. The kernel puts a new frame on its stack, and our signal handler `take_sample` begins to run in this thread." });
+            push({ act: "place", say: "The sample needs a place. A **single atomic addition** provides the next free one in an array that already exists, which requires neither a lock nor `malloc`." });
+            push({ samples: [...samples, state], act: "copy", say: "The handler walks down the stack and **copies the addresses** of all frames into this place." });
+            push({ stack: STACK[state], timer: 0, say: "The handler returns, and the thread goes on **as if nothing had happened**." });
+          } else push({ samples: [...samples, state], timer: 0, act: "copy", say: next(state) });
           n++;
         }
       }
       const s = out[out.length - 1].samples, count = (q) => s.filter((x) => x === q).length;
-      push({ act: "done", say: clock === "wall" ? `**${plural(s.length, "sample")}, and ${count("lock") + count("wait")} of them are from a thread that waits.** The boxes on the right are the flame graph. A box is as wide as the part of the samples that have it.` : `**${plural(s.length, "sample")}, and no trace of the lock**, although this is the same thread. The difference between the two profiles is only the clock of the timer.` });
+      push({ act: "done", say: clock === "wall" ? `**${count("lock") + count("wait")} of the ${plural(s.length, "sample")}** are from a waiting thread. The boxes on the right are the flame graph, in which the width of a box is the share of the samples that contain it.` : `There are ${plural(s.length, "sample")} again, but **no trace of the lock**, although this is the same thread. The two profiles only differ in the clock of the timer.` });
       return out;
     }
     function draw(f, _, instant) {

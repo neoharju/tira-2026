@@ -11,7 +11,7 @@
    - 3x3 YCoCg temporal variance clipping + Kawase HDR bloom + PCF soft shadows. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=3172e45db5");
+importScripts("./spectral-lib.js?v=71ac0b64d2", "./stage-lib.js?v=20d1b80dbe");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, GPU_MARCHING_ISO_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -100,7 +100,7 @@ uniform sampler2D uField;
 uniform sampler2D uCaustic;
 uniform mat4 uVP, uLightVP;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uEye, uEdgeCol;
-uniform vec2 uGrid, uBoardHalf, uSize;
+uniform vec2 uGrid, uBoardHalf, uSize; uniform float uFine;
 uniform float uDark, uTime, uFrame;
 
 vec2 worldToGridUV(vec2 xz) {
@@ -424,7 +424,7 @@ void main() {
     vec3 base = uDark > .5 ? vec3(.018, .025, .045) : vec3(.88, .90, .94);
     vec3 col = base * (uDark > .5 ? .55 + .45 * nl * sh : .80 + .22 * nl * sh) * ao;
     vec2 scr = gl_FragCoord.xy / uSize;
-    vec2 rim = min(scr, 1. - scr) * uSize / 42.;
+    vec2 rim = min(scr, 1. - scr) * uSize / (42. * uFine);
     float inside = smoothstep(0., 1., min(rim.x, 1.)) * smoothstep(0., 1., min(rim.y, 1.));
     float rad = 1. - smoothstep(.35, 3.6, distOut);
     col = mix(uEdgeCol, col, inside * rad);
@@ -550,7 +550,7 @@ void main() {
 
   const stage = createStage({
     name: "labyrinth", w: 780, h: 420,
-    look: { levels: 4, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: true, dither: true },
+    look: { levels: 4, knee: "1.8", exposure: "1.06", shoulder: [".22", ".85"], rim: "32.", clean: "all", dither: true },
     programs: {
       shadow: [SH_VS, SH_FS], volume: [FULL_VS, FIELD3D_FS], iso: [ISO_VS, ISO_FS], caustic: [CAUSTIC_VS, CAUSTIC_FS],
       wall: [WALL_VS, WALL_FS], floor: [FLOOR_VS, FLOOR_FS], rib: [RIB_VS, RIB_FS], beacon: [BCN_VS, BCN_FS],
@@ -933,7 +933,7 @@ void main() {
     gl.depthMask(true);
 
     /* Passes 5 and 6: the temporal filter, then the glow and the tone mapping */
-    const picture = post.accumulate(main, calm ? 1.0 : moving ? 0.65 : 0.28);
+    const picture = post.accumulate(main, !moving ? 0.28 : calm ? 1.0 : 0.65);
     stage.draws = draws + post.present(picture, { glow: dark ? 0.38 : 0.12, threshold: dark ? 0.78 : 1.15, dark });
     return moving;
   }

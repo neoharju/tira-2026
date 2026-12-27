@@ -53,7 +53,7 @@
   // An apostrophe in a word gets its typographic form, as in the text of the chapters. Code between two backticks stays as it is.
   const WORD = /(\p{L}\**)'(?=(?:t|s|re|ve|ll|d|m)(?!\p{L}))|(\p{L}s)'(?=[\s,.])/gu;
   const curl = (t) => (typeof t === "string" && t.includes("'") ? t.split("`").map((q, i) => (i % 2 ? q : q.replace(WORD, "$1$2\u2019"))).join("`") : t);
-  const rich = (t) => esc(curl(t)).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  const rich = (t) => esc(curl(t)).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");      // also with a single star inside, as in A*
 
   /* -------------------------------------------------------------- Panels */
   const PY_KW = /\b(def|return|for|in|if|elif|else|while|not|and|or|is|None|True|False|class|import|from|break|continue|lambda|pass|global|with|as)\b/;
@@ -172,10 +172,11 @@
   window.addEventListener("afterprint", () => players.forEach((p) => p.fromPaper()));
 
   class Player {
-    constructor(fig, { frames, apply, interval = 1150, autoplay = false, loop = false }) {
+    constructor(fig, { frames, apply, interval = 1150, autoplay = false, loop = false, say = (f) => (f ? f.cap || f.say : null) }) {
       this.fig = fig;
       this.apply = apply;
       this.interval = interval;
+      this.say = say;      // the caption of a step, also of one that isn't drawn yet
       this.loop = loop;
       this.speeds = [0.5, 1, 2, 4];
       this.speedIdx = 1;
@@ -229,6 +230,15 @@
       this.track.style.setProperty("--n", Math.max(2, frames.length));
       this.track.classList.toggle("is-dotted", frames.length > 2 && frames.length <= 36);
       this.go(keep ? Math.min(this.i, frames.length - 1) : 0, true);
+      this.fig.tiraSays = [...new Set(frames.map((f, i) => this.text(i)))].filter(Boolean);
+      if (this.fig.tiraRoom) this.fig.tiraRoom();
+    }
+
+    // The caption of step i, if it's known before the step is drawn.
+    text(i) {
+      let s = this.frames[i] == null ? null : this.say(this.frames[i], i);
+      if (typeof s === "function" && !s.length) s = s();
+      return typeof s === "string" ? s : null;
     }
 
     go(i, instant = false) {
@@ -257,6 +267,16 @@
       this.btnPlay.setAttribute("aria-label", now === "pause" ? T.pause : now === "reset" ? T.again : T.play);
     }
 
+    /* How long a step stays, in milliseconds. `hold`: longer than the others. A caption stays until it can be read (0.9 seconds and 36 ms for each letter).
+       The steps that share it count together, and the last one of them waits for the rest of the time. */
+    time(i) {
+      const F = this.frames, long = (k) => (F[k].ms || this.interval) * (F[k].hold || 1), now = this.text(i);
+      if (!now || this.text(i + 1) === now) return long(i);
+      let sum = 0;
+      for (let k = i; k >= 0 && this.text(k) === now; k--) sum += long(k);
+      return long(i) + Math.max(0, 900 + 36 * now.length - sum);
+    }
+
     schedule() {
       clearTimeout(this.timer);
       this.timer = setTimeout(() => {
@@ -265,7 +285,7 @@
           if (this.loop) this.go(0); else { this.pause(); return; }
         } else this.go(this.i + 1);
         this.schedule();
-      }, (this.interval * (this.frames[this.i].hold || 1)) / this.speeds[this.speedIdx]);    // `hold`: this step stays longer than the others
+      }, this.time(this.i) / this.speeds[this.speedIdx]);
     }
 
     play() {
@@ -377,22 +397,38 @@
     const stage = h("div", { class: "viz-stage" });
     const side = h("div", { class: "viz-side" });
     const caption = h("div", { class: "viz-caption", "aria-live": "polite" });
+    let said = null;
     main.append(stage, caption, side);
     fig.append(head, main);
-    // The caption keeps the height of its longest text, so that nothing below it jumps from step to step.
+    /* The caption keeps the height of its longest text, so that nothing below it jumps from step to step. The player knows most of the texts before they are shown
+       (setFrames): all of them are laid out once in one invisible copy. A longer text that comes later makes more room when it's there. */
     if ("ResizeObserver" in window) {
       let width = 0, tall = 0;
+      const room = (most) => { if (most > tall) { tall = most; caption.style.minHeight = `${tall}px`; } };
+      const longest = () => {
+        const texts = fig.tiraSays;
+        if (!texts || texts.length < 2 || !width) return 0;
+        const probe = caption.cloneNode(false);
+        probe.removeAttribute("aria-live"); probe.setAttribute("aria-hidden", "true");
+        probe.style.cssText = `position:absolute;visibility:hidden;display:grid;min-height:0;width:${caption.offsetWidth}px`;
+        probe.innerHTML = texts.map((text) => `<div style="grid-area:1/1">${rich(text)}</div>`).join("");
+        caption.after(probe);
+        const most = Math.ceil(probe.getBoundingClientRect().height);
+        probe.remove();
+        return most;
+      };
+      fig.tiraRoom = () => room(longest());
       new ResizeObserver((es) => {
         const w = es[es.length - 1].contentRect.width;
         requestAnimationFrame(() => {      // not during the callback: a new height there would call it again in the same frame, and Firefox reports this
-          if (Math.abs(w - width) > 1) { width = w; tall = 0; caption.style.minHeight = ""; }
-          if (caption.offsetHeight > tall) { tall = caption.offsetHeight; caption.style.minHeight = `${tall}px`; }
+          if (Math.abs(w - width) > 1) { width = w; tall = 0; caption.style.minHeight = ""; room(longest()); }
+          room(caption.offsetHeight);
         });
       }).observe(caption);
     }
     return {
       head, main, stage, side, caption,
-      setCaption: (text) => { caption.innerHTML = rich(text || ""); },
+      setCaption: (text) => { if (text === said) return; said = text; caption.innerHTML = rich(text || ""); },      // the same text again isn't read out again
     };
   }
 
@@ -436,6 +472,14 @@
       }
     }, { rootMargin: "600px 0px" });
     figs.forEach((f) => io.observe(f));
+    // In the pauses, ahead.js asks for the next figure below. A figure in a closed part of the page waits until it's opened.
+    const ahead = window.TiraAhead;
+    if (ahead) ahead.figure = () => {
+      const next = figs.find((f) => !f.dataset.mounted && f.getClientRects().length > 0 && f.getBoundingClientRect().bottom > 0);
+      if (!next) return false;
+      io.unobserve(next); mount(next);
+      return true;
+    };
     // Deep links into a page should not jump when figures above get mounted.
     if (location.hash) {
       let id = "";
@@ -448,6 +492,8 @@
 
   window.TiraViz = { register: (name, fn) => { registry[name] = fn; }, lang, h, s, esc, rich, curl, icon, Player, CodePanel, frame, reduced, registry, mount, onPaper };
 
-  if (document.readyState === "complete") start();
-  else document.addEventListener("DOMContentLoaded", start, { once: true });
+  /* A page that the browser builds in the background (the speculation rule in _includes/head.html) begins with its figures when it's shown. */
+  const begin = () => (document.prerendering ? document.addEventListener("prerenderingchange", start, { once: true }) : start());
+  if (document.readyState === "complete") begin();
+  else document.addEventListener("DOMContentLoaded", begin, { once: true });
 })();

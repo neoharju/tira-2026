@@ -389,39 +389,49 @@ void main() {
 }
 `;
 
-  /* A program { p, u }: the program and the places of its uniforms. compilePrograms() takes { name: [vertex shader, fragment
-     shader, outputs for transform feedback] }. It starts all compilers first and asks for the results after that, because a
-     question waits for the answer. So the browser can compile the programs at the same time. */
-  function startProgram(gl, vsSrc, fsSrc, tfVaryings) {
-    const p = gl.createProgram();
-    const shaders = [[gl.VERTEX_SHADER, vsSrc], [gl.FRAGMENT_SHADER, fsSrc]].map(([type, src]) => {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      gl.attachShader(p, sh);
-      return [sh, src];
-    });
-    if (tfVaryings) gl.transformFeedbackVaryings(p, tfVaryings, gl.SEPARATE_ATTRIBS);
-    gl.linkProgram(p);
-    return { p, shaders };
-  }
-  function finishProgram(gl, { p, shaders }) {
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
-      const bad = shaders.find(([sh]) => !gl.getShaderParameter(sh, gl.COMPILE_STATUS));
-      throw new Error(bad ? `${gl.getShaderInfoLog(bad[0])}\n${bad[1].split("\n").map((l, i) => `${i + 1}: ${l}`).slice(0, 120).join("\n")}` : gl.getProgramInfoLog(p));
+  /* A program: p for useProgram(), and u with the places of its uniforms. All programs are started at once, so the browser can
+     compile them side by side. A question about a program waits for the answer, and meanwhile the graphics card draws nothing
+     else on the page. So we ask for u only when the program is done. compiled(): are all of them done? */
+  const started = [];
+  class Program {
+    constructor(gl, vs, fs, feedback) {
+      this.gl = gl; this.known = null; this.finished = false;
+      this.side = gl.getExtension("KHR_parallel_shader_compile");      // without it, nobody can know, and the first question waits
+      this.p = gl.createProgram();
+      this.parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, source]) => {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        gl.attachShader(this.p, shader);
+        return { shader, source };
+      });
+      if (feedback) gl.transformFeedbackVaryings(this.p, feedback, gl.SEPARATE_ATTRIBS);
+      gl.linkProgram(this.p);
+      started.push(this);
     }
-    for (const [sh] of shaders) gl.deleteShader(sh);
-    const u = {};
-    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
-      const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
-      u[name] = gl.getUniformLocation(p, name);
+    get done() {
+      const { gl, side } = this;
+      return this.finished || (this.finished = !side || gl.isContextLost() || gl.getProgramParameter(this.p, side.COMPLETION_STATUS_KHR) !== false);      // null: a program from before a lost context, so nobody needs it
     }
-    return { p, u };
+    get u() { return this.known || (this.known = this.ask()); }
+    ask() {
+      const { gl, p, parts } = this, u = {};
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
+        const bad = parts.find(({ shader }) => !gl.getShaderParameter(shader, gl.COMPILE_STATUS));
+        throw new Error(bad ? `${gl.getShaderInfoLog(bad.shader)}\n${bad.source.split("\n").map((l, i) => `${i + 1}: ${l}`).slice(0, 120).join("\n")}` : gl.getProgramInfoLog(p));
+      }
+      for (const { shader } of parts) gl.deleteShader(shader);
+      for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+        const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
+        u[name] = gl.getUniformLocation(p, name);
+      }
+      return u;
+    }
   }
-  const compileProgram = (gl, vsSrc, fsSrc, tfVaryings) => finishProgram(gl, startProgram(gl, vsSrc, fsSrc, tfVaryings));
-  function compilePrograms(gl, sources) {
-    const started = Object.entries(sources).map(([name, source]) => [name, startProgram(gl, ...source)]);
-    return Object.fromEntries(started.map(([name, job]) => [name, finishProgram(gl, job)]));
+  const compilePrograms = (gl, sources) => Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, new Program(gl, ...source)]));
+  function compiled() {
+    while (started.length && started[0].done) started.shift();
+    return !started.length;
   }
 
   function createTFParticles(gl, count, boundsMin, boundsMax) {
@@ -595,6 +605,7 @@ float sampleTiled3D(sampler2D fieldTex, ivec3 p, ivec3 dims, int slicesPerRow) {
   float L = dot(q, vec3(.2104542553, .7936177850, -.0040720468)); vec2 h = vec2(dot(q, vec3(1.9779984951, -2.4285922050, .4505937099)), dot(q, vec3(.0259040371, .7827717662, -.8086757660)));
   float C = length(h); if (C < 1e-4) return c;
   float night = 1. - smoothstep(.32, .50, L);                          // in the dark, a grey is a dark blue, like the floor. Beside it, a real grey would look brown
+  if (h.x > 0. || h.y > 0. || L > .58) {      // a dark blue stays as it is, and most pixels are dark blue: this saves 2 of 30 ms in full screen
   h = mix(h, vec2(-.23, -.97) * min(C, .036) * night, .94 * smoothstep(.02, .17, h.x / C) * smoothstep(.10, .28, -h.y / C));
   // Blue light on a white floor would look like lavender. A pale blue is a sky blue here.
   float C2 = max(length(h), 1e-5); h.x = mix(h.x, min(h.x, -.32 * C2), smoothstep(.55, .85, -h.y / C2) * smoothstep(.58, .78, L));
@@ -604,6 +615,7 @@ float sampleTiled3D(sampler2D fieldTex, ivec3 p, ivec3 dims, int slicesPerRow) {
   // Its neighbours: a dark lime would be olive, and a dark red a kind of brown. They become green and crimson.
   float side = h.x / C2, olive = most * step(0., h.y) * smoothstep(.34, .46, -side) * (1. - smoothstep(.80, .87, -side)) * (1. - smoothstep(.50, .64, L)), ember = most * step(0., h.x) * smoothstep(.28, .38, turn) * (1. - smoothstep(.58, .68, turn)) * (1. - smoothstep(.40, .56, L));
   h = mix(mix(h, vec2(-.866, .5) * C2, olive), vec2(.97, .24) * C2, ember);
+  }
   h = mix(h, vec2(-.0075, -.032), night * (1. - smoothstep(.012, .05, length(h))));
   q = vec3(L) + vec3(.3963377774 * h.x + .2158037573 * h.y, -.1055613458 * h.x - .0638541728 * h.y, -.0894841775 * h.x - 1.2914855480 * h.y);
   return max(mat3(4.0767416621, -1.2684380046, -.0041960863, -3.3077115913, 2.6097574011, -.7034186147, .2309699292, -.3413193965, 1.7076147010) * (q * q * q), 0.);
@@ -631,6 +643,92 @@ vec3 s(vec2 q) { return texture(uTex, clamp(q, uTexel, uMaxUV - uTexel)).rgb; }
 void main() { vec2 u = vUV * uMaxUV, h = uTexel * .5;
   o = vec4((s(u + vec2(-h.x * 2., 0.)) + s(u + vec2(-h.x, h.y)) * 2. + s(u + vec2(0., h.y * 2.)) + s(u + h) * 2. + s(u + vec2(h.x * 2., 0.)) + s(u + vec2(h.x, -h.y)) * 2. + s(u + vec2(0., -h.y * 2.)) + s(u - h) * 2.) / 12., 1.); }`;
 
+  /* Makes a picture larger with a cubic curve (Catmull-Rom), which stays sharper than a straight line. Between the pixels, the chip
+     mixes two of them in one read, so five reads are enough for the sixteen pixels around a point (without the corners). uSize: how
+     many pixels the picture has. uAll: how many its texture has. */
+  const GROW_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uSize, uAll; in vec2 vUV; out vec4 o;
+vec3 at(float x, float y) { return texture(uTex, clamp(vec2(x, y), vec2(.5), uSize - .5) / uAll).rgb; }
+void main() {
+  vec2 p = vUV * uSize, m = floor(p - .5) + .5, f = p - m;
+  vec2 a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), bc = b + c;
+  vec2 A = m - 1., M = m + c / bc, D = m + 2.;
+  float n = bc.x * a.y, w = a.x * bc.y, mid = bc.x * bc.y, e = d.x * bc.y, s = bc.x * d.y;
+  o = vec4((at(M.x, A.y) * n + at(A.x, M.y) * w + at(M.x, M.y) * mid + at(D.x, M.y) * e + at(M.x, D.y) * s) / (n + w + mid + e + s), 1.);
+}`;
+
+  /* ============================================================== THE TIME FOR A PICTURE
+     A motion should have 60 pictures in a second. A chip that needs too long for them draws fewer pixels: `fine` times as many in a
+     row. Pace gets the times of the pictures and says how fine the next ones are. limit: the time that a picture may take, in ms. */
+  const LEAST = 0.45;
+  class Pace {
+    constructor(limit = 15.8) { this.limit = limit; this.fine = this.most = 1; this.fast = 0; this.forget(5, true); }
+    forget(skip = 3, all = false) { this.times = []; this.skip = skip; if (all) this.time = 0; }      // something changed, so the next pictures say nothing yet. time: how long a picture took the last time that we looked
+    /* The figure has been in another state so far, and this one needs at least as long. So we don't have to begin with all pixels. */
+    follow({ fine, time }) { if (!this.time && time > this.limit) this.fine = Math.min(this.fine, Math.max(LEAST, fine * Math.sqrt((0.88 * this.limit) / time))); }
+    add(ms, more = 1, sure = false) {      // sure: a time from the timer of the GPU
+      if (this.skip > 0) { this.skip--; return; }
+      this.times.push(ms);
+      const n = this.times.length, t = [...this.times].sort((a, b) => a - b)[n >> 1], limit = more * this.limit;
+      if (n < 24 && !(n > 7 && t > (sure ? 1.1 : 2.4) * limit) && !(n > 15 && t > 1.4 * limit)) return;      // far too slow: we know it after a few pictures
+      this.times = []; this.time = t;
+      if (t > limit && this.fine > LEAST) {
+        this.fine = Math.max(LEAST, this.fine * Math.max(0.55, Math.sqrt((0.88 * limit) / t))); this.fast = 0; this.skip = 3;
+        if (t > 1.4 * limit) this.most = Math.min(1, this.fine * 1.1);
+      } else if (t < 0.6 * limit && this.fine < 1) {
+        if (++this.fast > 8) this.most = Math.min(1, this.most * 1.15);      // after a slow spell, the limit goes up again bit by bit
+        if (this.fine < this.most) { this.fine = Math.min(this.most, this.fine * 1.12); this.skip = 3; }
+      } else this.fast = 0;
+    }
+  }
+  /* Clock measures the time. tell(ms, note) comes one or two pictures later, with the note that begin() got.
+
+     Chrome and Edge have a timer for the GPU. In Firefox and Safari, the fences tell us when a picture is done. As long as the
+     pictures come as fast as the screen shows them, there is no need for less work. (5: Firefox tells us a little late.) */
+  class Clock {
+    constructor(gl, tell) { this.gl = gl; this.tell = tell; this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); this.queries = []; this.note = null; this.timed = false; this.fences = []; this.idle = this.poll = 0; }
+    stop() { clearTimeout(this.poll); this.poll = 0; this.fences = []; }
+    /* Chrome stops a worker that has four unfinished pictures, but Firefox lets the queue get longer and longer. Then everything on
+       the page comes many seconds late, also the figures of the other workers. So a loop has to wait itself when there are four. */
+    get behind() { this.landed(); return this.fences.length > 3; }
+    ask() {      // a question about an unfinished picture would stop the worker, so the answer comes with a later one
+      const { gl, timer, queries } = this;
+      while (queries.length && gl.getQueryParameter(queries[0].q, gl.QUERY_RESULT_AVAILABLE)) {
+        const { q, note } = queries.shift();
+        if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) this.tell(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6, note, true);
+        gl.deleteQuery(q);
+      }
+    }
+    begin(note, timed = true) {
+      const { gl, timer } = this;
+      this.note = note;
+      this.timed = !!(timed && timer && this.queries.length < 3);
+      if (this.timed) { const q = gl.createQuery(); this.queries.push({ q, note }); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); }
+    }
+    end(gap) {      // gap: the time since the picture before, or 0
+      const { gl } = this;
+      if (this.timed) gl.endQuery(this.timer.TIME_ELAPSED_EXT);
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!fence) return;
+      this.fences.push({ fence, at: performance.now(), gap, note: this.note });
+      gl.flush();
+      if (!this.timer && !this.poll) this.poll = setTimeout(() => this.watch(), 2);
+    }
+    watch() { this.poll = 0; if (this.gl.isContextLost()) return; this.landed(); if (this.fences.length) this.poll = setTimeout(() => this.watch(), 2); }
+    landed() {
+      const { gl, fences } = this, now = performance.now();
+      let n = 0, from = 0, last = null;
+      while (fences.length && gl.clientWaitSync(fences[0].fence, 0, 0) !== gl.TIMEOUT_EXPIRED) {
+        last = fences.shift();
+        gl.deleteSync(last.fence);
+        if (!n++) from = Math.max(last.at + 5, this.idle);      // idle: since when the GPU has nothing to do
+      }
+      if (n) this.idle = now;
+      if (n && !this.timer && last.gap) this.tell(Math.min(0.9 * last.gap, Math.max(0, now - from) / n), last.note);
+    }
+  }
+
   /* The newest numbers of a measurement, without a new array in each frame. */
   class Ring {
     constructor(room) { this.all = new Float64Array(room); this.count = 0; }
@@ -652,9 +750,13 @@ void main() { vec2 u = vUV * uMaxUV, h = uTexel * .5;
     FULL_VS,
     kawaseDownFS,
     KAWASE_UP_FS,
+    GROW_FS,
     Ring,
-    compileProgram,
+    Pace,
+    Clock,
+    Program,
     compilePrograms,
+    compiled,
     createTFParticles,
   };
 })();

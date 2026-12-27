@@ -17,7 +17,7 @@
     const PATTERN = { reverse: [[3, 2, 1, 0], [7, 6, 5, 4, 3, 2, 1, 0]], rotate: [[1, 2, 3, 0], [1, 2, 3, 4, 5, 6, 7, 0]], copy: [[0, 0, 0, 0], range(8, () => 0)] };
     const kind = (l) => (l < 4 ? "is-c5" : "is-c0");
     let index = PATTERN.reverse.map((p) => p.slice()), t = 0;
-    const ui = frame(fig, { title: "Can a value get to the other half of the register?" });
+    const ui = frame(fig, { title: "A shuffle and a permute" });
     const board = new Board(ui, W, H, { min: 640 });
     const from = (s, l) => (s ? index[1][l] : (l & 4) + index[0][l & 3]), text = (s) => [0, 4].map((a) => range(4, (l) => A[from(s, a + l)]).join(" "));
     function draw(instant) {
@@ -41,17 +41,17 @@
         if (u) L.push({ k: `v${s}-${l}-${f}`, t: "cell", x: X(f) + (X(l) - X(f)) * u, y: YA + (Y[s] - YA) * u, w: there ? 78 : 24, h: there ? 36 : 28, r: 9, s: A[f], f: there ? 17 : 15, c: `${kind(f)} is-f`, start: [X(f), YA, 24, 28], time: 0.7, ease: "lin", g: !there || t === 1 ? 0.12 : 0, z: 0.6 });
       }
       board.draw(L, instant);
-      ui.setCaption(say());
+      ui.setCaption(say(null, t));
     }
-    function say() {
+    function say(f, t) {
       const [a, b] = [text(0), text(1)], imm = index[0].reduce((v, f, l) => v | (f << (2 * l)), 0), far = range(8).filter((l) => (from(1, l) ^ l) & 4).length;
-      if (t === 0) return `Both instructions put the lanes of \`a\` into a new order. An index is the number of the lane that the value comes from. The shuffle has only four indexes, which are the bits of the number in \`_mm256_shuffle_epi32(a, 0x${hex2(imm)})\`, and it uses the same four in each half.`;
-      if (t === 1) return `The shuffle is finished after 1 cycle. It can only move a value inside its half, so we get ${a[0]} in the low half and ${a[1]} in the high half.`;
-      if (t === 2) return "The permute reads its eight indexes from a second register. Each of them can be any number from 0 to 7, and the instruction needs 3 cycles.";
-      if (a.join() === b.join()) return "Both results are the same here, because no value has to cross the middle. In such a case we take the shuffle, because it's faster.";
-      return `The permute gives ${b[0]} ${b[1]}, and ${plural(far, "value")} ${far === 1 ? "has" : "have"} crossed the middle. A core can start two shuffles in each cycle, but only one permute.`;
+      if (t === 0) return `An index is the number of the lane that a value comes from. The shuffle only has four of them, stored in the number \`0x${hex2(imm)}\` of the instruction, and both halves of the register use the same four.`;
+      if (t === 1) return "The shuffle is finished after 1 cycle. However, it only moves values within their half: **nothing crosses the middle**.";
+      if (t === 2) return "The permute takes 3 cycles. It reads eight indexes from a second register, and all of them can be any number from 0 to 7.";
+      if (a.join() === b.join()) return "Both results are the same, since no value has to cross the middle. In such a case, we take the shuffle, which is faster.";
+      return `With the permute, ${plural(far, "value")} ${far === 1 ? "has" : "have"} crossed the middle. This has its price: a core can start two shuffles per cycle, but only one permute.`;
     }
-    const player = new Player(fig, { frames: range(LAST + 1, (i) => ({ hold: [2.6, 1.6, 1, 1][i] })), interval: 1000, apply: (f, i, instant) => { t = i; draw(instant); } });
+    const player = new Player(fig, { frames: range(LAST + 1, (i) => ({ hold: [2.6, 1.6, 1, 1][i] })), interval: 1000, say, apply: (f, i, instant) => { t = i; draw(instant); } });
     board.pick((key) => {
       const [s, l] = key.slice(1).split("-").map(Number), n = s ? 8 : 4, q = s ? l : l & 3;
       index[s][q] = (index[s][q] + 1) % n;
@@ -72,7 +72,7 @@ const __m256i b = _mm256_shuffle_epi8(table, high);
 const __m256i bits = _mm256_add_epi8(a, b);
 total = _mm256_add_epi64(total, _mm256_sad_epu8(bits, zero));`;
     const TABLE = range(16, ones), W = 868, H = 388, X = (i) => 100 + 49 * i, YV = 24, YD = 88, YT = 202, YR = 288, YS = 328, YB = 370;
-    const ui = frame(fig, { title: "How can a shuffle count the 1 bits?", split: true });
+    const ui = frame(fig, { title: "Counting 1 bits with a shuffle", split: true });
     const board = new Board(ui, W, H, { min: 700 }), code = new CodePanel(ui.side, CODE, "c++");
     const rand = rng(341);
     let v, ex;
@@ -110,20 +110,20 @@ total = _mm256_add_epi64(total, _mm256_sad_epu8(bits, zero));`;
       board.draw(L, instant);
       board.follow(at ? X(ex) : W / 2, instant);
       code.set(at ? [at] : []);
-      ui.setCaption(say(at, sum));
+      ui.setCaption(say(null, at));
     }
-    function say(at, sum) {
-      const b = hex2(v[ex]), [lo, hi] = [0, 1].map((d) => hex1(digit(ex, d))), [n, m] = [0, 1].map((d) => TABLE[digit(ex, d)]), part = [0, 8].map((a) => sum.slice(a, a + 8).reduce((x, y) => x + y, 0));
-      return ["Here are 16 bytes of `v`, which are one half of the register. A byte is two hexadecimal digits, and the points below it are its 8 bits. The table says how many bits are 1 in each digit.",
-        `First we need the low 4 bits of each byte, which are its second digit. For \`${b}\` this is \`${lo}\`.`,
-        "The high 4 bits are the first digit. AVX2 has no shift for bytes, so we shift lanes of 16 bits, and the mask then removes the bits that came from the neighbour.",
-        `\`_mm256_shuffle_epi8(table, low)\` uses each digit as an index and gives us the entry with this number. The entry of \`${lo}\` is ${n}. One instruction does this for all 32 bytes of the register.`,
-        `We do the same with the first digits. The entry of \`${hi}\` is ${m}.`,
-        `The sum is the number of 1 bits in each byte. \`${b}\` has ${m} + ${n} = ${sum[ex]}.`,
-        `\`_mm256_sad_epu8\` adds each 8 bytes, and we get numbers of 64 bits. In these 16 bytes, ${part[0]} + ${part[1]} = ${part[0] + part[1]} bits are 1.`][at];
+    function say(f, at) {
+      const b = hex2(v[ex]), [lo, hi] = [0, 1].map((d) => hex1(digit(ex, d))), [n, m] = [0, 1].map((d) => TABLE[digit(ex, d)]), part = [0, 8].map((a) => v.slice(a, a + 8).reduce((x, y) => x + ones(y), 0));
+      return ["These are 16 bytes of `v`, one half of the register. A byte consists of two hexadecimal digits, and the points below it are its 8 bits. The table contains the number of 1 bits for every digit.",
+        `We start with the low 4 bits of every byte, which are its second digit. For \`${b}\`, this is \`${lo}\`.`,
+        "The high 4 bits are the first digit. Since AVX2 can't shift single bytes, we shift lanes of 16 bits, and the mask then removes the bits of the neighbour.",
+        `\`_mm256_shuffle_epi8(table, low)\` uses the digits as indexes and returns the entries of the table: ${n} for the digit \`${lo}\`. **A single instruction does this for all 32 bytes.**`,
+        `The same lookup for the first digits gives us ${m} for the digit \`${hi}\`.`,
+        `The sum of both is the number of 1 bits in a byte: ${m} + ${n} = ${m + n} for \`${b}\`.`,
+        `\`_mm256_sad_epu8\` adds up 8 bytes at a time, resulting in numbers of 64 bits. Together, these 16 bytes contain ${part[0]} + ${part[1]} = ${part[0] + part[1]} bits that are 1.`][at];
     }
     make();
-    const player = new Player(fig, { frames: [2.2, 1, 1.4, 1.5, 1.1, 1, 1.4].map((hold) => ({ hold })), interval: 1900, apply: (f, i, instant) => draw(i, instant) });
+    const player = new Player(fig, { frames: [2.2, 1, 1.4, 1.5, 1.1, 1, 1.4].map((hold) => ({ hold })), interval: 1900, say, apply: (f, i, instant) => draw(i, instant) });
     board.pick((key) => { ex = +key.slice(1); player.pause(); draw(player.i || 1, false); if (!player.i) player.go(1); });
     tools(ui).button("Other bytes", () => { make(); player.go(0); player.play(); });
     player.playWhenVisible();
@@ -136,8 +136,8 @@ total = _mm256_add_epi64(total, _mm256_sad_epu8(bits, zero));`;
     const ROW = range(16, (r) => (r === 3 ? 1 : r === 4 || r === 6 ? 2 : 0)), COL = range(16, (c) => (c < 1 ? 1 : c < 7 ? 3 : c < 10 ? 1 : 0)), PLUS9 = range(16, (r) => (r === 4 || r === 6 ? 9 : 0));
     const START = "4a6F3d2B7e00C9f1", WRONG = "4a6F3d2Bxe00C9f1", W = 868, H = 404, LAST = 6;
     const XT = (i) => 104 + 48 * i, YC = 22, YV = 60, YB = 98, XG = (c) => 230 + 38 * c, YH = 148, YL = 171, YG = (r) => 204 + 31 * (r - 2);
-    const NAMES = ["nothing", "a digit", "a letter", "a digit or a letter"], big = (s) => s[0].toUpperCase() + s.slice(1), KIND = ["", "is-c0", "is-c1"];
-    const ui = frame(fig, { title: "Which characters are hexadecimal digits?" });
+    const NAMES = ["nothing", "a digit", "a letter", "a digit or a letter"], KIND = ["", "is-c0", "is-c1"];
+    const ui = frame(fig, { title: "Hexadecimal digits in the ASCII table" });
     const board = new Board(ui, W, H, { min: 700 });
     let text = START, sel = 1, at = 0;
     const name = (c) => (c === " " ? "The space" : c === "`" ? "The backtick" : `The character \`${c}\``);
@@ -177,23 +177,23 @@ total = _mm256_add_epi64(total, _mm256_sad_epu8(bits, zero));`;
       if (at) ch.forEach((q, i) => { if (q.seen) L.push({ k: `c${i}-${q.code}`, t: "cell", x: XG(q.col), y: YG(q.row), w: 33, h: 26, r: 6, s: glyph(q.code), f: 14, c: `is-mono is-f ${at < 4 ? "is-cur" : q.bit ? KIND[q.bit] : "is-bad"}`, start: [XT(i), YC], time: 0.75, ease: "io", delay: at === 1 ? i * 0.03 : 0, g: i === sel ? 0.2 : 0, z: i === sel ? 0.7 : 0.4 }); });
       board.draw(L, instant);
       board.follow(at > 4 ? XT(sel) : me && me.seen && at ? XG(me.col) : W / 2, instant);
-      ui.setCaption(say(ch));
+      ui.setCaption(say(null, at));
     }
-    function say(ch) {
-      const q = ch[sel] || ch[0], bad = ch.find((x) => !x.bit), hexa = q ? hex2(q.code) : "";
-      if (!ch.length) return "Type some hexadecimal text here, with the digits 0 to 9 and the letters a to f or A to F.";
-      if (at === 0) return `Here are ${plural(ch.length, "character")} of text, and below them is the ASCII table. The high 4 bits of a code are its row in this table, and the low 4 bits are its column.`;
-      if (at === 1) return q.seen ? `The code of \`${q.c}\` is 0x${hexa}, so it's in row ${hex1(q.row)} and in column ${hex1(q.col)}.` : `${name(q.c)} isn't in this part of the table.`;
-      if (at === 2) return "Our first table has one entry for each row. In row 3 a digit is possible (D), and in the rows 4 and 6 a letter (L). Nothing is possible in the other rows.";
-      if (at === 3) return "The second table has one entry for each column. Digits are only in the columns 0 to 9, and letters are only in the columns 1 to 6.";
-      if (at > 3 && bad) return `${name(bad.c)} isn't a hexadecimal digit. ${bad.row < 0 ? "Its bytes are 0x80 or more, and nothing is possible in their rows." : `${big(NAMES[ROW[bad.row]])} is possible in its row, and ${NAMES[COL[bad.col]]} in its column, so the two entries have no bit in common.`} The loop doesn't stop here. It collects the answers, and the function returns **false** at the end.`;
-      if (at === 4) return "A character is a hexadecimal digit if its row and its column have a bit in common. This is true for 22 characters, and we have found them with two lookups and an AND.";
-      if (at === 5) return `The value of a digit is its column. For a letter we have to add 9, and this number comes from a third table. So \`${q.c}\` is ${q.col}${q.row === 3 ? "" : ` + 9 = ${q.value}`}.`;
-      if (ch.length % 2) return `The text has ${plural(ch.length, "character")}. This is an odd number, so the function returns **false** before it reads anything.`;
+    function say(f, at) {
+      const ch = [...text].map(look), q = ch[sel] || ch[0], bad = ch.find((x) => !x.bit);
+      if (!ch.length) return "Type some hexadecimal text: the digits 0 to 9, and the letters a to f or A to F.";
+      if (at === 0) return `${ch.length === 1 ? "This is one character" : `These are ${ch.length} characters`} of text, together with the ASCII table. The high 4 bits of a code determine its row in the table, and the low 4 bits its column.`;
+      if (at === 1) return q.seen ? `The code of \`${q.c}\` is 0x${hex2(q.code)}. We therefore find this character in row ${hex1(q.row)} and column ${hex1(q.col)}.` : `${name(q.c)} isn't in this part of the table.`;
+      if (at === 2) return "The first table has an entry for every row. Row 3 may contain a digit (D), and rows 4 and 6 a letter (L). Nothing is possible in the others.";
+      if (at === 3) return "The second table has an entry for every column. Digits are only possible in columns 0 to 9, and letters only in columns 1 to 6.";
+      if (bad) return `${name(bad.c)} isn't a hexadecimal digit: ${bad.row < 0 ? "its bytes are 0x80 or more, and nothing is possible in their rows" : `its row allows ${NAMES[ROW[bad.row]]} and its column ${NAMES[COL[bad.col]]}, without a bit in common`}. The loop goes on, but the function will return **false**.`;
+      if (at === 4) return "A hexadecimal digit is a character whose row and column have a bit in common. This is the case for 22 characters, and we can find them with two lookups and an AND.";
+      if (at === 5) return `The value of a digit is its column, while a letter requires another 9. These numbers come from a third table. For \`${q.c}\`, we get ${q.col}${q.row === 3 ? "" : ` + 9 = ${q.value}`}.`;
+      if (ch.length % 2) return `The text has ${plural(ch.length, "character")}. Since this is an odd number, the function returns **false** before it reads anything.`;
       const k = sel >> 1 < ch.length >> 1 ? sel >> 1 : 0, [a, b] = [ch[2 * k], ch[2 * k + 1]];
-      return `Two values give one byte. For \`${a.c}${b.c}\` it's 16 × ${a.value} + ${b.value} = ${16 * a.value + b.value}, which is 0x${hex2(16 * a.value + b.value)}. All of the characters are valid, so the function returns **true**.`;
+      return `Two values become one byte: 16 × ${a.value} + ${b.value} = ${16 * a.value + b.value} for \`${a.c}${b.c}\`, which is 0x${hex2(16 * a.value + b.value)}. Since all characters are valid, the function returns **true**.`;
     }
-    const player = new Player(fig, { frames: [2.4, 1.6, 2, 1.8, 2, 1.8, 2].map((hold) => ({ hold })), interval: 1400, apply: (f, i, instant) => { at = i; draw(instant); } });
+    const player = new Player(fig, { frames: [2.4, 1.6, 2, 1.8, 2, 1.8, 2].map((hold) => ({ hold })), interval: 1400, say, apply: (f, i, instant) => { at = i; draw(instant); } });
     const show = () => { player.pause(); if (at < LAST) player.go(LAST); else draw(false); };
     const tool = tools(ui), input = tool.text("Text", { value: text, max: 16, width: 12 }, (v) => { const old = [...text], now = [...v], i = now.findIndex((c, j) => c !== old[j]); text = v; sel = i < 0 ? Math.max(0, now.length - 1) : i; show(); });
     const put = (v, i) => { text = v; sel = i; input.set(v); show(); };
@@ -230,7 +230,7 @@ k += std::popcount(keep);`;
     const STEPS = expand
       ? [{ p: 0 }, { p: 1, code: [1] }, { p: 2, code: [2] }, { p: 3, code: [3] }, { p: 4, code: [4] }, ...[1, 2].flatMap((r) => [{ r, p: 2, code: [1, 2] }, { r, p: 4, code: [3, 4] }]), { r: 2, p: 5 }]
       : [{ p: 0 }, { p: 1, code: [1] }, { p: 2, code: [2] }, { p: 3, code: [3] }, { p: 4, code: [4] }, { p: 5, code: [5] }, { p: 6, code: [6] }, ...[1, 2].flatMap((r) => [{ r, p: 3, code: [1, 2, 3] }, { r, p: 4, code: [4] }, { r, p: 6, code: [5, 6] }]), { r: 2, p: 7 }];
-    const ui = frame(fig, { title: expand ? "How do the values get back to their rows?" : "Where does each value go?", split: true });
+    const ui = frame(fig, { title: expand ? "A column with nulls" : "A filter with compress", split: true });
     const board = new Board(ui, W, H, { min: 700 }), code = new CodePanel(ui.side, CODE, "c++"), rand = rng(expand ? 344 : 343);
     let v, bit, first = 30, last = 70;
     const make = () => { v = range(N, () => 4 + Math.floor(rand() * 95)); if (expand) bit = v.map(() => (rand() < 0.6 ? 1 : 0)); };
@@ -310,33 +310,29 @@ k += std::popcount(keep);`;
     }
 
     function say(f) {
-      const r = f.r || 0, p = f.p, a = 16 * r, n = count(a, a + 16), k0 = count(0, a), total = count(0, N), which = ["first", "second", "last"][r], zeros = 16 - n;
+      const r = f.r || 0, p = f.p, a = 16 * r, n = count(a, a + 16), total = count(0, N), zeros = 16 - n;
       if (expand) {
-        if (p === 0) return `A file has stored a column with ${N} rows, but it only holds the ${total} values that exist. For our loops we want one place for each row.`;
-        if (p === 1) return `The bitmap has one bit for each row, and two bytes of it are the mask for 16 rows. ${n === 1 ? "One bit is 1 here" : `Here ${n} bits are 1`}. You can click on a bit to change it.`;
-        if (p === 2 && !r) return `The instruction \`expandloadu\` reads only the next ${plural(n, "value")} and puts them into the lanes whose bit is 1. They keep their order. The other lanes get the null value, which is −1 here.`;
-        if (p === 2) return `The ${which} round has ${plural(n, "value")}. The load begins at \`next\`, directly after the values of the round before.`;
-        if (p === 3) return "One store writes the 16 rows.";
-        if (p === 4 && !r) return `Then \`next\` moves on by ${n}, because the mask has ${plural(n, "bit")} that ${n === 1 ? "is" : "are"} 1. There's no branch in this loop, so its time doesn't depend on the place of the nulls.`;
-        if (p === 4) return `We store the 16 rows, and \`next\` moves on to ${k0 + n}.`;
-        return `Now there's one place for each of the ${N} rows, so row number i is at \`out[i]\` again. The rows without a value hold −1.`;
+        if (p === 0) return `This column has ${N} rows, but the file only contains the ${total} values that exist. For our loops, we want one place per row.`;
+        if (p === 1) return `The bitmap has one bit per row, and two bytes of it are the mask for 16 rows. In this mask, ${plural(n, "bit")} ${n === 1 ? "is" : "are"} 1. You can click on a bit to change it.`;
+        if (p === 5) return "Every row has a place of its own again, with the value of row i at `out[i]`. The rows without a value contain −1.";
+        if (r) return "The next rounds work in the same way. Every load begins right after the values that the previous one has used.";
+        if (p === 2) return `\`expandloadu\` only reads the next ${plural(n, "value")} and puts them, in their order, into the lanes whose bit is 1. The other lanes receive the null value, here −1.`;
+        return `A store writes the 16 rows, and \`next\` increases by ${n}, the number of 1 bits in the mask. There's no branch in this loop, and its time doesn't depend on the nulls.`;
       }
-      if (p === 0) return `Here are ${N} values, drawn as columns. We want to copy the ones that are at least ${first} and less than ${last}. You can drag the two limits.`;
-      if (p === 1) return "In each round we load the next 16 values into a register.";
-      if (p === 2) return `The first compare gives us a **mask**, which is one bit for each lane. Here a bit is 1 if the value is at least ${first}.`;
-      if (p === 3 && !r) return `The second compare takes this mask as an input, so a bit can only be 1 if it was 1 before. The bits of the values from ${last} on become 0, and ${plural(n, "bit")} ${n === 1 ? "stays" : "stay"} 1.`;
-      if (p === 3) return `The ${which} round loads the next 16 values, and ${n || "none"} of them ${n === 1 ? "passes" : "pass"} both compares.`;
-      if (p === 4 && !r) return "The instruction `compress` moves the lanes whose bit is 1 to the low lanes. They keep their order and there are no gaps between them. The other lanes are 0.";
-      if (p === 4) return `They move to the low lanes again, and the other ${plural(zeros, "lane")} ${zeros === 1 ? "is" : "are"} 0.`;
-      if (p === 5) return `The store writes all 16 lanes at \`out + k\`${zeros ? `, so it also writes the ${plural(zeros, "zero")}` : ""}.`;
-      if (p === 6 && !r) return `Then \`k\` moves on by ${n}, which is the number of 1 bits in the mask. The next store begins there and writes over the zeros.`;
-      if (p === 6) return `This store begins at place ${k0}, so it writes over the zeros of the round before. Now \`k\` is ${k0 + n}.`;
-      return `We have copied ${total} values without a gap. The last store has also written ${plural(zeros, "zero")} after them, and this is why \`out\` needs room for 16 more values.`;
+      if (p === 0) return `These are ${N} values, drawn as columns. We want to copy those that are at least ${first} and less than ${last}. You can move the two limits.`;
+      if (p === 7) return `We've copied ${plural(total, "value")} without a gap. ${zeros ? `The last store has also written ${plural(zeros, "zero")} behind them, which explains why` : "Since every store writes 16 values,"} \`out\` needs room for 16 more values.`;
+      if (r) return "The next rounds do the same with the other values. Every store begins right after the last valid value.";
+      if (p === 1) return "Every round loads the next 16 values into a register.";
+      if (p === 2) return `The first compare returns a **mask** with one bit per lane. A bit is 1 if the value is at least ${first}.`;
+      if (p === 3) return `The second compare takes this mask as an input, and only the bits that were 1 before can remain 1. Here, ${n || "none"} of the values ${n === 1 ? "passes" : "pass"} both tests.`;
+      if (p === 4) return "`compress` moves the lanes whose bit is 1 to the low lanes. They keep their order, without any gaps in between, and the other lanes are filled with zeros.";
+      if (p === 5) return `The store always writes all 16 lanes at \`out + k\`${zeros ? ", including the zeros" : ""}.`;
+      return `\`k\` then increases by ${n}, the number of 1 bits in the mask. The next store begins there and overwrites the zeros.`;
     }
     const cut = () => { if (!expand) bit = v.map((x) => (x >= first && x < last ? 1 : 0)); };
     const draw = (f, instant) => { (expand ? drawExpand : drawCompress)(f, instant); code.set(f.code || []); ui.setCaption(say(f)); };
     make(); cut();
-    const player = new Player(fig, { frames: STEPS.map((f, i) => ({ ...f, hold: i === 0 ? 1.7 : f.r ? 1.1 : 1.5 })), interval: 1700, apply: (f, i, instant) => draw(f, instant) });
+    const player = new Player(fig, { frames: STEPS.map((f, i) => ({ ...f, hold: i === 0 ? 1.7 : f.r ? 1.1 : 1.5 })), interval: 1700, say, apply: (f, i, instant) => draw(f, instant) });
     if (expand) board.pick((key) => { bit[+key.slice(1)] ^= 1; player.pause(); draw(player.frames[player.i], false); });
     else board.drag((key, x, y, phase) => {
       if (phase === "start") player.pause();
@@ -396,20 +392,20 @@ _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
       board.draw(L, instant);
       board.follow(at === 2 && bad >= 0 ? W : at === 2 ? W * 0.4 : W / 2, instant);
       code.set([[1], [2, 3], bad < 0 ? [4] : [3], [5], [6]][at]);
-      ui.setCaption(say(bad));
+      ui.setCaption(say(null, at));
     }
-    function say(bad) {
-      const near = codes.every((c, i) => !i || c === codes[i - 1] + 1);
-      if (at === 0) return "The column has a small number for each row, which is its code. The prices are in the dictionary, and each price is there only once. You can click on a code to change it.";
-      if (at === 1) return bad < 0 ? `The codes come from a file, so they could be wrong. We compare all 8 of them with the size of the dictionary before we use them, and here all of them are below ${PRICE.length}.`
-        : `One of the codes is ${codes[bad]}, but the dictionary has only ${PRICE.length} entries. The compare finds it in lane ${bad}, before we have loaded anything.`;
-      if (at === 2 && bad >= 0) return `The function now goes through these 8 rows one at a time, and in lane ${bad} it returns **false**. Without the check, the gather would read the 4 bytes that are ${4 * codes[bad] - 4 * PRICE.length} bytes after the end of the dictionary, and they could be any data of our program.`;
-      if (at === 2) return near ? "These 8 prices are neighbours, so one normal load would be enough for them. But a gather loads every value on its own, so the core has to do 8 loads here too." : "The gather loads 8 prices from 8 places in the dictionary. It's only one instruction, but the core still has to do 8 loads, and it can start three of them in each cycle.";
-      if (at === 3) return "The quantities are a normal column. They are neighbours in memory, so a single load gives us 8 of them.";
-      return "With one multiplication and one store, 8 rows are finished. The gather isn't faster than 8 scalar loads, so the time that we save comes from the work around it.";
+    function say(f, at) {
+      const bad = wrong(), near = codes.every((c, i) => !i || c === codes[i - 1] + 1);
+      if (at === 0) return "The column contains a small number for every row, which is its code. The prices are in the dictionary, where every price is stored only once. You can click on a code to change it.";
+      if (at === 1) return bad < 0 ? `The codes come from a file and could be wrong. We therefore compare all 8 of them with the size of the dictionary before we use them. Here, all of them are below ${PRICE.length}.`
+        : `One of the codes is ${codes[bad]}, although the dictionary only has ${PRICE.length} entries. The compare finds it in lane ${bad}, before we've loaded anything.`;
+      if (at === 2 && bad >= 0) return `The function now handles these 8 rows one at a time and returns **false** in lane ${bad}. Without the check, the gather would read 4 bytes far behind the dictionary, which could be any data of our program.`;
+      if (at === 2) return near ? "These 8 prices are neighbours, and a normal load would be enough. The gather doesn't make use of this, and the core still has to do 8 separate loads." : "The gather loads 8 prices from 8 places in the dictionary. It's a single instruction, but the core still has to do 8 loads, with three of them starting per cycle.";
+      if (at === 3) return "The quantities are a normal column. Since they're neighbours in memory, a single load brings all 8 of them.";
+      return "With one multiplication and one store, 8 rows are finished. The gather itself isn't faster than 8 scalar loads. What we really save is the work around it.";
     }
     const STEPS = [2, 1.7, 2, 1.2, 1.6], frames = () => STEPS.slice(0, wrong() < 0 ? 5 : 3).map((hold) => ({ hold }));
-    const player = new Player(fig, { frames: frames(), interval: 1700, apply: (f, i, instant) => { at = i; draw(instant); } });
+    const player = new Player(fig, { frames: frames(), interval: 1700, say, apply: (f, i, instant) => { at = i; draw(instant); } });
     const set = (list) => { codes = list; player.setFrames(frames()); player.play(); };
     board.pick((key) => {
       const l = +key.slice(1), was = wrong(), now = at;
@@ -430,7 +426,7 @@ _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
     // 16 orders are 512 bytes in both layouts. Each value keeps its key, so it flies when the layout changes.
     const FIELD = [["day", 0, 4, "days"], ["quantity", 4, 4, "quantities"], ["amount", 8, 4, "amounts"], ["customer", 12, 4, "customers"], ["id", 16, 8, "ids"], ["address", 24, 8, "addresses"]], KIND = ["is-c0", "is-c1", "is-c2", "is-c3", "is-c5", "is-c6"], N = 16;
     const W = 868, H = 372, B = 11.5, X0 = 116, X = (byte) => X0 + B * byte, Y = (line) => 104 + 35 * line, YR = 34;
-    const ui = frame(fig, { title: "Which bytes does the query have to load?" });
+    const ui = frame(fig, { title: "The bytes that a query must load" });
     const board = new Board(ui, W, H, { min: 700 }), show = facts(ui.stage);
     let used = [1, 1, 1, 0, 0, 0], at = 0;
     const column = [];                                                     // the first cache line of each column
@@ -453,23 +449,23 @@ _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
       });
       if (load) for (let i = 0; i < lanes; i++) { const [b, n] = place(soa, i, F), size = FIELD[F][2]; L.push({ k: `r${soa}-${i}`, t: "cell", x: X((i + 0.5) * size), y: YR, w: size * B - 3, h: 29, r: 6, s: String(i), f: 12.5, c: `is-mono ${KIND[F]} is-f`, start: [X(b + size / 2), Y(n)], delay: soa ? 0.1 : 0.1 + 0.07 * i, time: 0.6, ease: "io", g: now ? 0.12 : 0, z: 0.7 }); }
       board.draw(L, instant);
-      const loaded = want.filter(Boolean).length, bytes = !soa ? 32 : sum, plain = used.join("") === "111000";
-      show([["cache lines for 16 orders", soa ? sum / 4 : 8, soa && sum < 32 ? "is-ok" : ""], ["bytes for each order", bytes, soa && sum < 32 ? "is-ok" : ""], plain && ["measured, for 4 million orders", soa ? "0.41 ns for each order" : "5.20 ns for each order", soa ? "is-ok" : "is-bad"]].filter(Boolean));
+      const bytes = !soa ? 32 : sum, plain = used.join("") === "111000";
+      show([["cache lines for 16 orders", soa ? sum / 4 : 8, soa && sum < 32 ? "is-ok" : ""], ["bytes per order", bytes, soa && sum < 32 ? "is-ok" : ""], plain && ["measured, for 4 million orders", soa ? "0.41 ns per order" : "5.20 ns per order", soa ? "is-ok" : "is-bad"]].filter(Boolean));
       board.follow(now ? X(16) : W / 2, instant);
       layout.set(soa ? "soa" : "aos");
-      ui.setCaption(say(F, lanes, sum, loaded));
+      ui.setCaption(say(null, at));
     }
-    function say(F, lanes, sum, loaded) {
-      const many = FIELD[F][3];
-      if (at === 0) return "Here are 16 orders as an array of structs. Each line is a cache line with 64 bytes, so it has room for two orders. The query reads only the fields in colour, and you can click on the name of a field to change this.";
-      if (at === 1) return `One register has room for the ${many} of ${lanes} orders. They are 32 bytes apart, so they come from ${loaded} cache lines, and one load can't bring them together.`;
-      if (at === 2) return `For all 16 orders we have to load 8 cache lines, because the memory always delivers whole lines. The query uses ${sum} of the 32 bytes of each order.`;
-      if (at === 3) return "Now each field gets an array of its own. In task 6, the function `to_columns` does this.";
-      if (at === 4) return `The ${many} are neighbours now, and a single load fills the register.`;
-      return sum === 32 ? "This query reads all of the fields, so it has to load the same 8 cache lines in both layouts." : `The query needs only ${loaded} of the 8 cache lines, which is ${sum} bytes for each order. The other fields stay in memory.`;
+    function say(f, at) {
+      const F = used.indexOf(1), many = FIELD[F][3], lanes = 32 / FIELD[F][2], sum = FIELD.reduce((s, q, i) => s + used[i] * q[2], 0);
+      if (at === 0) return "These are 16 orders as an array of structs, with two of them in every cache line of 64 bytes. The query only reads the coloured fields. You can click on the name of a field to change this.";
+      if (at === 1) return `A register has room for the ${many} of ${lanes} orders. Since these are 32 bytes apart, they come from ${lanes / 2} different cache lines, and a single load can't collect them.`;
+      if (at === 2) return `The memory always delivers whole cache lines. For 16 orders, we must therefore load all 8 of them${sum < 32 ? `, although the query only uses ${sum} of the 32 bytes per order` : ""}.`;
+      if (at === 3) return "Now every field becomes an array of its own. In task 6, the function `to_columns` does this.";
+      if (at === 4) return `The ${many} are now neighbours, and a single load fills the register.`;
+      return sum === 32 ? "This query reads all of the fields and must load the same 8 cache lines in both layouts." : `The query only needs ${sum / 4} of the 8 cache lines, which amounts to ${sum} bytes per order. The other fields stay in memory.`;
     }
     const layout = tools(ui).toggle("Layout", [["aos", "Array of structs"], ["soa", "Struct of arrays"]], "aos", (k) => { player.pause(); player.go(k === "soa" ? 5 : 2); });
-    const player = new Player(fig, { frames: [2.6, 2, 2, 1.6, 1.6, 2].map((hold) => ({ hold })), interval: 1400, apply: (f, i, instant) => { at = i; draw(instant); } });
+    const player = new Player(fig, { frames: [2.6, 2, 2, 1.6, 1.6, 2].map((hold) => ({ hold })), interval: 1400, say, apply: (f, i, instant) => { at = i; draw(instant); } });
     board.pick((key) => { const f = +key.slice(1), next = used.slice(); next[f] ^= 1; if (next.some(Boolean)) used = next; player.pause(); draw(false); });
     player.playWhenVisible();
   });
@@ -497,25 +493,22 @@ _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
         for (let q = 1; q < rounds; q++) L.push({ k: `s${r}-${q}`, t: "line", x: X(q * t.lanes) - 8.5, y: y - 18, x2: X(q * t.lanes) - 8.5, y2: y + 18, c: "is-axis" });
         const q = Math.min(now, rounds - 1);
         L.push({ k: `f${r}`, t: "area", x: X(q * t.lanes) - 10, y: y - 18, w: 17 * t.lanes + 3, h: 36, r: 7, c: "is-cur is-line", o: ended ? 0 : 1, g: ended ? 0 : 0.08, z: 0.4 });
-        L.push({ k: `t${r}`, t: "text", x: 858, y: y - 7, a: "end", s: `${spent.toFixed(1)} ns`, c: `is-num${ended ? " is-ok" : ""}`, f: 20 }, { k: `u${r}`, t: "text", x: 858, y: y + 13, a: "end", s: `${TIME[kind][r]} ns for each ${cache ? "value" : "order"}`, f: 12 });
+        L.push({ k: `t${r}`, t: "text", x: 858, y: y - 7, a: "end", s: `${spent.toFixed(1)} ns`, c: `is-num${ended ? " is-ok" : ""}`, f: 20 }, { k: `u${r}`, t: "text", x: 858, y: y + 13, a: "end", s: `${TIME[kind][r]} ns per ${cache ? "value" : "order"}`, f: 12 });
       });
       board.draw(L, instant);
       board.follow(step ? (step < 12 ? W * 0.35 : W) : W * 0.3, instant);
-      ui.setCaption(say(clock, step));
+      ui.setCaption(say(null, step));
     }
-    function say(clock, step) {
-      const end = range(3, (r) => clock >= total(r) - 1e-9), left = Math.ceil((total(0) - clock) / (4 * TIME[kind][0]) - 1e-9);
+    function say(f, step) {
       if (kind === "memory") {
-        if (step === 0) return "This is another program, and its data doesn't fit in the cache. The three builds have to wait for the memory in each round.";
-        return step < STEPS ? "A wide register loads more orders in a round, but it also has to wait longer until they are there." : "All three builds need about the same time for each order. When the memory is the limit, a wider register doesn't help.";
+        if (step === 0) return "This is the query over 4 million orders. Its data doesn't fit in the cache, and all three builds must wait for the memory in every round.";
+        return step < STEPS ? "A wide register loads more orders per round, but it also has to wait longer for them." : "All three builds take about the same time per order. When the memory is the limit, a wider register doesn't help.";
       }
-      if (step === 0) return "We compile the same line for three targets. A `vec<float>` then has 4, 8 or 16 lanes, and the frames show how many of the 32 floats go into one register. The clock uses the measured times of the table above.";
-      if (!end[2]) return "With AVX-512, two rounds are enough for the 32 floats.";
-      if (!end[1]) return "AVX2 has half as many lanes, so it needs twice as many rounds.";
-      if (!end[0]) return `The build for the oldest target has ${plural(left, "round")} left. Its registers have 4 lanes, and it needs four instructions for a minimum.`;
-      return "SSE2 has half as many lanes as AVX2, but it needs 4.6 times as long. GCC 16.2 doesn't use the instruction `minps` for this target. It builds the minimum from a compare and a select.";
+      if (step === 0) return "We compile the same line for three targets. A `vec<float>` then has 4, 8 or 16 lanes, and the frames show how many of the 32 floats fit into a register. The clock uses the measured times.";
+      if (step < STEPS) return "**With AVX-512, two rounds are enough** for the 32 floats. AVX2 requires four rounds, and SSE2 even eight, with four instructions in each of them.";
+      return "SSE2 has half as many lanes as AVX2, but takes 4.6 times as long. For this target, GCC 16.2 doesn't use `minps` and builds the minimum from a compare and a select.";
     }
-    const player = new Player(fig, { frames: range(STEPS + 1, (i) => ({ hold: i ? 1 : 26 })), interval: 120, apply: (f, i, instant) => draw(i, instant) });
+    const player = new Player(fig, { frames: range(STEPS + 1, (i) => ({ hold: i ? 1 : 26 })), interval: 120, say, apply: (f, i, instant) => draw(i, instant) });
     tools(ui).toggle("Data", [["cache", "In the cache"], ["memory", "In memory"]], kind, (k) => { kind = k; player.go(0, true); player.play(); });
     player.playWhenVisible();
   });

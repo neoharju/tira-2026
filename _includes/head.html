@@ -2,6 +2,16 @@
 {%- if content contains '\(' or content contains '\[' -%}{%- assign has_math = true -%}{%- endif -%}
 {%- assign has_viz = false -%}
 {%- if content contains 'data-viz=' -%}{%- assign has_viz = true -%}{%- endif -%}
+{%- comment -%} The scenes of this page (_includes/scene.html). {%- endcomment -%}
+{%- assign scenes = "" | split: "" -%}
+{%- if content contains 'data-scene-id="' -%}
+  {%- assign parts = content | split: 'data-scene-id="' -%}
+  {%- for part in parts offset: 1 -%}
+    {%- assign id = part | split: '"' | first -%}
+    {%- assign scenes = scenes | push: id -%}
+  {%- endfor -%}
+  {%- assign scenes = scenes | uniq -%}
+{%- endif -%}
 {%- comment -%}
 The version of each asset is a short hash of the file from _data/assets.yml
 (_scripts/asset-data.py makes it). Thus a URL changes only when its file
@@ -29,7 +39,7 @@ the modules of its part (`viz` in _config.yml), as before.
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 {%- if jekyll.environment == "production" %}
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-BnyBCcfJUkTxCJ+0dDjbCsW9GGBbwIAnnt88qP+fP7U='; script-src-attr 'none'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 {%- endif %}
 <meta name="referrer" content="strict-origin-when-cross-origin">
 {%- capture title %}{% if page.title and page.layout != "home" %}{{ page.title }} – {% endif %}{{ ui.site_title }}{% endcapture %}
@@ -54,6 +64,7 @@ the modules of its part (`viz` in _config.yml), as before.
 {%- endif %}
 <script src="{{ '/assets/js/boot.js' | relative_url }}?v={{ hash['/assets/js/boot.js'] | default: v }}"></script>
 <script defer src="{{ '/assets/js/site.js' | relative_url }}?v={{ hash['/assets/js/site.js'] | default: v }}"></script>
+<script defer src="{{ '/assets/js/ahead.js' | relative_url }}?v={{ hash['/assets/js/ahead.js'] | default: v }}"></script>
 {%- if page.layout == "home" %}
 <script defer src="{{ '/assets/js/home.js' | relative_url }}?v={{ hash['/assets/js/home.js'] | default: v }}" data-worker="{{ '/assets/js/home-worker.js' | relative_url }}?v={{ hash['/assets/js/home-worker.js'] | default: v }}" data-font="{{ '/assets/fonts/geist-latin-wght-normal.woff2' | relative_url }}"></script>
 {%- endif %}
@@ -61,14 +72,29 @@ the modules of its part (`viz` in _config.yml), as before.
 <script defer src="{{ '/assets/katex/katex.min.js' | relative_url }}?v={{ hash['/assets/katex/katex.min.js'] | default: v }}"></script>
 <script defer src="{{ '/assets/katex/contrib/auto-render.min.js' | relative_url }}?v={{ hash['/assets/katex/contrib/auto-render.min.js'] | default: v }}"></script>
 {%- endif %}
-{%- if has_viz %}
+{%- if has_viz or scenes.size > 0 %}
 <link rel="stylesheet" href="{{ '/assets/css/viz.css' | relative_url }}?v={{ hash['/assets/css/viz.css'] | default: v }}">
 <script defer src="{{ '/assets/js/viz-core.js' | relative_url }}?v={{ hash['/assets/js/viz-core.js'] | default: v }}"></script>
-<script defer src="{{ '/assets/js/viz-gpu.js' | relative_url }}?v={{ hash['/assets/js/viz-gpu.js'] | default: v }}" data-worker="{{ '/assets/js/gpu-worker.js' | relative_url }}?v={{ hash['/assets/js/gpu-worker.js'] | default: v }}" data-font-sans="{{ '/assets/fonts/geist-latin-wght-normal.woff2' | relative_url }}" data-font-mono="{{ '/assets/fonts/geist-mono-latin-wght-normal.woff2' | relative_url }}"></script>
+{%- endif %}
+{%- if has_viz %}
+<script defer src="{{ '/assets/js/viz-gpu.js' | relative_url }}?v={{ hash['/assets/js/viz-gpu.js'] | default: v }}" data-parts="{{ site.data.assets.parts['/assets/js/gpu-worker.js'] }}" data-worker="{{ '/assets/js/gpu-worker.js' | relative_url }}?v={{ hash['/assets/js/gpu-worker.js'] | default: v }}" data-font-sans="{{ '/assets/fonts/geist-latin-wght-normal.woff2' | relative_url }}" data-font-mono="{{ '/assets/fonts/geist-mono-latin-wght-normal.woff2' | relative_url }}"></script>
 
 <script defer src="{{ '/assets/js/viz-kit.js' | relative_url }}?v={{ hash['/assets/js/viz-kit.js'] | default: v }}"></script>
 {%- for module in viz_modules %}
 {%- assign path = '/assets/js/viz-' | append: module | append: '.js' %}
 <script defer src="{{ path | relative_url }}?v={{ hash[path] | default: v }}"></script>
 {%- endfor %}
+{%- endif %}
+{%- if scenes.size > 0 %}
+{%- for id in scenes %}
+<script defer src="{{ '/assets/scenes/' | append: id | append: '/meta.js' | relative_url }}?v={{ site.data.assets.scene[id] | default: v }}"></script>
+{%- endfor %}
+<script defer src="{{ '/assets/js/viz-scenes.js' | relative_url }}?v={{ hash['/assets/js/viz-scenes.js'] | default: v }}" data-scenes="{{ '/assets/scenes/' | relative_url }}"></script>
+{%- endif %}
+{%- if page.collection %}
+{%- comment -%}
+Chrome and Edge build a chapter in the background as soon as the pointer rests on a link to it. script-src has the hash of this rule, and
+_scripts/asset-data.py keeps it up to date.
+{%- endcomment %}
+<script type="speculationrules">{"prerender":[{"where":{"selector_matches":".pager-link, .nav-chapter"},"eagerness":"moderate"}]}</script>
 {%- endif %}

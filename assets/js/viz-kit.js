@@ -100,6 +100,17 @@
     return n * (HOT.test(d.c || "") ? 3 : 1) * Math.min(1, d.o == null ? 1 : d.o);
   }
 
+  // Is there nothing to write for a shape, because it says the same as before? A shape with a timing always moves again.
+  const timed = (d) => d.delay || d.time || d.start || d.hop || d.from != null;
+  function unchanged(a, d) {
+    if (!a || timed(a) || timed(d)) return false;
+    let n = 0;
+    for (const k in d) { const p = a[k], q = d[k]; n++; if (p !== q && !(Array.isArray(p) && Array.isArray(q) && p.length === q.length && p.every((v, i) => v === q[i]))) return false; }
+    for (const k in a) n--;
+    return n === 0;
+  }
+  const copied = (d) => { const c = { ...d }; for (const k in c) if (Array.isArray(c[k])) c[k] = [...c[k]]; return c; };      // a figure may change its own list and draw it again
+
   /* --------------------------------------------------------------- board */
   class Board {
     constructor(ui, w, height, { min = 0, grow = 1.35, cls = "" } = {}) {
@@ -230,9 +241,14 @@
       const seq = ++this.seq, seen = new Set(), now = performance.now();
       const news = V.step && this.min > 340 && !this.follows ? [] : null;
       let at = 0, moves = false;
+      // First the shapes that are gone: if they stayed in their places, every shape after them would have to move in the drawing.
+      const keys = [];
+      for (const d of list) if (d) keys.push(String(d.k == null ? `${d.t}${keys.length}` : d.k));
+      const stay = new Set(keys);
+      for (const [k, o] of this.items) if (!stay.has(k)) { o.el.remove(); this.items.delete(k); }
       for (const d of list) {
         if (!d) continue;
-        const k = String(d.k == null ? `${d.t}${at}` : d.k);
+        const k = keys[at];
         if (seen.has(k)) console.warn("Board: two shapes have the key", k);
         seen.add(k);
         let o = this.items.get(k);
@@ -242,7 +258,9 @@
         if (this.svg.children[at + 1] !== o.el) this.svg.insertBefore(o.el, this.svg.children[at + 1] || null);   // + 1: the first child is <defs>
         at++;
         if (news) { const much = change(o.d, d); if (much) news.push([middle(d), much]); }
-        o.d = d;
+        const same = !fresh && still && !o.move && unchanged(o.d, d);
+        if (same) continue;
+        o.d = copied(d);
         const goal = { x: d.x || 0, y: d.y || 0, w: d.w || 0, h: d.h || 0, x2: d.x2, y2: d.y2, qx: d.q ? d.q[0] : null, qy: d.q ? d.q[1] : null };
         const num = stage && FI && d.from != null && numberIn(String(d.s)), own = num && !num.plain;
         this.timing(o, d, seq, own ? null : d.from);
@@ -256,7 +274,6 @@
         o.move = { d, to: goal, start: now + (d.delay || 0) * 1000, dur: (d.time || 0.48) * 1000, ease: EASE[d.time ? d.ease || "lin" : "io"], from: null };
         moves = true;
       }
-      for (const [k, o] of this.items) if (!seen.has(k)) { o.el.remove(); this.items.delete(k); }
       if (news && news.length) this.seek(news);
       if (stage) stage.flush(instant);
       else if (moves && !this.raf) this.raf = requestAnimationFrame((t) => this.step(t));
@@ -478,8 +495,9 @@
     colors(palette) { this.palette = palette; if (this.stage) this.stage.tell({ type: "cloud-colors", layer: this.id, palette: this.board.resolve(palette) }); else this.sample(); }
     /* x, y, c: arrays with one number for each point. size, delay: arrays, or nothing.
        With `at`, a point does not move: it gets this colour and size when the clock of the board comes to its moment.
-       Before that it has the colour and the size of `was` (arrays), or it is not there. */
-    set({ x, y, c, size, delay, at, was }, { time = 1.3, instant = false, lit = 0 } = {}) {
+       Before that it has the colour and the size of `was` (arrays), or it is not there.
+       With `grow`, a point changes its colour and its size on the way, and not at once. All calls for this cloud need it then. */
+    set({ x, y, c, size, delay, at, was }, { time = 1.3, instant = false, lit = 0, grow = false } = {}) {
       const n = x.length;
       this.now = { x, y, c, size, at, was };
       this.timed = !!at;
@@ -491,9 +509,12 @@
       }
       const old = at ? new Float32Array(2 * n) : null;
       if (at && was) for (let i = 0; i < n; i++) { old[2 * i] = was.c[i]; old[2 * i + 1] = (was.size ? was.size[i] : 1) * this.size; }
-      if (n !== this.n) { this.n = n; this.stage.cloud({ layer: this.id, to, data, was: old, under: this.under, ground: this.ground, frame: this.board.px(this.box), palette: this.board.resolve(this.palette), scale: this.scale(), arc: this.arc }); return; }
-      this.stage.move({ layer: this.id, to, data, was: old, duration: time, instant, lit });
+      if (n !== this.n) { this.n = n; this.keep(grow, data); this.stage.cloud({ layer: this.id, to, data, was: old, under: this.under, ground: this.ground, frame: this.board.px(this.box), palette: this.board.resolve(this.palette), scale: this.scale(), arc: this.arc }); return; }
+      const from = grow && !instant && !at && this.look && this.look.length === 2 * n ? this.look : null;
+      this.keep(grow, data);
+      this.stage.move({ layer: this.id, to, data, was: from || old, grows: !!from, duration: time, instant, lit });
     }
+    keep(grow, data) { this.look = grow ? Float32Array.from({ length: data.length / 2 }, (_, i) => data[4 * (i >> 1) + (i & 1)]) : null; }
     clear() { if (this.stage) this.stage.tell({ type: "cloud-clear", layer: this.id }); this.n = 0; this.now = null; this.paths.textContent = ""; }
     /* For paper, and without the GPU renderer: the points as paths in a drawing of the same size, one path for each
        colour and size. A large cloud shows only about 8,000 of its points, spread evenly. They are larger, so together
@@ -717,9 +738,9 @@
 
   /* A film that the reader can continue. `add` cuts off the steps after the present one, puts new steps there and plays
      them, so the line of the player is also the way back. A step can have its own length in milliseconds (`ms`). */
-  function story(fig, frames, draw, interval = 1500) {
+  function story(fig, frames, draw, interval = 1500, say = undefined) {
     let soft = false;
-    const player = new V.Player(fig, { frames, interval, apply(f, i, instant) { this.interval = f.ms || interval; draw(f, instant && !soft && !this.soft); } });
+    const player = new V.Player(fig, { frames, interval, say, apply(f, i, instant) { this.interval = f.ms || interval; draw(f, instant && !soft && !this.soft); } });
     player.add = (more) => {
       player.touched = true;
       const old = player.frames.slice(0, player.i + 1).slice(-60);
@@ -732,9 +753,9 @@
   }
 
   // A film whose steps come from a list. The first one is drawn at once, and the others move.
-  function film(fig, frames, interval, draw) {
+  function film(fig, frames, interval, draw, say) {      // say(frame, i): the caption of a step, if it isn't in `cap` or `say`
     let player = null;
-    player = new V.Player(fig, { frames, interval, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
+    player = new V.Player(fig, { frames, interval, say, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
     return player;
   }
   // Shows a new film at step i. It counts as a change by the reader, so the figure doesn't begin to play by itself.
@@ -954,7 +975,8 @@
     own.append(canvas, hit);
     host.append(own);
 
-    let worker = null, alive = true, visible = false, active = true, lastW = 0, lastH = 0, lastDpr = 0;
+    let worker = null, alive = true, near = false, visible = false, early = false, active = true, lastW = 0, lastH = 0, lastDpr = 0;
+    const pictured = () => canvas.style.opacity === "1";
     const queue = [];
     const pendingStats = new Map();
     const regKey = id || `${fig.dataset.viz || "fig"}-${Math.random().toString(36).slice(2, 6)}`;
@@ -985,14 +1007,15 @@
     const syncSize = () => {
       if (!worker || !alive || !active) return;
       const rect = own.getBoundingClientRect();
-      const rw = Math.round(rect.width), rh = Math.round(rect.height), dpr = Math.min(2, window.devicePixelRatio || 1);
+      const rw = Math.round(rect.width), rh = Math.round(rect.height), dpr = Math.min(2, window.devicePixelRatio || 1), full = document.fullscreenElement === fig;
       if (rw < 2 || rh < 2) return;
       if (rw === lastW && rh === lastH && dpr === lastDpr) return;
       lastW = rw; lastH = rh; lastDpr = dpr;
-      worker.postMessage({ type: "size", w: rw, h: rh, dpr, phone: fig.clientWidth < 560 });
+      worker.postMessage({ type: "size", w: rw, h: rh, dpr, full, phone: fig.clientWidth < 560 });
     };
+    /* It draws while we see it. Before that, it only draws its first picture, when it's near or when ahead.js asks for it. */
     const syncVis = () => {
-      if (worker && alive) worker.postMessage({ type: "visible", on: active && visible && !document.hidden });
+      if (worker && alive) worker.postMessage({ type: "visible", on: active && !document.hidden && (visible || ((near || early) && !pictured())) });
     };
 
     const fail = (why) => {
@@ -1012,6 +1035,7 @@
     const boot = () => {
       if (worker || !alive) return;
       try {
+        if (window.TiraAhead) window.TiraAhead.bring(url);
         worker = new Worker(url);
         const off = canvas.transferControlToOffscreen();
         worker.onerror = (e) => { e.preventDefault(); fail(e.message || "worker error"); };
@@ -1025,6 +1049,7 @@
           if (m.type === "drawn") {
             canvas.style.opacity = 1;
             if (active) host.classList.add("has-worker-gpu");
+            syncVis();
             if (onReady) onReady();
           }
           if (onMessage) onMessage(m);
@@ -1040,14 +1065,14 @@
       }
     };
 
+    if (window.TiraAhead) {
+      window.TiraAhead.stage({ el: own, url: String(url), start: () => { early = true; if (active) boot(); }, state: () => (!alive || !active || pictured() ? 2 : worker ? 1 : 0) });
+    }
     const ro = new ResizeObserver(() => syncSize());
     ro.observe(own);
-    const io = new IntersectionObserver((es) => {
-      visible = es[es.length - 1].isIntersecting;
-      if (visible && active && !worker) boot();
-      else syncVis();
-    }, { rootMargin: "240px 0px" });
-    io.observe(own);
+    const watch = (margin, seen) => new IntersectionObserver((es) => { seen(es[es.length - 1].isIntersecting); syncVis(); }, { rootMargin: margin }).observe(own);
+    watch("240px 0px", (on) => { near = on; if (near && active) boot(); });
+    watch("40px 0px", (on) => { visible = on; });
     document.addEventListener("visibilitychange", syncVis);
     reduced.addEventListener("change", () => { if (worker && alive) worker.postMessage({ type: "calm", on: reduced.matches }); });
     let lastDark = document.documentElement.classList.contains("dark");
@@ -1066,9 +1091,9 @@
       setActive(on) {
         active = !!on;
         own.hidden = !active;
-        host.classList.toggle("has-worker-gpu", alive && active && canvas.style.opacity === "1");
+        host.classList.toggle("has-worker-gpu", alive && active && pictured());
         if (active) {
-          if (visible && !worker) boot();
+          if (near && !worker) boot();
           else { lastW = lastH = 0; syncSize(); }
         }
         syncVis();

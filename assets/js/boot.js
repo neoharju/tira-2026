@@ -1,7 +1,7 @@
 /* Runs synchronously in <head> before first paint: applies the saved theme,
-   zen mode, text size and code language, so the page never flashes in the
-   wrong colours, jumps to another text size or shows code in the wrong
-   language. Keep this tiny. */
+   zen mode, text size, code language and hidden 3D scenes, so the page never
+   flashes in the wrong colours, jumps to another text size, shows code in the
+   wrong language or a scene that the reader has hidden. Keep this tiny. */
 (function () {
   var root = document.documentElement;
   function read(key) {
@@ -15,5 +15,6 @@
   var size = read("tira-font-size");
   if (size === "large" || size === "xlarge") root.setAttribute("data-font-size", size);
   root.setAttribute("data-code", read("tira-code") === "python" ? "python" : "cpp");
+  if (read("tira-scenes") === "off") root.setAttribute("data-scenes", "off");
   root.classList.add("js");
 })();

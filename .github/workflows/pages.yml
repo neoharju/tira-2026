@@ -42,7 +42,8 @@ jobs:
           bundler-cache: true
 
       - name: Check JavaScript syntax
-        run: node --check assets/js/*.js
+        # node --check only reads its first file, so every file gets its own call.
+        run: find assets/js assets/scenes -name '*.js' -print0 | xargs -0 -n 1 node --check
 
       - name: The asset hashes and figure modules are up to date
         run: python3 _scripts/asset-data.py --check
@@ -93,6 +94,10 @@ jobs:
             abort("broken internal anchors:\n#{broken.uniq.first(30).join("\n")}") if broken.any?
             puts "internal anchors: ok (#{ids_of.size} pages)"
           '
+
+      - name: Make the formulas
+        # The published pages come with their formulas, so no browser has to run KaTeX. A formula with a mistake stops the build.
+        run: node _scripts/formulas.mjs _site
 
       - if: ${{ vars.DEPLOY_WITH_ACTIONS == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6

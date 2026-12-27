@@ -53,8 +53,13 @@
   let send = null, near = false, stopped = false, chosen = false, now = "", hover = false;
   const size = () => ({ w: stage.clientWidth, h: stage.clientHeight, dpr: Math.min(2, devicePixelRatio || 1) });
 
+  /* The figures further down wait for the picture at the top (viz-gpu.js), at most 1.5 seconds. Two workers that compile at the
+     same time only make each other slow. */
+  let first = null;
+  window.TiraFirst = new Promise((done) => { first = done; setTimeout(done, 1500); });
+
   function heard(m) {
-    if (m.type === "drawn") stage.classList.add("is-on");
+    if (m.type === "drawn") { stage.classList.add("is-on"); first(); }
     else if (m.type === "say" && m.scene === now) say.textContent = TEXT[m.key] ? TEXT[m.key](m.facts) : "";
     else if (m.type === "play") bar(m.seconds);
     else if (m.type === "end") { if (!chosen && !hover && tabs.length > 1) choose(tabs[(tabs.findIndex((t) => t.dataset.scene === now) + 1) % tabs.length], false); else if (send) send({ type: "play", scene: now, again: [] }); }
@@ -85,6 +90,7 @@
   let plain = null;
   const load = () => new Promise((done, fail) => { if (window.TiraHome) { done(window.TiraHome); return; } const s = document.createElement("script"); s.src = script.dataset.worker; s.onload = () => done(window.TiraHome); s.onerror = fail; document.head.appendChild(s); });
   function fallBack() {
+    first();
     send = null;
     stage.textContent = "";
     plain = document.createElement("canvas");

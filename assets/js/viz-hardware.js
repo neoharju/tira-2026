@@ -70,23 +70,21 @@
     }
     function say(i) {
       const lines = plural(cap, "line");
-      if (!i) return `Each row of the matrix is one cache line. Both loops read all of the 64 values, only in a different order. The cache has room for ${lines}.`;
+      if (!i) return `Every row of this matrix is one cache line. Both loops read all of the 64 values, although in a different order. The cache has room for ${lines}.`;
       const [a, b] = runs.map((q) => q[i - 1]);
-      if (i === 64) {
-        const [p, q] = [a, b].map((e) => `**${plural(e.misses, "miss", "misses")}**`);
-        return a.ns === b.ns ? `All four lines fit into the cache now, so both loops have only ${p} and take the same time. But real data is much larger than the cache.` : `Row by row, there are ${p} in 64 reads. Column by column, every read is a miss, so there are ${q}, and it takes ${(b.ns / a.ns).toFixed(0)} times as long.`;
-      }
-      if (i === 1) return `The first read is a **miss** in both loops. The whole line comes from the main memory into the cache, which takes ${MISS} ns.`;
-      if (i < 5 && b.gone == null) return "Row by row, the next value is in the cache already. This is a **hit**, and it takes only 1 ns. Column by column, the next value is in another line, so it's a miss again.";
-      if (i < 5) return `The second cache is full, so line ${b.line} takes the place of line ${b.gone}, which was used least recently.`;
-      if (b.hit) return "All four lines are in the second cache now. So from here on, both loops find their values in the cache.";
-      if (i === 5) return `Now the second loop needs line ${b.line} again. But this line isn't in the cache any more, so it has to come from the main memory once more.`;
-      return "Row by row, there's one miss for every 16 values. Column by column, each line is thrown out before the loop comes back to it, so every read is a miss.";
+      if (i === 64) return a.ns === b.ns ? "With room for all four lines, both loops have only 4 misses and take the same time. Real data, however, is much larger than the cache."
+        : `Both loops read the same 64 values. But column by column, every read is a miss, and this takes **${(b.ns / a.ns).toFixed(0)} times** as long.`;
+      if (i === 1) return `The first read is a **miss** in both loops. The whole line is loaded from the main memory, which takes ${MISS} ns.`;
+      if (i < 5 && b.gone == null) return "Row by row, the next value is already in the cache. This is a **hit**, which takes only 1 ns. Column by column, the next value belongs to another line, and we get one more miss.";
+      if (i < 5) return `The second cache is full. Line ${b.line} therefore takes the place of line ${b.gone}, which was used least recently.`;
+      if (b.hit) return "The second cache now contains all four lines. From here on, both loops find their values in the cache.";
+      if (i === 5) return `The second loop needs line ${b.line} again. But this line has already been thrown out of the cache and must be loaded once more.`;
+      return "Row by row, a miss brings us 16 values. Column by column, every line is thrown out before the loop returns to it.";
     }
-    const player = new Player(fig, { frames: range(65, (i) => ({ i, hold: [14, 18, 22, 18, 5, 22][i] || (i < 20 ? 2.2 : 1) })), interval: 150, apply: (f, i, instant) => draw(f.i, instant) });
     const start = () => { runs = ORDER.map(run); };
-    tools(ui).slider("Room in the cache", { min: 1, max: 4, value: cap, format: (v) => plural(v, "line") }, (v) => { cap = v; start(); draw(player.i, false); });
     start();
+    const player = new Player(fig, { frames: range(65, (i) => ({ i, hold: [14, 18, 22, 18, 5, 22][i] || (i < 20 ? 2.2 : 1) })), interval: 150, say: (f) => say(f.i), apply: (f, i, instant) => draw(f.i, instant) });
+    tools(ui).slider("Room in the cache", { min: 1, max: 4, value: cap, format: (v) => plural(v, "line") }, (v) => { cap = v; start(); draw(player.i, false); });
     draw(0, true);
     player.playWhenVisible();
   });
@@ -96,7 +94,7 @@
     // Two loops over the same arrays. The upper one adds one pair in a round, the lower one a whole register.
     const A = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4], B = [2, 7, 1, 8, 2, 8, 1, 8, 2, 8, 4, 5, 9, 0, 4, 5, 2, 3, 5, 3];
     const W = 868, H = 384, X = (i) => 78 + 40 * i, Yc = [48, 336], Ya = 162, Yb = 196, Yx = [106, 252];
-    const ui = frame(fig, { title: "One pair at a time, or eight" });
+    const ui = frame(fig, { title: "Adding two arrays with and without SIMD" });
     const board = new Board(ui, W, H, { min: 640 });
     let n = 19, lanes = 8, rounds = [];
     const plan = () => { const one = range(n, (i) => ({ i, w: 1 })), many = []; let i = 0; for (; i + lanes <= n; i += lanes) many.push({ i, w: lanes }); for (; i < n; i++) many.push({ i, w: 1 }); rounds = [one, many]; };
@@ -132,22 +130,22 @@
       L.push({ k: "t1", t: "text", x: 58, y: 372, a: "start", s: `${lanes} pairs at a time (${lanes === 8 ? "AVX2" : "AVX-512"})`, c: "is-strong", f: 14 }, { k: "n1", t: "text", x: W - 8, y: 372, a: "end", s: `${plural(done[1], "addition")}${end ? "" : " so far"}`, c: end ? "is-num is-ok" : "is-num", f: 14 });
       board.draw(L, instant);
       if (t % 3 < 2) board.follow(t < 3 * n ? X(many.i + (many.w - 1) / 2) : W, instant);
-      ui.setCaption(say(t, busy[1], phase, at));
+      ui.setCaption(say(t));
     }
-    function say(t, r, phase, at) {
-      const [one, many] = rounds, full = many.filter((e) => e.w > 1).length, tail = many.length - full;
-      if (!t) return `We add two arrays with ${n} values. The upper loop adds one pair in each round, and the lower loop adds ${lanes} pairs. A round takes the same time in both of them.`;
-      if (t === 3 * n) return `The upper loop needs ${n} additions. The lower loop needs ${full ? `${plural(full, "addition")} with whole registers` : "none with a whole register, because the arrays are too short"}${tail ? `${full ? ", and" : ", so it needs"} ${tail} for the tail` : ", and there's no tail"}.`;
-      if (!r) return `The lower loop is finished after ${plural(many.length, "round")}, and the upper loop still has to add the other values one at a time.`;
-      if (r.w === 1 && full) return `Now ${plural(tail, "value")} ${tail === 1 ? "is" : "are"} left, and they don't fill a register. So the lower loop has to add them one at a time too. This is the **tail** of the loop.`;
-      if (r.w === 1) return `The arrays have fewer than ${lanes} values, so they don't fill a register, and both loops do the same.`;
-      if (at) return `The next ${lanes} pairs need three instructions again: load, add and store.`;
-      return ["The upper loop loads one value of `a` and one of `b`. The lower loop loads " + `${lanes} of each. They go into two registers with ${lanes} lanes.`,
-        `One instruction adds the two registers lane by lane. So ${lanes} additions take as long as one.`, "The results go into `c`, and this takes one instruction too."][phase];
+    function say(t) {
+      const [one, many] = rounds, full = many.filter((e) => e.w > 1).length, tail = many.length - full, at = Math.floor((t - 1) / 3), r = many[at];
+      if (!t) return `We add two arrays with ${n} values. The upper loop adds one pair in a round and the lower loop ${lanes} pairs, although both rounds take equally long.`;
+      if (t === 3 * n) return !full ? `Both loops need ${n} additions, since the arrays are too short for a whole register.` : tail ? `The upper loop needs ${n} additions. With SIMD, ${plural(full, "addition")} with whole registers ${full > 1 ? "are" : "is"} enough, followed by ${tail} for the tail.` : `The upper loop needs ${n} additions. With SIMD, ${full} ${full > 1 ? "are" : "is"} enough, since there's no tail.`;
+      if (!r) return `The lower loop has finished after ${plural(many.length, "round")}, while the upper loop still adds one pair after another.`;
+      if (r.w === 1 && full) return `The last ${plural(tail, "value")} ${tail === 1 ? "doesn't" : "don't"} fill a register and must be added one at a time. This is the **tail** of the loop.`;
+      if (r.w === 1) return `The arrays have fewer than ${lanes} values. They don't fill a register, which means that both loops do the same.`;
+      if (at) return `The next ${lanes} pairs go through the same three steps: load, add and store.`;
+      return [`The upper loop loads one value of \`a\` and one of \`b\`. In the lower loop, ${lanes} values of every array go into a register with ${lanes} lanes.`,
+        `A single instruction adds the two registers lane by lane. The ${lanes} additions take as long as one.`, "The results are written to `c`, again with a single instruction."][(t - 1) % 3];
     }
     const frames = () => range(3 * n + 1, (t) => ({ t, hold: t === 0 ? 10 : t <= 3 ? 11 : t <= 3 * rounds[1].length ? 5 : t === 3 * rounds[1].length + 1 ? 6 : 1 }));
     plan();
-    const player = new Player(fig, { frames: frames(), interval: 150, apply: (f, i, instant) => draw(f.t, instant) });
+    const player = new Player(fig, { frames: frames(), interval: 150, say: (f) => say(f.t), apply: (f, i, instant) => draw(f.t, instant) });
     const again = () => { plan(); player.setFrames(frames()); player.play(); };
     const tool = tools(ui);
     tool.toggle("Registers", [["8", "AVX2, 8 lanes"], ["16", "AVX-512, 16 lanes"]], "8", (v) => { lanes = +v; again(); });
@@ -160,7 +158,7 @@
   register("aos-soa", (fig) => {
     // 32 pixels of 4 bytes. In both layouts the memory is 4 rows of 32 bytes, and a row fills one AVX2 register.
     const N = 32, CH = ["r", "g", "b", "a"], KIND = [4, 2, 5, 3], W = 868, H = 356, X = (j) => 86 + 24.4 * j, YM = (r) => 46 + 25 * r, YS = 182, YA = 214, YR = (r) => 268 + 19 * r;
-    const ui = frame(fig, { title: "Where is the alpha value of this byte?" });
+    const ui = frame(fig, { title: "The alpha values in two layouts" });
     const board = new Board(ui, W, H, { min: 680 });
     const show = facts(ui.stage);
     // The bytes of the register that round r loads, as [pixel, channel].
@@ -205,18 +203,18 @@
       if (layout) layout.set(f.key);
     }
     function say(f, A) {
-      if (A) return { memory: "An image with 32 pixels. In an **array of structs**, the 4 bytes of a pixel are next to each other: red, green, blue and alpha. Each row of the memory has 32 bytes, so it fits into one AVX2 register.",
-        load: f.round ? "The next 8 pixels need a load and a shuffle again." : "One load brings 8 whole pixels into the register. We have to multiply each byte by the alpha value of its own pixel, but only every 4th lane has an alpha value.",
-        shuffle: f.round ? "The next 8 pixels need a load and a shuffle again." : "So we need another instruction, a **shuffle**. It copies each alpha value to all 4 lanes of its pixel.",
-        blend: f.round ? "The next 8 pixels need a load and a shuffle again." : "Now each byte has its own alpha value below it, and we can do the arithmetic in all of the lanes at once.",
-        end: "The 32 pixels took 4 rounds, and each round needed a shuffle." }[f.step];
-      return { memory: "In a **struct of arrays**, each colour has an array of its own. These are the same bytes, but now the 32 red values are next to each other, and so are the 32 alpha values.",
-        load: f.round ? "Green and blue use the same alpha values, so their register can stay." : "We load 32 red values and 32 alpha values. The pixels are in the same order in both registers, so each byte has its own alpha value below it already.",
-        blend: f.round ? "Green and blue use the same alpha values, so their register can stay." : "We can do the arithmetic at once, without a shuffle.",
-        end: "The 32 pixels took 3 rounds without a single shuffle. The loop is so simple that the compiler can write it for us." }[f.step];
+      if (A) return { memory: "This image has 32 pixels. In an **array of structs**, the red, green, blue and alpha value of a pixel are next to each other. Every row shows 32 bytes, which fit into one AVX2 register.",
+        load: f.round ? "The next 8 pixels require a load and a shuffle as well." : "A single load brings 8 whole pixels into the register. Every byte must be multiplied by the alpha value of its own pixel, but only every fourth lane contains one.",
+        shuffle: f.round ? "The next 8 pixels require a load and a shuffle as well." : "We therefore need a further instruction, a **shuffle**, which copies every alpha value to all four lanes of its pixel.",
+        blend: f.round ? "The next 8 pixels require a load and a shuffle as well." : "Now every byte has its alpha value right below it, and the arithmetic can be done in all of the lanes at once.",
+        end: "The 32 pixels take 4 rounds. Every one of them needs a shuffle, which doesn't calculate anything." }[f.step];
+      return { memory: "In a **struct of arrays**, every colour has an array of its own. The bytes are the same as before, but now the 32 red values are next to each other.",
+        load: f.round ? "Green and blue use the same alpha values, which means that this register can stay." : "We load 32 red values and 32 alpha values. Since the pixels are in the same order in both registers, every byte already has its alpha value right below it.",
+        blend: f.round ? "Green and blue use the same alpha values, which means that this register can stay." : "The arithmetic can start right away, without a shuffle.",
+        end: "The 32 pixels take only 3 rounds, without a single shuffle. This loop is so simple that the compiler can write it for us." }[f.step];
     }
     let layout = null;
-    const player = new Player(fig, { frames: F, interval: 1100, apply: (f, i, instant) => draw(f, instant) });
+    const player = new Player(fig, { frames: F, interval: 1100, say: (f) => say(f, f.key === "aos"), apply: (f, i, instant) => draw(f, instant) });
     layout = tools(ui).toggle("Layout", [["aos", "array of structs"], ["soa", "struct of arrays"]], "aos", (key) => { player.pause(); player.touched = true; player.go(F.findIndex((f) => f.key === key), false); player.play(); });
     draw(F[0], true);
     player.playWhenVisible();
@@ -226,7 +224,7 @@
   register("amdahl", (fig) => {
     const W = 868, H = 356, X0 = 44, Y0 = 18, CW = 392, CH = 296, MAX = 8, GX = 536, GW = 318, GY = 92, GH = 208, FIXED = [0.5, 0.9, 0.95, 0.99];
     const S = (p, T) => 1 / (1 - p + p / T), X = (T) => X0 + (CW * Math.log2(T)) / MAX, Y = (s) => Y0 + CH - (CH * Math.log2(s)) / MAX, num = (v) => String(+v.toFixed(v > 99.9 ? 0 : 1));
-    const ui = frame(fig, { title: "What do more threads bring?" });
+    const ui = frame(fig, { title: "The speedup and the sequential part" });
     const board = new Board(ui, W, H, { min: 640 });
     const show = facts(ui.stage);
     let p = 0.9, T = 64;
@@ -256,7 +254,7 @@
       board.draw(L, instant);
       show([["threads", comma(T)], ["speedup", fast, "is-cur"], ["the threads work", `${((100 * s) / T).toFixed(0)}\u00a0% of the time`]]);
       const rest = Math.round(100 * (1 - p));
-      ui.setCaption(T === 1 ? `With one thread, ${rest}\u00a0% of the time goes into the sequential part (red). You can drag the point to use more threads.` : `If ${rest}\u00a0% of the work is sequential (red), ${T} threads are only **${fast} times** faster than one. More threads make the blue part shorter, but the red part stays as it is, so the speedup is never more than **${num(limit)}**.`);
+      ui.setCaption(T === 1 ? `With a single thread, the sequential part (red) takes ${rest}\u00a0% of the time. You can drag the point to use more threads.` : `More threads only make the blue part shorter. The red one, ${rest}\u00a0% of the work, always takes the same time. For this reason, the speedup never exceeds **${num(limit)}**, no matter how many threads we use.`);
     }
     board.drag((key, x) => { T = clamp(Math.round(2 ** ((MAX * (x - X0)) / CW)), 1, 256); draw(false); });
     tools(ui).slider("Parallel part", { min: 50, max: 99, value: 100 * p, format: (v) => `p = ${(v / 100).toFixed(2)}` }, (v) => { p = v / 100; draw(false); });
@@ -278,11 +276,11 @@
         const op = st.pc[t]++, other = 1 - t;
         let said = "";
         if (mode === "race") {
-          if (op === 0) { st.reg[t] = st.sum; st.base[t] = st.version; said = `Thread ${t} loads \`sum\` into its register and gets ${st.sum}.${st.pc[other] === 1 || st.pc[other] === 2 ? ` Thread ${other} has read the same ${st.sum}, but it hasn't stored its result yet.` : st.pc[other] === 3 ? ` This is the result of thread ${other}.` : ""}`; }
-          else if (op === 1) { st.reg[t]++; said = `Thread ${t} adds 1. This happens in its own register, so \`sum\` in the memory is still ${st.sum}.`; }
-          else { const lost = st.base[t] !== st.version; st.sum = st.reg[t]; st.version++; st.lost = st.lost || lost; said = lost ? `Thread ${t} stores ${st.reg[t]} over the result of thread ${other}. One of the two additions is **lost**.` : `Thread ${t} stores ${st.reg[t]}.`; }
-        } else if (op === 0) { st.reg[t]++; said = `Thread ${t} adds 1 to its own sum. No other thread uses this variable.`; }
-        else { st.sum += st.reg[t]; said = `The loop of thread ${t} is finished, so its own sum is added to \`sum\`. Only one thread at a time can do this.`; }
+        if (op === 0) { st.reg[t] = st.sum; st.base[t] = st.version; said = `Thread ${t} loads \`sum\` into a register and gets ${st.sum}.${st.pc[other] === 1 || st.pc[other] === 2 ? ` Thread ${other} got the same value and hasn't stored its result yet.` : st.pc[other] === 3 ? ` This is already the result of thread ${other}.` : ""}`; }
+        else if (op === 1) { st.reg[t]++; said = `Thread ${t} adds 1, but only in its own register. The memory still contains ${st.sum}.`; }
+        else { const lost = st.base[t] !== st.version; st.sum = st.reg[t]; st.version++; st.lost = st.lost || lost; said = lost ? `Thread ${t} stores ${st.reg[t]} over the result of thread ${other}. One of the two additions is **lost**.` : `Thread ${t} stores its result, and \`sum\` becomes ${st.reg[t]}.`; }
+        } else if (op === 0) { st.reg[t]++; said = `Thread ${t} adds 1 to a sum of its own, which no other thread uses.`; }
+        else { st.sum += st.reg[t]; said = `Thread ${t} has finished its loop and adds its own sum to \`sum\`. Only one thread at a time can do this.`; }
         out.push({ sum: st.sum, reg: st.reg.slice(), pc: st.pc.slice(), lost: st.lost, by: t, op, said });
       });
       return out;
@@ -292,7 +290,7 @@
       (function all(o, a, b) { if (o.length === 2 * n) { m.orders.push({ o, sum: run(key, o)[2 * n].sum }); return; } if (a < n) all([...o, 0], a + 1, b); if (b < n) all([...o, 1], a, b + 1); })([], 0, 0);
       m.good = m.orders.filter((q) => q.sum === 7).length;
     }
-    const ui = frame(fig, { title: "Which thread takes the next step?" });
+    const ui = frame(fig, { title: "Two threads that add to the same sum" });
     const board = new Board(ui, W, H, { min: 640 });
     let mode = "race", order = [0, 1, 0, 1, 0, 1];
     function draw(i, instant) {
@@ -322,15 +320,18 @@
         L.push({ k: `h${mode}${a}`, t: "area", x: x - 6, y: y - 12.5, w: 126, h: 25, r: 7, c: "is-soft is-pick", o: 0.01, g: 0, z: 0, say: `order ${q.o.join(" ")}, the sum is ${q.sum}` });   // for clicks, above the cells
       });
       board.draw(L, instant);
-      const left = m.orders.filter((q) => q.o.slice(0, i).every((t, j) => t === order[j])), hope = left.some((q) => q.sum === 7);
-      ui.setCaption(!i ? (mode === "race" ? "`sum` is 5, and both threads add 1, so it should become 7. For the CPU, `sum += 1` is three steps, and the steps of the two threads can come in any order." : "With `reduction(+ : sum)`, each thread has its own sum, which starts at 0. It's added to the shared `sum` at the end of the loop.")
-        : end ? `${st.said} ${mode === "race" ? `Of the ${m.orders.length} possible orders, only ${m.good} give 7. These are the two where one thread is finished before the other one starts.` : `All ${m.orders.length} possible orders give **7**.`}`
-          : `${st.said}${mode === "race" && !hope && st.op === 0 && i > 1 ? " Whatever happens now, the result can only be 6." : ""}`);
+      ui.setCaption(say(i));
       buttons.forEach((b, t) => { b.disabled = st.pc[t] >= n; });
+    }
+    function say(i) {
+      const m = MODES[mode], race = mode === "race", st = run(mode, order)[i], hope = m.orders.some((q) => q.sum === 7 && q.o.slice(0, i).every((t, j) => t === order[j]));
+      if (!i) return race ? "Both threads add 1 to `sum`, which should turn 5 into 7. For the CPU, `sum += 1` consists of three steps, and the steps of the two threads can come in any order." : "With `reduction(+ : sum)`, every thread has a sum of its own, which starts at 0. These sums are only added to `sum` at the end of the loop.";
+      if (i === 2 * m.steps.length) return `${st.said} ${race ? `Only ${m.good} of the ${m.orders.length} possible orders give 7, namely those in which one thread finishes before the other one starts.` : `All of the ${m.orders.length} possible orders give **7**.`}`;
+      return `${st.said}${race && !hope && st.op === 0 && i > 1 ? " From here on, the result can only be 6." : ""}`;
     }
     const last = (i, n) => { let at = 0; run(mode, order).forEach((q, j) => { if (j && j <= i && q.op === n - 1) at = j; }); return at; };
     const buttons = [], size = () => 2 * MODES[mode].steps.length;
-    const player = new Player(fig, { frames: range(size() + 1), interval: 2100, apply: (i, j, instant) => draw(i, instant) });
+    const player = new Player(fig, { frames: range(size() + 1), interval: 2100, say: (i) => say(i), apply: (i, j, instant) => draw(i, instant) });
     // The reader's step comes after the steps that are done, and the others follow in turns.
     function step(t) {
       const n = MODES[mode].steps.length, i = player.i, next = [...order.slice(0, i), t], left = [0, 1].map((q) => n - next.filter((e) => e === q).length);
@@ -353,7 +354,7 @@
     // Eight threads count, in two layouts on the same clock. A step is one move of a line between two cores,
     // and in this model a core can add MOVE times while it waits for a line.
     const N = 8, STEPS = 24, MOVE = 60, PACE = 760, W = 868, H = 372, X = (i) => 56 + 108 * i, Y0 = [22, 212], KIND = [0, 1, 2, 3, 4, 5, 6, 7], ORDER = { 8: [0, 3, 6, 1, 4, 7, 2, 5], 4: [0, 3, 2, 1], 2: [0, 1] };
-    const ui = frame(fig, { title: "Eight threads, and each has its own counter" });
+    const ui = frame(fig, { title: "Eight threads with a counter each" });
     const board = new Board(ui, W, H, { min: 700 });
     const show = facts(ui.stage);
     let per = 8;                                      // counters in one line of the upper layout
@@ -389,15 +390,14 @@
       ui.setCaption(say(i));
     }
     function say(i) {
-      const lines = N / per, own = "In the lower half, each counter has a line of its own";
-      if (!i) return `Each thread counts in its own variable. A counter has 8 bytes and a cache line has 64, so ${per === 8 ? "all of the eight counters are in the same line" : `with ${64 / per} bytes for each counter, ${per} of them share a line`}. ${own}, and the rest of the line is empty.`;
-      if (i === 1) return `Core ${owner(0, 1)} wants to add 1. For this, the ${per === 8 ? "" : "first "}line has to move from core ${owner(0, 0)} to core ${owner(0, 1)}, because only one core at a time can write to it. In the lower half, no line has to move, so all the cores can count.`;
-      if (i <= 4) return `Now core ${owner(0, i)} needs the line${per === 8 ? "" : ", and the other lines move too"}. While a line moves, a core in the lower half can add ${MOVE} times.`;
-      if (i < STEPS) return "No two threads use the same variable, but each addition has to wait until the line has moved.";
-      return `The threads with ${per === 8 ? "one shared line" : `${lines} shared lines`} made ${plural(lines * STEPS, "addition")}, and those with their own lines **${comma(N * MOVE * STEPS)}**. ${per === 8 ? `Even one thread alone would have made ${comma(MOVE * STEPS)}.` : "So it doesn't help much if only a few counters share a line. Each of them needs its own."} This is a model where a move takes as long as ${MOVE} additions. A real core can add a few times before the line moves on, so the difference is often smaller.`;
+      if (!i) return `Every thread counts in a variable of its own. In the upper half, ${per === 8 ? "all eight counters share one cache line, since they only have 8 bytes" : `${per} counters with ${64 / per} bytes share a cache line`}. In the lower half, every counter has a line to itself.`;
+      if (i === 1) return `Core ${owner(0, 1)} wants to add 1. Since only one core at a time can write to a line, the ${per === 8 ? "" : "first "}line must move over from core ${owner(0, 0)}. In the lower half, all of the cores can count without waiting.`;
+      if (i <= 4) return `Now core ${owner(0, i)} needs ${per === 8 ? "the line" : "the first line, and the other lines move as well"}. In the meantime, a core in the lower half can add ${MOVE} times.`;
+      if (i < STEPS) return "No two threads use the same variable. Even so, every addition must wait for the line.";
+      return `${per === 8 ? "Even a single thread would have made more additions." : "It doesn't help much if fewer counters share a line, since every one of them needs its own."} This is only a model, though: a real core can often add a few times before the line moves on.`;
     }
     let at = 0;                                       // the step before this one
-    const player = new Player(fig, { frames: range(STEPS + 1, (i) => ({ i, hold: [6, 5.5, 4, 1.5, 1.5][i] || 1 })), interval: PACE, apply: (f, i, instant) => { draw(f.i, instant, f.i === at + 1); at = f.i; } });
+    const player = new Player(fig, { frames: range(STEPS + 1, (i) => ({ i, hold: [6, 5.5, 4, 1.5, 1.5][i] || 1 })), interval: PACE, say: (f) => say(f.i), apply: (f, i, instant) => { draw(f.i, instant, f.i === at + 1); at = f.i; } });
     tools(ui).toggle("Upper half: a counter has", [["8", "8 bytes"], ["4", "16 bytes"], ["2", "32 bytes"]], "8", (v) => { per = +v; at = 0; player.go(0, true); player.play(); });
     draw(0, true);
     player.playWhenVisible();
@@ -442,19 +442,19 @@
       L.push({ k: "n1", t: "text", x: bx + u * n + 12, y: y1, a: "start", s: `${n} rounds`, c: "is-num", f: 13 }, { k: "n2", t: "text", x: x2(total - 1) + u / 2 + 12, y: y2, a: "start", s: `${m} + ${m} rounds`, c: end ? "is-num is-ok" : "is-num", f: 13 });
       board.draw([...L, ...names], instant);
       board.follow(end ? W : t > m ? W / 2 : 0, instant);
-      ui.setCaption(say(t, m, two, end));
+      ui.setCaption(say(t));
     }
-    function say(t, m, two, end) {
-      const sums = range(T, (b) => sum(b * m, b * m + m)), offs = range(T, (b) => sum(0, b * m)), list = (v) => `${v.slice(0, -1).join(", ")} and ${v[v.length - 1]}`;
-      if (!t) return `We want the sum of all values up to each position. The ${n} values are split into ${T} blocks, one for each thread.`;
-      if (t < m) return "In the first pass, each thread adds up the values of its own block. All of the threads can do this at the same time.";
-      if (t === m) return `The sums of the blocks are ${list(sums)}. Each thread is right about its own block, but it doesn't know what comes before it.`;
-      if (two === 0) return `Now one thread adds up the sums of the blocks. This gives the offsets ${list(offs)}, and each block moves up by its offset.`;
-      if (!end) return "In the second pass, each thread starts from its offset and writes the prefix sums of its block. This works at the same time too.";
-      return `The last value is ${sum(0, n)}, the sum of all of them. Each value was read twice, so ${T} threads need ${m} + ${m} rounds${T === 2 ? ", which is no better than one thread with one pass" : `. This makes them ${n / (2 * m)} times faster than one thread, not ${T} times`}.`;
+    function say(t) {
+      const m = n / T, two = t - m - 1;
+      if (!t) return `We want the sum of all values up to every position. The ${n} values are divided into ${T} blocks, one for every thread.`;
+      if (t < m) return "In the first pass, every thread adds up the values of its own block. All of the threads can do this in parallel.";
+      if (t === m) return "Within a block, the sums are right already. But they don't contain the values of the blocks in front of it.";
+      if (two === 0) return "Now a single thread adds up the sums of the blocks. The result is an offset for every block, by which all of its sums must move up.";
+      if (t < 2 * m + 1) return "In the second pass, every thread starts from its offset and writes the prefix sums of its block. This works in parallel as well.";
+      return T === 2 ? "Since every value is read twice, two threads aren't any faster than one thread with a single pass." : `Since every value is read twice, ${T} threads are only ${n / (2 * m)} times faster than one.`;
     }
     const frames = () => range((2 * n) / T + 2, (t) => ({ t, hold: t === 0 ? 2.6 : t === n / T ? 2.6 : t === n / T + 1 ? 3.4 : 1 }));
-    const player = new Player(fig, { frames: frames(), interval: 950, apply: (f, i, instant) => draw(f.t, instant) });
+    const player = new Player(fig, { frames: frames(), interval: 950, say: (f) => say(f.t), apply: (f, i, instant) => draw(f.t, instant) });
     tools(ui).toggle("Threads", [["2", "2"], ["4", "4"], ["8", "8"]], "4", (v) => { T = +v; player.setFrames(frames()); player.play(); });
     draw(0, true);
     player.playWhenVisible();

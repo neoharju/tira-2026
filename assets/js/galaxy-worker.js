@@ -214,18 +214,17 @@ void main() {
     const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
     if (!gl) throw new Error("no WebGL 2");
     if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("no float textures");
+    /* All programs are started first, and only then does ask() wait for the results. So the browser can compile them side by side. */
     const program = (vs, fs) => {
-      const p = gl.createProgram(), u = {};
-      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-        const q = gl.createShader(type);
-        gl.shaderSource(q, src); gl.compileShader(q);
-        if (!gl.getShaderParameter(q, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(q));
-        gl.attachShader(p, q); gl.deleteShader(q);
-      }
+      const p = gl.createProgram();
+      const parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => { const q = gl.createShader(type); gl.shaderSource(q, src); gl.compileShader(q); gl.attachShader(p, q); return q; });
       gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
-      for (let i = 0, k = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < k; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace("[0]", "")] = gl.getUniformLocation(p, name); }
-      return { p, u };
+      return { p, u: {}, parts };
+    };
+    const ask = ({ p, u, parts }) => {
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(parts.map((q) => gl.getShaderInfoLog(q)).join(" ") + gl.getProgramInfoLog(p));
+      for (const q of parts) gl.deleteShader(q);
+      for (let i = 0, k = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i < k; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace("[0]", "")] = gl.getUniformLocation(p, name); }
     };
     const texture = (w, h, inner, filter) => {
       const t = gl.createTexture(), f = gl.createFramebuffer();
@@ -238,6 +237,7 @@ void main() {
     };
     const free = (q) => { if (q) { gl.deleteTexture(q.t); gl.deleteFramebuffer(q.f); } };
     const P = { force: program(FULL, FORCE), move: program(FULL, MOVE), star: program(STAR_VS, STAR_FS), pull: program(PULL_VS, PULL_FS), ring: program(RING_VS, RING_FS), two: program(FULL, TWO), small: program(FULL, SMALL), blur: program(FULL, BLUR), sky: program(FULL, SKY), pairs: program(FULL, PAIRS) };
+    Object.values(P).forEach(ask);
     const pair = texture(2, 1, gl.RGBA32F, gl.NEAREST), bytes = gl.createBuffer(), many = gl.createBuffer(), centres = new Float32Array(8);
     gl.bindVertexArray(gl.createVertexArray());
 

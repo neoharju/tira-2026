@@ -69,17 +69,17 @@
       }
       board.draw(L, instant);
       board.follow(f.p === "start" ? 0 : f.p === "count" ? X(now[0] + 1) : f.p === "sum" ? X(2) : X(f.p === "place" ? place[f.i] : offset[chosen]), instant);
-      ui.setCaption(say(f, now));
+      ui.setCaption(say(f));
     }
-    function say(f, now) {
-      if (f.p === "start") return "The arcs come in any order, and each has a start node, an end node and a weight. We want the arcs of the same node to be next to each other, so we first count how many each node has.";
-      if (f.p === "count") return `This arc starts at node ${now[0]}, so we add 1 to \`offset[${now[0] + 1}]\`.${f.i ? "" : " The counts are one place to the right of their nodes."}`;
-      if (f.p === "sum") return "The prefix sum turns the counts into indices. Now `offset[u]` is the index where the arcs of node `u` start, and each node has its own range in the arrays `target` and `weight`.";
-      if (f.p === "place") return `${f.i ? "" : "We go through the arcs again. "}\`next[${now[0]}]\` is the next free index of node ${now[0]}, so the arc to node ${now[1]} goes to index ${place[f.i]}.`;
-      const a = offset[chosen], b = offset[chosen + 1], to = ARCS.filter((q) => q[0] === chosen).map((q) => q[1]);
-      return `${to.length > 1 ? `The arcs of node ${chosen} are at the indices ${a} ${to.length === 2 ? "and" : "to"} ${b - 1}` : `Node ${chosen} has only one arc, and it's at index ${a}`}, because \`offset[${chosen}]\` is ${a} and \`offset[${chosen + 1}]\` is ${b}. You can click another node to see its arcs.`;
+    function say(f) {
+      const now = ARCS[f.i || 0], a = offset[chosen], b = offset[chosen + 1], more = "You can click on another node to see its arcs.";
+      if (f.p === "start") return "The arcs are given in an arbitrary order. We want the arcs of a node to be neighbours, and the first step is to count how many of them every node has.";
+      if (f.p === "count") return f.i ? "The other arcs are counted in the same way." : `This arc starts at node ${now[0]} and adds 1 to \`offset[${now[0] + 1}]\`. All of the counts are one place to the right of their nodes.`;
+      if (f.p === "sum") return "The prefix sum turns the counts into positions. From now on, the arcs of node `u` begin at `offset[u]`, and every node has its own range in `target` and `weight`.";
+      if (f.p === "place") return f.i ? "The other arcs are stored at the next free position of their start nodes, one after the other." : `We go through the arcs once more. This one starts at node ${now[0]}, whose next free position is ${place[0]}. We store it there and add 1 to \`next[${now[0]}]\`.`;
+      return b - a > 1 ? `The arcs of node ${chosen} occupy the indices from \`offset[${chosen}]\` = ${a} to \`offset[${chosen + 1}] - 1\` = ${b - 1}. ${more}` : `Node ${chosen} has a single arc at index \`offset[${chosen}]\` = ${a}, since the next range begins at \`offset[${chosen + 1}]\` = ${b}. ${more}`;
     }
-    const player = new Player(fig, { frames: F, interval: 900, apply: (f, i, instant) => draw(f, instant) });
+    const player = new Player(fig, { frames: F, interval: 900, say: (f) => say(f), apply: (f, i, instant) => draw(f, instant) });
     board.pick((key) => { if (!/^n\d$/.test(key)) return; chosen = +key.slice(1); player.pause(); player.touched = true; if (player.i === F.length - 1) draw(F[F.length - 1], false); else player.go(F.length - 1, false); });
     draw(F[0], true);
     player.playWhenVisible();
@@ -90,7 +90,7 @@
     // The keys of the heap stand on an axis at their distance, so the smallest one is always the leftmost.
     const P = [[56, 126], [272, 46], [272, 206], [490, 126], [702, 46], [810, 160]], BELOW = [1, 0, 1, 1, 0, 1], ARCS = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 1], [2, 3], [3, 4], [4, 5]], length = [4, 1, 1, 6, 2, 5, 3, 2];
     const N = P.length, R = 19, W = 868, H = 396, AX = 58, AW = 770, AY = 334;
-    const ui = frame(fig, { title: "Which key comes out next?" });
+    const ui = frame(fig, { title: "Dijkstra's algorithm with old keys" });
     const board = new Board(ui, W, H, { min: 660 });
     const show = facts(ui.stage);
     let F = [], top = 10;
@@ -113,6 +113,7 @@
       }
       snap({ p: "end" });
       top = Math.max(10, ...out.flatMap((s) => s.heap.map((k) => k.d)));
+      tell(out);
       return out;
     }
     const X = (d) => AX + (AW * d) / top;
@@ -143,19 +144,25 @@
       board.follow(now ? P[now.v][0] : f.p === "end" ? 560 : 0, instant);
       const old = f.heap.filter((k) => k.old).length;
       show([["keys pushed", f.pushed], ["in the heap", f.heap.length], ["old keys among them", old, old ? "is-bad" : ""]]);
-      ui.setCaption(say(f));
+      ui.setCaption(f.cap);
     }
-    function say(f) {
-      const k = f.key;
-      if (f.p === "start") return "We look for the distances from node 0. The number next to a node is the best distance so far. The heap has only one key, for node 0 with distance 0.";
-      if (f.p === "pop") { const tie = f.heap.find((q) => q.d === k.d && q.v > k.v); return `The next key has distance ${k.d} and node ${k.v}. No other key is smaller, so this distance is final, and node ${k.v} is **settled**.${tie ? ` Node ${tie.v} has a key with the same distance, but the smaller node comes first.` : ""}`; }
-      if (f.p === "skip") return `The next key has distance ${k.d} and node ${k.v}. But node ${k.v} has distance ${f.dist[k.v]} already, so this is an old key, and we **skip** it.`;
-      if (f.p === "relax") {
-        const good = f.tries.filter((q) => q.good), late = good.filter((q) => q.was < Infinity), bad = f.tries.filter((q) => !q.good);
-        const list = good.map((q) => `to node ${q.v} with distance ${k.d} + ${length[q.e]} = ${q.nd}`).join(" and ");
-        return `${good.length ? `From node ${k.v} we get ${list}, so we push ${good.length > 1 ? "two new keys" : "a new key"}.` : `The arcs of node ${k.v} don't lead to a shorter path.`}${late.length ? ` The old key of node ${late[0].v} with distance ${late[0].was} **stays in the heap**.` : ""}${good.length && bad.length ? ` The way to node ${bad[0].v} isn't shorter than before.` : ""}`;
+    // The captions of a run. Only the first step of its kind gets a long one.
+    function tell(F) {
+      const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what), and = (q) => (q.length > 1 ? `Nodes ${q.map((e) => e.v).join(" and ")} are` : `Node ${q[0].v} is`);
+      for (const f of F) {
+        const v = f.key && f.key.v;
+        if (f.p === "start") f.cap = "The number next to a node is the shortest distance from node 0 that we've found so far. At first, the heap only contains the key of node 0 itself.";
+        else if (f.p === "pop") {
+          const tie = f.heap.find((q) => q.d === f.key.d && q.v > v);
+          f.cap = first("pop") ? `We take out the only key. The distance of node ${v} is final, and the node is now **settled**.` : first("reason") ? `Node ${v} has the smallest key. Any other way to this node would lead through a larger key, which means that its distance is final as well.` : `Node ${v} has the smallest key and is settled.${tie ? ` Node ${tie.v} has the same distance, but the smaller node comes first.` : ""}`;
+        } else if (f.p === "skip") f.cap = first("skip") ? `This is the old key of node ${v}. Since we've already settled this node with a shorter distance, the key is simply **skipped**.` : `This key of node ${v} is old as well and is skipped.`;
+        else if (f.p === "relax") {
+          const good = f.tries.filter((q) => q.good), late = good.filter((q) => q.was < Infinity), fresh = good.filter((q) => q.was === Infinity);
+          if (!good.length) f.cap = `The arcs of node ${v} don't lead to a shorter way, and no key is pushed.`;
+          else if (late.length) f.cap = first("late") ? `The way to node ${late[0].v} becomes shorter if it goes through node ${v}. We push a second key for node ${late[0].v} and **leave the old one in the heap**.` : `The way to node ${late[0].v} becomes shorter as well. Its old key also stays in the heap.`;
+          else f.cap = first("relax") ? `We relax the arcs of node ${v}. ${and(fresh)} reached for the first time, and ${fresh.length > 1 ? "their keys go" : "its key goes"} into the heap.` : `${and(fresh)} reached for the first time.`;
+        } else f.cap = `The heap is empty, and all of the distances are final. ${f.gone.length ? `Of the ${f.pushed} keys that we pushed, ${f.gone.length} ${f.gone.length > 1 ? "were" : "was"} old.` : "This time, there were no old keys at all."}`;
       }
-      return `The heap is empty, and all distances are final. We pushed ${plural(f.pushed, "key")} and skipped ${f.gone.length ? `${f.gone.length} of them` : "none of them"}.`;
     }
     F = run();
     const player = new Player(fig, { frames: F, interval: 1500, apply: (f, i, instant) => draw(f, instant) });
@@ -223,14 +230,14 @@
     }
     function say(i) {
       const [a, b] = trees, last = i === steps() - 1;
-      if (!i) return `These two heaps have the same ${KEYS.length} keys, and the smallest one is at the top of both. A key has 2 children on the left and ${b.d} on the right, so the right heap has fewer levels.`;
-      if (i === 1) return `We take out the smallest key, ${a.min}, and move the last key to the top. This isn't where it belongs, so now it has to move down.`;
-      if (last) return `The key moved down ${a.moves} levels on the left, and only ${b.moves} on the right. ${b.d === 4 ? "The number of comparisons is the same. But each level has to wait for the one above it, so fewer levels take less time." : "The right heap needs more comparisons. But 8 keys are one cache line, and AVX-512 can compare all of them at once."}`;
-      if (i > b.moves) return "On the right, the key has reached its place. On the left, it's still on its way.";
-      return i === 2 ? "On each level, we look for the smallest child. If it's smaller than our key, the two change places." : "We do the same on the next level.";
+      if (!i) return `Both heaps contain the same ${KEYS.length} keys. On the right, a node has ${b.d} children rather than 2, which means that this heap has fewer levels.`;
+      if (i === 1) return "We take out the smallest key and move the last one to the top. It doesn't belong there and must now find its way down.";
+      if (last) return b.d === 4 ? "Both heaps need the same number of comparisons. But since every level must wait for the one above it, the heap with fewer levels is faster." : "The heap on the right needs more comparisons. However, 8 keys fit into a cache line, and AVX-512 can compare all of them at once.";
+      if (i > b.moves) return "On the right, the key has already found its place. On the left, it's still on the way down.";
+      return "On every level, we look for the smallest child. If this child is smaller than our key, the two change places.";
     }
     const frames = () => range(steps(), (i) => ({ i, hold: [2.2, 1.8, 1.8][i] || 1.1 }));
-    const player = new Player(fig, { frames: frames(), interval: 1500, apply: (f, i, instant) => draw(f.i, instant) });
+    const player = new Player(fig, { frames: frames(), interval: 1500, say: (f) => say(f.i), apply: (f, i, instant) => draw(f.i, instant) });
     tools(ui).toggle("Children on the right", [["4", "4"], ["8", "8"]], "4", (v) => { trees = [make(2), make(+v)]; player.setFrames(frames()); player.play(); });
     draw(0, true);
     player.playWhenVisible();
@@ -240,7 +247,7 @@
   register("heap8-simd", (fig) => {
     // Three rounds of "swap and take the minimum". In round r, lane j meets lane j ^ FAR[r].
     const FAR = [4, 2, 1], NAMES = ["the two halves", "the quarters", "neighbouring lanes"], W = 868, H = 388, X = (j) => 164 + 89 * j, R = [84, 158, 232, 306], YB = 362, YP = 18;
-    const ui = frame(fig, { title: "Which of the 8 children is the smallest?" });
+    const ui = frame(fig, { title: "The smallest of 8 children" });
     const board = new Board(ui, W, H, { min: 700 });
     let keys = [7, 4, 9, 6, 2, 8, 5, 3], root = 14, rows = [];
     const F = [{ p: "load", hold: 1.6 }, ...FAR.flatMap((_, r) => [{ p: "swap", r, hold: r ? 1 : 1.7 }, { p: "min", r, hold: r ? 0.9 : 1.3 }]), { p: "mask", hold: 1.7 }, { p: "end" }];
@@ -278,17 +285,17 @@
       if (end && win) L.push(...V.kit.bracket("cz", X(0) - 17, X(win - 1) + 17, YB + 22, "", { up: false }));
       board.draw(L, instant);
       board.follow(found ? X(win) : W / 2, instant);
-      ui.setCaption(say(f, min, win));
+      ui.setCaption(say(f));
     }
-    function say(f, min, win) {
-      if (f.p === "load") return "A parent and its 8 children in the heap. One load brings all of the children into a register, but the minimum instruction can only compare two registers.";
-      if (f.p === "swap") return `We make a copy of the register in which ${NAMES[f.r]} are swapped. Now each lane has its own value (blue) and the one from lane ${["j + 4 or j − 4", "j + 2 or j − 2", "j + 1 or j − 1"][f.r]} (orange).`;
-      if (f.p === "min") return [`One minimum instruction keeps the smaller value in each lane. Lanes that are 4 apart have the same value now.`, "After the second round, each lane has the smallest of 4 children.", `After the third round, every lane has the smallest of all 8 children, which is ${min}.`][f.r];
-      if (f.p === "mask") return `We compare the result with the children that we loaded. The mask has a 1 in the lane where they are equal, so the ${min} came from child ${win}.`;
-      return `\`std::countr_zero\` counts the zeros before the first 1. There ${win === 1 ? "is 1" : win ? `are ${win}` : "are none"}, so child ${win} is the smallest. It moves up, and the ${root} takes its place.`;
+    function say(f) {
+      if (f.p === "load") return "All 8 children of a node fit into one register. But the minimum instruction compares two registers, while our keys are all in the same one.";
+      if (f.p === "swap") return ["We therefore make a copy whose halves have changed places. Every key (blue) can now be compared with the one that is 4 lanes away (orange).", "In the second round, the quarters change places.", "In the last round, neighbouring lanes change places."][f.r];
+      if (f.p === "min") return ["In every lane, the smaller of the two keys remains. The two halves of the register are now equal.", "Every lane now contains the smallest of 4 children.", "All of the lanes contain the same key now, namely the smallest of the 8 children."][f.r];
+      if (f.p === "mask") return "We know the smallest key, but not which child it belongs to. A comparison with the original register gives us a mask with a 1 in the right lane.";
+      return "`std::countr_zero` counts the zeros in front of the 1, which gives us the index of the smallest child. This child moves up, and its parent takes its place.";
     }
     start();
-    const player = new Player(fig, { frames: F, interval: 1700, apply: (f, i, instant) => draw(f, instant) });
+    const player = new Player(fig, { frames: F, interval: 1700, say: (f) => say(f), apply: (f, i, instant) => draw(f, instant) });
     const rand = rng(11);
     tools(ui).button("Other keys", () => { keys = shuffle(range(60, (i) => i + 2), rand).slice(0, 8); root = Math.max(...keys) - Math.floor(rand() * 6) + 3; start(); player.setFrames(F); player.play(); });
     draw(F[0], true);
@@ -299,7 +306,7 @@
   register("versioned", (fig) => {
     const N = 8, LAST = 4294967295, W = 868, H = 316, X = (j) => 206 + 88 * j, YV = 122, YD = 158, YR = 256;
     let tab = "one";
-    const ui = frame(fig, { title: "How do we clear all distances at once?", tabs: [["one", "8 nodes"], ["many", "Many short queries"]], tab: "one", onTab: (t) => { tab = t; open(); } });
+    const ui = frame(fig, { title: "Distances with a version", tabs: [["one", "8 nodes"], ["many", "Many short queries"]], tab: "one", onTab: (t) => { tab = t; open(); } });
     const board = new Board(ui, W, H, { min: 660 });
     const show = facts(ui.stage);
     // First view: what the arrays hold, and what a search reads. Each step changes the state a little.
@@ -309,16 +316,17 @@
       const snap = (more) => out.push({ q, writes, node: node.map((e) => ({ ...e })), ...more });
       const set = (j, d, say) => { node[j] = { v: q, d }; writes++; snap({ at: j, say, hold: out.length < 3 ? 1.5 : 1 }); };
       const next = (n, say, hold) => { q = n; writes = 1; snap({ fresh: true, say, hold }); };
-      next(1, "Each node has a distance and the number of the query that wrote it, which is its **version**. This is query 1. No version is 1 yet, so a search reads ∞ everywhere.", 2.4);
-      set(0, 0, "The query starts at node 0. We write its distance 0, and the number of the query as its version.");
-      set(1, 4, "Node 1 gets distance 4 and version 1.");
-      set(3, 7, "Node 3 gets distance 7. The other nodes are never touched by this query.");
-      next(2, "For the next query, we only add 1 to the counter. The distances of query 1 are still there, but their version is 1 and not 2, so a search reads ∞ again.", 3);
-      set(3, 0, "This query starts at node 3 and writes over the old distance.");
-      set(5, 2, "Node 5 gets distance 2. The old distances of nodes 0 and 1 stay in memory, but nobody reads them.");
-      next(LAST, "Many queries later, the counter has the largest number that fits into 32 bits. Nodes 0 and 1 have not been written again since query 1.", 2.4);
-      next(0, "One more query, and the counter goes around to 0. The nodes that were never written have version 0, so their distance 0 looks like a result of this query.", 2.8);
-      next(1, "After another one, it's 1 again. Now the distances that the first query left at nodes 0 and 1 look new, and the answer can be wrong. We have to prevent this.", 3);
+      const REACH = "The query only writes to the nodes that it reaches. All of the others keep their old version.", STALE = "The next query starts at node 3. The distances of nodes that it doesn't reach stay in memory, where nobody reads them.";
+      next(1, "Every node has a distance and a **version**, namely the number of the query that wrote it. This is query 1. No version is 1 yet, so all of the distances count as ∞.", 2.4);
+      set(0, 0, "The query starts at node 0. We write the distance 0 together with the number of the query.");
+      set(1, 4, REACH);
+      set(3, 7, REACH);
+      next(2, "Before the next query, we merely add 1 to the counter. The old distances are still there, but since their version is 1 rather than 2, they count as ∞ again.", 3);
+      set(3, 0, STALE);
+      set(5, 2, STALE);
+      next(LAST, "Many queries later, the counter has reached the largest number that fits into 32 bits. Nodes 0 and 1 still contain the distances of query 1.", 2.4);
+      next(0, "With the next query, the counter returns to 0. This is also the version of the nodes that were never written, and their distance 0 looks like a result of this query.", 2.8);
+      next(1, "One query later, the counter is 1 again, and even the distances of the very first query look new. The answer can now be wrong, and we must prevent this.", 3);
       return out;
     })();
     function draw(f, instant) {
@@ -363,10 +371,12 @@
       board.draw(L, instant);
       board.follow(t < 30 ? 0 : W, instant);
       show([["writes so far", comma(t * PER)], ["queries on the left", st[0].q], ["queries on the right", st[1].q, "is-ok"]]);
-      ui.setCaption(!t ? `Both sides answer the same short queries and write equally fast. A query needs the distances of only ${2 * PER} nodes, but there are ${COLS * ROWS} of them.` : t < STEPS ? "The left side has to clear all of the nodes before each query. On the right, a new query only gets a new number." : `The left side has answered ${plural(st[0].q, "query", "queries")}, and the right side **${st[1].q}**. In this model, clearing takes ten times as long as the search, as on our road network.`);
+      ui.setCaption(tell(t));
     }
+    const tell = (t) => (!t ? `Both sides answer the same short queries. Such a query only needs the distances of ${2 * PER} nodes, although there are ${COLS * ROWS} of them.` : t < STEPS ? "On the left, all of the nodes must be set to ∞ before every query. On the right, a new query only needs a new number."
+      : `With versions, we've answered **${state(1, t).q}** queries rather than ${state(0, t).q}. In this model, clearing the distances takes ten times as long as a search, as on our road network.`);
     const frames = () => (tab === "one" ? steps : range(STEPS + 1, (t) => ({ t, hold: t ? 0.075 : 1.2 })));
-    const player = new Player(fig, { frames: steps, interval: 1700, apply: (f, i, instant) => { if (f.say) draw(f, instant); else race(f.t, instant); } });
+    const player = new Player(fig, { frames: steps, interval: 1700, say: (f) => f.say || tell(f.t), apply: (f, i, instant) => { if (f.say) draw(f, instant); else race(f.t, instant); } });
     function open() { player.setFrames(frames()); player.play(); }
     draw(steps[0], true);
     player.playWhenVisible();

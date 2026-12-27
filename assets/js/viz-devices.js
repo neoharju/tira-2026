@@ -9,6 +9,9 @@
   const V = window.TiraViz;
   if (!V || !V.kit) return;
   const { register, reduced } = V;
+  const PLATE = new URL("plate-worker.js?v=fac8604bf2", document.currentScript.src);      // the worker of border-rows
+  const COLOURS = new URL("colours-worker.js?v=a1d14b5540", document.currentScript.src);  // the worker of k-means-on-gpus
+  const noGpu = /[?&]gpu=off\b/.test(location.search);                           // to test the pictures without a GPU
   const { Board, Points, Lines, tools, facts, film, swap, plural, comma, fixed, nb, range, rng, shuffle, ramp, chart, curve } = V.kit;
   // In a caption, a number and its unit stay on the same line.
   const frame = (...a) => { const ui = V.frame(...a), say = ui.setCaption; ui.setCaption = (s) => say(s.replace(/(\d) (?=[µm]?s\b|%|KB\b|MB\b|GB\b|bytes\b|million\b)/g, "$1\u00a0")); return ui; };
@@ -106,7 +109,7 @@
   register("copy-while-computing", (fig) => {
     const [IN, KERNEL, OUT] = MEASURED.part;
     let view = "one", k = 8, kernel = KERNEL, player = null, last = null;
-    const ui = frame(fig, { title: "What can the GPU do at the same time?", tabs: [["one", "One stream"], ["three", "Three streams"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "The way of the parts through the GPU", tabs: [["one", "One stream"], ["three", "Three streams"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 384 : 406, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const G = small ? { x: 6, w: 418, host: 24, hh: 34, buf: 122, bh: 28, core: 172, cols: 23, left: 52, axis: 78, top: 254, step: 36, bar: 24 } : { x: 14, w: 832, host: 28, hh: 42, buf: 136, bh: 34, core: 192, cols: 46, left: 88, axis: 104, top: 278, step: 36, bar: 27 };
     const GAP = small ? 8 : 14, BW = (G.w - 24 - 2 * GAP) / 3, BX = (q) => G.x + 12 + q * (BW + GAP), CP = (G.w - G.left - 12) / G.cols;
@@ -127,7 +130,7 @@
       const c = clockOf(f, last, instant, rate(), player), L = [], text = (key, x, y, s, m) => L.push({ k: key, t: "text", x, y, s, a: "start", f: F, ...m }), jobs = plan(view === "one" ? 1 : 3), T1 = all(1), T3 = all(3), add = (s) => s && L.push(s);
       const busy = (ab) => Math.max(0, Math.min(ab[1], c.t1) - Math.max(ab[0], c.t0)) || +(ab[0] < c.t1 && c.t1 < ab[1]), move = (ab) => ({ ...(c.live && ab[0] > c.t0 ? { delay: (ab[0] - c.t0) * c.rate } : {}) });
       const sw = G.w / k, SX = (i) => G.x + sw * i + 1.5, sl = sw - 3;
-      text("th", G.x, small ? 10 : 12, small ? "the array in the memory of the host" : `the array in the memory of the host, ${k} parts with 128 MB each`, { c: "is-strong" });
+      text("th", G.x, small ? 10 : 12, small ? "the array in the memory of the host" : `the array in the memory of the host, in ${k} parts of 128 MB`, { c: "is-strong" });
       // The beams of the copies that run now.
       const beam = (key, ab, tone, a, wa, ya, b, wb, yb, o) => { if (busy(ab)) L.push({ k: key, t: "path", d: `M${a} ${ya}L${a + wa} ${ya}L${b + wb} ${yb}L${b} ${yb}Z`, c: "bd-solid", tone, o, ...move(ab) }); };
       L.push({ k: "gpu", t: "area", x: G.x, y: G.buf - 12, w: G.w, h: G.core - G.buf + (small ? 46 : 52), r: 12, c: "is-soft" });
@@ -181,13 +184,15 @@
       last = f;
       const worked = sum(jobs.map((j) => Math.max(0, Math.min(j.run[1], c.t1) - Math.min(j.run[0], c.t1))));
       show([["one stream", ms(T1)], ["three streams", ms(T3), "is-ok"], ["busy cores", c.t1 ? percent(worked / c.t1) : "?"]]);
-      const slow = Math.max(IN, kernel, OUT), name = slow === kernel ? "the kernel" : "the copy to the GPU", each = fixed(IN + kernel + OUT, 0);
-      ui.setCaption(f.i === 0 ? `The GPU has only a little memory, so the array goes through it in parts. For one part, a copy takes about ${ms(IN)}, and the kernel takes ${ms(kernel)}.`
-        : view === "one" ? (f.end ? `Each part needs ${each} ms, and all ${k} parts need **${ms(T1)}**. At any time, only one of the three rows is busy.` : "Everything is in one stream. So a part goes to the GPU, through the kernel and back, and only then the next part starts.")
-          : f.end ? `With three streams, this takes **${ms(T3)}**. Once the pipeline is full, a part is done every ${ms(slow)}, and this is the time of the slowest step, ${name}.`
-            : "Each buffer has its own stream now. While the kernel works on one part, the next one comes in, and the results of the last one leave.");
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 1000, draw);
+    function say(f) {
+      const slow = Math.max(IN, kernel, OUT), name = slow === kernel ? "the kernel" : "the copy to the GPU";
+      if (f.i === 0) return `The array doesn't fit into the memory of the GPU and must therefore pass through it in parts. For one part, a copy takes about ${ms(IN)} and the kernel ${ms(kernel)}.`;
+      if (view === "one") return f.end ? `Every part takes ${ms(IN + kernel + OUT)}, which adds up to **${ms(all(1))}** for all ${k} of them. Only one of the three rows is ever busy, although the GPU could work on all three at once.` : "With a single stream, everything happens one after the other. A part goes to the GPU, through the kernel and back before the next one can start.";
+      return f.end ? `With three streams, we're done after only **${ms(all(3))}**. Once all three rows are busy, another part is finished every ${ms(slow)}, the time of the slowest step, ${name}.` : "Now every buffer has a stream of its own. While the kernel works on one part, the next one is already coming in and the results of the previous one are leaving.";
+    }
+    player = film(fig, scenes(), 1000, draw, say);
     const ui2 = tools(ui);
     ui2.slider("Parts", { min: 3, max: 16, value: k }, (v) => { k = v; swap(player, scenes()); });
     ui2.slider("Kernel", { min: Math.log2(5), max: Math.log2(90), step: 0.01, value: Math.log2(kernel), format: (v) => ms(Math.abs(v - Math.log2(KERNEL)) < 0.05 ? KERNEL : 2 ** v) }, (v) => { kernel = Math.abs(v - Math.log2(KERNEL)) < 0.05 ? KERNEL : 2 ** v; swap(player, scenes()); });
@@ -200,7 +205,7 @@
   register("cut-the-runs", (fig) => {
     const R = 5, LENGTH = [56, 44, 60, 48, 52];
     let view = "random", seed = 48003, m = 0, x = null, player = null, last = null, runs = [], total = 0, plan = null;
-    const ui = frame(fig, { title: "Where do we have to cut the runs?", tabs: [["random", "Different keys"], ["equal", "Many equal keys"]], tab: view, onTab: (v) => { view = v; renew(); change(player, scenes()); } });
+    const ui = frame(fig, { title: "The right place for the cuts", tabs: [["random", "Different keys"], ["equal", "Many equal keys"]], tab: view, onTab: (v) => { view = v; renew(); change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 388 : 384, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const G = small ? { x: 34, p: 5.75, top: 145, step: 33, h: 21, count: 420, bits: 92, bp: 26, by: 22, sx: 12, sw: 406, sy: 74, sum: 342 } : { x: 66, p: 11.4, top: 134, step: 37, h: 24, count: 800, bits: 118, bp: 30, by: 26, sx: 420, sw: 400, sy: 26, sum: 346 };
     const below = (run, v) => { let a = 0, b = run.length; while (a < b) { const q = (a + b) >> 1; if (run[q] < v) a = q + 1; else b = q; } return a; };
@@ -255,16 +260,26 @@
       board.draw(L, instant);
       last = f;
       show([["before the cuts", all, good ? "is-ok" : over ? "is-bad" : ""], ["wanted", m], ["searches", mine ? R : f.step === 0 ? 0 : (f.step === 1 ? b.i + 1 : 8) * R]]);
-      const s = sum(counts), eq = sum(runs.map((q) => below(q, plan.key + 1) - below(q, plan.key)));
-      ui.setCaption(mine ? (s === m ? `Exactly ${m} keys are smaller than ${x}. So these cuts are right.` : s > m ? `${s} keys are smaller than ${x}. That's too many, so x has to become smaller.` : `Only ${s} keys are smaller than ${x}, and we need ${m}. ${sum(runs.map((q) => below(q, x + 1))) > m ? `But there are ${sum(runs.map((q) => below(q, x + 1) - below(q, x)))} keys that are equal to ${x}, so x can't be larger.` : "So x can be larger."}`)
-        : f.step === 0 ? `The next part of the result needs the ${m} smallest keys of all runs together. So we look for a key x that has ${m} smaller ones.`
-        : f.step === 1 ? `Bit ${8 - b.i}: we try x = ${b.t}. In all runs together, ${plural(b.s, "key is", "keys are")} smaller. ${b.ok ? (b.s === m ? "That's exactly right, so this bit is 1." : "That isn't too many, so this bit is 1.") : "That's too many, so this bit is 0."}`
-        : !plan.more.length ? `The result is x = ${plan.key}, and the keys before the cuts are the next part. Real keys have 32 bits, so we'd need 32 steps.`
-        : f.taken === 0 ? `With x = ${plan.key}, only ${s} keys are smaller. But ${plural(eq, "key is", "keys are")} equal to ${plan.key}, so with a larger x, there would be too many.`
-        : `So we also take ${plural(m - s, "key")} that ${m - s === 1 ? "is" : "are"} equal to ${plan.key}, first from the first run, then from the next one, until we have ${m}.`);
+      ui.setCaption(mine ? own() : say(f));
+    }
+    // What the cuts of the reader are like.
+    function own() {
+      const s = sum(runs.map((q) => below(q, x))), eq = sum(runs.map((q) => below(q, x + 1))) - s;
+      return s === m ? `Exactly ${plural(m, "key is", "keys are")} smaller than ${x}. These cuts are right.`
+        : s > m ? `With x = ${x}, there are ${plural(s, "key")} before the cuts. That's more than we need, and x must become smaller.`
+        : `With x = ${x}, there ${s === 1 ? "is" : "are"} only ${plural(s, "key")} before the cuts. ${s + eq > m ? `But as ${plural(eq, "key is", "keys are")} equal to ${x}, any larger x would give us too many.` : "We need more of them, and x can still become larger."}`;
+    }
+    function say({ step, b, taken }) {
+      const s = sum(plan.counts), eq = sum(runs.map((q) => below(q, plan.key + 1))) - s, n = m - s, from = plan.more.map(([r]) => `run ${r + 1}`);
+      if (step === 0) return `The next part of the result consists of the ${m === 1 ? "smallest key" : `${m} smallest keys`} of all runs together. To find ${m === 1 ? "it" : "them"}, we look for a key x with exactly ${plural(m, "smaller key")}.`;
+      if (step === 1 && !b.i) return `We start with the highest bit of x. For x = ${b.t}, a binary search in every run finds ${plural(b.s, "smaller key")} in total. ${b.ok ? (b.s === m ? "That's exactly right, and the bit stays 1." : "That isn't too many, and the bit stays 1.") : "That's too many, and the bit must be 0."}`;
+      if (step === 1) return `The other seven bits follow in the same way, from the highest to the lowest. A bit only stays 1 if at most ${plural(m, "key is", "keys are")} smaller than x.`;
+      if (!plan.more.length) return `With x = ${plan.key}, there are exactly ${plural(m, "key")} before the cuts, and these are the next part of the result. Real keys have 32 bits, and the search then takes 32 steps rather than 8.`;
+      if (!taken) return `The search ends with x = ${plan.key}, which has ${s ? `only ${plural(s, "smaller key")}` : "no smaller keys at all"}. Since ${plural(eq, "key is", "keys are")} equal to ${plan.key}, ${m === total ? "no x with 8 bits is large enough" : "the next larger x would already have too many"}.`;
+      return `We still need ${plural(n, "key that's", "keys that are")} equal to ${plan.key}, no matter which ${n === 1 ? "one. It comes" : "ones. They come"} from ${from[0]}${from.length > 1 ? ` first, then from ${from[1]}${from.length > 2 ? " and so on" : ""}, until we have all ${m}` : ""}.`;
     }
     renew();
-    player = film(fig, scenes(), 1000, draw);
+    player = film(fig, scenes(), 1000, draw, say);
     const ui2 = tools(ui);
     ui2.slider("Keys that we need (m)", { min: 1, max: total, value: m }, (v) => { m = v; x = null; solve(); swap(player, scenes()); });
     ui2.button("New runs", () => { seed++; renew(); change(player, scenes()); });
@@ -285,7 +300,7 @@
   register("border-timeline", (fig) => {
     const STEPS = 3, REST = 16, EDGE = 2.4;           // µs for the rows of a half, and for the rows at the border
     let view = "all", ratio = 0.5, cut = null, player = null, last = null;
-    const ui = frame(fig, { title: "What waits for what?", tabs: [["all", "All rows, then the exchange"], ["edge", "The border first"]], tab: view, onTab: (v) => { view = v; cut = null; change(player, scenes()); } });
+    const ui = frame(fig, { title: "Three steps on two GPUs", tabs: [["all", "All rows, then the exchange"], ["edge", "The border first"]], tab: view, onTab: (v) => { view = v; cut = null; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 660 : 860, H = small ? 366 : 350, board = new Board(ui, W, H, small ? { min: 660 } : {}), show = facts(ui.stage), F = small ? 12 : 13;
     const X0 = small ? 8 : 108, X1 = W - (small ? 8 : 14), ROW = small ? { k0: 66, l0: 142, l1: 206, k1: 282 } : { k0: 56, l0: 130, l1: 190, k1: 264 }, BAR = small ? 30 : 32, FOOT = small ? 326 : 308;
     /* The plan. `slow` is what takes longer than usual, so that a missing wait matters. */
@@ -316,10 +331,10 @@
     const scenes = () => { const end = plan(view, cut).end; return moments(end, 12, rate(), { intro: 1.6, rest: 6 }).map((f) => ({ ...f, film: `${view}${cut}` })); };
     const ARROWS = { 1: ["e0-1", "c0-1"], 2: ["first1", "c0-0"], 3: ["c0-1", "e1-2"], 4: ["c0-2", "last0"] };
     const TELL = {
-      1: "Now the link doesn't wait for GPU 0. If the kernel is a bit late, **the copy takes the old row**, and GPU 1 calculates with it.",
-      2: "Now the link doesn't wait for GPU 1. This GPU is still writing the first values of the plate, so **it writes over the row that has just arrived**.",
-      3: "Now GPU 1 doesn't wait for the link. If the copy takes longer this time, **the kernel reads the row before it has arrived**.",
-      4: "Now GPU 0 doesn't wait for its own copy. The program already changes the plate again, so **a mixture of old and new values arrives**.",
+      1: "The link no longer waits for GPU 0. If the kernel is a little late, **the copy takes the old row**, and GPU 1 calculates with outdated values.",
+      2: "The link no longer waits for GPU 1. This GPU is still writing the first values of the plate and **overwrites the row that has just arrived**.",
+      3: "GPU 1 no longer waits for the link. If the copy takes longer than usual, **the kernel reads the row before it has arrived**.",
+      4: "GPU 0 no longer waits for its own copy. The program is already changing the plate again, and **a mixture of old and new values arrives**.",
     };
 
     function draw(f, instant) {
@@ -368,12 +383,16 @@
       last = f;
       const each = (which) => { const Q = plan(which).list, a = which === "edge" ? "e0-" : "w0-"; return Q[`${a}2`].a - Q[`${a}1`].a; }, copy = REST * ratio;
       show([["a step, all rows first", nb(`${fixed(each("all"), 1)} µs`)], ["a step, the border first", nb(`${fixed(each("edge"), 1)} µs`), "is-ok"], ["a copy", nb(`${fixed(copy, 1)} µs`)]]);
-      ui.setCaption(cut ? TELL[cut]
-        : !edge ? (f.i === 0 ? "Two GPUs do three steps of the plate. After each step, both of them send the row at their border to the other one." : `Each GPU calculates all of its rows and then waits for the row of the other one. So the copy makes every step longer, by ${nb(`${fixed(copy, 0)} µs`)}.`)
-          : f.end ? `${copy <= REST ? "The copies are done before the other rows, so they cost nothing." : "The other rows aren't enough to cover such a long copy, so the GPUs still have to wait."} The arrows show what waits for what. Click on one of the four numbers, and this wait is missing.`
-            : "Now the rows at the border come first. During the copy, the GPU calculates its other rows, and the next step can begin right after them.");
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 1000, draw);
+    function say(f) {
+      const copy = REST * ratio, long = copy > REST;
+      if (cut) return TELL[cut];
+      if (view === "all") return f.i === 0 ? "Our two GPUs calculate three steps of the plate. After every step, both of them send the row at their border to the other one." : `A GPU first calculates all of its rows and then waits for the row from the other side. Every step therefore takes ${nb(`${fixed(copy, copy % 1 ? 1 : 0)} µs`)} longer, the time of a copy.`;
+      return !f.end ? `The rows at the border now come first. While they're on their way, the GPU calculates all the other rows, ${long ? "but this time, the copy takes even longer" : "and the next step can begin right after them"}.`
+        : `${long ? "The other rows can't cover such a long copy, and the GPUs still have to wait." : "Since the copies are finished before the other rows, the exchange no longer costs us anything."} The arrows show what waits for what. Click on a number to remove this wait.`;
+    }
+    player = film(fig, scenes(), 1000, draw, say);
     tools(ui).slider("Copy", { min: 0.1, max: 2, step: 0.05, value: ratio, format: (v) => nb(`${fixed(REST * v, 1)} µs`) }, (v) => { ratio = v; cut = null; swap(player, scenes()); });
     board.pick((k) => { const n = /^a(\d)$/.exec(k); if (!n) return; cut = cut === +n[1] ? null : +n[1]; if (cut) change(player, scenes()); else swap(player, scenes()); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
@@ -385,7 +404,7 @@
   register("message-cost", (fig) => {
     const LAPTOP = { alpha: MEASURED.alpha, rate: MEASURED.rate };
     let q = { ...LAPTOP }, m = 44e3, which = "laptop", player = null, last = null;
-    const ui = frame(fig, { title: "How long does a message take?" });
+    const ui = frame(fig, { title: "The cost of a message" });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 384 : 382, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13, MAX = 64e6;
     const C = chart({ k: "c", x: small ? 44 : 70, y: 48, w: small ? 374 : 762, h: small ? 236 : 236, xs: [1, MAX], ys: [1, 1e4], logx: true, logy: true, xt: small ? [1, 1e3, 1e6] : [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7], yt: [1, 10, 100, 1000, 10000], xf: (v) => (v === 1 ? "1 byte" : size(v)), yf: (v) => (v >= 1000 ? `${v / 1000} ms` : `${v} µs`), xname: "" });
     const [CX, CW, CY, CH] = [C.X(1), C.X(MAX) - C.X(1), C.Y(1e4), C.Y(1) - C.Y(1e4)], BY = small ? 346 : 344, BX = small ? 12 : 70, BW = small ? 406 : 762;
@@ -418,16 +437,20 @@
       board.draw(L, instant);
       last = f;
       show([["latency", nb(`${two(q.alpha)} µs`)], ["bandwidth", nb(`${two(q.rate)} GB/s`)], ["half latency, half bytes", whole(half)]]);
-      const far = Math.max(...MEASURED.sizes.map((b, i) => Math.abs((q.alpha + bytes(b)) / MEASURED.times[i] - 1)));
-      ui.setCaption(share > 0.9 ? `For a message with ${label}, ${share > 0.99 ? "almost **the whole time**" : `**${percent(share)}** of the time`} is the latency. It could be a lot longer, and it would hardly take more time.`
-        : share < 0.1 ? `For a message with ${label}, the latency is only **${percent(share)}** of the time. A message that's twice as long takes twice the time.`
-        : Math.abs(share - 0.5) < 0.012 ? `At **${label}**, the latency and the bytes take the same time. ${which === "laptop" ? "The two numbers of our laptop fit all seven points well." : which === "model" ? "These are the numbers that we use in the rest of this chapter." : `The curve misses the measured points by up to ${percent(far)}.`}`
-        : `A message with ${label} takes ${time(now)}, and the latency is **${percent(share)}** of this. ${which === "own" ? "You can drag both ends of the curve." : "If you drag the two ends of the curve, you get another link."}`);
+      ui.setCaption(say(which, q, m));
+    }
+    function say(name, link, v) {
+      const flow = (b) => b / (1000 * link.rate), t = link.alpha + flow(v), share = link.alpha / t, label = whole(v), far = Math.max(...MEASURED.sizes.map((b, i) => Math.abs((link.alpha + flow(b)) / MEASURED.times[i] - 1)));
+      return share > 0.99 ? `Of the time for ${label}, practically everything is latency. The message could be a lot longer without taking noticeably more time.`
+        : share > 0.9 ? `At ${label}, the latency makes up **${percent(share)}** of the time. A message with twice as many bytes takes only a little longer.`
+        : share < 0.1 ? `At ${label}, the latency makes up only **${percent(share)}** of the time. From here on, a message with twice as many bytes takes nearly twice as long.`
+        : Math.abs(share - 0.5) < 0.012 ? `At **${label}**, the latency and the bytes take equally long. ${name === "laptop" ? `With only two numbers, the curve fits all seven measurements to within ${percent(far)}.` : name === "model" ? "We'll use these round numbers in the rest of the chapter." : `This curve misses the measurements by up to ${percent(far)}.`}`
+        : `A message with ${label} takes ${time(t)}, with the latency making up **${percent(share)}** of this time. ${name === "own" ? "Both ends of the curve can be dragged." : "You get a different link by dragging the ends of the curve."}`;
     }
     const settle = () => { player.touched = true; player.pause(); draw({}, true); }, scene = (name, v) => ({ name, m: v, hold: 1 });
     const use = (name) => { which = name; if (name !== "own") q = { ...(name === "laptop" ? LAPTOP : MODEL) }; link.set(name); };
     const link = tools(ui).toggle("Link", [["laptop", "our laptop"], ["model", "the model of this chapter"]], which, (v) => { which = v; q = { ...(v === "laptop" ? LAPTOP : MODEL) }; player.touched = true; player.pause(); draw({}, false); });
-    player = film(fig, [scene("laptop", 64), scene("laptop", MEASURED.alpha * 1000 * MEASURED.rate), scene("laptop", 4e6), scene("model", MODEL.alpha * 1000 * MODEL.rate)], 4600, (f, instant) => { if (f.name) { use(f.name); m = f.m; } draw(f, instant); });
+    player = film(fig, [scene("laptop", 64), scene("laptop", MEASURED.alpha * 1000 * MEASURED.rate), scene("laptop", 4e6), scene("model", MODEL.alpha * 1000 * MODEL.rate)], 4600, (f, instant) => { if (f.name) { use(f.name); m = f.m; } draw(f, instant); }, (f) => say(f.name, f.name === "laptop" ? LAPTOP : MODEL, f.m));
     board.drag((k, x, y, phase) => {
       if (phase === "end") return;
       if (k === "size") m = at(x);
@@ -446,7 +469,7 @@
      second one, each GPU that has the data sends it on. The drawing can also be a tree, in which the time goes down. */
   register("broadcast-tree", (fig) => {
     let view = "line", form = "circle", p = 16, root = 0, m = 4e6, player = null, last = null;
-    const ui = frame(fig, { title: "Who sends the data?", tabs: [["line", "One after the other"], ["tree", "Tree"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "A broadcast to all GPUs", tabs: [["line", "One after the other"], ["tree", "Tree"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 490 : 412, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const G = small ? { x: 215, y: 158, r: 120, x0: 12, x1: 418, wide: 382, top: 26, tall: 252, c1: 326, c2: 468 } : { x: 206, y: 210, r: 164, x0: 470, x1: 846, wide: 360, top: 34, tall: 346, c1: 66, c2: 368 };
     const node = (i) => (root + i) % p, steps = () => (view === "line" ? p - 1 : rounds(p));
@@ -496,13 +519,17 @@
       last = f;
       const senders = sent.filter((q) => q > 0).length, have = got.filter((g) => g <= now).length;
       show([["have the data", `${have} of ${p}`, have === p ? "is-ok" : ""], ["messages", now ? list.filter((q) => q[2] <= now).length : 0], ["GPUs that have sent something", senders]]);
-      const end = f.r > S, n = list.filter((q) => q[2] === f.r).length;
-      ui.setCaption(f.r === 0 ? `GPU ${root} has the data, and all the others need it too. A message with ${size(m)} takes ${time(T)} in our model.`
-        : view === "line" ? (end ? `GPU ${root} has sent **${plural(p - 1, "message")}**, one after the other, and this takes **${time(all)}**. ${p > 2 ? "The other GPUs have only received something." : ""}` : `GPU ${root} sends the data to GPU ${node(list[f.r - 1][1])}. The GPUs that already have it don't help.`)
-          : end ? `After ${plural(S, "step")}, all ${p} GPUs have the data, and this takes **${time(COST.tree(p, m), all)}**. There are still ${plural(p - 1, "message")}, but ${S < p - 1 ? "many of them are on their way at the same time" : "with so few GPUs, a tree doesn't help"}.`
-            : f.r === 1 ? `In the first step, it's the same: GPU ${root} sends the data to GPU ${node(1)}.` : `In step ${f.r}, all GPUs that have the data send it on. These are ${plural(n, "message")} at the same time, and now ${have} GPUs have it.`);
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 1000, draw);
+    function say({ r }) {
+      const S = steps(), end = r > S, whole = COST.line(p, m), few = S === p - 1;
+      if (!r) return `So far, only GPU ${root} has the data that all the others need. In our model, a message with ${size(m)} takes ${time(send(m))}.`;
+      if (view === "line") return p === 2 ? `With only two GPUs, a single message is enough. The broadcast takes **${time(whole)}**.`
+        : end ? `With all ${p - 1} messages coming from GPU ${root}, one after the other, the broadcast takes **${time(whole)}**. None of the other GPUs ever sends anything.` : `GPU ${root} sends the data to one GPU after the other. The ones that already have a copy could help, but they don't.`;
+      return end ? (few ? `With so few GPUs, the tree doesn't help yet. The broadcast takes **${time(COST.tree(p, m), whole)}**, just as long as with one message after the other.` : `There are still ${p - 1} messages, but many of them are on their way at the same time. The broadcast needs only ${word(S)} steps and takes **${time(COST.tree(p, m), whole)}**.`)
+        : r === 1 ? `The first step is the same as before, with GPU ${root} sending the data to GPU ${node(1)}. But now there are two GPUs that can pass it on.` : "All GPUs that already have the data send it on at the same time. In this way, their number can double with every step.";
+    }
+    player = film(fig, scenes(), 1000, draw, say);
     const ui2 = tools(ui), renew = () => swap(player, scenes());
     ui2.toggle("Drawing", [["circle", "circle"], ["tree", "tree"]], form, (v) => { form = v; player.touched = true; player.pause(); draw(player.frames[player.i], false); });
     ui2.slider("GPUs", { min: 2, max: 32, value: p }, (v) => { p = v; root = Math.min(root, p - 1); renew(); });
@@ -516,7 +543,7 @@
      each GPU sends one piece to the next one in each step. The states are calculated step by step with the rule of the chapter. */
   register("ring-all-reduce", (fig) => {
     let view = "ring", p = 6, m = 32e6, player = null, last = null, states = [];
-    const ui = frame(fig, { title: "How do all GPUs get all sums?", tabs: [["ring", "Ring"], ["loop", "With one loop"], ["over", "Over GPU 0"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "Three ways to add up the arrays", tabs: [["ring", "Ring"], ["loop", "With one loop"], ["over", "Over GPU 0"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 486 : 430, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const G = small ? { x: 215, y: 166, rx: 158, ry: 122, cx: 30, cw: 390, cy: 372, row: 11 } : { x: 288, y: 216, rx: 216, ry: 158, cx: 640, cw: 206, cy: 96, row: 21 };
     const mod = (a) => ((a % p) + p) % p;
@@ -558,7 +585,7 @@
       });
       // Which links are busy: a row for each GPU that sends, over the time in the model.
       const T = { ring: COST.ring(p, m), loop: p * COST.ring(p, m), over: COST.over(p, m) }, most = Math.max(T.loop, T.over), X = (t) => G.cx + (G.cw * t) / most, cell = view === "ring" ? send(m / p) : view === "loop" ? p * send(m / p) : send(m), Y = (g) => G.cy + G.row * g;
-      text("ct", small ? 12 : G.cx - 50, G.cy - (small ? 22 : 34), small ? "the links of the GPUs, and when they're busy" : "links that are busy", { c: "is-strong" });
+      text("ct", small ? 12 : G.cx - 50, G.cy - (small ? 22 : 34), small ? "when the link of a GPU is busy" : "when the links are busy", { c: "is-strong" });
       range(p, (g) => { text(`g${g}`, G.cx - 8, Y(g) + 1, small ? String(g) : `GPU ${g}`, { a: "end", f: small ? 11 : 12 }); L.push({ k: `r${g}`, t: "area", x: G.cx, y: Y(g) - G.row / 2 + 1, w: G.cw, h: G.row - 2, r: 2, c: "bd-solid", tone: EMPTY, o: 0.6 }); });
       range(i, (q) => { const s = states[q + 1], t0 = cell * q, seen = new Set(); for (const e of s.sends) { if (seen.has(e.from)) continue; seen.add(e.from); const a = view === "loop" ? t0 + e.order * send(m / p) : t0, b = a + (view === "loop" ? send(m / p) : cell), fresh = live && q === i - 1; L.push({ k: `t${q}-${e.from}`, t: "area", x: X(a), y: Y(e.from) - G.row / 2 + 1, w: Math.max(0.8, X(b) - X(a) - (X(b) - X(a) > 4 ? 1 : 0.3)), h: G.row - 2, r: 1.5, c: "bd-solid", tone: HUE[e.from], ...(fresh ? { start: [X(a), Y(e.from) - G.row / 2 + 1, 0, G.row - 2], time: view === "loop" ? each * 0.92 : 0.85, ease: "io", delay: view === "loop" ? each * e.order : 0 } : {}) }); } });
       const foot = Y(p - 1) + G.row / 2 + 3;
@@ -567,16 +594,20 @@
       board.draw(L, instant);
       last = f;
       const bytes = view === "over" ? null : (2 * (p - 1) * m) / p;
-      show([["step", `${i} of ${LAST()}`], ["GPUs with all sums", `${now.filter((q) => q.every((l) => l.length === p)).length} of ${p}`, i === LAST() ? "is-ok" : ""], ["each GPU sends", bytes ? size(Math.round(bytes)) : `up to ${size((p - 1) * m)}`, bytes ? "" : "is-bad"]]);
-      const first = `${word(p, true)} GPUs have an array each, with ${size(m)}. It's cut into ${word(p)} pieces, and a layer stands for the numbers of one GPU. At the end, every GPU needs all layers in all pieces.`;
-      ui.setCaption(f.i === 0 ? first
-        : view === "ring" ? (f.i > LAST() ? `After ${LAST()} steps, all GPUs have all sums. This takes **${time(T.ring, most)}**, and over GPU 0, it would take ${time(T.over, most)}.${T.ring > 0.7 * T.over ? " For such short arrays, the ring doesn't help much." : ""}`
-          : i <= HALF() ? (i === HALF() ? `After ${plural(HALF(), "step")}, each GPU has one piece with all ${word(p)} layers.` : "Each GPU sends one piece to the next GPU, which adds it to its own. All links are busy at the same time.")
-            : "Now the complete pieces go around the ring in the same way, and the GPUs only copy them.")
-        : view === "loop" ? (f.i > LAST() ? `The result is right, but only one link is busy at any time. So this takes **${time(T.loop, most)}**, ${word(p)} times as long as the ring.` : "Here, one loop starts a copy and also lets the next GPU wait for it. So GPU 1 can only send when it has the message from GPU 0, then GPU 2 can send, and so on.")
-          : f.i > LAST() ? `This takes **${time(T.over, most)}**. Only one link is busy at any time, and all messages begin or end at GPU 0.` : i <= HALF() ? "All arrays go to GPU 0, one after the other, and it adds them up. The other links have nothing to do." : "Then GPU 0 sends the sums back, also one after the other.");
+      show([["step", `${i} of ${LAST()}`], ["GPUs with all sums", `${now.filter((q) => q.every((l) => l.length === p)).length} of ${p}`, i === LAST() ? "is-ok" : ""], ["a GPU sends", bytes ? size(Math.round(bytes)) : `up to ${size((p - 1) * m)}`, bytes ? "" : "is-bad"]]);
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 1000, draw);
+    function say(f) {
+      const i = f.i, end = i > LAST(), T = { ring: COST.ring(p, m), loop: p * COST.ring(p, m), over: COST.over(p, m) }, most = Math.max(T.loop, T.over);
+      if (!i) return `The ${word(p)} GPUs start with an array of ${size(m)} each, cut into ${word(p)} pieces. A colour stands for the numbers of one GPU. In the end, all GPUs must have all colours in every piece.`;
+      if (view === "ring") return end ? (T.ring > 0.7 * T.over ? `All GPUs have all sums after ${word(LAST())} steps, which take **${time(T.ring, most)}**. For such short arrays, the ring hardly helps, as the way over GPU 0 takes ${T.ring > 0.995 * T.over ? "just as long" : time(T.over, most)}.` : `All GPUs have all sums after ${word(LAST())} steps, which take only **${time(T.ring, most)}**. Over GPU 0, the same result would take ${time(T.over, most)}.`)
+        : i < HALF() ? "Every GPU sends one piece to its neighbour, which adds it to its own. As all of them do this at once, no link is ever idle."
+        : i === HALF() ? `After ${word(HALF())} steps, every GPU has one piece with all ${word(p)} colours. The sums are complete, but each of them is still on a single GPU.`
+        : "Now the complete pieces go around the ring in the same way. This time, the GPUs merely copy them, since there's nothing left to add.";
+      if (view === "loop") return end ? `The sums are still right. But with only one link busy at any time, they take **${time(T.loop, most)}**, ${word(p)} times as long as in a proper ring.` : "Here, a single loop starts a copy and immediately makes the next GPU wait for it. GPU 1 can only send when it has the message from GPU 0, then comes GPU 2, and so on.";
+      return end ? `This takes **${time(T.over, most)}**, with GPU 0 taking part in every single message. No matter how many GPUs we add, only one link is ever busy.` : i <= HALF() ? "All arrays go to GPU 0, which adds them up. As it can only receive one message at a time, the other GPUs must wait for their turn." : "Then GPU 0 sends the sums back to one GPU after the other, while all the other links are idle again.";
+    }
+    player = film(fig, scenes(), 1000, draw, say);
     const ui2 = tools(ui);
     ui2.slider("GPUs", { min: 3, max: 8, value: p }, (v) => { p = v; swap(player, scenes()); });
     ui2.slider("Array", { min: 0, max: SIZES.length - 1, value: SIZES.indexOf(m), format: (v) => size(SIZES[v]) }, (v) => { m = SIZES[v]; swap(player, scenes()); });
@@ -589,7 +620,7 @@
   register("broadcast-pieces", (fig) => {
     const P = 8, TONES = 14, KMAX = 200;
     let view = "chain", k = 8, m = 32e6, player = null, last = null, shown = "";
-    const ui = frame(fig, { title: "What happens if we cut the data?", tabs: [["chain", "Chain"], ["pieces", "Pieces for all"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "A broadcast in pieces", tabs: [["chain", "Chain"], ["pieces", "Pieces for all"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 452 : 432, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const G = small ? { x: 50, w: 302, bx: 362, bw: 62, top: 50, row: 27, big: 13, thin: 5 } : { x: 74, w: 660, bx: 754, bw: 92, top: 50, row: 28, big: 14, thin: 5.5 };
     const KY = small ? 324 : 322, KH = small ? 90 : 76, Y = (g) => G.top + G.row * g, T1 = () => COST.chain(P, m, MODEL, 1), X = (t) => G.x + (G.w * t) / T1(), total = () => (view === "chain" ? COST.chain(P, m, MODEL, k) : COST.pieces(P, m));
@@ -641,7 +672,7 @@
       if (view === "pieces") { const x = X(range(3, (i) => MODEL.alpha + (m / 2 ** (i + 1)) / (1000 * MODEL.rate)).reduce((a, b) => a + b, 0)); if (c.t1 >= T * 0.4 && !small) { L.push({ k: "part", t: "line", x, y: Y(0) - 14, x2: x, y2: foot, c: "is-dash", w: 1.4 }); } }
       // The time of the chain over the number of pieces.
       const chain = view === "chain", kt = (q) => COST.chain(P, m, MODEL, q), high = Math.max(kt(1), kt(KMAX), COST.pieces(P, m)) * 1.04, KX = (q) => G.x + ((small ? 372 : 772) * Math.log(q)) / Math.log(KMAX), KT = (t) => KY + KH - (KH * t) / high, b = best(), pts = range(61, (i) => { const q = KMAX ** (i / 60); return [KX(q), KT(kt(q))]; });
-      text("kt", small ? 12 : G.x, KY - 13, "the time of the chain, for each number of pieces", { c: "is-strong" });
+      text("kt", small ? 12 : G.x, KY - 13, "the time of the chain, by the number of pieces", { c: "is-strong" });
       L.push({ k: "kb", t: "line", x: KX(1), y: KY + KH, x2: KX(KMAX), y2: KY + KH, c: "is-axis" }, ...curve("kc", pts, chain ? "is-c2" : "is-c7", { w: chain ? 3 : 2, g: chain ? 0.05 : 0 }));
       [1, 10, 100, 200].forEach((q) => text(`kx${q}`, KX(q), KY + KH + 13, String(q), { a: "middle", c: "is-tick", f: 12 }));
       L.push({ k: "bp", t: "line", x: KX(b), y: KT(kt(b)) + 5, x2: KX(b), y2: KY + KH, c: "is-ok is-dash", w: 1.6 }); if (!chain || k !== b) text("bt", clamp(KX(b), KX(1) + 34, KX(KMAX) - 34), KT(kt(b)) - (chain && Math.abs(KX(k) - KX(b)) < 60 ? 27 : 15), `best: ${b}`, { a: "middle", c: "is-num is-ok is-over", f: 13 });
@@ -650,20 +681,26 @@
       board.draw(L, instant);
       last = f;
       show([[chain ? "steps" : "steps", chain ? P - 2 + k : 10], ["time", time(T, like), chain && k === b ? "is-ok" : ""], ["latency", percent(((chain ? P - 2 + k : 10) * MODEL.alpha) / T)]]);
-      ui.setCaption(chain ? (f.i === 0 ? `GPU 0 has ${size(m)}, cut into ${plural(k, "piece")}. It sends them only to GPU 1, which sends them on to GPU 2, and so on.`
-        : k === 1 ? `With a single piece, each GPU has to wait until the one before it has everything. These are ${P - 1} long steps, and they take **${time(T, like)}**.`
-        : !f.end ? "GPU 1 doesn't wait until it has all pieces. It sends the first one on while the second one arrives, and so do all the others."
-        : k === b ? `With **${plural(k, "piece")}**, it takes only **${time(T, like)}**. With fewer pieces, they are longer, and with more pieces, there's more latency.` : k > b ? `With ${k} pieces, it takes **${time(T, like)}**. There are so many of them that the latency alone is ${percent(((P - 2 + k) * MODEL.alpha) / T)} of the time.` : `With ${k} pieces, it takes **${time(T, like)}**. The last GPU still has to wait for ${P - 1} long messages, so more pieces would be better.`)
-        : f.i === 0 ? `Now the data has eight pieces, one for each GPU. GPU 0 gives half of them to GPU 4, then both give away half of what they have, and so on.`
-        : !f.end ? "After three steps, each GPU has a piece of its own. Then all pieces go around a ring, and all links are busy." : `This takes **${time(T, like)}**. The best chain needs ${time(kt(b), like)}${COST.pieces(P, m) < kt(b) ? ", so here, the pieces for all are faster" : ", so for such long data, the chain is faster"}.`);
+      ui.setCaption(say(f));
       slider.el.hidden = !chain;
+    }
+    function say(f) {
+      const T = total(), like = T1(), b = best(), t = `**${time(T, like)}**`, chain = COST.chain(P, m);
+      if (view === "pieces") return f.i === 0 ? "Here, the data is cut into eight pieces, one per GPU. GPU 0 gives half of them to GPU 4, then both GPUs give away half of what they have, and so on."
+        : !f.end ? "After three steps, every GPU has a piece of its own. From then on, the pieces go around in a ring, which keeps all links busy." : `The broadcast takes ${t}. For ${size(m)}, this is ${T < chain ? "faster" : "slower"} than the best chain, which takes ${time(chain, like)}.`;
+      if (f.i === 0) return k === 1 ? `GPU 0 sends its ${size(m)} in a single piece, but only to GPU 1. From there, they go on to GPU 2 and so on, down to the end of the chain.` : `GPU 0 has ${size(m)}, cut into ${k} pieces. It sends them only to GPU 1, which passes them on to GPU 2 and so on, down to the end of the chain.`;
+      if (k === 1) return b === 1 ? `Every GPU must wait until the one before it has everything. For so little data, a single piece is still the best choice, with a total of ${t}.` : `With a single piece, every GPU must wait until the one before it has everything. This adds up to ${word(P - 1)} long steps, which take ${t}.`;
+      return !f.end ? "GPU 1 doesn't wait for the last piece. It passes the first one on while the second one is still arriving, and all the other GPUs do the same."
+        : k === b ? `The broadcast takes ${t}, and no other number of pieces is faster. Longer pieces would arrive too late, while more of them would cost us too much latency.`
+        : k > b ? `With ${k} pieces, the broadcast takes ${t}. That's already too many, as every additional piece costs us more latency than it saves.`
+        : `With ${k} pieces, the broadcast takes ${t}. The last GPU still has to wait for ${word(P - 1)} long messages until its first piece arrives, and shorter ones would help.`;
     }
     let slider = null;
     const ui2 = tools(ui), renew = () => swap(player, scenes());
     slider = ui2.slider("Pieces", { min: 0, max: Math.log(KMAX), step: 0.01, value: Math.log(k), format: () => String(k) }, (v) => { k = clamp(Math.round(Math.exp(v)), 1, KMAX); slider.set(v); renew(); });
     ui2.slider("Data", { min: 2, max: SIZES.length - 1, value: SIZES.indexOf(m), format: (v) => size(SIZES[v]) }, (v) => { m = SIZES[v]; renew(); });
     const bestButton = ui2.button("Best number", () => { k = Math.min(KMAX, best()); slider.set(Math.log(k)); change(player, scenes()); });
-    player = film(fig, scenes(), 1000, (f, instant) => { bestButton.hidden = view !== "chain"; draw(f, instant); });
+    player = film(fig, scenes(), 1000, (f, instant) => { bestButton.hidden = view !== "chain"; draw(f, instant); }, say);
     board.drag((key, x, y, phase) => { if (phase === "end") return; if (phase === "start") { player.touched = true; player.pause(); } k = clamp(Math.round(KMAX ** clamp((x - G.x) / (small ? 372 : 772), 0, 1)), 1, KMAX); slider.set(Math.log(k)); renew(); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
@@ -676,7 +713,7 @@
       reduce: [["over", "over GPU 0", "is-c7", "var(--vz-c7)"], ["double", "recursive doubling", "is-c1", "var(--vz-c1)"], ["ring", "ring", "is-c2", "var(--vz-c2)"]],
     };
     let what = "broadcast", p = 8, q = { ...MODEL }, m = 4, player = null, last = null;
-    const ui = frame(fig, { title: "Which way for which size?", tabs: [["broadcast", "Broadcast"], ["reduce", "All-reduce"]], tab: what, onTab: (v) => { what = v; player.touched = true; player.pause(); draw({}, false); } });
+    const ui = frame(fig, { title: "The fastest way for every size", tabs: [["broadcast", "Broadcast"], ["reduce", "All-reduce"]], tab: what, onTab: (v) => { what = v; player.touched = true; player.pause(); draw({}, false); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 408 : 408, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13, MAX = 1e10, DECADES = 6;
     const [CX, CY, CW, CH] = small ? [46, 46, 374, 226] : [64, 46, 782, 236], BY = small ? 324 : 330;
     const X = (v) => CX + (CW * Math.log(v)) / Math.log(MAX), cost = (w, v) => COST[w](p, Math.max(1, v), q), ways = () => WAYS[what].slice(1), fastest = (v) => ways().reduce((a, b) => (cost(b[0], v) < cost(a[0], v) * (1 - 1e-9) ? b : a));
@@ -712,15 +749,25 @@
       last = f;
       const won = fastest(m);
       show([...B.map((b) => [`${b.from[1]} → ${b.to[1]}`, size(b.at)]), ["GPUs", comma(p)]]);
-      const second = ways().filter((w) => w[0] !== won[0]).reduce((a, b) => (cost(b[0], m) < cost(a[0], m) ? b : a)), gain = cost(second[0], m) / cost(won[0], m), t = time(cost(won[0], m));
-      ui.setCaption(p === 2 && what === "broadcast" ? "With two GPUs, there's only one message to send, so there's nothing to choose. The pieces for all would send it in two halves."
-        : what === "broadcast" ? { tree: `For ${label}, the **tree** is the fastest way with ${t}. It has only ${plural(rounds(p), "step")}, and for short data, only the latency matters.`, pieces: `For ${label}, the **pieces** are the fastest way with ${t}. The data is already too long for a tree, and the chain would have too many steps.`, chain: `For ${label}, the **chain** is the fastest way with ${t}, although it has ${comma(pieces(p, m, q))} pieces. The data goes over each link only once.` }[won[0]]
-          : won[0] === "double" ? `For ${label}, **recursive doubling** is the fastest way with ${t}. It needs only ${plural(rounds(p), "step")}, but in each of them, the whole array goes over the link.` : `For ${label}, the **ring** is the fastest way with ${t}. It has ${comma(2 * (p - 1))} steps, but each GPU sends only about twice its own array.`);
-      void gain;
+      ui.setCaption(say({}));
+    }
+    // The caption for a scene of the film, or for what the reader has chosen.
+    function say(f) {
+      const old = [m, p];
+      if (f.m) { m = f.m; p = f.p; }
+      const w = fastest(m)[0], head = (name) => `For ${size(m)}, ${name} the fastest way with ${time(cost(w, m))}.`;
+      const s = p === 2 && what === "broadcast" ? "With only two GPUs, a single message does the job, both in the tree and in the chain. The pieces would merely cut this message in two."
+        : w === "tree" ? `${head("the **tree** is")} With only ${word(rounds(p))} steps, it pays less for the latency than any other way.`
+        : w === "pieces" ? `${head("the **pieces** are")} The data is already too long for the tree, which sends all of it in every step, but not yet long enough for the chain.`
+        : w === "chain" ? `${head("the **chain** is")} No GPU sends the data more than once, which makes up for the ${comma(p - 2 + pieces(p, m, q))} steps.`
+        : w === "double" ? `${head("**recursive doubling** is")} The GPUs exchange their sums in pairs and need only ${p === 2 ? "one step" : `${word(rounds(p))} steps`} for this.`
+        : `${head("the **ring** is")} It takes ${comma(2 * (p - 1))} steps, but in all of them together, a GPU sends less than twice its own array.`;
+      [m, p] = old;
+      return s;
     }
     const settle = () => { player.touched = true; player.pause(); draw({}, true); }, scene = (v, g) => ({ m: v, p: g, hold: 1 });
     let gpus = null;
-    player = film(fig, [scene(4, 8), scene(64e3, 8), scene(4e6, 8), scene(1e9, 8), scene(4e6, 64)], 4600, (f, instant) => { if (f.m) { m = f.m; p = f.p; if (gpus) gpus.set(Math.log2(p)); } draw(f, instant); });
+    player = film(fig, [scene(4, 8), scene(64e3, 8), scene(4e6, 8), scene(1e9, 8), scene(4e6, 64)], 4600, (f, instant) => { if (f.m) { m = f.m; p = f.p; if (gpus) gpus.set(Math.log2(p)); } draw(f, instant); }, say);
     const ui2 = tools(ui);
     gpus = ui2.slider("GPUs", { min: 1, max: 10, value: Math.log2(p), format: (v) => comma(2 ** v) }, (v) => { p = 2 ** v; settle(); });
     ui2.slider("Latency", { min: 0, max: 2, step: 0.02, value: Math.log10(q.alpha), format: (v) => nb(`${two(10 ** v)} µs`) }, (v) => { q.alpha = Math.abs(v - 1) < 0.015 ? 10 : 10 ** v; settle(); });
@@ -738,7 +785,7 @@
   register("sort-in-parts", (fig) => {
     const K = 6, B = 3;                                               // parts, and buffers on the GPU
     let kind = "random", seed = 5, D = null, player = null;
-    const ui = frame(fig, { title: "How do we sort more than fits into the GPU?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 446 : 390, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const ui = frame(fig, { title: "Sorting more keys than the GPU can hold" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 446 : 390, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const EACH = small ? 320 : 700, N = K * EACH, PAD = small ? 5 : 7;
     const G = small ? { a: [8, 28, 414, 126], b: [8, 306, 414, 126], gpu: [4, 180, 422, 104], buffer: (i) => [12 + 139 * i, 214, 128, 62] } : { a: [12, 32, 342, 328], b: [506, 32, 342, 328], gpu: [374, 32, 112, 328], buffer: (i) => [382, 76 + 96 * i, 96, 68] };
     const order = shuffle(range(N), rng(1)), tones = range(K, (j) => ramp(j / (K - 1))), ghost = new Points(board, [0, 0, W, H], { palette: tones.map((c) => mix(c, 30)), size: small ? 1.6 : 1.9, arc: 0 }), points = new Points(board, [0, 0, W, H], { palette: tones, size: small ? 2 : 2.4, arc: 0.12 });
@@ -793,15 +840,18 @@
       if (out >= 0) L.push({ k: "slot", t: "area", x: across(b, out / K), y: b[1] + 2, w: (b[2] - 2 * PAD) / K, h: b[3] - 4, r: 3, c: "bd-solid", tone: "var(--vz-cur)", o: 0.12 });
       board.draw(L, instant);
       const over = f.pass === 0 ? 0 : f.pass === 3 ? 4 : (f.pass - 1) * 2 + (f.t ? (Math.min(f.t, K) + Math.max(0, f.t - 2)) / K : 0), sorted = f.pass === 3 ? K : f.pass === 2 ? Math.max(0, f.t - 2) : 0;
-      show([["pass", f.pass === 0 ? "–" : `${Math.min(2, f.pass)} of 2`], ["keys over the link", nb(`${over % 1 ? fixed(over, 1) : over} n`)], [first ? "runs" : "parts of the result", first ? `${f.pass ? Math.max(0, f.t - 2) : 0} of ${K}` : `${sorted} of ${K}`, sorted === K ? "is-ok" : ""]]);
-      ui.setCaption(f.pass === 0 ? "A point is a key, and larger keys are higher. There are n keys, but only a few parts of the array fit into the memory of the GPU."
-        : f.pass === 1 ? (f.t < K + 2 ? "First, each part goes to the GPU, is sorted there, and comes back as a run. During the sort, the next part is already on its way." : "Now there are six runs, and all keys have gone over the link twice. The first and the last step of the pipeline aren't full.")
-        : f.pass === 3 ? "Everything is sorted. All keys have gone over the link **four times**, and this is still true for an array with a hundred parts."
-        : f.t === 0 ? "The band contains the smallest keys of all runs together, exactly as many as a part has. They're at the beginning of the runs."
-        : kind === "equal" ? "There are many equal keys, so a band often ends in the middle of a step. Then the keys of the first runs come first." : kind === "wrong" ? "The largest keys were at the beginning. So now, almost all keys of a band come from the same run." : f.t < 3 ? "The band goes to the GPU, a short piece of each run. There, the pieces are sorted together." : "Each band becomes the next part of the result. The bands move up through the runs until nothing is left.");
+      show([["pass", f.pass === 0 ? "–" : `${Math.min(2, f.pass)} of 2`], ["trips over the link per key", over % 1 ? fixed(over, 1) : over], [first ? "runs" : "parts of the result", first ? `${f.pass ? Math.max(0, f.t - 2) : 0} of ${K}` : `${sorted} of ${K}`, sorted === K ? "is-ok" : ""]]);
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      if (f.pass === 0) return "Every point is a key, with the larger ones further up. The GPU only has room for a few parts of our array.";
+      if (f.pass === 1) return f.t < K + 2 ? "The first pass turns every part into a sorted run. While the GPU sorts one part, the next one is coming in and the previous one is on its way back." : `We now have ${word(K)} sorted runs on the host. What remains is to merge them, but together, they're too large for the GPU.`;
+      if (f.pass === 3) return "The array is sorted, and every key has gone over the link **four times**. This number would be the same for an array with a hundred parts.";
+      return f.t === 0 ? "The band marks the smallest keys of all runs together, just enough of them to fill one part. Since the runs are sorted, all these keys are at the beginning."
+        : kind === "equal" ? "With so many equal keys, a band often ends in the middle of a step. The keys of the first runs then go first." : kind === "wrong" ? "As the largest keys were at the beginning, nearly all keys of a band now come from the same run. The sort works just as well." : "The GPU puts all pieces in the band in order, and they become the next part of the result. Band by band, we move up through the runs until nothing is left.";
     }
     make();
-    player = film(fig, scenes(), 1000, draw);
+    player = film(fig, scenes(), 1000, draw, say);
     const ui2 = tools(ui), again = () => { make(); change(player, scenes()); };
     ui2.toggle("Keys", [["random", "random"], ["equal", "many equal"], ["wrong", "in the wrong order"]], kind, (v) => { kind = v; again(); });
     ui2.button("New keys", () => { seed++; again(); });
@@ -814,7 +864,7 @@
   register("sort-on-all-gpus", (fig) => {
     const P = 4, BYTES = 16e6;
     let view = "all", kind = "random", seed = 2, D = null, player = null, last = null;
-    const ui = frame(fig, { title: "How do the keys get to the right GPU?", tabs: [["all", "All-to-all"], ["over", "Over GPU 0"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "A sort on four GPUs", tabs: [["all", "All-to-all"], ["over", "Over GPU 0"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 352 : 398, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13, EACH = small ? 340 : 640, N = P * EACH, PAD = small ? 5 : 8;
     const G = small ? { x: 6, w: 99, gap: 7, y: 30, h: 196, cx: 52, cw: 366, cy: 266, row: 14 } : { x: 12, w: 188, gap: 9, y: 30, h: 254, cx: 70, cw: 590, cy: 326, row: 16 };
     const order = shuffle(range(N), rng(1)), box = (g) => [G.x + (G.w + G.gap) * g, G.y, G.w, G.h], points = new Points(board, [0, 0, W, H], { palette: HUE.slice(0, P), size: small ? 2.1 : 2.6, arc: 0.1 });
@@ -876,18 +926,24 @@
       last = { ...f, view };
       const used = steps.slice(0, step).reduce((a, list) => Math.max(a, ...list.map((e) => e[3])), 0);
       show([["keys on the right GPU", percent(right / N), right === N ? "is-ok" : ""], ["messages", steps.slice(0, step).reduce((a, q) => a + q.length, 0)], ["their time", time(used, used < 1000 ? 1 : 1000)]]);
-      const goal = kind === "wrong" ? "Here, all keys of a GPU belong to another one" : "";
-      ui.setCaption(f.do === "raw" ? "Four GPUs have 4 million keys each. At the end, GPU 0 should have the smallest ones, GPU 1 the ones after them, and so on."
-        : f.do === "sort" ? "First, each GPU sorts its own keys, all at the same time. A key keeps the colour of the GPU where it was at the beginning."
-        : f.do === "cut" ? "The three lines cut all runs at the same keys, so that each GPU gets as many keys as it had. The lowest ones go to GPU 0."
-        : f.do === "send" ? (goal ? `${goal}. So there are only two rounds, but the messages are four times as long.` : f.r === 1 ? "In the first round, each GPU sends a piece to the next one. So it sends one message and receives one message." : f.r === 2 ? "In the second round, each GPU sends a piece two places further." : "In the third round, the last pieces arrive. All links were busy the whole time.")
-        : f.do === "half" ? "Now each GPU has four sorted pieces, one from each GPU. It merges them in pairs." : f.do === "merge" ? "After the second merge, each GPU has a single sorted run."
-        : f.do === "come" ? "All keys go to GPU 0, one message after the other. So GPU 0 needs enough memory for all of them." : f.do === "alone" ? "GPU 0 sorts everything alone, and the others wait." : f.do === "go" ? "Then GPU 0 sends each of the others its part, again one after the other."
-        : over ? `The result is the same, but the messages have taken **${time(most)}**. ${spent ? `The all-to-all needs ${time(spent)}.` : "Here, all keys were already in the right place at the beginning."}`
-        : !spent ? "All keys were already on the right GPU, so there was nothing to send. Over GPU 0, they'd still make the whole trip." : `Together, the four fields are a single rising line. The messages have taken **${time(spent)}**, and over GPU 0, it would be ${time(most)}.`);
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      const spent = D.rounds.reduce((a, r) => a + T(r), 0), most = WHOLE();
+      if (f.do === "raw") return "Each of the four GPUs starts with 4 million keys. In the end, GPU 0 should have the smallest ones, GPU 1 the next ones, and so on.";
+      if (f.do === "sort") return "All GPUs sort their own keys at the same time. The colour of a key always tells us on which GPU it started.";
+      if (f.do === "cut") return "The three lines cut all runs at the same keys, in such a way that every GPU ends up with as many keys as before. The smallest ones go to GPU 0.";
+      if (f.do === "send") return kind === "wrong" ? "Here, all keys of a GPU belong to a single other one. This saves us a round, but the messages are four times as long."
+        : f.r === 1 ? "In the first round, every GPU sends a piece to the next one. At the same time, it receives a piece from the one before, and all links are busy." : "The other rounds follow the same pattern, with the pieces going two and then three places further.";
+      if (f.do === "half" || f.do === "merge") return "Every GPU now has four sorted pieces, one from each of the GPUs. After two rounds of merges, they're a single run.";
+      if (f.do === "come") return "All keys go to GPU 0, one message after the other. This only works if they fit into its memory.";
+      if (f.do === "alone") return "GPU 0 must sort all the keys by itself, while the other three have nothing to do.";
+      if (f.do === "go") return "Then GPU 0 sends the other three their part of the result, once again one after the other.";
+      if (view === "over") return `The result is the same, but the messages took **${time(most)}**. ${spent ? `The all-to-all needs only ${time(spent)} for them.` : "And yet, all keys had been on the right GPU from the beginning."}`;
+      return spent ? `From the left to the right, the four fields now form a single rising line. The messages took **${time(spent)}**, compared to ${time(most)} over GPU 0.` : "All keys were on the right GPU from the beginning, and there was nothing to send. Over GPU 0, they'd still have to make the whole trip.";
     }
     make();
-    player = film(fig, scenes(), 1000, draw);
+    player = film(fig, scenes(), 1000, draw, say);
     const ui2 = tools(ui), again = () => { make(); change(player, scenes()); };
     ui2.toggle("Keys", [["random", "random"], ["wrong", "on the wrong GPU"], ["place", "already in place"]], kind, (v) => { kind = v; again(); });
     ui2.button("New keys", () => { seed++; again(); });
@@ -940,7 +996,7 @@
   register("search-on-gpus", (fig) => {
     const PEOPLE = socialNetwork(12, 40000, 2), ROADS = roadNetwork(128, 128, 1), nets = [PEOPLE, ROADS], friends = range(PEOPLE.n, (v) => PEOPLE.first[v + 1] - PEOPLE.first[v]), starts = [range(PEOPLE.n).find((v) => friends[v] >= 3 && friends[v] <= 6), 64 * 128 + 64], BITMAP = nets.map((g) => g.n / 32);
     let p = 4, player = null, runs = [];
-    const ui = frame(fig, { title: "What do the GPUs have to send?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 392 : 440, board = new Board(ui, W, H), show = facts(ui.stage);
+    const ui = frame(fig, { title: "Two searches on several GPUs" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 392 : 440, board = new Board(ui, W, H), show = facts(ui.stage);
     const A = small ? { size: 200, x: [4, 226], y: 28, base: 372, high: 84, dot: [1.6, 1.8], line: 0.5, bar: 1.4 } : { size: 306, x: [54, 500], y: 26, base: 420, high: 66, dot: [2.4, 2.5], line: 0.6, bar: 2 };
     // The people with the most friends are in the middle, as in the figure of chapter 44, and the ones without friends are a ring around the others.
     const big = Float32Array.from(friends, (k) => (k ? 0.8 + 0.36 * Math.log2(1 + k) : 0.62)), place = [];
@@ -986,7 +1042,7 @@
       const strip = (g) => { let a = Infinity, b = 0; runs[1].owner.forEach((o, v) => { if (o === g) { a = Math.min(a, v); b = Math.max(b, v); } }); return A.y + (A.size * (a + b + 1)) / (2 * ROADS.n); };
       if (small) range(p, (g) => { const w = 418 / p; L.push({ k: `d${g}`, t: "dot", x: 14 + w * g, y: 244, r: 5, tone: HUE[g], c: "is-f" }); text(`g${g}`, 23 + w * g, 245, p > 4 ? String(g) : `GPU ${g}`, {}); });
       else range(p, (g) => { const y = strip(g); L.push({ k: `d${g}`, t: "dot", x: A.x[1] - 14, y, r: 5, tone: HUE[g], c: "is-f" }); text(`g${g}`, A.x[1] - 26, y + 1, `GPU ${g}`, { a: "end" }); });
-      const title = small ? ["nodes sent in each round, and the size of a bitmap"] : ["nodes sent", "in each", "round"];
+      const title = small ? ["nodes sent per round, and the size of a bitmap"] : ["nodes", "sent per", "round"];
       title.forEach((s, i) => text(`h${i}`, small ? 6 : W / 2 + 2, (small ? 268 : A.base - A.high + 8) + 15 * i, s, { a: small ? "start" : "middle" }));
       [0, 1].forEach((i) => {
         const y = Y(BITMAP[i]);
@@ -1000,18 +1056,467 @@
       board.draw(L, instant);
       const n = runs.map((q) => q.sent[r] || 0), all = runs.map((q) => sum(q.sent.slice(0, r + 1)));
       show([["round", f.end ? lastOf(1) : r], [small ? "sent now" : "nodes sent in this round", nb(`${comma(n[0])} and ${comma(n[1])}`)], [small ? "in all" : "sent in all", nb(`${comma(all[0])} and ${comma(all[1])}`)]]);
-      const edges = runs.map((q) => 100 * q.cut);
-      ui.setCaption(r === 0 ? `A node has the colour of the GPU that has its list. On the left, ${fixed(edges[0], 0)} % of the edges go to another GPU, and on the right, these are only ${fixed(edges[1], 1)} %.`
-        : f.end ? `On the left, the GPUs have sent **${comma(all[0])} nodes** in ${plural(lastOf(0), "round")}. On the right, there were only **${comma(all[1])}**, but in ${comma(lastOf(1))} rounds, and each of them has to wait for the messages.`
-        : r < f.peak ? "A line is a message: a GPU has found a node that belongs to another GPU, so it sends its number there."
-        : r === f.peak ? `In round ${r}, the GPUs send **${comma(most)} nodes** on the left. A bitmap for all people is only as long as a list of ${BITMAP[0]} nodes, so it would be better here.`
-        : r <= lastOf(0) ? "On the left, almost everyone has been found. On the right, a message only goes over a border now and then." : "The search on the left is over. On the right, most rounds send nothing or only a few nodes. These rounds are shown faster.");
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      const { r } = f, all = runs.map((q) => sum(q.sent)), edges = runs.map((q) => 100 * q.cut);
+      return r === 0 ? `A node has the colour of the GPU that owns it. In the social network, ${fixed(edges[0], 0)} % of the edges lead to another GPU, compared to only ${fixed(edges[1], 1)} % in the road network.`
+        : f.end ? `The social network had to send **${plural(all[0], "node")}**, but in only ${word(lastOf(0))} rounds. In the road network, there were just **${comma(all[1])}**, spread over ${comma(lastOf(1))} rounds that all have to wait for their messages.`
+        : r < f.peak ? "A line stands for a node that was found by one GPU but belongs to another. Its number must therefore be sent to the owner."
+        : r === f.peak ? `This is the largest round of the social network, with **${comma(runs[0].sent[r])} nodes** to send. A bitmap for all people would be no longer than a list of ${BITMAP[0]} nodes.`
+        : r <= lastOf(0) ? "In the social network, there's hardly anyone left to find. In the road network, the search has only just begun, and very few nodes cross a border." : "The search on the left is over, and the film goes faster from now on. In most rounds on the right, there are only a few nodes to send or none at all.";
     }
     // Nine invisible squares over each network, so that a click and the keyboard can choose another start.
     function nine_(L, i) { range(9, (q) => L.push({ k: `${"pq"[i]}${q}`, t: "area", x: A.x[i] + ((q % 3) * A.size) / 3, y: A.y + (Math.floor(q / 3) * A.size) / 3, w: A.size / 3, h: A.size / 3, r: 0, c: "is-soft is-pick", o: 0.01, say: `a start in the ${i ? "road" : "social"} network` })); }
-    player = film(fig, scenes(), 1000, draw);
+    player = film(fig, scenes(), 1000, draw, say);
     tools(ui).toggle("GPUs", [2, 4, 8].map((q) => [String(q), String(q)]), String(p), (v) => { p = +v; change(player, scenes()); });
     board.pick((k, e) => { const i = k[0] === "q" ? 1 : k[0] === "p" ? 0 : -1; if (i < 0) return; const [px, py] = board.at(e), g = place[i]; let best = 0, near = Infinity; for (let v = 0; v < g.x.length; v++) { const d = (g.x[v] * W - px) ** 2 + (g.y[v] * H - py) ** 2; if (d < near) { near = d; best = v; } } starts[i] = best; change(player, scenes()); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
+  });
+
+  /* -------------------------------------------------------------- border-rows */
+  /* A hot plate that's divided between several GPUs. A worker of its own calculates and draws it with the GPU of the reader
+     (plate-worker.js). The page writes the texts, and it tells the worker what the reader does. Without a GPU, the functions of the
+     same file run in the page. */
+  register("border-rows", (fig) => {
+    const NX = 192, NY = 120, small = narrow(fig), W = small ? 430 : 860, H = small ? 592 : 412, ui = frame(fig, { title: "A plate on several GPUs" }), board = new Board(ui, W, H), show = facts(ui.stage), { h } = V;
+    const PLACE = small
+      ? { small, plate: [66, 12, 344, 262], gap: { 2: 44, 3: 34, 4: 28 }, thin: { 2: 9, 3: 8, 4: 7 }, lens: { x: 14, y: 312, cell: 25, gap: 42, off: 4 }, bar: [48, 572, 154, 8] }
+      : { small, plate: [74, 14, 496, 378], gap: { 2: 44, 3: 34, 4: 28 }, thin: { 2: 9, 3: 8, 4: 7 }, lens: { x: 612, y: 42, cell: 26, gap: 44, off: 4 }, bar: [612, 340, 234, 9] };
+    const [X, Y, PW, PH] = PLACE.plate, LENS = PLACE.lens, touch = !matchMedia("(hover: hover)").matches, half = 4 * LENS.cell + LENS.off;
+    let canvas = h("canvas", { "aria-hidden": "true" });
+    const hit = h("div", { class: "own-hit is-cross", tabindex: 0, role: "application", "aria-label": "The plate. The arrow keys move the place where it's heated." }), own = h("div", { class: "bd-own" }, canvas, hit);
+    own.style.setProperty("--w", W); own.style.setProperty("--h", H);
+    Object.assign(hit.style, { left: `${(100 * (X - 4)) / W}%`, top: `${(100 * (Y - 4)) / H}%`, width: `${(100 * (PW + 8)) / W}%`, height: `${(100 * (PH + 8)) / H}%` });
+    board.wrap.append(own);
+    const byHand = noGpu || !canvas.transferControlToOffscreen || !window.Worker;
+    let p = 2, speed = reduced.matches ? 0 : 2, swap = true, again = false, border = 0, steps = 0, ready = false, on = false, handle = null, waiting = [], sheet = null, said = "", worker = null;
+    const tell = (m) => { if (handle) handle(m); else waiting.push(m); };
+
+    /* --- texts */
+    const hue = (g) => ({ c: `is-strong is-c${[5, 0, 2, 1][g]}` });
+    function words() {
+      const gap = PLACE.gap[p], s = (PH - (p - 1) * gap) / p, L = [], T = (k, x, y, t, m) => L.push({ k, t: "text", x, y, s: t, a: "start", f: 12, ...m });
+      range(p, (g) => { const y = Y + g * (s + gap) + s / 2; T(`g${g}`, X - 20, y - 8, `GPU ${g}`, { a: "end", f: 13, ...hue(g) }); T(`r${g}`, X - 20, y + 9, `${NY / p} rows`, { a: "end", f: small ? 11 : 12 }); });
+      // The magnified part, as soon as the plate is cut.
+      const { x, y, cell, gap: between } = LENS, wide = 9 * cell, mid = x + wide / 2, top = y + half;
+      if (!ready) { board.draw(L); return; }
+      if (small) { T("a", x + wide + 14, y + 34, `GPU ${border}`, { f: 13, ...hue(border) }); T("a2", x + wide + 14, y + 52, "its last rows"); T("b", x + wide + 14, top + between + half - 46, `GPU ${border + 1}`, { f: 13, ...hue(border + 1) }); T("b2", x + wide + 14, top + between + half - 28, "its first rows"); }
+      else { T("a", x, y - 14, `the last rows of GPU ${border}`, hue(border)); T("b", x, top + between + half + 15, `the first rows of GPU ${border + 1}`, hue(border + 1)); }
+      T("c1", mid, top + 13, swap ? `a copy from GPU ${border + 1}` : "an old copy", { a: "middle", c: swap ? "" : "is-bad" });
+      T("c2", mid, top + between - 12, swap ? `a copy from GPU ${border}` : "an old copy", { a: "middle", c: swap ? "" : "is-bad" });
+      const [bx, by, bw, bh] = PLACE.bar;
+      if (small) { T("cold", bx - 8, by + bh / 2 + 1, "cold", { a: "end" }); T("hot", bx + bw + 8, by + bh / 2 + 1, "hot"); T("hint", x + wide + 14, top + between / 2 - 7, touch ? "Your finger heats" : "The pointer heats", { c: "is-screen" }); T("hint2", x + wide + 14, top + between / 2 + 9, "the plate.", { c: "is-screen" }); }
+      else { T("cold", bx, by + bh + 14, "cold"); T("hot", bx + bw, by + bh + 14, "hot", { a: "end" }); T("hint", bx, by + bh + 42, touch ? "Your finger heats the plate." : "The pointer heats the plate.", { c: "is-screen" }); }
+      board.draw(L);
+    }
+    function numbers() {
+      const each = p > 2 ? `${NX} or ${2 * NX}` : String(NX);
+      show([[small ? "calculated" : "squares that a GPU calculates in a step", comma((NX * NY) / p)], [small ? "sent" : "squares that it sends", swap ? each : "0", swap ? "" : "is-bad"], ...(small ? [] : [["steps", comma(steps)]])]);
+    }
+    function caption() {
+      const text = !swap ? "Without the exchange, the copies keep their old values. Each GPU now calculates with an outdated picture of its neighbour, which means that the heat can no longer cross the border."
+        : again ? "Now that the copies are renewed after every step, the edge between the parts disappears again."
+        : speed === 1 ? `Once all squares are calculated, the rows at the border fly to their copies. With ${nb("1,024 × 1,024")} squares, two GPUs would each send only 1,024 values for 524,288 calculated ones.`
+        : speed === 0 ? "A copy has the frame of the GPU that keeps it. The marks at its ends have the colour of the GPU that it comes from."
+        : `${p === 2 ? "Both GPUs calculate their own half" : "All GPUs calculate their own part"} and keep a copy of the row beyond the border. With these copies, the heat spreads as if the plate had never been cut.`;
+      if (text !== said) ui.setCaption((said = text));
+    }
+    const all = () => { words(); numbers(); caption(); };
+
+    /* --- the worker, or the same functions in the page */
+    const size = () => ({ type: "size", w: own.clientWidth, h: own.clientHeight, dpr: Math.min(2, devicePixelRatio || 1), W, H, ...PLACE });
+    const rgb = (name) => { const v = getComputedStyle(ui.stage).getPropertyValue(name).trim(), n = parseInt(v.slice(1), 16); return /^#[0-9a-f]{6}$/i.test(v) ? [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.5, 0.5, 0.5]; };
+    const tint = () => ({ type: "tint", hues: ["--vz-c5", "--vz-c0", "--vz-c2", "--vz-c1"].map(rgb), bad: rgb("--vz-bad"), line: document.documentElement.classList.contains("dark") ? [0.62, 0.68, 0.8] : [0.36, 0.42, 0.54], dark: document.documentElement.classList.contains("dark") ? 1 : 0 });
+    const seen = () => tell({ type: "visible", on: on && !document.hidden });
+    const load = () => new Promise((done, fail) => { if (window.TiraPlate) { done(); return; } const s = document.createElement("script"); s.src = PLATE; s.onload = done; s.onerror = fail; document.head.append(s); });
+    function begin(fn) {
+      handle = fn;
+      for (const m of [size(), tint(), { type: "parts", p }, { type: "swap", on: swap }, { type: "speed", v: speed, still: reduced.matches, ahead: reduced.matches ? 2600 : 0 }]) handle(m);
+      seen(); waiting.forEach(handle); waiting = [];
+    }
+    function heard(m) {
+      if (m.type === "stats") { steps = m.steps; if ((m.p === p && m.border !== border) || (m.cut && !ready)) { if (m.p === p) border = m.border; ready ||= m.cut; words(); } numbers(); }
+      else if (m.type === "error") {
+        if (m.message) console.warn("border-rows:", m.message);
+        if (!worker) return;
+        worker.terminate(); worker = null; handle = null;
+        const fresh = h("canvas", { "aria-hidden": "true" });      // the old one belongs to the worker
+        canvas.replaceWith(fresh); canvas = fresh;
+        load().then(() => begin(window.TiraPlate.plain(canvas, heard)), () => {});
+      }
+    }
+
+    /* --- the reader */
+    let aim = null, timer = 0;
+    const lead = (at) => { clearTimeout(timer); aim = at; tell({ type: "pointer", at }); };
+    const spot = (e) => { const r = own.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
+    hit.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") try { hit.setPointerCapture(e.pointerId); } catch { /* the pointer is gone */ } lead(spot(e)); });
+    hit.addEventListener("pointermove", (e) => lead(spot(e)));
+    hit.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") lead(null); });
+    for (const k of ["pointerup", "pointercancel"]) hit.addEventListener(k, (e) => { if (e.pointerType === "touch") { clearTimeout(timer); timer = setTimeout(() => lead(null), 1200); } });
+    hit.addEventListener("keydown", (e) => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if ((!d && e.key !== "Escape") || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault(); e.stopPropagation();
+      const [a, b] = aim || [X + PW / 2, Y + PH / 3];
+      lead(d ? [clamp(a + 14 * d[0], X, X + PW), clamp(b + 14 * d[1], Y, Y + PH)] : null);
+    });
+    hit.addEventListener("blur", () => lead(null));
+    const T = tools(ui);
+    T.toggle("GPUs", ["2", "3", "4"].map((q) => [q, q]), "2", (v) => { p = +v; border = Math.min(border, p - 2); tell({ type: "parts", p }); all(); });
+    T.toggle("Speed", [["0", "Stop"], ["1", "Slow"], ["2", "Fast"]], String(speed), (v) => { speed = +v; again = false; tell({ type: "speed", v: speed }); all(); });
+    T.toggle("Exchange", [["on", "On"], ["off", "Off"]], "on", (v) => { again = !swap && v === "on"; swap = v === "on"; tell({ type: "swap", on: swap }); all(); });
+    T.button("Cool down", () => tell({ type: "cool" }));
+
+    /* --- the beginning */
+    if (byHand) load().then(() => begin(window.TiraPlate.plain(canvas, heard)), () => {});
+    else {
+      worker = new Worker(PLATE);
+      worker.onmessage = ({ data }) => heard(data);
+      worker.onerror = (e) => { e.preventDefault(); heard({ type: "error", message: e.message || "the worker didn't start" }); };
+      const off = canvas.transferControlToOffscreen(), w = worker;
+      w.postMessage({ type: "init", canvas: off }, [off]);
+      begin((m) => w.postMessage(m));
+      if (window.requestIdleCallback) requestIdleCallback(() => load().catch(() => {}), { timeout: 4000 });       // for paper
+    }
+    all();
+    new ResizeObserver(() => tell(size())).observe(own);
+    new IntersectionObserver((es) => { on = es[es.length - 1].isIntersecting; seen(); }, { rootMargin: "40px 0px" }).observe(own);
+    document.addEventListener("visibilitychange", seen);
+    new MutationObserver(() => tell(tint())).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    // On paper, there's a picture on white, always of the same moment.
+    V.onPaper(() => {
+      if (!window.TiraPlate || sheet) return;
+      sheet = h("canvas");
+      canvas.style.display = "none"; own.append(sheet);
+      window.TiraPlate.paper(sheet, { ...size(), dpr: 2 }, tint(), p);
+    }, true);
+    addEventListener("afterprint", () => { if (!sheet) return; sheet.remove(); sheet = null; canvas.style.display = ""; });
+  });
+
+  /* --------------------------------------------------------- k-means-on-gpus */
+  /* The pixels of an image choose the nearest colour of a palette, and each GPU makes a table with the sums of its own pixels. Only these
+     tables go through the all-reduce. Everything except the texts comes from colours-worker.js. */
+  register("k-means-on-gpus", (fig) => {
+    const NW = 400, NH = 300, ROUNDS = 10, small = narrow(fig), W = small ? 430 : 860, H = small ? 564 : 376, ui = frame(fig, { title: "The colours of an image" }), board = new Board(ui, W, H), show = facts(ui.stage), { h } = V;
+    const PLACE = small
+      ? { small, image: [54, 22, 368, 69, 12], cards: [[8, 387], [112, 387], [8, 474], [112, 474]], card: [96, 64], pad: [6, 4], chip: 9, row: 14, cube: [322, 458, 122], lens: 34 }
+      : { small, image: [64, 30, 360, 67.5, 14], cards: range(4, (g) => [440, 27 + g * 81.5]), card: [182, 73.5], pad: [8, 5], chip: 13, row: 15, cube: [742, 186, 142], lens: 40 };
+    const [ix, iy, iw, ih, gap] = PLACE.image, [cw, ch] = PLACE.card, c0 = PLACE.pad[0] + PLACE.chip + 7, pitch = (cw - c0 - PLACE.pad[0] + 4) / 4, bottom = iy + 4 * ih + 3 * gap;
+    let canvas = h("canvas", { "aria-hidden": "true" });
+    const own = h("div", { class: "bd-own" }, canvas), touch = !matchMedia("(hover: hover)").matches;
+    own.style.setProperty("--w", W); own.style.setProperty("--h", H);
+    board.wrap.append(own);
+    const byHand = noGpu || !canvas.transferControlToOffscreen || !window.Worker;
+    let image = 0, k = 8, seed = 0, off = null, on = false, handle = null, waiting = [], sheet = null, worker = null, player = null;
+    const tell = (m) => { if (handle) handle(m); else waiting.push(m); };
+
+    /* --- the film: two rounds with all three parts, and then whole rounds */
+    const FILM = [{ to: 0, hold: 5 }, { to: 1, seconds: 2.8, hold: 6 }, { to: 2, seconds: 2.6, hold: 6 }, { to: 3, seconds: 1.6, hold: 6 }, { to: 4, seconds: 2.2, hold: 4.4 }, { to: 5, seconds: 2, hold: 3 }, { to: 6, seconds: 1.4, hold: 3 }, ...range(ROUNDS - 2, (i) => ({ to: 9 + 3 * i, seconds: 2.5, hold: i === ROUNDS - 3 ? 6 : 3 }))];
+    const bytes = () => comma(32 * k), pixels = comma(4 * NW * NH);
+    const SAY = [
+      () => `Every GPU has a quarter of the image and its own copy of the palette, which begins with the colours of ${word(k)} random pixels.`,
+      () => "Each pixel takes the nearest colour of the palette. In the table of its GPU, its red, green and blue are added to the row of this colour, where the pixels are also counted.",
+      () => `The all-reduce adds up the four tables, after which every GPU has the sums of the whole image. No other data has to leave a GPU.`,
+      () => "Each colour becomes the average of its pixels, that is, a sum divided by the number of pixels. As all tables are equal, the four palettes remain equal, too.",
+      () => "With the new palette, another colour may now be the nearest one. The pixels must therefore choose again.",
+      () => `The second all-reduce is as small as the first one, since a table has ${nb("32 bytes")} for each colour, no matter how many pixels there are.`,
+      () => "In the cube, a colour moves to the middle of its pixels. The white lines show how far it has come in this round.",
+    ];
+    function text(f) {
+      if (f.to <= 6) return SAY[f.to]();
+      if (f.to < 3 * ROUNDS) return "From now on, the film shows a whole round in each step. The average square of the distance never grows, which means that the image only comes closer to the original.";
+      return `Ten rounds have needed ten all-reduces with ${bytes()} bytes each, whereas the pixels, with ${pixels} bytes, have never left their GPUs.`;
+    }
+    function numbers(f) {
+      const r = Math.max(0, Math.ceil(f.to / 3) - 1);
+      show([["round", small ? String(r + 1) : `${r + 1} of ${ROUNDS}`], [small ? "distance²" : "average square of the distance", off && f.to ? comma(off[r]) : "–"], [small ? "all-reduce" : "bytes in an all-reduce", small ? size(32 * k) : bytes()], [small ? "pixels" : "bytes of the pixels", small ? "480 KB" : pixels]]);
+    }
+    function draw(f, instant) {
+      tell({ type: "go", to: f.to, seconds: instant || reduced.matches ? 0 : f.seconds / pace(player) });
+      ui.setCaption(text(f)); numbers(f);
+    }
+
+    /* --- texts */
+    const hue = (g) => ({ c: `is-strong is-c${[5, 0, 2, 1][g]}` });
+    {
+      const L = [], T = (key, x, y, t, m) => L.push({ k: key, t: "text", x, y, s: t, a: "start", f: 12, ...m });
+      range(4, (g) => { const y = iy + g * (ih + gap) + ih / 2; T(`g${g}`, ix - 13, y - 8, `GPU ${g}`, { a: "end", f: 13, ...hue(g) }); T(`r${g}`, ix - 13, y + 9, "75 rows", { a: "end", f: small ? 11 : 12 }); });
+      if (small) {
+        range(4, (g) => T(`t${g}`, PLACE.cards[g][0], PLACE.cards[g][1] - 10, `GPU ${g}`, hue(g)));
+        for (const g of [2, 3]) ["r", "g", "b", "n"].forEach((s, c) => T(`h${g}${c}`, PLACE.cards[g][0] + c0 + c * pitch, PLACE.cards[g][1] + ch + 13, s));
+      } else {
+        T("a", ix - 3, 12, "the image, a quarter on each GPU");
+        ["red", "green", "blue", "pixels"].forEach((s, c) => T(`h${c}`, PLACE.cards[0][0] + c0 + c * pitch + (pitch - 4) / 2, 12, s, { a: "middle" }));
+        T("b", PLACE.cube[0], 12, "the same pixels, placed by colour", { a: "middle" });
+      }
+      T("i1", ix - 3, bottom + (small ? 16 : 22), touch ? "Your finger shows the original." : "The pointer shows the original.", { c: "is-screen" });
+      if (!small) { T("i2", PLACE.cards[0][0], bottom + 22, "A row shows its pixels.", { c: "is-screen" }); T("i3", PLACE.cube[0], bottom + 22, "You can turn the cube.", { a: "middle", c: "is-screen" }); }
+      board.draw(L);
+    }
+
+    /* --- the worker, or the same functions in the page */
+    const measure = () => ({ type: "size", w: own.clientWidth, h: own.clientHeight, dpr: Math.min(2, devicePixelRatio || 1), W, H, ...PLACE });
+    const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const rgb = (name) => { probe.fillStyle = "#888"; probe.fillStyle = getComputedStyle(ui.stage).getPropertyValue(name).trim(); probe.fillRect(0, 0, 1, 1); return [...probe.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v / 255); };
+    const tint = () => { const dark = document.documentElement.classList.contains("dark"); return { type: "tint", hues: ["--vz-c5", "--vz-c0", "--vz-c2", "--vz-c1"].map(rgb), ground: rgb("--fig"), card: dark ? [0.07, 0.09, 0.15] : [1, 1, 1], strong: dark ? [1, 1, 1] : [0.1, 0.12, 0.2], line: rgb("--fg-mute"), dark: dark ? 1 : 0 }; };
+    const seen = () => tell({ type: "visible", on: on && !document.hidden });
+    const load = () => new Promise((done, fail) => { if (window.TiraColours) { done(); return; } const s = document.createElement("script"); s.src = COLOURS; s.onload = done; s.onerror = fail; document.head.append(s); });
+    function begin(fn) {
+      handle = fn;
+      for (const m of [measure(), tint(), { type: "still", on: reduced.matches }, { type: "data", image, k, seed }]) handle(m);
+      seen(); waiting.forEach(handle); waiting = [];
+    }
+    function heard(m) {
+      if (m.type === "ready") {
+        if (m.image !== image || m.k !== k || m.seed !== seed) return;       // an answer to an older question
+        const first = !off;
+        off = m.off; numbers(FILM[player.i]);
+        if (first) player.playWhenVisible();
+      } else if (m.type === "error") {
+        if (m.message) console.warn("k-means-on-gpus:", m.message);
+        if (!worker) return;
+        worker.terminate(); worker = null; handle = null;
+        const fresh = h("canvas", { "aria-hidden": "true" });      // the old one belongs to the worker
+        canvas.replaceWith(fresh); canvas = fresh;
+        waiting.push({ type: "go", to: FILM[player.i].to, seconds: 0 });
+        load().then(() => begin(window.TiraColours.plain(canvas, heard)), () => {});
+      }
+    }
+    function again() { off = null; tell({ type: "data", image, k, seed }); change(player, FILM); off ||= null; }
+
+    /* --- the reader */
+    const spot = (e) => { const r = own.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
+    // A part of the drawing that answers to the pointer and to the arrow keys.
+    function zone([x, y, w, tall], label, { cls = "", at, leave, key, held }) {
+      const hit = h("div", { class: `own-hit ${cls}`, tabindex: 0, role: "application", "aria-label": label });
+      Object.assign(hit.style, { left: `${(100 * x) / W}%`, top: `${(100 * y) / H}%`, width: `${(100 * w) / W}%`, height: `${(100 * tall) / H}%` });
+      let down = null, timer = 0;
+      const go = (e, was) => { clearTimeout(timer); const p = spot(e); if (held) { if (was) held(p[0] - was[0], p[1] - was[1]); } else at(p); return p; };
+      hit.addEventListener("pointerdown", (e) => { try { hit.setPointerCapture(e.pointerId); } catch { /* the pointer is gone */ } down = go(e, null); if (held) hit.classList.add("is-held"); });
+      hit.addEventListener("pointermove", (e) => { if (!held) go(e); else if (down) down = go(e, down); });
+      const up = (e) => { hit.classList.remove("is-held"); down = null; if (held) leave(); else if (e.pointerType === "touch") { clearTimeout(timer); timer = setTimeout(leave, 1200); } };
+      hit.addEventListener("pointerup", up); hit.addEventListener("pointercancel", up);
+      hit.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch" && !held) leave(); });
+      hit.addEventListener("keydown", (e) => {
+        const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if ((!d && e.key !== "Escape") || e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault(); e.stopPropagation();
+        if (d) key(d); else leave();
+      });
+      hit.addEventListener("blur", leave);
+      own.append(hit);
+    }
+    let point = null, row = -1;
+    zone([ix - 3, iy - 3, iw + 6, bottom - iy + 6], "The image. The arrow keys move the place where the original is shown.", { cls: "is-cross", at: (p) => tell({ type: "pointer", at: (point = p) }), leave: () => tell({ type: "pointer", at: (point = null) }),
+      key: ([a, b]) => { const [x, y] = point || [ix + iw / 2, iy + ih * 1.5]; tell({ type: "pointer", at: (point = [clamp(x + 12 * a, ix, ix + iw), clamp(y + 12 * b, iy, bottom)]) }); } });
+    const lines = () => { const tall = ch - 2 * PLACE.pad[1], d = Math.min(tall / k, PLACE.row); return [PLACE.pad[1] + (tall - d * k) / 2, d]; };
+    PLACE.cards.forEach(([x, y], g) => zone([x, y, cw, ch], `The table of GPU ${g}. The up and down keys choose a colour, and the image shows its pixels.`, { cls: "is-near", at: (p) => tell({ type: "pointer", row: [g, p[1] - y] }), leave: () => { row = -1; tell({ type: "pointer" }); },
+      key: ([a, b]) => { const [top, d] = lines(); row = clamp(row + (a || b), 0, k - 1); tell({ type: "pointer", row: [g, top + (row + 0.5) * d] }); } }));
+    const [mx, my, side] = PLACE.cube;
+    zone([mx - 0.74 * side, my - 0.95 * side, 1.48 * side, 1.9 * side], "The cube of all colours. The arrow keys turn it.", { held: (a, b) => tell({ type: "turn", x: a / 95, y: b / 95, held: true }), leave: () => tell({ type: "turn", held: false }), key: ([a, b]) => tell({ type: "turn", x: 0.12 * a, y: 0.12 * b }) });
+    const T = tools(ui);
+    T.toggle("Colours", ["2", "4", "8", "16", "64"].map((q) => [q, q]), "8", (v) => { k = +v; again(); });
+    T.toggle("Image", [["0", "Evening"], ["1", "Fruit"]], "0", (v) => { image = +v; again(); });
+    T.button("New start colours", () => { seed = (seed + 1) % 8; again(); });
+
+    /* --- the beginning */
+    player = film(fig, FILM, 1000, draw, text);
+    if (byHand) load().then(() => begin(window.TiraColours.plain(canvas, heard)), () => {});
+    else {
+      worker = new Worker(COLOURS);
+      worker.onmessage = ({ data }) => heard(data);
+      worker.onerror = (e) => { e.preventDefault(); heard({ type: "error", message: e.message || "the worker didn't start" }); };
+      const other = canvas.transferControlToOffscreen(), w = worker;
+      w.postMessage({ type: "init", canvas: other }, [other]);
+      begin((m) => w.postMessage(m));
+      if (window.requestIdleCallback) requestIdleCallback(() => load().catch(() => {}), { timeout: 4000 });       // for paper
+    }
+    new ResizeObserver(() => tell(measure())).observe(own);
+    new IntersectionObserver((es) => { on = es[es.length - 1].isIntersecting; seen(); }, { rootMargin: "40px 0px" }).observe(own);
+    document.addEventListener("visibilitychange", seen);
+    new MutationObserver(() => tell(tint())).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    V.onPaper(() => {
+      if (!window.TiraColours || sheet) return;
+      sheet = h("canvas");
+      canvas.style.display = "none"; own.append(sheet);
+      window.TiraColours.paper(sheet, { ...measure(), dpr: 2 }, tint(), { image, k, seed, to: FILM[player.i].to });
+    }, true);
+    addEventListener("afterprint", () => { if (!sheet) return; sheet.remove(); sheet = null; canvas.style.display = ""; });
+  });
+
+  /* ---------------------------------------------------------- model-parallel */
+  /* A network with eight layers on four GPUs, divided in three ways. A matrix has 1,024 × 1,024 weights, but the drawing has 8 × 8 dots,
+     and the size of a dot is the size of a weight. What a GPU stores and sends is calculated for the real sizes. */
+  register("model-parallel", (fig) => {
+    const P = 4, LAYERS = 8, Q = 8, MATRIX = 4 * 1024 * 1024, VECTORS = 4 * 1024 * 64, ringed = (m) => (2 * (P - 1) * m) / P, about = (b) => { const e = 10 ** (Math.floor(Math.log10(b)) - 1); return size(Math.round(b / e) * e); };
+    const STORE = { data: LAYERS * MATRIX, tensors: (LAYERS * MATRIX) / P, layers: (LAYERS * MATRIX) / P }, SENT = { data: ringed(LAYERS * MATRIX), tensors: 7 * ringed(VECTORS), layers: 2 * VECTORS };
+    let view = "data", mate = "tensors", M = 4, player = null, last = null, slider = null, shown = null;
+    const ui = frame(fig, { title: "One network, four GPUs", tabs: [["data", "Divide the data"], ["tensors", "Divide the tensors"], ["layers", "Divide the layers"]], tab: view, onTab: (v) => { view = v; slider.el.hidden = v !== "layers"; change(player, scenes()); } });
+    const small = narrow(fig), W = small ? 430 : 860, H = small ? 486 : 424, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
+    const A = small
+      ? { data: { x: 66, y: 34, s: 28, dx: 45, dy: 62, from: 46, to: 418, strip: 6 }, tensors: { x: 8, y: [54, 180], s: 58, gap: 3, dx: 106, line: 3, thick: 8 }, layers: { x: 32, y: 52, s: 34, dx: 47, left: 12, right: 420, r: 8.5 }, chart: { x: 50, w: 372, y: 138, dy: 25, h: 20 }, bars: [[8, 296], [8, 392]], name: 62, room: 250 }
+      : { data: { x: 178, y: 32, s: 40, dx: 82, dy: 68, from: 138, to: 822, strip: 8 }, tensors: { x: 66, y: [40, 197], s: 88, gap: 4, dx: 204, line: 3.6, thick: 11 }, layers: { x: 74, y: 52, s: 56, dx: 90, left: 32, right: 826, r: 10.5 }, chart: { x: 78, w: 768, y: 158, dy: 27, h: 22 }, bars: [[14, 334], [446, 334]], name: 66, room: 236 };
+    const G = A.tensors, cut = G.s / P;                                                       // the width of a quarter of a matrix
+    const home = {
+      data: (g, j) => [A.data.x + j * A.data.dx, A.data.y + g * A.data.dy, A.data.s],
+      tensors: (g, j) => [G.x + (j % 4) * G.dx, G.y[j >> 2], G.s],
+      layers: (g, j) => [A.layers.x + j * A.layers.dx + (j % 2 ? -1 : 1) * (small ? 1 : 5), A.layers.y, A.layers.s],
+    };
+    const owner = { tensors: (j, r, c) => (j % 2 ? c : r) >> 1, layers: (j) => j >> 1 };       // the odd layers (counted from 1) are cut into rows, and the even ones into columns
+
+    /* --- the weights: four copies of each, one for each GPU. If a matrix is divided, only the GPU that keeps a weight shows it, and the other three copies have the size 0. */
+    const rand = rng(23), first = range(LAYERS * Q * Q, () => (rand() < 0.5 ? -1 : 1) * (0.25 + 0.75 * rand())), better = first.map((w) => clamp(w + 0.9 * (rand() - 0.5), -1, 1));
+    const cloud = new Points(board, [0, 0, W, H], { palette: [...HUE.slice(0, P), ...HUE.slice(0, P).map((c) => mix(c, 46))], size: 1, arc: 0.12, under: true });
+    function dots(v, weights) {
+      const x = [], y = [], c = [], size = [];
+      for (let q = 0; q < P; q++) weights.forEach((w, i) => {
+        const j = i >> 6, r = (i >> 3) & 7, col = i & 7, me = owner[v === "data" ? mate : v](j, r, col), g = q === P - 1 ? me : (me + 1 + q) % P, [X, Y, s] = home[v](g, j), d = s / Q, top = v === "data" || q === P - 1;
+        x.push((X + (col + 0.5) * d + (v === "tensors" && j % 2 ? (col >> 1) * G.gap : 0)) / W); y.push((Y + (r + 0.5) * d + (v === "tensors" && j % 2 === 0 ? (r >> 1) * G.gap : 0)) / H); c.push(w > 0 ? g : P + g); size.push(top ? (0.32 + 0.6 * Math.abs(w)) * d : 0);
+      });
+      return { x, y, c, size };
+    }
+    function weights(now, instant) {
+      const key = `${view} ${now === better}`;
+      if (key === shown && !instant) return;
+      if (view !== "data" && mate !== view) { const from = mate; mate = view; if (shown && shown.startsWith("data")) cloud.set(dots("data", first), { instant: true, grow: true }); void from; }
+      cloud.set(dots(view, now), { instant: instant || !shown, time: shown && shown.startsWith(view) ? 0.9 : 1.5, grow: true });
+      shown = key;
+    }
+
+    /* --- the ways of the vectors when the matrices are divided. A vector stands above a matrix before the product, and on its right side after it. Each of these gives the places of the four GPUs. */
+    const top = (j) => home.tensors(0, j), side = G.s + (small ? 5 : 9);
+    const place = {
+      wholeTop: (j) => (g) => { const [x, y, s] = top(j); return [x, y - (small ? 22 : 24) + g * (G.line + 1.4), s + (j % 2 ? 3 * G.gap : 0), G.line, 1]; },
+      partTop: (j) => (g) => { const [x, y] = top(j); return [x + g * (cut + G.gap), y - 8 - G.thick, cut, G.thick, 1]; },
+      partSide: (j) => (g) => { const [x, y] = top(j); return [x + side, y + g * (cut + G.gap), G.thick, cut, 1]; },
+      sumSide: (j) => (g) => { const [x, y, s] = top(j); return [x + side + 3 * G.gap + g * (G.line + (small ? 2.6 : 4)), y, G.line, s, 0.45]; },
+      sumTop: (j) => (g) => { const [x, y, s] = top(j); return [x, y - (small ? 26 : 29) + g * (G.line + (small ? 2.6 : 3.4)), s, G.line, 0.45]; },
+      wholeSide: (j) => (g) => { const [x, y, s] = top(j); return [x + side + 3 * G.gap + g * (G.line + 1.4), y, G.line, s, 1]; },
+    };
+    const TOUR = [
+      { at: place.wholeTop(0), hot: [], n: 0, hold: 5, say: 0 }, { at: place.partSide(0), hot: [0], n: 0, hold: 4.2, say: 1 }, { at: place.partTop(1), hot: [], n: 0, hold: 5, say: 2 }, { at: place.sumSide(1), hot: [1], n: 0, hold: 5, say: 3 }, { at: place.wholeTop(2), hot: [], n: 1, hold: 5.4, say: 4, sum: 1 },
+      ...[2, 4, 6].flatMap((j) => [{ at: place.partTop(j + 1), hot: [j], n: j / 2, hold: 1.5, say: 5 }, { at: place.sumSide(j + 1), hot: [j + 1], n: j / 2, hold: 1.5, say: 5 }, { at: j < 6 ? place.wholeTop(j + 2) : place.wholeSide(7), hot: [], n: j / 2 + 1, hold: j < 6 ? 1.6 : 3, say: 5, sum: j + 1 }]),
+      { at: place.partTop(7), hot: [7], n: 4, hold: 5, say: 6 }, { at: place.sumTop(6), hot: [6], n: 4, hold: 5, say: 7 }, { at: place.wholeSide(5), hot: [], n: 5, hold: 2.4, say: 8, sum: 5 },
+      ...[5, 3].flatMap((j) => [{ at: place.partTop(j), hot: [j], n: (13 - j) / 2 + 1, hold: 1.5, say: 8 }, { at: place.sumTop(j - 1), hot: [j - 1], n: (13 - j) / 2 + 1, hold: 1.5, say: 8 }, { at: place.wholeSide(j - 2), hot: [], n: (13 - j) / 2 + 2, hold: 1.6, say: 8, sum: j - 2 }]),
+      { at: place.partTop(1), hot: [1], n: 7, hold: 1.5, say: 8 }, { at: place.partSide(0), hot: [0], n: 7, hold: 7, say: 9 },
+    ].map((s, i) => ({ ...s, back: i > 13 }));
+    const T = () => 2 * (M + P - 1), rate = () => Math.max(20 / T(), 0.3);
+    function scenes() {
+      if (view === "data") return [5, 4.6, 5, 5.6, 5.6].map((hold, i) => ({ film: view, i, hold }));
+      if (view === "tensors") return TOUR.map((s, i) => ({ ...s, film: view, i }));
+      return moments(T(), T() / (M < 8 ? 1 : M < 32 ? 2 : 5), rate(), { intro: 4.6, rest: 7 }).map((f) => ({ ...f, film: view }));
+    }
+
+    /* --- one step */
+    function draw(f, instant) {
+      const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), block = (k, [x, y, w, h], tone, m) => L.push({ k, t: "area", x, y, w, h, r: 3, c: "bd-solid", tone, ...m }), name = (g) => `is-strong is-c${[5, 0, 2, 1][g]}`;
+      weights(view === "data" && f.i === 4 ? better : first, instant);
+      let list = [];
+      if (view === "data") {
+        const D = A.data, forward = f.i >= 1, back = f.i >= 2, all = f.i >= 3, live = !instant && last && last.film === view && last.i === f.i - 1, one = 2.4 / LAYERS;
+        range(P, (g) => {
+          const y = D.y + g * D.dy;
+          text(`g${g}`, small ? 2 : 14, y + D.s / 2 - (small ? 0 : 8), `GPU ${g}`, { c: name(g), f: small ? 12 : 14 });
+          if (!small) text(`e${g}`, 14, y + D.s / 2 + 10, "16 vectors", { f: 12.5 });
+          range(LAYERS, (j) => {
+            const [x] = home.data(g, j), late = f.i === 1 ? j : f.i === 2 ? LAYERS - 1 - j : 0;
+            block(`f${g}-${j}`, [x - 3, y - 3, D.s + 6, D.s + 6], HUE[g], { r: 6, o: f.i === 4 ? 0.3 : back || forward ? 0.24 : 0.13, ...(live && (f.i === 1 || f.i === 2) ? { delay: late * one, time: 0.35 } : {}) });
+            // The gradient of this matrix. After the all-reduce, it has a part from each GPU.
+            if (back && f.i < 4) {
+              if (!all) block(`d${g}-${j}-${g}`, [x - 3, y + D.s + 7, D.s + 6, D.strip], HUE[g], { ...(live ? { start: [x - 3 + D.s + 6, y + D.s + 7, 0, D.strip], delay: late * one, time: 0.35 } : {}) });
+              else { const w = (D.s + 6) / P; range(P, (q) => { const from = [x - 3, D.y + q * D.dy + D.s + 7, D.s + 6, D.strip]; block(`d${g}-${j}-${q}`, [x - 3 + q * w, y + D.s + 7, w - 1, D.strip], HUE[q], { r: 2, ...(live && q !== g ? { start: from } : {}), ...(live ? { time: 1.5, delay: 0.05 * j, ease: "io" } : {}) }); }); }
+            }
+          });
+          block(`v${g}`, [forward && !back ? D.to : D.from, y - 1, small ? 8 : 12, D.s + 2], HUE[g], { r: 4, g: 0.1, z: 0.6, ...(live && (f.i === 1 || f.i === 2) ? { time: 2.4 + one, ease: "lin" } : {}) });
+        });
+        list = [[small ? "vectors" : "vectors on a GPU", "16"], ["all-reduces", all ? "1" : "0"], [small ? "sent" : "sent by each GPU so far", all ? about(SENT.data) : "0"]];
+      } else if (view === "tensors") {
+        range(P, (g) => text(`g${g}`, small ? 8 + 52 * g : G.x - 11, small ? 11 : G.y[0] + (g + 0.5) * cut + g * G.gap, `GPU ${g}`, { a: small ? "start" : "end", c: name(g), f: small ? 12 : 14 }));
+        range(LAYERS, (j) => {
+          const [x, y, s] = top(j), on = f.hot.includes(j), wide = cut + G.gap - 2;
+          range(P, (g) => block(`f${g}-${j}`, j % 2 ? [x + g * (cut + G.gap) - 1, y - 3, wide, s + 6] : [x - 3, y + g * (cut + G.gap) - 1, s + 6, wide], HUE[g], { r: 4, o: on ? 0.46 : 0.14, ...(on ? { g: 0.06 } : {}) }));
+          const low = y + s + 3 * G.gap + 13, gone = x + side + (j % 2 ? 46 : 20), next = x + G.dx - 12, busy = f.sum === j;
+          text(`n${j}`, x - 2, low, `layer ${j + 1}`, { f: 12, c: on ? "is-strong" : "" });
+          if (j % 2 && (busy || !small)) text(`s${j}`, x + side + (small ? 8 : 27), low, "all-reduce", { a: "middle", f: 12, c: busy ? "is-strong is-c3" : "" });
+          if (!small && j % 4 < 3) L.push({ k: `a${j}`, t: "line", x: f.back ? next : gone, y: y + s / 2, x2: f.back ? gone : next, y2: y + s / 2, head: 7, c: "is-c7", w: 1.4, o: 0.75, g: 0 });
+        });
+        range(P, (g) => { const [x, y, w, h, o] = f.at(g); block(`v${g}`, [x, y, w, h], HUE[g], { r: Math.min(w, h) / 3, o, g: 0.1, z: 0.6, time: 1.05, ease: "io" }); });
+        list = [[small ? "vectors" : "vectors on a GPU", "64"], ["all-reduces", `${f.n} of 7`], [small ? "sent" : "sent by each GPU so far", f.n ? about(f.n * ringed(VECTORS)) : "0"]];
+      } else {
+        const c = clockOf(f, last, instant, rate(), player), E = A.layers, C = A.chart, end = T(), half = M + P - 1, X = (t) => C.x + (C.w * t) / end, mid = E.y + E.s / 2, card = 2 * E.dx, wideOf = X(1) - X(0), step = c.live ? { time: (c.t1 - c.t0) * c.rate, ease: "lin" } : {};
+        // Which small batch does a GPU have at the end of this step? The way back begins when all of them have been through all layers.
+        const on = (g) => { const t = Math.ceil(c.t1 - 1e-9) - 1, i = t < half ? t - g : t - half - (P - 1 - g); return t >= 0 && i >= 0 && i < M && c.t1 < end; };
+        range(LAYERS, (j) => {
+          const g = j >> 1, [x, y, s] = home.layers(0, j);
+          if (j % 2 === 0) { L.push({ k: `c${g}`, t: "area", x: x - (small ? 7 : 12), y: y - (small ? 9 : 12), w: card - (small ? 6 : 14), h: s + (small ? 18 : 24), r: 10, c: "bd-solid", tone: HUE[g], o: on(g) ? 0.26 : 0.08 }); text(`g${g}`, x - (small ? 5 : 10), y - (small ? 19 : 24), `GPU ${g}`, { c: name(g), f: small ? 12 : 14 }); }
+          range(P, (q) => block(`f${q}-${j}`, [x - 3, y - 3, s + 6, s + 6], HUE[q], { r: 6, o: q === g ? 0.12 : 0.001 }));
+        });
+        // The small batches. A batch is in the middle of a GPU when the GPU is done with it.
+        const queue = range(M).filter((i) => c.t1 - i <= 0), pile = range(M).filter((i) => c.t1 - i >= P + 1e-9 && c.t1 - half - i <= 0), slot = (list_, i) => { const k = list_.indexOf(i), n = Math.min(5, list_.length); return [mid + (k - (n - 1) / 2) * (small ? 18.5 : 22.5), k < 5]; };
+        range(M, (i) => {
+          const u = c.t1 - i, w = c.t1 - half - i, center = (g) => home.layers(0, 2 * g)[0] + card / 2 - (small ? 7 : 12) + (small ? 0 : 5);
+          let x, y = mid, o = 1, back = false;
+          if (u <= 0) { x = E.left; [y, o] = slot(queue, i); } else if (w <= 0 && u <= P) x = center(Math.ceil(u - 1e-9) - 1); else if (w <= 0) { x = E.right; [y, o] = slot(pile, i); } else if (w <= P) { x = center(P - Math.ceil(w - 1e-9)); back = true; } else { x = E.left; o = false; back = true; }
+          if (f.end) o = false;
+          L.push({ k: `b${i}`, t: "dot", x, y, r: E.r, s: M <= 16 || !small ? String(i + 1) : "", f: small ? 10.5 : 12, c: `is-c3 ${back ? "is-thick" : "is-f"} ${o ? "" : "is-away"}`, o: o ? 1 : 0, g: back ? 0.04 : 0.1, z: 1, ...step });
+        });
+        [[queue, E.left], [pile, E.right]].forEach(([wait, x], i) => { if (wait.length > 5) text(`more${i}`, x, mid + (small ? 56 : 66), `+ ${wait.length - 5}`, { a: "middle", f: 12 }); });
+        // The plan of the GPUs.
+        range(P, (g) => {
+          const y = C.y + g * C.dy, box = (t, i, back) => { const s = strip(`p${g}-${back}-${i}`, [t, t + 1], c, [X(t) + 0.8, y, wideOf - 1.6, C.h], { tone: back ? mix(HUE[g], 58) : HUE[g] }); if (s) { L.push(s); if (wideOf >= 15 && c.t1 >= t + 1 - 1e-9) text(`q${g}-${back}-${i}`, X(t + 0.5), y + C.h / 2 + 1, String(i + 1), { a: "middle", f: small ? 11 : 12.5, c: back ? "is-strong" : onHue(g), ...(c.live && c.t0 < t + 1 ? { delay: (t + 0.6 - c.t0) * c.rate } : {}) }); } };
+          text(`r${g}`, C.x - 10, y + C.h / 2 + 1, `GPU ${g}`, { a: "end", c: name(g), f: small ? 12 : 13 });
+          range(M, (i) => { box(g + i, i, 0); box(half + P - 1 - g + i, i, 1); });
+          [[0, g], [g + M, half + P - 1 - g], [end - g, end]].forEach(([a, b], i) => { if (b > a && c.t1 > a) { const ab = [a, b]; L.push({ k: `w${g}-${i}`, t: "line", x: X(a) + 4, y: y + C.h / 2, x2: X(a) + 4 + (X(b) - X(a) - 8) * done(ab, c.t1), y2: y + C.h / 2, c: "is-bad is-dash", w: 2, g: 0, ...glide(ab, c), ...(c.live && c.t0 <= a ? { start: [X(a) + 4, y + C.h / 2] } : {}) }); } });
+        });
+        const foot = C.y + 3 * C.dy + C.h;
+        L.push({ k: "half", t: "line", x: X(half), y: C.y - 6, x2: X(half), y2: foot + 6, c: "is-strong is-dash", w: 1.4 });
+        text("fw", X(half / 2), foot + 14, "forward", { a: "middle", f: 12 }); text("bk", X(half + half / 2), foot + 14, "back", { a: "middle", f: 12 });
+        L.push(hand(c, X, C.y - 6, foot + 6, String)[0]);
+        const busy = percent(M / half), sent = (VECTORS / M) * (clamp(Math.floor(c.t1 + 1e-9) - 1, 0, M) + clamp(Math.floor(c.t1 + 1e-9) - half - 2, 0, M));
+        list = [["step", `${Math.round(f.t)} of ${end}`], ["a GPU works", `${busy} of the time`], [small ? "sent so far" : "sent by GPU 1 so far", sent ? about(sent) : "0"]];
+      }
+      /* --- the two comparisons, which stay in all views */
+      const NAMES = [["data", "data"], ["tensors", "tensors"], ["layers", "layers"]], gap = small ? 21 : 22;
+      [["weights on each GPU", STORE], ["sent by each GPU, forward and back", SENT]].forEach(([title, of], b) => {
+        const [x, y] = A.bars[b], most = of.data;
+        text(`bt${b}`, x, y, title, { c: "is-strong" });
+        NAMES.forEach(([v, s], i) => { const Y = y + 21 + i * gap, me = v === view, w = Math.max(2, (A.room * of[v]) / most); text(`bn${b}-${i}`, x, Y, s, { c: me ? "is-strong" : "" }); block(`bb${b}-${i}`, [x + A.name, Y - 8, w, 15], mix("var(--fg-mute)", me ? 100 : 34), { r: 3 }); text(`bv${b}-${i}`, x + A.name + w + 8, Y, about(of[v]), { c: me ? "is-strong" : "" }); });
+      });
+      board.draw(L, instant);
+      last = f;
+      show(list); ui.setCaption(say(f));
+    }
+    function say(f) {
+      const half = M + P - 1;
+      if (view === "data") return ["Each GPU has a copy of the whole network, along with a quarter of the 64 vectors. Its memory must therefore hold all eight matrices.",
+        "Since no layer is missing on any GPU, the vectors can go all the way forward without a single message.",
+        "On the way back, every GPU finds a gradient for each of the eight matrices, which only takes its own 16 vectors into account.",
+        `The gradients still have to be added up. As they're as large as the matrices themselves, this all-reduce makes each GPU send ${about(SENT.data)}.`,
+        "All GPUs now have the same gradients and change their weights in the same way, which keeps the four copies equal."][f.i];
+      if (view === "tensors") return ["The odd layers are cut into rows, the even ones into columns. Each GPU has a quarter of every matrix, but the whole vector for the first layer.",
+        "With a quarter of the rows, a GPU can calculate a quarter of the next vector.",
+        "Its columns of the second matrix need exactly this quarter. Between the two layers, there is therefore nothing to send.",
+        "The columns of a single GPU only give a part of each sum, so that there are now four vectors with partial sums.",
+        `An all-reduce adds them up. Its message has one vector for each of the 64 examples, ${about(VECTORS)} in total, compared to ${about(MATRIX)} for a matrix.`,
+        "The other layers follow in the same way, with an all-reduce after every second one.",
+        "On the way back, the columns come first. They need the whole gradient, and each GPU gets the quarter that belongs to its rows.",
+        "The rows now give the partial sums. These have to be added up before the gradient can enter the pair of layers on the left.",
+        "Until the first layer is reached, each pair of layers needs one more all-reduce.",
+        `As nobody needs the gradient of the input, three all-reduces are enough on the way back. In both directions together, a GPU sends ${about(SENT.tensors)}.`][f.say];
+      return f.t <= 0 ? `Each GPU has two of the layers. ${M === 1 ? "All 64 vectors pass through the GPUs together, as a single batch." : `The 64 vectors are divided into ${word(M)} small batches, which pass through the GPUs one after the other.`}`
+        : f.end || f.t >= T() ? `In each direction, a GPU works in ${M === 1 ? "only one" : word(M)} of the ${nb(`${M} + 3`)} steps. ${M < 8 ? "With more small batches, the gaps would matter less." : "The gaps at both ends hardly matter any more."}`
+        : M === 1 ? "Since the next layer needs the result of the one before, only one GPU can work at any time."
+        : f.t < P ? "A GPU can only begin when the first small batch arrives, and until then it has to wait."
+        : f.t <= M ? "Now all four GPUs work at the same time, each on a different small batch."
+        : f.t <= half ? "When the last small batch has left GPU 0, this GPU has to wait again, although the others are still working."
+        : "The gradients pass through the layers in the opposite order. This brings the same gaps, now with GPU 0 at the end.";
+    }
+    const Tl = tools(ui);
+    slider = Tl.slider("Small batches", { min: 0, max: 5, value: 2, format: (v) => String(2 ** v) }, (v) => { M = 2 ** v; if (view === "layers") change(player, scenes()); });
+    slider.el.hidden = true;
+    player = film(fig, scenes(), 1000, draw, say);
+    player.playWhenVisible();
   });
 })();
