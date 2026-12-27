@@ -135,7 +135,7 @@ TEST_CASE("task4 mandelbrot") {
 }
 
 TEST_CASE("task5 blocks_in_sm") {
-    // The multiprocessors of four architectures: Turing, Ampere (data center and GeForce) and Hopper.
+    // The multiprocessors of five architectures: Turing, Ampere (data center and GeForce), Hopper and Blackwell Ultra.
     struct Architecture {
         int major, minor, warps, blocks, shared_bytes, shared_unit;
     };
@@ -145,7 +145,8 @@ TEST_CASE("task5 blocks_in_sm") {
     CHECK(blocks_in_sm({32, 16, 0}, turing) == 16);        // not more than 16 blocks
     CHECK(blocks_in_sm({128, 16, 20'000}, turing) == 3);   // 65536 / 20224 bytes
     for (const Architecture& a : {Architecture{7, 5, 32, 16, 65536, 256}, Architecture{8, 0, 64, 32, 167936, 128},
-                                  Architecture{8, 6, 48, 16, 102400, 128}, Architecture{9, 0, 64, 32, 233472, 128}}) {
+                                  Architecture{8, 6, 48, 16, 102400, 128}, Architecture{9, 0, 64, 32, 233472, 128},
+                                  Architecture{10, 3, 64, 32, 233472, 128}}) {
         CAPTURE(a.major);
         CAPTURE(a.minor);
         const Sm sm{a.warps, a.blocks, 65536, a.shared_bytes, a.shared_unit};
