@@ -16,7 +16,7 @@ Scene({
   longest: 0.05,
   build() { Kit.start(); dice(); if (!level) { level = spring(FLOOR, { half: 0.05 }); rate = spring(900, { half: 0.25 }); out = spring(900, { half: 0.2 }); over = spring(0, { half: 0.12 }); slotOn = spring(0, { half: 0.18 }); slot = spring(height(500), { half: 0.12 }); line = spring(0, { half: 0.2 }); aim = spring(0, { half: 0.03 }); aimOn = spring(0, { half: 0.08 }); } },
   step(i, instant) {
-    play = null; const now = instant || G.calm; if (now || at !== i - 1 || PARTS[i].fresh) state(i); else if (spent < PARTS[at].time) { Flood.t = Math.max(Flood.t, spent); run(at, PARTS[at].time - spent); } Flood.t = 0; spent = 0; at = i; if (now) { if (PARTS[i].time) { run(i, i === 4 ? 9 : PARTS[i].time); spent = PARTS[i].time; } snap(); } rest = 0;
+    play = null; const now = instant || G.calm; if (now || at < 0 || at !== i - 1 || PARTS[i].fresh) state(i); else if (spent < PARTS[at].time) { Flood.t = Math.max(Flood.t, spent); run(at, PARTS[at].time - spent); } Flood.t = 0; spent = 0; at = i; if (now) { if (PARTS[i].time) { run(i, i === 4 ? 9 : PARTS[i].time); spent = PARTS[i].time; } snap(); } rest = 0;
   },
   pointer(p) {
     if (G.step !== LAST) return; const c = camera(), d = c.ray(p.x, p.y), t = -c.eye[1] / d[1], q = V.add(c.eye, V.mul(d, t)), n = clamp(((q[2] - FLOOR) / DEEP) * 1000, 100, 2000), ok = (p.on || p.click) && q[0] > -5.4 && q[0] < 5; aimOn.to = ok ? 1 : 0; aim.to = height(n); if (aimOn.x < 0.05) aim.set(aim.to); rest = 0;

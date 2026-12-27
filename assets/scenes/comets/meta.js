@@ -5,7 +5,7 @@
   steps: [
     { say: "Every comet is an event with a start and an end, and our telescope can only follow one at a time. How many comets can it see from beginning to end?", hold: 7 },
     { say: "Let's take the shortest comet first, and then the shortest one that still fits. But such a comet can lie between two longer ones, and then we lose both of them.", hold: 12 },
-    { say: "What if we always take the comet that begins first? The second one keeps the telescope busy for half of the night, and it misses everything else in the meantime.", hold: 12 },
+    { say: "What if we always take the comet that begins first? The second one keeps the telescope busy for half of the night, and everything else flies past in the meantime.", hold: 12 },
     { say: "It's best to take the comet that ends first. The telescope is then free again as early as possible, which leaves the most time for all the others.", hold: 12 },
     { say: "Click on the comets that you want to see. Can you find a choice that is as good as the last one?", hold: 40 },
   ],

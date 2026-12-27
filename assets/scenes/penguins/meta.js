@@ -6,7 +6,7 @@
     { say: "Sixteen values wait in the lanes of a register. We only want to keep the ones from 30 to 69, but we don't know in advance which lanes they're in.", hold: 6 },
     { say: "A single compare looks at all of them. Its result is a mask with one bit for each lane, and a 1 means that the value stays.", hold: 5.5 },
     { say: "Now we need `compress`: the lanes with a 0 are dropped, and all the others move together to the left. Nobody overtakes anybody, so their order is still the same.", hold: 7 },
-    { say: "We store them behind the last results. The number of ones in the mask tells us where the next register must continue, and so there's never a gap.", hold: 15 },
+    { say: "We store them behind the last results. The number of ones in the mask tells us where the next register must continue, so that there's never a gap between them.", hold: 15 },
     { say: "Click for sixteen new values. How many of them will stay this time?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.50, 640),

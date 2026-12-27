@@ -8,7 +8,7 @@ const Tree = {
   cells: [], keys: [], pairs: [], tops: [], jobs: [], now: 0, last: "", grown: 0, split: 0,
   cell(kids = null) { const c = { id: made++, keys: [], kids, x0: soft(0, 0.13), x1: soft(0, 0.13), y: soft(0, 0.15), r: soft(0, 0.13), link: soft(0, 0.16), hot: soft(0, 0.12), seen: soft(0, 0.10), fresh: true }; this.cells.push(c); return c; },
   key(v, copy = false) { const k = { id: made++, v, copy, x: soft(0, 0.10), y: soft(0, 0.10), r: soft(0, 0.09), home: null, path: null, seen: 1 }; this.keys.push(k); return k; },
-  clear() { this.cells = []; this.keys = []; this.pairs = []; this.jobs = []; this.tops = [this.cell()]; this.last = ""; },
+  clear() { made = 0; this.cells = []; this.keys = []; this.pairs = []; this.jobs = []; this.tops = [this.cell()]; this.last = ""; },
   parent(c) { return this.cells.find((p) => p.kids && p.kids.includes(c)); },
   /* the way of a value from the top to its leaf */
   way(v) { const list = [this.tops[0]]; let c = list[0]; while (c.kids) { let i = 0; while (i < c.keys.length && c.keys[i].v < v) i++; c = c.kids[i]; list.push(c); } return list; },
