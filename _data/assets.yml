@@ -32,7 +32,7 @@ hash:
   /assets/js/viz-course.js: 0361840d78
   /assets/js/viz-devices.js: c10f725e7c
   /assets/js/viz-directed.js: 5fcd39738b
-  /assets/js/viz-flow.js: fc9b267e73
+  /assets/js/viz-flow.js: 9735892cf6
   /assets/js/viz-frontier.js: 0ccb72b55c
   /assets/js/viz-gpu.js: 369a9208c9
   /assets/js/viz-hardware.js: cf84bf5084
@@ -66,10 +66,10 @@ hash:
   /assets/js/viz-sorting.js: 0dc2fc0bbb
   /assets/js/viz-speedups.js: 119519d57f
   /assets/js/viz-tables.js: f60e984d81
-  /assets/js/viz-union.js: 95a8227514
+  /assets/js/viz-union.js: 2d8cc073ae
   /assets/js/viz-vector.js: 9349b7eff8
   /assets/js/viz-web.js: 56ecdfd67f
-  /assets/js/viz-weights.js: be7a72e5b5
+  /assets/js/viz-weights.js: 39181a5bc7
   /assets/katex/contrib/auto-render.min.js: e5372d199b
   /assets/katex/katex.min.css: b8511ee880
   /assets/katex/katex.min.js: 607cb26db8

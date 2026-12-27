@@ -137,7 +137,7 @@
     const small = narrow(fig), W = small ? 430 : 780, ROW = small ? 262 : 292, STEP = 38, X0 = small ? 26 : 84, LONG = small ? 338 : 560;
     const weights = EDGES.map((e) => e[2]), at = small ? places(62, 58, 304, 136) : places(155, 56, 470, 160);
     const N = network({ at, weights, ...(small ? { r: 23, f: 18, wide: 11.5, sign: 12.5 } : { r: 26 }) }), { G } = N, R = small ? 23 : 26;
-    const ui = frame(fig, { title: t("Which path is the shortest?", "Mikä polku on lyhin?") });
+    const ui = frame(fig, { title: t("The shortest path between two nodes", "Mikä polku on lyhin?") });
     const board = new Board(ui, W, ROW + 3 * STEP + 20), show = facts(ui.stage), pipes = new Pipes(board, [mix("var(--vz-cur)", 62), "var(--vz-ok)"], { wide: small ? 11.5 : 13 });
     let from = 0, to = 1, run = 0, own = null;      // `own` is the tool for the weights
     const spot = (v) => { const [x, y] = at[v]; return small ? [x, y + (v === 2 || v === 3 ? 1 : -1) * (R + 13)] : v === 1 ? [x, y - R - 14] : v === 3 ? [x, y + R + 14] : [x + (v === 4 ? 1 : -1) * (R + 30), y]; };
@@ -183,12 +183,12 @@
     }
     function say(list, won) {
       const a = name(from), b = name(to);
-      if (!list.length) return t(`There's no path from ${a} to ${b}, because the water can only run in the direction of the arrows.`, `Solmusta ${a} ei ole polkua solmuun ${b}, koska vesi voi virrata vain nuolten suuntaan.`);
-      if (list.length === 1) return t(`There's only one path from ${a} to ${b}, and its length is ${added(won[0])}.`, `Solmusta ${a} solmuun ${b} on vain yksi polku, ja sen pituus on ${added(won[0])}.`);
-      if (won.length > 1) return t(`Now ${["two", "three", "four"][won.length - 2]} paths are equally short, and the water comes to node ${b} on ${won.length === 2 ? "both" : "all of them"} at the same time.`, `Nyt ${["kaksi", "kolme", "neljä"][won.length - 2]} polkua on yhtä lyhyitä, ja vesi tulee niitä pitkin solmuun ${b} yhtä aikaa.`);
+      if (!list.length) return t(`There's no path from ${a} to ${b}, since the water can only flow in the direction of the arrows.`, `Solmusta ${a} ei ole polkua solmuun ${b}, koska vesi voi virrata vain nuolten suuntaan.`);
+      if (list.length === 1) return t(`There's only one path from ${a} to ${b}. It has the length ${added(won[0])}.`, `Solmusta ${a} solmuun ${b} on vain yksi polku, ja sen pituus on ${added(won[0])}.`);
+      if (won.length > 1) return t(`There are **${["two", "three", "four"][won.length - 2]} shortest paths** now. The water arrives at node ${b} along ${won.length === 2 ? "both" : "all"} of them at the same time.`, `Nyt ${["kaksi", "kolme", "neljä"][won.length - 2]} polkua on yhtä lyhyitä, ja vesi tulee niitä pitkin solmuun ${b} yhtä aikaa.`);
       const path = `**${nb(way(won[0].path))}**`;
-      return run ? t(`The water comes to node ${b} first on the path ${path}. The length of this path is ${added(won[0])}.`, `Vesi tulee solmuun ${b} ensin polkua ${path} pitkin. Tämän polun pituus on ${added(won[0])}.`)
-        : t(`Each mark in a pipe is one unit of time. The water comes to node ${b} first on the path ${path}. You can click another node, or drag a weight.`, `Putken jokainen merkki on yksi aikayksikkö. Vesi tulee solmuun ${b} ensin polkua ${path} pitkin. Voit klikata toista solmua tai raahata painoa.`);
+      return run ? t(`The first water to arrive at node ${b} comes along the path ${path}, which has the length ${added(won[0])}.`, `Vesi tulee solmuun ${b} ensin polkua ${path} pitkin. Tämän polun pituus on ${added(won[0])}.`)
+        : t(`The edges are pipes, and the water needs one unit of time for every mark. It first arrives at node ${b} along the path ${path}. You can click on another node or drag a weight.`, `Putken jokainen merkki on yksi aikayksikkö. Vesi tulee solmuun ${b} ensin polkua ${path} pitkin. Voit klikata toista solmua tai raahata painoa.`);
     }
     const added = (p) => (p.w.length > 1 ? nb(`${p.w.join(" + ")} = ${p.length}`) : String(p.length));
 
@@ -209,7 +209,7 @@
   register("bellman-ford", (fig) => {
     const small = narrow(fig), W = small ? 430 : 780, R = small ? 21 : 25, wide = small ? 11 : 13, NODES = 5, ROUNDS = NODES - 1;
     const at = small ? places(66, 62, 262, 134) : places(152, 64, 448, 152), weights = EDGES.map((e) => e[2]);
-    const N = network({ at, weights, r: R, f: small ? 17 : 19, wide, sign: small ? 12 : 13 }), { G } = N, TITLE = { rounds: t("Does this edge give a shorter path?", "Saadaanko kaaren avulla lyhyempi polku?"), cycle: t("What does a negative cycle do?", "Mitä negatiivinen sykli tekee?") };
+    const N = network({ at, weights, r: R, f: small ? 17 : 19, wide, sign: small ? 12 : 13 }), { G } = N, TITLE = { rounds: t("Bellman–Ford, edge by edge", "Saadaanko kaaren avulla lyhyempi polku?"), cycle: t("The effect of a negative cycle", "Mitä negatiivinen sykli tekee?") };
     const ui = frame(fig, { title: TITLE.rounds, split: true, tabs: [["rounds", t("Round after round", "Kierroksittain")], ["cycle", t("A negative cycle", "Negatiivinen sykli")]], tab: "rounds", onTab(key) { view = key; see(); replay(player, make()); } });
     const HEAD = small ? 296 : 292, LINE = 23, board = new Board(ui, W, HEAD + (small ? 134 : 122));
     const pipes = new Pipes(board, [mix("var(--vz-cur)", 55), "var(--vz-cur)", "var(--vz-ok)"], { wide });
@@ -315,16 +315,21 @@ for round in range(1, n):  §round
     }
     function sayRounds(f) {
       const list = (xs) => `${xs.slice(0, -1).join(", ")} ${t("and", "ja")} ${xs[xs.length - 1]}`;
-      if (f.p === "start") return t("At the start, we only know the distance of node 0. We haven't found a path to the other nodes yet, so their distance is **infinite**.", "Alussa tiedetään vain solmun 1 etäisyys. Muihin solmuihin ei ole vielä löytynyt polkua, joten niiden etäisyys on **ääretön**.");
-      if (f.p === "sweep") return f.round < ROUNDS ? t(`Round ${f.round} goes through the same edges again, and **nothing changes**. So nothing will change in the later rounds either, and we can stop.`, `Kierros ${f.round} käy samat kaaret läpi uudestaan, eikä **mikään muutu**. Silloin mikään ei muutu myöhemminkään, joten voitaisiin lopettaa.`)
-        : t(`In round ${f.round}, nothing changes any more.`, `Kierroksella ${f.round} mikään ei enää muutu.`);
-      if (f.p === "end") return turned ? t(`With the edges in the opposite order, the distances ${list(f.d)} are only right after **three rounds**.`, `Kun kaaret ovat käänteisessä järjestyksessä, etäisyydet ${list(f.d)} ovat oikein vasta **kolmen kierroksen** jälkeen.`)
-        : t(`The distances are ${list(f.d)}. They were already right after **one round**, because the edges are in a good order.`, `Etäisyydet ovat ${list(f.d)}. Ne olivat oikein jo **yhden kierroksen** jälkeen, koska kaaret ovat hyvässä järjestyksessä.`);
+      if (f.p === "start") return t("Node 0 has the distance 0. We haven't found a path to any other node yet, which makes all of their distances **infinite**.", "Alussa tiedetään vain solmun 1 etäisyys. Muihin solmuihin ei ole vielä löytynyt polkua, joten niiden etäisyys on **ääretön**.");
+      if (f.p === "sweep") return f.round < ROUNDS ? t(`Round ${f.round} goes through the same edges again, and **nothing changes**. The later rounds would be no different, which means that we can stop.`, `Kierros ${f.round} käy samat kaaret läpi uudestaan, eikä **mikään muutu**. Silloin mikään ei muutu myöhemminkään, joten voitaisiin lopettaa.`)
+        : t(`Round ${f.round} is the last one. It doesn't change anything.`, `Kierroksella ${f.round} mikään ei enää muutu.`);
+      if (f.p === "end") return turned ? t(`When we go through the edges backwards, it takes **three rounds** until all distances are right.`, `Kun kaaret ovat käänteisessä järjestyksessä, etäisyydet ${list(f.d)} ovat oikein vasta **kolmen kierroksen** jälkeen.`)
+        : t(`The edges happen to be in a good order: all distances were right after just **one round**. You can also go through the edges backwards.`, `Etäisyydet ovat ${list(f.d)}. Ne olivat oikein jo **yhden kierroksen** jälkeen, koska kaaret ovat hyvässä järjestyksessä.`);
       const [a, b, w] = EDGES[f.e], A = name(a), B = name(b), d = f.d[a];
-      if (d === Infinity) return t(`We haven't found a path to node ${A} yet, so this edge can't help us now.`, `Solmuun ${A} ei ole vielä löytynyt polkua, joten kaaresta ei ole nyt hyötyä.`);
-      if (!f.yes) return t(`Through node ${A}, the path to node ${B} has the length ${nb(`${d} + ${w} = ${d + w}`)}. This isn't less than ${f.was}, so nothing changes.`, `Solmun ${A} kautta polku solmuun ${B} on pituudeltaan ${nb(`${d} + ${w} = ${d + w}`)}. Se ei ole pienempi kuin ${f.was}, joten mikään ei muutu.`);
-      return f.was === Infinity ? t(`Over this edge, we come from node ${A} to node ${B} with the length ${nb(`${d} + ${w} = ${d + w}`)}. It's the **first path** to node ${B}.`, `Kaarta pitkin päästään solmusta ${A} solmuun ${B}, ja pituus on ${nb(`${d} + ${w} = ${d + w}`)}. Tämä on **ensimmäinen polku** solmuun ${B}.`)
-        : t(`Through node ${A}, the path to node ${B} has the length ${nb(`${d} + ${w} = ${d + w}`)}. This is **less than ${f.was}**, so it's the new distance.`, `Solmun ${A} kautta polku solmuun ${B} on pituudeltaan ${nb(`${d} + ${w} = ${d + w}`)}. Se on **pienempi kuin ${f.was}**, joten se on uusi etäisyys.`);
+      // One text for each stretch of edges.
+      const open = d < Infinity, en = turned ? (f.round === 1 ? (open ? "Only the last two edges begin at node 0. They give us a **first path** to the nodes 2 and 1." : "The first five edges don't help us yet, since we haven't found a path to the nodes at which they begin.")
+        : f.round === 2 ? "Now that we know the distances of the nodes 1 and 2, the same edges take us further. We find a **first path** to the nodes 3 and 4." : "In round 3, the nodes 4 and 1 still get a **shorter path**, both times through node 3.")
+        : f.e < 3 ? "We go through the edges one by one. The first three give us a **first path** to the nodes 1, 2 and 4." : f.e === 3 ? `Through node ${A}, we can get to node ${B} with a length of only ${nb(`${d} + ${w} = ${d + w}`)}. This is **less than ${f.was}** and becomes the new distance.`
+          : "The last three edges lead to node 3 and from there to the nodes 1 and 4, again on a **shorter path** than before.";
+      if (!open) return t(en, `Solmuun ${A} ei ole vielä löytynyt polkua, joten kaaresta ei ole nyt hyötyä.`);
+      if (!f.yes) return t(en, `Solmun ${A} kautta polku solmuun ${B} on pituudeltaan ${nb(`${d} + ${w} = ${d + w}`)}. Se ei ole pienempi kuin ${f.was}, joten mikään ei muutu.`);
+      return t(en, f.was === Infinity ? `Kaarta pitkin päästään solmusta ${A} solmuun ${B}, ja pituus on ${nb(`${d} + ${w} = ${d + w}`)}. Tämä on **ensimmäinen polku** solmuun ${B}.`
+        : `Solmun ${A} kautta polku solmuun ${B} on pituudeltaan ${nb(`${d} + ${w} = ${d + w}`)}. Se on **pienempi kuin ${f.was}**, joten se on uusi etäisyys.`);
     }
 
     /* ------------------------------ a negative cycle */
@@ -362,18 +367,18 @@ for round in range(1, n):  §round
         if (fresh && !(same && v === 3)) L.push({ k: `name${v}`, t: "text", x: X(r) + STEP / 2 + 7, y, s: `${small ? "" : same && v === 2 ? t("nodes ", "solmut ") : t("node ", "solmu ")}${name(v)}${same && v === 2 ? `, ${name(3)}` : ""}`, a: "start", f: 13, c: same && v === 2 ? "is-strong" : KIND[v], delay: wait });
       }
       board.draw(L, instant);
-      ui.setCaption(sayCycle(round, stopped));
+      ui.setCaption(sayCycle(round));
     }
-    function sayCycle(round, stopped) {
+    function sayCycle(round) {
       const [a, b] = [name(1), name(2)], gain = 1 + back, by = -gain, total = nb(`1 ${back < 0 ? "−" : "+"} ${Math.abs(back)} = ${num(gain)}`);
-      if (gain >= 0) return round < 2 ? t(`The weights of the cycle ${nb(`${a} → ${b} → ${a}`)} give ${total}, so it isn't negative.`, `Syklin ${nb(`${a} → ${b} → ${a}`)} painot ovat yhteensä ${total}, joten sykli ei ole negatiivinen.`)
-        : t(`The cycle has the length ${total}, so going round doesn't make a path shorter. After the first round, **nothing changes** any more.`, `Syklin pituus on ${total}, joten sen kiertäminen ei lyhennä polkua. Ensimmäisen kierroksen jälkeen **mikään ei muutu**.`);
-      if (round === 0) return t(`The cycle ${nb(`${a} → ${b} → ${a}`)} has the length ${total}. So each time we go round, a path becomes **shorter by ${by}**.`, `Syklin ${nb(`${a} → ${b} → ${a}`)} pituus on ${total}. Joka kerta, kun sykli kierretään, polku **lyhenee ${by === 1 ? "yhdellä" : "kahdella"}**.`);
-      if (round === 1) return t("In the first round, each node gets a distance.", "Ensimmäisellä kierroksella jokainen solmu saa etäisyyden.");
-      if (round < LAST) return t(`The next round goes round the cycle again, and all three distances fall by ${by}.`, `Seuraava kierros kiertää syklin uudestaan, ja kaikki kolme etäisyyttä pienenevät ${by === 1 ? "yhdellä" : "kahdella"}.`);
-      if (round === LAST) return t(`The graph has 4 nodes, so without a negative cycle all distances would be right after round ${LAST}.`, `Verkossa on 4 solmua, joten ilman negatiivista sykliä kaikki etäisyydet olisivat oikein kierroksen ${LAST} jälkeen.`);
-      return round === LAST + 1 ? t(`But round ${round} **still changes** the distances. This shows that there's a negative cycle.`, `Kierros ${round} kuitenkin **muuttaa yhä** etäisyyksiä. Tästä näkee, että verkossa on negatiivinen sykli.`)
-        : t(`The distances of nodes 1, 2 and 3 are ${num(fall[round].d[1])}, ${num(fall[round].d[2])} and ${num(fall[round].d[3])} now, and the next round makes them smaller again. So there's **no shortest path** to these nodes.`, `Solmujen 2, 3 ja 4 etäisyydet ovat nyt ${num(fall[round].d[1])}, ${num(fall[round].d[2])} ja ${num(fall[round].d[3])}, ja seuraava kierros pienentää niitä taas. Näihin solmuihin **ei siis ole lyhintä polkua**.`);
+      if (gain >= 0) return round < 2 ? t(`The cycle ${nb(`${a} → ${b} → ${a}`)} has the length ${total} now, which isn't negative.`, `Syklin ${nb(`${a} → ${b} → ${a}`)} painot ovat yhteensä ${total}, joten sykli ei ole negatiivinen.`)
+        : t("Since going round this cycle doesn't make a path any shorter, the distances are right after the first round and **stay the same** from then on.", `Syklin pituus on ${total}, joten sen kiertäminen ei lyhennä polkua. Ensimmäisen kierroksen jälkeen **mikään ei muutu**.`);
+      if (round === 0) return t(`The cycle ${nb(`${a} → ${b} → ${a}`)} has the length ${total}, which means that a path becomes **shorter by ${by}** every time we go round.`, `Syklin ${nb(`${a} → ${b} → ${a}`)} pituus on ${total}. Joka kerta, kun sykli kierretään, polku **lyhenee ${by === 1 ? "yhdellä" : "kahdella"}**.`);
+      if (round === 1) return t(`In the first round, every node gets a distance. All later rounds take us through the cycle once more, and the three distances go down by ${by}.`, "Ensimmäisellä kierroksella jokainen solmu saa etäisyyden.");
+      if (round < LAST) return t(`In the first round, every node gets a distance. All later rounds take us through the cycle once more, and the three distances go down by ${by}.`, `Seuraava kierros kiertää syklin uudestaan, ja kaikki kolme etäisyyttä pienenevät ${by === 1 ? "yhdellä" : "kahdella"}.`);
+      if (round === LAST) return t(`The graph has 4 nodes. Without a negative cycle, all distances would therefore be right after round ${LAST}.`, `Verkossa on 4 solmua, joten ilman negatiivista sykliä kaikki etäisyydet olisivat oikein kierroksen ${LAST} jälkeen.`);
+      return round === LAST + 1 ? t(`But round ${round} **still changes** the distances. There must be a negative cycle.`, `Kierros ${round} kuitenkin **muuttaa yhä** etäisyyksiä. Tästä näkee, että verkossa on negatiivinen sykli.`)
+        : t("The distances keep falling, no matter how many rounds we add. There's **no shortest path** to the nodes 1, 2 and 3.", `Solmujen 2, 3 ja 4 etäisyydet ovat nyt ${num(fall[round].d[1])}, ${num(fall[round].d[2])} ja ${num(fall[round].d[3])}, ja seuraava kierros pienentää niitä taas. Näihin solmuihin **ei siis ole lyhintä polkua**.`);
     }
 
     const make = () => (view === "rounds" ? rounds() : cycle()), draw = (f, instant) => (f.p === "cycle" ? drawCycle : drawRounds)(f, instant);
@@ -386,11 +391,11 @@ for round in range(1, n):  §round
       if (first) pipes.set(N.pipes()); else { pipes.set([]); pipes.flow([]); }
       order.el.hidden = !first; weight.el.hidden = more.hidden = first;
     }
-    player = story(fig, make(), draw, 1500);
+    player = story(fig, make(), draw, 1500, (f) => (f.p === "cycle" ? sayCycle(f.round) : sayRounds(f)));
     const T = tools(ui);
     const more = T.button(t("Another round", "Uusi kierros"), () => { const { round } = player.frames[player.i]; if (round < 40) player.add([{ p: "cycle", round: round + 1, ms: 2500, paper: true }]); }, "is-primary");
     const weight = T.slider(t(`Weight of ${name(2)} → ${name(1)}`, `Kaaren ${name(2)} → ${name(1)} paino`), { min: -3, max: 1, value: back, format: num }, (v) => { back = v; const n = Math.max(LAST + 1, player.frames[player.i].round); hurry = true; swap(player, cycle(n)); hurry = false; });
-    const order = T.toggle(t("Order of the edges", "Kaarten järjestys"), [["given", t("as in the list", "listan mukaan")], ["turned", t("opposite", "käänteinen")]], "given", (k) => { turned = k === "turned"; replay(player, make()); });
+    const order = T.toggle(t("Order of the edges", "Kaarten järjestys"), [["given", t("as in the list", "listan mukaan")], ["turned", t("backwards", "käänteinen")]], "given", (k) => { turned = k === "turned"; replay(player, make()); });
     see();
     player.playWhenVisible();
   });
@@ -475,7 +480,7 @@ for round in range(1, n):  §round
   register("dijkstra", (fig) => {
     const small = narrow(fig), W = small ? 430 : 780, R = small ? 21 : 25, wide = small ? 11 : 13;
     const at = small ? places(66, 60, 262, 128) : places(152, 62, 448, 144), weights = EDGES.map((e) => e[2]);
-    const N = network({ at, weights, r: R, f: small ? 17 : 19, wide, sign: small ? 12 : 13 }), { G } = N, TITLE = { few: t("Where does the water come next?", "Mihin vesi tulee seuraavaksi?"), city: t("How long does it take to get there?", "Kuinka kauan matka kestää?") };
+    const N = network({ at, weights, r: R, f: small ? 17 : 19, wide, sign: small ? 12 : 13 }), { G } = N, TITLE = { few: t("The water and the heap", "Mihin vesi tulee seuraavaksi?"), city: t("Travel times in a city", "Kuinka kauan matka kestää?") };
     const ui = frame(fig, { title: TITLE.few, split: true, tabs: [["few", t("Five nodes", "Viisi solmua")], ["city", t("A city", "Kaupunki")]], tab: "few", onTab(key) { view = key; see(); replay(player, make()); } });
     const AXIS = small ? 338 : 345, BAND = small ? 66 : 70, HIGH = { few: AXIS + 62, city: small ? 480 : 426 };
     const board = new Board(ui, W, HIGH.few), show = facts(ui.stage), pipes = new Pipes(board, ["var(--vz-cur)", mix("var(--vz-cur)", 48), "var(--vz-ok)"], { wide });
@@ -548,7 +553,7 @@ while len(queue) > 0:
       const unit = LONG / Math.max(9, end), full = unit >= 30, lanes = [];
       P.map((q, i) => i).sort((p, q) => P[p].d - P[q].d || p - q).forEach((i) => { const q = P[i], x = q.d * unit; let l = 0; q.w = full ? (small ? 52 : 58) + (q.d > 9 ? 9 : 0) : 24; while (lanes[l] != null && x - q.w / 2 < lanes[l] + 3) l++; lanes[l] = x + q.w / 2; q.lane = l; });
       Object.assign(P, { unit, full, lanes: lanes.length });
-      return F;
+      return tell(F);
     }
     const LEFT = small ? 34 : 52, LONG = small ? 364 : 664, X = (d) => LEFT + d * P.unit;
     const badge = (v) => { const [x, y] = at[v], far = R + (small ? 25 : 32); return small ? (v === 4 ? [x + far, y] : [x, y + (v < 2 ? -1 : 1) * (R + 17)]) : v === 1 ? [x, y - R - 19] : v === 3 ? [x + far - 1, y + 16] : [x + (v === 4 ? far : -far), y]; };
@@ -579,22 +584,41 @@ while len(queue) > 0:
       board.draw(L, instant);
       show([]);
       program.set(...{ start: [], flow: ["pop"], old: ["pop", "seen", "skip"], visit: ["visit", "edge", ...(f.fresh && f.fresh.length ? ["push"] : [])], end: [] }[f.p]);
-      ui.setCaption(sayFew(f, node));
+      ui.setCaption(sayFew(f));
     }
-    function sayFew(f, v) {
-      const pair = (i) => nb(`(${P[i].d}, ${name(P[i].v)})`), and = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} ${t("and", "ja")} ${list[list.length - 1]}`), A = name(0);
-      if (f.p === "start") return t(`The water begins at node ${A} at the time 0. The heap has one pair, **(0, ${A})**, with the time and the node.`, `Vesi lähtee solmusta ${A} hetkellä 0. Keossa on yksi pari **(0, ${A})**, jossa on aika ja solmu.`);
-      if (f.p === "flow") return t(`The smallest pair in the heap is **${pair(f.top)}**, so the water comes to node ${name(P[f.top].v)} next, at the time ${P[f.top].d}.`, `Keon pienin pari on **${pair(f.top)}**, joten vesi tulee seuraavaksi solmuun ${name(P[f.top].v)} hetkellä ${P[f.top].d}.`);
-      if (f.p === "old") return t(`The pair ${pair(f.top)} is **old**. The water was already at node ${name(P[f.top].v)} at the time ${f.d[P[f.top].v]}, so we skip it.`, `Pari ${pair(f.top)} on **vanha**. Vesi oli solmussa ${name(P[f.top].v)} jo hetkellä ${f.d[P[f.top].v]}, joten pari ohitetaan.`);
-      if (f.p === "end") return t(`The water comes to each node on a shortest path first, so the times are the **distances** ${and(f.d)}.`, `Vesi tulee jokaiseen solmuun ensin lyhintä polkua pitkin, joten ajat ovat **etäisyydet** ${and(f.d)}.`);
-      const out = range(EDGES.length).filter((e) => EDGES[e][0] === v), V1 = name(v), when = (e) => { const d = f.d[v]; return nb(d ? `${d} + ${weights[e]} = ${d + weights[e]}` : String(weights[e])); };
-      if (!out.length) return t(`Node ${V1} is **visited**. No edge begins here, so there's no new pair.`, `Solmu ${V1} on **käyty**. Siitä ei lähde kaaria, joten uusia pareja ei tule.`);
+    const pair = (i) => nb(`(${P[i].d}, ${name(P[i].v)})`), leaving = (v) => range(EDGES.length).filter((e) => EDGES[e][0] === v);
+    // The first step of each kind has its own text. The others share one.
+    function tell(F) {
+      let visits = 0, moves = 0, old = 0, later = false;
+      for (const f of F) {
+        const v = f.top == null ? 0 : P[f.top].v, out = leaving(v), V1 = name(v);
+        const rest = later ? "Again, the smallest pair tells us where the water arrives next." : "The loop goes on in the same way. A new pair only goes into the heap if the water gets to its node **earlier** than on the paths that we've found so far.";
+        if (f.p === "start") f.en = `At the time 0, we turn on the water at node ${name(0)}. The heap contains a single pair **(0, ${name(0)})**, with the time and the node.`;
+        if (f.p === "end") f.en = "The water arrives at every node along a shortest path first. The times are therefore the **distances** from node 0.";
+        if (f.p === "flow") f.en = moves++ ? rest : `The **smallest pair** in the heap tells us where the water arrives next, in this case at node ${V1}.`;
+        if (f.p === "old") { f.en = old++ ? `The pair ${pair(f.top)} is **old** as well.` : `The pair ${pair(f.top)} is **old**: the water has already been at node ${V1} since the time ${f.d[v]}. We simply skip this pair.`; later = true; }
+        if (f.p === "visit") {
+          if (!visits++) f.en = `Two pipes begin at node ${V1}. We calculate when the water will arrive at their ends and put both of these pairs into the heap.`;
+          else if (f.fresh.length || !out.length) f.en = rest;
+          else { f.en = out.length > 1 ? `Through node ${V1}, the water doesn't get anywhere **earlier** than we already know. There's no new pair.` : `Through node ${V1}, the water would only arrive at node ${name(EDGES[out[0]][1])} at the time ${nb(`${f.d[v]} + ${weights[out[0]]} = ${f.d[v] + weights[out[0]]}`)}. Since we already know a way that's **no slower**, there's no new pair.`; later = true; }
+        }
+      }
+      return F;
+    }
+    function sayFew(f) {
+      const v = f.top == null ? 0 : P[f.top].v, and = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} ${t("and", "ja")} ${list[list.length - 1]}`), A = name(0);
+      if (f.p === "start") return t(f.en, `Vesi lähtee solmusta ${A} hetkellä 0. Keossa on yksi pari **(0, ${A})**, jossa on aika ja solmu.`);
+      if (f.p === "flow") return t(f.en, `Keon pienin pari on **${pair(f.top)}**, joten vesi tulee seuraavaksi solmuun ${name(P[f.top].v)} hetkellä ${P[f.top].d}.`);
+      if (f.p === "old") return t(f.en, `Pari ${pair(f.top)} on **vanha**. Vesi oli solmussa ${name(P[f.top].v)} jo hetkellä ${f.d[P[f.top].v]}, joten pari ohitetaan.`);
+      if (f.p === "end") return t(f.en, `Vesi tulee jokaiseen solmuun ensin lyhintä polkua pitkin, joten ajat ovat **etäisyydet** ${and(f.d)}.`);
+      const out = leaving(v), V1 = name(v), when = (e) => { const d = f.d[v]; return nb(d ? `${d} + ${weights[e]} = ${d + weights[e]}` : String(weights[e])); };
+      if (!out.length) return t(f.en, `Solmu ${V1} on **käyty**. Siitä ei lähde kaaria, joten uusia pareja ei tule.`);
       if (f.fresh.length) {
         const good = out.filter((e) => f.fresh.some((i) => P[i].v === EDGES[e][1])), many = good.length > 1;
-        return t(`Node ${V1} is **visited**. From here, the water comes ${and(good.map((e, i) => `to node ${name(EDGES[e][1])} at ${i ? "" : "the time "}${when(e)}`))}, so the ${many ? "pairs" : "pair"} ${and(f.fresh.map(pair))} ${many ? "go" : "goes"} into the heap.`, `Solmu ${V1} on **käyty**. Siitä vesi tulee ${and(good.map((e) => `solmuun ${name(EDGES[e][1])} hetkellä ${when(e)}`))}, joten kekoon ${many ? "lisätään parit" : "lisätään pari"} ${and(f.fresh.map(pair))}.`);
+        return t(f.en, `Solmu ${V1} on **käyty**. Siitä vesi tulee ${and(good.map((e) => `solmuun ${name(EDGES[e][1])} hetkellä ${when(e)}`))}, joten kekoon ${many ? "lisätään parit" : "lisätään pari"} ${and(f.fresh.map(pair))}.`);
       }
       const e = out[0], b = EDGES[e][1];
-      return t(`Node ${V1} is **visited**. Through it, the water would come to node ${name(b)} at the time ${when(e)}. This isn't better than ${f.d[b]}, so there's no new pair.`, `Solmu ${V1} on **käyty**. Sen kautta vesi tulisi solmuun ${name(b)} hetkellä ${when(e)}. Se ei ole parempi kuin ${f.d[b]}, joten uutta paria ei tule.`);
+      return t(f.en, `Solmu ${V1} on **käyty**. Sen kautta vesi tulisi solmuun ${name(b)} hetkellä ${when(e)}. Se ei ole parempi kuin ${f.d[b]}, joten uutta paria ei tule.`);
     }
 
     /* ------------------------------ a city */
@@ -650,8 +674,11 @@ while len(queue) > 0:
       board.draw(L, instant || dragging);
       const min = (x) => t(`${fixed(x, 0)} min`, `${fixed(x, 0)} min`);
       show(way ? [[t("travel time", "matka-aika"), min(S.distance[to]), "is-ok"], [t("crossings", "risteyksiä"), comma(C.n)], [t("largest heap", "suurin keko"), comma(most)]] : [[t("time", "aika"), min(f.u * far)], [t("visited", "käyty"), comma(count)], [t("in the heap", "keossa"), comma(size)]]);
-      ui.setCaption(way ? t(`The colour of a street shows the travel time. The **fastest way** to the end takes ${plural(Math.round(S.distance[to]), "minute", "minutes")}. You can point at another place, or drag the start.`, `Kadun väri kertoo matka-ajan. **Nopein reitti** loppuun kestää ${plural(Math.round(S.distance[to]), "minuutin", "minuuttia")}. Voit osoittaa toista paikkaa tai raahata alkua.`)
-        : t("The search visits the crossings of a made-up city in the order of their **travel times**. The light runs ahead on the main roads, because we're faster there.", "Haku käy keksityn kaupungin risteykset läpi **matka-ajan** mukaisessa järjestyksessä. Valo etenee pääteillä nopeammin, koska niillä pääsee kovempaa."));
+      ui.setCaption(sayCity(f));
+    }
+    function sayCity(f) {
+      return f.p === "way" ? t(`The colour of a street shows the travel time. The **fastest way** to the end takes ${plural(Math.round(S.distance[to]), "minute", "minutes")}. You can point at another place or drag the start.`, `Kadun väri kertoo matka-ajan. **Nopein reitti** loppuun kestää ${plural(Math.round(S.distance[to]), "minuutin", "minuuttia")}. Voit osoittaa toista paikkaa tai raahata alkua.`)
+        : t("The search visits the crossings of a made-up city in the order of their **travel times**. The light runs ahead on the main roads, where we can drive faster.", "Haku käy keksityn kaupungin risteykset läpi **matka-ajan** mukaisessa järjestyksessä. Valo etenee pääteillä nopeammin, koska niillä pääsee kovempaa.");
     }
     const point = (x, y) => { const v = C.nearest(x, y); if (v === to || v === from) return; to = v; route(); const last = player.frames.length - 1; player.touched = true; if (player.playing) player.pause(); if (player.i !== last) player.go(last, true); else drawCity({ ...player.frames[last], quick: true }, false); };
 
@@ -666,7 +693,7 @@ while len(queue) > 0:
       if (few) { if (layers) for (const q of Object.values(layers)) q.set({ ends: [] }); } else { pipes.set([]); pipes.flow([]); }
     }
     own = weightTool(tools(ui), weights, () => swap(player, make()));
-    player = story(fig, make(), draw, 1500);
+    player = story(fig, make(), draw, 1500, (f) => (view === "few" ? sayFew(f) : sayCity(f)));
     see();
     board.drag((key, x, y, phase) => {
       if (key[0] === "w") { if (phase === "start" && player.playing) player.pause(); if (own.drag(key, y, phase)) player.go(player.i, true); return; }
@@ -688,7 +715,7 @@ while len(queue) > 0:
   register("two-floors", (fig) => {
     const small = narrow(fig), W = small ? 430 : 780, H = small ? 500 : 430, N = 5, STAIR = 0.3, wide = small ? 7.5 : 9, R = small ? 14.5 : 18;
     const PLACE = [[0.1, 0.15], [0.56, 0.15], [0.1, 0.85], [0.56, 0.85], [0.91, 0.5]], weights = EDGES.map((e) => e[2]);
-    const ui = frame(fig, { title: t("Where do we use the voucher?", "Missä kuponki kannattaa käyttää?") });
+    const ui = frame(fig, { title: t("The cheapest trip with a voucher", "Missä kuponki kannattaa käyttää?") });
     const floorsLayout = V.h("div", { class: "floors-layout" }), floorsView = V.h("div", { class: "floors-view" }), floorsPanel = V.h("div", { class: "floors-panel" });
     floorsLayout.append(floorsView, floorsPanel);
     ui.stage.append(floorsLayout);
@@ -700,7 +727,7 @@ while len(queue) > 0:
 
     const gpu = workerStage(fig, floorsView, FLOORS_WORKER, {
       id: "two-floors", plain: true,
-      label: t("3D multi-storey glass graph. Drag to orbit, double-click to reset, click any node to choose the destination.", "3D-kerrosverkko. Pyöritä vetämällä, klikkaa solmua valitaksesi kohteen."),
+      label: t("The graph on several floors. Drag to turn it, double-click to turn it back, and click on a node to choose the destination.", "3D-kerrosverkko. Pyöritä vetämällä, klikkaa solmua valitaksesi kohteen."),
       onMessage(m) {
         if (m.type === "picked" && m.v != null && m.v !== to) { to = m.v; change(); }
       },
@@ -909,15 +936,15 @@ while len(queue) > 0:
     }
     function say(f) {
       const and = (q) => (q.length < 2 ? q.join("") : `${q.slice(0, -1).join(", ")} ${t("and", "ja")} ${q[q.length - 1]}`), nodes = (q) => `${q.length > 1 ? t("the nodes", "solmuihin") : t("node", "solmuun")} ${and(q.map(name))}`, A = name(0), Z = name(to);
-      if (f.p === "start") return vouchers ? t(`The whole graph is on each floor, and node ${name(N)} is node ${A} on the next floor. Each edge also has a **stair** that goes up and costs nothing.`, `Koko verkko on jokaisessa kerroksessa, ja solmu ${name(N)} on solmu ${A} seuraavassa kerroksessa. Jokaisella kaarella on myös **portaat**, jotka vievät ylös ja ovat ilmaiset.`) : t("Without a voucher, there's only one floor.", "Ilman kuponkia kerroksia on vain yksi.");
+      if (f.p === "start") return vouchers ? t(`The whole graph is on every floor, with node ${name(N)} as the copy of node ${A} on the next one. For every edge, there are also **stairs** which lead up and cost nothing.`, `Koko verkko on jokaisessa kerroksessa, ja solmu ${name(N)} on solmu ${A} seuraavassa kerroksessa. Jokaisella kaarella on myös **portaat**, jotka vievät ylös ja ovat ilmaiset.`) : t("Without a voucher, there's only one floor.", "Ilman kuponkia kerroksia on vain yksi.");
       if (f.p === "level") {
         const up = f.hit.filter((i) => i >= N && Math.abs(S.at[i] - S.at[S.path(i).at(-2)] - STAIR) < 1e-6), base = f.hit.filter((i) => !up.includes(i)), stairs2 = up.length ? t(`, and from there the stairs go to ${nodes(up)}`, `, ja sieltä pääsee portaita ${nodes(up)}`) : "";
-        return f.price ? t(`For the price **${f.price}**, we come to ${nodes(base)}${stairs2}.`, `Hinnalla **${f.price}** päästään ${nodes(base)}${stairs2}.`) : t(`We begin at node ${A} on the lowest floor${up.length ? `. The stairs cost nothing, so we also come to ${nodes(up)} for the price **0**` : ""}.`, `Lähdemme alimman kerroksen solmusta ${A}${up.length ? `. Portaat ovat ilmaiset, joten hinnalla **0** pääsee myös ${nodes(up)}` : ""}.`);
+        return f.price ? t(vouchers ? "The search visits the nodes in the order of their **prices**. At every new node, we can go on along the edges or take the stairs." : "The search visits the nodes in the order of their **prices**.", `Hinnalla **${f.price}** päästään ${nodes(base)}${stairs2}.`) : t(`We start at node ${A} on the lowest floor.${up.length ? ` Since the stairs cost nothing, we can also get to ${nodes(up)} for the price **0**.` : ""}`, `Lähdemme alimman kerroksen solmusta ${A}${up.length ? `. Portaat ovat ilmaiset, joten hinnalla **0** pääsee myös ${nodes(up)}` : ""}.`);
       }
       const a = S.price[S.best(to, 0)], i = S.best(to, vouchers), b = S.price[i], P = S.path(i), free = P.slice(1).flatMap((q, x) => (q - P[x] >= N - 1 && Math.floor(q / N) > Math.floor(P[x] / N) ? [`${name(P[x] % N)} → ${name(q % N)}`] : [])).map(nb);
-      if (!to) return t("The trip ends where it begins, so it costs nothing.", "Matka päättyy alkuunsa, joten se ei maksa mitään.");
-      if (!vouchers) return t(`Without a voucher, there's only one floor, and the trip from ${A} to ${Z} costs **${a}**.`, `Ilman kuponkia kerroksia on vain yksi, ja matka solmusta ${A} solmuun ${Z} maksaa **${a}**.`);
-      return t(`With ${plural(vouchers, "voucher")}, the trip from ${A} to ${Z} costs **${b}** and not ${a}. The free ${free.length > 1 ? "edges are" : "edge is"} ${and(free)}.${fresh ? " You can click another node, or drag a weight up or down." : ""}`, `${vouchers > 1 ? `${vouchers} kupongilla` : "Kupongilla"} matka solmusta ${A} solmuun ${Z} maksaa **${b}** eikä ${a}. ${free.length > 1 ? "Ilmaiset kaaret ovat" : "Ilmainen kaari on"} ${and(free)}.${fresh ? " Voit klikata toista solmua tai raahata painoa ylös tai alas." : ""}`);
+      if (!to) return t("The trip ends where it begins, and costs nothing.", "Matka päättyy alkuunsa, joten se ei maksa mitään.");
+      if (!vouchers) return t(`Without a voucher, the trip from ${A} to ${Z} costs **${a}**.`, `Ilman kuponkia kerroksia on vain yksi, ja matka solmusta ${A} solmuun ${Z} maksaa **${a}**.`);
+      return t(`With ${plural(vouchers, "voucher")}, the trip from ${A} to ${Z} costs **${b}** rather than ${a}. The free ${free.length > 1 ? "edges are" : "edge is"} ${and(free)}.${fresh ? " You can click on another node or drag a weight up or down." : ""}`, `${vouchers > 1 ? `${vouchers} kupongilla` : "Kupongilla"} matka solmusta ${A} solmuun ${Z} maksaa **${b}** eikä ${a}. ${free.length > 1 ? "Ilmaiset kaaret ovat" : "Ilmainen kaari on"} ${and(free)}.${fresh ? " Voit klikata toista solmua tai raahata painoa ylös tai alas." : ""}`);
     }
 
     let raf = 0, last = 0;
@@ -938,7 +965,7 @@ while len(queue) > 0:
     const T = tools(ui);
     T.slider(t("Vouchers", "Kuponkeja"), { min: 0, max: 3, value: vouchers }, (v) => { vouchers = v; Object.assign(goal, look(v)); change(); turn(); });
     own = weightTool(T, weights, () => change(0));
-    player = story(fig, make(), draw, 2200);
+    player = story(fig, make(), draw, 2200, say);
     const change = (seconds = 0.7) => { fresh = false; hurry = seconds; swap(player, make()); hurry = 1.3; };
     board.pick((key) => { const v = key[0] === "n" ? +key.slice(1) % N : key.startsWith("tn") ? +key.slice(2) : to; if (v === to) return; to = v; change(); });
     board.drag((key, x, y, phase) => { held = phase !== "end"; if (phase === "start" && player.playing) player.pause(); if (key[0] === "w" && own.drag(`w${+key.slice(1) % 7}`, y, phase)) paint(true); });
@@ -1008,7 +1035,7 @@ while len(queue) > 0:
   }
 
   register("fewest-walls", (fig) => {
-    const small = narrow(fig), W = small ? 430 : 780, Q = small ? 50 : 54, ROWS = 5, COLS = 7, TITLE = { few: t("Which end of the queue?", "Jonon alkuun vai loppuun?"), many: t("How many walls are in the way?", "Montako seinää on tiellä?") };
+    const small = narrow(fig), W = small ? 430 : 780, Q = small ? 50 : 54, ROWS = 5, COLS = 7, TITLE = { few: t("The search with a deque", "Jonon alkuun vai loppuun?"), many: t("The walls that we must break", "Montako seinää on tiellä?") };
     const ui = frame(fig, { title: TITLE.few, split: true, tabs: [["few", t("A small maze", "Pieni labyrintti")], ["many", t("A castle", "Linna")]], tab: "few", onTab(key) { view = key; see(); replay(player, make()); } });
     const X0 = small ? 46 : (W - COLS * Q) / 2, Y0 = 26, LINE = Y0 + ROWS * Q + (small ? 50 : 54), LEFT = small ? 10 : 46, RIGHT = W - LEFT, HIGH = { few: LINE + 58, many: small ? 492 : 440 };
     const board = new Board(ui, W, HIGH.few), show = facts(ui.stage);
@@ -1067,7 +1094,7 @@ for dy, dx in directions:
       note({ p: "end", paper: true });
       most = Math.max(3, ...walls);
       way = siege({ free, cols: COLS }, 0).way(END);
-      return F;
+      return tell(F);
     }
     const value = (n) => 0.03 + 0.94 * Math.min(1, n / most);
     function drawFew(f, instant) {
@@ -1102,14 +1129,29 @@ for dy, dx in directions:
       show([]);
       ui.setCaption(sayFew(f));
     }
+    // The first floor and the first wall have their own texts. All later steps share one.
+    function tell(F) {
+      let floor = false, wall = false;
+      const and = (q) => { const S = q.map((p) => nb(spot(p))); return S.length < 2 ? S.join("") : `${S.slice(0, -1).join(", ")} and ${S[S.length - 1]}`; };
+      for (const f of F) {
+        const a = f.front, b = f.back, one = f.pop.length ? nb(spot(f.pop[0])) : "", new1 = a.length && !floor, new2 = b.length && !wall;
+        if (new1 && b.length) f.en = `Next to ${one}, ${and(a)} ${a.length > 1 ? "are" : "is"} floor and ${a.length > 1 ? "go" : "goes"} to the **front** of the queue. ${and(b)} ${b.length > 1 ? "are walls and go" : "is a wall and goes"} to the **end**, with a number that's larger by 1.`;
+        else if (new1) f.en = `Next to ${one}, there's floor at ${and(a)}. Since this step is free, ${a.length > 1 ? "these squares go" : "this square goes"} to the **front** of the queue.`;
+        else if (new2) f.en = `Next to ${one}, there ${b.length > 1 ? "are walls" : "is a wall"} at ${and(b)}. ${b.length > 1 ? "These squares get" : "This square gets"} a larger number and must wait at the **end** of the queue.`;
+        else f.en = "The queue never contains more than **two different numbers**, with the smaller one at the front. The first square therefore always has the smallest number.";
+        if (new1) floor = true;
+        if (b.length) wall = true;
+      }
+      return F;
+    }
     function sayFew(f) {
       const and = (q) => { const S = q.map((p) => nb(spot(p))); return S.length < 2 ? S.join("") : `${S.slice(0, -1).join(", ")} ${t("and", "ja")} ${S[S.length - 1]}`; };
-      if (f.p === "start") return t("A step onto the floor costs nothing, and a step onto a wall costs 1. The number in a square is the number of walls that we have to break. We begin at (0, 0) with 0.", "Askel lattialle on ilmainen, ja askel seinään maksaa 1. Ruudussa oleva luku kertoo, montako seinää pitää rikkoa. Aloitamme ruudusta (0, 0) luvulla 0.");
-      if (f.p === "end") { const n = f.walls[END]; return t(`We have to break **${plural(n, "wall")}** on the best way. You can click a square to turn floor into a wall, or a wall into floor.`, `Parhaalla reitillä pitää rikkoa **${plural(n, "seinä", "seinää")}**. Klikkaamalla ruutua voit muuttaa lattian seinäksi tai seinän lattiaksi.`); }
+      if (f.p === "start") return t("A step onto the floor is free, while a step onto a wall costs 1. The number in a square says how many walls we must break to get there.", "Askel lattialle on ilmainen, ja askel seinään maksaa 1. Ruudussa oleva luku kertoo, montako seinää pitää rikkoa. Aloitamme ruudusta (0, 0) luvulla 0.");
+      if (f.p === "end") { const n = f.walls[END]; return t(`${n ? `On the best way, we must break **${plural(n, "wall")}**.` : "There's a way on which we don't need to break **any wall**."} You can click on a square to turn floor into a wall or a wall into floor.`, `Parhaalla reitillä pitää rikkoa **${plural(n, "seinä", "seinää")}**. Klikkaamalla ruutua voit muuttaa lattian seinäksi tai seinän lattiaksi.`); }
       const p = f.pop[0], d = f.walls[p], a = f.front, b = f.back;
-      if (f.none) return f.pop.length > 1 ? t(`The next ${f.pop.length} squares have no new neighbours, so they only leave the queue.`, `Seuraavilla ${f.pop.length} ruudulla ei ole uusia naapureita, joten ne vain poistuvat jonosta.`) : t(`The square ${nb(spot(p))} has no new neighbours, so it only leaves the queue.`, `Ruudulla ${nb(spot(p))} ei ole uusia naapureita, joten se vain poistuu jonosta.`);
-      const floor = a.length ? t(`${and(a)} ${a.length > 1 ? "are" : "is"} floor and ${a.length > 1 ? "go" : "goes"} to the **front** with ${d}`, `${and(a)} ${a.length > 1 ? "ovat lattiaa ja menevät" : "on lattiaa ja menee"} jonon **alkuun** luvulla ${d}`) : "", wall = b.length ? t(`${and(b)} ${b.length > 1 ? "are walls and go" : "is a wall and goes"} to the **end** with ${d + 1}`, `${and(b)} ${b.length > 1 ? "ovat seiniä ja menevät" : "on seinä ja menee"} jonon **loppuun** luvulla ${d + 1}`) : "";
-      return t(`We take ${nb(spot(p))}. Next to it, ${[floor, wall].filter(Boolean).join(", and ")}.`, `Otamme ruudun ${nb(spot(p))}. Sen vieressä ${[floor, wall].filter(Boolean).join(", ja ")}.`);
+      if (f.none) return f.pop.length > 1 ? t(f.en, `Seuraavilla ${f.pop.length} ruudulla ei ole uusia naapureita, joten ne vain poistuvat jonosta.`) : t(f.en, `Ruudulla ${nb(spot(p))} ei ole uusia naapureita, joten se vain poistuu jonosta.`);
+      const floor = a.length ? `${and(a)} ${a.length > 1 ? "ovat lattiaa ja menevät" : "on lattiaa ja menee"} jonon **alkuun** luvulla ${d}` : "", wall = b.length ? `${and(b)} ${b.length > 1 ? "ovat seiniä ja menevät" : "on seinä ja menee"} jonon **loppuun** luvulla ${d + 1}` : "";
+      return t(f.en, `Otamme ruudun ${nb(spot(p))}. Sen vieressä ${[floor, wall].filter(Boolean).join(", ja ")}.`);
     }
 
     /* ------------------------------ a castle */
@@ -1176,8 +1218,12 @@ for dy, dx in directions:
       L.push({ k: "cl", t: "text", x: left, y, s: label, a: "start", f: 13 });
       for (let z = 0; z <= last; z++) L.push({ k: `c${z}`, t: "cell", x: left + room + z * (chip + 4) + chip / 2, y, w: chip, h: 20, r: 6, s: String(z), f: 13, c: over && z === n ? "is-thick" : "", v: 0.03 + (0.94 * z) / Math.max(3, last), g: over && z === n ? 0.3 : 0, z: over && z === n ? 0.8 : 0.1, o: !over && z > f.z ? 0.25 : over && z !== n ? 0.55 : 1 });
       board.draw(L, instant || dragging);
-      ui.setCaption(over ? t(`On the best way from the start to the end, we have to break **${plural(n, "wall")}**. You can point at another room, or drag the start.`, `Parhaalla reitillä alusta loppuun pitää rikkoa **${plural(n, "seinä", "seinää")}**. Voit osoittaa toista huonetta tai raahata alkua.`)
-        : f.z ? t(`Now the queue has the squares behind one more wall. All of them get the number **${f.z}**.`, `Nyt jonossa ovat ruudut, jotka ovat yhden seinän takana. Ne kaikki saavat luvun **${f.z}**.`) : t("First the search goes through all rooms that we can reach through doors. They have the number **0**.", "Ensin haku käy läpi kaikki huoneet, joihin pääsee ovista. Niiden luku on **0**."));
+      ui.setCaption(sayMany(f));
+    }
+    function sayMany(f) {
+      const n = S.walls(to);
+      return f.p === "way" ? t(`On the best way from the start to the end, we ${n ? `must break **${plural(n, "wall")}**` : "don't need to break **any wall**"}. You can point at another room or drag the start.`, `Parhaalla reitillä alusta loppuun pitää rikkoa **${plural(n, "seinä", "seinää")}**. Voit osoittaa toista huonetta tai raahata alkua.`)
+        : f.z ? t("Whenever we've visited all the squares with one number, the search goes on with the squares behind **one more wall**.", `Nyt jonossa ovat ruudut, jotka ovat yhden seinän takana. Ne kaikki saavat luvun **${f.z}**.`) : t("The search starts with all the rooms that we can reach through open doors. They get the number **0**.", "Ensin haku käy läpi kaikki huoneet, joihin pääsee ovista. Niiden luku on **0**.");
     }
     const point = (x, y) => { const p = near(x, y); if (p === to || p === from) return; to = p; route(); const end = player.frames.length - 1; player.touched = true; if (player.playing) player.pause(); if (player.i !== end) player.go(end, true); else drawMany({ ...player.frames[end], quick: true }, false); };
 
@@ -1193,7 +1239,7 @@ for dy, dx in directions:
     }
     const again = tools(ui).button(t("Original maze", "Alkuperäinen labyrintti"), () => { MAZE.join("").split("").forEach((c, p) => { free[p] = c === "." ? 1 : 0; }); again.disabled = true; swap(player, make()); });
     again.disabled = true;
-    player = story(fig, make(), draw, 1500);
+    player = story(fig, make(), draw, 1500, (f) => (view === "few" ? sayFew(f) : sayMany(f)));
     see();
     board.pick((key) => { const p = +key.slice(1); if (view !== "few" || !/^[sb]\d/.test(key)) return; free[p] = 1 - free[p]; again.disabled = free.every((g, r) => (g ? "." : "#") === MAZE.join("")[r]); swap(player, make()); });
     board.drag((key, x, y, phase) => {
@@ -1233,7 +1279,7 @@ for dy, dx in directions:
   }
 
   register("floyd-warshall", (fig) => {
-    const small = narrow(fig), W = small ? 430 : 780, n = small ? 40 : 60, TITLE = { few: t("Is the way through node k shorter?", "Onko polku solmun k kautta lyhyempi?"), many: t("How do the distances get smaller?", "Miten etäisyydet pienenevät?") };
+    const small = narrow(fig), W = small ? 430 : 780, n = small ? 40 : 60, TITLE = { few: t("Distances through one more node", "Onko polku solmun k kautta lyhyempi?"), many: t(`All distances between ${n} nodes`, "Miten etäisyydet pienenevät?") };
     const ui = frame(fig, { title: TITLE.few, split: true, tabs: [["few", t("Five nodes", "Viisi solmua")], ["many", t(`${n} nodes`, `${n} solmua`)]], tab: "few", onTab(key) { view = key; see(); replay(player, make()); } });
     const R = small ? 19 : 22, wide = small ? 9.5 : 11, at = small ? places(70, 42, 270, 112) : places(48, 92, 262, 164), weights = EDGES.map((e) => e[2]), N = network({ at, weights, r: R, f: small ? 16 : 18, wide, sign: small ? 11 : 12 }), { G } = N;
     const CW = small ? 68 : 66, CH = small ? 35 : 44, MX = small ? 64 : 428, MY = small ? 258 : 84, HIGH = { few: small ? 444 : 322, many: small ? 556 : 418 }, X = (b) => MX + (b + 0.5) * CW, Y = (a) => MY + (a + 0.5) * CH;
@@ -1281,7 +1327,7 @@ for k in range(n):  §k
         check(k, a, b, sum, old, D, P) { if (a === b || a === k || b === k) return; F.push({ p: "pair", k, a, b, sum, old, x: D0[a][k], y: D0[k][b], D: copy(D), before: D0, P: copy(P), ms: F.length < 9 ? 3400 : 2700 }); D0 = copy(D); },
       });
       F.push({ p: "end", k: 5, D: D0, P: copy(allPairs(5, EDGES.map(([a, b], e) => [a, b, weights[e]])).P), paper: true });
-      return F;
+      return tell(F);
     }
     // A sum needs two moments: first its two numbers come to the cell, and then the cell gets the smaller number. A round also has two: the light goes over all rows.
     function drawFew(f, instant) {
@@ -1326,22 +1372,44 @@ for k in range(n):  §k
       show([]);
       ui.setCaption(look ? seen(f, a, b) : sayFew(f));
     }
+    // One text for each round, and in the first round that changes something, one for each result.
+    function tell(F) {
+      const list = (q) => { const S = q.map(([a, b]) => `from ${name(a)} to ${name(b)}`); return S.length < 2 ? S.join("") : `${S.slice(0, -1).join(", ")} and ${S[S.length - 1]}`; };
+      const kind = (f) => (f.p !== "pair" || f.k !== 1 ? "" : f.old === Infinity ? "first" : f.sum < f.old ? "less" : "same");
+      F.forEach((f, i) => {
+        const K = name(f.k), k = `In round **k = ${K}**`;
+        if (f.p === "start") f.en = "Row `a` and column `b` contain the length of the best path from `a` to `b` that we know so far. At the start, only the edges are there.";
+        if (f.p === "end") f.en = "Every node is allowed in the middle now, and the matrix contains all of the **distances**. You can point at a cell to see its path.";
+        if (f.p === "start" || f.p === "end") return;
+        if (kind(f)) {
+          let a = i, b = i;
+          while (kind(F[a - 1]) === kind(f)) a--;
+          while (kind(F[b + 1]) === kind(f)) b++;
+          const q = F.slice(a, b + 1), sum = nb(`${f.x} + ${f.y} = ${f.sum}`), here = `From ${name(f.a)} to ${name(f.b)}, the way through node ${K}`;
+          f.en = kind(f) === "first" ? `Through node ${K}, we get a **first path** ${list(q.map((g) => [g.a, g.b]))}.` : kind(f) === "less" ? `${here} has the length ${sum}. This is **less than ${f.old}**, and the cell gets the new number.` : `${here} would have the length ${sum}. This isn't less than ${f.old}, and the cell **stays as it is**.`;
+        } else f.en = f.k === 0 ? `${k}, a path may go through node ${K}. No edge leads to this node, which means that nothing can change yet.`
+          : f.k === 1 ? `${k}, node ${K} is allowed as well. For every pair, we add a number from its column (the way to node ${K}) and one from its row (the way from there).`
+            : f.k === 2 ? `${k}, we do the same with node ${K}. Wherever the way through this node is **shorter**, the cell gets the new number.`
+              : f.k === 3 ? `${k}, it's the turn of node ${K}. A cell may change several times before its number is final.` : `${k}, node ${K} is allowed as well. But no edge begins at this node, which means that it can't be in the middle of a path.`;
+      });
+      return F;
+    }
     function sayFew(f) {
       const K = name(f.k), k = `**k = ${K}**`;
-      if (f.p === "start") return t("In row `a` and column `b`, the matrix has the length of the best path from `a` to `b` that we know so far. At the beginning, there are only the edges.", "Rivillä `a` ja sarakkeessa `b` on lyhimmän tunnetun polun pituus solmusta `a` solmuun `b`. Alussa matriisissa ovat vain kaaret.");
-      if (f.p === "end") return t("Now every node can be in the middle of a path, so the matrix has all **distances**. You can point at another cell to see its path.", "Nyt jokainen solmu voi olla polun välisolmu, joten matriisissa ovat kaikki **etäisyydet**. Voit osoittaa toista solua, niin näet sen polun.");
-      if (f.p === "round") return f.k === 0 ? t(`In the round ${k}, only node ${K} can be in the middle of a path. No edge leads to it, so column ${K} has nothing that we could add.`, `Kierroksella ${k} vain solmu ${K} voi olla polun välisolmu. Siihen ei tule kaaria, joten sarakkeessa ${K} ei ole mitään lisättävää.`)
-        : f.k === 4 ? t(`In the round ${k}, node ${K} can be in the middle, too. But no edge begins there, so row ${K} has nothing that we could add.`, `Kierroksella ${k} myös solmu ${K} voi olla välisolmu. Siitä ei kuitenkaan lähde kaaria, joten rivillä ${K} ei ole mitään lisättävää.`)
-          : t(`In the round ${k}, a path can also go through node ${K}. For each pair, we add a number from column ${K} and a number from row ${K}.`, `Kierroksella ${k} polku voi kulkea myös solmun ${K} kautta. Laskemme jokaiselle parille yhteen yhden luvun sarakkeesta ${K} ja yhden riviltä ${K}.`);
+      if (f.p === "start") return t(f.en, "Rivillä `a` ja sarakkeessa `b` on lyhimmän tunnetun polun pituus solmusta `a` solmuun `b`. Alussa matriisissa ovat vain kaaret.");
+      if (f.p === "end") return t(f.en, "Nyt jokainen solmu voi olla polun välisolmu, joten matriisissa ovat kaikki **etäisyydet**. Voit osoittaa toista solua, niin näet sen polun.");
+      if (f.p === "round") return f.k === 0 ? t(f.en, `Kierroksella ${k} vain solmu ${K} voi olla polun välisolmu. Siihen ei tule kaaria, joten sarakkeessa ${K} ei ole mitään lisättävää.`)
+        : f.k === 4 ? t(f.en, `Kierroksella ${k} myös solmu ${K} voi olla välisolmu. Siitä ei kuitenkaan lähde kaaria, joten rivillä ${K} ei ole mitään lisättävää.`)
+          : t(f.en, `Kierroksella ${k} polku voi kulkea myös solmun ${K} kautta. Laskemme jokaiselle parille yhteen yhden luvun sarakkeesta ${K} ja yhden riviltä ${K}.`);
       const sum = nb(`${f.x} + ${f.y} = ${f.sum}`), A = name(f.a), B = name(f.b);
-      return f.sum < f.old ? t(`From ${A} to ${B} through node ${K}, the length is **${sum}**. This is less than ${digits(f.old)}, so the cell changes.`, `Polun ${nb(`${A} → ${B}`)} pituus solmun ${K} kautta on **${sum}**. Se on pienempi kuin ${digits(f.old)}, joten solu muuttuu.`)
-        : t(`From ${A} to ${B} through node ${K}, the length is ${sum}. This isn't less than ${f.old}, so the cell stays as it is.`, `Polun ${nb(`${A} → ${B}`)} pituus solmun ${K} kautta on ${sum}. Se ei ole pienempi kuin ${f.old}, joten solu ei muutu.`);
+      return f.sum < f.old ? t(f.en, `Polun ${nb(`${A} → ${B}`)} pituus solmun ${K} kautta on **${sum}**. Se on pienempi kuin ${digits(f.old)}, joten solu muuttuu.`)
+        : t(f.en, `Polun ${nb(`${A} → ${B}`)} pituus solmun ${K} kautta on ${sum}. Se ei ole pienempi kuin ${f.old}, joten solu ei muutu.`);
     }
     function seen(f, a, b) {
       const A = name(a), B = name(b), x = f.D[a][b], end = f.p === "end";
       if (a === b) return t(`The distance from node ${A} to itself is 0.`, `Etäisyys solmusta ${A} itseensä on 0.`);
-      if (x === Infinity) return end ? t(`There's no path from ${A} to ${B}.`, `Solmusta ${A} ei ole polkua solmuun ${B}.`) : t(`So far, we don't know a path from ${A} to ${B}.`, `Toistaiseksi solmusta ${A} ei tunneta polkua solmuun ${B}.`);
-      return end ? t(`The shortest path from ${A} to ${B} is **${nb(way(f.P[a][b]))}**, and its length is ${x}.`, `Lyhin polku solmusta ${A} solmuun ${B} on **${nb(way(f.P[a][b]))}**, ja sen pituus on ${x}.`) : t(`So far, the best path from ${A} to ${B} is **${nb(way(f.P[a][b]))}**, and its length is ${x}.`, `Toistaiseksi paras polku solmusta ${A} solmuun ${B} on **${nb(way(f.P[a][b]))}**, ja sen pituus on ${x}.`);
+      if (x === Infinity) return end ? t(`There's no path from ${A} to ${B}.`, `Solmusta ${A} ei ole polkua solmuun ${B}.`) : t(`So far, we don't know any path from ${A} to ${B}.`, `Toistaiseksi solmusta ${A} ei tunneta polkua solmuun ${B}.`);
+      return end ? t(`The shortest path from ${A} to ${B} is **${nb(way(f.P[a][b]))}**, with the length ${x}.`, `Lyhin polku solmusta ${A} solmuun ${B} on **${nb(way(f.P[a][b]))}**, ja sen pituus on ${x}.`) : t(`The best path from ${A} to ${B} that we know so far is **${nb(way(f.P[a][b]))}**, with the length ${x}.`, `Toistaiseksi paras polku solmusta ${A} solmuun ${B} on **${nb(way(f.P[a][b]))}**, ja sen pituus on ${x}.`);
     }
 
     /* ------------------------------ many nodes */
@@ -1410,15 +1478,15 @@ for k in range(n):  §k
       L.push({ k: "g1", t: "line", x: MAT[0] - 3, y: cy, x2: cx - 6, y2: cy, c: bad ? "is-bad" : "is-ok", g: 0 }, { k: "g2", t: "line", x: cx, y: MAT[1] - 3, x2: cx, y2: cy - 6, c: bad ? "is-bad" : "is-ok", g: 0 }, { k: "ring", t: "dot", x: cx, y: cy, r: 6, c: `${bad ? "is-bad" : "is-ok"} is-ring`, g: 0.3, z: 0.8 });
       board.draw(L, instant || held);
       show([...(start || end || small ? [] : [[inside ? "a" : "k", name(f.k)]]), [t(`from ${name(a)} to ${name(b)}`, `${name(a)} → ${name(b)}`), digits(x), bad ? "is-bad" : end ? "is-ok" : ""], [t("right distances", "oikeita etäisyyksiä"), t(`${comma(f.good)} of ${comma(n * n)}`, `${comma(f.good)} / ${comma(n * n)}`)]]);
-      ui.setCaption(sayMany(f, x, right[a][b]));
+      ui.setCaption(sayMany(f));
     }
-    function sayMany(f, x, best) {
-      const a = name(A), b = name(B), wrong = n * n - f.good;
-      if (f.p === "start") return inside ? t("Now the loop with `k` is the innermost one. The program takes one pair after the other, and tries all nodes in the middle at once.", "Nyt silmukka `k` on sisimpänä. Ohjelma käsittelee parit yksi kerrallaan ja kokeilee kaikkia välisolmuja heti.") : t("The nodes are numbered from left to right. Each point in the matrix is one pair of nodes, and at the beginning, only neighbours have a distance.", "Solmut on numeroitu vasemmalta oikealle. Jokainen matriisin piste on yksi solmupari, ja aluksi vain naapureilla on etäisyys.");
-      if (f.p === "round") return inside ? t("The rows in the frame are finished, and the program never comes back to them.", "Kehyksen sisällä olevat rivit ovat valmiit, eikä ohjelma enää palaa niihin.") : t("Only nodes in the blue part can be in the middle of a path. When it grows, the path gets **shorter**. Blue points are near pairs, yellow ones are far.", "Välisolmut voivat olla vain sinisellä alueella. Kun alue kasvaa, polku **lyhenee**. Siniset pisteet ovat lähellä olevia pareja, keltaiset kaukana olevia.");
-      if (!inside) return t(`All distances are right now, and the path from ${a} to ${b} is the **shortest** one. You can point at another place in the matrix, or drag the start and the end.`, `Nyt kaikki etäisyydet ovat oikein, ja polku solmusta ${a} solmuun ${b} on **lyhin**. Voit osoittaa toista kohtaa matriisissa tai raahata alkua ja loppua.`);
-      return x > best ? t(`The distance from ${a} to ${b} should be ${best}, but the program has ${digits(x)}. **${comma(wrong)}** distances are too large (red), because the parts of their paths weren't known yet.`, `Etäisyys solmusta ${a} solmuun ${b} on ${best}, mutta ohjelma antaa ${digits(x)}. Liian suuria (punaiset) on **${comma(wrong)}**, koska polkujen osia ei vielä tunnettu.`)
-        : t(`**${comma(wrong)}** distances are too large (red), because the parts of their paths weren't known yet. The one from ${a} to ${b} is right.`, `**${comma(wrong)}** etäisyyttä on liian suuria (punaiset), koska polkujen osia ei vielä tunnettu. Etäisyys solmusta ${a} solmuun ${b} on oikein.`);
+    function sayMany(f) {
+      const x = f.D[A][B], best = right[A][B], a = name(A), b = name(B), wrong = n * n - f.good;
+      if (f.p === "start") return inside ? t("With the loop over `k` on the inside, the program takes one pair after the other and tries all nodes in the middle at once.", "Nyt silmukka `k` on sisimpänä. Ohjelma käsittelee parit yksi kerrallaan ja kokeilee kaikkia välisolmuja heti.") : t("The nodes are numbered from the left to the right, and every point of the matrix is a pair of nodes. At the start, only neighbours have a distance.", "Solmut on numeroitu vasemmalta oikealle. Jokainen matriisin piste on yksi solmupari, ja aluksi vain naapureilla on etäisyys.");
+      if (f.p === "round") return inside ? t("The program never comes back to the rows in the frame, although the numbers that it used for them may still **get smaller** later.", "Kehyksen sisällä olevat rivit ovat valmiit, eikä ohjelma enää palaa niihin.") : t("A path may only go through nodes in the blue part. As this part grows, the path gets **shorter**. In the matrix, near pairs are blue and far ones are yellow.", "Välisolmut voivat olla vain sinisellä alueella. Kun alue kasvaa, polku **lyhenee**. Siniset pisteet ovat lähellä olevia pareja, keltaiset kaukana olevia.");
+      if (!inside) return t(`All distances are right now, and the path from ${a} to ${b} is the **shortest** one. You can point at another place in the matrix or drag the start and the end.`, `Nyt kaikki etäisyydet ovat oikein, ja polku solmusta ${a} solmuun ${b} on **lyhin**. Voit osoittaa toista kohtaa matriisissa tai raahata alkua ja loppua.`);
+      return x > best ? t(`From ${a} to ${b}, the program has ${digits(x)} rather than ${best}. In total, **${comma(wrong)}** distances are too large (red), since the parts of their paths weren't known in time.`, `Etäisyys solmusta ${a} solmuun ${b} on ${best}, mutta ohjelma antaa ${digits(x)}. Liian suuria (punaiset) on **${comma(wrong)}**, koska polkujen osia ei vielä tunnettu.`)
+        : t(`In total, **${comma(wrong)}** distances are too large (red), since the parts of their paths weren't known in time. The one from ${a} to ${b} happens to be right.`, `**${comma(wrong)}** etäisyyttä on liian suuria (punaiset), koska polkujen osia ei vielä tunnettu. Etäisyys solmusta ${a} solmuun ${b} on oikein.`);
     }
 
     const make = () => (view === "few" ? steps() : rounds()), draw = (f, instant) => { clearTimeout(timer); (view === "few" ? drawFew : drawMany)(f, instant); };
@@ -1439,7 +1507,7 @@ for k in range(n):  §k
     own = weightTool(T, weights, () => swap(player, make()));
     const toggle = T.toggle(t("Outermost loop", "Uloin silmukka"), [["k", "k"], ["a", "a"]], "k", (key) => { if (!M) return; inside = key === "a"; if (inside) { const worst = [0, 0, 0]; allPairs(n, M.edges, { inside }).D.forEach((row, a) => row.forEach((x, b) => { if (x < Infinity && x - right[a][b] > worst[0]) worst.splice(0, 3, x - right[a][b], a, b); })); [, A, B] = worst; } replay(player, make()); });
     const order = toggle.el || toggle;
-    player = story(fig, make(), draw, 1500);
+    player = story(fig, make(), draw, 1500, (f) => (view === "few" ? sayFew(f) : sayMany(f)));
     see();
     const choose = (a, b) => { if (a === A && b === B) return; if (a === b) return; A = a; B = b; if (player.playing) player.pause(); player.touched = true; pair(false); };
     board.hover((key) => { const m = /^m(\d)-(\d)$/.exec(key); if (view !== "few" || !m || player.playing) return; clearTimeout(timer); look = [+m[1], +m[2]]; paint(2, false); });
@@ -1469,7 +1537,7 @@ for k in range(n):  §k
     const small = narrow(fig), W = small ? 430 : 780, H = small ? 604 : 352, { cos, sin, abs, max, min, PI } = Math;
     const NAMES = ["EUR", "USD", "GBP", "JPY"], SIGNS = ["€", "$", "£", "¥"], RATES = [[1, 1.0978, 0.8507, 159.68], [0.9098, 1, 0.7712, 145.16], [1.1741, 1.2915, 1, 188.38], [0.006237, 0.00688, 0.005302, 1]];
     const MANY = t(["euros", "dollars", "pounds", "yen"], ["euroa", "dollaria", "puntaa", "jeniä"]), WITH = ["eurolla", "dollarilla", "punnalla", "jenillä"], OUT = ["eurosta", "dollarista", "punnasta", "jenistä"];
-    const ui = frame(fig, { title: t("Do we have more money after one round?", "Onko kierroksen jälkeen enemmän rahaa?") });
+    const ui = frame(fig, { title: t("Changing money in a circle", "Onko kierroksen jälkeen enemmän rahaa?") });
     const board = new Board(ui, W, H), show = facts(ui.stage), rates = RATES.map((row) => [...row]);
     const digits = (a, b) => (b === 3 ? 2 : a === 3 ? 6 : 4), written = (a, b) => { const text = fixed(rates[a][b], a === b ? 0 : digits(a, b)); return a === 3 && b !== 3 ? text.replace(/0$/, "") : text; }, cash = (x) => fixed(x, 2), signed = (x) => `${x < 0 ? "−" : "+"}${cash(abs(x))}`;
 
@@ -1502,7 +1570,8 @@ for k in range(n):  §k
       board.clock(still || !seconds ? b : a, 0);
       if (!still && seconds) board.clock(b, seconds);
       paint(still);
-      say(f);
+      facts2(f);
+      ui.setCaption(say(f));
     }
     // After a change by the reader, the last picture is there at once.
     const jump = () => { quick = true; swap(player, film()); quick = false; };
@@ -1556,7 +1625,7 @@ for k in range(n):  §k
 
       /* the 20 cycles as points on an axis, with equal ones above each other */
       const DX = small ? 18 : 466, DW = small ? 394 : 308, DY = small ? 582 : 316, r = 4, tallest = small ? 76 : 80, all = CYCLES.map((q, i) => [result(q), i]).sort((p, q) => q[0] - p[0]), lo = min(984, all[19][0] - 1), hi = max(1004.5, all[0][0] + 1.5), V2 = (v) => DX + (DW * (v - lo)) / (hi - lo), zero = V2(1000);
-      L.push({ k: "at", t: "text", x: DX, y: DY - tallest - 12, a: "start", s: t(`1,000 after each of the ${CYCLES.length} cycles`, `${comma(1000)} jokaisen ${CYCLES.length} syklin jälkeen`), f: 13 });
+      L.push({ k: "at", t: "text", x: DX, y: DY - tallest - 12, a: "start", s: t(`1,000 after one round, in all ${CYCLES.length} cycles`, `${comma(1000)} jokaisen ${CYCLES.length} syklin jälkeen`), f: 13 });
       L.push({ k: "az", t: "area", x: zero, y: DY - tallest, w: DX + DW - zero, h: tallest, r: 4, c: "is-ok is-soft" }, { k: "ax", t: "line", x: DX, y: DY, x2: DX + DW, y2: DY, c: "is-axis" }, { k: "a0", t: "line", x: zero, y: DY - tallest, x2: zero, y2: DY + 4, c: "is-axis" });
       L.push({ k: "an", t: "text", x: zero, y: DY + 15, s: comma(1000), f: 12 }, { k: "al", t: "text", x: DX, y: DY + 15, a: "start", s: t("loss", "tappio"), f: 12 }, { k: "ar", t: "text", x: DX + DW, y: DY + 15, a: "end", s: t("gain", "voitto"), f: 12, c: "is-ok" });
       dots = [];
@@ -1570,20 +1639,22 @@ for k in range(n):  §k
       board.draw(L, still || moving);
       if (part < 1 || moving) raf = requestAnimationFrame(() => paint(false));
     }
-    function say(f) {
-      const C = CYCLES[shown], m = C.length, M = amounts(C), gain = M[m] - 1000, round = [...C, C[0]].map((q) => NAMES[q]).join(" → "), a = C[0], top = shown === best();
+    function facts2(f) {
+      const C = CYCLES[shown], m = C.length, M = amounts(C), gain = M[m] - 1000;
       // The rates are multiplied, and the weights are added. Both numbers belong to the part of the cycle that we've done so far.
       const far = M[f.p === "start" ? 0 : f.p === "go" ? f.i + 1 : m] / 1000;
       show([[fee ? (small ? t("product with fee", "tulo palkkioineen") : t("product with the fee", "tulo palkkion kanssa")) : small ? t("product of rates", "kurssien tulo") : t("product of the rates", "kurssien tulo"), fixed(far, far >= 100 ? 2 : far > 0.1 ? 4 : 6), f.p === "end" ? (gain > 0 ? "is-ok" : "is-bad") : ""],
         [small ? t("sum of weights", "painojen summa") : t("sum of the weights −log r", "painojen −log r summa"), num(fixed(0 - Math.log(far), 4))]]);
-      if (f.p === "start") { ui.setCaption(t(`We begin with 1,000 ${MANY[a]} and go round once. Each side of the stairs is one exchange. If the stairs go **up**, we'll have more money at the end.`, `Aluksi meillä on ${nb(`1 000 ${MANY[a]}`)}. Portaiden jokainen sivu on yksi vaihto. Jos portaat **nousevat**, rahaa on lopussa enemmän.`)); return; }
+    }
+    function say(f) {
+      const C = CYCLES[shown], m = C.length, M = amounts(C), gain = M[m] - 1000, round = [...C, C[0]].map((q) => NAMES[q]).join(" → "), a = C[0], top = shown === best();
+      if (f.p === "start") return t(`We start with 1,000 ${MANY[a]} and go round once, with one exchange on every side. If the last step is **higher** than the first one, we've made money.`, `Aluksi meillä on ${nb(`1 000 ${MANY[a]}`)}. Portaiden jokainen sivu on yksi vaihto. Jos portaat **nousevat**, rahaa on lopussa enemmän.`);
       if (f.p === "go") {
         const i = f.i, b = C[(i + 1) % m], q = C[i], sum = nb(`${cash(M[i])} · ${written(q, b)}`);
-        ui.setCaption(fee ? t(`For ${nb(`${cash(M[i])} ${MANY[q]}`)}, we get ${sum} ${MANY[b]}, but the bank takes its fee. We now have ${nb(`**${cash(M[i + 1])}** ${MANY[b]}`)}.`, `${nb(`${cash(M[i])} ${WITH[q]}`)} saa ${sum} ${MANY[b]}, mutta pankki ottaa palkkion. Nyt meillä on ${nb(`**${cash(M[i + 1])}** ${MANY[b]}`)}.`) : t(`For ${nb(`${cash(M[i])} ${MANY[q]}`)}, we get ${sum} = ${nb(`**${cash(M[i + 1])}** ${MANY[b]}`)}.`, `${nb(`${cash(M[i])} ${WITH[q]}`)} saa ${sum} = ${nb(`**${cash(M[i + 1])}** ${MANY[b]}`)}.`));
-        return;
+        return fee ? t(`On every side, we multiply our money by the exchange rate and pay **the fee** to the bank. Only the last number is in ${MANY[a]} again.`, `${nb(`${cash(M[i])} ${WITH[q]}`)} saa ${sum} ${MANY[b]}, mutta pankki ottaa palkkion. Nyt meillä on ${nb(`**${cash(M[i + 1])}** ${MANY[b]}`)}.`) : t(`On every side, we multiply our money by the **exchange rate**. Only the last number is in ${MANY[a]} again, and can be compared with the 1,000 at the start.`, `${nb(`${cash(M[i])} ${WITH[q]}`)} saa ${sum} = ${nb(`**${cash(M[i + 1])}** ${MANY[b]}`)}.`);
       }
-      if (gain > 0) ui.setCaption(t(`After one round, we have **${cash(M[m])}** ${MANY[a]}, so we've gained ${cash(gain)}. The sum of the weights is below 0, so this is a **negative cycle**.`, `Kierroksen jälkeen meillä on **${cash(M[m])}** ${MANY[a]}, eli voitto on ${cash(gain)}. Painojen summa on alle 0, joten tämä on **negatiivinen sykli**.`));
-      else ui.setCaption(top ? t(`Now there's no cycle with a gain. The best one is ${nb(round)}, and it still loses ${cash(-gain)}.`, `Nyt millään syklillä ei voita. Paras sykli on ${nb(round)}, ja siinäkin häviää ${cash(-gain)}.`) : t(`The cycle ${nb(round)} turns 1,000 ${MANY[a]} into **${cash(M[m])}**. This is a loss of ${cash(-gain)}.`, `Syklin ${nb(round)} jälkeen ${nb(`1 000 ${OUT[a]}`)} on jäljellä **${cash(M[m])}**. Tappio on ${cash(-gain)}.`));
+      if (gain > 0) return t(`After one round, we have **${cash(M[m])}** ${MANY[a]}, a gain of ${cash(gain)}. The sum of the weights is below 0, which makes this a **negative cycle**.`, `Kierroksen jälkeen meillä on **${cash(M[m])}** ${MANY[a]}, eli voitto on ${cash(gain)}. Painojen summa on alle 0, joten tämä on **negatiivinen sykli**.`);
+      return top ? t(`None of the cycles makes money now. Even the best one, ${nb(round)}, loses ${cash(-gain)}.`, `Nyt millään syklillä ei voita. Paras sykli on ${nb(round)}, ja siinäkin häviää ${cash(-gain)}.`) : t(`On the way round ${nb(round)}, 1,000 ${MANY[a]} turn into **${cash(M[m])}**. This is a loss of ${cash(-gain)}.`, `Syklin ${nb(round)} jälkeen ${nb(`1 000 ${OUT[a]}`)} on jäljellä **${cash(M[m])}**. Tappio on ${cash(-gain)}.`);
     }
 
     /* the tools */
@@ -1597,7 +1668,7 @@ for k in range(n):  §k
     function choose(a, b) { own = [a, b]; used = true; rate.el.querySelector(".viz-label").textContent = label(); rate.input.setAttribute("aria-label", label()); rate.input.min = Math.ceil(base() * 0.99); rate.input.max = Math.floor(base() * 1.01); rate.set(Math.round(rates[a][b] * unit())); }
     fresh();
     shown = best();
-    player = story(fig, film(), draw, 2600);
+    player = story(fig, film(), draw, 2600, say);
     const see = (i) => { if (i !== shown) { shown = i; jump(); } };
     board.pick((key) => { if (/^q\d/.test(key)) see(+key.slice(1)); });
     // The points are small, so a click close to one is enough.
@@ -1617,9 +1688,9 @@ for k in range(n):  §k
   function still(fig, example) {
     const small = narrow(fig), W = small ? 430 : 700, weights = EDGES.map((e) => e[2]), at = small ? places(62, 46, 304, 146) : places(120, 46, 450, 166), path = [0, 2, 1], w = [1, 4], total = sum(w);
     const N = network({ at, weights, ...(small ? { r: 23, f: 18, wide: 11.5, sign: 12.5 } : { r: 26 }) }), { G } = N, Y = small ? 270 : 298, X = small ? 60 : 160, unit = small ? 52 : 66;
-    const ui = frame(fig, { title: example ? t("How long is a path?", "Kuinka pitkä polku on?") : t("A weighted graph", "Painotettu verkko") });
+    const ui = frame(fig, { title: example ? t("The length of a path", "Kuinka pitkä polku on?") : t("A weighted graph", "Painotettu verkko") });
     const board = new Board(ui, W, (example ? 60 : 0) + (small ? 236 : 256)), pipes = new Pipes(board, ["var(--vz-cur)"], { wide: small ? 11.5 : 13 }), on = path.slice(1).map((b, i) => G.find(path[i], b));
-    if (!example) { pipes.set(N.pipes()); board.draw([...N.heads(), ...G.nodes(), ...N.signs()], true); ui.setCaption(t("Each mark of a pipe is one unit of its weight.", "Putken jokainen merkki on yksi yksikkö painoa.")); return; }
+    if (!example) { pipes.set(N.pipes()); board.draw([...N.heads(), ...G.nodes(), ...N.signs()], true); ui.setCaption(t("Every mark on a pipe is one unit of its weight.", "Putken jokainen merkki on yksi yksikkö painoa.")); return; }
     const start = (i) => sum(w.slice(0, i)), x = (i) => X + unit * start(i);
     pipes.set([...N.pipes(), ...w.map((n, i) => ({ from: [x(i), Y], to: [x(i + 1), Y], weight: n }))]);
     pipes.flow([...on.map((e, i) => [e, 0, start(i), start(i + 1)]), ...w.map((_, i) => [EDGES.length + i, 0, start(i), start(i + 1)])]);
@@ -1632,7 +1703,7 @@ for k in range(n):  §k
       board.clock(run || empty ? 0 : total + 2, 0);
       if (run) board.clock(total + 2, (total + 2) * 0.5);
     }
-    ui.setCaption(t(`The path **${nb(way(path))}** has the length ${nb("1 + 4 = 5")}. The water passes one mark of a pipe in each unit of time.`, `Polun **${nb(way(path))}** pituus on ${nb("1 + 4 = 5")}. Vesi ohittaa putkessa yhden merkin aikayksikössä.`));
+    ui.setCaption(t(`The path **${nb(way(path))}** has the length ${nb("1 + 4 = 5")}. The water passes one mark in every unit of time.`, `Polun **${nb(way(path))}** pituus on ${nb("1 + 4 = 5")}. Vesi ohittaa putkessa yhden merkin aikayksikössä.`));
     draw(false);
     onView(fig, () => setTimeout(() => { if (!reduced.matches) draw(true); }, 700));
   }
@@ -1641,7 +1712,7 @@ for k in range(n):  §k
   register("negative-weights", (fig) => {
     const small = narrow(fig), W = small ? 430 : 780, H = small ? 426 : 368, N = 4;
     let backW = -2, player = null;
-    const ui = frame(fig, { title: t("How does Bellman–Ford catch a negative cycle?", "Miten Bellman–Ford tunnistaa negatiivisen syklin?"), split: true });
+    const ui = frame(fig, { title: t("Finding a negative cycle with one more round", "Miten Bellman–Ford tunnistaa negatiivisen syklin?"), split: true });
     const board = new Board(ui, W, H, { min: small ? 340 : 580 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: `
@@ -1666,7 +1737,7 @@ return False  §ok`,
       const E = edgesOf(), d = Array(N).fill(Infinity), hist = [], F = [];
       d[0] = 0;
       hist.push({ label: t("start", "alku"), d: d.slice(), changed: [0] });
-      F.push({ p: "start", round: 0, d: d.slice(), hist: hist.map((r) => ({ ...r })), edge: -1, code: ["bf"], hold: 2.4, cap: t(`Start at node 0 with distance 0. The cycle 1 → 2 → 1 has total weight ` + nb(`1 + (${num(backW)}) = **${num(1 + backW)}**`) + `.`, `Aloitetaan solmusta 0 etäisyydellä 0. Syklin 1 → 2 → 1 kokonaispaino on ` + nb(`1 + (${num(backW)}) = **${num(1 + backW)}**`) + `.`) });
+      F.push({ p: "start", round: 0, d: d.slice(), hist: hist.map((r) => ({ ...r })), edge: -1, code: ["bf"], hold: 2.4, cap: t(`The cycle 1 → 2 → 1 has the length ` + nb(`1 ${backW < 0 ? "−" : "+"} ${Math.abs(backW)} = **${num(1 + backW)}**`) + `. We start at node 0 and write down all distances after every round.`, `Aloitetaan solmusta 0 etäisyydellä 0. Syklin 1 → 2 → 1 kokonaispaino on ` + nb(`1 + (${num(backW)}) = **${num(1 + backW)}**`) + `.`) });
       // n - 1 = 3 standard Bellman-Ford rounds + 1 extra detection round
       for (let r = 1; r <= N; r++) {
         const extra = r === N, changed = [];
@@ -1687,12 +1758,12 @@ return False  §ok`,
           paper: extra,
           hold: extra ? 5 : 2.1,
           cap: extra
-            ? (changed.length
-              ? t(`In the **4th round** (after n − 1 = 3 rounds), a distance **still drops**! That proves there is a reachable **negative cycle**, so \`has_negative_cycle\` returns \`true\`.`, `**4. kierroksella** etäisyys **pienenee yhä**! Se todistaa negatiivisen syklin, joten funktio palauttaa \`True\`.`)
-              : t(`In the **4th round**, **no distance changes** (cycle sum is ${num(1 + backW)} ≥ 0). All shortest paths are final, so \`has_negative_cycle\` returns \`false\`.`, `**4. kierroksella** mikään etäisyys ei enää muutu, joten negatiivista sykliä ei ole.`))
+            ? () => (changed.length
+              ? t(`In the additional round, the distances **still change**. There must be a negative cycle, and the function returns \`${inPython() ? "True" : "true"}\`.`, `**4. kierroksella** etäisyys **pienenee yhä**! Se todistaa negatiivisen syklin, joten funktio palauttaa \`True\`.`)
+              : t(`The additional round **changes nothing**${backW === -1 ? ", since a cycle with the length 0 doesn't make a path any shorter" : ""}. There's no negative cycle, and the function returns \`${inPython() ? "False" : "false"}\`.`, `**4. kierroksella** mikään etäisyys ei enää muutu, joten negatiivista sykliä ei ole.`))
             : changed.length
-              ? t(`Round ${r} relaxes all edges. Distances updated for ${changed.length > 1 ? "nodes" : "node"} ${changed.join(", ")}.`, `Kierros ${r} käy läpi kaikki kaaret.`)
-              : t(`Round ${r}: no distance improves anymore.`, `Kierros ${r}: mikään etäisyys ei enää pienene.`),
+              ? t(`The graph has 4 nodes. This means that ${nb("n − 1 = 3")} rounds are enough if there's no negative cycle. Here, ${1 + backW < 0 ? "the distances **change in every one** of them" : "nothing changes after the first one"}.`, `Kierros ${r} käy läpi kaikki kaaret.`)
+              : t(`The graph has 4 nodes. This means that ${nb("n − 1 = 3")} rounds are enough if there's no negative cycle. Here, ${1 + backW < 0 ? "the distances **change in every one** of them" : "nothing changes after the first one"}.`, `Kierros ${r}: mikään etäisyys ei enää pienene.`),
         });
       }
       return F;
@@ -1735,10 +1806,11 @@ return False  §ok`,
         [t("round", "kierros"), `${f.round} / ${N}`],
         [t("negative cycle?", "neg. sykli?"), f.p === "cycle" ? "true" : f.p === "safe" ? "false" : "…", f.p === "cycle" ? "is-bad" : f.p === "safe" ? "is-ok" : ""],
       ]);
-      ui.setCaption(f.cap);
+      ui.setCaption(typeof f.cap === "function" ? f.cap() : f.cap);
     }
 
     player = film(fig, make(), 1000, draw);
+    inPython(() => draw(player.frames[player.i], true));
     const T = tools(ui);
     T.toggle(t("Weight of 2 → 1", "Kaaren 2 → 1 paino"), [[-2, "−2 (cycle −1)"], [-1, "−1 (cycle 0)"], [0, "0 (cycle +1)"], [1, "+1 (cycle +2)"]], -2, (v) => { backW = v; replay(player, make()); });
     player.playWhenVisible();
