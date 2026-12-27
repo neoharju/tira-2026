@@ -476,8 +476,8 @@ void main() {
 
   /* ================================================================ the machine */
   const YAW = 0.62, PITCH = 0.42;
-  const cache = [null, null];
-  function result({ image, k, seed }) { const q = cache[image], key = `${k} ${seed}`; if (!q.done || q.done.key !== key) q.done = Object.assign(solve(q, k, seed), { key, image: q }); return q.done; }
+  const cache = new Map();
+  function result({ image, k, seed }) { const q = cache.get(image), key = `${k} ${seed}`; if (!q.done || q.done.key !== key) q.done = Object.assign(solve(q, k, seed), { key, image: q }); return q.done; }
   function machine(canvas, painter, post) {
     const s = { F: new Float32Array(SIZE * THINGS), view: null, tint: null, run: null, now: null, painted: 0, at: null, pick: -1, dim: false, yaw: YAW, pitch: PITCH, split: 0, count: 0 };
     let want = null, pixels = null, P = 0, goal = { to: 0, seconds: 0 }, way = null, visible = false, running = false, last = 0, sway = 0, busy = 0, sharp = 1, point = null, row = null, held = false, still = false;
@@ -492,7 +492,7 @@ void main() {
       const end = performance.now() + ms, from = s.painted;
       do { paint(want.image, pixels, s.painted, min(H, s.painted + 3)); s.painted = min(H, s.painted + 3); } while (s.painted < H && performance.now() < end);
       painter.pixels(pixels, from, s.painted);
-      if (s.painted >= H) { cache[want.image] = prepare(pixels); ready(); }
+      if (s.painted >= H) { cache.set(want.image, prepare(pixels)); ready(); }
     }
     // The pixel and the colour that the reader points at.
     function look() {
@@ -536,7 +536,7 @@ void main() {
       else if (m.type === "data") {
         const fresh = !want || want.image !== m.image;
         want = { image: m.image, k: m.k, seed: m.seed }; goal = { to: 0, seconds: 0 };
-        if (fresh) { const q = cache[m.image]; s.run = null; way = null; if (q) { pixels = q.pixels; s.painted = H; painter.pixels(pixels, 0, H); } else { pixels = new Uint8Array(3 * N); s.painted = 0; } }
+        if (fresh) { const q = cache.get(m.image); s.run = null; way = null; if (q) { pixels = q.pixels; s.painted = H; painter.pixels(pixels, 0, H); } else { pixels = new Uint8Array(3 * N); s.painted = 0; } }
         if (s.painted >= H) ready();
       }
       else if (m.type === "go") { goal = { to: m.to, seconds: m.seconds }; start(); }
@@ -548,10 +548,10 @@ void main() {
   }
   // One moment on white paper, all at once.
   function paper(canvas, view, tint, { image, k, seed, to }) {
-    if (!cache[image]) { const pixels = new Uint8Array(3 * N); paint(image, pixels, 0, H); cache[image] = prepare(pixels); }
+    if (!cache.get(image)) { const pixels = new Uint8Array(3 * N); paint(image, pixels, 0, H); cache.set(image, prepare(pixels)); }
     const run = result({ image, k, seed }), painter = new Plain(canvas), s = { F: new Float32Array(SIZE * THINGS), view, tint: { ...tint, dark: 0, paper: true, card: [1, 1, 1], ground: [1, 1, 1], strong: [0.1, 0.12, 0.2] }, run, now: moment(run, to), painted: H, at: null, pick: -1, dim: false, yaw: YAW, pitch: PITCH, split: 0, count: 0 };
     canvas.width = round(view.w * view.dpr); canvas.height = round(view.h * view.dpr);
-    painter.pixels(cache[image].pixels); things(s); painter.draw(s);
+    painter.pixels(cache.get(image).pixels); things(s); painter.draw(s);
   }
   const plain = (canvas, post) => machine(canvas, new Plain(canvas), post);
   if (typeof document !== "undefined") { window.TiraColours = { plain, paper }; return; }

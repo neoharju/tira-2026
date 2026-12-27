@@ -5,7 +5,7 @@ hash:
   /assets/js/ahead.js: 69108000a6
   /assets/js/boot.js: 5fef12567e
   /assets/js/city-worker.js: 6d4a305300
-  /assets/js/colours-worker.js: 168db12df3
+  /assets/js/colours-worker.js: a1d14b5540
   /assets/js/cutout-worker.js: c43daff022
   /assets/js/floors-worker.js: 0b91c2c905
   /assets/js/galaxy-worker.js: 182d845be7
@@ -30,7 +30,7 @@ hash:
   /assets/js/viz-columns.js: 3dce817132
   /assets/js/viz-core.js: e8c34100dd
   /assets/js/viz-course.js: 0361840d78
-  /assets/js/viz-devices.js: 2f5b5a99b2
+  /assets/js/viz-devices.js: 1e54086b2c
   /assets/js/viz-directed.js: 5fcd39738b
   /assets/js/viz-flow.js: fdf7059a1c
   /assets/js/viz-frontier.js: 7081176482

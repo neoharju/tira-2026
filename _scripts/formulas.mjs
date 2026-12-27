@@ -66,7 +66,9 @@ for (const file of fs.readdirSync(root, { recursive: true }).filter((f) => f.end
   const html = fs.readFileSync(path.join(root, file), "utf8"), from = html.search(/<main\b[^>]*\bid="main"/), to = html.lastIndexOf("</main>");
   if (from < 0 || to < from || !html.includes("katex.min.js")) continue;
   const page = { n: 0, toString: () => file }, main = content(html.slice(from, to), page);
-  const head = html.slice(0, from).replace(/<script\b[^>]*\/katex\/(?:contrib\/auto-render|katex)\.min\.js[^>]*><\/script>\n?/g, "");
+  // The page doesn't need KaTeX any more. Again and again until nothing is left, so that no new tag can come from the pieces
+  let head = html.slice(0, from), before;
+  do { before = head; head = head.replace(/<script\b[^>]*\/katex\/(?:contrib\/auto-render|katex)\.min\.js[^>]*><\/script>\n?/g, ""); } while (head !== before);
   fs.writeFileSync(path.join(root, file), head + main + html.slice(to));
   pages++; all += page.n;
 }

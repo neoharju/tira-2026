@@ -10,7 +10,7 @@
   if (!V || !V.kit) return;
   const { register, reduced } = V;
   const PLATE = new URL("plate-worker.js?v=fac8604bf2", document.currentScript.src);      // the worker of border-rows
-  const COLOURS = new URL("colours-worker.js?v=168db12df3", document.currentScript.src);  // the worker of k-means-on-gpus
+  const COLOURS = new URL("colours-worker.js?v=a1d14b5540", document.currentScript.src);  // the worker of k-means-on-gpus
   const noGpu = /[?&]gpu=off\b/.test(location.search);                           // to test the pictures without a GPU
   const { Board, Points, Lines, tools, facts, film, swap, plural, comma, fixed, nb, range, rng, shuffle, ramp, chart, curve } = V.kit;
   // In a caption, a number and its unit stay on the same line.
