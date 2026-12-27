@@ -481,29 +481,61 @@ viz:
   write-streams: sort
   wtinylfu: pages
 scene:
-  beacons: a125ac7eb4
-  birch: b3ac8e50b4
-  birds: 2af7e8135e
-  drain: 4abf42eee5
-  fern: 615f5a7b52
-  floes: d54b6a8ea1
-  fold: 290a5e332d
-  fuses: fc24d0e26e
-  glacier: bcc7b11fa3
-  hike: 1eb9e8895a
-  islands: d40802462d
-  lanterns: 45bf41a2ac
-  lasers: 15d2149aa0
-  light: df5f0aa698
-  lock: 13f74e94c6
-  mobile: 6d34da90d4
-  orbits: f321a3f318
-  river: 66a0667d28
-  sieves: b7c89eabc3
-  sticks: 24df482897
-  street: 749395fbc4
-  strings: 31c13fabea
-  thread: a5cb15abfe
+  beacons: 1e819b6eaf
+  beams: 5fa9c2f310
+  birch: 3908db3091
+  birds: 78c21473cc
+  bowls: 4ded99fd3c
+  braid: ac093f0a1b
+  bridges: 164d5e6cac
+  cairn: 0f4a63f363
+  cells: 85bcfd43c9
+  columns: c8db21955d
+  comets: ef31509336
+  cuckoos: db1c636eff
+  dam: 4fab479c97
+  deltas: 95cb59ff4c
+  drain: eff965c060
+  drops: 25423a42b0
+  embers: e1c23e1271
+  fern: 187674748d
+  fireflies: 9a11e2af2a
+  floes: bf658d5eaf
+  fold: 9ea2954579
+  fuses: 04ab0c5525
+  galleys: bdaa811416
+  glacier: fac2fd3478
+  grains: 37a7331b38
+  harbour: 6d81827a6b
+  hike: 839d00bc0f
+  islands: dd28c8e65e
+  journey: d1fbab184a
+  knitting: ab39f0f71f
+  lanterns: 7e7d5b5f0b
+  lasers: 7ef8ee9e3d
+  light: c5c4a119cb
+  lightning: 423549e076
+  lilies: d02eaae44e
+  lock: cb724e0ae2
+  mobile: 9eef765a7a
+  orbits: ab2efd24cf
+  pendulums: 833181dd76
+  penguins: da74ed5dee
+  petals: 5f6210d591
+  ploughs: 0e0a319b65
+  points: 6c4f22926d
+  river: 0f7b2a96af
+  sieves: 120828eed5
+  spores: ead5bd5699
+  stalks: 8fe34be300
+  sticks: e8aa40c6d3
+  street: 643a1b79a2
+  strings: fe2e99b0f8
+  swallows: b8add21d88
+  thread: ed3ac4a87e
+  threads: 8ba2b12830
+  tide: 071f884a38
+  towers: 42ac70334f
 parts:
   /assets/js/cutout-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
   /assets/js/floors-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
@@ -514,25 +546,57 @@ parts:
   /assets/js/seam-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
   /assets/js/skyline-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
   beacons: ../base.js ../kit.js ./sea.js ./look.js
+  beams: ../base.js ../kit.js ./product.js ./look.js
   birch: ../base.js ./tree.js ./shaders.js
   birds: ../base.js ../kit.js ./web.js ./place.js ./story.js ./land.js ./look.js ./birds.js
+  bowls: ../base.js ../kit.js ./ring.js ./look.js
+  braid: ../base.js ../kit.js ./network.js ./look.js
+  bridges: ../base.js ../kit.js ./ridge.js ./look.js
+  cairn: ../base.js ../kit.js ./look.js
+  cells: ../base.js ../kit.js ./tree.js ./look.js
+  columns: ../base.js ../kit.js ./look.js
+  comets: ../base.js ../kit.js ./night.js ./look.js
+  cuckoos: ../base.js ../kit.js ./hash.js ./look.js
+  dam: ../base.js ../kit.js ./flood.js ./look.js
+  deltas: ../base.js ../kit.js ./heaps.js ./look.js
   drain: ../base.js ../kit.js ./floor.js ./look.js
+  drops: ../base.js ../kit.js ./tree.js ./look.js
+  embers: ../base.js ../kit.js ./look.js
   fern: ../base.js ../kit.js ./rule.js ./look.js
+  fireflies: ../base.js ../kit.js ./means.js ./look.js
   floes: ../base.js ../kit.js ./story.js ./land.js ./water.js ./ice.js ./trace.js
   fold: ../base.js ./paper.js ./story.js ./bake.js ./look.js
   fuses: ../base.js ../kit.js ./plan.js ./look.js
+  galleys: ../base.js ../kit.js ./crew.js ./look.js
   glacier: ../base.js ../kit.js ./store.js ./state.js ./bake.js ./look.js
+  grains: ../base.js ../kit.js ./sand.js ./look.js
+  harbour: ../base.js ../kit.js ./look.js
   hike: ../base.js ../kit.js ./path.js ./land.js ./look.js
   islands: ../base.js ./land.js ./sea.js
+  journey: ../base.js ../kit.js ./graph.js ./look.js
+  knitting: ../base.js ../kit.js ./block.js ./look.js
   lanterns: ../base.js ../kit.js ./tale.js ./look.js
   lasers: ../base.js ../kit.js ./board.js ./look.js
   light: ../base.js ./plan.js ./shaders.js
+  lightning: ../base.js ../kit.js ./trie.js ./look.js
+  lilies: ../base.js ../kit.js ./boxes.js ./look.js
   lock: ../base.js ../kit.js ./story.js ./world.js ./water.js ./look.js
   mobile: ../base.js ./shapes.js ./tree.js ./look.js
   orbits: ../base.js ../kit.js ./tale.js ./look.js
+  pendulums: ../base.js ../kit.js ./swing.js ./look.js
+  penguins: ../base.js ../kit.js ./look.js
+  petals: ../base.js ../kit.js ./ring.js ./look.js
+  ploughs: ../base.js ../kit.js ./plan.js ./look.js
+  points: ../base.js ../kit.js ./line.js ./look.js
   river: ../base.js ./net.js ./shaders.js
   sieves: ../base.js ../kit.js ./stones.js ./machine.js ./roll.js ./story.js ./shape.js ./look.js
+  spores: ../base.js ../kit.js ./net.js ./look.js
+  stalks: ../base.js ../kit.js ./steps.js ./look.js
   sticks: ../base.js ../kit.js ./pile.js ./look.js
   street: ../base.js ../kit.js ./table.js ./drive.js ./car.js ./look.js ./story.js
   strings: ../base.js ./net.js ./look.js
+  swallows: ../base.js ../kit.js ./look.js
   thread: ../base.js ../kit.js ./maze.js ./look.js
+  threads: ../base.js ../kit.js ./look.js
+  tide: ../base.js ../kit.js ./heap.js ./look.js
+  towers: ../base.js ../kit.js ./heap.js ./look.js

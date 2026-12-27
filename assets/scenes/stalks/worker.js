@@ -1,0 +1,21 @@
+/* Five time complexities as stalks. The camera shows as much of the sky as uHigh says, from half a metre to the size of the Earth. */
+"use strict";
+const VERSION = self.location.search;
+importScripts("../base.js" + VERSION, "../kit.js" + VERSION, "./steps.js" + VERSION, "./look.js" + VERSION);
+const LAST = 4, STEPS = [[4, 0.80], [100, 125], [1000, 2.75e7], [1e6, 2.6e5], [1000, 13000]], MOST = 1e4, BASE = 0.175, PLACE = [0.13, 0.31, 0.49, 0.67, 0.85]; const N = spring(Math.log(4), { half: 0.55, bounce: 0 }), HIGH = spring(Math.log(0.8), { half: 0.62, bounce: 0 }); let at = -1, time = 0, rest = 0, told = null;
+const view = (n) => Math.max(0.5, (n * n) / 100 * 1.32);
+function aim(n, high, now) { N.to = Math.log(n); HIGH.to = Math.log(high); if (now) { N.set(N.to); HIGH.set(HIGH.to); } }
+const words = (x) => Math.round(Math.min(x, 1e6)).toLocaleString(G.lang === "fi" ? "fi-FI" : "en-US"), high_ = (x) => long(x, G.lang);
+Scene({
+  longest: 0.05,
+  build() { Kit.start(); dice(); if (at < 0) { at = G.step; aim(...STEPS[at], true); } },
+  step(i, instant) { at = i; told = null; aim(...STEPS[i], instant || G.calm); rest = 0; },
+  pointer(p) { if (G.step !== LAST) return; if (!p.click && !p.down) return; const u = clamp((p.x / G.W - 0.08) / 0.84, 0, 1), k = Math.exp(Math.log(2) + u * Math.log(MOST / 2)), d = 10 ** Math.max(0, Math.floor(Math.log10(k)) - 1), n = Math.max(2, Math.round(k / d) * d); aim(n, view(n), G.calm); rest = 0; const h = heights(n); const L = [h[0], h[2], h[3]].map(high_); told = G.lang === "fi" ? (n < 8 ? "Näin pienellä n:n arvolla varret eivät juuri eroa toisistaan. Mikä tahansa algoritmeista olisi riittävän nopea." : `Kun n = ${words(n)}, varren n log n korkeus on ${L[1]} ja varren n² jo ${L[2]}. Varsi log n on kasvanut vasta näin korkeaksi: ${L[0]}.`) : n < 8 ? "For such a small n, the five stalks don't differ much. Any of these algorithms would be fast enough." : `For n = ${words(n)}, the stalk of n log n is ${L[1]} high, and the one of n² already ${L[2]}. The stalk of log n has only grown to ${L[0]}.`; },
+  draw(dt) {
+    N.go(dt); HIGH.go(dt); let busy = Math.abs(N.x - N.to) > 0.002 || Math.abs(HIGH.x - HIGH.to) > 0.002; if (told && Math.abs(HIGH.x - HIGH.to) < 0.05) { postMessage({ type: "say", text: told }); told = null; } rest = busy ? 0 : rest + dt; const live = G.calm ? 0 : 1 - smooth(5, 8, rest); time += dt * live; if (live > 0) busy = true;
+    const n = Math.exp(N.x), high = Math.exp(HIGH.x), far = smooth(Math.log(1.6e6), Math.log(1.2e7), HIGH.x), base = mix(BASE, 0.55, far), tight = Math.min(1, 0.76 * (2.5e6 / ((high * G.W) / G.H)) ** 0.66), h = heights(n), W = Math.round(G.w * G.q), H = Math.round(G.h * G.q), tones = [G.c.c6, G.c.c1, [0.07, 0.34, 1.0], [1.0, 0.76, 0.12], G.c.c4], main = target("light", W, H);
+    into(main); use(program("view", FULL_VS, VIEW_FS), { uDice: dice(), uSize: [W, H], uHigh: high, uBase: base, uTime: time, uPage: G.c.page, uStalk: vec4s(PLACE.map((x, i) => [0.5 + (x - 0.49) * tight, h[i], 0, 1])), uTone: tones.flat() }); full(); Kit.w = W; Kit.h = H; Kit.main = main; Kit.show({ glow: 0.15, rim: 60, still: false });
+    const s = clamp(G.W / 56, 11, 20), say = [{ s: `n = ${words(n)}`, x: s * 2, y: s * 2.1, size: s * 1.25, weight: 720, color: G.c.ink, align: "left", halo: 0.95, alpha: 1 }, { s: G.lang === "fi" ? "1 askel = 1 cm" : "1 step = 1 cm", x: s * 2, y: s * 3.8, size: s * 0.95, weight: 600, color: G.c.ink, align: "left", halo: 0.95, alpha: 0.85 }]; const near = 1 - smooth(0, 0.45, far), list = smooth(0.55, 1, far); KINDS.forEach(([name], i) => { const color = V.mix(tones[i], [1, 1, 1], 0.35), ground = G.H * (1 - base); if (near > 0.01) { const X = (0.5 + (PLACE[i] - 0.49) * tight) * G.W, out = h[i] > high * (1 - base); say.push({ s: name, x: X, y: ground + s * 1.6, size: s * 1.1, weight: 720, color, halo: 0.95, alpha: near }, { s: high_(h[i]) + (out ? " ↑" : ""), x: X, y: ground + s * 3.1, size: s * 0.95, weight: 650, color: G.c.ink, halo: 0.95, alpha: near }); }
+      if (list > 0.01) { const y = G.H * 0.40 + (KINDS.length - 1 - i) * s * 1.75; say.push({ s: name, x: s * 2, y, size: s * 1.05, weight: 720, color, align: "left", halo: 0.95, alpha: list }, { s: high_(h[i]), x: s * 7.2, y, size: s, weight: 650, color: G.c.ink, align: "left", halo: 0.95, alpha: list }); } }); Type.put(say); return busy;
+  },
+});
