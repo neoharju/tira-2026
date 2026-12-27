@@ -4,7 +4,7 @@
 const VERSION = self.location.search;
 importScripts("../base.js" + VERSION, "../kit.js" + VERSION, "./swing.js" + VERSION, "./look.js" + VERSION);
 const LAST = 4, BEAT = 1.25, FULL = 2.25, KEEP = 1.6;
-let sw = null, plan = null, n = 16, mark = 10, old = [], grow = null, hold = null, over = -1, rest = 0, clock = 0, stop = true, told = true, many = null;
+let sw = null, plan = null, n = 16, mark = 10, old = [], grow = null, hold = null, over = -1, rest = 0, clock = 0, stop = true, told = true, one = null;
 const rate = () => plan.period / BEAT;
 const keepPlace = () => { old.unshift([sw.a, sw.b, sw.bar, sw.t]); if (old.length > 400) old.length = 400; };
 /* m: how many, marked: the long one or none (-1) */
@@ -17,7 +17,7 @@ function begin(i, now) {
 }
 Scene({
   longest: 0.05,
-  build() { Kit.start(); dice(); if (!grow) { grow = spring(0, { half: 0.2 }); hold = spring(0, { half: 0.1 }); } if (!sw) begin(G.step, true); },
+  build() { Kit.start(); dice(); one = mesh({}, STRIPS); if (!grow) { grow = spring(0, { half: 0.2 }); hold = spring(0, { half: 0.1 }); } if (!sw) begin(G.step, true); },
   step(i, instant) { begin(i, instant || G.calm); rest = 0; },
   pointer(p) {
     if (G.step !== LAST) return; const c = camera(); let best = -1, d = 26; if (p.on || p.click) for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * (2 * WIDE / (n - 1)), a = c.project([x, 0, TOP]), b = c.project([x, 0, TOP - LONG]), t = clamp((p.y - a[1]) / (b[1] - a[1])), q = Math.abs(p.x - mix(a[0], b[0], t)) + (p.y > b[1] + 40 || p.y < a[1] - 30 ? 99 : 0); if (q < d) { d = q; best = i; } }
@@ -26,12 +26,11 @@ Scene({
   draw(dt) {
     rest += dt; const live = G.calm ? 0 : 1 - smooth(26, 30, rest); let on = live > 0; if (live > 0) run(dt * rate() * live); if (grow.go(dt)) on = true; if (hold.go(dt)) on = true; clock += dt;
     if (!told && sw.fixed) { told = true; postMessage({ type: "say", text: `Number ${mark} now has nearly all of the motion. In the same way, a measurement would give us the marked number almost with certainty.` }); }
-    const W = Math.round(G.w * G.q), H = Math.round(G.h * G.q), c = camera(), path = []; { const now = sw.t, span = plan.period * 0.62; let j = 0; for (let k = 0; k < TRAIL; k++) { const t = now - (span * k) / (TRAIL - 1); while (j < old.length - 2 && old[j + 1][3] > t) j++; const A = old[j], B = old[j + 1], f = A[3] > B[3] ? clamp((A[3] - t) / (A[3] - B[3])) : 0; path.push([mix(A[0], B[0], f) * FULL, mix(A[1], B[1], f) * FULL, mix(A[2], B[2], f) * FULL, 0]); } }
+    const W = Math.round(G.w * G.q), H = Math.round(G.h * G.q), c = camera(), path = []; { const now = sw.t, span = plan.period * 0.62; let j = 0; for (let k = 0; k < TRAIL; k++) { const t = now - (span * k) / (TRAIL - 1); while (j < old.length - 2 && old[j + 1][3] > t) j++; const A = old[j], B = old[j + 1], f = A[3] > B[3] ? clamp((A[3] - t) / (A[3] - B[3])) : 0; path.push([mix(A[0], B[0], f) * FULL, mix(A[1], B[1], f) * FULL, mix(A[2], B[2], f) * FULL, t < 0 ? 1 : 0]); } }
     const all = { ...c.set, uDice: dice(), uTone: G.c.c1, uMark: G.c.c3, uPage: G.c.page, uView: [W, H], uN: n, uBar: path[0][2], uMarked: mark, uSize: n > 20 ? 0.105 : 0.215, uLen: 1 / plan.r, uHeat: 1 / c.high, uGrow: grow.x, uPath: vec4s(path), uOver: over };
-    const wide = sw.wide.map((q) => q * FULL), bodies = (m) => {
-      const s = { ...all, uMirror: m }, rod = (A, B, bend, r) => { use(program("rod", ROD_VS, ROD_FS), { ...s, uA: [...A, r], uB: [...B, r], uBend: bend, uClamp: hold.x }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 34); }, e = WIDE + 0.55; gl.enable(gl.BLEND); gl.bindVertexArray(empty); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      rod([e, 0, 0], [e, 0, TOP + 0.05], 1, 0.075); use(program("wire", WIRE_VS, WIRE_FS), s); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); rod([-e, 0, TOP], [e, 0, TOP], 0, 0.095); rod([-e, 0, 0], [-e, 0, TOP + 0.05], 1, 0.075);
-      gl.blendFunc(gl.ONE, gl.ONE); use(program("arc", ARC_VS, ARC_FS), { ...s, uWide: wide }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 82, n); use(program("path", PATH_VS, PATH_FS), s); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * TRAIL, n); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); use(program("ball", BALL_VS, BALL_FS), s); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); gl.disable(gl.BLEND);
+    const wide = sw.wide.map((q) => q * FULL), ends = [0, 1].flatMap((k) => { const l = LONG * (k ? mix(1, 1 / plan.r, grow.x) : 1), all = path.map((p) => p[2] + l * Math.sin(clamp(p[k] / l, -1.45, 1.45))); return [Math.min(...all), Math.max(...all)]; }), bodies = (m) => {
+      const s = { ...all, uMirror: m }, rod = (A, B, bend, r) => { use(program("rod", ROD_VS, ROD_FS), { ...s, uA: [...A, r], uB: [...B, r], uBend: bend, uClamp: hold.x }); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 34); }, e = WIDE + 0.55; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      rod([e, 0, 0], [e, 0, TOP + 0.05], 1, 0.075); for (const uFirst of [true, false]) { use(program("one", ONE_VS, ONE_FS), { ...s, uWide: wide, uEnds: ends, uFirst }); one.draw(gl.TRIANGLES, n); } rod([-e, 0, TOP], [e, 0, TOP], 0, 0.095); rod([-e, 0, 0], [-e, 0, TOP + 0.05], 1, 0.075); gl.disable(gl.BLEND);      // from the far end to the near one
     };
     const under = target("under", W, H), main = target("light", W, H); into(under); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); bodies(-1); into(main); use(program("floor", RAY_VS, FLOOR_FS), { ...all, uMirror: 1, uUnder: under, uPx: [1 / W, 1 / H] }); full(); bodies(1);
     Kit.w = W; Kit.h = H; Kit.main = main; Kit.show({ glow: 0.17, rim: 70, still: false });
