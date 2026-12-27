@@ -484,6 +484,7 @@ scene:
   beacons: a125ac7eb4
   birch: b3ac8e50b4
   birds: 2af7e8135e
+  bowls: 4b41722fa3
   cells: b994d9057a
   columns: 52b5e848ce
   cuckoos: 10483f8392
@@ -526,6 +527,7 @@ parts:
   beacons: ../base.js ../kit.js ./sea.js ./look.js
   birch: ../base.js ./tree.js ./shaders.js
   birds: ../base.js ../kit.js ./web.js ./place.js ./story.js ./land.js ./look.js ./birds.js
+  bowls: ../base.js ../kit.js ./ring.js ./look.js
   cells: ../base.js ../kit.js ./tree.js ./look.js
   columns: ../base.js ../kit.js ./look.js
   cuckoos: ../base.js ../kit.js ./hash.js ./look.js
