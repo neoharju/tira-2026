@@ -486,6 +486,7 @@ scene:
   birds: 2af7e8135e
   cells: b994d9057a
   columns: 52b5e848ce
+  cuckoos: 10483f8392
   dam: 66edd38029
   drain: 4abf42eee5
   embers: 7a19cd2ea4
@@ -527,6 +528,7 @@ parts:
   birds: ../base.js ../kit.js ./web.js ./place.js ./story.js ./land.js ./look.js ./birds.js
   cells: ../base.js ../kit.js ./tree.js ./look.js
   columns: ../base.js ../kit.js ./look.js
+  cuckoos: ../base.js ../kit.js ./hash.js ./look.js
   dam: ../base.js ../kit.js ./flood.js ./look.js
   drain: ../base.js ../kit.js ./floor.js ./look.js
   embers: ../base.js ../kit.js ./look.js
