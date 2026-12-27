@@ -493,6 +493,7 @@ scene:
   floes: d54b6a8ea1
   fold: 290a5e332d
   fuses: fc24d0e26e
+  galleys: 546cfbd66a
   glacier: bcc7b11fa3
   harbour: bfe4206730
   hike: 1eb9e8895a
@@ -533,6 +534,7 @@ parts:
   floes: ../base.js ../kit.js ./story.js ./land.js ./water.js ./ice.js ./trace.js
   fold: ../base.js ./paper.js ./story.js ./bake.js ./look.js
   fuses: ../base.js ../kit.js ./plan.js ./look.js
+  galleys: ../base.js ../kit.js ./crew.js ./look.js
   glacier: ../base.js ../kit.js ./store.js ./state.js ./bake.js ./look.js
   harbour: ../base.js ../kit.js ./look.js
   hike: ../base.js ../kit.js ./path.js ./land.js ./look.js
