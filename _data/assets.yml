@@ -482,6 +482,7 @@ viz:
   wtinylfu: pages
 scene:
   beacons: a125ac7eb4
+  beams: 742237b4dc
   birch: b3ac8e50b4
   birds: 2af7e8135e
   bowls: 4b41722fa3
@@ -529,6 +530,7 @@ parts:
   /assets/js/seam-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
   /assets/js/skyline-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
   beacons: ../base.js ../kit.js ./sea.js ./look.js
+  beams: ../base.js ../kit.js ./product.js ./look.js
   birch: ../base.js ./tree.js ./shaders.js
   birds: ../base.js ../kit.js ./web.js ./place.js ./story.js ./land.js ./look.js ./birds.js
   bowls: ../base.js ../kit.js ./ring.js ./look.js
