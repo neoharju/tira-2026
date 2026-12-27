@@ -1,6 +1,6 @@
 /* Two heaps as river deltas with 64 mouths. The left one splits into 2 channels on every level, and the right one into 4. */
 "use strict";
-const FAN = 6.5, TOP = 3.3, FOOT = -3.1, DELTAS = [{ d: 2, x: -3.75, levels: 6 }, { d: 4, x: 3.75, levels: 3 }];
+const FAN = 6.5, TOP = 3.3, FOOT = -3.1, DELTAS = [{ d: 2, x: -3.6, levels: 6 }, { d: 4, x: 3.6, levels: 3 }];
 const wild = (() => { const r = random(17), a = Array.from({ length: 1024 }, () => r() * 2 - 1); return (k) => a[((k % 1024) + 1024) % 1024]; })();
 /* Where the node i of a level is. Its x lies in the middle of all of its mouths, pushed a little to one side, and its y depends on how many mouths it has */
 function node(D, level, i) { const many = D.d ** level, room = FAN / many, deep = (level * Math.log2(D.d)) / 6, k = i * 7 + Math.log2(many) * 131; const free = level === 0 || level === D.levels ? 0 : 1; return [D.x + ((i + 0.5) / many - 0.5) * FAN * (0.42 + 0.58 * Math.pow(deep, 0.8)) + free * room * 0.30 * wild(k), TOP + (FOOT - TOP) * Math.pow(deep, 0.86) + free * 0.30 * wild(k + 511) * (1.1 - deep) + (level === D.levels ? 0.42 * (1 - Math.cos((i / 63 - 0.5) * 2.4)) + 0.10 * wild(k) : 0)]; }
