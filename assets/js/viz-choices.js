@@ -19,7 +19,7 @@
       orders: { list: "items", one: "number", size: 3, max: 7, cards: 3, all: (n) => range(n).reduce((a, i) => a * (i + 1), 1), times: (n) => range(n, (i) => n - i), far: "2,432,902,008,176,640,000" },
     };
     const ui = frame(fig, {
-      title: "How many solutions are there?",
+      title: "The tree of all solutions",
       tabs: [["sequences", "Sequences"], ["subsets", "Subsets"], ["orders", "Orders"]], tab: "sequences",
       onTab(key) { kind = key; for (const k in sliders) sliders[k].el.hidden = k !== key; build(); replay(player, steps()); },
     });
@@ -136,27 +136,27 @@
       board.draw(L, instant);
       const plenty = kind, count = big && !end ? T.leaf.filter((v) => (SWEEP * v) / N.length <= f.u).length : end ? T.count : f.done;
       show([[plenty, end ? comma(T.count) : `${comma(count)} of ${comma(T.count)}`], [`with 20 ${K.one}s`, K.far]]);
-      ui.setCaption(say(f, end));
+      ui.setCaption(say(f));
     }
-    function say(f, end) {
-      const { K, n, N, big, leaf, count } = T, many = plural(count, kind.slice(0, -1), kind), sup = [...String(n)].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]).join("");
+    function say(f) {
+      const { K, n, N, big, leaf, count } = T, end = f.p === "end" || f.end, many = plural(count, kind.slice(0, -1), kind), sup = [...String(n)].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]).join("");
       const product = kind === "orders" ? (n < 2 ? "" : `${range(n, (i) => n - i).join(" · ")} = `) : n < 2 ? "" : big ? `${kind === "sequences" ? 3 : 2}${sup} = ` : `${K.times(n).join(" · ")} = `;
       if (own && !big) {
         const p = way(own), whole = p.length === n;
-        if (kind === "subsets") return `${whole ? "This is the way to the subset" : "So far, we have the subset"} {${p.filter((v) => taken(N[v])).map((v) => text(N[v])).reverse().join(", ")}}. On the left we leave a thing out, and on the right we take it.`;
+        if (kind === "subsets") return `${whole ? "This is the way to the subset" : "So far, the subset is"} {${p.filter((v) => taken(N[v])).map((v) => text(N[v])).reverse().join(", ")}}. On the left, we leave a thing out, and on the right, we take it.`;
         return `These choices lead to ${!whole ? "the beginning" : kind === "orders" ? "the order" : "the sequence"} ${p.map((v) => text(N[v])).join(" ")}.`;
       }
-      if (end) return `There ${count === 1 ? "is" : "are"} ${product}**${many}**. ${big ? "You can move the point on the rim to see the choices that lead to it." : kind === "subsets" ? "With each new thing, this number doubles. You can point at a subset to see its choices." : kind === "orders" ? (n > 1 ? "There's one option fewer in each step. You can point at an order to see its choices." : "") : "With each new choice, there are three times as many. You can point at a sequence to see its choices."}`;
-      if (big) return "The program goes through all of them from the left to the right.";
-      if (f.p === "all") return kind === "sequences" ? `We make ${WORD[n]} choice${n > 1 ? "s, and each time we have the same" : ", and we have"} **three options**.` : kind === "subsets" ? `For ${n > 1 ? `each of the ${WORD[n]} things` : "this thing"} there are **two options**. On the left we leave it out, and on the right we take it.` : n > 1 ? `We write the numbers from 1 to ${n} in a row. A number that we've **already used** can't be chosen again.` : "There's only one number, and only one order.";
-      if (f.v === leaf[0]) return "All choices are made, so the list is a **solution**.";
-      if (f.v < 3 && f.p === "down") return kind === "subsets" ? "The program first leaves the thing out, and then it goes on with the next one." : "The program adds the first option to the list, and then it goes on with the next choice.";
-      return "The program goes back to the last choice and takes the next option. If there are no more options, it goes back one step further.";
+      if (end) return `There ${count === 1 ? "is" : "are"} ${product}**${many}**. ${big ? "You can move the point on the rim to see the choices that lead to it." : kind === "subsets" ? "Every new thing doubles this number. You can point at a subset to see its choices." : kind === "orders" ? (n > 1 ? "With each step, there's one option fewer. You can point at an order to see its choices." : "") : "Every new choice multiplies this number by 3. You can point at a sequence to see its choices."}`;
+      if (big) return "The program goes through all of the solutions from left to right.";
+      if (f.p === "all") return kind === "sequences" ? (n > 1 ? `For each of the ${WORD[n]} choices, we have the same **three options**.` : "There's a single choice with **three options**.") : kind === "subsets" ? `For ${n > 1 ? `each of the ${WORD[n]} things` : "this thing"}, there are **two options**: on the left, we leave it out, and on the right, we take it.` : n > 1 ? `Let's write the numbers from 1 to ${n} in a row. A number that we've **already used** can't be chosen again.` : "A single number can be written in only one order.";
+      if (f.v === leaf[0]) return "With all of the choices made, the list is a **solution**.";
+      if (f.v < 3 && f.p === "down") return kind === "subsets" ? "The program starts by leaving the thing out, and goes on to the next one." : "The program adds the first option to the list, and goes on to the next choice.";
+      return "Now the program goes back to the last choice and takes the next option. Once there are no more options, it goes back one step further.";
     }
 
     const sliders = {};
     build();
-    player = film(fig, steps(), 1000, (f, instant) => { if (!T.big || !f.end) own = 0; else if (!own) own = T.leaf[Math.floor(0.7 * T.count)]; draw(f, instant); });
+    player = film(fig, steps(), 1000, (f, instant) => { if (!T.big || !f.end) own = 0; else if (!own) own = T.leaf[Math.floor(0.7 * T.count)]; draw(f, instant); }, say);
     const again = () => { player.pause(); player.touched = true; draw(player.frames[player.i], false); };
     const choose = (v) => { if (v === own) return; own = v; again(); };
     board.hover((key) => { if (!T.big && "nbt".includes(key[0]) && !player.playing) choose(+key.slice(1).split("-")[0]); });
@@ -179,7 +179,7 @@
     const WEIGHTS = [60, 55, 70, 30], LIMIT = 120, KIND = ["is-c0", "is-c1", "is-c6", "is-c3"], bit = (mask, i) => (mask >> i) & 1;
     const sum = (mask) => WEIGHTS.reduce((a, w, i) => a + (bit(mask, i) ? w : 0), 0), things = (mask) => range(N).filter((i) => bit(mask, i));
     const ui = frame(fig, {
-      title: "How can a number stand for a subset?", split: true,
+      title: "A number for each subset", split: true,
       tabs: [["lift", "Boxes in a lift"], ["bits", "The operators"]], tab: "lift",
       onTab(key) {
         const on = key === "lift", b = ui.head.querySelector(".code-switch");
@@ -293,20 +293,20 @@ def heaviest_load(weights, limit):
       board.draw(L, instant);
       program.set(...({ mask: ["mask"], zero: ["mask", "best"], bit: ["bit"], add: ["bit", "add"], better: ["best"], next: ["mask", "best"], end: ["end"] }[f.p] || []));
       show([["sum", total, heavy ? "is-bad" : ""], ["limit", LIMIT], ["best", f.p === "start" ? "–" : f.best, f.p === "end" ? "is-ok" : ""]]);
-      ui.setCaption(say(f, total));
+      ui.setCaption(say(f));
     }
     const list = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-    function say(f, total) {
-      const { mask } = f, box = things(mask), them = box.length ? `the box${box.length > 1 ? "es" : ""} ${list(box)}` : "no box";
-      if (f.p === "start") return "The bit i of the number `mask` tells us whether we take the box i. You can click a box to change its bit.";
-      if (f.p === "own") return `The number ${mask} takes ${them}${box.length > 1 ? ". Together they weigh" : ". The weight is"} ${total}, which is ${total > LIMIT ? "**too heavy**" : total === 115 ? "the **best** possible load" : "not too heavy, but there's a better load"}.`;
-      if (f.p === "zero") return "The program goes through all numbers from 0 to 15. The number 0 stands for the **empty subset**.";
+    function say(f) {
+      const { mask } = f, box = things(mask), total = sum(mask), them = box.length > 1 ? `the boxes ${list(box)}` : `the box ${list(box)} alone`, weigh = box.length > 1 ? "Together, they weigh" : "It weighs";
+      if (f.p === "start") return "Each bit of the number `mask` stands for one box: if the bit i is 1, we take the box i. You can click on a box to change its bit.";
+      if (f.p === "own") return mask ? `The number ${mask} stands for ${them}. ${weigh} ${total}, which is ${total > LIMIT ? "**too heavy**" : total === 115 ? "the **best** possible load" : "light enough, although there's a better load"}.` : "The number 0 stands for the **empty subset**, which leaves the lift empty.";
+      if (f.p === "zero") return "The program goes through all of the numbers from 0 to 15, beginning with the **empty subset**.";
       if (f.p === "mask") return "In the number 1, only the bit 0 is 1. The program looks at the four bits one after the other.";
-      if (f.p === "add") return `The bit ${f.i} is 1, so the program adds the weight ${WEIGHTS[f.i]} to the sum.`;
-      if (f.p === "bit") return `The bit ${f.i} is 0, so the box ${f.i} stays where it is.`;
-      if (f.p === "better") return mask === 1 ? "The sum isn't larger than the limit, so 60 is the **best** load so far." : `The number ${mask} takes ${them}. Together they weigh ${total}, which is better than before.`;
-      if (f.p === "end") return "The best load is the one with the number 3. The boxes 0 and 1 weigh 115 together.";
-      return mask === 2 ? "The number 2 takes only the box 1. Its weight is 55, which is less than the best load." : "The program tries all other numbers in the same way. The loads with a red cross are heavier than the limit.";
+      if (f.p === "add") return `The bit ${f.i} is 1, so the weight ${WEIGHTS[f.i]} is added to the sum.`;
+      if (f.p === "bit") return "The other three bits are 0, which means that these boxes stay where they are.";
+      if (f.p === "better") return mask === 1 ? "The sum isn't above the limit, which makes 60 the **best** load so far." : `The number ${mask} stands for ${them}. ${weigh} ${total}, which is better than before.`;
+      if (f.p === "end") return "The best load belongs to the number 3: together, the boxes 0 and 1 weigh 115.";
+      return mask === 2 ? "The number 2 stands for the box 1 alone. It weighs 55, which is less than the best load." : "The program tries all of the other numbers in the same way. A red cross marks a load above the limit.";
     }
 
     /* The operators: the bits of a number move to the right, and only the last one stays. Or the bits of the number 1 move
@@ -331,11 +331,11 @@ def heaviest_load(weights, limit):
       board.draw(L, instant);
       show([]);
       ui.setCaption(right
-        ? `${by ? `The bits move ${plural(by, "place")} to the right, so the bit ${by} is now the last one.` : "Without a move, the bit 0 is the last one."} The operator \`&\` leaves only this bit. It's ${last}, so we ${last ? `**take** the thing ${by}` : `don't take the thing ${by}`}.${by === 2 && mask8 === 13 ? " You can click a bit of `mask` to change it." : ""}`
-        : by ? `The bits of the number 1 move ${plural(by, "place")} to the left. This gives **${1 << by}**, so ${by === 1 ? "one thing has" : `${by} things have`} ${1 << by} subsets.` : "Without a move, the number is still **1**. Without any things, there's only the empty subset.");
+        ? `${by ? `The bits have moved ${plural(by, "place")} to the right, which makes the bit ${by} the last one.` : "The bits haven't moved, so the last one is the bit 0."} The operator \`&\` keeps only this bit. It's ${last}, so we ${last ? `**take** the thing ${by}` : `don't take the thing ${by}`}.${by === 2 && mask8 === 13 ? " You can click on any bit of `mask` to change it." : ""}`
+        : by ? `Moving the bits of the number 1 by ${plural(by, "place")} to the left gives **${1 << by}**. This is the number of subsets for ${by === 1 ? "a single thing" : `${by} things`}.` : "Without a move, the number is still **1**. If there are no things, the empty subset is the only one.");
     }
 
-    player = film(fig, count(), 1000, (f, instant) => { if (f.p === "bits") { bits(instant); return; } present = f.mask; tried = new Set(f.tried); lift(f, instant); });
+    player = film(fig, count(), 1000, (f, instant) => { if (f.p === "bits") { bits(instant); return; } present = f.mask; tried = new Set(f.tried); lift(f, instant); }, (f) => (f.p === "bits" ? null : say(f)));
     function own(mask) {
       player.touched = true;
       player.pause();
@@ -358,7 +358,7 @@ def heaviest_load(weights, limit):
   register("parentheses", (fig) => {
     const small = narrow(fig), W = small ? 420 : 840, H = small ? 520 : 372, X0 = small ? 42 : 84, LEN = small ? 364 : 440, GROUND = small ? 254 : 306, SWEEP = 20;
     const ui = frame(fig, {
-      title: "Which paths come back to the ground?", split: true,
+      title: "Paths that come back to the ground", split: true,
       tabs: [["search", "The search"], ["same", "The same calls"]], tab: "search",
       onTab(key) { tab = key; player.touched = true; if (key === "same") { player.setFrames([{ p: "same" }]); } else replay(player, steps()); },
     });
@@ -440,7 +440,7 @@ def count_sequences(missing, depth):
       return [example, ...calls.map((c, i) => {
         const why = c.kind === "no" ? (c.depth < 0 ? "low" : "high") : c.kind === "yes" ? "yes" : i < 1 ? "start" : i <= n / 2 ? "up" : "other", first = !seen[why];
         seen[why] = 1;
-        return { p: "call", i, c, why, u: i, calls: i + 1, hold: first ? 2.6 : i <= n / 2 ? 0.7 : 0.45 };
+        return { p: "call", i, c, why, first: first || why === "up", u: i, calls: i + 1, hold: first ? 2.6 : i <= n / 2 ? 0.7 : 0.45 };
       }), { p: "end", u: all, calls: all }];
     }
 
@@ -491,20 +491,20 @@ def count_sequences(missing, depth):
       board.draw(L, instant);
       program.set(...(call ? { go: ["go"], no: ["no"], yes: ["yes"] }[call.kind] : end ? ["end"] : f.p === "example" ? [] : ["go"]));
       show([["all sequences", comma(2 ** n)], ["valid", done, end ? "is-ok" : ""], ["calls", comma(f.calls)]]);
-      ui.setCaption(say(f, call));
+      ui.setCaption(say(f));
     }
-    function say(f, call) {
-      const many = R.valid.length;
-      if (own >= 0) return `The sequence \`${R.valid[own].text}\` is **valid**. Its path never goes below the ground, and at the end it's back there.`;
-      if (f.p === "end") return `There ${many === 1 ? "is **1 valid sequence**" : `are **${many} valid sequences**`}, and the program needed ${comma(R.calls.length)} calls to find ${many === 1 ? "it" : "them"}. You can point at a small path to see it in the triangle.`;
-      if (f.p === "sweep") return `At the red lines the program stops, because a path can't come back to the ground from there. So it never builds most of the ${comma(2 ** n)} sequences.`;
-      if (f.p === "example") return `Each \`(\` is a step up, and each \`)\` is a step down. This path is back on the ground after ${n} characters, so the sequence is **valid**.`;
+    function say(f) {
+      const many = R.valid.length, call = f.c;
+      if (own >= 0) return `The sequence \`${R.valid[own].text}\` is **valid**. Its path never goes below the ground, and ends there.`;
+      if (f.p === "end") return `There ${many === 1 ? "is **1 valid sequence**" : `are **${many} valid sequences**`}, and it took the program ${comma(R.calls.length)} calls to find ${many === 1 ? "it" : "them"}. You can point at a small path to see it in the triangle.`;
+      if (f.p === "example") return `Every \`(\` is a step up, and every \`)\` is a step down. This path is back on the ground after ${n} characters, which makes the sequence **valid**.`;
+      if (f.p === "sweep" || !f.first) return `At the red lines, the program stops, since a path can't come back to the ground from there. ${n > 2 ? `This spares it most of the ${comma(2 ** n)} sequences.` : ""}`.trim();      // the steps without a caption of their own
       if (f.why === "start") return `The program looks for all paths like this one. At the beginning, all ${n} characters are missing.`;
-      if (f.why === "high" && !call.missing) return `There are no characters left, but the depth is still ${call.depth}. So this sequence **isn't valid**, and the call returns 0.`;
-      if (f.why === "high") return `The depth is ${call.depth}, but only ${call.missing === 1 ? "1 character is" : `${call.missing} characters are`} missing. So we **can't close** all the parentheses any more, and the call returns 0.`;
-      if (f.why === "low") return "The depth is **negative**, because we've closed a parenthesis that wasn't open. The call returns 0.";
-      if (f.why === "yes") return "No characters are missing, and the path is on the ground. So this sequence is **valid**, and the call returns 1.";
-      return f.why === "up" ? "The program first goes on with a `(`." : "The program goes back to the last choice, and there it goes on with a `)`.";
+      if (f.why === "high" && !call.missing) return `Although there are no characters left, ${plural(call.depth, "parenthesis is", "parentheses are")} still open. This sequence **isn't valid**, so the call returns 0.`;
+      if (f.why === "high") return `The depth is ${call.depth}, with only ${plural(call.missing, "character")} missing. The parentheses **can't all be closed** any more, so the call returns 0.`;
+      if (f.why === "low") return "The depth is **negative**, since we've closed a parenthesis that was never open. The call returns 0.";
+      if (f.why === "yes") return "No characters are missing, and the path is back on the ground. This sequence is **valid**, so the call returns 1.";
+      return f.why === "up" ? "The program always tries a `(` first." : "The program goes back to the last choice, where it now tries a `)`.";
     }
 
     // The second view: how often is the function called with the same two numbers?
@@ -533,13 +533,13 @@ def count_sequences(missing, depth):
       board.draw(L, instant);
       program.set("go");
       show([["calls", comma(calls.length)], ["different calls", points.size, "is-ok"]]);
-      const many = G.from.length, head = !at.depth && at.missing === n ? "This is the first call." : many === 1 ? "Only one beginning leads to this call." : `${many === 2 ? `The beginnings \`${G.from[0]}\` and \`${G.from[1]}\` both lead` : `There are ${many} beginnings that lead`} to this call, so the program does the same work **${many === 2 ? "twice" : `${many} times`}**.`;
-      ui.setCaption(`Each number shows how often the function is called with this value of \`missing\` and \`depth\`. ${head}${many === 2 && n === 6 ? " You can point at another number." : ""}`);
+      const many = G.from.length, head = !at.depth && at.missing === n ? "This one is the first call." : many === 1 ? "Only one beginning leads to this call." : `${many === 2 ? `The beginnings \`${G.from[0]}\` and \`${G.from[1]}\` both lead` : `There are ${many} beginnings that lead`} to this call, so the same work is done **${many === 2 ? "twice" : `${many} times`}**.`;
+      ui.setCaption(`Each number shows how often the function is called with this value of \`missing\` and \`depth\`. ${head}${many === 2 && n === 6 ? " You can point at any other number." : ""}`);
     }
 
     function size(v) { n = v; run(); at = { missing: n > 4 ? n - 4 : n - 2, depth: 0 }; }
     size(6);
-    player = film(fig, steps(), 1000, (f, instant) => { own = -1; draw(f, instant); });
+    player = film(fig, steps(), 1000, (f, instant) => { own = -1; draw(f, instant); }, say);
     const again = () => { player.touched = true; player.pause(); draw(player.frames[player.i], false); };
     const choose = (key) => {
       if (key[0] === "h" && own !== +key.slice(1)) { if (player.frames[player.i].p !== "end") player.go(player.frames.length - 1, true); own = +key.slice(1); again(); }
@@ -556,7 +556,7 @@ def count_sequences(missing, depth):
     const small = narrow(fig), W = small ? 420 : 840, SIZE = { pay: small ? 396 : 338, proof: small ? 408 : 330 }, MAX = 40;
     const SETS = [[1, 4, 5], [1, 2, 5], [1, 3, 4], [1, 10, 25], [1, 5, 10, 25]], METAL = { 3: ["is-c0", "is-c7", "is-c3"], 4: ["is-c0", "is-c1", "is-c7", "is-c3"] };
     const ui = frame(fig, {
-      title: "Should we always take the largest coin?", split: true,
+      title: "Paying a sum with coins", split: true,
       tabs: [["pay", "Greedy and best"], ["proof", "The proof for 1, 2, 5"]], tab: "pay",
       onTab(key) {
         const on = key === "pay", b = ui.head.querySelector(".code-switch");
@@ -657,15 +657,16 @@ def greedy_coins(coins, x):
       program.set(f.p === "take" ? "take" : f.p === "start" ? "" : "end");
       const first = f.table.findIndex((list, y) => y && greedy(y).length > list.length);
       show([["greedy", all ? f.took.length : f.took.length || "–", all && !good ? "is-bad" : ""], ["best", f.table[x].length, all ? "is-ok" : ""], ["first red sum", first > 0 ? first : `none up to ${MAX}`]]);
-      ui.setCaption(say(f, best, good));
+      ui.setCaption(say(f));
     }
     const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
-    function say(f, best, good) {
-      if (f.p === "start") return `We want to pay the sum ${x} with the coins ${coins.slice(0, -1).join(", ")} and ${coins[coins.length - 1]}. A coin is as wide as its value.`;
-      if (f.p === "take") return f.times ? `The coin ${f.coin} fits **${times(f.times)}** into ${f.before}, ${f.left ? `and ${f.left} is left` : "and nothing is left"}.` : `The coin ${f.coin} doesn't fit into ${f.before}.`;
-      if (f.p === "best") return good ? "There's no solution with fewer coins." : `These ${best.length} coins have the same sum, so the solution of the greedy algorithm **isn't the best one**.`;
-      if (!good) return `For the sum ${x}, the greedy algorithm needs **${f.took.length} coins**, but ${best.length} are enough. The red columns show all sums with this problem, and you can click them.`;
-      return `For the sum ${x}, the greedy algorithm finds a **best solution**. ${coins === SETS[1] || coins === SETS[4] ? "With these coins, this is true for every sum." : "But with these coins, this isn't true for the red sums."}`;
+    function say(f) {
+      const best = f.table[x], good = best.length === greedy(x).length;
+      if (f.p === "start") return `We want to pay the sum ${x} with the coins ${coins.slice(0, -1).join(", ")} and ${coins[coins.length - 1]}. Every coin is as wide as its value.`;
+      if (f.p === "take") return f.times ? `The coin ${f.coin} fits **${times(f.times)}** into ${f.before}, leaving ${f.left || "nothing"}.` : `The coin ${f.coin} doesn't fit into ${f.before}.`;
+      if (f.p === "best") return good ? "There's no solution with fewer coins." : `These ${best.length} coins have the same sum, which means that the greedy algorithm **hasn't found the best solution**.`;
+      if (!good) return `For the sum ${x}, the greedy algorithm needs **${f.took.length} coins**, although ${best.length} are enough. The red columns show all of the sums with this problem. You can click on any of them.`;
+      return `For the sum ${x}, the greedy algorithm finds a **best solution**. ${coins === SETS[1] || coins === SETS[4] ? "With these coins, it does so for every sum." : "With these coins, however, it fails for the red sums."}`;
     }
 
     /* The proof: we begin with any solution, and replace some of its coins with fewer ones as long as this is possible. */
@@ -727,11 +728,14 @@ def greedy_coins(coins, x):
       });
       board.draw(L, instant);
       show([["sum", x], ["coins", f.list.length, over ? "is-ok" : ""], ["greedy", G.length]]);
-      const rest = RESTS[now];
-      ui.setCaption(f.p === "first" ? `These coins have the sum ${x}. We replace some of them with **fewer coins** that have the same sum, as long as we can.`
-        : f.p === "rest" ? `No exchange is possible any more. ${rest.length ? `Besides the fives, only ${rest.length > 1 ? `the coins ${rest.join(" and ")} are` : `a ${rest[0]} is`} left, with the sum ${now}.` : "There are only fives."}`
-          : f.p === "done" ? "In a best solution, no exchange is possible. So the coins besides the fives have a sum below 5, and there's only one way for each of these sums. These are the coins of the **greedy algorithm**."
-            : ["Two coins with the value 1 can be replaced with a **2**.", "Three coins with the value 2 can be replaced with a **5 and a 1**.", "Two coins with the value 2 and one with the value 1 can be replaced with a **5**."][f.rule]);
+      ui.setCaption(prove(f));
+    }
+    function prove(f) {
+      const rest = RESTS[x % 5];
+      return f.p === "first" ? `These coins have the sum ${x}. We'll replace some of them with **fewer coins** of the same sum, for as long as we can.`
+        : f.p === "rest" ? `No further exchange is possible. ${rest.length ? `Besides the fives, only ${rest.length > 1 ? `the coins ${rest.join(" and ")} are` : `a ${rest[0]} is`} left, with the sum ${x % 5}.` : "There are only fives left."}`
+          : f.p === "done" ? "In a best solution, no exchange is possible, so the coins besides the fives have a sum below 5. There's only one way to get each of these sums, and this is the one that the **greedy algorithm** finds."
+            : ["Two coins with the value 1 can be replaced with a **2**.", "Three coins with the value 2 can be replaced with a **5 and a 1**.", "Two coins with the value 2 and one with the value 1 can be replaced with a **5**."][f.rule];
     }
     // Any coins with the sum x, but not the best ones.
     function mixed() {
@@ -740,7 +744,7 @@ def greedy_coins(coins, x):
       return out.sort((a, b) => b - a);
     }
 
-    player = film(fig, pay(), 1000, draw);
+    player = film(fig, pay(), 1000, draw, (f) => (f.table ? say : prove)(f));
     const go = () => { if (tab === "pay") swap(player, pay()); else { start = mixed(); replay(player, melt()); } };
     board.pick((key) => { if (tab !== "pay" || key[0] !== "h") return; x = +key.slice(1); slide.set(x); go(); });
     const tool = tools(ui);
@@ -762,7 +766,7 @@ def greedy_coins(coins, x):
       end: { name: "ends first", head: "end", key: (e) => e.end, top: "the event that ends first" },
     }, ORDER = ["short", "begin", "end"];
     const ui = frame(fig, {
-      title: "Which event should we take first?",
+      title: "Three rules for choosing events",
       tabs: [["rules", "Three rules"], ["why", "Why the third one works"]], tab: "rules",
       onTab(key) {
         const on = key === "rules";
@@ -807,7 +811,7 @@ def greedy_coins(coins, x):
       const R = RULES[rule], steps = greedy(events, R.key), taken = [], out = [], F = [{ p: "start", taken: [], out: [], hold: 2.6 }, { p: "sort", taken: [], out: [], hold: 2 }];
       steps.forEach(({ e, gone }, i) => {
         taken.push(e);
-        F.push({ p: "take", e, i, taken: taken.slice(), out: out.slice(), hold: i ? 1.5 : 1.8 });
+        F.push({ p: "take", e, i, gone, taken: taken.slice(), out: out.slice(), hold: i ? 1.5 : 1.8 });
         out.push(...gone);
         if (gone.length) F.push({ p: "out", e, i, gone, taken: taken.slice(), out: out.slice(), hold: i ? 1.5 : 2 });
       });
@@ -850,12 +854,17 @@ def greedy_coins(coins, x):
       board.draw(L, instant);
       const end = f.p === "end", found = f.taken.length;
       show([["found", found, end ? (found === f.best ? "is-ok" : "is-bad") : ""], ["possible", f.best]]);
-      ui.setCaption(f.p === "start" ? `There are ${n} events, and we want to visit as many of them as possible. Two events can't overlap.`
-        : f.p === "sort" ? `We sort the events by their **${R.head}**, so ${R.top} is at the top.`
-          : f.p === "take" ? (f.i ? `The next event that is left is ${name(f.e)}, and we take it too.` : `The first event in the list is ${name(f.e)}, and we **take it**.`)
-            : f.p === "out" ? (f.gone.length > 1 ? `The events ${listed(f.gone)} overlap with ${name(f.e)}, so we leave them out.` : `The event ${name(f.gone[0])} overlaps with ${name(f.e)}, so we leave it out.`)
-              : found === f.best ? `The rule finds **${plural(found, "event")}**, and more aren't possible. ${rule === "end" ? "This rule always finds the largest number." : "But with other events, it can find too few."} You can move the ends of the bars.`
-                : `The rule finds only **${plural(found, "event")}**, but ${f.best} are possible. You can move the ends of the bars, and see when each rule fails.`);
+      ui.setCaption(say(f));
+    }
+    // Taking an event and leaving out the ones that overlap with it are two steps with the same caption.
+    function say(f) {
+      if (f.ours) return because(f);
+      const R = RULES[rule], found = f.taken.length;
+      if (f.p === "start") return `We'd like to visit as many of these ${events.length} events as possible, without any overlaps.`;
+      if (f.p === "sort") return `The events are sorted by their **${R.head}**, with ${R.top} at the top.`;
+      if (f.p !== "end") return `${f.i ? `The next event that's still possible is ${name(f.e)}.` : `The first event in the list is ${name(f.e)}, so we **take it**.`}${f.gone.length ? ` This rules out ${listed(f.gone)}.` : ""}`;
+      return found === f.best ? `The rule finds **${plural(found, "event")}**, and there's no better solution. ${rule === "end" ? "In fact, this rule always finds the largest number." : "With other events, however, it can find too few."} You can move the ends of the bars.`
+        : `The rule finds only **${plural(found, "event")}**, although ${f.best} are possible. You can move the ends of the bars to see when each of the rules fails.`;
     }
 
     /* The exchange. The other solution takes the latest event each time, so it is as different from ours as possible. */
@@ -899,17 +908,20 @@ def greedy_coins(coins, x):
       f.row.forEach((e, i) => { const own = mine.has(e.id), hot = f.p === "mark" && i === f.i; L.push(bar(`r${e.id}`, e, YA, 32, { c: `${own ? "is-ok" : "is-c0"} is-f${hot ? " is-thick" : ""}`, g: hot || (f.p === "swap" && i === f.i) ? 0.3 : 0, start: [(X(e.start) + X(e.end)) / 2, own ? YB : YA, HOUR * (e.end - e.start) - 3, 32] })); });
       board.draw(L, instant);
       show([["replaced", f.done], ["events in the upper row", f.row.length, f.p === "same" ? "is-ok" : ""]]);
-      ui.setCaption(f.p === "two" ? "The upper row is **any solution** with as many events as possible. We change it step by step into the solution of the rule “ends first”."
-        : f.p === "mark" ? `${f.i ? `Of the events that begin at ${f.free} or later, ${name(f.e)} ends first.` : `Of all events, ${name(f.e)} ends first.`} So it doesn't end later than ${name(f.old)}.`
-          : f.p === "swap" ? `We replace ${name(f.old)} with ${name(f.e)}${f.i + 1 < f.row.length ? ". The next event still fits" : ""}, and the number of events stays the same.`
-            : `Now both rows are the same, and the number of events has never changed. So the rule “ends first” finds **as many events as any best solution**.`);
+      ui.setCaption(because(f));
+    }
+    function because(f) {
+      return f.p === "two" ? "The upper row is **any solution** with as many events as possible. Step by step, we'll turn it into the solution of the rule “ends first”."
+        : f.p === "mark" ? `Among ${f.i ? `the events that begin at ${f.free} or later` : "all of the events"}, ${name(f.e)} ends first. This means that it doesn't end later than ${name(f.old)}.`
+          : f.p === "swap" ? `We can therefore put ${name(f.e)} in the place of ${name(f.old)}. ${f.i + 1 < f.row.length ? "The next event still fits, and the" : "The"} number of events stays the same.`
+            : "Both rows are now the same, although the number of events has never changed. The rule “ends first” therefore finds **as many events as any best solution**.";
     }
 
     // Random events: up to `n` of them, each with a length of one to five hours.
     const one = () => { const length = 1 + Math.floor(Math.random() * 4.2), start = Math.floor(Math.random() * (HOURS - length + 1)); return [start, start + length]; };
     function fresh(n) { const list = []; while (list.length < n) { const e = one(); if (!list.some((q) => q[0] === e[0] && q[1] === e[1])) list.push(e); } return list; }
 
-    player = film(fig, choose(), 1000, draw);
+    player = film(fig, choose(), 1000, draw, say);
     const go = (own) => { if (own) given.set(""); more.disabled = events.length >= MOST; swap(player, choose()); };
     const pickRule = (k) => { rule = k; which.set(k); replay(player, choose()); };
     board.pick((key) => {
@@ -954,7 +966,7 @@ def greedy_coins(coins, x):
     const small = narrow(fig), W = small ? 420 : 840, PITCH = 40, OX = small ? 25 : 16, OY = 12, X = (i) => OX + PITCH * ((i % 9) + 0.5) + 5 * Math.floor((i % 9) / 3), Y = (i) => OY + PITCH * (Math.floor(i / 9) + 0.5) + 5 * Math.floor(i / 27);
     const row = (i) => Math.floor(i / 9), column = (i) => i % 9, box = (i) => Math.floor(i / 27) * 3 + Math.floor((i % 9) / 3), SPACE = "\u00a0", TONES = 14, COLS = 380;
     const ui = frame(fig, {
-      title: "Which square should we fill next?",
+      title: "A program that solves a sudoku",
       tabs: [["search", "The search"], ["masks", "The masks"]], tab: "search",
       onTab(key) {
         const on = key === "search";
@@ -1126,13 +1138,14 @@ def greedy_coins(coins, x):
     }
     const listed = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : String(list[0]));
     function tell(f) {
+      if (f.p === "masks") return null;
       const few = rule === "few", n = f.possible ? popcount(f.possible) : 0, other = comma(runs[few ? "first" : "few"].total);
-      if (f.p === "start") return `${81 - runs.empty} digits are given. The small digits show which ones are **still possible** in each empty square.`;
-      if (f.p === "choose") return few ? (n === 1 ? "The program chooses the square with the fewest possible digits. Here there's only **one**, so it has nothing to guess." : `Now no square has fewer than **${n}** possible digits, so the program has to try them.`) : `The program chooses the first empty square, from left to right and from top to bottom. Here **${n === 1 ? "one digit is" : `${n} digits are`}** possible.`;
-      if (f.p === "write") return `It writes ${popcount(f.path[f.path.length - 1][2]) > 1 ? "the smallest one," : "the digit"} ${f.d}, so this digit isn't possible any more in the same row, column and box.`;
-      if (f.p === "dead") return few ? "The red square has **no possible digit** left, so one of the digits is wrong. The program takes the last one back, and tries another." : `The last digit can't be right, because the red square has **no possible digit** left. But the program only sees this when it comes there, and it writes ${plural(f.dead.lost, "more digit")} before it takes the wrong one back.`;
-      if (f.p === "run") return "The colours show the order in which the squares were filled. The program goes on like this, and takes digits back when they don't lead to a solution.";
-      return few ? `The sudoku is solved, and the program has written **${comma(f.k)} digits**. If it takes the first empty square each time, it writes ${other}.` : `The sudoku is solved, but the program has written **${comma(f.k)} digits**. If it takes the square with the fewest possible digits, ${other} are enough.`;
+      if (f.p === "start") return `In this sudoku, ${81 - runs.empty} digits are given. The small digits in an empty square are the ones that are **still possible** there.`;
+      if (f.p === "choose") return few ? (n === 1 ? "The program chooses the square with the fewest possible digits. Here there's only **one**, which leaves nothing to guess." : `Now every empty square has at least **${n}** possible digits, so the program has to try them.`) : `The program chooses the first empty square, from left to right and from top to bottom. There, **${n === 1 ? "one digit is" : `${n} digits are`}** possible.`;
+      if (f.p === "write") return `It writes ${popcount(f.path[f.path.length - 1][2]) > 1 ? "the smallest one," : "the digit"} ${f.d}, which is then no longer possible in the same row, column and box.`;
+      if (f.p === "dead") return few ? "The red square has **no possible digit** left, which means that one of the digits is wrong. The program takes back the last one and tries another." : `The red square has **no possible digit** left, so the last digit must be wrong. The program only notices this when it gets there, ${plural(f.dead.lost, "digit")} later.`;
+      if (f.p === "run") return "The colours show the order in which the squares were filled. Digits that don't lead to a solution are taken back.";
+      return few ? `The sudoku is solved, and the program has written **${comma(f.k)} digits** on the way. By always taking the first empty square, it would have written ${other}.` : `The sudoku is solved, but the program has written **${comma(f.k)} digits** on the way. By always taking the square with the fewest possible digits, it would have got by with ${other}.`;
     }
 
     /* The three masks of one square. The reader can write digits, and the ones that aren't possible show why. */
@@ -1170,11 +1183,11 @@ def greedy_coins(coins, x):
       board.draw(L, instant);
       const list = digits(can), left = S.digit.filter((d) => !d).length;
       show([["possible here", given ? "–" : list.length, !given && !list.length ? "is-bad" : ""], ["empty squares", left, left ? "" : "is-ok"]]);
-      ui.setCaption(clash ? `There's already a **${clash.d}** in ${listed(clash.why.map((w) => `this ${w}`))}, so it isn't possible here.`
-        : done ? "The sudoku is **solved**. Each digit appears once in each row, in each column and in each box."
-          : given ? "This digit is given. You can choose an empty square."
-            : own ? `You have written **${own}**. If you click it again on the right, it's taken back.`.replace("on the right", small ? "in the last row" : "on the right")
-              : list.length ? `The digits that are in none of the three masks are possible in this square: **${listed(list)}**. You can click one of them, or type it.` : "No digit is possible in this square, so at least one of your digits is **wrong**.");
+      ui.setCaption(clash ? `There's already a **${clash.d}** in ${listed(clash.why.map((w) => `this ${w}`))}, which rules it out here.`
+        : done ? "The sudoku is **solved**. Every digit appears once in every row, in every column and in every box."
+          : given ? "This digit was given from the start. You can only fill the empty squares."
+            : own ? `You've written a **${own}** here. To take it back, click on it again ${small ? "in the last row" : "on the right"}.`
+              : list.length ? `The digits that aren't in any of the three masks are possible here: **${listed(list)}**. You can click on one of them, or type it.` : "No digit is possible in this square, which means that at least one of your digits is **wrong**.");
     }
     function choose(i) { chosen = i; clash = null; masks(false); }
     function write(d) {
@@ -1208,7 +1221,7 @@ def greedy_coins(coins, x):
     }
     start(0);
     chart();
-    player = film(fig, search(), 95, draw);
+    player = film(fig, search(), 95, draw, tell);
     const tool = tools(ui);
     const which = tool.toggle("Next square", [["few", "fewest digits"], ["first", "first empty"]], "few", (k) => { rule = k; chart(); replay(player, search()); });
     tool.button("New sudoku", () => { start((number + 1) % BOARDS.length); if (tab === "search") { chart(); replay(player, search()); } else masks(false); });
