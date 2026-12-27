@@ -65,7 +65,7 @@ void main() {
 
 /* ------------------------------------------------------------- the rocks. uFlip: -1 draws them as the water sees them */
 const ROCK_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; uniform mat4 uVP; uniform float uFlip; out vec3 vPos, vN; void main() { vPos = aPos; vN = aNormal; gl_Position = uVP * vec4(aPos.xy, aPos.z * uFlip, 1.); }`;
-const ROCK_FS = `${HEAD}${PACK}${NOISE}${GLOSS}${LIGHTS}
+const ROCK_FS = `${HEAD}${PACK}${DICE}${GLOSS}${LIGHTS}
 uniform vec3 uEye, uMoonDir, uMoon, uSky, uPage; uniform float uFlip, uTime; in vec3 vPos, vN; out vec4 o;
 void main() {
   if (vPos.z < -.02) discard; vec3 N = normalize(vN), E = normalize(uEye - vPos); vec2 q = vPos.xy * 13. + vec2(vPos.z * 9., -vPos.z * 7.), e = vec2(.3, 0.); vec2 g = vec2(noise(q + e) - noise(q - e), noise(q + e.yx) - noise(q - e.yx)) * .9 + vec2(noise(q * 2.6 + e) - noise(q * 2.6 - e), noise(q * 2.6 + e.yx) - noise(q * 2.6 - e.yx)) * .7; N = normalize(N + vec3(-g * .62, 0.));
@@ -77,7 +77,7 @@ void main() {
 /* -------------------------------------------------------- the lighthouses. uTower: x, y, how far it's up, how bright its lamp is */
 const TOWER_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=3) in float aKind; uniform mat4 uVP; uniform vec4 uTower[10]; uniform float uFlip, uBase; out vec3 vPos, vN; out float vZ; flat out int vI; flat out float vKind;
 void main() { vec4 t = uTower[gl_InstanceID]; vZ = aPos.z; vI = gl_InstanceID; vKind = aKind; vN = aNormal; vPos = vec3(aPos.xy + t.xy, aPos.z + uBase - 2.25 * (1. - t.z)); gl_Position = t.z < .001 ? vec4(0., 0., 9., 1.) : uVP * vec4(vPos.xy, vPos.z * uFlip, 1.); }`;
-const TOWER_FS = `${HEAD}${PACK}${NOISE}${GLOSS}${LIGHTS}
+const TOWER_FS = `${HEAD}${PACK}${DICE}${GLOSS}${LIGHTS}
 uniform vec3 uEye, uMoonDir, uMoon, uSky; uniform vec4 uTower[10]; uniform float uFlip; in vec3 vPos, vN; in float vZ; flat in int vI; flat in float vKind; out vec4 o;
 void main() {
   if (vPos.z < 0.) discard; vec3 N = normalize(vN), E = normalize(uEye - vPos), c; float lamp = uTower[vI].w; vec3 shine = uL[vI].rgb;

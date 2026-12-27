@@ -67,6 +67,10 @@ float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 3
 vec2 hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(hash1(i), hash1(i + vec2(1, 0)), u.x), mix(hash1(i + vec2(0, 1)), hash1(i + 1.), u.x), u.y); }
 float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; } return s; }`;
+/* The same noise() and fbm() for shaders that ask for them many times in each picture: the values of hash1 come from a table (uDice: dice()), and the chip mixes the four neighbours while it reads. Not
+   for heights that are turned into slopes later, because the chip mixes in 256 steps */
+const DICE = NOISE.replace(/float noise\(vec2 p\) \{.*\n/, "uniform sampler2D uDice; float noise(vec2 p) { vec2 i = floor(p), f = p - i; return textureLod(uDice, (i + f * f * f * (f * (f * 6. - 15.) + 10.) + .5) / 1024. + .5, 0.).r; }\n");
+const dice = () => { let t = targets.get("dice"); if (!t) { t = target("dice", 1024, 1024, { format: "R16F", wrap: true }); into(t); use(program("dice", FULL_VS, `${HEAD}${NOISE}out vec4 o; void main() { o = vec4(hash1(floor(gl_FragCoord.xy) - 512.)); }`)); full(); } return t; };
 
 /* ------------------------------------------------------------------ WebGL */
 let gl = null, programs = new Map(), targets = new Map(), empty = null, parallel = null, heard = null;

@@ -10,7 +10,7 @@ uniform vec4 uBad, uNo; float blocked(vec2 c) { return max(step(abs(c.y - uBad.x
 /* ---- the squares: 64 plates of dark glass. They come up from below when the board grows */
 const PLATE_VS = `${HEAD}${SHARED}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; out vec3 vPos, vN; flat out vec2 vCell; flat out float vUp;
 void main() { vCell = vec2(float(gl_InstanceID % 8), float(gl_InstanceID / 8)) - 3.5; float m = max(abs(vCell.x), abs(vCell.y)); vUp = smoothstep(m + .02, m + .62, uSize); vN = aNormal; vPos = aPos + vec3(vCell, -.34 * (1. - vUp)); gl_Position = vUp < .001 ? vec4(2., 2., 2., 1.) : uVP * vec4(vPos, 1.); }`;
-const PLATE_FS = `${HEAD}${PACK}${GLOSS}${NOISE}${SHARED}uniform vec4 uAim; in vec3 vPos, vN; flat in vec2 vCell; flat in float vUp; out vec4 o;
+const PLATE_FS = `${HEAD}${PACK}${GLOSS}${DICE}${SHARED}uniform vec4 uAim; in vec3 vPos, vN; flat in vec2 vCell; flat in float vUp; out vec4 o;
 void main() {
   vec3 N = normalize(vN), V = normalize(uEye - vPos); float hit = 0., strip = 0., wide = 0., foot = 0., under = 1.;
   for (int i = 0; i < 8; i++) {
@@ -30,7 +30,7 @@ void main() {
 
 /* ---- the ground around the board, and the frame where the lasers end */
 const GROUND_VS = `${HEAD}${SHARED}out vec3 vPos; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vPos = vec3(p * 26., -.14); gl_Position = uVP * vec4(vPos, 1.); }`;
-const GROUND_FS = `${HEAD}${PACK}${NOISE}${SHARED}in vec3 vPos; out vec4 o;
+const GROUND_FS = `${HEAD}${PACK}${DICE}${SHARED}in vec3 vPos; out vec4 o;
 void main() {
   float d = length(max(abs(vPos.xy) - uSize - .3, 0.)), light = 0.; for (int i = 0; i < 8; i++) light += uQ[i].w; vec3 V = normalize(uEye - vPos); float F = .03 + .5 * pow(1. - V.z, 4.);
   vec3 c = uPage * .62 + uLaser * light * .0032 * exp(-d * .85) * (1. + .5 * noise(vPos.xy * 3.)); vec3 m = textureLod(uMirror, gl_FragCoord.xy / uView, 3.6).rgb; c += F * dot(m, vec3(.2, .4, .4)) * vec3(.10, .55, .95) * .6; o = pack(c * mix(1., .35, exp(-d * 7.)));
@@ -71,7 +71,7 @@ void main() {
   float W = uSize + .062, tx = abs(d.x) < .01 ? 99. : (W - sign(d.x) * q.x) / abs(d.x), ty = abs(d.y) < .01 ? 99. : (W - sign(d.y) * q.y) / abs(d.y), ends = min(tx, ty); vLong = ends; vPower = q.w; vS = mix(.27, ends, u.x); vX = mix(-.34, .34, u.y);
   vec3 A = vec3(q.xy, .046 * uFlip), D = vec3(d, 0.), P = A + D * vS, E = normalize(uEye - P), side = normalize(cross(D, E)); P += side * vX; vAt = P.xy; E = normalize(uEye - P); vUnder = P.xy - E.xy / E.z * P.z; vec4 c = uVP * vec4(P, 1.), n = uVP * vec4(P + E * .30, 1.); gl_Position = q.w < .004 || ends < .3 ? vec4(2., 2., 2., 1.) : vec4(c.xy, n.z / n.w * c.w, c.w);
 }`;
-const BEAM_FS = `${HEAD}${NOISE}${SHARED}in float vX, vS; flat in float vLong, vPower; in vec2 vAt, vUnder; out vec4 o;
+const BEAM_FS = `${HEAD}${DICE}${SHARED}in float vX, vS; flat in float vLong, vPower; in vec2 vAt, vUnder; out vec4 o;
 void main() {
   float x = abs(vX), smoke = fbm(vAt * 1.7 + vec2(uTime * .10, -uTime * .06)), wisp = fbm(vAt * 4.6 + vec2(-uTime * .16, uTime * .12) + smoke * 2.); smoke = pow(smoothstep(.30, .82, smoke * .62 + wisp * .48), 1.5) * 1.6;
   float core = exp(-x * x / .000052), glow = exp(-x / .017), wide = exp(-x / .115) * smoke, ends = smoothstep(.27, .30, vS) * smoothstep(0., .02, vLong - vS), start = exp(-(vS - .27) / .10), stop = exp(-(vLong - vS) / .05);
