@@ -143,11 +143,11 @@
       paint(instant, 1.5, true);
       rock(1600);
     }
-    // While nothing else happens, the cube turns a little to the left and to the right.
-    function rock(wait) {
+    // While nothing else happens, the cube turns a little to the left and to the right, six times. Then it rests, and nothing is drawn any more.
+    function rock(wait, turns = 0) {
       clearTimeout(timer);
-      if (still || !near || held) return;
-      timer = setTimeout(() => { if (document.hidden) { rock(2000); return; } side = -side; view = [base[0] + 0.085 * side, base[1] + 0.02 * side]; paint(false, 6); rock(6100); }, wait);
+      if (still || !near || held || turns > 5) return;
+      timer = setTimeout(() => { if (document.hidden) { rock(2000, turns); return; } side = -side; view = [base[0] + 0.085 * side, base[1] + 0.02 * side]; paint(false, 6); rock(6100, turns + 1); }, wait);
     }
     const FILM = [
       { i: [5, 1], j: [9, 1], e: [6, 1], view: [0.66, 0.42], hold: 5, cap: "Each point is one multiply-add. It needs one number of a, one of b and one of c, and these are its **shadows** on the walls." },
