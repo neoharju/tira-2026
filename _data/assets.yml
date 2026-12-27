@@ -41,7 +41,7 @@ hash:
   /assets/js/viz-hierarchy.js: 703b466a45
   /assets/js/viz-indexes.js: 17ec217f30
   /assets/js/viz-kit.js: 787b56e73a
-  /assets/js/viz-lanes.js: 2c5afedfaa
+  /assets/js/viz-lanes.js: 4537aeb050
   /assets/js/viz-lists.js: 9d40059ee9
   /assets/js/viz-loops.js: a2209fae54
   /assets/js/viz-lsm.js: 338f259a0d
@@ -53,7 +53,7 @@ hash:
   /assets/js/viz-parse.js: 1157440e24
   /assets/js/viz-paths.js: 9ab8582364
   /assets/js/viz-perf.js: c0de2a69ec
-  /assets/js/viz-qubits.js: 8cd8efc267
+  /assets/js/viz-qubits.js: 58efceddac
   /assets/js/viz-query.js: ce985de097
   /assets/js/viz-queues.js: ee69cd1e29
   /assets/js/viz-recursion.js: dddc380369

@@ -77,7 +77,7 @@
       L.push({ k: "k0", t: "cell", x: at[0] + 7, y: 20, w: 14, h: ROW - 3, r: 2.5, v: colour(f.n - 1), g: 0 }, { k: "k0t", t: "text", x: at[0] + 20, y: 20, s: "arithmetic", a: "start", f: 11.5 });
       L.push({ k: "k1", t: "line", x: at[1], y: 20, x2: at[1] + 20, y2: 20, v: colour(f.n - 1), o: 0.6, g: 0 }, { k: "k1t", t: "text", x: at[1] + 27, y: 20, s: "waits for a load", a: "start", f: 11.5 });
       L.push({ k: "k2", t: "cell", x: at[2] + 10, y: 20, w: 20, h: 5, r: 2, c: "is-c7 is-f bd-flat", g: 0, o: 0.75 }, { k: "k2t", t: "text", x: at[2] + 27, y: 20, s: small ? "waits for its turn" : "is ready, but another warp has its turn", a: "start", f: 11.5 });
-      for (const [k, to, x, mid, one, two] of [["h", PLACES, P, (y(OURS) + y(PLACES - 1)) / 2, "16 places", "in an H100"], ["our", OURS, P + 6, (y(0) + y(OURS - 1)) / 2, "8 places", "in our GPU"]])
+      for (const [k, to, x, mid, one, two] of [["h", PLACES, P, (y(OURS) + y(PLACES - 1)) / 2, "16 places", "in a B300"], ["our", OURS, P + 6, (y(0) + y(OURS - 1)) / 2, "8 places", "in our GPU"]])
         L.push({ k: `${k}-l`, t: "line", x, y: y(0) - 6, x2: x, y2: y(to - 1) + 6 }, { k: `${k}-a`, t: "text", x: P + 14, y: mid - 7, s: one, a: "start", f: small ? 10.5 : 11.5 }, { k: `${k}-b`, t: "text", x: P + 14, y: mid + 8, s: two, a: "start", f: small ? 10.5 : 11.5 });
       return L;
     }
@@ -86,7 +86,7 @@
       if (share === 1) return k === need ? `${all} are **just enough**. When the last one has done its calculation, the value for the first one has arrived.` : "There's always a warp that is ready, and more of them **don't help**. They only wait longer for their turn.";
       if (l === 300) return `It would take ${need} warps to fill the wait for the memory, and our GPU only has 8 places here. This is fine: such a program is **limited by the memory** anyway.`;
       if (k === 1) return `A warp calculates for 8 cycles before it waits ${l} cycles for a load. The arithmetic units are only busy in **${pc}** of the cycles.`;
-      return `${all} keep the units busy in **${pc}** of the cycles. It would take ${need} warps to fill all of the gaps${need > PLACES ? ", and even an H100 only has 16 places" : ""}.`;
+      return `${all} keep the units busy in **${pc}** of the cycles. It would take ${need} warps to fill all of the gaps${need > PLACES ? ", and even a B300 only has 16 places" : ""}.`;
     }
     const WORDS = {
       1: "A warp calculates for 8 cycles before it waits 64 cycles for a load. In the meantime, **nobody uses** the arithmetic units.",
@@ -1198,7 +1198,7 @@ void main() {
   /* ------------------------------------------------------------ sm-fit */
   /* Four things can run out when blocks start in an SM: the places for warps, the places for blocks, the registers of the four
      parts, and the shared memory. These are the rules of the chapter. */
-  const SMS = { turing: { name: "Turing", warps: 32, blocks: 16, shared: 65536, unit: 256 }, ampere: { name: "Ampere", warps: 64, blocks: 32, shared: 167936, unit: 128 }, hopper: { name: "Hopper", warps: 64, blocks: 32, shared: 233472, unit: 128 } }, PART = 16384;
+  const SMS = { turing: { name: "Turing", warps: 32, blocks: 16, shared: 65536, unit: 256 }, ampere: { name: "Ampere", warps: 64, blocks: 32, shared: 167936, unit: 128 }, blackwell: { name: "Blackwell", warps: 64, blocks: 32, shared: 233472, unit: 128 } }, PART = 16384;
   function blocksThatFit({ threads, regs, shared }, sm) {
     const W = Math.ceil(threads / 32), r = 8 * Math.ceil(regs / 8), inPart = Math.floor(PART / (32 * r)), bytes = sm.unit * Math.ceil(shared / sm.unit);
     const each = [Math.floor(sm.warps / W), sm.blocks, Math.floor((4 * inPart) / W), bytes ? Math.floor(sm.shared / bytes) : Infinity];

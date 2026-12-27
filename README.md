@@ -9,7 +9,7 @@ Live site: <https://neoharju.github.io/tira-2026>
 The English course spans six parts:
 
 - **Parts I–II** cover the core topics of the original course with newly written prose, examples, and exercises in **C++23** (with an interactive toggle to view every example in **Python**).
-- **Parts III–VI** extend the course into systems and performance engineering—memory hierarchy, storage engines, concurrency, SIMD, and GPU programming in CUDA (Part VI is still in progress).
+- **Parts III–VI** extend the course into systems and performance engineering—memory hierarchy, storage engines, concurrency, SIMD, and GPU programming in CUDA.
 
 The original Finnish Python course is included alongside it. The site has two entry points—`/` (English) and `/fi/` (Finnish)—and the `FI` / `EN` button in the top bar switches directly between corresponding pages.
 
