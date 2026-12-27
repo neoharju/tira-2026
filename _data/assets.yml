@@ -514,6 +514,7 @@ scene:
   orbits: f321a3f318
   pendulums: 089cef60f3
   petals: 10301d0faa
+  ploughs: 41c80850db
   river: 66a0667d28
   sieves: b7c89eabc3
   sticks: 24df482897
@@ -563,6 +564,7 @@ parts:
   orbits: ../base.js ../kit.js ./tale.js ./look.js
   pendulums: ../base.js ../kit.js ./swing.js ./look.js
   petals: ../base.js ../kit.js ./ring.js ./look.js
+  ploughs: ../base.js ../kit.js ./plan.js ./look.js
   river: ../base.js ./net.js ./shaders.js
   sieves: ../base.js ../kit.js ./stones.js ./machine.js ./roll.js ./story.js ./shape.js ./look.js
   sticks: ../base.js ../kit.js ./pile.js ./look.js
