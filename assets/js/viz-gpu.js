@@ -556,6 +556,22 @@
   }
 
   /* ---------------------------------------------------------------- stages */
+  /* Do two shapes say the same? Their values are numbers, texts and lists of numbers. seq is the number of the step, and it only matters for a shape with a timing.
+     After scrolling, the browser gives the same place with a difference of 0.01 pixels, so that much counts as the same too. */
+  const close = (a, b) => a === b || (typeof a === "number" && Math.abs(a - b) < 0.015 && Math.abs(a) > 1);
+  function alike(p, q) {
+    const timed = p.delay || p.time || p.hop || p.fx != null || p.from != null;
+    let n = 0;
+    for (const k in p) {
+      const a = p[k], b = q[k]; n++;
+      if (close(a, b) || (k === "seq" && !timed)) continue;
+      if (!a || !b || typeof a !== "object" || typeof b !== "object" || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (!close(a[i], b[i])) return false;
+    }
+    for (const k in q) n--;
+    return n === 0;
+  }
+  const drawings = (el) => [...el.querySelectorAll("svg")].filter((q) => !q.classList.contains("icon") && !q.parentNode.closest("svg"));
   let uid = 0;
   class Stage {
     constructor(el) {
@@ -577,7 +593,8 @@
       if (el.classList.contains("is-plain")) send({ type: "grid", id: this.id, value: 0.45 });
       this.ro = new ResizeObserver(() => this.measure());
       this.ro.observe(el);
-      this.mo = new MutationObserver((list) => { if (list.some((m) => m.target !== this.canvas)) this.schedule(); });
+      this.sent = null;                                       // the shapes that the worker has, by their keys
+      this.mo = new MutationObserver((list) => { let n = 0; for (const m of list) if ((n = Math.max(n, this.touches(m))) > 1) break; if (n) this.schedule(false, n < 2); });
       this.mo.observe(el, { subtree: true, childList: true, attributes: true, characterData: true });
       this.look = "";
       this.io = new IntersectionObserver((es) => { this.near = es[es.length - 1].isIntersecting; this.show(); }, { rootMargin: "120px 0px" });
@@ -610,11 +627,31 @@
         send({ type: "pointer", id: this.id, x: (this.last.x - r.left) * z, y: (this.last.y - r.top) * z, on: this.last.on });
       });
     }
-    schedule(instant = false) {
+    /* What a change means for the drawing. 2: it's in the drawing, or it's around it. 1: it's next to it, for example a line of numbers, and can only push it to
+       another place. 0: it's our own canvas */
+    touches(m) {
+      if (m.target === this.canvas) return 0;
+      const el = m.target.nodeType === 1 ? m.target : m.target.parentNode, has = (q) => q.nodeType === 1 && (q.tagName === "svg" || !!q.querySelector("svg"));
+      if (!el || el.closest("svg")) return 2;
+      return (m.type === "attributes" ? has(el) : [...m.addedNodes, ...m.removedNodes].some(has)) ? 2 : 1;
+    }
+    places() {
+      const a = this.el.getBoundingClientRect(), out = [a.width, a.height];
+      for (const q of [...drawings(this.el), ...this.wraps.keys()]) { const r = q.getBoundingClientRect(); out.push(r.left - a.left, r.top - a.top, r.width, r.height); }
+      return out;
+    }
+    // light: it's enough to look if the drawing is still in its place.
+    schedule(instant = false, light = false) {
       this.instant = this.queued ? this.instant && instant : instant;
+      this.light = this.queued ? this.light && light : light;
       if (this.queued) return;
       this.queued = true;
-      requestAnimationFrame(() => { if (!this.queued) return; this.queued = false; if (API.on) this.sync(this.instant); });
+      requestAnimationFrame(() => {
+        if (!this.queued) return;
+        this.queued = false;
+        if (!API.on || (this.light && this.place && this.places().every((v, i, all) => all.length === this.place.length && Math.abs(v - this.place[i]) < 0.02))) return;
+        this.sync(this.instant);
+      });
     }
     sync(instant) {
       const el = this.el;
@@ -626,12 +663,18 @@
       const r = this.reader;
       r.begin();
       let i = 0;
-      const sources = [...el.querySelectorAll("svg")].filter((q) => !q.classList.contains("icon") && !q.parentNode.closest("svg"));
+      const sources = drawings(el);
       this.panels(sources);
       for (const src of sources) r.svg(src, i++);
       const items = r.end(), name = lookOf(el);
       if (name !== this.look) { this.look = name; instant = true; }
-      send({ type: "items", id: this.id, items: name ? dress(items, name) : items, look: name, instant: !!instant });
+      // A shape that says the same as before is sent as its key, and if all of them do, there's nothing to draw.
+      const all = name ? dress(items, name) : items, old = this.sent || new Map(), order = [...old.keys()], now = new Map();
+      let news = instant || all.length !== order.length;
+      const list = all.map((it, n) => { const q = old.get(it.k), same = q && alike(it, q); now.set(it.k, same ? q : it); if (!same || order[n] !== it.k) news = true; return same ? it.k : it; });
+      this.sent = now;
+      this.place = this.places();
+      if (news) send({ type: "items", id: this.id, items: list, look: name, instant: !!instant });
     }
     /* A panel with a background between the stage and a drawing would cover the
        canvas. So its background becomes a shape of the worker, and the panel itself

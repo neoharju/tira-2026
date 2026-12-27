@@ -1169,6 +1169,12 @@ class Figure {
     const seen = new Set();
     let fresh = 0;
     list.forEach((spec, i) => {
+      if (typeof spec === "string") {                // only its key: this shape is the same as before
+        const it = this.items.get(spec);
+        seen.add(spec); it.order = i; it.gone = false;
+        if (instant || reduced) it.snap();
+        return;
+      }
       seen.add(spec.k);
       let it = this.items.get(spec.k);
       if (it && it.s.t !== spec.t) { this.items.delete(spec.k); it = null; }
