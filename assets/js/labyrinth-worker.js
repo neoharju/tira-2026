@@ -11,7 +11,7 @@
    - 3x3 YCoCg temporal variance clipping + Kawase HDR bloom + PCF soft shadows. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=1ba27a50a9");
+importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=35ea41aeb8");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, GPU_MARCHING_ISO_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -933,7 +933,7 @@ void main() {
     gl.depthMask(true);
 
     /* Passes 5 and 6: the temporal filter, then the glow and the tone mapping */
-    const picture = post.accumulate(main, calm ? 1.0 : moving ? 0.65 : 0.28);
+    const picture = post.accumulate(main, !moving ? 0.28 : calm ? 1.0 : 0.65);
     stage.draws = draws + post.present(picture, { glow: dark ? 0.38 : 0.12, threshold: dark ? 0.78 : 1.15, dark });
     return moving;
   }

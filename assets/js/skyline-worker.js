@@ -11,7 +11,7 @@
    - Ping-pong temporal accumulation with 3x3 YCoCg variance neighborhood clipping + Kawase HDR bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=1ba27a50a9");
+importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=35ea41aeb8");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, MULTI_VOLUME_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;
@@ -687,7 +687,7 @@ void main() {
     gl.depthMask(true);
 
     /* Passes 4 and 5: the temporal filter, then the glow and the tone mapping */
-    const picture = post.accumulate(main, calm ? 1.0 : moving ? 0.62 : 0.24);
+    const picture = post.accumulate(main, !moving ? 0.24 : calm ? 1.0 : 0.62);
     stage.draws = draws + post.present(picture, { glow: dark ? 0.44 : 0.14, threshold: dark ? 0.80 : 1.15, dark });
     return moving;
   }

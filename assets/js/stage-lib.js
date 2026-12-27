@@ -251,7 +251,7 @@ void main() {
 
   function createPost(gl, hdr, { temporal, down, up, out, grow }, levels) {
     const vao = gl.createVertexArray();      // no attributes: FULL_VS makes one triangle that covers everything
-    let past = [], glow = [], used = levels, small = null, at = 0, valid = false, mixes = false, draws = 0;      // small: the finished picture, if the canvas has more pixels
+    let past = [], glow = [], used = levels, small = null, at = 0, valid = false, wants = false, mixes = false, count = 0, draws = 0;      // small: the finished picture, if the canvas has more pixels
     for (const [prog, names] of [[temporal, ["uCurr", "uHist"]], [down, ["uTex"]], [up, ["uTex"]], [out, ["uTex", "uBloom"]], [grow, ["uTex"]]]) {
       gl.useProgram(prog.p);
       names.forEach((name, unit) => gl.uniform1i(prog.u[name], unit));
@@ -271,6 +271,7 @@ void main() {
     return {
       vao,
       get mixes() { return mixes; },      // did the last picture get a part of the ones before it?
+      get young() { return wants && count < 20; },      // more pictures would still make it better, also in a figure without motion
       steady: false,      // nothing moves but light and water. Then the edges may take longer, and they don't flicker
       resize(W, H) {
         deleteTargets(gl, small ? [...past, ...glow, small] : [...past, ...glow]);
@@ -280,14 +281,21 @@ void main() {
         glow = Array.from({ length: used }, (_, i) => createTarget(gl, hdr, W >> (i + 1), H >> (i + 1)));
         valid = false;
       },
+      free() { deleteTargets(gl, small ? [...past, ...glow, small] : [...past, ...glow]); past = []; glow = []; small = null; valid = false; },
       /* The next picture has nothing in common with the ones before it. */
       forget() { valid = false; },
       /* Mixes a picture with the ones before it, against noise. `blend` is the part of the new picture. Returns the result. */
       accumulate(picture, blend) {
         begin();
+        if (picture.depth) {      // nobody needs these depths any more, so the chip of a phone doesn't have to write them into its memory
+          gl.bindFramebuffer(gl.FRAMEBUFFER, picture.fbo);
+          gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+        }
         const to = past[at];
         gl.useProgram(temporal.p);
-        mixes = valid && blend < 0.5;
+        wants = blend < 0.5;
+        mixes = valid && wants;
+        count = mixes ? count + 1 : 0;
         gl.uniform1f(temporal.u.uBlend, !valid ? 1 : mixes && this.steady ? 0.4 * blend : blend);
         gl.uniform1f(temporal.u.uGamma, mixes && this.steady ? 1.6 : 1.15);
         bind(1, past[1 - at]);
@@ -363,7 +371,7 @@ void main() {
     const pending = [];      // a fence for each picture that the GPU hasn't finished yet
     const waiting = [];      // messages that came before the figure was ready for them
     let made = false, open = false;      // made: setup() is done. open: all programs are done too
-    let visible = true, fresh = true, raf = 0, last = 0, frames = 0, lastEnd = 0, now = [0, 0];      // now: the size of the picture
+    let visible = true, fresh = true, gone = 0, raf = 0, last = 0, frames = 0, lastEnd = 0, now = [0, 0];      // now: the size of the picture
 
     const attempt = (f) => { try { f(); } catch (err) { self.postMessage({ type: "error", message: String((err && err.message) || err) }); } };
     const canDraw = () => visible && open && !stage.gl.isContextLost() && ready();
@@ -406,7 +414,7 @@ void main() {
        pictures in a second. In full screen, nothing else moves on the page, and at rest we want to see a sharp picture there, so
        it may take twice as long. Motion and rest have their own share, because the same figure needs much more time in motion. */
     const LEAST = 0.45, LIMIT = 15.8, paces = [{ fine: 1, most: 1, fast: 0 }, { fine: 1, most: 1, fast: 0 }];
-    let timer = null, query = null, times = [], skip = 5, still = 0, rest = 0, full = false, poll = 0, free = 0;
+    let timer = null, query = null, times = [], skip = 5, still = 0, rest = 0, full = false, poll = 0, idle = 0;      // idle: since when the GPU has nothing to do
     function measure(ms) {
       if (skip > 0) { skip--; return; }
       times.push(ms);
@@ -429,10 +437,10 @@ void main() {
       while (pending.length && gl.clientWaitSync(pending[0].fence, 0, 0) !== gl.TIMEOUT_EXPIRED) {
         const p = pending.shift();
         gl.deleteSync(p.fence);
-        if (!n++) from = Math.max(p.at + 5, free);
+        if (!n++) from = Math.max(p.at + 5, idle);
         gap = p.gap;
       }
-      if (n) free = at;
+      if (n) idle = at;
       if (n && !timer && !stage.calm && gap) measure(Math.min(0.9 * gap, Math.max(0, at - from) / n));
     }
     function watch() { poll = 0; if (stage.gl.isContextLost()) return; landed(); if (pending.length && !timer) poll = setTimeout(watch, 2); }
@@ -478,6 +486,15 @@ void main() {
       }
     }
     function stop() { cancelAnimationFrame(raf); raf = 0; }
+    /* Nobody has seen the figure for a while. Its last picture stays in the canvas, but the pictures in between go: about 20 MB for
+       a figure. fit() makes them again. */
+    function free() {
+      if (!made || visible || stage.gl.isContextLost()) return;
+      deleteTargets(stage.gl, Object.values(stage.targets));
+      stage.targets = {};
+      stage.post.free();
+      fresh = true;
+    }
     function wake() { if (!raf && canDraw()) { last = 0; raf = requestAnimationFrame(tick); } }
     function tick(ts) {
       raf = 0;
@@ -503,7 +520,7 @@ void main() {
       cpu.add(end - begin);
       frames++;
       if (!stage.drawn) { stage.drawn = true; self.postMessage({ type: "drawn" }); }
-      if (moving || !stage.calm) raf = requestAnimationFrame(tick);
+      if (moving || !stage.calm || stage.post.young) raf = requestAnimationFrame(tick);
     }
 
     const handlers = new Map(Object.entries(on).filter(([, fn]) => typeof fn === "function"));
@@ -528,7 +545,8 @@ void main() {
           break;
         case "visible":
           visible = !!m.on;
-          if (visible) wake(); else { stop(); lastEnd = 0; }
+          clearTimeout(gone);
+          if (visible) wake(); else { stop(); lastEnd = 0; gone = setTimeout(() => attempt(free), 15000); }
           break;
         case "stats": {
           if (m.reset) { frames = 0; cpu.clear(); gaps.clear(); lastEnd = 0; }
