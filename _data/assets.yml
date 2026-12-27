@@ -491,6 +491,7 @@ scene:
   cuckoos: 10483f8392
   dam: 66edd38029
   drain: 4abf42eee5
+  drops: 78657b711e
   embers: 7a19cd2ea4
   fern: 615f5a7b52
   floes: d54b6a8ea1
@@ -539,6 +540,7 @@ parts:
   cuckoos: ../base.js ../kit.js ./hash.js ./look.js
   dam: ../base.js ../kit.js ./flood.js ./look.js
   drain: ../base.js ../kit.js ./floor.js ./look.js
+  drops: ../base.js ../kit.js ./tree.js ./look.js
   embers: ../base.js ../kit.js ./look.js
   fern: ../base.js ../kit.js ./rule.js ./look.js
   floes: ../base.js ../kit.js ./story.js ./land.js ./water.js ./ice.js ./trace.js
