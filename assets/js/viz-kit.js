@@ -100,6 +100,17 @@
     return n * (HOT.test(d.c || "") ? 3 : 1) * Math.min(1, d.o == null ? 1 : d.o);
   }
 
+  // Is there nothing to write for a shape, because it says the same as before? A shape with a timing always moves again.
+  const timed = (d) => d.delay || d.time || d.start || d.hop || d.from != null;
+  function unchanged(a, d) {
+    if (!a || timed(a) || timed(d)) return false;
+    let n = 0;
+    for (const k in d) { const p = a[k], q = d[k]; n++; if (p !== q && !(Array.isArray(p) && Array.isArray(q) && p.length === q.length && p.every((v, i) => v === q[i]))) return false; }
+    for (const k in a) n--;
+    return n === 0;
+  }
+  const copied = (d) => { const c = { ...d }; for (const k in c) if (Array.isArray(c[k])) c[k] = [...c[k]]; return c; };      // a figure may change its own list and draw it again
+
   /* --------------------------------------------------------------- board */
   class Board {
     constructor(ui, w, height, { min = 0, grow = 1.35, cls = "" } = {}) {
@@ -230,9 +241,14 @@
       const seq = ++this.seq, seen = new Set(), now = performance.now();
       const news = V.step && this.min > 340 && !this.follows ? [] : null;
       let at = 0, moves = false;
+      // First the shapes that are gone: if they stayed in their places, every shape after them would have to move in the drawing.
+      const keys = [];
+      for (const d of list) if (d) keys.push(String(d.k == null ? `${d.t}${keys.length}` : d.k));
+      const stay = new Set(keys);
+      for (const [k, o] of this.items) if (!stay.has(k)) { o.el.remove(); this.items.delete(k); }
       for (const d of list) {
         if (!d) continue;
-        const k = String(d.k == null ? `${d.t}${at}` : d.k);
+        const k = keys[at];
         if (seen.has(k)) console.warn("Board: two shapes have the key", k);
         seen.add(k);
         let o = this.items.get(k);
@@ -242,7 +258,9 @@
         if (this.svg.children[at + 1] !== o.el) this.svg.insertBefore(o.el, this.svg.children[at + 1] || null);   // + 1: the first child is <defs>
         at++;
         if (news) { const much = change(o.d, d); if (much) news.push([middle(d), much]); }
-        o.d = d;
+        const same = !fresh && still && !o.move && unchanged(o.d, d);
+        if (same) continue;
+        o.d = copied(d);
         const goal = { x: d.x || 0, y: d.y || 0, w: d.w || 0, h: d.h || 0, x2: d.x2, y2: d.y2, qx: d.q ? d.q[0] : null, qy: d.q ? d.q[1] : null };
         const num = stage && FI && d.from != null && numberIn(String(d.s)), own = num && !num.plain;
         this.timing(o, d, seq, own ? null : d.from);
@@ -256,7 +274,6 @@
         o.move = { d, to: goal, start: now + (d.delay || 0) * 1000, dur: (d.time || 0.48) * 1000, ease: EASE[d.time ? d.ease || "lin" : "io"], from: null };
         moves = true;
       }
-      for (const [k, o] of this.items) if (!seen.has(k)) { o.el.remove(); this.items.delete(k); }
       if (news && news.length) this.seek(news);
       if (stage) stage.flush(instant);
       else if (moves && !this.raf) this.raf = requestAnimationFrame((t) => this.step(t));

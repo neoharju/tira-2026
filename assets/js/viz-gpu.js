@@ -142,7 +142,7 @@
       else if (m.type === "note") console.warn("TiraGPU:", m.message);
       else if (m.type === "error") fail(m.message);
       else if (m.type === "stats") { const r = waiting.get(m.token); waiting.delete(m.token); if (r) r(m); }
-      else if (m.type === "restored") for (const s of stages.values()) s.schedule(true);
+      else if (m.type === "restored") for (const s of stages.values()) { s.sent = null; s.schedule(true); }
     };
     const f = script.dataset;
     worker.postMessage({ type: "init", theme: theme(), reduced: reduced.matches, fonts: [
@@ -156,7 +156,8 @@
   const LIVE = /\bis-(cur|on|hit|hl|ok|bad|new|path|ans|found|act|asked|seen|sel|open|read|hot|less)\b/;
   const FLOW = /\bis-(on|path|cur|hl|flow|tree)\b/;
   const FLAT = /\b(bd-area|bd-flat|vz-hull|vz-rect)\b/;
-  let styles = new Map();
+  let styles = new Map(), edition = 0;                      // edition: another number means that all drawings have to be read again
+  const forget = () => { API.node = null; styles = new Map(); edition++; };
   function look(el, parent) {
     const up = parent && parent.getAttribute ? parent.getAttribute("class") || "" : "", up2 = parent && parent.parentNode && parent.parentNode.getAttribute ? parent.parentNode.getAttribute("class") || "" : "";
     const key = `${el.tagName}|${el.getAttribute("class") || ""}|${up}|${up2}|${el.getAttribute("style") || ""}|${el.getAttribute("fill") || ""}|${el.getAttribute("stroke") || ""}|${el.getAttribute("stroke-width") || ""}|${el.getAttribute("opacity") || ""}|${el.getAttribute("text-anchor") || ""}|${el.getAttribute("font-size") || ""}|${el.getAttribute("dominant-baseline") || ""}`;
@@ -215,8 +216,9 @@
     return out;
   }
 
+  /* The shapes of each part of a drawing (a child of the <svg>) are kept. So after a step only the parts that have changed are read from the page again. */
   class Reader {
-    constructor(stage) { this.stage = stage; this.memory = new Map(); }
+    constructor(stage) { this.stage = stage; this.memory = new Map(); this.known = new Map(); this.log = []; }
     begin() { this.items = []; this.groups = new Map(); }
     // The key of a shape: its own name, or its number in its group.
     push(group, it, el) {
@@ -225,10 +227,9 @@
       for (const k of ["fill", "color", "stroke"]) if (it[k] && it[k][3] > 0 && it[k][3] < 0.95) it[k] = [it[k][0], it[k][1], it[k][2], seen(it[k], it[k][3])];
       if (it.g != null) it.kind = `${this.src}|${group}`;
       const named = el.closest ? el.closest("[data-key],[data-id]") : null;
+      let base = "", g = "";
       if (named && this.root.contains(named) && named !== this.root) {
-        const base = `${this.src}#${named.dataset.key || named.dataset.id}|${group}`, n = (this.named.get(base) || 0) + 1;
-        this.named.set(base, n);
-        it.k = `${base}|${n}`;
+        base = `${this.src}#${named.dataset.key || named.dataset.id}|${group}`;
         it.id = named.dataset.key || named.dataset.id;
         const q = named.dataset;                            // the timing of a board (viz-kit.js)
         if (q.seq) {
@@ -241,11 +242,13 @@
           if (q.g && it.g != null) it.g = +q.g;
           if (q.z && it.z != null && !it.flat) it.z = +q.z;
         }
-      } else {
-        const g = `${this.src}|${group}`;
-        if (!this.groups.has(g)) this.groups.set(g, []);
-        this.groups.get(g).push(it);
-      }
+      } else g = `${this.src}|${group}`;
+      this.log.push({ it, base, g });
+      this.name({ ...it }, base, g);
+    }
+    name(it, base, g) {
+      if (base) { const n = (this.named.get(base) || 0) + 1; this.named.set(base, n); it.k = `${base}|${n}`; }
+      else { if (!this.groups.has(g)) this.groups.set(g, []); this.groups.get(g).push(it); }
       this.items.push(it);
     }
     end() {
@@ -286,15 +289,22 @@
       }
       return out;
     }
-    svg(svg, index) {
+    // changed: the parts that are different now, or null if all of it has to be read.
+    svg(svg, index, changed) {
       const m = svg.getScreenCTM();
       if (!m || !svg.getBoundingClientRect().width) return;
-      const box = this.stage.box, z = this.stage.zoom, k = (Math.hypot(m.a, m.b) || 1) * z;
+      const { box, zoom: z, w, h } = this.stage, k = (Math.hypot(m.a, m.b) || 1) * z, x = (m.e - box.left) * z, y = (m.f - box.top) * z, cls = svg.getAttribute("class") || "";
       this.root = svg; this.src = `s${index}`; this.named = new Map(); this.k = k;
-      this.walk(svg, { k, x: (m.e - box.left) * z, y: (m.f - box.top) * z, o: 1, turn: 0 }, svg.getAttribute("class") || "", null);
+      const place = [edition, index, k.toFixed(4), x.toFixed(2), y.toFixed(2), w, h, cls].join("|"), old = this.known.get(svg), parts = new Map(), keep = changed && old && old.place === place;
+      for (const c of [...svg.children]) {
+        const known = keep && !changed.has(c) && old.parts.get(c);
+        if (known) for (const q of known) this.name({ ...q.it }, q.base, q.g); else { this.log = []; this.walk(svg, { k, x, y, o: 1, turn: 0 }, cls, null, [c]); }
+        parts.set(c, known || this.log);
+      }
+      this.known.set(svg, { place, parts });
     }
-    walk(el, tf, near, lift) {
-      for (const c of el.children) {
+    walk(el, tf, near, lift, list = el.children) {
+      for (const c of list) {
         const tag = c.tagName, cls = c.getAttribute("class") || "";
         if (tag === "title" || tag === "defs" || tag === "style" || tag === "desc" || cls.includes("vz-exit") || cls === "bd-sample") continue;
         const st = look(c, el);
@@ -594,7 +604,8 @@
       this.ro = new ResizeObserver(() => this.measure());
       this.ro.observe(el);
       this.sent = null;                                       // the shapes that the worker has, by their keys
-      this.mo = new MutationObserver((list) => { let n = 0; for (const m of list) if ((n = Math.max(n, this.touches(m))) > 1) break; if (n) this.schedule(false, n < 2); });
+      this.changed = new Set(); this.all = true;              // the parts of the drawings that have changed since the last reading, or all of them
+      this.mo = new MutationObserver((list) => { let n = 0; for (const m of list) n = Math.max(n, this.touches(m)); if (n) this.schedule(false, n < 2); });
       this.mo.observe(el, { subtree: true, childList: true, attributes: true, characterData: true });
       this.look = "";
       this.io = new IntersectionObserver((es) => { this.near = es[es.length - 1].isIntersecting; this.show(); }, { rootMargin: "120px 0px" });
@@ -606,7 +617,7 @@
       this.schedule(true);
     }
     // Reads the drawing now, and forgets the changes that it has just read.
-    flush(instant) { this.mo.takeRecords(); this.queued = false; this.sync(instant); }
+    flush(instant) { this.queued = false; this.sync(instant); }
     show() { send({ type: "visible", id: this.id, on: !!this.near && !document.hidden }); }
     measure() {
       const w = this.el.clientWidth, h = this.el.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -631,9 +642,12 @@
        another place. 0: it's our own canvas */
     touches(m) {
       if (m.target === this.canvas) return 0;
-      const el = m.target.nodeType === 1 ? m.target : m.target.parentNode, has = (q) => q.nodeType === 1 && (q.tagName === "svg" || !!q.querySelector("svg"));
-      if (!el || el.closest("svg")) return 2;
-      return (m.type === "attributes" ? has(el) : [...m.addedNodes, ...m.removedNodes].some(has)) ? 2 : 1;
+      const el = m.target.nodeType === 1 ? m.target : m.target.parentNode, known = this.reader.known, has = (q) => q.nodeType === 1 && (q.tagName === "svg" || !!q.querySelector("svg"));
+      for (let c = el; c && c !== this.el; c = c.parentNode) if (known.has(c.parentNode)) { this.changed.add(c); return 2; }
+      if (known.has(el) && m.type === "childList") { for (const q of m.addedNodes) this.changed.add(q); return 2; }
+      if (el && !el.closest("svg") && !(m.type === "attributes" ? has(el) : [...m.addedNodes, ...m.removedNodes].some(has))) return 1;
+      this.all = true;
+      return 2;
     }
     places() {
       const a = this.el.getBoundingClientRect(), out = [a.width, a.height];
@@ -656,6 +670,7 @@
     sync(instant) {
       const el = this.el;
       if (!el.isConnected) { this.remove(); return; }
+      for (const m of this.mo.takeRecords()) this.touches(m);
       this.box = el.getBoundingClientRect();
       if (!this.box.width) return;
       this.zoom = el.offsetWidth / this.box.width;
@@ -665,7 +680,9 @@
       let i = 0;
       const sources = drawings(el);
       this.panels(sources);
-      for (const src of sources) r.svg(src, i++);
+      for (const src of sources) r.svg(src, i++, this.all ? null : this.changed);
+      for (const src of r.known.keys()) if (!sources.includes(src)) r.known.delete(src);
+      this.changed = new Set(); this.all = false;
       const items = r.end(), name = lookOf(el);
       if (name !== this.look) { this.look = name; instant = true; }
       // A shape that says the same as before is sent as its key, and if all of them do, there's nothing to draw.
@@ -724,15 +741,14 @@
     const t = theme();
     if (t.dark === API.dark) return;
     API.dark = t.dark;
-    API.node = null;
-    styles = new Map();
+    forget();
     send({ type: "theme", theme: t });
     for (const s of stages.values()) { s.wraps.clear(); s.schedule(); if (s.ontheme) s.ontheme(); }
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   API.dark = isDark();
   API.looks = Object.keys(TYPE);
   // The name of a look for a figure or for the whole page. "" is the usual one again.
-  API.setLook = (name, root = document.documentElement) => { if (name) root.dataset.look = name; else delete root.dataset.look; API.node = null; styles = new Map(); for (const s of stages.values()) if (root.contains(s.el)) { s.wraps.clear(); if (s.onlook) s.onlook(); s.schedule(true); } };
+  API.setLook = (name, root = document.documentElement) => { if (name) root.dataset.look = name; else delete root.dataset.look; forget(); for (const s of stages.values()) if (root.contains(s.el)) { s.wraps.clear(); if (s.onlook) s.onlook(); s.schedule(true); } };
   API.lookOf = lookOf;
   const asked = new URLSearchParams(location.search).get("look");      // for a test of a whole page: ?look=plain
   if (asked === "plain" || (asked && Object.hasOwn(TYPE, asked))) document.documentElement.dataset.look = asked;
