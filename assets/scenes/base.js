@@ -160,13 +160,15 @@ const Same = {
   },
 };
 function pair(name, w, h, o) { const p = { a: target(`${name}A`, w, h, o), b: target(`${name}B`, w, h, o), swap() { [p.a, p.b] = [p.b, p.a]; } }; return p; }
-/* mesh({ aPos: { at: 0, data, size: 3, each: 0 } … }, index): each = 1 is one value for each instance. .set(name, data) replaces the data. */
+/* mesh({ aPos: { at: 0, data, size: 3, each: 0 } … }, index): each = 1 is one value for each instance. .set(name, data) replaces the data.
+   .side = gl.BACK or gl.FRONT leaves out the triangles that turn this side to us: for closed bodies, where we never see the inside. */
 function mesh(parts, index = null) {
   const vao = gl.createVertexArray(), buffers = {}; gl.bindVertexArray(vao);
   for (const [k, { at, data, size, each = 0, dynamic = false }] of Object.entries(parts)) { const b = (buffers[k] = gl.createBuffer()); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(at, each); }
   if (index) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); }
   gl.bindVertexArray(null);
-  return { vao, count: index ? index.length : 0, set(k, data) { gl.bindBuffer(gl.ARRAY_BUFFER, buffers[k]); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); }, draw(mode = gl.TRIANGLES, n = null) { gl.bindVertexArray(vao); const t = index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT; if (n == null) gl.drawElements(mode, index.length, t, 0); else gl.drawElementsInstanced(mode, index.length, t, 0, n); } };
+  return { vao, count: index ? index.length : 0, set(k, data) { gl.bindBuffer(gl.ARRAY_BUFFER, buffers[k]); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); }, side: 0,
+    draw(mode = gl.TRIANGLES, n = null) { if (this.side) { gl.enable(gl.CULL_FACE); gl.cullFace(this.side); } gl.bindVertexArray(vao); const t = index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT; if (n == null) gl.drawElements(mode, index.length, t, 0); else gl.drawElementsInstanced(mode, index.length, t, 0, n); if (this.side) gl.disable(gl.CULL_FACE); } };
 }
 
 /* ------------------------------------------------------------------- text */
