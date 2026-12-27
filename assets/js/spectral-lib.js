@@ -411,7 +411,7 @@ void main() {
     }
     get done() {
       const { gl, side } = this;
-      return this.finished || (this.finished = !side || gl.isContextLost() || !!gl.getProgramParameter(this.p, side.COMPLETION_STATUS_KHR));
+      return this.finished || (this.finished = !side || gl.isContextLost() || gl.getProgramParameter(this.p, side.COMPLETION_STATUS_KHR) !== false);      // null: a program from before a lost context, so nobody needs it
     }
     get u() { return this.known || (this.known = this.ask()); }
     ask() {
@@ -605,6 +605,7 @@ float sampleTiled3D(sampler2D fieldTex, ivec3 p, ivec3 dims, int slicesPerRow) {
   float L = dot(q, vec3(.2104542553, .7936177850, -.0040720468)); vec2 h = vec2(dot(q, vec3(1.9779984951, -2.4285922050, .4505937099)), dot(q, vec3(.0259040371, .7827717662, -.8086757660)));
   float C = length(h); if (C < 1e-4) return c;
   float night = 1. - smoothstep(.32, .50, L);                          // in the dark, a grey is a dark blue, like the floor. Beside it, a real grey would look brown
+  if (h.x > 0. || h.y > 0. || L > .58) {      // a dark blue stays as it is, and most pixels are dark blue: this saves 2 of 30 ms in full screen
   h = mix(h, vec2(-.23, -.97) * min(C, .036) * night, .94 * smoothstep(.02, .17, h.x / C) * smoothstep(.10, .28, -h.y / C));
   // Blue light on a white floor would look like lavender. A pale blue is a sky blue here.
   float C2 = max(length(h), 1e-5); h.x = mix(h.x, min(h.x, -.32 * C2), smoothstep(.55, .85, -h.y / C2) * smoothstep(.58, .78, L));
@@ -614,6 +615,7 @@ float sampleTiled3D(sampler2D fieldTex, ivec3 p, ivec3 dims, int slicesPerRow) {
   // Its neighbours: a dark lime would be olive, and a dark red a kind of brown. They become green and crimson.
   float side = h.x / C2, olive = most * step(0., h.y) * smoothstep(.34, .46, -side) * (1. - smoothstep(.80, .87, -side)) * (1. - smoothstep(.50, .64, L)), ember = most * step(0., h.x) * smoothstep(.28, .38, turn) * (1. - smoothstep(.58, .68, turn)) * (1. - smoothstep(.40, .56, L));
   h = mix(mix(h, vec2(-.866, .5) * C2, olive), vec2(.97, .24) * C2, ember);
+  }
   h = mix(h, vec2(-.0075, -.032), night * (1. - smoothstep(.012, .05, length(h))));
   q = vec3(L) + vec3(.3963377774 * h.x + .2158037573 * h.y, -.1055613458 * h.x - .0638541728 * h.y, -.0894841775 * h.x - 1.2914855480 * h.y);
   return max(mat3(4.0767416621, -1.2684380046, -.0041960863, -3.3077115913, 2.6097574011, -.7034186147, .2309699292, -.3413193965, 1.7076147010) * (q * q * q), 0.);
@@ -641,6 +643,89 @@ vec3 s(vec2 q) { return texture(uTex, clamp(q, uTexel, uMaxUV - uTexel)).rgb; }
 void main() { vec2 u = vUV * uMaxUV, h = uTexel * .5;
   o = vec4((s(u + vec2(-h.x * 2., 0.)) + s(u + vec2(-h.x, h.y)) * 2. + s(u + vec2(0., h.y * 2.)) + s(u + h) * 2. + s(u + vec2(h.x * 2., 0.)) + s(u + vec2(h.x, -h.y)) * 2. + s(u + vec2(0., -h.y * 2.)) + s(u - h) * 2.) / 12., 1.); }`;
 
+  /* Makes a picture larger with a cubic curve (Catmull-Rom), which stays sharper than a straight line. Between the pixels, the chip
+     mixes two of them in one read, so five reads are enough for the sixteen pixels around a point (without the corners). uSize: how
+     many pixels the picture has. uAll: how many its texture has. */
+  const GROW_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uSize, uAll; in vec2 vUV; out vec4 o;
+vec3 at(float x, float y) { return texture(uTex, clamp(vec2(x, y), vec2(.5), uSize - .5) / uAll).rgb; }
+void main() {
+  vec2 p = vUV * uSize, m = floor(p - .5) + .5, f = p - m;
+  vec2 a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), bc = b + c;
+  vec2 A = m - 1., M = m + c / bc, D = m + 2.;
+  float n = bc.x * a.y, w = a.x * bc.y, mid = bc.x * bc.y, e = d.x * bc.y, s = bc.x * d.y;
+  o = vec4((at(M.x, A.y) * n + at(A.x, M.y) * w + at(M.x, M.y) * mid + at(D.x, M.y) * e + at(M.x, D.y) * s) / (n + w + mid + e + s), 1.);
+}`;
+
+  /* ============================================================== THE TIME FOR A PICTURE
+     A motion should have 60 pictures in a second. A chip that needs too long for them draws fewer pixels: `fine` times as many in a
+     row. Pace gets the times of the pictures and says how fine the next ones are. limit: the time that a picture may take, in ms. */
+  const LEAST = 0.45;
+  class Pace {
+    constructor(limit = 15.8) { this.limit = limit; this.fine = this.most = 1; this.fast = 0; this.forget(5); }
+    forget(skip = 3) { this.times = []; this.skip = skip; }      // something changed, so the next pictures say nothing yet
+    add(ms, more = 1) {
+      if (this.skip > 0) { this.skip--; return; }
+      this.times.push(ms);
+      const n = this.times.length, t = [...this.times].sort((a, b) => a - b)[n >> 1], limit = more * this.limit;
+      if (n < 24 && !(n > 7 && t > 2.4 * limit) && !(n > 15 && t > 1.4 * limit)) return;      // far too slow: we know it after a few pictures
+      this.times = [];
+      if (t > limit && this.fine > LEAST) {
+        this.fine = Math.max(LEAST, this.fine * Math.max(0.55, Math.sqrt((0.88 * limit) / t))); this.fast = 0; this.skip = 3;
+        if (t > 1.4 * limit) this.most = Math.min(1, this.fine * 1.1);
+      } else if (t < 0.6 * limit && this.fine < 1) {
+        if (++this.fast > 8) this.most = Math.min(1, this.most * 1.15);      // after a slow spell, the limit goes up again bit by bit
+        if (this.fine < this.most) { this.fine = Math.min(this.most, this.fine * 1.12); this.skip = 3; }
+      } else this.fast = 0;
+    }
+  }
+  /* Clock measures the time. tell(ms, note) comes one or two pictures later, with the note that begin() got.
+
+     Chrome and Edge have a timer for the GPU. In Firefox and Safari, the fences tell us when a picture is done. As long as the
+     pictures come as fast as the screen shows them, there is no need for less work. (5: Firefox tells us a little late.) */
+  class Clock {
+    constructor(gl, tell) { this.gl = gl; this.tell = tell; this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); this.query = this.note = null; this.timed = false; this.fences = []; this.idle = this.poll = 0; }
+    stop() { clearTimeout(this.poll); this.poll = 0; this.fences = []; }
+    /* Chrome stops a worker that has four unfinished pictures, but Firefox lets the queue get longer and longer. Then everything on
+       the page comes many seconds late, also the figures of the other workers. So a loop has to wait itself when there are four. */
+    get behind() { this.landed(); return this.fences.length > 3; }
+    ask() {      // a question about an unfinished picture would stop the worker, so the answer comes with a later one
+      const { gl, timer, query } = this;
+      if (!query || !gl.getQueryParameter(query.q, gl.QUERY_RESULT_AVAILABLE)) return;
+      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) this.tell(gl.getQueryParameter(query.q, gl.QUERY_RESULT) / 1e6, query.note);
+      gl.deleteQuery(query.q);
+      this.query = null;
+    }
+    begin(note, timed = true) {
+      const { gl, timer } = this;
+      this.note = note;
+      this.timed = !!(timed && timer && !this.query);
+      if (this.timed) { this.query = { q: gl.createQuery(), note }; gl.beginQuery(timer.TIME_ELAPSED_EXT, this.query.q); }
+    }
+    end(gap) {      // gap: the time since the picture before, or 0
+      const { gl } = this;
+      if (this.timed) gl.endQuery(this.timer.TIME_ELAPSED_EXT);
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!fence) return;
+      this.fences.push({ fence, at: performance.now(), gap, note: this.note });
+      gl.flush();
+      if (!this.timer && !this.poll) this.poll = setTimeout(() => this.watch(), 2);
+    }
+    watch() { this.poll = 0; if (this.gl.isContextLost()) return; this.landed(); if (this.fences.length) this.poll = setTimeout(() => this.watch(), 2); }
+    landed() {
+      const { gl, fences } = this, now = performance.now();
+      let n = 0, from = 0, last = null;
+      while (fences.length && gl.clientWaitSync(fences[0].fence, 0, 0) !== gl.TIMEOUT_EXPIRED) {
+        last = fences.shift();
+        gl.deleteSync(last.fence);
+        if (!n++) from = Math.max(last.at + 5, this.idle);      // idle: since when the GPU has nothing to do
+      }
+      if (n) this.idle = now;
+      if (n && !this.timer && last.gap) this.tell(Math.min(0.9 * last.gap, Math.max(0, now - from) / n), last.note);
+    }
+  }
+
   /* The newest numbers of a measurement, without a new array in each frame. */
   class Ring {
     constructor(room) { this.all = new Float64Array(room); this.count = 0; }
@@ -662,7 +747,10 @@ void main() { vec2 u = vUV * uMaxUV, h = uTexel * .5;
     FULL_VS,
     kawaseDownFS,
     KAWASE_UP_FS,
+    GROW_FS,
     Ring,
+    Pace,
+    Clock,
     Program,
     compilePrograms,
     compiled,

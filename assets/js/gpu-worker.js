@@ -15,8 +15,8 @@
 
    All positions are CSS pixels of the figure. Colours are linear. */
 "use strict";
-importScripts("./spectral-lib.js?v=17a590c396");
-const { SPECTRAL_CORE_GLSL: SPEC_GLSL, CLEAN_GLSL: CLEAN, Ring, Program, compiled } = self.TiraSpectral;
+importScripts("./spectral-lib.js?v=111838c35d");
+const { SPECTRAL_CORE_GLSL: SPEC_GLSL, CLEAN_GLSL: CLEAN, GROW_FS, Ring, Pace, Clock, Program, compiled } = self.TiraSpectral;
 
 /* ----------------------------------------------------------------- shaders */
 const HEAD = `#version 300 es
@@ -518,7 +518,7 @@ void main() {
   }
   o = vec4(srgb(clean(uBloomK > 0. ? shoulder(c) : min(c, 1.))), 1.);     // the light theme has no light above white
 }`;
-importScripts("./gpu-looks.js?v=f6dab0b6a9");      // the look of the figures: it uses the shader parts above
+importScripts("./gpu-looks.js?v=e95cd527a7");      // the look of the figures: it uses the shader parts above
 /* A mesh: thousands of straight lines that stay where they are, such as the streets of a map. They live in
    buffers of the GPU, so a picture costs one call. A line can have two moments. Then it grows from its first
    end to its second end while the clock of the figure goes from one to the other, and its tip is hot. */
@@ -671,7 +671,8 @@ out vec4 o; void main() { o = vec4(0.); }`;
 /* ------------------------------------------------------------------- state */
 let canvas, gl, prog, vaos, buffers, bufCap, targets = null, atlas, halfFloat = false, lost = false, sparks = null;
 let fontReport = [], theme = null, reduced = false, looping = false, fontsReady = false, last = 0;
-let lastLookFig = null, lastLookEpoch = 0, waits = false, open = false;      // waits: another worker goes first. open: the programs of the start are done
+let clock = null, fine = 1;      // fine: how many times as many pixels in a row the picture has that is just being drawn
+let lastLookFig = null, lastLookEpoch = 0, wholeFloor = false, waits = false, open = false;      // waits: another worker goes first. open: the programs of the start are done
 const figures = new Map();
 const stats = { frames: 0, cpu: new Ring(2000), gaps: new Ring(2000), lastFrame: 0 };
 const post = (m) => self.postMessage(m);
@@ -702,6 +703,8 @@ function setup() {
   halfFloat = true;
   prog = programs();
   open = false;
+  if (clock) clock.stop();
+  clock = new Clock(gl, (ms, note) => { if (note.fig.pace.fine === note.fine) note.fig.pace.add(ms); });
   if (!waits) startLook();
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -767,7 +770,7 @@ function texture(w, h, internal, format, type, filter) {
   return t;
 }
 function target(w, h, hdr) {
-  const tex = hdr ? texture(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR) : texture(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+  const tex = hdr === 8 ? texture(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR) : hdr ? texture(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR) : texture(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -1150,6 +1153,8 @@ class Figure {
     this.look = 0;                             // a number from LOOK in gpu-looks.js, or 0 for the plain material of this file
     this.grid = 1;
     this.first = true;
+    this.fine = 1;                             // of its last picture
+    this.pace = new Pace(13);                  // the copy into the page takes up to 3 ms more
     this.resize(m);
   }
   resize(m) {
@@ -1157,6 +1162,7 @@ class Figure {
     this.pw = Math.max(1, Math.round(m.w * m.dpr)); this.ph = Math.max(1, Math.round(m.h * m.dpr));
     if (this.canvas.width !== this.pw) this.canvas.width = this.pw;
     if (this.canvas.height !== this.ph) this.canvas.height = this.ph;
+    this.pace.forget();
     this.dirty = true;
   }
   update(list, instant) {
@@ -1239,7 +1245,7 @@ function room(name, floats) { if (F[name].length < floats) { const b = new Float
 function common(p, fig, now, mode) {
   gl.useProgram(p.p);
   gl.uniform2f(p.u.uSize, fig.w, fig.h);
-  if (p.u.uDpr) gl.uniform1f(p.u.uDpr, fig.dpr);
+  if (p.u.uDpr) gl.uniform1f(p.u.uDpr, fig.dpr * fine);
   if (p.u.uLight) gl.uniform3f(p.u.uLight, fig.lamp[0], fig.lamp[1], fig.lamp[2]);
   if (p.u.uDark) gl.uniform1f(p.u.uDark, theme.dark ? 1 : 0);
   if (p.u.uTime) gl.uniform1f(p.u.uTime, now);
@@ -1438,6 +1444,7 @@ function drawAbove(fig, now) {
 function draw(fig, now, flowOnly = false) {
   if (fig.look) { drawLook(fig, now, flowOnly); return; }
   lastLookFig = null;
+  fine = 1;
   ensureTargets(fig.pw, fig.ph);
   const T = targets, dark = theme.dark, w = fig.pw, h = fig.ph;
   const p = fig.pointer;
@@ -1602,17 +1609,24 @@ function frame(ms) {
   looping = false;
   if (lost || !gl || !theme || !fontsReady) return;
   if (!open && !(open = !waits && compiled())) { loop(); return; }
-  const now = ms / 1000, dt = Math.min(0.05, last ? now - last : 0.016);
+  if (clock.behind) { loop(); return; }
+  clock.ask();
+  const now = ms / 1000, dt = Math.min(0.05, last ? now - last : 0.016), gap = last ? 1000 * (now - last) : 0;
   const t0 = performance.now();
-  let again = false, drew = false, later = false, next = null;      // later: a figure waits for its programs. next: a figure outside the window that has no picture yet
+  let again = false, drew = false, timed = false, later = false, next = null;      // later: a figure waits for its programs. next: a figure outside the window that has no picture yet
   for (const fig of figures.values()) {
     if (!fig.w || !fig.h) continue;
     if (!fig.ready) { later = true; continue; }
     if (!fig.visible) { if (!fig.shown && fig.dirty && fig.filled && !next) next = fig; continue; }
     const st = fig.step(dt);
-    const fullRedraw = fig.dirty || (st & 2) !== 0;
-    const againFig = (st & 1) !== 0;
-    if (fullRedraw || againFig) { fig.dirty = false; draw(fig, now, !fullRedraw); drew = true; }
+    // On a slow chip, the pictures of a motion have fewer pixels (see Pace). Its last picture always has all of them.
+    const quick = st === 3 && fig.look > 0, againFig = (st & 1) !== 0, fullRedraw = fig.dirty || (st & 2) !== 0 || (fig.fine < 1 && !quick), first = quick && !timed;
+    if (fullRedraw || againFig) {
+      fig.dirty = false; fig.fine = quick ? fig.pace.fine : 1;
+      if (first) { timed = true; clock.begin({ fig, fine: fig.fine }); }
+      draw(fig, now, !fullRedraw); drew = true;
+      if (first) clock.end(gap);
+    }
     if (againFig) again = true;
   }
   if (next && !drew) { next.step(dt); next.dirty = false; draw(next, now); }      // it's there when the reader comes, and it never disturbs a motion
@@ -1680,7 +1694,7 @@ self.onmessage = async ({ data: m }) => {
       case "reduced": reduced = m.on; break;
       case "stats": {
         const q = (a, p) => { const s = a.sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(2) : null; };
-        post({ type: "stats", token: m.token, frames: stats.frames, cpu50: q(stats.cpu.newest(), 0.5), cpu99: q(stats.cpu.newest(), 0.99), gap50: q(stats.gaps.newest(), 0.5), gap99: q(stats.gaps.newest(), 0.99), gapMax: q(stats.gaps.newest(), 1), figures: figures.size, fonts: fontsReady });
+        post({ type: "stats", token: m.token, frames: stats.frames, fine: Math.min(1, ...[...figures.values()].filter((f) => f.visible).map((f) => f.pace.fine)), cpu50: q(stats.cpu.newest(), 0.5), cpu99: q(stats.cpu.newest(), 0.99), gap50: q(stats.gaps.newest(), 0.5), gap99: q(stats.gaps.newest(), 0.99), gapMax: q(stats.gaps.newest(), 1), figures: figures.size, fonts: fontsReady });
         if (m.reset) { stats.frames = 0; stats.cpu.clear(); stats.gaps.clear(); }
         return;
       }

@@ -6,22 +6,22 @@ hash:
   /assets/js/boot.js: 5fef12567e
   /assets/js/city-worker.js: 63ecc425be
   /assets/js/colours-worker.js: 168db12df3
-  /assets/js/cutout-worker.js: 04d56f6a6d
-  /assets/js/floors-worker.js: b1166edd0c
+  /assets/js/cutout-worker.js: 35e6fb0178
+  /assets/js/floors-worker.js: 654449e7a0
   /assets/js/galaxy-worker.js: 182d845be7
-  /assets/js/gpu-looks.js: f6dab0b6a9
-  /assets/js/gpu-worker.js: f6df089241
+  /assets/js/gpu-looks.js: e95cd527a7
+  /assets/js/gpu-worker.js: ffcb170869
   /assets/js/hierarchy-worker.js: 6f5f42bf0f
   /assets/js/home-worker.js: 9b72b91205
   /assets/js/home.js: c9d0d910dd
-  /assets/js/labyrinth-worker.js: fce1f4e0f3
+  /assets/js/labyrinth-worker.js: 47db171f43
   /assets/js/plate-worker.js: fac8604bf2
-  /assets/js/queens-worker.js: 3f2b11a89e
-  /assets/js/seam-worker.js: 9136852bdc
+  /assets/js/queens-worker.js: d5f44f68a6
+  /assets/js/seam-worker.js: f242adcb3f
   /assets/js/site.js: a11abf1ba0
-  /assets/js/skyline-worker.js: 46046b9ae3
-  /assets/js/spectral-lib.js: 17a590c396
-  /assets/js/stage-lib.js: 35ea41aeb8
+  /assets/js/skyline-worker.js: c09a3c7a18
+  /assets/js/spectral-lib.js: 111838c35d
+  /assets/js/stage-lib.js: 783ebb9b8e
   /assets/js/viz-atomic.js: d4ccaca28f
   /assets/js/viz-balance.js: 7ddf8522b5
   /assets/js/viz-buckets.js: 8309d66b64
@@ -32,7 +32,7 @@ hash:
   /assets/js/viz-course.js: 0361840d78
   /assets/js/viz-devices.js: c10f725e7c
   /assets/js/viz-directed.js: 987a60b73a
-  /assets/js/viz-flow.js: 47bab5a744
+  /assets/js/viz-flow.js: fc9b267e73
   /assets/js/viz-frontier.js: 0ccb72b55c
   /assets/js/viz-gpu.js: 369a9208c9
   /assets/js/viz-hardware.js: cf84bf5084
@@ -55,21 +55,21 @@ hash:
   /assets/js/viz-perf.js: 28690368ba
   /assets/js/viz-qubits.js: 39c370d918
   /assets/js/viz-query.js: ef41caa988
-  /assets/js/viz-queues.js: 863199227e
-  /assets/js/viz-recursion.js: 674eb201c1
+  /assets/js/viz-queues.js: d0fa1a337b
+  /assets/js/viz-recursion.js: ee354ffd09
   /assets/js/viz-scan.js: 0563da4b1f
   /assets/js/viz-scenes.js: 250c97474d
-  /assets/js/viz-search.js: f353d0e1ae
+  /assets/js/viz-search.js: 0779c18998
   /assets/js/viz-service.js: 9ffa251f60
   /assets/js/viz-simd.js: f1853f946e
   /assets/js/viz-sort.js: f7146565f8
   /assets/js/viz-sorting.js: b0474bb4d2
   /assets/js/viz-speedups.js: ced4a8fe01
-  /assets/js/viz-tables.js: 1ec32afd63
-  /assets/js/viz-union.js: bc6d13b02c
+  /assets/js/viz-tables.js: cbf3f17881
+  /assets/js/viz-union.js: 95a8227514
   /assets/js/viz-vector.js: 9349b7eff8
   /assets/js/viz-web.js: 56ecdfd67f
-  /assets/js/viz-weights.js: a0e512d7cc
+  /assets/js/viz-weights.js: be7a72e5b5
   /assets/katex/contrib/auto-render.min.js: e5372d199b
   /assets/katex/katex.min.css: b8511ee880
   /assets/katex/katex.min.js: 607cb26db8
@@ -481,37 +481,37 @@ viz:
   write-streams: sort
   wtinylfu: pages
 scene:
-  beacons: 5f04840ca8
-  birch: 14377d7e40
-  birds: 124f57a041
-  drain: e1a97c5aca
-  fern: ec21ede674
-  floes: a2e3ff12ee
-  fold: 92041dec29
-  fuses: 1e5c04d174
-  glacier: 7067971dcd
-  hike: 87b4155ec4
-  islands: 3fcd9c54fa
-  lanterns: 4dea569dc2
-  lasers: 7845949013
-  light: 99a69b5f7c
-  lock: 62e2dea5b9
-  mobile: 32b4028b21
-  orbits: b715b4bedb
-  river: f9059e156e
-  sieves: c5591b54d3
-  sticks: 19e10597a5
-  street: c5267e1c33
-  strings: 1f46dd9abf
-  thread: 4cafa1cc57
+  beacons: 55275a90e6
+  birch: 499c7288ad
+  birds: 2af7e8135e
+  drain: 5ef905130c
+  fern: cd76b92e45
+  floes: 71e1ec87a0
+  fold: c1f78988e2
+  fuses: 6e5ac991f0
+  glacier: c88ad5f271
+  hike: bf3068f738
+  islands: 22613a564a
+  lanterns: 4c834b4b3c
+  lasers: 18f6c9733f
+  light: fa2257abf1
+  lock: 821f8f235c
+  mobile: b4c3189215
+  orbits: 12856de66e
+  river: 568333ac51
+  sieves: 66fc5f9645
+  sticks: f99dd6d3b0
+  street: 7a24ab2fc5
+  strings: 860e05e3c6
+  thread: d7ee560434
 parts:
-  /assets/js/cutout-worker.js: ./spectral-lib.js?v=17a590c396 ./stage-lib.js?v=35ea41aeb8
-  /assets/js/floors-worker.js: ./spectral-lib.js?v=17a590c396 ./stage-lib.js?v=35ea41aeb8
-  /assets/js/gpu-worker.js: ./spectral-lib.js?v=17a590c396 ./gpu-looks.js?v=f6dab0b6a9
-  /assets/js/labyrinth-worker.js: ./spectral-lib.js?v=17a590c396 ./stage-lib.js?v=35ea41aeb8
-  /assets/js/queens-worker.js: ./spectral-lib.js?v=17a590c396 ./stage-lib.js?v=35ea41aeb8
-  /assets/js/seam-worker.js: ./spectral-lib.js?v=17a590c396 ./stage-lib.js?v=35ea41aeb8
-  /assets/js/skyline-worker.js: ./spectral-lib.js?v=17a590c396 ./stage-lib.js?v=35ea41aeb8
+  /assets/js/cutout-worker.js: ./spectral-lib.js?v=111838c35d ./stage-lib.js?v=783ebb9b8e
+  /assets/js/floors-worker.js: ./spectral-lib.js?v=111838c35d ./stage-lib.js?v=783ebb9b8e
+  /assets/js/gpu-worker.js: ./spectral-lib.js?v=111838c35d ./gpu-looks.js?v=e95cd527a7
+  /assets/js/labyrinth-worker.js: ./spectral-lib.js?v=111838c35d ./stage-lib.js?v=783ebb9b8e
+  /assets/js/queens-worker.js: ./spectral-lib.js?v=111838c35d ./stage-lib.js?v=783ebb9b8e
+  /assets/js/seam-worker.js: ./spectral-lib.js?v=111838c35d ./stage-lib.js?v=783ebb9b8e
+  /assets/js/skyline-worker.js: ./spectral-lib.js?v=111838c35d ./stage-lib.js?v=783ebb9b8e
   beacons: ../base.js ../kit.js ./sea.js ./look.js
   birch: ../base.js ./tree.js ./shaders.js
   birds: ../base.js ../kit.js ./web.js ./place.js ./story.js ./land.js ./look.js ./birds.js

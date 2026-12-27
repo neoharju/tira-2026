@@ -8,7 +8,7 @@
      canyon embers (640 particles), and 3x3 YCoCg temporal variance clipping. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=35ea41aeb8");
+importScripts("./spectral-lib.js?v=111838c35d", "./stage-lib.js?v=783ebb9b8e");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;

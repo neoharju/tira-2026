@@ -6,7 +6,7 @@
 "use strict";
 
 (() => {
-  const { CLEAN_GLSL, TEMPORAL_CLIP_FS, FULL_VS, kawaseDownFS, KAWASE_UP_FS, Ring, compilePrograms, compiled } = self.TiraSpectral;
+  const { CLEAN_GLSL, TEMPORAL_CLIP_FS, FULL_VS, kawaseDownFS, KAWASE_UP_FS, GROW_FS, Ring, Pace, Clock, compilePrograms, compiled } = self.TiraSpectral;
 
   /* ---------------------------------------------------------------- vectors and matrices
      A matrix is a Float32Array of 16 numbers, column by column, as in WebGL. Most functions can write into an old matrix `o`,
@@ -234,19 +234,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
   c = srgb(${clean ? `clean(c, ${clean === "all" ? "1." : "0."})` : "c"});${dither ? "\n  c = clamp(c + (hash(gl_FragCoord.xy) - .5) / 360., 0., 1.);" : ""}
   o = vec4(c, 1.);
 }`],
-    /* Makes a picture larger with a cubic curve (Catmull-Rom), which stays sharper than a straight line. Between the pixels, the
-       chip mixes two of them in one read, so five reads are enough for the sixteen pixels around a point (without the corners). */
-    grow: [FULL_VS, `#version 300 es
-precision highp float;
-uniform sampler2D uTex; uniform vec2 uSize; in vec2 vUV; out vec4 o;
-void main() {
-  vec2 p = vUV * uSize, m = floor(p - .5) + .5, f = p - m;
-  vec2 a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), bc = b + c;
-  vec2 A = (m - 1.) / uSize, M = (m + c / bc) / uSize, D = (m + 2.) / uSize;
-  float n = bc.x * a.y, w = a.x * bc.y, mid = bc.x * bc.y, e = d.x * bc.y, s = bc.x * d.y;
-  vec3 t = texture(uTex, vec2(M.x, A.y)).rgb * n + texture(uTex, vec2(A.x, M.y)).rgb * w + texture(uTex, M).rgb * mid + texture(uTex, vec2(D.x, M.y)).rgb * e + texture(uTex, vec2(M.x, D.y)).rgb * s;
-  o = vec4(t / (n + w + mid + e + s), 1.);
-}`],
+    grow: [FULL_VS, GROW_FS],
   });
 
   function createPost(gl, hdr, { temporal, down, up, out, grow }, levels) {
@@ -337,6 +325,7 @@ void main() {
           gl.useProgram(grow.p);
           bind(0, small);
           gl.uniform2f(grow.u.uSize, small.w, small.h);
+          gl.uniform2f(grow.u.uAll, small.w, small.h);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
         draws = 0;
@@ -368,7 +357,6 @@ void main() {
   function createStage({ name, w, h, antialias = false, smooth = true, look, programs, setup, targets, frame, on = {}, ready = () => true }) {
     const stage = { canvas: null, gl: null, hdr: false, programs: null, targets: {}, post: null, w, h, dpr: 1, fine: 1, calm: false, time: 0, drawn: false, draws: 0, wake, share };
     const cpu = new Ring(180), gaps = new Ring(180);
-    const pending = [];      // a fence for each picture that the GPU hasn't finished yet
     const waiting = [];      // messages that came before the figure was ready for them
     let made = false, open = false;      // made: setup() is done. open: all programs are done too
     let visible = true, fresh = true, gone = 0, raf = 0, last = 0, frames = 0, lastEnd = 0, now = [0, 0];      // now: the size of the picture
@@ -394,8 +382,9 @@ void main() {
         made = true;
         stage.post = createPost(gl, stage.hdr, stage.programs, look.levels);
         stage.targets = {};
-        pending.length = 0;
-        timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); query = null; times = []; skip = 5;
+        if (clock) clock.stop();
+        clock = new Clock(gl, (ms, { fine, rest: r }) => { if (!stage.calm && r === rest && fine === stage.fine) paces[rest].add(ms, rest && full ? 2 : 1); });
+        paces.forEach((p) => p.forget(5));
         setup(gl);
         fresh = true;
         for (const m of waiting.splice(0)) attempt(() => take(m));
@@ -404,57 +393,17 @@ void main() {
       open = true;
       wake();
     }
-    /* Chrome stops a worker that has four unfinished pictures, but Firefox lets the queue get longer and longer. Then everything on
-       the page comes many seconds late, also the figures of the other workers. So the loop itself waits when there are four. */
-    function behind() { landed(); return pending.length > 3; }
-
     /* ---- how fine a picture is
-       A chip that needs too long for a picture draws fewer pixels: `stage.fine` times as many in a row. The last pass makes the
-       picture as large as the canvas again, and texts that are drawn after it stay sharp. In motion, the figure should have 60
-       pictures in a second. In full screen, nothing else moves on the page, and at rest we want to see a sharp picture there, so
-       it may take twice as long. Motion and rest have their own share, because the same figure needs much more time in motion. */
-    const LEAST = 0.45, LIMIT = 15.8, paces = [{ fine: 1, most: 1, fast: 0 }, { fine: 1, most: 1, fast: 0 }];
-    let timer = null, query = null, times = [], skip = 5, still = 0, rest = 0, full = false, poll = 0, idle = 0;      // idle: since when the GPU has nothing to do
-    function measure(ms) {
-      if (skip > 0) { skip--; return; }
-      times.push(ms);
-      const n = times.length, t = [...times].sort((a, b) => a - b)[n >> 1], limit = rest && full ? 2 * LIMIT : LIMIT, p = paces[rest];
-      if (n < 24 && !(n > 7 && t > 2.4 * limit) && !(n > 15 && t > 1.4 * limit)) return;      // far too slow: we know it after a few pictures
-      times = [];
-      if (t > limit && p.fine > LEAST) {
-        p.fine = Math.max(LEAST, p.fine * Math.max(0.55, Math.sqrt((0.88 * limit) / t))); p.fast = 0; skip = 3;
-        if (t > 1.4 * limit) p.most = Math.min(1, p.fine * 1.1);
-      } else if (t < 0.6 * limit && p.fine < 1) {
-        if (++p.fast > 8) p.most = Math.min(1, p.most * 1.15);      // after a slow spell, the limit goes up again bit by bit
-        if (p.fine < p.most) { p.fine = Math.min(p.most, p.fine * 1.12); skip = 3; }
-      } else p.fast = 0;
-    }
-    /* Firefox and Safari have no timer for the GPU. There, the fences tell us when a picture is done. As long as the pictures come
-       as fast as the screen shows them, there is no need for less work. (5: Firefox tells us a little late.) */
-    function landed() {
-      const { gl } = stage, at = performance.now();
-      let n = 0, from = 0, gap = 0;
-      while (pending.length && gl.clientWaitSync(pending[0].fence, 0, 0) !== gl.TIMEOUT_EXPIRED) {
-        const p = pending.shift();
-        gl.deleteSync(p.fence);
-        if (!n++) from = Math.max(p.at + 5, idle);
-        gap = p.gap;
-      }
-      if (n) idle = at;
-      if (n && !timer && !stage.calm && gap) measure(Math.min(0.9 * gap, Math.max(0, at - from) / n));
-    }
-    function watch() { poll = 0; if (stage.gl.isContextLost()) return; landed(); if (pending.length && !timer) poll = setTimeout(watch, 2); }
-    function ask() {      // a slow query would stop the worker, so the answer to one comes with a later picture
-      const { gl } = stage;
-      if (!query || !gl.getQueryParameter(query.q, gl.QUERY_RESULT_AVAILABLE)) return;
-      if (!gl.getParameter(timer.GPU_DISJOINT_EXT) && query.fine === stage.fine && query.rest === rest) measure(gl.getQueryParameter(query.q, gl.QUERY_RESULT) / 1e6);
-      gl.deleteQuery(query.q);
-      query = null;
-    }
+       A chip that needs too long for a picture draws fewer pixels: `stage.fine` times as many in a row (see Pace). The last pass
+       makes the picture as large as the canvas again, and texts that are drawn after it stay sharp. In full screen, nothing else
+       moves on the page, and at rest we want to see a sharp picture there, so it may take twice as long. Motion and rest have
+       their own share, because the same figure needs much more time in motion. */
+    const paces = [new Pace(), new Pace()];
+    let clock = null, still = 0, rest = 0, full = false;
     function settle(moving, dt) {
       still = moving ? 0 : still + dt;
       const next = still > 2.5 ? 1 : 0;      // the pauses between the steps of a film are shorter
-      if (next !== rest) { rest = next; times = []; skip = 3; }
+      if (next !== rest) { rest = next; paces[rest].forget(); }
     }
 
     /* Only a frame changes the size of the canvas, because a new size makes it empty. So the page never shows an empty one, and
@@ -499,20 +448,18 @@ void main() {
     function tick(ts) {
       raf = 0;
       if (!canDraw()) return;
-      if (behind()) { raf = requestAnimationFrame(tick); return; }
-      const { gl } = stage, begin = performance.now(), gap = last ? ts - last : 0, dt = last ? Math.min(0.05, gap / 1000) : 0.016;
+      if (clock.behind) { raf = requestAnimationFrame(tick); return; }
+      const begin = performance.now(), gap = last ? ts - last : 0, dt = last ? Math.min(0.05, gap / 1000) : 0.016;
       last = ts;
       stage.time += dt;
-      ask();
+      clock.ask();
       fit();
-      const timed = timer && !query && !stage.calm && (frames % 3 === 0 || times.length < 9);
-      if (timed) { query = { q: gl.createQuery(), fine: stage.fine, rest }; gl.beginQuery(timer.TIME_ELAPSED_EXT, query.q); }
+      clock.begin({ fine: stage.fine, rest }, !stage.calm && (frames % 3 === 0 || paces[rest].times.length < 9));
       const [jx, jy] = smooth && stage.post.mixes ? HALTON[frames % 8] : [0, 0];
       nudge = [(2 * jx) / now[0], (2 * jy) / now[1]];
       const moving = frame(dt);
-      if (timed) gl.endQuery(timer.TIME_ELAPSED_EXT);
-      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), end = performance.now();
-      if (fence) { gl.flush(); pending.push({ fence, at: end, gap }); if (!timer && !poll) poll = setTimeout(watch, 2); }
+      clock.end(gap);
+      const end = performance.now();
       settle(moving, dt);
       stage.post.steady = smooth && still > 0.2;
       if (lastEnd) gaps.add(end - lastEnd);
@@ -538,7 +485,7 @@ void main() {
           start();      // the first picture waits for the next message, which is about the size or the scene
           break;
         case "size":
-          stage.w = Math.max(1, m.w); stage.h = Math.max(1, m.h); stage.dpr = Math.min(2, m.dpr || 1); full = !!m.full; times = []; wake();
+          stage.w = Math.max(1, m.w); stage.h = Math.max(1, m.h); stage.dpr = Math.min(2, m.dpr || 1); full = !!m.full; paces.forEach((p) => p.forget()); wake();
           break;
         case "calm":
           stage.calm = !!m.on; wake();

@@ -44,12 +44,14 @@ vec3 clean(vec3 c) {
   float L = dot(q, vec3(.2104542553, .7936177850, -.0040720468)); vec2 h = vec2(dot(q, vec3(1.9779984951, -2.4285922050, .4505937099)), dot(q, vec3(.0259040371, .7827717662, -.8086757660)));
   float C = length(h); if (C < 1e-4) return c;
   float night = 1. - smoothstep(.32, .50, L);
+  if (h.x > 0. || h.y > 0. || L > .58) {      // nothing of this changes a dark blue
   h = mix(h, vec2(-.23, -.97) * min(C, .036) * night, .94 * smoothstep(.02, .17, h.x / C) * smoothstep(.10, .28, -h.y / C));
   float C2 = max(length(h), 1e-5); h.x = mix(h.x, min(h.x, -.32 * C2), smoothstep(.55, .85, -h.y / C2) * smoothstep(.58, .78, L));
   float turn = h.y / C2, brown = smoothstep(.55, .68, turn) * smoothstep(-.52, -.36, h.x / C2) * (1. - smoothstep(.55, .66, L));
   h = mix(h, vec2(-.05, -.22) * min(C2, .10), brown);
   float side = h.x / C2, olive = step(0., h.y) * smoothstep(.34, .46, -side) * (1. - smoothstep(.80, .87, -side)) * (1. - smoothstep(.50, .64, L)), ember = step(0., h.x) * smoothstep(.28, .38, turn) * (1. - smoothstep(.58, .68, turn)) * (1. - smoothstep(.40, .56, L));
   h = mix(mix(h, vec2(-.866, .5) * C2, olive), vec2(.97, .24) * C2, ember);
+  }
   h = mix(h, vec2(-.0075, -.032), night * (1. - smoothstep(.012, .05, length(h))));
   q = vec3(L) + vec3(.3963377774 * h.x + .2158037573 * h.y, -.1055613458 * h.x - .0638541728 * h.y, -.0894841775 * h.x - 1.2914855480 * h.y);
   return max(mat3(4.0767416621, -1.2684380046, -.0041960863, -3.3077115913, 2.6097574011, -.7034186147, .2309699292, -.3413193965, 1.7076147010) * (q * q * q), 0.);
