@@ -22,7 +22,7 @@ hash:
   /assets/js/skyline-worker.js: c09a3c7a18
   /assets/js/spectral-lib.js: 111838c35d
   /assets/js/stage-lib.js: 783ebb9b8e
-  /assets/js/viz-atomic.js: d4ccaca28f
+  /assets/js/viz-atomic.js: 59f5166d12
   /assets/js/viz-balance.js: 9ab42fa6c5
   /assets/js/viz-buckets.js: 8309d66b64
   /assets/js/viz-choices.js: 937eaa668e
@@ -37,7 +37,7 @@ hash:
   /assets/js/viz-gpu.js: 369a9208c9
   /assets/js/viz-hardware.js: faedd58121
   /assets/js/viz-hashing.js: 1f36e2cfa1
-  /assets/js/viz-heap.js: f424ff1a0b
+  /assets/js/viz-heap.js: e8f59aa505
   /assets/js/viz-hierarchy.js: c81bbeb125
   /assets/js/viz-indexes.js: 17ec217f30
   /assets/js/viz-kit.js: 787b56e73a
@@ -60,7 +60,7 @@ hash:
   /assets/js/viz-scan.js: 0563da4b1f
   /assets/js/viz-scenes.js: 250c97474d
   /assets/js/viz-search.js: 1b55529b72
-  /assets/js/viz-service.js: 9ffa251f60
+  /assets/js/viz-service.js: 4e49d190bf
   /assets/js/viz-simd.js: 88d0858cf7
   /assets/js/viz-sort.js: f263960fde
   /assets/js/viz-sorting.js: 0dc2fc0bbb
