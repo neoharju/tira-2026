@@ -501,6 +501,7 @@ scene:
   lock: 13f74e94c6
   mobile: 6d34da90d4
   orbits: f321a3f318
+  pendulums: 089cef60f3
   river: 66a0667d28
   sieves: b7c89eabc3
   sticks: 24df482897
@@ -537,6 +538,7 @@ parts:
   lock: ../base.js ../kit.js ./story.js ./world.js ./water.js ./look.js
   mobile: ../base.js ./shapes.js ./tree.js ./look.js
   orbits: ../base.js ../kit.js ./tale.js ./look.js
+  pendulums: ../base.js ../kit.js ./swing.js ./look.js
   river: ../base.js ./net.js ./shaders.js
   sieves: ../base.js ../kit.js ./stones.js ./machine.js ./roll.js ./story.js ./shape.js ./look.js
   sticks: ../base.js ../kit.js ./pile.js ./look.js
