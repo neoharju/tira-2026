@@ -45,10 +45,10 @@ hash:
   /assets/js/viz-lists.js: 9d40059ee9
   /assets/js/viz-loops.js: a2209fae54
   /assets/js/viz-lsm.js: 338f259a0d
-  /assets/js/viz-matrix.js: 2ce2428f45
+  /assets/js/viz-matrix.js: 8ec7b1eba8
   /assets/js/viz-memory.js: c103ed91ef
   /assets/js/viz-mvcc.js: 0313a23a8d
-  /assets/js/viz-nearest.js: 1d4951ed48
+  /assets/js/viz-nearest.js: 3d884b950a
   /assets/js/viz-pages.js: e219e21d97
   /assets/js/viz-parse.js: 1157440e24
   /assets/js/viz-paths.js: 9ab8582364

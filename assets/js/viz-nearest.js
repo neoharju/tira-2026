@@ -59,7 +59,7 @@
      use it. With 256 queries, the table falls apart into the tables of 8 warps, which have the same vectors but other queries. */
   register("batch-distances", (fig) => {
     const BATCH = [1, 8, 32, 256], ROWS = 32, QUERIES = 10240, VECTORS = 1e6, BYTES = 128;
-    const ui = frame(fig, { title: "How often do we load each vector?" });
+    const ui = frame(fig, { title: "Distances from a single load" });
     const small = narrow(fig), W = small ? 430 : 860, COLS = small ? 64 : 128, P = small ? 5.6 : 5.85, GX = small ? 62 : 104, TOP = 26, BAR = 22, GY = TOP + BAR + 11, TALL = ROWS * P, SPLIT = small ? 9 : 12, NARROW = P - (7 * SPLIT) / COLS;
     const n = ROWS * COLS, RULER = GY + TALL + (small ? 78 : 76), H = RULER + 82, board = new Board(ui, W, H), show = facts(ui.stage);
     const cells = new Points(board, [0, 0, W, H], { palette: [mix("var(--vz-edge)", 50), GREEN], size: 0.74 * P, arc: 0 });
@@ -122,15 +122,26 @@
       ruler(q, L);
       board.draw(L, instant);
       const many = loaded(q, step), all = (n * step) / steps(q);
-      show([["distances", comma(all)], ["vectors loaded", comma(many)], ["bytes for each distance", String(BYTES / q)]]);
+      show([["distances", comma(all)], ["vectors loaded", comma(many)], ["bytes per distance", String(BYTES / q)]]);
       if (tool) tool.set(q);
-      const m = memory(q), end = step === steps(q);
-      ui.setCaption(q === 1 ? (!step ? "Each row belongs to a query, each column to a vector, and each point is a distance. **Four blocks** work at the same time, and each of them has one query." : !end ? "Each block loads 32 vectors. The other three need the same ones, but they load them for themselves. So a loaded vector gives **a single distance**." : `For ${comma(all)} distances, we've loaded ${comma(many)} vectors. If we do this for 10,240 queries and a million vectors, the memory needs **${comma(m)} ms**, and the units would need only ${comma(units)} ms.`)
-        : q === 8 ? (!step ? "Now a warp keeps 8 queries in its registers." : !end ? "It loads 32 vectors, and each of them meets 8 queries. So a loaded vector gives 8 distances." : `For the same ${comma(all)} distances, we've loaded ${comma(many)} vectors. The memory still needs ${comma(m)} ms, which is ${Math.round(m / units)} times as long as the units need.`)
-          : q === 32 ? (!step ? "Now a warp has 32 queries, and it keeps them in its registers." : !f.done ? "The warp loads 32 vectors, and each of them meets all 32 queries. These are **1,024 distances at once**." : `The same ${comma(all)} distances need only ${comma(many)} vectors now. The memory needs ${comma(m)} ms, so it's still the limit.`)
-            : (!step ? `A block has 8 warps, and each of them can have 32 other queries. So the table falls apart into 8 tables with the same ${COLS / 8} vectors.` : !f.done ? `The first warp loads the ${COLS / 8} vectors from the memory. The other seven find them in the **L1 cache**.` : `Now a vector from the memory gives 256 distances. The memory needs ${comma(m)} ms and the units need ${comma(units)} ms, so **the units are the limit**.`));
+      ui.setCaption(say(f));
     }
-    const player = film(fig, tour, 700, draw);
+    function say({ q, step, done }) {
+      const all = step === steps(q), times = Math.round(memory(q) / units);
+      if (q === 1) return !step ? "A row of this table belongs to a query, a column to a vector, and a point stands for their distance. **Four blocks** start at once, all of them with just one query."
+        : !all ? "All four blocks need the same 32 vectors, and yet every one of them loads these vectors for itself. A vector that we load therefore gives us **only one distance**."
+        : `We've loaded a vector again for every distance in the table. At this rate, the memory takes **${comma(times)} times** as long as the units.`;
+      if (q === 8) return !step ? "This time, a warp keeps eight queries in its registers rather than one."
+        : !all ? "The 32 vectors that we've just loaded meet all eight queries at once. This gives us eight distances for every vector."
+        : `Every vector now serves eight queries, which leaves us with an eighth of the loads. The memory still takes **${times} times** as long as the units.`;
+      if (q === 32) return !step ? "A warp has enough registers for **32 queries**. They stay there while the vectors come and go."
+        : !done ? "The warp loads 32 vectors and compares all of them with its 32 queries, which makes **1,024 distances** at once."
+        : `Every vector now serves 32 queries. We're getting closer, but the memory still takes **${times} times** as long as the units.`;
+      return !step ? "A block consists of eight warps, all with 32 queries of their own. The table falls apart into eight smaller ones, but they share **the same vectors**."
+        : !done ? "Only the first warp loads these vectors from the memory. The other seven find them in the **L1 cache** of their SM."
+        : "A vector from the memory now gives us 256 distances. For the first time, the memory is done before the units, meaning that **the units are the limit**.";
+    }
+    const player = film(fig, tour, 700, draw, say);
     tool = tools(ui).toggle("Queries in a batch", BATCH.map((q) => [q, comma(q)]), 1, (q) => change(player, part(q)));
     if (reduced.matches) player.go(player.frames.findIndex((f) => f.paper), true); else player.playWhenVisible();
   });
@@ -140,7 +151,7 @@
      query by one word of the vector. An order says which word a lane has in which step, so it's a list with 4 rows and 8 columns.
      Here, the numbers in the words are from 0 to 3, so that the products stay small. */
   register("any-order", (fig) => {
-    const ui = frame(fig, { title: "Does the order of the words matter?" });
+    const ui = frame(fig, { title: "A better order for the words" });
     const small = narrow(fig), W = small ? 430 : 860, PER = small ? 16 : 32, P = small ? 23.5 : 24.4, GX = small ? 52 : 74, CH = small ? 20 : 24, QY = small ? 14 : 16, VY = small ? 78 : 62, NEXT = small ? 29 : 0;
     const TOP = small ? 160 : 132, CW = small ? 47 : 79, RH = small ? 46 : 58, H = TOP + 4 * RH + (small ? 34 : 6), F = small ? 12.5 : 13, board = new Board(ui, W, H), show = facts(ui.stage);
     const LANE = ["#4f8df5", "#e34948", "#e0a522", "#2fb4d8"], r = rng(9), fill = () => range(32, () => range(4, () => Math.floor(r() * 4))), Q = fill(), X = fill();
@@ -195,16 +206,20 @@
       if (!small) text("tr", tx, ty + 62, wrong ? `the right one is ${RIGHT}` : "", { a: "middle", c: "is-ok" });
       board.draw(L, instant);
       const la = loads(a), lb = loads(b);
-      show([["loads for each lane", small ? `${la} + ${lb}` : `${la} for the query, ${lb} for the vector`], ["wrong pairs", wrong]]);
-      ui.setCaption(picked ? (() => { const i = a[picked[0]][picked[1]], j = b[picked[0]][picked[1]]; return `Lane ${picked[0]} multiplies word ${i} of the query by word ${j} of the vector in step ${picked[1]}. A word has four numbers, so this is ${nb(range(4, (e) => `${Q[i][e]} · ${X[j][e]}`).join(" + "))} = **${dot(i, j)}**.${i === j ? "" : " These two words don't belong together."}`; })()
-        : f.done === 0 ? "A query and a vector have 32 words each, and a word has 4 of the 128 numbers. **Four lanes** share them. The line below a word has the colour of its lane, and each line is one load."
-          : f.done < 8 ? "In each step, a lane multiplies one word of the query by one word of the vector. The matrix unit takes the words 0 to 3 in the first step, 4 to 7 in the next one, and so on."
-            : wrong ? `Only the query has the new order here. So ${wrong} of the 32 pairs are wrong, and the sum is ${total === RIGHT ? "only right by chance" : `**${total}** instead of ${RIGHT}`}.`
-              : f.o === "unit" ? `After 8 steps, all pairs are done, and the sum is ${total}. But the words of a lane are never next to each other in memory, so it needs **8 loads** for each vector.`
-                : f.o === "near" ? `Now a lane takes words that are next to each other, and **2 loads** with 16 bytes are enough. Other pairs meet in each step, but they're still the same pairs, so the sum is ${total} again.`
-                  : `This order is random. Each word still meets its partner, because the order is **the same in both**, and the sum is ${total} again.`);
+      show([["loads of a lane", small ? `${la} + ${lb}` : `${la} for the query, ${lb} for the vector`], ["wrong pairs", wrong]]);
+      ui.setCaption(say(f));
     }
-    const player = film(fig, scenes(), 700, draw), ui2 = tools(ui), mine = () => { picked = null; swap(player, [{ o: order, only, done: 8 }]); };
+    function say(f) {
+      const a = ORDER[f.o], b = f.only ? ORDER.unit : a, pairs = range(32, (i) => [a[i >> 3][i & 7], b[i >> 3][i & 7]]);
+      if (picked) { const [t, s] = picked, i = a[t][s], j = b[t][s]; return `In step ${s}, lane ${t} multiplies word ${i} of the query by word ${j} of the vector: ${nb(range(4, (e) => `${Q[i][e]} · ${X[j][e]}`).join(" + "))} = **${dot(i, j)}**.${i === j ? "" : " But these two words don't belong together."}`; }
+      if (!f.done) return "The query and the vector consist of 32 words with four numbers each. **Four lanes** share them, and the line under a word has the colour of its lane. An unbroken line is one load.";
+      if (f.done < 8) return "A lane multiplies one word of the query by the matching word of the vector in every step. The first step covers words 0 to 3, the next one words 4 to 7.";
+      if (pairs.some(([i, j]) => i !== j)) return `We've changed the order of the query but not that of the vector. Words now meet that don't belong together, and the sum is **${sum(pairs.map(([i, j]) => dot(i, j))) === RIGHT ? "only right by chance" : "wrong"}**.`;
+      if (f.o === "unit") return "The sum is right, but the words of a lane never lie next to each other in memory. Every one of them therefore takes **a load of its own**.";
+      if (f.o === "near") return "Now a lane takes four neighbouring words at a time, for which **two loads** are enough. The pairs meet in a different order, but they're still the same pairs with the same sum.";
+      return "Even a random order works. As long as the query and the vector are shuffled **in the same way**, every word still meets its partner.";
+    }
+    const player = film(fig, scenes(), 700, draw, say), ui2 = tools(ui), mine = () => { picked = null; swap(player, [{ o: order, only, done: 8 }]); };
     tool = {
       order: ui2.toggle("Order", [["unit", "every fourth word"], ["near", "next to each other"], ["random", "random"]], order, (o) => { if (o === "random") another(); order = o; mine(); }),
       only: ui2.toggle("New order for", [[false, "both"], [true, "only the query"]], only, (v) => { only = v; mine(); }),
@@ -219,7 +234,7 @@
      places is full. Then we take a better bound from the ones that have a place, and repeat the stage with the list from before. */
   register("bound-stages", (fig) => {
     let view = "any", k = 10, factor = 4, room = 32, F = null, bars = 1, player = null, shown = "";
-    const ui = frame(fig, { title: "How many vectors get through?", tabs: [["any", "Random order"], ["sorted", "Sorted vectors"]], tab: view, onTab: (v) => { view = v; const any = v === "any"; ks.el.hidden = fs.el.hidden = !any; rs.el.hidden = any; change(player, scenes()); } });
+    const ui = frame(fig, { title: "Vectors that get past the bound", tabs: [["any", "Random order"], ["sorted", "Sorted vectors"]], tab: view, onTab: (v) => { view = v; const any = v === "any"; ks.el.hidden = fs.el.hidden = !any; rs.el.hidden = any; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, X0 = small ? 67 : 78, X1 = W - 10, Y0 = 48, TALL = small ? 200 : 218, BASE = Y0 + TALL + (small ? 116 : 112), H = BASE + 8, T = small ? 12.5 : 13, N = 16384, FIRST = 64, TEN = 10, HIGH = 2.4, LOW = -10.4;
     const board = new Board(ui, W, H), show = facts(ui.stage), cloud = new Points(board, [0, 0, W, H], { palette: [mix("var(--vz-edge)", 38), mix("var(--vz-edge)", 95), GREEN, "var(--vz-bad)"], size: 1, arc: 0, ground: true });
     // The place of the vector i from left to right: each stage from m to 4m has the same width.
@@ -330,19 +345,25 @@
       const at = Math.min(stay, list.length) - 1;
       if (cut && at >= 0) { const x = barX(at) + PW / 2; L.push({ k: "kl", t: "line", x, y: BASE - 86, x2: x, y2: BASE + 4, c: "is-ok", w: 1.6, g: 0 }); text("kt", x + 6, BASE - 80, stay === 1 ? "the best one stays" : `the ${stay} best stay`, { a: "start", c: "is-ok is-strong" }); }
       board.draw(L, instant);
-      const size = f.end - f.begin, lost = any ? 0 : f.cand.length - f.fit.length;
-      if (any) { const sofar = f.all.slice(0, f.s + 1); show([["stages", `${f.s + 1} of ${f.all.length}`], ["vectors in the list", comma(sum(sofar.map((q) => q.cand.length)))], ["expected", comma(sum(sofar.map((q) => q.expected)))]]); } else show([["stage", `${f.s + 1} of 5`], ["better than the bound", comma(f.cand.length)], ["without a place", comma(lost)], ["repeats", f.again]]);
-      const best = k === 1 ? "The best one" : `The ${k} best`;
-      ui.setCaption(any ? (f.last && f.phase === "cut" ? `Of ${comma(N)} vectors, only **${comma(sum(f.all.map((q) => q.cand.length)))}** went to the list. If the bound comes from m vectors, the next one is better with a probability of about ${k} / m. So a stage that goes from m to ${factor}m vectors lets about ${factor === 2 ? k : nb(`${factor - 1} · ${k} = ${(factor - 1) * k}`)} of them through.`
-          : f.s === 0 ? (f.phase === "scan" ? `Each point is a vector, and the lower it is, the nearer it is to the query. There's no bound yet, so all ${FIRST} vectors of the first stage go to the list.` : `We sort the list. ${best} ${k === 1 ? "stays" : "stay"}, and ${k === 1 ? "its distance" : `the ${k === 32 ? "32nd" : `${k}th`} one`} is the **bound**: from now on, only vectors below this line are interesting.`)
-            : !f.cand.length ? (f.phase === "scan" ? `This stage has ${comma(size)} vectors, and **none** of them is better than the bound. So the list doesn't change.` : `No vector came into the list, so the bound stays where it is. The next stage is ${factor} times as large.`)
-            : f.phase === "scan" ? `This stage has ${comma(size)} vectors, and **${f.cand.length}** of them ${f.cand.length === 1 ? "is" : "are"} better than the bound. Only ${f.cand.length === 1 ? "this one goes" : "these go"} to the list.` : `${best} ${k === 1 ? "stays" : "stay"} again, and the bound moves down. The next stage is ${factor} times as large, but its bound is better, too.`)
-        : f.last ? `All five stages are done, with **${plural(f.again, "repeat")}**. The result is right in any case, and a longer list needs fewer repeats.`
-          : f.s === 0 && f.round === 0 ? `Here, each vector is better than all vectors before it, and the list has ${room} places.${lost ? ` So ${lost} vectors of the first stage don't find one (red).` : " The first stage still fits."}`
-            : f.s > 1 || f.round > 1 ? "This goes on in the same way: each stage **repeats** until the list has a place for every vector below the bound."
-            : lost ? `In this stage, ${comma(f.cand.length)} vectors were better than the bound, but only ${f.fit.length} found a place. The ten best of the list give **a better bound**, and we repeat the stage with it.` : `Now ${f.cand.length === 1 ? "the only vector" : `all ${f.cand.length} vectors`} below the bound ${f.cand.length === 1 ? "has" : "have"} a place, so this stage is done.`);
+      const lost = any ? 0 : f.cand.length - f.fit.length;
+      if (any) { const sofar = f.all.slice(0, f.s + 1); show([["stages", `${f.s + 1} of ${f.all.length}`], ["vectors that got through", comma(sum(sofar.map((q) => q.cand.length)))], ["expected", comma(sum(sofar.map((q) => q.expected)))]]); } else show([["stage", `${f.s + 1} of 5`], ["better than the bound", comma(f.cand.length)], ["without a place", comma(lost)], ["repeats", f.again]]);
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 700, draw);
+    function say(f) {
+      if (view === "any") {
+        const best = k === 1 ? "the best one" : `the best ${k}`;
+        if (f.last && f.phase === "cut") return `If the bound comes from m vectors, any other vector beats it with a probability of about ${k} / m. In a stage from m to ${factor}m, we can therefore expect **roughly ${(factor - 1) * k}** of them to get through.`;
+        if (!f.s) return f.phase === "scan" ? "A point is a vector, and the lower it lies, the nearer it is to the query. Since we don't have a bound yet, the whole first stage goes to the list." : `We sort the list and keep only ${best}. ${k === 1 ? "Its distance" : "The distance of the last one"} is our **bound**: from now on, only vectors under this line are of interest.`;
+        if (!f.cand.length) return "Nothing in this stage is better than the bound. The list simply stays as it is.";
+        return f.s === 1 ? `Only the vectors under the bound go to the list. We sort it again and keep ${best}, which gives us **a better bound** for the next stage.` : `Every stage is ${factor} times as large as the one before, but the bound gets better as well. Roughly the same number of vectors **gets past it** every time.`;
+      }
+      const lost = f.cand.length > f.fit.length;
+      if (f.last) return "All five stages are done, although some of them had to be repeated. The result is exact in any case, and a longer list would merely save us some of **these repeats**.";
+      if (!f.s && !f.round) return `What if every vector is better than all the ones before it? ${lost ? "The list is full at once, and the red ones of the first stage find no place in it." : "The first stage still fits into the list, but the next one won't."}`;
+      if (f.s > 1 || f.round > 1) return "The remaining stages work in the same way. We repeat them until the list has a place for **every vector** that beats the bound.";
+      return lost ? "The red vectors beat the bound but found no place in the list. However, the ten best in this list give us **a better bound**, with which we simply repeat the stage." : "This time, the list has a place for every vector that beats the bound. The stage is finished.";
+    }
+    player = film(fig, scenes(), 700, draw, say);
     const ui2 = tools(ui), ks = ui2.toggle("k", [[1, "1"], [10, "10"], [32, "32"]], k, (v) => { k = v; change(player, scenes()); }), fs = ui2.toggle("Each stage", [[2, "2 times as many"], [4, "4 times"], [16, "16 times"]], factor, (v) => { factor = v; change(player, scenes()); });
     const rs = ui2.toggle("Places in the list", [[32, "32"], [64, "64"], [128, "128"]], room, (v) => { room = v; change(player, scenes()); });
     rs.el.hidden = true;
@@ -355,7 +376,7 @@
      through 16 of them. It adds up in its registers, and only when the centroid changes, it adds the result to the sum. */
   register("sum-lists", (fig) => {
     let view = "atomic", many = 8, seed = 4, own = null, order = null, player = null;
-    const ui = frame(fig, { title: "How many atomic additions?", tabs: [["atomic", "One for each vector"], ["sort", "After a sort"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "Atomic additions for new centroids", tabs: [["atomic", "One per vector"], ["sort", "After a sort"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, P = small ? 25.4 : 25, X0 = small ? 12 : 16, T = small ? 12.5 : 13, ROW = small ? [38, 98, 158, 218] : [48, 122], BASE = small ? 386 : 340, H = BASE + 50, SQ = 22, HOT = BASE - (small ? 136 : 162);
     const board = new Board(ui, W, H), show = facts(ui.stage);
     const KIND = [["is-c5"], ["is-c0"], ["is-c2"], ["is-c6"], ["is-c3"], ["is-c1"], ["is-c4"], ["is-c7"]], look = (c) => ({ c: `${KIND[c % 8][0]}${c < 8 ? " is-f" : ""}`, tone: KIND[c % 8][1], g: 0 });
@@ -432,17 +453,19 @@
       }
       for (let c = 0; c < many; c++) text(`s${c}`, colX(c), BASE + 37, String(land[c]), { c: "is-num", f: small ? 13 : 14.5 });
       board.draw(L, instant);
-      show(sort ? [["atomic additions", atomics], ["vectors added in registers", Math.min(64, 4 * f.step)]] : [["atomic additions", atomics], ["waited for another one", waited]]);
-      const last = f.all && f.all.length;
-      ui.setCaption(sort ? (!f.sorted ? "Each square is a vector, and its number is its nearest centroid. These are the same 64 vectors as in the first view." : !f.step ? "We sort them by the numbers. Now the vectors of a centroid are next to each other, and each of **four warps** takes 16 of them."
-          : f.step < 17 ? "A warp goes through its piece and adds the vectors in its own registers. Only **when the number changes**, it adds the result to the sum in the memory."
-            : `The sums are the same as before, but we needed only **${last} atomic additions** for 64 vectors. In the chapter, a million vectors with 128 numbers need about 254,000 of them instead of 128 million.`)
-        : f.end ? `All 64 vectors are in the sums, with one atomic addition for each of them. ${waited} of them had to wait for another one. A real vector has 128 numbers, so it needs 128 atomic additions.`
-          : f.group == null ? `Each square is a vector, and its number is its nearest centroid. The new centroid is the mean of its vectors, so we need ${many} sums.`
-            : f.phase === 0 || !f.first ? "Eight lanes take the next eight vectors, and each one adds its vector to a sum in the memory. If several of them need **the same sum**, only one can add at a time, and the others wait (red)."
-              : "Now the others follow, one after the other. The more lanes have the same centroid, the longer this takes.");
+      show(sort ? [["atomic additions", atomics], ["vectors added in registers", Math.min(64, 4 * f.step)]] : [["atomic additions", atomics], ["had to wait", waited]]);
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 700, draw);
+    function say(f) {
+      if (view === "sort") return !f.sorted ? "These are the 64 vectors of the first view, still in their old order. The number on a square is the nearest centroid."
+        : !f.step ? "We sort them by their centroid, which puts vectors that belong together next to each other. **Four warps** share them, with 16 vectors for each."
+        : f.step < 17 ? "A warp adds up its vectors in its own registers. It only touches a sum in the memory **when the number changes**, or when it reaches the end of its piece."
+        : `The sums are the same as before, but ${f.all.length} atomic additions were enough. For the million vectors of the chapter, we get by with about 254,000 rather than 128 million.`;
+      if (f.end) return "That took an atomic addition for every vector, and some of them had to wait. A real vector makes this much worse: with 128 numbers, it requires **128 atomic additions**.";
+      if (f.group == null) return "A square is a vector, and its number is the nearest centroid. To find the means, we first add up the vectors of every centroid in **a sum of its own**.";
+      return f.phase === 0 || !f.first ? "Eight lanes add their vectors at the same time. If several of them need **the same sum**, only one can add while the others must wait (red)." : "The others follow one after the other. The more lanes share a centroid, the longer this takes.";
+    }
+    player = film(fig, scenes(), 700, draw, say);
     const ui2 = tools(ui);
     ui2.toggle("Centroids", [2, 4, 8, 16].map((n) => [n, String(n)]), many, (n) => { many = n; change(player, scenes()); });
     ui2.button("New order", () => { seed++; change(player, scenes()); });
@@ -456,7 +479,7 @@
   const SIZES = (([first, steps]) => { const D = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"; let s = +first; return [s, ...[...steps.matchAll(/~(..)|(.)/g)].map((m) => (s -= m[1] ? parseInt(m[1], 36) : D.indexOf(m[2])))]; })(REAL_SIZES.split("|"));
   register("list-sizes", (fig) => {
     let view = "all", lists = 256, mark = 0, player = null, tool = null, slider = null, shown = "";
-    const ui = frame(fig, { title: "How long is the list of a query?", tabs: [["all", "All lists"], ["groups", "Groups of 32"]], tab: view, onTab: (v) => { view = v; slider.el.hidden = v !== "all"; tool.el.hidden = v === "all"; mark = 0; change(player, scenes()); } });
+    const ui = frame(fig, { title: "Lists of very different sizes", tabs: [["all", "All lists"], ["groups", "Groups of 32"]], tab: view, onTab: (v) => { view = v; slider.el.hidden = v !== "all"; tool.el.hidden = v === "all"; mark = 0; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 378 : 398, T = small ? 12.5 : 13, X0 = small ? 46 : 60, X1 = W - 8, TOP = 16, BASE = H - 34, MOST = 3900, N = SIZES.length, ALL = sum(SIZES), MEAN = ALL / N, SEEN = sum(SIZES.map((s) => s * s)) / ALL, QUERIES = 10240;
     const board = new Board(ui, W, H), show = facts(ui.stage), CELL = ["var(--vz-c1)", "var(--vz-c2)", "var(--vz-c3)"], light = (c) => mix(c, 88);
     const X = (list) => X0 + ((X1 - X0) * list) / N, Yv = (v) => BASE - ((BASE - TOP) * v) / MOST;
@@ -509,17 +532,8 @@
         // The thin line of the marked list goes behind these words.
         text("tm", X1, Yv(MEAN) + 12, `average of all lists: ${comma(MEAN)}`, { a: "end", c: "is-strong is-over" });
         if (n) text("ts", X1, Yv(now) - 12, `average for ${n === 10 ? "these" : "the"} queries: ${comma(now)}`, { a: "end", c: "is-c5 is-strong is-over" });
-        show(mark ? [["vectors in this list", comma(SIZES[mark - 1])], ["queries", hits[mark - 1]], ["queries for each list, on average", fixed(QUERIES / N, 0)]] : [["queries", comma(n)], ["average of all lists", comma(MEAN)], ["average for a query", n ? comma(now) : "–"]]);
-        const times = mark ? SIZES[mark - 1] / MEAN : 0;
-        const hit = mark && hits[mark - 1], hope = QUERIES / N * times, here = `so we expect about ${fixed(hope, hope < 1 ? 1 : 0)} of the ${comma(QUERIES)} queries here, and ${hit ? comma(hit) : "none"} ${hit > 1 ? "land" : "lands"} in it`;
-        ui.setCaption(mark ? `List ${comma(mark)} ${times < 0.01 ? `has only **${plural(SIZES[mark - 1], "vector")}**, and the average list has ${comma(MEAN)}. ${hit ? comma(hit) : "None"} of the ${comma(QUERIES)} queries ${hit > 1 ? "land" : "lands"} in it.`
-            : times < 0.95 ? `has only **${fixed(100 * times, 0)} %** of the vectors of an average list, ${here}.`
-              : times < 1.05 ? `is about as long as the average list, ${here}.`
-                : `has **${fixed(times, 1)} times** as many vectors as the average list, ${here}. Each of them has to look at ${fixed(times, 1)} times as many vectors.`}`
-          : !n ? `These are the sizes of the 1,024 lists of the chapter. If all lists had the same size, each of them would have ${comma(MEAN)} vectors. But the longest one has ${comma(SIZES[0])}.`
-            : n === 10 ? "A query is near some vector, and it looks into the list of this vector. The area of all columns is a million vectors, so a query can land **anywhere in this area**."
-              : n < QUERIES ? "A long list has more area than a short one, so more queries land in it."
-                : `A list of a query has ${comma(now)} vectors on average, not ${comma(MEAN)}. So the search has to look at **${fixed(100 * (SEEN / MEAN - 1), 0)} % more vectors** than with lists of the same size.`);
+        show(mark ? [["vectors in this list", comma(SIZES[mark - 1])], ["queries", hits[mark - 1]], ["queries per list on average", fixed(QUERIES / N, 0)]] : [["queries", comma(n)], ["average of all lists", comma(MEAN)], ["average for a query", n ? comma(now) : "–"]]);
+        ui.setCaption(say(f));
       } else {
         const { count } = f, p = pictures.get(count), extra = most - p.ex.length, x = [...p.x, ...p.ex, ...Array(extra).fill(p.ex[0])], y = [...p.y, ...p.ey, ...Array(extra).fill(p.ey[0])], c = [...p.c, ...Array(most).fill(4)], size = [...p.x.map(() => 0.82 * DOT), ...p.ex.map(() => 0.74 * DOT), ...Array(extra).fill(0)];
         if (shown !== "groups") columns.set({ ends: [-9, -9, -9, -9] });
@@ -533,15 +547,27 @@
           L.push({ k: `bt${n}`, t: "area", x: bx, y: by, w: full, h: 9, r: 4, c: "is-soft" }, { k: `bb${n}`, t: "area", x: bx, y: by, w: Math.max(2, full * s * 4), h: 9, r: 3, c: "is-bad bd-solid", o: on ? 1 : 0.4 });
         });
         show([["lists in the picture", p.size.length], ["vectors", comma(VEC)], ["empty places", `${comma(p.ex.length)} of ${comma(32 * p.groups)}`]]);
-        const each = 1e6 / count;
-        ui.setCaption(count === 256 ? `Each colour is a list, and each row is a **group** with 32 places for the 32 lanes. Only the last group of a list has empty places (red). With 256 lists, there are only ${word(p.size.length)} lists in the picture.`
-          : count === 1024 ? "Now the same vectors are in more lists. The last group of a list has about 15 empty places on average, however long the list is. With 1,024 lists, this is **1.5 %** of all places."
-            : count === 4096 ? "With 4,096 lists, we look at fewer vectors that aren't near the query. But **6 %** of the places are empty, and a warp calculates distances for them, too."
-              : `With 16,384 lists, a list has only ${fixed(each, 0)} vectors on average. So **${fixed(100 * share(count), 0)} %** of the places are empty, and a warp calculates distances for them, too.`);
+        ui.setCaption(say(f));
       }
       board.draw(L, instant);
     }
-    player = film(fig, scenes(), 700, draw);
+    function say(f) {
+      if (view === "groups") return f.count === 256 ? "Every colour is a list, and every row is a **group** with 32 places, one for each lane. Only the last group of a list has empty places (red). With lists this long, there are hardly any."
+        : f.count === 1024 ? "The same vectors are now in more lists. The last group of a list has about 15 empty places on average, no matter how long the list is. That's still just **1.5 %** of all places."
+        : f.count === 4096 ? "With 4,096 lists, we look at fewer vectors that are far from the query. In return, **6 %** of the places are empty, and a warp calculates distances for these as well."
+        : `With 16,384 lists, an average list has only ${fixed(1e6 / f.count, 0)} vectors left. The empty places now make up **${fixed(100 * share(f.count), 0)} %** of all places, and their distances are wasted work.`;
+      if (mark) {
+        const times = SIZES[mark - 1] / MEAN, hit = hits[mark - 1], hope = (QUERIES / N) * times, many = fixed(hope, hope < 1 ? 1 : 0), name = `List ${comma(mark)}`, expect = `We'd therefore expect about ${many} ${many === "1" ? "query" : "queries"} here, and ${hit ? comma(hit) : "none"} landed in it.`;
+        if (times < 0.01) return `${name} contains only **${plural(SIZES[mark - 1], "vector")}**. With so little area, it's ${hit ? `almost a surprise that ${hit === 1 ? "a query" : `${hit} queries`} landed in it` : "no surprise that not a single query landed in it"}.`;
+        if (times < 0.95) return `${name} contains only **${fixed(100 * times, 0)} %** as many vectors as an average list. ${expect}`;
+        if (times < 1.05) return `${name} is about as long as the average list. ${expect}`;
+        return `${name} contains **${fixed(times, 1)} times** as many vectors as an average list. This costs us twice: we expect about ${many} queries rather than ${fixed(QUERIES / N, 0)}, and all of them must look at more vectors.`;
+      }
+      if (!f.n) return `These are the sizes of our 1,024 lists. An average list contains ${comma(MEAN)} vectors, but the longest one has nearly four times as many.`;
+      if (f.n === 10) return "A query lies near some vector and looks into the list of this vector. Since the columns together represent all million vectors, a query can land **anywhere in their area**.";
+      return f.n < QUERIES ? "A longer list takes up more of this area, which means that more queries land in it." : `The average list of a query is longer than the average of all lists. We therefore look at **${fixed(100 * (SEEN / MEAN - 1), 0)} % more vectors** than with lists of equal size.`;
+    }
+    player = film(fig, scenes(), 700, draw, say);
     const ui2 = tools(ui);
     slider = ui2.slider("List", { min: 0, max: N, value: 0, format: (v) => (v ? comma(v) : "none") }, (v) => { mark = v; player.pause(); player.touched = true; if (player.i < HAVE.length - 1) player.go(HAVE.length - 1, false); else draw(player.frames[player.i], false); });
     tool = ui2.toggle("Lists", choices.map((n) => [n, comma(n)]), lists, (n) => { player.pause(); player.touched = true; player.go(choices.indexOf(n), false); });
@@ -626,7 +652,7 @@
      view, a block takes a row and loads each of its lists alone. In the second one, the pairs are sorted by the list. */
   register("turned-lists", (fig) => {
     let view = "rows", probes = 3, player = null, held = -1;
-    const ui = frame(fig, { title: "How often do we load each list?", tabs: [["rows", "A block for each query"], ["columns", "A block for each list"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "Two ways to share the lists", tabs: [["rows", "A block per query"], ["columns", "A block per list"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, MW = small ? 430 : 396, MH = small ? 270 : 380, TX = small ? 34 : 440, TY = small ? 316 : 40, TW = W - TX - 6, R = small ? 8.6 : 11.7, H = small ? TY + 24 * R + 66 : 396, T = small ? 12.5 : 13, N = 2500, LISTS = 16, QUERIES = 24;
     const board = new Board(ui, W, H), show = facts(ui.stage), r = rng(21);
     const P = groups(r, N, MW, MH, [[0.2, 0.2, 34, 22, 0.4, 5], [0.55, 0.16, 40, 18, -0.2, 4], [0.84, 0.3, 24, 34, 0.2, 4], [0.24, 0.55, 30, 40, 0.5, 6], [0.58, 0.5, 34, 30, 0, 6], [0.82, 0.72, 30, 34, -0.4, 4], [0.48, 0.84, 44, 18, 0.1, 5], [0.14, 0.86, 22, 20, 0, 2]].map(([x, y, a, b, t, s]) => [x, y, small ? 1.05 * a : a, small ? 0.75 * b : b, t, s]), 0.08);
@@ -682,7 +708,7 @@
       // How many vectors come from the memory: the present view so far, and the other one in the end.
       const all = loads(), now = sum(jobs.map((j) => clamp(f.at - j.from, 0, size[j.c]))), BY = TY + 24 * R + (small ? 35 : 36), x0 = small ? 147 : TX + 148, full = W - x0 - (small ? 56 : 60), scale = full / Math.max(all[0], 1);
       text("bh", x0, BY - (small ? 17 : 18), "vectors loaded", { c: "is-c0" });
-      [["a block for each query", 0], ["a block for each list", 1]].forEach(([name, i]) => {
+      [["a block per query", 0], ["a block per list", 1]].forEach(([name, i]) => {
         const mine = (i === 0) === rowsView, v = mine ? now : all[i], y = BY + i * (small ? 20 : 19);
         text(`bn${i}`, x0 - 10, y, name, { a: "end", c: mine ? "is-strong" : "" });
         L.push({ k: `bt${i}`, t: "area", x: x0, y: y - 5, w: full, h: 10, r: 4, c: "is-soft" }, { k: `bb${i}`, t: "cell", x: x0 + Math.max(1, v * scale) / 2, y, w: Math.max(1, v * scale), h: 10, r: 3, c: "is-c0 is-f is-thin", g: 0, o: mine ? 1 : 0.35, time: f.time || 0.4 });
@@ -690,16 +716,21 @@
       });
       board.draw(L, instant);
       show([["pairs", pairs.length], ["vectors", comma(N)], ["loaded", comma(now)]]);
-      const ratio = fixed(all[0] / all[1], 1);
-      ui.setCaption(held >= 0 && rowsView ? `Query ${held} looks into its ${probes === 1 ? "nearest list" : `${word(probes)} nearest lists`} now. All queries together need ${comma(all[0])} vectors if each block loads the lists of its query, and ${comma(all[1])} if each list is loaded once.`
-        : rowsView ? (!f.at ? `Each of the 24 queries (blue) looks into its ${probes === 1 ? "nearest list" : `${word(probes)} nearest lists`}. In the table, a row is a query and a column is a list, so each piece is **a pair of both**.`
-          : !f.end ? "Four blocks take one query after the other. A block loads the vectors of its lists **for a single query**, and at the same time, other blocks may load the same list."
-            : `We've loaded ${comma(all[0])} vectors, but there are only ${comma(N)}. Each list has been loaded again for each of its queries.`)
-          : !f.stacked ? `These are the same ${pairs.length} pairs of a query and a list, in the order of the queries.` : !f.at ? "Now we **sort the pairs by their list**. All queries of a list are together, and the blue edges show how many it has."
-            : !f.end ? "A block takes a whole list with all its queries, so its vectors come from the memory **only once**." : `We've loaded ${comma(all[1])} vectors, and a block for each query needs ${ratio} times as many. In the chapter, 10,240 queries with 8 lists each are 81,920 pairs, so each of the 1,024 lists has 80 queries on average.`);
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 700, draw);
-    tools(ui).slider("Lists for each query", { min: 1, max: 6, value: probes }, (v) => { probes = v; held = -1; change(player, scenes(), 0); });
+    function say(f) {
+      const all = loads();
+      if (view === "rows") return held >= 0 ? `You've moved query ${held}. With a block for every query, we now load ${comma(all[0])} vectors in all, compared to ${comma(all[1])} if we load every list only once.`
+        : !f.at ? `The 24 queries (blue) all look into their ${probes === 1 ? "nearest list" : `${word(probes)} nearest lists`}. A row of the table is a query and a column is a list, which makes every piece **a pair of the two**.`
+        : !f.end ? "A block takes one query and loads the vectors of all its lists, just for this query. Meanwhile, another block may well be loading **the same list**."
+        : `We've loaded **${fixed(all[0] / N, 1)} times** as many vectors as there are, since a list was loaded again for every one of its queries.`;
+      return !f.stacked ? "These are the same pairs of a query and a list, still in the order of the queries."
+        : !f.at ? "Now we **sort the pairs by their list**. All queries of a list end up together, and the blue edges show how many there are."
+        : !f.end ? "A block takes a whole list along with all its queries. The vectors of this list come from the memory **only once**."
+        : `No list was loaded twice this time. A block for every query would load ${fixed(all[0] / all[1], 1)} times as much. In the chapter, the gap is far wider, with **80 queries** for a list on average.`;
+    }
+    player = film(fig, scenes(), 700, draw, say);
+    tools(ui).slider("Lists per query", { min: 1, max: 6, value: probes }, (v) => { probes = v; held = -1; change(player, scenes(), 0); });
     board.drag((k, x, y, phase) => {
       const i = +k.slice(1);
       if (phase === "end") { held = -1; swap(player, scenes()); return; }
@@ -718,7 +749,7 @@
      the codebook is one of the 8 numbers of a centroid. */
   register("two-tables", (fig) => {
     let view = "tables", many = 32, player = null, shown = "";
-    const ui = frame(fig, { title: "How many look-ups do we need?", tabs: [["tables", "A table for each query"], ["book", "One codebook for all"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "Look-ups for the code of a vector", tabs: [["tables", "A table per query"], ["book", "One codebook for all"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, T = small ? 12.5 : 13, PARTS = 16, CENTROIDS = 256, RH = small ? 14 : 15, Y0 = small ? 36 : 38, TX = small ? 34 : 66, CW = small ? 1.04 : 2.14, TW = CENTROIDS * CW, PX = TX + TW + (small ? 7 : 18), SQ = small ? 5 : 7, QX = small ? 366 : 742, BY = Y0 + PARTS * RH + 62, H = BY + 38;
     const board = new Board(ui, W, H), show = facts(ui.stage), LEVELS = 16, shades = (c) => range(LEVELS, (i) => mix(c, 10 + (90 * i) / (LEVELS - 1), c === ORANGE ? "#f1f5f9" : "var(--vz-node)")), cloud = new Points(board, [TX, Y0, TW, PARTS * RH], { palette: [...shades(GREEN), ...shades(ORANGE)], size: small ? 1.25 : 2.05, arc: 0, ground: true });
     const r = rng(12), wave = range(PARTS * 8, () => [1 + Math.floor(3 * r()), 2 * Math.PI * r(), 3 + 4 * r()]), book = range(PARTS, (p) => range(CENTROIDS, (c) => range(8, (d) => { const [f, a, s] = wave[8 * p + d]; return clamp(Math.round(7.5 + s * Math.sin((2 * Math.PI * f * c) / CENTROIDS + a) + 1.6 * gauss(r)), 0, 15); })));
@@ -765,8 +796,8 @@
       if (ended) for (let j = 0; j < many; j++) L.push({ k: `w${j}`, t: "line", x: PX + 8 * SQ + 3, y: Y0 + (PARTS * RH) / 2 + (qy(j) - Y0 - (PARTS * RH) / 2) * 0.85, x2: QX - 4, y2: qy(j), c: "is-c5", w: 1.1, o: 0.6, g: 0, start: [PX + 8 * SQ + 3, Y0 + (PARTS * RH) / 2], time: 0.4 });
       // The limits: clocks of an SM for each distance.
       const v = clocks(many), x0 = small ? 146 : 176, unit = (W - x0 - (small ? 44 : 60)) / 2.2;
-      text("bh", x0, BY - 17, small ? "clocks for each distance" : "clocks of an SM for each distance");
-      ["a table for each query", "one codebook for all"].forEach((name, i) => {
+      text("bh", x0, BY - 17, small ? "clocks per distance (calculated)" : "clocks of an SM per distance (calculated)");
+      ["a table per query", "one codebook for all"].forEach((name, i) => {
         const y = BY + 2 + i * 21, w = unit * v[i], mine = (i === 0) === tables, better = v[i] <= v[1 - i];
         text(`bn${i}`, x0 - 10, y, name, { a: "end", c: mine ? "is-strong" : "" });
         L.push({ k: `bt${i}`, t: "area", x: x0, y: y - 6, w: unit * 2.2, h: 12, r: 4, c: "is-soft" }, { k: `bb${i}`, t: "cell", x: x0 + w / 2, y, w, h: 12, r: 3, c: `${i ? "is-c0" : "is-c2"} is-f is-thin`, g: better ? 0.12 : 0, o: better ? 1 : 0.5 });
@@ -775,15 +806,20 @@
       board.draw(L, instant);
       const looks = tables ? 16 * done : f.step ? 16 : 0;
       show([["queries", many], ["look-ups", comma(looks)], ["in the shared memory", tables ? `${comma(16 * many)} KB for the tables` : "32 KB for the codebook"]]);
-      const verdict = v[1] < v[0] ? `With ${plural(many, "query", "queries")}, one codebook for all is better: ${fixed(v[1], 2)} clocks for each distance instead of 1.` : `With ${many === 1 ? "a single query" : "two queries"}, the tables are better, because the vector takes 2 clocks and gives only ${many === 1 ? "one distance" : "two distances"}.`;
-      ui.setCaption(tables ? (f.last && f.step ? `${many === 1 ? "The query needs 16 look-ups" : `Each of the ${many} queries needs its own 16 look-ups`}, so 16 lanes that can load in a clock give one distance. ${verdict} These numbers are limits by arithmetic, not measurements.`
-          : !f.step && !f.q ? "The code of a vector has 16 numbers, one for each part. The table of a query has the distances from its parts to all centroids. The stronger the green, **the nearer the centroid**."
-            : !f.q ? "Each number of the code picks one place in its row. The sum of these 16 numbers is the distance." : "The next query has another table. The code picks the same places, but there are other numbers, so we need **16 more look-ups**.")
-        : f.step === 0 ? "The codebook has the centroids themselves, with 8 numbers each. They don't depend on the query, so **all queries can use the same codebook**."
-          : f.step === 1 ? "The code picks 16 centroids. Next to each other, they're a vector with 128 numbers, and it's in the registers now."
-            : `The matrix unit multiplies this vector by ${many === 1 ? "the query" : many === 2 ? "both queries at once" : `all ${many} queries at once`}, without any more look-ups. ${verdict} These numbers are limits by arithmetic, not measurements.`);
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 700, draw);
+    function say(f) {
+      const v = clocks(many), times = v[0] / v[1];
+      if (view === "tables") {
+        if (f.last && f.step) return `The shared memory gives us 16 numbers in a clock, which is just enough for one distance. ${times > 1 ? `With one codebook for all ${many} queries, we could get **${fixed(times, 1)} times** as many at best.` : "One codebook for all only pays off if there are more queries."}`;
+        if (f.q) return "The next query has a table of its own. The code picks the same places, but the entries are different ones, which costs us **16 more look-ups**.";
+        return f.step ? "Every number of the code picks one place in its row. The sum of these 16 entries is the distance." : "The code of a vector has 16 numbers, one for each part. The table of a query holds the distances from its parts to all centroids, with a strong green for **the near ones**.";
+      }
+      if (!f.step) return "The codebook contains the centroids themselves, with 8 numbers for each. None of this depends on the query, which means that **all queries can share it**.";
+      if (f.step === 1) return "The code picks 16 centroids. Next to each other, they form a whole vector with 128 numbers, which is now in the registers.";
+      return `The matrix unit multiplies this vector by ${many === 1 ? "the query" : many === 2 ? "both queries" : `all ${many} queries`} without any further look-ups. ${times > 1 ? `At best, this gives us **${fixed(times, 1)} times** as many distances in the same time.` : "With so few queries, loading the vector still costs more than it saves."}`;
+    }
+    player = film(fig, scenes(), 700, draw, say);
     tools(ui).slider("Queries", { min: 1, max: 32, value: many }, (v) => { many = v; swap(player, scenes()); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
@@ -849,7 +885,7 @@
      into parts, like the real one of the chapter. */
   register("warp-walk", (fig) => {
     let from = "list", places = 16, player = null;
-    const ui = frame(fig, { title: "Where should the search begin?" });
+    const ui = frame(fig, { title: "The start of a search" });
     const small = narrow(fig), W = small ? 430 : 860, MH = small ? 290 : 300, N = small ? 210 : 420, T = small ? 12.5 : 13, K = 5, FIRST = 8, QUERIES = 400, FULL = small ? 90 : 120, BASE = MH + 98, HIGH = 54, H = BASE + 6;
     const board = new Board(ui, W, H), show = facts(ui.stage), P = islands(rng(small ? 6 : 11), N, W, MH, small ? SLIM : WIDE, small ? 9 : 10.4), near = neighbours(P, 16), G = reversed(P.map((_, v) => fewest(near, v, 8)), 8), part = parts(G), { C, members } = lists(P, small ? 12 : 20, rng(small ? 7 : 12));
     let q = small ? [330, 57] : [406, 249], luck = small ? 8 : 2;
@@ -923,14 +959,20 @@
       });
       board.draw(L, instant);
       show([["steps", f.done], ["distances", f.seen], ["seen before", f.old], [`recall@5 for ${QUERIES} queries`, f.end ? fixed(average(), 2) : "–"]]);
-      const found = f.goal.filter((v) => place.get(v) < K).length, lost = f.goal.filter((v) => !(place.get(v) < K)), here = new Set(seen.map((e) => part[e[0]])), apart = lost.every((v) => !here.has(part[v])), more = { 8: " In the plane, 8 places are enough for this. The vectors of the chapter have 128 numbers, and with them, the recall goes up from 0.953 with 16 places to 0.988 with 32.", 32: " In the plane, 16 places would be enough, too. But for the vectors of the chapter, the recall goes up from 0.953 with 16 places to 0.988 with 32." }[places] || "";
-      ui.setCaption(f.end ? (found === K ? `All ${places} vectors in the list have been expanded, so the search is finished. It has found **all five nearest vectors** with ${f.seen} distances.${from === "random" ? ` This time, one of the random vectors was in the right part. But for ${QUERIES} queries, the search finds only ${fixed(100 * average(), 0)} % of the neighbours.` : more}`
-          : `The search has found ${found ? `only ${word(found)}` : "none"} of the five nearest vectors${apart ? `. The ${found ? "others" : "right ones"} (red) are in another part of the graph, and **no edge goes there**.` : ", and the others are missing (red)."}${from === "random" ? " In the graph of the chapter, only 3.2 % of the vectors are in the right part on average, so 32 random vectors often miss it." : ""}`)
-        : !f.step ? (from === "list" ? `The warp begins with ${word(f.starts.length)} vectors from the list of the centroid (turquoise) that's **nearest to the query** (blue). They get a distance and go into the warp's own list, the best one first.` : "Now the warp begins with **eight random vectors**. They get a distance and go into its list, the best one first.")
-          : f.step === 1 ? `The best vector in the list is **expanded**, which means that the warp looks at its 8 neighbours. ${f.fresh.length === 8 ? "All of them are" : `${word(f.fresh.length, true)} of them ${f.fresh.length === 1 ? "is" : "are"}`} new, so they get a distance, and the good ones go into the list.`
-            : "The next one is always the best vector that hasn't been expanded yet. The grey edges go to neighbours that the warp **has already seen**, so it doesn't calculate their distances again.");
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 700, draw);
+    function say(f) {
+      if (!f.step) return `${from === "list" ? `The warp starts from ${word(f.starts.length)} vectors in the list of the nearest centroid (turquoise).` : "Now the warp starts from **eight random vectors**."} Their distances to the query (blue) decide on their order in the warp's own list.`;
+      if (!f.end) return f.step === 1 ? "The best vector in the list is **expanded**: the warp looks at its 8 neighbours, calculates the distances of the new ones and puts the best of them into the list." : "The warp goes on with the best vector that hasn't been expanded yet. The grey edges lead to neighbours that it **has already seen**, which saves us their distances.";
+      const five = new Set(f.list.slice(0, K).map((e) => e[1])), lost = f.goal.filter((v) => !five.has(v)), found = K - lost.length, seen = new Set([...f.tree].slice(0, f.seen).map((e) => part[e[0]])), apart = lost.every((v) => !seen.has(part[v]));
+      if (!lost.length) return from === "random" ? `This time we were lucky: one of the random vectors lay in the right part of the graph. The recall for ${QUERIES} queries shows that this **often isn't the case**.`
+        : places === 8 ? "In the plane, 8 places are enough to find **all five nearest vectors**. With the 128 numbers of the chapter, the recall rises from 0.953 with 16 places to 0.988 with 32."
+        : places === 32 ? "We've found **all five nearest vectors**, but in the plane 16 places would do as well. With the 128 numbers of the chapter, the longer list raises the recall from 0.953 to 0.988."
+        : "Every vector in the list has been expanded, which ends the search. It found **all five nearest vectors** without looking at most of the others.";
+      if (apart && from === "random") return `The random vectors missed the part of the graph ${found ? "with the red ones" : "in which the right ones lie (red)"}, and **no edge leads there**. In the chapter, the right part has just 3.2 % of all vectors on average.`;
+      return `The search has found ${found ? `only ${word(found)}` : "none"} of the five nearest vectors. ${apart ? `The ${found ? "others" : "right ones"} (red) lie in another part of the graph, and **no edge leads there**.` : `It never came across the ${found ? "others" : "right ones"} (red), although it did visit their part of the graph.`}`;
+    }
+    player = film(fig, scenes(), 700, draw, say);
     const ui2 = tools(ui);
     ui2.toggle("Begin with", [["list", "the nearest list"], ["random", "random vectors"]], from, (v) => { if (v === from && v === "random") luck++; from = v; change(player, scenes()); });
     ui2.toggle("Places", [8, 16, 32].map((n) => [n, String(n)]), places, (n) => { places = n; change(player, scenes()); });
@@ -949,7 +991,7 @@
      The film inserts four results, and then the reader can insert others. The table at the bottom shows what one lane calculates. */
   register("register-list", (fig) => {
     let player = null, look = -1, value = 50, ids = 0;
-    const ui = frame(fig, { title: "How does a result get into the list?" });
+    const ui = frame(fig, { title: "A sorted list in the registers" });
     const small = narrow(fig), LANES = small ? 16 : 32, W = small ? 430 : 860, T = small ? 12.5 : 13, X0 = small ? 36 : 56, SLOT = (W - X0 - (small ? 8 : 18)) / LANES, BASE = small ? 134 : 166, TALL = small ? 122 : 154, H = BASE + 142, board = new Board(ui, W, H), show = facts(ui.stage);
     const steps = shuffle(range(LANES - 1, (i) => (small ? 5 + (i % 5 > 1) + (i % 5 > 3) : 2 + (i % 9 > 3) + (i % 9 > 6))), rng(4)), X = (i) => X0 + SLOT * (i + 0.5), high = (d) => 3 + ((TALL - 9) * d) / 99, RX = small ? 14 : 24;
     let d = 9;
@@ -996,7 +1038,7 @@
       L.push({ k: "on", t: "area", x: X(i) - SLOT / 2, y: BASE - TALL - 3, w: SLOT, h: TALL + 57, r: 5, c: "is-line is-strong", g: 0 });
       // Below the lanes: which of them do the same.
       const group = (k, a, b, s, c) => { if (b <= a) return; const xa = X0 + a * SLOT + 3, xb = X0 + b * SLOT - 3, wide = s.length * T * 0.5; L.push({ k: `g${k}`, t: "line", x: xa, y: BASE + 57, x2: xb, y2: BASE + 57, c: c.replace(" is-strong", ""), w: 3, g: 0 }); if (xb - xa > wide - (b - a === 1 ? 60 : 0)) text(`gt${k}`, clamp((xa + xb) / 2, wide / 2, W - wide / 2), BASE + 71, s, { c }); };
-      if (none) group("s", 0, LANES, small ? "smaller than r, so they all stay" : "all lanes have a smaller number, so they all stay", "is-c2");
+      if (none) group("s", 0, LANES, small ? "no larger number, no change" : "no lane has a larger number, and nothing changes", "is-c2");
       else { group("s", 0, at, small ? (at < 2 ? "stays" : "they stay") : "smaller than r: they stay", "is-c2"); group("r", at, at + 1, small ? "r" : "takes r", "is-c2 is-strong"); group("m", at + 1, LANES, small ? "take the one on the left" : "larger than r: they take the number of their left neighbour", "is-c3"); }
       // What the chosen lane calculates.
       const mine = old[i].d, before = i ? old[i - 1].d : null, larger = mine > it.d, room = i > 0 && before > it.d, next = larger ? (room ? before : it.d) : mine, yes = (b) => (b ? "yes" : "no"), COLS = [["before", before ?? "–", "is-c3"], ["mine", mine, ""], ["r", it.d, "is-c2"], ["mine > r", yes(larger), ""], ["before > r", i ? yes(room) : "–", ""], [small ? "new" : "new number", next, larger && room ? "is-c3" : "is-c2"]], AT = small ? [94, 146, 188, 244, 322, 394] : [232, 318, 392, 486, 612, 752];
@@ -1004,14 +1046,21 @@
       COLS.forEach(([name, v, c], j) => { const wide = small ? (j < 3 ? 34 : 46) : 62; text(`h${j}`, AT[j], BASE + 101, name, { c: "is-num", f: T }); L.push({ k: `v${j}`, t: "cell", x: AT[j], y: BASE + 124, w: wide, h: small ? 21 : 24, r: 5, s: String(v), f: small ? 12.5 : 14.5, c: j === 5 ? `${c} is-f` : c, g: j === 5 ? 0.1 : 0 }); });
       board.draw(L, instant);
       show([["insertions", after ? f.n : f.n - 1], ["lanes that changed", f.all ?? (after ? f.moved : 0)]]);
-      const rest = LANES - 1 - at;
-      ui.setCaption(f.own ? (none ? "All lanes have a smaller number, or the same one. So **nothing changes**, and the result is left out." : !after ? `Lane ${at} is the first one with a larger number, so it will take r.${rest > 1 ? ` The ${rest} lanes after it take the number of their left neighbour.` : rest ? " The lane after it takes the number of its left neighbour." : ""}` : `Lane ${at} has taken r${rest ? `, and ${rest === 1 ? "the last lane has taken the number of its left neighbour" : `the ${rest} lanes after it have taken the number of their left neighbour`}` : ""}. The last number has dropped out, and all of this was **one step**.`)
-        : f.n === 1 ? (kind === "compare" ? `Each lane has one place of the sorted list${small ? " (the picture has 16 lanes, and a real warp has 32)" : ""}. A new result r comes, and **all lanes compare it** with their own number at the same time.` : kind === "send" ? "The lanes with a larger number (yellow) have to make room. With `__shfl_sync`, each lane gets the number of the lane on its left." : `The first of these lanes takes r, the others take the number that they got, and the last number drops out. A single thread would have to write ${f.moved} numbers one after the other, but this is **only one step**.`)
-          : f.n === 2 ? (!after ? "The next result is better than the whole list, so all lanes have a larger number." : "Lane 0 takes r, and all others take the number of their left neighbour. This is still only one step.")
-            : f.n === 3 ? (!after ? "This result is better than the last one, but worse than all others." : "Only the last lane changes. It takes r, and its old number drops out.")
-              : "This result is worse than the whole list, so nothing changes. Most of the new vectors are like this. So a warp asks with `__ballot_sync` first, and leaves them out.");
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 700, draw);
+    function say({ at, kind, n, own, moved }) {
+      const rest = LANES - 1 - at;
+      if (own && at < 0) return "All lanes have a smaller number, or the same one. **Nothing changes**, and the result is left out.";
+      if (own && kind !== "new") return `Lane ${at} is the first one with a larger number, which means that it will take r.${rest > 1 ? " All lanes after it will take the number of their left neighbour." : rest ? " The last lane will take the number of its left neighbour." : ""}`;
+      if (own) return `Lane ${at} now has r${rest ? `, and ${rest > 1 ? "all lanes after it have" : "the last lane has"} the number from the left` : ""}. The last number dropped out, and all of this took **one step**.`;
+      if (n === 1) return kind === "compare" ? `Every lane has one place of the sorted list${small ? " (16 lanes here, 32 in a real warp)" : ""}. A new result r arrives, and **all lanes compare it** with their own number at once.`
+        : kind === "send" ? "The lanes with a larger number (yellow) must make room for r. With `__shfl_sync`, every lane gets the number of its left neighbour."
+        : `The first of these lanes takes r and the others the number from their left, with the last one dropping out. A single thread would write ${moved} numbers for this. A warp needs **only one step**.`;
+      if (n === 2) return "This result beats the whole list. It goes to lane 0 and all other numbers move to the right, which is still **only one step**.";
+      if (n === 3) return "This one merely beats the last number in the list. A single lane changes, and its old number drops out.";
+      return "This result is worse than the whole list, as is the case for most vectors. A warp therefore asks with `__ballot_sync` first whether any lane has a larger number.";
+    }
+    player = film(fig, scenes(), 700, draw, say);
     const ui2 = tools(ui), here = () => player.frames[player.i].list, again = () => draw(player.frames[player.i], true);
     ui2.slider("r", { min: 1, max: 99, value }, (v) => { value = v; look = -1; player.pause(); player.touched = true; swap(player, insertion(here(), v, 1, true), 0); });
     ui2.button("Insert r", () => { look = -1; change(player, insertion(here(), value, 1, true), 0); if (player.frames.length > 1 && !reduced.matches) player.go(1, false); });
@@ -1030,7 +1079,7 @@
      each other. A row of the table (on a phone: a column) is a neighbour, and each small tile is a detour. */
   register("detours", (fig) => {
     let rule = "fewest", look = -1, player = null;
-    const ui = frame(fig, { title: "Which edges can we leave out?" });
+    const ui = frame(fig, { title: "Edges with a detour" });
     const small = narrow(fig), MW = small ? 430 : 560, MH = small ? 306 : 392, W = small ? 430 : 860, H = small ? 462 : 392, T = small ? 12.5 : 13, MANY = 16, KEEP = 8, board = new Board(ui, W, H), show = facts(ui.stage), NEAR = small ? 60 : 65, CROWD = small ? 6 : 4;
     // The picture is made in a smaller box, and then it's enlarged.
     const [bw, bh, vx, vy, cx, cy, radius, dense, all, gap, apart, seed] = small ? [374, 266, 144, 134, 230, 128, 58, 19, 35, 20.5, 38, 2598] : [448, 314, 172, 160, 274, 152, 72, 23, 42, 24, 44, 1621], r = rng(seed), P = [[vx, vy]], free = (p, d) => P.every((o) => d2(o, p) > d * d);
@@ -1083,19 +1132,29 @@
         if (f.kind === "all" || end || known_) text(`c${i}`, small ? x : 642 + unit * known_ - unit / 2 + 4, small ? y + 18 + unit * known_ - unit / 2 + 8 : y, String(known_), { a: small ? "middle" : "start", c: "is-num", f: small ? 12.5 : 14, o });
       });
       board.draw(L, instant);
-      const list = (z) => { const a = z.map((q) => rank.get(q)); return a.length === 1 ? String(a[0]) : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`; };
-      const inside = end ? [...keep].filter((i) => crowded(near[0][i])).length : 0;
-      const lone = end ? [...keep].filter((i) => !crowded(near[0][i])).map((i) => P[near[0][i]]) : [], mid = near[0].filter(crowded).map((y) => P[y]), gx = sum(mid.map((p) => p[0] - v[0])), gy = sum(mid.map((p) => p[1] - v[1])), sides = lone.every((p) => (p[0] - v[0]) * gx + (p[1] - v[1]) * gy < 0.5 * Math.sqrt(d2(p, v)) * Math.hypot(gx, gy)) ? "sides" : "places";
       show([["edges of v", MANY], ["detours", f.kind === "near" ? 0 : at >= 0 ? over.length : sum(ways.map((z) => z.length))], ["edges that stay", end ? KEEP : "–"]]);
-      const y = at < 0 ? 0 : near[0][at], z = over[0];
-      ui.setCaption(end && at >= 0 ? (over.length ? `The edge to the neighbour ${at} has ${plural(over.length, "detour")}, over the ${over.length === 1 ? "neighbour" : "neighbours"} ${list(over)}.` : `The edge to the neighbour ${at} has **no detour**: ${at ? "no way over a nearer neighbour has two shorter edges." : "it's the nearest one, so there can't be a shorter edge."}`) + (keep.has(at) ? " So it stays." : rule === "nearest" ? " It isn't one of the 8 nearest." : " Eight other edges have fewer, so it's left out.")
-        : f.kind === "near" ? `These are the 16 nearest neighbours of v, and each has its **rank** as a number: 0 is the nearest one. But we only want to keep ${KEEP} of the 16 edges.`
-          : f.kind === "way" ? (f.upto === 1 ? `Do we need the edge to the neighbour ${at}? There's also a way over the neighbour ${rank.get(z)}. The first edge has the rank ${rank.get(z)}, and at the point ${rank.get(z)}, the second one has the rank ${near[z].indexOf(y)}. Both are smaller than ${at}, so this is **a detour**.` : `There are ${word(ways[at].length)} detours like this one. So a search can easily get to the neighbour ${at} without the direct edge.`)
-            : f.kind === "all" ? "We count the detours of all 16 edges in this way. The nearest neighbour never has one, because there's no shorter edge."
-              : rule === "nearest" ? `These are the 8 nearest neighbours. ${inside === KEEP ? "All of them are in the dense group, so there's **no edge to the other sides**." : `${word(inside, true)} of them ${inside === 1 ? "is" : "are"} in the dense group.`}`
-                : `The 8 edges with the fewest detours stay. ${word(inside, true)} of them ${inside === 1 ? "goes" : "go"} into the dense group, and ${KEEP - inside ? `**${word(KEEP - inside)} ${KEEP - inside === 1 ? "goes" : "go"} to other ${sides}**` : "none goes to another place"}.`);
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 700, draw);
+    function say(f) {
+      const end = f.kind === "keep", at = end ? look : f.at ?? -1, v = P[0];
+      if (f.kind === "near") return `These are the ${MANY} nearest neighbours of v, numbered by their **rank** from the nearest one on. We only want to keep ${KEEP} of these edges, but which ones?`;
+      if (f.kind === "way") {
+        const z = f.over[0], r = rank.get(z);
+        return f.upto === 1 ? `Do we need the edge to neighbour ${at}? We could also go over neighbour ${r}, where the first edge has rank ${r} and the second one rank ${near[z].indexOf(near[0][at])}. Both are smaller than ${at}, which makes this **a detour**.` : `There are ${word(ways[at].length)} of these detours. A search can easily get to this neighbour **without the direct edge**.`;
+      }
+      if (f.kind === "all") return `We count the detours of all ${MANY} edges in this way. The nearest neighbour never has one, since no other edge of v is shorter.`;
+      const keep = chosen();
+      if (at >= 0) {
+        const over = ways[at].map((q) => rank.get(q)), n = over.length, names = n > 1 ? `neighbours ${over.slice(0, -1).join(", ")} and ${over[n - 1]}` : `neighbour ${over[0]}`;
+        return `The edge to neighbour ${at} has ${n ? `${plural(n, "detour")}, over ${names}` : `**no detour**: ${at ? "no way over a nearer neighbour has two shorter edges" : "it's the shortest one of all"}`}.${keep.has(at) ? " We keep it." : rule === "nearest" ? ` It isn't among the ${KEEP} nearest.` : " We leave it out, since eight other edges have fewer."}`;
+      }
+      const inside = [...keep].filter((i) => crowded(near[0][i])).length, far = KEEP - inside;
+      if (rule === "nearest") return `These are simply the ${KEEP} nearest neighbours. ${far ? `${word(inside, true)} of them ${inside === 1 ? "lies" : "lie"} in the dense group.` : "All of them lie in the dense group, and **no edge leads to the other sides**."}`;
+      // The other edges go to other sides if none of them has the direction of the dense group.
+      const lone = [...keep].map((i) => P[near[0][i]]).filter((_, j) => !crowded(near[0][[...keep][j]])), mid = near[0].filter(crowded).map((y) => P[y]), gx = sum(mid.map((p) => p[0] - v[0])), gy = sum(mid.map((p) => p[1] - v[1])), side = lone.every((p) => (p[0] - v[0]) * gx + (p[1] - v[1]) * gy < 0.5 * Math.sqrt(d2(p, v)) * Math.hypot(gx, gy)) ? "side" : "place";
+      return `We keep the ${KEEP} edges with the fewest detours. ${!inside ? "None of them leads into the dense group" : !far ? "All of them lead into the dense group" : `Only ${word(inside)} of them ${inside === 1 ? "leads" : "lead"} into the dense group, while **${far === 1 ? `one leads to another ${side}` : `${word(far)} lead to other ${side}s`}**`}.`;
+    }
+    player = film(fig, scenes(), 700, draw, say);
     tools(ui).toggle("Keep", [["fewest", "the 8 with the fewest detours"], ["nearest", "the 8 nearest"]], rule, (v) => { rule = v; look = -1; player.pause(); player.touched = true; swap(player, scenes()); });
     const last = () => player.frames.length - 1, choose = (i) => { look = look === i && player.i === last() ? -1 : i; player.pause(); player.touched = true; player.go(last(), false); };
     let from = null;
@@ -1121,7 +1180,7 @@
   register("both-directions", (fig) => {
     const VIEWS = [["near", "The nearest"], ["few", "Fewest detours"], ["both", "Both directions"]], REAL = { near: 6306, few: 1622, both: 0 }, EDGES = 6, TONES = 12;
     let view = "near", player = null, shown = "";
-    const ui = frame(fig, { title: "Is there a way to each point?", tabs: VIEWS, tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "The points that a search can reach", tabs: VIEWS, tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, MH = 300, H = MH + (small ? 84 : 76), T = small ? 12.5 : 13, board = new Board(ui, W, H), show = facts(ui.stage);
     const [dense, lonely, shrink, apart, far, gap, space, seed] = small ? [450, 34, 0.78, 4.1, 3.3, 10, 21, 11] : [940, 60, 0.82, 4.4, 3, 9, 22, 11], ISLES = (small ? SLIM : WIDE).map(([x, y, a, b, t, s]) => [x, y, a * shrink, b * shrink, t, s]), r = rng(seed), P = islands(r, dense, W, MH, ISLES, apart, 7), home = parts(neighbours(P, 12));
     while (P.length < dense + lonely) {
@@ -1182,13 +1241,17 @@
       });
       board.draw(L, instant);
       show([["round", f.at < 0 ? 0 : f.at], ["reached", f.at < 0 ? 0 : comma(count[f.at])], ["points", comma(N)], ["groups", isles.length]]);
-      const n = ALONE[view].length, all = count[last] === size, red = ALONE[view].filter((v) => PART[view][v] === PART[view][start] && v !== start).length, begun = ALONE[view].includes(start), rest = red ? `It can't get to the ${begun ? "other " : ""}red ${red === 1 ? "one" : "ones"}, and it can't get to another group.` : begun ? "This is only possible because it began at the red one. And it can't get to another group." : "But it can't get to another group.";
-      ui.setCaption(f.kind === "edges" ? { near: `Each of the ${comma(N)} points has edges to its ${EDGES} nearest neighbours. No edge goes from one group to another.`, few: `Now each point has the ${EDGES} edges with the fewest detours, out of its 12 nearest neighbours.`, both: `The first ${EDGES / 2} edges of a point are its best ones. Then come the **reversed edges**: if v is one of the best neighbours of w, then v also gets an edge to w.` }[view]
-        : f.kind === "alone" ? { near: `There are ${n} points **without an edge to them** (red). Each of their neighbours has ${EDGES} other points that are nearer. A search can only find them if it begins there.`, few: `Now there are only ${n} points without an edge to them. But a search still can't find these, unless it begins there.`, both: "Now there's an edge to **each point**." }[view]
-          : f.kind === "wave" ? "A wave begins at one point and goes over the edges, one edge in each round. It reaches everything that a search from this point could find."
-            : `The wave has reached ${all ? `all ${size}` : `${count[last]} of the ${size}`} points in this group. ${view !== "both" ? rest : "But it still **can't get to another group**, because there are no edges that we could reverse. In the chapter, the graph has 40 such parts, and a random vector is in a part with only 31,633 of the million vectors on average."}`);
+      ui.setCaption(say(f));
     }
-    player = film(fig, scenes(), 700, draw);
+    function say(f) {
+      if (f.kind === "edges") return { near: `Every point has edges to its ${EDGES} nearest neighbours. No edge leads from one group to another.`, few: `Now every point has the ${EDGES} edges with the fewest detours among its 12 nearest neighbours.`, both: "The first half of a point's edges are its own best ones. These are followed by **reversed edges**: if v is one of the best neighbours of w, then v also gets an edge to w." }[view];
+      if (f.kind === "alone") return { near: `**No edge leads to the red points**, since all points around them have ${EDGES} others that are nearer. A search can only find such a point if it starts there.`, few: "Far fewer points are left without an edge to them. But a search still can't find these unless it starts there.", both: "Now there's an edge to **every single point**." }[view];
+      if (f.kind === "wave") return "How far can a search get at best? To find out, we send a wave from one point across the edges, one edge further in every round.";
+      const { count, last, size } = wave, begun = ALONE[view].includes(start), red = ALONE[view].filter((v) => PART[view][v] === PART[view][start] && v !== start).length, here = `The wave has reached ${count[last] === size ? `all ${size}` : `${count[last]} of the ${size}`} points in this group.`;
+      if (view === "both") return `${here} It still can't get to **another group**, since there are no edges between them that we could reverse. The graph of the chapter has 40 such parts.`;
+      return `${here} ${red ? `The ${begun ? "other " : ""}red ${red === 1 ? "one is" : "ones are"} out of reach, and so is every other group.` : begun ? "That's only possible because it started at the red one." : "Every other group is out of reach."}`;
+    }
+    player = film(fig, scenes(), 700, draw, say);
     // A click begins at the nearest point. With the keyboard, it's the middle of a group.
     board.pick((k, e) => {
       const at = e && e.clientX != null && e.detail ? board.at(e) : null;
@@ -1212,20 +1275,21 @@
     const SIZES_ = [32, 96, 320, 1024, 3200, 10240], NEEDS = [0.6, 0.7, 0.8, 0.85, 0.9, 0.93, 0.95, 0.96, 0.97, 0.98, 0.985, 0.99, 0.995, 0.997, 0.999, 1], LAST = 0.0005;
     const LINES = [{ id: "graph", c: "is-c5", name: "graph, 20 places, recall 0.967" }, { id: "lists", c: "is-c0", name: "8 of 1,024 lists, recall 0.981" }, { id: "exact", c: "is-c2", name: "exact search, recall 1" }];
     let view = "recall", need = 0.95, batch = 5, pick = null, player = null, slide = null, sizes = null;
-    const ui = frame(fig, { title: "Which search is the fastest?", tabs: [["recall", "The recall"], ["batch", "The size of the batch"]], tab: view, onTab: (v) => { view = v; pick = null; slide.el.hidden = v !== "recall"; sizes.el.hidden = v === "recall"; change(player, scenes()); } });
+    const ui = frame(fig, { title: "The speed of our searches", tabs: [["recall", "The recall"], ["batch", "The size of the batch"]], tab: view, onTab: (v) => { view = v; pick = null; slide.el.hidden = v !== "recall"; sizes.el.hidden = v === "recall"; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 462 : 404, T = small ? 12.5 : 13, board = new Board(ui, W, H), show = facts(ui.stage), X0 = small ? 26 : 34, CW = small ? 390 : 560, Y0 = 26, CH = small ? 236 : 324, BASE = Y0 + CH, PX = 632, clampX = (x, a, b) => clamp(x, X0 + a, X0 + CW - b);
     // The axis is stretched near 1, as in chapter 24.
     const u = (v) => Math.log(0.5 / Math.max(LAST, 1 - v)) / Math.log(0.5 / LAST), X = (v) => X0 + CW * u(v), back = (x) => 1 - 0.5 * Math.exp((-(x - X0) / CW) * Math.log(0.5 / LAST)), Y = (q) => BASE - (CH * q) / (3.8 * M);
     // The second view: both axes are logarithmic.
     const BX0 = small ? 72 : 74, BW = W - BX0 - (small ? 14 : 30), BX = (n) => BX0 + (BW * Math.log(n / 26)) / Math.log(12500 / 26), BY = (q) => BASE - (CH * Math.log(q / 2e4)) / Math.log(4e6 / 2e4);
-    const reaches = (w, e) => (need === 1 ? w.id === "exact" : e.recall >= need - 1e-9), choose = (w) => w.pts.filter((e) => reaches(w, e)).sort((a, b) => b.q - a.q)[0];
+    // The best setting of a method for a recall of at least v, and the fastest one of these.
+    const reaches = (w, e, v) => (v === 1 ? w.id === "exact" : e.recall >= v - 1e-9), choose = (w, v) => w.pts.filter((e) => reaches(w, e, v)).sort((a, b) => b.q - a.q)[0], fastest = (picks) => picks.reduce((a, e, i) => (e && (a < 0 || e.q > picks[a].q) ? i : a), -1);
     const TOUR = [0.9, 0.95, 0.98, 0.99, 0.999, 1], scenes = () => (view === "recall" ? TOUR.map((v, i) => ({ need: v, hold: i === TOUR.length - 1 ? 9 : 7, paper: v === 0.95 })) : SIZES_.map((_, i) => ({ batch: i, hold: i === 5 || !i ? 8 : 4 })));
 
     function draw(f, instant) {
       const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: T, ...m }), move = instant ? {} : { time: 0.5, ease: "io" };
       if (view === "recall") {
         if (f.need != null) { need = f.need; slide.set(NEEDS.indexOf(need)); }
-        const nx = X(need), grip = clampX(nx, small ? 20 : 26, small ? 14 : 18), picks = WAYS.map(choose), top = picks.reduce((a, e, i) => (e && (a < 0 || e.q > picks[a].q) ? i : a), -1);
+        const nx = X(need), grip = clampX(nx, small ? 20 : 26, small ? 14 : 18), picks = WAYS.map((w) => choose(w, need)), top = fastest(picks);
         L.push({ k: "bad", t: "area", x: X0, y: Y0 - 4, w: Math.max(1, nx - X0), h: CH + 4, r: 0, c: "is-bad is-soft", g: 0, ...move });
         for (const q of [1, 2, 3]) { L.push({ k: `g${q}`, t: "line", x: X0, y: Y(q * M), x2: X0 + CW, y2: Y(q * M), c: "is-grid is-hair" }); text(`gt${q}`, X0 - 8, Y(q * M), String(q), { a: "end", c: "is-tick" }); }
         L.push({ k: "base", t: "line", x: X0, y: BASE, x2: X0 + CW, y2: BASE, c: "is-axis" });
@@ -1257,13 +1321,9 @@
           if (!small) text(`o${w.id}`, x, y + 53, e ? w.short(e) : "", {});
         });
         board.draw(L, instant);
-        const best_ = picks[top], w = WAYS[top], q = pick || best_, name = pick ? WAYS.find((a) => a.pts.includes(pick)) : w, lists = [picks[1], picks[2]].filter(Boolean).sort((a, b) => b.q - a.q)[0];
-        show([["recall", q.recall > 0.9999 ? "1.000" : r3(q.recall)], ["vectors for each query", comma(q.vectors)], ["queries in a second", say(q.q)]]);
-        const cap = (s) => s[0].toUpperCase() + s.slice(1);
-        ui.setCaption(pick ? `${cap(name.of(q))} has a recall of ${q.recall === 1 ? "1" : q.recall > 0.9999 ? "1.000" : r3(q.recall)}. ${q.vectors === M ? "It compares each query with all vectors" : `It compares a query with ${comma(q.vectors)} vectors on average${q.steps ? `, in ${fixed(q.steps, 1)} steps` : ""}`}, and 10,240 queries take **${fixed(q.ms, 2)} ms**.`
-          : need === 1 ? `Only the exact search always finds all neighbours. In our test, the search in 32 of 1,024 lists has a recall of 1.000, too, and it's ${fixed(WAYS[1].pts[5].q / best_.q, 1)} times as fast. But we can't be sure that it never misses one.`
-            : top === 0 ? `For a recall of at least ${need}, **the graph** is the fastest. It compares only ${comma(best_.vectors)} vectors for each query. The search in lists compares ${comma(lists.vectors)} of them, but ${best_.q / lists.q < 1.05 ? "it takes nearly the same time" : `it takes only ${fixed(best_.q / lists.q, 1)} times as long`}.`
-              : `For a recall of at least ${need}, **the lists** are the fastest. ${picks[0] ? `The graph compares only ${comma(picks[0].vectors)} vectors instead of ${comma(best_.vectors)}. But they come from random places, so it takes ${fixed(best_.q / picks[0].q, 1)} times as long.` : "The graph never gets there, not even with 64 places in its list."}`);
+        const q = pick || picks[top];
+        show([["recall", q.recall > 0.9999 ? "1.000" : r3(q.recall)], ["vectors per query", comma(q.vectors)], ["queries in a second", say(q.q)]]);
+        ui.setCaption(words(f));
       } else {
         if (f.batch != null) { batch = f.batch; sizes.set(batch); }
         const n = SIZES_[batch], nx = BX(n);
@@ -1295,11 +1355,22 @@
           });
         }
         board.draw(L, instant);
-        show([...(small ? [] : [["exact search", `${fixed(t.exact, 2)} ms`], ["lists", `${fixed(t.lists, 2)} ms`], ["graph", `${fixed(t.graph, 2)} ms`]]), ["queries for each list", fixed(per, per < 1 ? 2 : per < 8 ? 1 : 0)]]);
-        ui.setCaption(batch === 0 ? "With 32 queries, hardly two of them need the same list. So the search in lists is only a little faster than the exact one. The **graph** needs only a query for each warp, so it's already far ahead."
-          : batch === 5 ? `With 10,240 queries, each list has 80 of them on average, so a vector is loaded once for many queries. Now the search in lists is ${fixed(t.exact / t.lists, 1)} times as fast as the exact one.`
-            : `With ${comma(n)} queries, a list is needed by ${fixed(per, per < 1 ? 2 : per < 8 ? 1 : 0)} of them on average. The search in lists is ${fixed(t.exact / t.lists, 1)} times as fast as the exact one, and the graph is ${fixed(t.exact / t.graph, t.exact / t.graph < 10 ? 1 : 0)} times as fast.`);
+        show([...(small ? [] : [["exact search", `${fixed(t.exact, 2)} ms`], ["lists", `${fixed(t.lists, 2)} ms`], ["graph", `${fixed(t.graph, 2)} ms`]]), ["queries per list", fixed(per, per < 1 ? 2 : per < 8 ? 1 : 0)]]);
+        ui.setCaption(words(f));
       }
+    }
+    function words(f) {
+      if (view === "batch") {
+        const i = f.batch ?? batch, t = Object.fromEntries(LINES.map((w) => [w.id, MEASURED.batches[w.id][i]]));
+        return i < 2 ? "With so few queries, hardly two of them need the same list. The search in lists is barely faster than the exact one, while **the graph** is already far ahead: one query per warp is all it requires."
+          : i < 5 ? "The larger the batch, the more queries share a list. A vector that we load once then serves all of them, and the search in lists **pulls ahead** of the exact one."
+          : `With 80 queries for a list on average, the search in lists is **${fixed(t.exact / t.lists, 1)} times** as fast as the exact one. The graph still leads, but only by a factor of ${fixed(t.lists / t.graph, 1)}.`;
+      }
+      if (pick) { const name = WAYS.find((a) => a.pts.includes(pick)).of(pick); return `${name[0].toUpperCase() + name.slice(1)} takes **${fixed(pick.ms, 2)} ms** for 10,240 queries. ${pick.vectors === M ? "It compares every query with all vectors." : `A query is compared with ${comma(pick.vectors)} vectors on average${pick.steps ? `, in ${fixed(pick.steps, 1)} steps` : ""}.`}`; }
+      const v = f.need ?? need, picks = WAYS.map((w) => choose(w, v)), top = fastest(picks), best_ = picks[top], lists = [picks[1], picks[2]].filter(Boolean).sort((a, b) => b.q - a.q)[0];
+      if (v === 1) return `Only the exact search is certain to find every neighbour. In our test, 32 of 1,024 lists reached a recall of 1.000 as well, ${fixed(WAYS[1].pts[5].q / best_.q, 1)} times as fast, but without any **guarantee**.`;
+      if (top === 0) { const times = fixed(best_.q / lists.q, 1); return `If we require a recall of at least ${v}, **the graph** is the fastest. The search in lists looks at many more vectors, but it ${times === "1.0" ? "takes nearly the same time" : `only takes ${times === "2.0" ? "twice" : `${times} times`} as long`}.`; }
+      return `If we require a recall of at least ${v}, **the lists** are the fastest. ${picks[0] ? `The graph still looks at far fewer vectors, but these are scattered all over the memory. It therefore takes ${fixed(best_.q / picks[0].q, 1)} times as long.` : "The graph never gets there, not even with 64 places in its list."}`;
     }
     // The reader's choice stays, until the film begins again.
     const mine = () => { player.pause(); player.touched = true; draw({}, false); };
@@ -1307,7 +1378,7 @@
     slide = ui2.slider("Recall that we need", { min: 0, max: NEEDS.length - 1, value: NEEDS.indexOf(TOUR[0]), format: (i) => need3(NEEDS[i]) }, (i) => { need = NEEDS[i]; pick = null; mine(); });
     sizes = ui2.slider("Queries in a batch", { min: 0, max: SIZES_.length - 1, value: 0, format: (i) => comma(SIZES_[i]) }, (i) => { batch = i; mine(); });
     sizes.el.hidden = true;
-    player = film(fig, scenes(), 700, draw);
+    player = film(fig, scenes(), 700, draw, words);
     const alongRecall = stops(board, NEEDS.length, (i) => X(NEEDS[i]), () => NEEDS.indexOf(need), (i) => { need = NEEDS[i]; pick = null; slide.set(i); mine(); }), alongBatch = stops(board, SIZES_.length, (i) => BX(SIZES_[i]), () => batch, (i) => { batch = i; sizes.set(i); mine(); });
     board.drag((k, x, y, phase) => (view === "recall" ? alongRecall : alongBatch)(x, y, phase));
     board.pick((k) => { const [id, j] = k.slice(1).split("-"), e = WAYS.find((w) => w.id === id).pts[+j]; pick = pick === e ? null : e; mine(); });
@@ -1341,7 +1412,7 @@
     const t = rng(5), TURNS = range(26, () => spin(t)), SPINS = [[1, 0, 0, 0], TURNS[8], TURNS[9], ...TURNS.slice(11, 20), TURNS[10]], free = rng(77);
 
     let view = "cube", player = null, now = null, pose = null, me = 0, raf = 0, held = null, turned = null, best_ = 0, T = null;
-    const ui = frame(fig, { title: "Is one bit for each number enough?", tabs: [["cube", "Corners"], ["find", "What we find"]], tab: view, onTab: (v) => { view = v; tell(); change(player, scenes()); } });
+    const ui = frame(fig, { title: "A single bit for every number", tabs: [["cube", "Corners"], ["find", "What we find"]], tab: view, onTab: (v) => { view = v; tell(); change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 592 : 392, F = small ? 12.5 : 13, board = new Board(ui, W, H), show = facts(ui.stage), CX = small ? 215 : 208, CY = small ? 152 : 197, U = small ? 116 : 154, PX = small ? 6 : 452, PW = small ? 418 : 400, PY = small ? 300 : 0;
     const cloud = new Points(board, [0, 0, W, H], { palette: TINT.flatMap((c) => range(SHADES, (d) => mix(c, 34 + (66 * d) / (SHADES - 1)))), size: small ? 2.3 : 2.7, arc: 0, under: true });
 
@@ -1408,7 +1479,7 @@
       });
       // The number of points for each corner. Its columns are high at first, and then they make room for the product.
       const low = see, step = PW / 8, base = PY + (small ? 266 : 344) - low * (small ? 194 : 266), tall = (small ? 0.75 : 1.04) * (1 - low) + Math.min(small ? 0.3 : 0.34, (small ? 36 : 40) / Math.max(...count)) * low;
-      text("ch", PX, PY + 9, "points for each corner", { c: "is-strong" });
+      text("ch", PX, PY + 9, "points per corner", { c: "is-strong" });
       count.forEach((n, m) => {
         const cx = PX + (m + 0.5) * step, h = Math.max(0.5, tall * n), on = see > 0.5 && m === mine.m;
         L.push({ k: `s${m}`, t: "area", x: cx - 0.36 * step, y: base, w: 0.72 * step, h: 1.5, r: 0, c: "is-soft" }, { k: `b${m}`, t: "cell", x: cx, y: base - h / 2, w: 0.72 * step, h, r: Math.min(4, h / 2), tone: TINT[m], c: "is-cur is-f is-thin is-pick", o: on || see < 0.5 ? 1 : 0.7, g: on ? 0.2 : 0, say: `the corner ${signs(m).replace(/−/g, "minus ").replace(/\+/g, "plus ")}with ${plural(n, "point")}` });
@@ -1463,14 +1534,27 @@
       const find = view === "find";
       T.own.el.hidden = find; T.turn.hidden = find; T.k.el.hidden = !find;
     }
+    // The corners that a group uses, the angle between x and its corner, and the error of the estimate.
+    function measure(f) {
+      const s = f.spins[f.spins.length - 1], A = axes(typeof s === "number" ? SPINS[s] : s), p = at0(me, f.own), used = [0, 1, 2].map((g) => new Set(range(EACH, (i) => code(at0(g * EACH + i, f.own), A))).size);
+      return { least: Math.min(...used), most: Math.max(...used), angle: Math.round((180 * Math.acos(clamp(dot(p, corner(code(p, A), A)), -1, 1))) / Math.PI), off: Math.abs(dot(p, QUERY) - estimate(p, A)) };
+    }
+    function say(f0) {
+      if (view !== "find") return words(full(f0), measure(full(f0)));
+      const i = f0.find ?? best_;
+      return i < 2 ? "The ten nearest vectors don't always have the best codes. With the **differences** from their centroids, we still find more than half of them. With codes of the vectors themselves, it's far fewer."
+        : i < 4 ? "Whether we store bits or product codes hardly matters, as long as they describe the **differences** from the nearest of 1,024 centroids."
+        : i < 7 ? "If we calculate the exact distances for these vectors, we find nearly all of the nearest ones. With a single centroid, we'd miss **most of them**, since the codes of a group are almost the same."
+        : "Among a thousand codes, hardly any of the nearest vectors is missing if we use the differences. The bits with a single centroid **still miss** more than a third of them.";
+    }
     function words(f, S) {
-      if (f.k === "one") return "There are three groups of vectors, and only **one centroid** for all of them. Each point shows the direction from the centroid to a vector, so each group is a narrow bundle.";
-      if (!f.see && !f.own) return f.k === "corner" ? `The code of a vector is the **nearest corner** of the cube, and we only need three signs for it. All ${EACH} points of a group have the same code here, so the codes can't tell them apart.` : `The code of a vector is the nearest corner of the cube. After this turn, the ${EACH} points of each group are shared by ${S.least === S.most ? S.least : `${S.least} to ${S.most}`} ${S.most === 1 ? "corner" : "corners"}, so many of them still have the same code.`;
-      if (!f.see) return "Now each group has **its own centroid**. From there, the vectors lie in all directions, so all 8 corners are used.";
-      if (!f.ask) return `The code of x only says which corner is the nearest one. The angle between x and this corner is ${S.angle}° here.`;
-      if (f.k === "more") return "The exact product is the same for each position of the cube, but the estimate isn't. Sometimes it's too large, and sometimes it's too small.";
-      if (f.k === "end") return "**On average**, the estimate is right. With 128 numbers, the cube has 2¹²⁸ corners, and then the typical error is only 6.6 % of the product of the two lengths.";
-      return `The exact product of x and q is ${S.exact}. The **estimate** is ${S.guess}. It uses only the signs of x, and one number that we've stored with the code.${f.spins.length > 7 ? " On average over many turns, its error is 0." : ""}`;
+      if (f.k === "one") return "There are three groups of vectors but **only one centroid**. A point shows the direction from this centroid to a vector, which turns every group into a narrow bundle.";
+      if (!f.see && !f.own) return f.k === "corner" ? `The code of a vector is the **nearest corner** of the cube, for which three signs are enough. Since all ${EACH} points of a group share a corner here, their codes can't tell them apart.` : `Turning the cube doesn't help much. The ${EACH} points of a group ${S.most === 1 ? "still share one corner" : `now share ${S.least === S.most ? S.least : `${S.least} to ${S.most}`} corners`}, and most of them have the same code as many others.`;
+      if (!f.see) return "Now every group has **a centroid of its own**. From there, the vectors lie in all directions, and all 8 corners are in use.";
+      if (!f.ask) return "The code of x only tells us which corner is the nearest one. It says nothing about **the angle** between the two.";
+      if (f.k === "more") return "The exact product is the same for every position of the cube. The estimate isn't: sometimes it's too large, and sometimes it's too small.";
+      if (f.k === "end") return "**On average**, the estimate is right. With 128 numbers, the cube has 2¹²⁸ corners, and the typical error is only 6.6 % of the product of the two lengths.";
+      return `For the **estimate** of the product, we only use the signs of x and a single number that's stored along with the code. ${f.spins.length > 7 ? "Averaged over many turns of the cube, its error is 0." : S.off < 0.1 ? "Here, it comes close to the exact product." : "Here, it's clearly off."}`;
     }
     function draw(f0, instant) {
       if (view === "find") {
@@ -1478,18 +1562,14 @@
         if (cloud.n) cloud.clear();
         if (f0.find != null) { best_ = f0.find; T.k.set(best_); }
         chartOf(f0, instant);
-        const of = (id) => { const v = 10 * CODES.find((q) => q.id === id).v[best_]; return v >= 9.95 ? "nearly all" : fixed(v, 1); }, K = comma(KS[best_]);
-        show([["bits", "1 for each number"], ["bytes for each vector", 16], ["vectors", "1,000,000"]]);
-        ui.setCaption(best_ < 2 ? `Of the ten nearest vectors, ${of("bits")} are among the ${K} vectors with the best codes, if the codes are the bits of the differences. With product codes of the vectors, it's only ${of("whole")}.`
-          : best_ < 4 ? `With the best ${K} codes, we find ${of("bits")} of the ten nearest vectors with bits, and ${of("near")} with product codes. Both use the **differences** from 1,024 centroids.`
-            : best_ < 7 ? `If we calculate the exact distances for the best ${K} vectors, we find ${of("bits")} of the ten nearest ones. With only one centroid for all vectors, it's ${of("far")}, because the codes of a group are nearly the same.`
-              : `With the best ${K} codes, hardly any of the ten nearest vectors is missing, if we use the differences. But the bits with only one centroid still find just ${of("far")} of them.`);
+        show([["bits", "1 per number"], ["bytes per vector", 16], ["vectors", "1,000,000"]]);
+        ui.setCaption(say(f0));
         return;
       }
       now = full(f0);
-      const list = now.spins.map((s) => (typeof s === "number" ? SPINS[s] : s)), A = axes(list[list.length - 1]), p = at0(me, now.own), m = code(p, A), look = turned || VIEWS_[now.k in VIEWS_ ? now.k : "q"];
+      const list = now.spins.map((s) => (typeof s === "number" ? SPINS[s] : s)), A = axes(list[list.length - 1]), look = turned || VIEWS_[now.k in VIEWS_ ? now.k : "q"];
       now.spins = list;
-      const used = [0, 1, 2].map((g) => new Set(range(EACH, (i) => code(at0(g * EACH + i, now.own), A))).size), all = new Set(range(N, (i) => code(at0(i, now.own), A))).size, S = { least: Math.min(...used), most: Math.max(...used), angle: Math.round((180 * Math.acos(clamp(dot(p, corner(m, A)), -1, 1))) / Math.PI), exact: fixed(dot(p, QUERY), 2).replace("-", "−"), guess: fixed(estimate(p, A), 2).replace("-", "−") };
+      const all = new Set(range(N, (i) => code(at0(i, now.own), A))).size, S = measure(now);
       glide({ yaw: look[0], pitch: look[1], own: now.own, see: now.see, ask: now.ask, turn: list[list.length - 1] }, instant || reduced.matches ? 0 : (now.time || 1.3) / (player ? player.speeds[player.speedIdx] : 1));
       if (T) T.own.set(now.own ? "own" : "one");
       show([["points", N], ["codes that they use", `${all} of 8`], ["angle between x and its corner", now.see ? `${S.angle}°` : "–"]]);
@@ -1509,9 +1589,9 @@
     }
     const mine = (more) => { player.pause(); player.touched = true; draw({ ...now, k: "mine", time: null, ...more }, false); };
     const choose = (i) => { me = i; mine({ see: 1, ask: 1 }); };
-    player = film(fig, scenes(), 700, draw);
+    player = film(fig, scenes(), 700, draw, say);
     const ui2 = tools(ui);
-    T = { own: ui2.toggle("Centroids", [["one", "one for all"], ["own", "one for each group"]], "one", (v) => mine({ own: v === "own" ? 1 : 0, spins: now.spins.slice(-1) })), turn: ui2.button("Turn the cube", () => mine({ spins: [...(now.ask ? now.spins : []), spin(free)] })), k: ui2.slider("The best codes", { min: 0, max: KS.length - 1, value: 0, format: (i) => comma(KS[i]) }, (i) => { best_ = i; player.pause(); player.touched = true; draw({}, false); }) };
+    T = { own: ui2.toggle("Centroids", [["one", "one for all"], ["own", "one per group"]], "one", (v) => mine({ own: v === "own" ? 1 : 0, spins: now.spins.slice(-1) })), turn: ui2.button("Turn the cube", () => mine({ spins: [...(now.ask ? now.spins : []), spin(free)] })), k: ui2.slider("The best codes", { min: 0, max: KS.length - 1, value: 0, format: (i) => comma(KS[i]) }, (i) => { best_ = i; player.pause(); player.touched = true; draw({}, false); }) };
     tell();
     const along = stops(board, KS.length, (i) => (small ? 34 : 40) + ((small ? 380 : 440) * Math.log(KS[i] / 9)) / Math.log(1100 / 9), () => best_, (i) => { best_ = i; T.k.set(i); player.pause(); player.touched = true; draw({}, false); });
     board.drag((k, x, y, phase) => {
