@@ -8,7 +8,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced, h } = V;
   const { Board, tools, facts, film, replay, swap, comma, range, rng, shuffle } = V.kit;
-  const WORKER = new URL("hierarchy-worker.js?v=079b7f5fdc", document.currentScript.src), noGpu = /[?&]gpu=off\b/.test(location.search);
+  const WORKER = new URL("hierarchy-worker.js?v=ab2f9b6480", document.currentScript.src), noGpu = /[?&]gpu=off\b/.test(location.search);
   const narrow = (fig) => fig.clientWidth < 560, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const FONT = (() => { const s = document.querySelector("script[data-font-sans]"); return s ? new URL(s.dataset.fontSans, location.href).href : ""; })();
 

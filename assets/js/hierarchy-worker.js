@@ -1034,7 +1034,15 @@ void main() {
       if (s.k > 0 || s.way > 0) for (const [v, name, ink] of [[this.s, "s", L.fwd], [this.t, "t", L.back]]) { const p = [c.x[v], 1, c.z[v]]; D.dot(p, 9.5, ink); D.text(name, p, { size: 12.5, weight: 700, c: t.on, back: 0 }); }
     }
   }
-  const SCENES = { Valleys, Climb, Sweep, Cells };
+  function sceneOf(name, ...rest) {
+    switch (name) {
+      case "Valleys": return new Valleys(...rest);
+      case "Climb": return new Climb(...rest);
+      case "Sweep": return new Sweep(...rest);
+      case "Cells": return new Cells(...rest);
+      default: return null;
+    }
+  }
 
   /* ================================================================ the film */
   // One canvas and its film. It returns a function for the messages of the page. `plain`: without WebGL 2.
@@ -1077,7 +1085,7 @@ void main() {
       else if (m.type === "fonts") E.forget();
       else if (m.type === "calm") calm = m.on;
       else if (m.type === "visible") { visible = m.on; last = 0; if (!visible) { E.free(); if (to) { Object.assign(state, to); to = null; } } }
-      else if (m.type === "scene") { scene = new SCENES[m.name](m.data, post, go); state = { ...scene.first, ...m.state }; to = null; if (!m.keep) turn = want = [0, 0]; }
+      else if (m.type === "scene") { const fresh = sceneOf(m.name, m.data, post, go); if (!fresh) return; scene = fresh; state = { ...scene.first, ...m.state }; to = null; if (!m.keep) turn = want = [0, 0]; }
       else if (m.type === "go") { from = { ...state }; to = { ...m.to }; begin = performance.now(); long = calm ? 0 : m.ms; last = 0; }
       else if (m.type === "turn") want = [clamp(want[0] + m.by[0], -1.3, 1.3), clamp(want[1] + m.by[1], -0.5, 0.9)];
       else if (m.type === "home") want = [0, 0];
@@ -1092,7 +1100,7 @@ void main() {
   // One moment of a scene for the printer, drawn at once in the page. All figures share one renderer for this.
   let press = null;
   function paper(canvas, size, tint, name, data, state) {
-    const fresh = () => document.createElement("canvas"), scene = new SCENES[name](data);
+    const fresh = () => document.createElement("canvas"), scene = sceneOf(name, data);
     if (!press) { let c = fresh(), E; try { E = engine(c); } catch { c = fresh(); E = painter(c); } press = { c, E }; }
     const { c, E } = press;
     if (scene.now) scene.now();      // what is usually computed step by step

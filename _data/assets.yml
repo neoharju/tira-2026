@@ -11,7 +11,7 @@ hash:
   /assets/js/galaxy-worker.js: 182d845be7
   /assets/js/gpu-looks.js: e95cd527a7
   /assets/js/gpu-worker.js: 84f938e7c2
-  /assets/js/hierarchy-worker.js: 079b7f5fdc
+  /assets/js/hierarchy-worker.js: ab2f9b6480
   /assets/js/home-worker.js: 9b72b91205
   /assets/js/home.js: c9d0d910dd
   /assets/js/labyrinth-worker.js: 789b1c7b42
@@ -38,7 +38,7 @@ hash:
   /assets/js/viz-hardware.js: faedd58121
   /assets/js/viz-hashing.js: 1f36e2cfa1
   /assets/js/viz-heap.js: e8f59aa505
-  /assets/js/viz-hierarchy.js: 1142c876e0
+  /assets/js/viz-hierarchy.js: 703b466a45
   /assets/js/viz-indexes.js: 17ec217f30
   /assets/js/viz-kit.js: 787b56e73a
   /assets/js/viz-lanes.js: 2c5afedfaa
