@@ -449,20 +449,18 @@ in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uShow; void main(
     const gaps = [];
 
     /* ------------------------------------------------------------ set up */
-    function program(vs, fs) {
+    /* All programs are started first, and only then does ask() wait for the results. So the browser can compile them side by side. */
+    const program = (vs, fs) => {
       const p = gl.createProgram();
-      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-        const sh = gl.createShader(type);
-        gl.shaderSource(sh, src); gl.compileShader(sh);
-        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(sh));
-        gl.attachShader(p, sh); gl.deleteShader(sh);
-      }
+      const parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => { const q = gl.createShader(type); gl.shaderSource(q, src); gl.compileShader(q); gl.attachShader(p, q); return q; });
       gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
-      const u = {};
-      for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const { name: k } = gl.getActiveUniform(p, i); u[k] = gl.getUniformLocation(p, k); }
-      return { p, u };
-    }
+      return { p, u: {}, parts };
+    };
+    const ask = ({ p, u, parts }) => {
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(parts.map((q) => gl.getShaderInfoLog(q)).join(" ") + gl.getProgramInfoLog(p));
+      for (const q of parts) gl.deleteShader(q);
+      for (let i = 0, k = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i < k; i++) { const { name } = gl.getActiveUniform(p, i); u[name] = gl.getUniformLocation(p, name); }
+    };
     function lineSet() {
       const vao = gl.createVertexArray(), b = gl.createBuffer();
       gl.bindVertexArray(vao);
@@ -474,6 +472,7 @@ in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uShow; void main(
     function setup() {
       if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) throw new Error("no float render targets");
       prog = { point: program(POINT_VS, POINT_FS), line: program(LINE_VS, LINE_FS), floor: program(FULL_VS, FLOOR_FS), down: program(FULL_VS, DOWN_FS), up: program(FULL_VS, UP_FS), out: program(FULL_VS, OUT_FS), name: program(NAME_VS, NAME_FS) };
+      Object.values(prog).forEach(ask);
       quad = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       points = { vao: gl.createVertexArray(), full: gl.createVertexArray(), quad: gl.createVertexArray() };

@@ -389,39 +389,49 @@ void main() {
 }
 `;
 
-  /* A program { p, u }: the program and the places of its uniforms. compilePrograms() takes { name: [vertex shader, fragment
-     shader, outputs for transform feedback] }. It starts all compilers first and asks for the results after that, because a
-     question waits for the answer. So the browser can compile the programs at the same time. */
-  function startProgram(gl, vsSrc, fsSrc, tfVaryings) {
-    const p = gl.createProgram();
-    const shaders = [[gl.VERTEX_SHADER, vsSrc], [gl.FRAGMENT_SHADER, fsSrc]].map(([type, src]) => {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      gl.attachShader(p, sh);
-      return [sh, src];
-    });
-    if (tfVaryings) gl.transformFeedbackVaryings(p, tfVaryings, gl.SEPARATE_ATTRIBS);
-    gl.linkProgram(p);
-    return { p, shaders };
-  }
-  function finishProgram(gl, { p, shaders }) {
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
-      const bad = shaders.find(([sh]) => !gl.getShaderParameter(sh, gl.COMPILE_STATUS));
-      throw new Error(bad ? `${gl.getShaderInfoLog(bad[0])}\n${bad[1].split("\n").map((l, i) => `${i + 1}: ${l}`).slice(0, 120).join("\n")}` : gl.getProgramInfoLog(p));
+  /* A program: p for useProgram(), and u with the places of its uniforms. All programs are started at once, so the browser can
+     compile them side by side. A question about a program waits for the answer, and meanwhile the graphics card draws nothing
+     else on the page. So we ask for u only when the program is done. compiled(): are all of them done? */
+  const started = [];
+  class Program {
+    constructor(gl, vs, fs, feedback) {
+      this.gl = gl; this.known = null; this.finished = false;
+      this.side = gl.getExtension("KHR_parallel_shader_compile");      // without it, nobody can know, and the first question waits
+      this.p = gl.createProgram();
+      this.parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, source]) => {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        gl.attachShader(this.p, shader);
+        return { shader, source };
+      });
+      if (feedback) gl.transformFeedbackVaryings(this.p, feedback, gl.SEPARATE_ATTRIBS);
+      gl.linkProgram(this.p);
+      started.push(this);
     }
-    for (const [sh] of shaders) gl.deleteShader(sh);
-    const u = {};
-    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
-      const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
-      u[name] = gl.getUniformLocation(p, name);
+    get done() {
+      const { gl, side } = this;
+      return this.finished || (this.finished = !side || gl.isContextLost() || !!gl.getProgramParameter(this.p, side.COMPLETION_STATUS_KHR));
     }
-    return { p, u };
+    get u() { return this.known || (this.known = this.ask()); }
+    ask() {
+      const { gl, p, parts } = this, u = {};
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
+        const bad = parts.find(({ shader }) => !gl.getShaderParameter(shader, gl.COMPILE_STATUS));
+        throw new Error(bad ? `${gl.getShaderInfoLog(bad.shader)}\n${bad.source.split("\n").map((l, i) => `${i + 1}: ${l}`).slice(0, 120).join("\n")}` : gl.getProgramInfoLog(p));
+      }
+      for (const { shader } of parts) gl.deleteShader(shader);
+      for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+        const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
+        u[name] = gl.getUniformLocation(p, name);
+      }
+      return u;
+    }
   }
-  const compileProgram = (gl, vsSrc, fsSrc, tfVaryings) => finishProgram(gl, startProgram(gl, vsSrc, fsSrc, tfVaryings));
-  function compilePrograms(gl, sources) {
-    const started = Object.entries(sources).map(([name, source]) => [name, startProgram(gl, ...source)]);
-    return Object.fromEntries(started.map(([name, job]) => [name, finishProgram(gl, job)]));
+  const compilePrograms = (gl, sources) => Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, new Program(gl, ...source)]));
+  function compiled() {
+    while (started.length && started[0].done) started.shift();
+    return !started.length;
   }
 
   function createTFParticles(gl, count, boundsMin, boundsMax) {
@@ -653,8 +663,9 @@ void main() { vec2 u = vUV * uMaxUV, h = uTexel * .5;
     kawaseDownFS,
     KAWASE_UP_FS,
     Ring,
-    compileProgram,
+    Program,
     compilePrograms,
+    compiled,
     createTFParticles,
   };
 })();

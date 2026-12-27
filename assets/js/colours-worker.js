@@ -352,18 +352,17 @@ void main() {
     constructor(canvas) {
       const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: true, stencil: false, powerPreference: "high-performance" });
       if (!gl) throw new Error("no WebGL 2");
+      /* All programs are started first, and only then does ask() wait for the results. So the browser can compile them side by side. */
       const program = (vs, fs) => {
-        const p = gl.createProgram(), u = {};
-        for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-          const q = gl.createShader(type);
-          gl.shaderSource(q, src); gl.compileShader(q);
-          if (!gl.getShaderParameter(q, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(q));
-          gl.attachShader(p, q); gl.deleteShader(q);
-        }
+        const p = gl.createProgram();
+        const parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => { const q = gl.createShader(type); gl.shaderSource(q, src); gl.compileShader(q); gl.attachShader(p, q); return q; });
         gl.linkProgram(p);
-        if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
-        for (let i = 0, k = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < k; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace("[0]", "")] = gl.getUniformLocation(p, name); }
-        return { p, u };
+        return { p, u: {}, parts };
+      };
+      const ask = ({ p, u, parts }) => {
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(parts.map((q) => gl.getShaderInfoLog(q)).join(" ") + gl.getProgramInfoLog(p));
+        for (const q of parts) gl.deleteShader(q);
+        for (let i = 0, k = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i < k; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace("[0]", "")] = gl.getUniformLocation(p, name); }
       };
       const texture = (inner, format) => {
         const t = gl.createTexture();
@@ -374,6 +373,7 @@ void main() {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       this.gl = gl; this.canvas = canvas;
       this.image = program(IMAGE_VS, IMAGE_FS); this.cloud = program(CLOUD_VS, CLOUD_FS); this.thing = program(THING_VS, THING_FS);
+      [this.image, this.cloud, this.thing].forEach(ask);
       this.pix = texture(gl.RGB8, gl.RGB); this.old = texture(gl.R8UI, gl.RED_INTEGER); this.neu = texture(gl.R8UI, gl.RED_INTEGER);
       this.empty = gl.createVertexArray(); this.quads = gl.createVertexArray(); this.store = gl.createBuffer();
       gl.bindVertexArray(this.quads); gl.bindBuffer(gl.ARRAY_BUFFER, this.store); gl.bufferData(gl.ARRAY_BUFFER, 4 * SIZE * THINGS, gl.DYNAMIC_DRAW);

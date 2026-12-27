@@ -4,7 +4,7 @@
    transform-feedback contour photons via the shared stage pipeline. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=ddba00116a", "./stage-lib.js?v=55a7cad5b8");
+importScripts("./spectral-lib.js?v=17a590c396", "./stage-lib.js?v=879d7cbd8c");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, FULL_VS } = self.TiraSpectral;

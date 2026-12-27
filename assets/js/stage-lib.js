@@ -6,7 +6,7 @@
 "use strict";
 
 (() => {
-  const { CLEAN_GLSL, TEMPORAL_CLIP_FS, FULL_VS, kawaseDownFS, KAWASE_UP_FS, Ring, compilePrograms } = self.TiraSpectral;
+  const { CLEAN_GLSL, TEMPORAL_CLIP_FS, FULL_VS, kawaseDownFS, KAWASE_UP_FS, Ring, compilePrograms, compiled } = self.TiraSpectral;
 
   /* ---------------------------------------------------------------- vectors and matrices
      A matrix is a Float32Array of 16 numbers, column by column, as in WebGL. Most functions can write into an old matrix `o`,
@@ -328,10 +328,12 @@ ${clean ? CLEAN_GLSL : ""}void main() {
     const stage = { canvas: null, gl: null, hdr: false, programs: null, targets: {}, post: null, w, h, dpr: 1, calm: false, time: 0, drawn: false, draws: 0, wake, share };
     const cpu = new Ring(180), gaps = new Ring(180);
     const pending = [];      // a fence for each picture that the GPU hasn't finished yet
+    const waiting = [];      // messages that came before the figure was ready for them
+    let made = false, open = false;      // made: setup() is done. open: all programs are done too
     let visible = true, fresh = true, raf = 0, last = 0, frames = 0, lastEnd = 0;
 
     const attempt = (f) => { try { f(); } catch (err) { self.postMessage({ type: "error", message: String((err && err.message) || err) }); } };
-    const canDraw = () => visible && stage.gl && !stage.gl.isContextLost() && ready();
+    const canDraw = () => visible && open && !stage.gl.isContextLost() && ready();
 
     function start() {
       const gl = stage.canvas.getContext("webgl2", { alpha: false, antialias, depth: false, stencil: false, powerPreference: "high-performance" });
@@ -339,11 +341,26 @@ ${clean ? CLEAN_GLSL : ""}void main() {
       stage.gl = gl;
       stage.hdr = canDrawHalfFloat(gl);
       stage.programs = compilePrograms(gl, { ...programs, ...postShaders(look) });
-      stage.post = createPost(gl, stage.hdr, stage.programs, look.levels);
-      stage.targets = {};
-      pending.length = 0;
-      setup(gl);
-      fresh = true;
+      made = open = false;
+      prepare();
+    }
+    /* The browser compiles the programs in the background, and the rest of the page goes on meanwhile. Everything that asks for a
+       program waits until then, also the messages of the page. setup() can start more programs (the particles). */
+    function prepare() {
+      const { gl } = stage;
+      if (gl.isContextLost()) return;      // it starts again when it's back
+      if (compiled() && !made) {
+        made = true;
+        stage.post = createPost(gl, stage.hdr, stage.programs, look.levels);
+        stage.targets = {};
+        pending.length = 0;
+        setup(gl);
+        fresh = true;
+        for (const m of waiting.splice(0)) attempt(() => take(m));
+      }
+      if (!compiled()) { setTimeout(() => attempt(prepare), 8); return; }
+      open = true;
+      wake();
     }
     /* Chrome stops a worker that has four unfinished pictures, but Firefox lets the queue get longer and longer. Then everything on
        the page comes many seconds late, also the figures of the other workers. So the loop itself waits when there are four. */
@@ -401,11 +418,14 @@ ${clean ? CLEAN_GLSL : ""}void main() {
     self.onmessage = ({ data: m }) => attempt(() => {
       if (!m || typeof m.type !== "string") return;
       if (!stage.gl && m.type !== "init") return;      // without a context, the page already knows that it has to go on alone
+      if (stage.gl && !made) waiting.push(m); else take(m);
+    });
+    function take(m) {
       switch (m.type) {
         case "init":
           stage.canvas = m.canvas;
           m.canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop(); });      // without this, the context never comes back
-          m.canvas.addEventListener("webglcontextrestored", () => attempt(() => { start(); wake(); }));
+          m.canvas.addEventListener("webglcontextrestored", () => attempt(start));
           start();      // the first picture waits for the next message, which is about the size or the scene
           break;
         case "size":
@@ -433,7 +453,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
       }
       const handler = handlers.get(m.type);
       if (typeof handler === "function") handler(m);
-    });
+    }
     return stage;
   }
 

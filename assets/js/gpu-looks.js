@@ -345,8 +345,13 @@ const strand = () => prog.strand || program("strand", MESH_VS.replace(" * (1. + 
   MESH_FS.replace("  o = vec4(mix(vCol.rgb,", "  float hot = vCap.z * exp((vL.x - vCap.x) / 9.);\n  o = vec4(mix(vCol.rgb,").replace("uDark * .45 * vCap.z", "uDark * .5 * hot").replace("uDark * 1.1 * vCap.z", "uDark * 1.6 * hot"));
 
 /* --------------------------------------------------------------- setting up */
-/* The programs of a look are compiled when a figure asks for it the first time. */
-function program(name, vs, fs) { return prog[name] || (prog[name] = compile(vs, fs)); }
+/* The programs of this file. startLook() starts those that nearly each figure needs, and "strand" comes with the first lines. */
+function program(name, vs, fs) { return prog[name] || (prog[name] = new Program(gl, vs, fs)); }
+function startLook() {
+  program("lookFlat", LOOK_VS, FLAT_FS); program("lookPlace", PLACE_VS, PLACE_FS); program("lookCover", COVER_VS, COVER_FS); program("thread", LINK_VS, THREAD_FS);
+  program("glassCast", LOOK_VS, GLASS_CAST_FS); program("glass", LOOK_VS, GLASS_FS); program("glassFloor", FULL_VS, GLASS_FLOOR_FS); program("lookOut", FULL_VS, OUT_LOOK_FS);
+  for (const name of ["poly", "text", "down", "up"]) void prog[name];
+}
 function compileLooks() {
   buffers.extra = gl.createBuffer();
   vaos.look = gl.createVertexArray();
@@ -474,7 +479,7 @@ function lookFrame(fig, now, flowOnly = false) {
     }
     const cover = (r) => { if (!covered) return; const pr = x.use(program("lookCover", COVER_VS, COVER_FS)); x.tex(pr, 4, "uBare", T.bare, 1); drawLookShapes(r.first, r.count); };
     into(T.main, w, h);
-    drawBelow(fig, now, strand());
+    drawBelow(fig, now, strand);
     for (const r of data.runs) {
       if (r.kind === "shape") {
         if (r.solid) { x.use(program("lookFlat", LOOK_VS, FLAT_FS), 0, 1); drawLookShapes(r.first, r.count); cover(r); }

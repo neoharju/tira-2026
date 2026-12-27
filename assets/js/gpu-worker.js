@@ -15,8 +15,8 @@
 
    All positions are CSS pixels of the figure. Colours are linear. */
 "use strict";
-importScripts("./spectral-lib.js?v=ddba00116a");
-const { SPECTRAL_CORE_GLSL: SPEC_GLSL, CLEAN_GLSL: CLEAN, Ring } = self.TiraSpectral;
+importScripts("./spectral-lib.js?v=17a590c396");
+const { SPECTRAL_CORE_GLSL: SPEC_GLSL, CLEAN_GLSL: CLEAN, Ring, Program, compiled } = self.TiraSpectral;
 
 /* ----------------------------------------------------------------- shaders */
 const HEAD = `#version 300 es
@@ -518,7 +518,7 @@ void main() {
   }
   o = vec4(srgb(clean(uBloomK > 0. ? shoulder(c) : min(c, 1.))), 1.);     // the light theme has no light above white
 }`;
-importScripts("./gpu-looks.js?v=bb78684ad2");      // the look of the figures: it uses the shader parts above
+importScripts("./gpu-looks.js?v=f6dab0b6a9");      // the look of the figures: it uses the shader parts above
 /* A mesh: thousands of straight lines that stay where they are, such as the streets of a map. They live in
    buffers of the GPU, so a picture costs one call. A line can have two moments. Then it grows from its first
    end to its second end while the clock of the figure goes from one to the other, and its tip is hot. */
@@ -671,30 +671,28 @@ out vec4 o; void main() { o = vec4(0.); }`;
 /* ------------------------------------------------------------------- state */
 let canvas, gl, prog, vaos, buffers, bufCap, targets = null, atlas, halfFloat = false, lost = false, sparks = null;
 let fontReport = [], theme = null, reduced = false, looping = false, fontsReady = false, last = 0;
-let lastLookFig = null, lastLookEpoch = 0;
+let lastLookFig = null, lastLookEpoch = 0, waits = false, open = false;      // waits: another worker goes first. open: the programs of the start are done
 const figures = new Map();
 const stats = { frames: 0, cpu: new Ring(2000), gaps: new Ring(2000), lastFrame: 0 };
 const post = (m) => self.postMessage(m);
 
-function compile(vs, fs, feedback) {
-  const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-    const sh = gl.createShader(type);
-    gl.shaderSource(sh, src);
-    gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(sh) + src.split("\n").map((l, i) => `${i + 1}: ${l}`).slice(0, 80).join("\n"));
-    gl.attachShader(p, sh);
-    gl.deleteShader(sh);
+/* The programs by their names. Each one is started when somebody asks for it the first time: those of the glass look right at the
+   start (startLook in gpu-looks.js), those for points, lines and dials with the first of them, and the plain look only if a figure
+   uses it. */
+const SOURCES = () => ({
+  shape: [SHAPE_VS, SHAPE_FS], link: [LINK_VS, LINK_FS], poly: [POLY_VS, POLY_FS], text: [TEXT_VS, TEXT_FS],
+  floor: [FULL_VS, FLOOR_FS], shaft: [FULL_VS, SHAFT_FS],
+  sparkUpd: [SPARK_UPD_VS, BAKE_FS, ["vNext"]], sparkDraw: [SPARK_DRAW_VS, SPARK_DRAW_FS],
+  down: [FULL_VS, DOWN_FS], up: [FULL_VS, UP_FS], out: [FULL_VS, OUT_FS],
+  point: [POINT_VS, POINT_FS], bake: [BAKE_VS, BAKE_FS, ["vOut"]], mesh: [MESH_VS, MESH_FS], dial: [DIAL_VS, DIAL_FS],
+});
+function programs() {
+  const all = {};
+  for (const [name, source] of Object.entries(SOURCES())) {
+    let made = null;
+    Object.defineProperty(all, name, { get: () => made || (made = new Program(gl, ...source)) });
   }
-  if (feedback) gl.transformFeedbackVaryings(p, feedback, gl.SEPARATE_ATTRIBS);
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
-  const u = {};
-  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
-    const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
-    u[name] = gl.getUniformLocation(p, name);
-  }
-  return { p, u };
+  return all;
 }
 
 function setup() {
@@ -702,13 +700,9 @@ function setup() {
   if (!gl) throw new Error("no WebGL 2 in the worker");
   if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) throw new Error("no float render targets");
   halfFloat = true;
-  prog = {
-    shape: compile(SHAPE_VS, SHAPE_FS), link: compile(LINK_VS, LINK_FS), poly: compile(POLY_VS, POLY_FS), text: compile(TEXT_VS, TEXT_FS),
-    floor: compile(FULL_VS, FLOOR_FS), shaft: compile(FULL_VS, SHAFT_FS),
-    sparkUpd: compile(SPARK_UPD_VS, BAKE_FS, ["vNext"]), sparkDraw: compile(SPARK_DRAW_VS, SPARK_DRAW_FS),
-    down: compile(FULL_VS, DOWN_FS), up: compile(FULL_VS, UP_FS), out: compile(FULL_VS, OUT_FS),
-    point: compile(POINT_VS, POINT_FS), bake: compile(BAKE_VS, BAKE_FS, ["vOut"]), mesh: compile(MESH_VS, MESH_FS), dial: compile(DIAL_VS, DIAL_FS),
-  };
+  prog = programs();
+  open = false;
+  if (!waits) startLook();
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -1191,6 +1185,11 @@ class Figure {
   }
   get filled() { return this.items.size + this.meshes.size + this.clouds.size + this.dials.size > 0; }
   // Bit 1: needs another frame. Bit 2: scene state changed (cannot reuse static look targets).
+  /* Points, lines and dials have programs of their own. Until they're done, this figure waits, and the others go on. */
+  get ready() {
+    const { clouds, meshes, dials } = this;
+    return (!clouds.size || (prog.point.done && prog.bake.done)) && (!meshes.size || (prog.mesh.done && strand().done)) && (!dials.size || prog.dial.done);
+  }
   step(dt) {
     let moving = false, changed = false;
     for (const [k, it] of this.items) {
@@ -1425,9 +1424,9 @@ function drawLamps(fig, now) {                // their light on the floor
   for (const q of fig.meshes.values()) if (q.timed) drawMesh(q, fig, now, 2);
   for (const q of fig.dials.values()) drawDials(q, fig, now, 2);
 }
-function drawBelow(fig, now, mesh) {          // below the items. mesh: the program for the lines
+function drawBelow(fig, now, mesh) {          // below the items. mesh(): the program for the lines
   for (const c of fig.clouds.values()) if (c.ground) drawCloud(c, fig, now, 0);
-  for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0, mesh);
+  for (const q of fig.meshes.values()) drawMesh(q, fig, now, 0, mesh && mesh());
   for (const c of fig.clouds.values()) if (c.under && !c.ground) drawCloud(c, fig, now, 0);
   for (const q of fig.dials.values()) if (q.under) drawDials(q, fig, now, 0);
 }
@@ -1602,11 +1601,13 @@ function present(fig, w, h) {
 function frame(ms) {
   looping = false;
   if (lost || !gl || !theme || !fontsReady) return;
+  if (!open && !(open = !waits && compiled())) { loop(); return; }
   const now = ms / 1000, dt = Math.min(0.05, last ? now - last : 0.016);
   const t0 = performance.now();
-  let again = false, drew = false, next = null;      // next: a figure outside the window that has no picture yet
+  let again = false, drew = false, later = false, next = null;      // later: a figure waits for its programs. next: a figure outside the window that has no picture yet
   for (const fig of figures.values()) {
     if (!fig.w || !fig.h) continue;
+    if (!fig.ready) { later = true; continue; }
     if (!fig.visible) { if (!fig.shown && fig.dirty && fig.filled && !next) next = fig; continue; }
     const st = fig.step(dt);
     const fullRedraw = fig.dirty || (st & 2) !== 0;
@@ -1623,7 +1624,7 @@ function frame(ms) {
   }
   last = again ? now : 0;
   if (!again) stats.lastFrame = 0;
-  if (again || next) loop();
+  if (again || next || later) loop();
 }
 function loop() {
   if (looping) return;
@@ -1640,6 +1641,7 @@ self.onmessage = async ({ data: m }) => {
       case "init":
         theme = m.theme;
         reduced = m.reduced;
+        waits = !!m.wait;
         canvas = new OffscreenCanvas(64, 64);
         setup();
         canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; post({ type: "lost" }); });
@@ -1654,6 +1656,7 @@ self.onmessage = async ({ data: m }) => {
         for (const r of fontReport) if (r.status === "rejected") post({ type: "note", message: `a font did not load: ${r.reason}` });
         post({ type: "ready", halfFloat });
         break;
+      case "go": if (waits) { waits = false; if (gl && !lost) startLook(); } break;
       case "add": figures.set(m.id, new Figure(m)); break;
       case "remove": if (fig) { if (lastLookFig === fig) lastLookFig = null; for (const q of fig.clouds.values()) q.free(); for (const q of fig.meshes.values()) q.free(); for (const q of fig.dials.values()) q.free(); figures.delete(m.id); } break;
       case "resize": if (fig) fig.resize(m); break;

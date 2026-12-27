@@ -246,23 +246,23 @@ void main() {
     const gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
     if (!gl) throw new Error("no WebGL 2");
     if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("no float textures");
+    /* All programs are started first, and only then does ask() wait for the results. So the browser can compile them side by side. */
     const program = (vs, fs) => {
-      const p = gl.createProgram(), u = {};
-      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-        const q = gl.createShader(type);
-        gl.shaderSource(q, src); gl.compileShader(q);
-        if (!gl.getShaderParameter(q, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(q));
-        gl.attachShader(p, q); gl.deleteShader(q);
-      }
+      const p = gl.createProgram();
+      const parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => { const q = gl.createShader(type); gl.shaderSource(q, src); gl.compileShader(q); gl.attachShader(p, q); return q; });
       gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
+      return { p, u: {}, parts };
+    };
+    const ask = ({ p, u, parts }) => {
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(parts.map((q) => gl.getShaderInfoLog(q)).join(" ") + gl.getProgramInfoLog(p));
+      for (const q of parts) gl.deleteShader(q);
       for (let i = 0, k = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i < k; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace("[0]", "")] = gl.getUniformLocation(p, name); }
-      return { p, u };
     };
     const P = {
       ground: program(GROUND_VS, GROUND_FS), line: program(LINE_VS, LINE_FS), tower: program(TOWER_VS, TOWER_FS), shade: program(TOWER_VS, `${HEAD}out vec4 o; void main() { o = vec4(1.); }`), wall: program(WALL_VS, WALL_FS), dot: program(DOT_VS, DOT_FS),
       sheet: program(SHEET_VS, SHEET_FS), tile: program(TILE_VS, TILE_FS), text: program(TEXT_VS, TEXT_FS), spill: program(SPILL_VS, SPILL_FS), blur: program(FULL, BLUR), down: program(FULL, DOWN), up: program(FULL, UP), last: program(FULL, LAST),
     };
+    Object.values(P).forEach(ask);
     /* --- buffers and pictures */
     const texture = (w, h, inner, format, type, filter, more) => {
       const t = gl.createTexture();

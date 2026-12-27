@@ -145,7 +145,9 @@
       else if (m.type === "restored") for (const s of stages.values()) { s.sent = null; s.schedule(true); }
     };
     const f = script.dataset;
-    worker.postMessage({ type: "init", theme: theme(), reduced: reduced.matches, fonts: [
+    const first = window.TiraFirst;      // on the front page, the picture at the top comes first (home.js)
+    if (first) first.then(() => send({ type: "go" }));
+    worker.postMessage({ type: "init", wait: !!first, theme: theme(), reduced: reduced.matches, fonts: [
       { family: "Geist", url: new URL(f.fontSans, location.href).href },
       { family: "Geist Mono", url: new URL(f.fontMono, location.href).href },
     ] });
