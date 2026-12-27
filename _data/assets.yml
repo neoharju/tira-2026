@@ -498,6 +498,7 @@ scene:
   lanterns: 45bf41a2ac
   lasers: 15d2149aa0
   light: df5f0aa698
+  lightning: 28a7ed5c39
   lock: 13f74e94c6
   mobile: 6d34da90d4
   orbits: f321a3f318
@@ -535,6 +536,7 @@ parts:
   lanterns: ../base.js ../kit.js ./tale.js ./look.js
   lasers: ../base.js ../kit.js ./board.js ./look.js
   light: ../base.js ./plan.js ./shaders.js
+  lightning: ../base.js ../kit.js ./trie.js ./look.js
   lock: ../base.js ../kit.js ./story.js ./world.js ./water.js ./look.js
   mobile: ../base.js ./shapes.js ./tree.js ./look.js
   orbits: ../base.js ../kit.js ./tale.js ./look.js
