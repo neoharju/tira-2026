@@ -487,6 +487,7 @@ scene:
   birds: 2af7e8135e
   bowls: 4b41722fa3
   braid: e5932d22a0
+  bridges: f3c38cd9dd
   cairn: af0da73f69
   cells: b994d9057a
   columns: 52b5e848ce
@@ -546,6 +547,7 @@ parts:
   birds: ../base.js ../kit.js ./web.js ./place.js ./story.js ./land.js ./look.js ./birds.js
   bowls: ../base.js ../kit.js ./ring.js ./look.js
   braid: ../base.js ../kit.js ./network.js ./look.js
+  bridges: ../base.js ../kit.js ./ridge.js ./look.js
   cairn: ../base.js ../kit.js ./look.js
   cells: ../base.js ../kit.js ./tree.js ./look.js
   columns: ../base.js ../kit.js ./look.js
