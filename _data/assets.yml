@@ -522,6 +522,7 @@ scene:
   strings: 31c13fabea
   thread: a5cb15abfe
   threads: 4d16184381
+  towers: 39559ecffa
 parts:
   /assets/js/cutout-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
   /assets/js/floors-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
@@ -572,3 +573,4 @@ parts:
   strings: ../base.js ./net.js ./look.js
   thread: ../base.js ../kit.js ./maze.js ./look.js
   threads: ../base.js ../kit.js ./look.js
+  towers: ../base.js ../kit.js ./heap.js ./look.js
