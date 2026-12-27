@@ -100,9 +100,10 @@
       const c = (this.canvas = K.h("canvas", { "aria-hidden": "true" })), calm = K.reduced.matches, begins = this.first && !!this.meta.opens && !calm && !this.player.touched;
       this.ui.stage.append(c); this.size = null; this.waits = begins; this.fit();
       if (window.TiraAhead) window.TiraAhead.bring(this.url, this.fig.dataset.parts);
-      this.worker = new Worker(this.url);
-      this.worker.addEventListener("error", (e) => { e.preventDefault(); this.fail(e.message); });
-      this.worker.addEventListener("message", ({ data: m }) => this.hear(m));
+      /* A worker lives on for a moment after end(). What it still says then doesn't concern this scene any more. */
+      const worker = (this.worker = new Worker(this.url));
+      worker.addEventListener("error", (e) => { e.preventDefault(); if (this.worker === worker) this.fail(e.message); });
+      worker.addEventListener("message", ({ data: m }) => { if (this.worker === worker) this.hear(m); });
       const off = c.transferControlToOffscreen(), { w, h, dpr } = this.size;
       this.on = undefined; this.since = 0; this.ready = false;
       this.send({ type: "init", canvas: off, w, h, dpr, theme: "dark", lang: K.lang, calm, step: this.player.i, steps: this.texts.length, begin: begins, fonts: FONTS }, [off]);
@@ -154,7 +155,7 @@
     pointers(c) {
       const p = { x: 0, y: 0, on: false, down: false }; let from = null, moved = 0;
       const tell = (e, more, click = false) => { const r = c.getBoundingClientRect(), k = this.size.k; p.x = (e.clientX - r.left) / k; p.y = (e.clientY - r.top) / k; Object.assign(p, more); this.send({ type: "pointer", p: { ...p, click } }); };
-      const up = (e, click) => { from = null; if (click) { this.clicked = performance.now(); this.player.touched = true; } tell(e, e.pointerType === "touch" ? { down: false, on: false } : { down: false }, click); };
+      const up = (e, click) => { from = null; if (click) { this.clicked = performance.now(); this.player.touched = true; } tell(e, { down: false }, click); if (e.pointerType === "touch") tell(e, { on: false }); };      // a finger is still there when it clicks, and gone after that
       c.addEventListener("pointermove", (e) => { if (from) moved = Math.max(moved, Math.hypot(e.clientX - from[0], e.clientY - from[1])); tell(e, { on: true }); });
       c.addEventListener("pointerdown", (e) => { if (e.button) return; from = [e.clientX, e.clientY]; moved = 0; try { c.setPointerCapture(e.pointerId); } catch (x) { /* a click from a script */ } tell(e, { on: true, down: true }); });
       c.addEventListener("pointerup", (e) => { if (from) up(e, moved < 7); });

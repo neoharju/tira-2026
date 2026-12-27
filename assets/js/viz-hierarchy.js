@@ -28,7 +28,7 @@
   const eye = (() => { let g = null; return (css) => { if (!g) { const c = h("canvas", { width: 1, height: 1 }); g = c.getContext("2d", { willReadFrequently: true }); } g.fillStyle = "#888"; g.fillStyle = css.trim(); g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v / 255); }; })();
   const tint = (fig, dark) => { const s = getComputedStyle(fig), of = (key) => eye(s.getPropertyValue(key)); return { type: "tint", dark, ...Object.fromEntries(Object.entries(KEYS).map(([k, v]) => [k, of(v)])), ramp: range(5, (i) => of(`--vz-r${i}`)) }; };
   // On paper, a picture has the colours of the light theme, on white.
-  const PAPER = { type: "tint", dark: false, cur: "#2563eb", fwd: "#2a78d6", back: "#eb6834", jump: "#6250d6", ok: "#15803d", bad: "#dc2626", fast: "#e09a00", edge: "#b4bfcf", card: "#ffffff", on: "#ffffff", fg: "#0f172a", mute: "#64748b", ramp: ["#2a78d6", "#6250d6", "#c0398f", "#eb6834", "#e09a00"] };
+  const PAPER = { type: "tint", dark: false, cur: "#2563eb", fwd: "#2a78d6", back: "#eb6834", jump: "#22b8cf", ok: "#15803d", bad: "#dc2626", fast: "#eda100", edge: "#b4bfcf", card: "#ffffff", on: "#ffffff", fg: "#0f172a", mute: "#64748b", ramp: ["#2a78d6", "#22b8cf", "#1baf7a", "#8fc43f", "#f7c548"] };
 
   /* A canvas over the board `b`, which a worker draws. `tell` sends a message to it. The reader turns the picture with the pointer or
      the arrow keys, and with `picked` a click chooses a node. `heard` gets the other messages of the worker. */
@@ -198,10 +198,10 @@
   const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
   const phrase = (n, one, many) => `${comma(n)} ${n === 1 ? one : many}`;
   /* The hierarchy of the city. The first figure that needs it builds it in short slices, and until then the caption says how far it is. */
-  function hierarchy(ui, then) {
+  function hierarchy(ui, then, here = () => true) {      // here: is the city on the screen? A figure can also show a small map meanwhile
     let waits = true;
     V.onPaper(() => { if (waits) Q().hierarchyNow(Q().theCity()); });
-    Q().theHierarchy(Q().theCity(), (n) => ui.setCaption(`The city is being contracted. ${comma(n)} of its ${comma(Q().theCity().n)} nodes are done.`), (H) => { waits = false; then(H); });
+    Q().theHierarchy(Q().theCity(), (n) => { if (here()) ui.setCaption(`The city is being contracted. ${comma(n)} of its ${comma(Q().theCity().n)} nodes are done.`); }, (H) => { waits = false; then(H); });
   }
   // What a figure of the city shows until its film is ready. The row is always there, so that the card keeps its height.
   const about = () => [["nodes", comma(city().map.n)], ["roads", comma(city().map.roads.length / 3)]];
@@ -210,9 +210,10 @@
 
   register("ch-valleys", (fig) => {
     const small = narrow(fig), ui = frame(fig, { title: "The valleys of a shortest path", tabs: [["town", "Small map"], ["city", "City"]], tab: "town", onTab: (q) => { tab = q; open(); } });
-    const board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), stage = theatre(fig, board, { label: "The nodes of a path on towers.", picked: (v) => { if (busy || v === route[tab][0]) return; route[tab][1] = v; open(); } });
+    const board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), stage = theatre(fig, board, { label: "The nodes of a path on towers.", picked: (v) => { if (busy() || v === route[tab][0]) return; route[tab][1] = v; open(); } });
     const T = town(), route = { town: [0, 11], city: [2179, 64] }, buttons = {}, player = run(fig, ui, stage, show);
-    let tab = "town", order = T.S.order, seed = 3, high = null, busy = false;
+    let tab = "town", order = T.S.order, seed = 3, high = null, asked = false;
+    const busy = () => tab === "city" && !high;
     function frames(d) {
       const { steps, nodes, paths } = d, n = steps.length, city = tab === "city", all = { x0: 0, x1: 1, y1: Math.max(...nodes.map((q) => q.h)), names: 0, two: 0, side: 1 }, name = (v) => nodes[v].name, first = paths[0], end = paths[n], top = end.reduce((a, v) => (nodes[v].h > nodes[a].h ? v : a), end[0]);
       const valleys = first.filter((v, i) => i && i + 1 < first.length && nodes[v].h < nodes[first[i - 1]].h && nodes[v].h < nodes[first[i + 1]].h).length, where = first.filter((v, i) => i && i + 1 < first.length && nodes[v].h < nodes[first[i - 1]].h && nodes[v].h < nodes[first[i + 1]].h).map(name);
@@ -246,12 +247,12 @@
       buttons.order.hidden = tab === "city"; buttons.back.hidden = tab === "city" || order === T.S.order; buttons.route.hidden = tab === "town";
       if (tab === "town") { const rank = []; order.forEach((v, i) => { rank[v] = i; }); set({ ...T, rank, map: { ...T.map, h: Float32Array.from(rank, (r) => r / 11) } }, contract(T.g, order)); }
       else if (high) set(city(), high);
-      else { busy = true; player.wait(); show(about()); stage.tell({ type: "scene", name: "Climb", data: empty(WILD) }); hierarchy(ui, (H) => { high = H; busy = false; if (tab === "city") open(); }); }
+      else { player.wait(); show(about()); stage.tell({ type: "scene", name: "Climb", data: empty(WILD) }); if (!asked) { asked = true; hierarchy(ui, (H) => { high = H; if (tab === "city") open(); }, busy); } }
     }
     const tool = tools(ui);
     buttons.order = tool.button("Another order", () => { order = shuffle(range(12), rng(seed++)); open(); });
     buttons.back = tool.button("The order of the chapter", () => { order = T.S.order; open(); });
-    buttons.route = tool.button("Another route", () => { if (busy) return; const { C } = city(), r = rng(100 + seed++); let s, t; do { s = Math.floor(r() * C.n); t = Math.floor(r() * C.n); } while (Math.hypot(C.x[s] - C.x[t], C.y[s] - C.y[t]) < 330); route.city = [s, t]; open(); });
+    buttons.route = tool.button("Another route", () => { if (busy()) return; const { C } = city(), r = rng(100 + seed++); let s, t; do { s = Math.floor(r() * C.n); t = Math.floor(r() * C.n); } while (Math.hypot(C.x[s] - C.x[t], C.y[s] - C.y[t]) < 330); route.city = [s, t]; open(); });
     open();
   });
 
@@ -378,7 +379,8 @@
     const small = narrow(fig), ui = frame(fig, { title: "A search that arrives by a detour", tabs: [["town", "Small map"], ["city", "City"]], tab: "town", onTab: (q) => { tab = q; open(); } });
     const board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), stage = theatre(fig, board, { label: "A search that only goes up, from the top of one tower to the next one.", picked: (v) => { if (tab === "city" && high) { s = v; open(); } } });
     const player = run(fig, ui, stage, show);
-    let tab = "town", on = false, high = null, s = 1148, seed = 1, another = null, busy = false;
+    let tab = "town", on = false, high = null, s = 1148, seed = 1, another = null, asked = false;
+    const busy = () => tab === "city" && !high;
     function town_() {
       const T = valley(), c = crown(T, T.H, 0, on, { small: true, names: T.names, weights: T.weights, map: { x: 0, y: 44, z: 6, yaw: -0.24, pitch: 0.46, half: 342, far: 1500, tall: 128, thin: { y: 88, yaw: -0.2, pitch: 0.56, half: 330, tall: 240 } } }), { done, data } = c, V_ = 2, U_ = 5, i = done.findIndex((q) => q.v === V_), du = done.find((q) => q.v === U_).d, dv = done[i].d, w = T.weights.find(([a, b]) => a === U_ && b === V_)[2];
       const late = done.slice(i + 1).filter((q) => q.d > c.dist[q.v]).map((q) => T.names[q.v]);
@@ -402,14 +404,14 @@
     }
     function open(end) {
       another.hidden = tab === "town";
-      if (tab === "city" && !high) { busy = true; player.wait(); show(about()); stage.tell({ type: "scene", name: "Climb", data: empty(WILD) }); hierarchy(ui, (H) => { high = H; busy = false; if (tab === "city") open(); }); return; }
+      if (busy()) { player.wait(); show(about()); stage.tell({ type: "scene", name: "Climb", data: empty(WILD) }); if (!asked) { asked = true; hierarchy(ui, (H) => { high = H; if (tab === "city") open(); }, busy); } return; }
       const [c, F] = tab === "town" ? town_() : city_(), n = c.done.length, frames = F.map((f) => { const k = Math.min(n, Math.ceil(f.k)), seen = c.done.slice(0, k); return { ...f, facts: [["settled nodes", k], ["reached by a detour", seen.filter((q) => q.d > c.dist[q.v]).length]] }; });
       stage.tell({ type: "scene", name: "Climb", data: c.data, keep: end });
       if (end) { swap(player, reel(frames)); player.go(frames.length - 1, true); } else player.show(frames);
     }
     const tool = tools(ui);
-    tool.toggle("Stall-on-demand", [["off", "off"], ["on", "on"]], "off", (v) => { on = v === "on"; if (!busy) open(true); });
-    another = tool.button("Another start", () => { if (busy) return; s = Math.floor(rng(40 + seed++)() * city().C.n); open(); });
+    tool.toggle("Stall-on-demand", [["off", "off"], ["on", "on"]], "off", (v) => { on = v === "on"; if (!busy()) open(true); });
+    another = tool.button("Another start", () => { if (busy()) return; s = Math.floor(rng(40 + seed++)() * city().C.n); open(); });
     open();
   });
 
