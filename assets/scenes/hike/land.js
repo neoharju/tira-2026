@@ -53,8 +53,10 @@ function bake() {
   /* The same heights for the line that measures */
   const w = LAND.w / 2, h = LAND.h / 2, all = new Float32Array(4 * w * h), down = new Float32Array(w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, all); for (let i = 0; i < w * h; i++) down[i] = all[4 * i];
   const puff = target("puff", 512, 512, { mips: true, wrap: true }); into(puff); use(program("puff", FULL_VS, PUFF_FS)); full(); smaller(puff);
+  /* The fog asks for the first of these four values ninety times for each pixel, and alone it's read faster */
+  const heap = target("heap", 512, 512, { format: "R16F", mips: true, wrap: true }); into(heap); use(program("heap", FULL_VS, `${HEAD}uniform sampler2D uTex; out vec4 o; void main() { o = texelFetch(uTex, ivec2(gl_FragCoord.xy), 0); }`), { uTex: puff }); full(); smaller(heap);
   /* The mean height of the clouds, so that the fog lies exactly at its altitude */
-  const dot1 = target("mean", 1, 1), px = new Float32Array(4); into(dot1); use(program("mean", FULL_VS, `${HEAD}uniform sampler2D uTex; out vec4 o; void main() { o = textureLod(uTex, vec2(.5), 20.); }`), { uTex: puff }); full(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); return { high, ground, slope, puff, down, mean: px[0] };
+  const dot1 = target("mean", 1, 1), px = new Float32Array(4); into(dot1); use(program("mean", FULL_VS, `${HEAD}uniform sampler2D uTex; out vec4 o; void main() { o = textureLod(uTex, vec2(.5), 20.); }`), { uTex: puff }); full(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); return { high, ground, slope, puff, heap, down, mean: px[0] };
 }
 const heightAt = (down, x, y) => { const w = LAND.w / 2, h = LAND.h / 2, u = Math.min(w - 1.001, Math.max(0, ((x - LAND.x0) / (LAND.x1 - LAND.x0)) * w - 0.5)), v = Math.min(h - 1.001, Math.max(0, ((y - LAND.y0) / (LAND.y1 - LAND.y0)) * h - 0.5)), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, at = (a, b) => down[(j + b) * w + i + a]; return (at(0, 0) * (1 - f) + at(1, 0) * f) * (1 - g) + (at(0, 1) * (1 - f) + at(1, 1) * f) * g; };
 /* The rock that the camera sees straight below the crest at x0. The answer is a function: the first place on the way down that has the height z */

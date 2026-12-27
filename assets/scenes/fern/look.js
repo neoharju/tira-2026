@@ -45,11 +45,11 @@ const LINE_VS = `${HEAD}${LEAVES}layout(location=0) in vec2 aLine; uniform mat4 
 void main() { Leaf a = root(); mat3 m; float s = mix(-uStalk, uLine.x, aLine.x); vec4 p = uVP * vec4(away(stem(a, s, m)), 1.), q = uVP * vec4(away(stem(a, s + .01, m)), 1.); vec2 d = normalize((q.xy / q.w - p.xy / p.w) * uSize + 1e-5); p.xy += vec2(-d.y, d.x) * aLine.y * uLine.y / uSize * 2. * p.w; vLine = aLine; gl_Position = p; }`;
 const LINE_FS = `${HEAD}uniform vec3 uLine; in vec2 vLine; out vec4 o; void main() { float x = vLine.y * vLine.y, core = exp(-x * 26.), soft = exp(-x * 5.) - .0067; o = vec4((vec3(.30, .72, 1.) * core * 1.5 + vec3(.04, .24, .62) * max(soft, 0.) * .55) * uLine.z, 1.); }`;
 const DARK_FS = `${HEAD}out vec4 o; void main() { o = vec4(1.); }`;
-const BEAM = `${NOISE}
-/* The moon shines through the trees far behind: a slow pattern across the direction of the light */
-float beam(vec3 p) { vec2 q = vec2(dot(p, vec3(.812, -.584, 0.)), dot(p, vec3(-.356, -.495, .793))); float n = noise(q * .50 + vec2(3.7, 8.2)) * .62 + noise(q * 1.45 + 11.) * .38; return .30 + 1.35 * smoothstep(.30, .70, n); }`;
+/* The moon shines through the trees far behind: a slow pattern across the direction of the light. It never changes, and each picture asks for it millions of times, so it's worked out once into a texture */
+const BEAMS = { w: 1024, h: 896, far: [16, 14] }, BEAMS_FS = `${HEAD}${NOISE}in vec2 vUV; out vec4 o; void main() { vec2 q = (vUV * 2. - 1.) * vec2(${BEAMS.far}); float n = noise(q * .50 + vec2(3.7, 8.2)) * .62 + noise(q * 1.45 + 11.) * .38; o = vec4(.30 + 1.35 * smoothstep(.30, .70, n)); }`;
+const BEAM = `uniform sampler2D uBeams; float beam(vec3 p) { return texture(uBeams, vec2(dot(p, vec3(.812, -.584, 0.)), dot(p, vec3(-.356, -.495, .793))) / vec2(${BEAMS.far}) * .5 + .5).r; }`;
 /* Light that has gone through one leaf is weaker and green, so a shadow isn't black */
-const LIGHT = `${BEAM}uniform vec3 uEye, uF, uSunDir, uSunCol, uFill, uSky; uniform float uDim, uSmall;
+const LIGHT = `${NOISE}${BEAM}uniform vec3 uEye, uF, uSunDir, uSunCol, uFill, uSky; uniform float uDim, uSmall;
 vec3 sunAt(vec3 p, float off) { float s = uDim < .3 ? 1. : shade(p + uSunDir * off, vec3(0.)); return uSunCol * beam(p) * mix(vec3(.10, .34, .20), vec3(1.), s); }`;
 /* A leaf is thin: light that falls on its back shines through and becomes green */
 const BLADE_FS = `${HEAD}${PACK}${GLOSS}${SHADE}${LIGHT}in vec3 vPos, vN; in vec2 vLeaf; flat in vec4 vState; out vec4 o;
@@ -74,8 +74,8 @@ void main() {
 /* Light in the damp air: each ray looks up at 14 places whether the moon gets there, between the leaves */
 const AIR_FS = `${HEAD}${BEAM}uniform sampler2D uPic; uniform highp sampler2DShadow uShadow; uniform mat4 uSun; uniform vec3 uEye, uSunDir, uSunCol; uniform vec2 uGlow; uniform float uTurn; in vec3 vRay; in vec2 vUV; out vec4 o;
 void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy) * 2; float depth = texelFetch(uPic, min(at, textureSize(uPic, 0) - 1), 0).a, a = (-5. - uEye.y) / vRay.y, b = min((7. - uEye.y) / vRay.y, depth), sum = 0., dt = max(b - a, 0.) / 14.;
+  ivec2 at = ivec2(gl_FragCoord.xy) * 2; float depth = texelFetch(uPic, min(at, textureSize(uPic, 0) - 1), 0).a, a = (-5. - uEye.y) / vRay.y, b = min((7. - uEye.y) / vRay.y, depth), sum = 0., dt = max(b - a, 0.) / 14.; vec2 e = (vUV - uGlow) * 2.; float near = smoothstep(1.05, .15, length(e * vec2(.92, .98))); if (dt <= 0. || near <= 0.) { o = vec4(0., 0., 0., 1.); return; }
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uTurn); for (int i = 0; i < 14; i++) { vec3 at3 = uEye + vRay * (a + dt * (float(i) + j)); vec4 q = uSun * vec4(at3, 1.); vec3 s = q.xyz * .5 + .5; sum += ((s.x < 0. || s.x > 1. || s.y < 0. || s.y > 1.) ? 1. : texture(uShadow, s)) * max(beam(at3) - .30, 0.); }
-  float c = dot(normalize(vRay), uSunDir), g = .55, phase = (1. - g * g) / pow(1. + g * g - 2. * g * c, 1.5); vec2 e = (vUV - uGlow) * 2.; o = vec4(uSunCol * vec3(.50, 1., 1.) * sum * dt * phase * smoothstep(1.05, .15, length(e * vec2(.92, .98))), 1.);
+  float c = dot(normalize(vRay), uSunDir), g = .55, phase = (1. - g * g) / pow(1. + g * g - 2. * g * c, 1.5); o = vec4(uSunCol * vec3(.50, 1., 1.) * sum * dt * phase * near, 1.);
 }`;
 const AIR_UP_FS = `${HEAD}uniform sampler2D uAir; uniform vec2 uPixel; uniform float uShare; in vec2 vUV; out vec4 o; void main() { vec3 c = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture(uAir, vUV + vec2(x, y) * uPixel * 1.4).rgb; o = vec4(c / 9. * uShare, 1.); }`;

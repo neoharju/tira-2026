@@ -107,6 +107,8 @@ const Kit = {
   },
   into(map) { gl.bindFramebuffer(gl.FRAMEBUFFER, map.fbo); gl.viewport(0, 0, map.w, map.h); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2); },
   done() { gl.disable(gl.POLYGON_OFFSET_FILL); },
+  /* A smaller copy of a map, for fog that asks at scattered places: there the chip has to fetch almost every value of a large map from the memory */
+  less(from, to) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.fbo); gl.blitFramebuffer(0, 0, from.w, from.h, 0, 0, to.w, to.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST); },
   begin(w = Math.round(G.w * G.q), h = Math.round(G.h * G.q)) { const s = (this.now = this.solid("main", w, h)); this.w = w; this.h = h; gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo); gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); },
   /* A body with triangles of only a few pixels. A graphics chip shades blocks of 2 x 2 pixels, and each triangle on its own, so it would work out each pixel of such a body several times. Here the
      body first gives only its depth, and then each pixel is worked out once, from its place vPos. That's the only value from vs that fs may use. Where the depth jumps from one pixel to the next, the

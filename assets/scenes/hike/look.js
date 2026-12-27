@@ -23,9 +23,9 @@ void main() {
 }`;
 const NIGHT_FS = `${HEAD}${PACK}uniform vec3 uPage; in vec3 vRay; in vec2 vUV; out vec4 o; void main() { o = pack(uPage * .62 + vec3(.0036, .0088, .0180) * exp(-dot((vUV - vec2(.36, .44)) * vec2(2.3, 2.5), (vUV - vec2(.36, .44)) * vec2(2.3, 2.5)))); o.a = 400.; }`;
 /* The fog: a soft surface that waves a little at the height uFogZ. Each ray takes 15 steps from the surface to the ground, or until it's too thick to see more. */
-const FOG_FS = `${HEAD}${HEIGHT}${SEEN}uniform sampler2D uPic, uPuff; uniform float uTime, uTurn, uMean; in vec3 vRay; in vec2 vUV; out vec4 o;
+const FOG_FS = `${HEAD}${HEIGHT}${SEEN}uniform sampler2D uPic, uHeap; uniform float uTime, uTurn, uMean; in vec3 vRay; in vec2 vUV; out vec4 o;
 /* The heaps touch the height of the fog from below, so that the fog ends on the rock exactly there. Near the rock the surface is calm. */
-float topOf(vec2 p, float wild) { float lod = clamp(p.y * .12, 0., 5.); float a = textureLod(uPuff, p * vec2(.036, .060) + vec2(uTime * .0035, 0.), lod).r, b = textureLod(uPuff, p * vec2(.110, .19) + vec2(-uTime * .006, uTime * .004), lod).r, c = textureLod(uPuff, p * vec2(.29, .47) + vec2(uTime * .011, uTime * .003), lod).r; float x = (a - uMean) * 1.30 + (b - uMean) * .62 + (c - uMean) * .20; return uFogZ + .03 + wild * (.10 - log(1. + exp((.10 - x) * 9.)) / 9.); }
+float topOf(vec2 p, float wild) { float lod = clamp(p.y * .12, 0., 5.); float a = textureLod(uHeap, p * vec2(.036, .060) + vec2(uTime * .0035, 0.), lod).r, b = textureLod(uHeap, p * vec2(.110, .19) + vec2(-uTime * .006, uTime * .004), lod).r, c = textureLod(uHeap, p * vec2(.29, .47) + vec2(uTime * .011, uTime * .003), lod).r; float x = (a - uMean) * 1.30 + (b - uMean) * .62 + (c - uMean) * .20; return uFogZ + .03 + wild * (.10 - log(1. + exp((.10 - x) * 9.)) / 9.); }
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy) * 2; float depth = texelFetch(uPic, min(at, textureSize(uPic, 0) - 1), 0).a, from = (uFogZ + .12 - uEye.z) / vRay.z; vec3 sum = vec3(0.); float T = 1.;
   if (vRay.z < -.004 && depth > from) {
