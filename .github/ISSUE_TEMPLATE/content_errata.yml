@@ -18,6 +18,7 @@ body:
       options:
         - English (C++)
         - English (Python)
+        - English (CUDA)
         - English (general prose / math)
         - Finnish (Python)
     validations:

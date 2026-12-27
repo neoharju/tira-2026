@@ -48,4 +48,6 @@ There are no lines from week 17 to the later chapters, because almost all of the
 
 ## About this material
 
-Parts I and II follow the course *Tietorakenteet ja algoritmit* of the University of Helsinki, which was written by Antti Laaksonen. They have the same subjects in the same order, but the text and the tasks are new, and the code is in C++. The original is still here [in Finnish and with Python]({{ '/fi/' | relative_url }}), and its official pages are at [tira.mooc.fi](https://tira.mooc.fi/kevat-2026/). The other parts are an unofficial continuation of this course. The site was made with Antti Laaksonen's permission, and it isn't for commercial use.
+Parts I and II follow the course *Tietorakenteet ja algoritmit* of the University of Helsinki, which was written by Antti Laaksonen. They have the same subjects in the same order, but the text and the tasks are new, and the code is in C++. The original is still here [in Finnish and with Python]({{ '/fi/' | relative_url }}), and its official pages are at [tira.mooc.fi](https://tira.mooc.fi/kevat-2026/). The other parts are an unofficial continuation of this course. The site was made with Antti Laaksonen's permission.
+
+You may copy and change the English text and the figures for anything that isn't commercial, and the source code if your version stays open. In both cases, please name Antti Laaksonen and me. The [licenses](https://github.com/neoharju/tira-2026/blob/main/LICENSE.md) have the details.

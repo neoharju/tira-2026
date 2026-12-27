@@ -1,0 +1,68 @@
+# Which license applies to which file (https://reuse.software). LICENSE.md explains it.
+# If a file matches more than one table, the last one counts.
+version = 1
+SPDX-PackageName = "tira-2026"
+SPDX-PackageSupplier = "https://github.com/neoharju"
+SPDX-PackageDownloadLocation = "https://github.com/neoharju/tira-2026"
+
+# Source code: everything that isn't named below.
+[[annotations]]
+path = "**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Niklas E. O. Harju"
+SPDX-License-Identifier = "AGPL-3.0-only"
+SPDX-FileComment = "Additional terms under section 7 of the AGPL are in LICENSE.md."
+
+# Text.
+[[annotations]]
+path = [
+  "_material_1/**", "_material_2/**", "_material_3/**", "_material_4/**", "_material_5/**", "_material_6/**",
+  "pages/**", "index.md", "README.md", "CORRECTIONS.md", "LICENSE.md",
+  "_data/glossary.yml", "_data/course_map.yml", "_data/schedule.yml",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Niklas E. O. Harju"
+SPDX-License-Identifier = "CC-BY-NC-SA-4.0"
+SPDX-FileComment = "Based on the course Tietorakenteet ja algoritmit by Antti Laaksonen. Attribution: LICENSE.md."
+
+# Artwork and figures, with the scripts, shaders and styles that draw them.
+[[annotations]]
+path = ["assets/scenes/**", "assets/js/**", "assets/css/viz.css", "assets/img/favicon.svg", "_includes/icons.html"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Niklas E. O. Harju"
+SPDX-License-Identifier = "CC-BY-NC-SA-4.0"
+SPDX-FileComment = "Based on the course Tietorakenteet ja algoritmit by Antti Laaksonen. Attribution: LICENSE.md."
+
+# The scripts of the site itself are source code again.
+[[annotations]]
+path = ["assets/js/ahead.js", "assets/js/boot.js", "assets/js/site.js"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Niklas E. O. Harju"
+SPDX-License-Identifier = "AGPL-3.0-only"
+SPDX-FileComment = "Additional terms under section 7 of the AGPL are in LICENSE.md."
+
+# The original course.
+[[annotations]]
+path = ["_osa_1/**", "_osa_2/**", "fi/**", "img/**", "informaatiostruktuurit.pdf", "404.md", "Gemfile"]
+precedence = "override"
+SPDX-FileCopyrightText = "Antti Laaksonen"
+SPDX-License-Identifier = "LicenseRef-Original-Course"
+
+[[annotations]]
+path = ["assets/img/hy_logo.svg", "assets/img/hy_logo_neg.svg"]
+precedence = "override"
+SPDX-FileCopyrightText = "University of Helsinki"
+SPDX-License-Identifier = "LicenseRef-University-of-Helsinki-Logo"
+
+# Third-party files.
+[[annotations]]
+path = "assets/katex/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2013-2020 Khan Academy and other contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "assets/fonts/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2024 The Geist Project Authors (https://github.com/vercel/geist-font)"
+SPDX-License-Identifier = "OFL-1.1"

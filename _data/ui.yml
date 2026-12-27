@@ -56,7 +56,10 @@ fi:
   next_chapter: Seuraava luku
   edit: Ehdota korjausta GitHubissa
   university: Helsingin yliopisto
-  department: Tietojenkäsittelytieteen osasto
+  license: >-
+    © 2026 <a href="https://github.com/neoharju">neoharju</a>, perustuu <a href="https://github.com/pllk">pllk</a>:n kurssiin. Osien I ja II suomenkielinen versio: <a href="https://github.com/pllk">pllk</a>.
+    Englanninkielinen teksti ja interaktiiviset kuvat: <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.
+    Sivuston koodi: <a rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL 3.0</a>. <a href="https://github.com/neoharju/tira-2026/blob/main/LICENSE.md">Lisenssit</a>
 en:
   site_title: Data Structures and Algorithms (unofficial)
   site_subtitle: in modern C++
@@ -111,4 +114,6 @@ en:
   next_chapter: Next chapter
   edit: Suggest a fix on GitHub
   university: University of Helsinki
-  department: Department of Computer Science
+  license: >-
+    © 2026 <a href="https://github.com/neoharju">neoharju</a>, based on the course by <a href="https://github.com/pllk">pllk</a>. Text and figures: <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.
+    Source code: <a rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL 3.0</a>. <a href="https://github.com/neoharju/tira-2026/blob/main/LICENSE.md">Licenses</a>

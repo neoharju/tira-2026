@@ -1,6 +1,6 @@
 # Tietorakenteet ja algoritmit (unofficial)
 
-An extended, unofficial edition of the University of Helsinki course *Tietorakenteet ja algoritmit*, originally written by Antti Laaksonen ([pllk](https://github.com/pllk)) at <https://tira.mooc.fi/kevat-2026/>. This is a private, non-commercial fork created with Antti Laaksonen's permission.
+An extended, unofficial edition of the University of Helsinki course *Tietorakenteet ja algoritmit*, originally written by Antti Laaksonen ([pllk](https://github.com/pllk)) at <https://tira.mooc.fi/kevat-2026/>. This is a non-commercial fork created with Antti Laaksonen's permission. The [licenses](#licenses) say what you may do with it.
 
 Live site: <https://neoharju.github.io/tira-2026>
 
@@ -224,7 +224,11 @@ Production builds (`JEKYLL_ENV=production`, including GitHub Pages) emit a stric
 
 Content errata and updates from 2026 are tracked in `CORRECTIONS.md`.
 
-Third-party licenses bundled in this repository:
+## Licenses
 
-- **Geist** fonts — SIL Open Font License (`assets/fonts/OFL-Geist.txt`)
-- **KaTeX** — MIT License (`assets/katex/LICENSE`)
+- The text, the artwork and the figures (with the scripts that draw them) have the license [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Commercial use isn't allowed.
+- The source code (`cpp`, the site and the tools) has the license [GNU AGPL 3.0](https://www.gnu.org/licenses/agpl-3.0.html). Changed versions must stay open.
+- Both ask you to name Niklas E. O. Harju and Antti Laaksonen.
+- The files of the original course (`_osa_1`, `_osa_2`, `fi`, `img`) are here with Antti Laaksonen's permission and have neither of these licenses.
+
+[`LICENSE.md`](LICENSE.md) has the details, the text to use when you name the authors, and the licenses of KaTeX and the Geist fonts.
