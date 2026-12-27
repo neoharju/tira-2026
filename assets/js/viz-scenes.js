@@ -46,6 +46,7 @@
       see("300% 0px", (e) => { if (!e.isIntersecting) this.free(); });
       see("0px", (e) => { this.part = e.isIntersecting ? e.intersectionRatio : 0; this.show(); }, [0, SEEN, 0.2, 0.4, HERE, 0.8, 1]);
       new ResizeObserver(() => this.fit()).observe(ui.stage);
+      new ResizeObserver(() => requestAnimationFrame(() => this.fit())).observe(ui.caption);      // in full screen, a longer text takes its place from the picture
       window.addEventListener("resize", () => this.fit());
       fig.addEventListener("fullscreenchange", () => requestAnimationFrame(() => this.fit()));
       document.addEventListener("visibilitychange", () => this.show());

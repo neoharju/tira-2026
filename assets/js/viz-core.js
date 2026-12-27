@@ -390,7 +390,21 @@
       // While a page loads, Firefox says that full screen isn't allowed. So the question comes after that.
       const late = () => setTimeout(() => { if (!document.fullscreenEnabled) full.remove(); });
       if (document.readyState === "complete") late(); else window.addEventListener("pageshow", late, { once: true });
-      fig.addEventListener("fullscreenchange", () => { const on = document.fullscreenElement === fig; full.innerHTML = icon(on ? "shrink" : "expand"); full.title = on ? T.fullEnd : T.full; full.setAttribute("aria-label", full.title); });
+      /* viz.css gives the picture most of the screen (--room). If the words, the code and the buttons need more than the rest, the picture gives it to them. */
+      const fit = () => {
+        fig.style.removeProperty("--room");
+        const more = () => fig.scrollHeight - fig.clientHeight, over = document.fullscreenElement === fig ? more() : 0;
+        const tall = over < 1 ? 0 : Math.max(0, ...Array.from(stage.querySelectorAll("svg:not(.icon), .floors-view, .pic-frame, .seam-gpu-host"), (e) => e.getBoundingClientRect().height));
+        if (!tall) return;
+        fig.style.setProperty("--room", `max(34vh, ${Math.floor(tall - over)}px)`);
+        if (more() >= over) fig.style.removeProperty("--room");      // something else is too high
+      };
+      const sizes = new ResizeObserver(() => requestAnimationFrame(fit));      // not during the callback, as for the caption below
+      fig.addEventListener("fullscreenchange", () => {
+        const on = document.fullscreenElement === fig; full.innerHTML = icon(on ? "shrink" : "expand"); full.title = on ? T.fullEnd : T.full; full.setAttribute("aria-label", full.title);
+        sizes.disconnect(); fit();
+        if (on) for (const e of [fig, caption, side, ...fig.children]) if (e !== main) sizes.observe(e);
+      });
       head.appendChild(full);
     }
     const main = h("div", { class: `viz-main${split ? " is-split" : ""}` });

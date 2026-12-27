@@ -166,14 +166,6 @@
      figure keeps its height. `show` plays the first film when the reader sees the figure, and each film after it at once. */
   function run(fig, ui, stage, numbers) {
     const nothing = [{}, {}], room = roomy(ui.caption);
-    // In full screen, viz.css gives a height to the picture. The row of numbers below it takes its place from that height.
-    const share = () => {
-      ui.stage.style.removeProperty("--room");
-      const row = ui.stage.querySelector(".bd-facts"), room = getComputedStyle(fig).getPropertyValue("--room").trim();
-      if (row && room && document.fullscreenElement === fig) ui.stage.style.setProperty("--room", `calc(${room} - ${row.offsetHeight}px)`);
-    };
-    fig.addEventListener("fullscreenchange", share);
-    window.addEventListener("resize", share);
     let player = null, last = -2, fresh = true;
     player = film(fig, nothing, 1000, (f, instant) => {
       if (!f.say) return;

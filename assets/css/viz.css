@@ -620,7 +620,7 @@ html.dark .city-y { color: color-mix(in srgb, var(--vz-c0) 60%, #fff); fill: col
    second one doesn't fit completely, so that it fades out at the edge. */
 .pic-box { container-type: inline-size; margin-inline: -.6rem; }
 .pic-row { --most: 640px; display: flex; gap: 22px; max-width: 900px; margin-inline: auto; padding: .7rem .95rem 0; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 90px), rgb(0 0 0 / calc(1 - var(--cut, 0)))); mask-image: linear-gradient(to right, #000 calc(100% - 90px), rgb(0 0 0 / calc(1 - var(--cut, 0)))); }
-.viz:fullscreen .pic-row { --most: 105vh; max-width: none; }
+.viz:fullscreen .pic-row { --most: min(105vh, var(--room) * 16 / 9); max-width: none; }
 .pic { position: relative; flex: none; width: calc(min(var(--most), 77%) * var(--part, 1)); }
 .pic-frame { position: relative; overflow: hidden; border-radius: 10px; background: #1a1636; box-shadow: 0 0 0 1px rgb(255 255 255 / .1), 0 5px 14px rgb(5 8 25 / .25); }
 .pic-frame canvas { display: block; width: calc(100% / var(--part, 1)); height: auto; aspect-ratio: 16 / 9; }
@@ -669,12 +669,14 @@ html.dark .city-y { color: color-mix(in srgb, var(--vz-c0) 60%, #fff); fill: col
 
 /* Seam carving GPU viewport & 3D energy terrain */
 .seam-gpu-host { position: relative; width: 100%; max-width: 940px; aspect-ratio: 860 / 356; margin-inline: auto; border-radius: 12px; overflow: hidden; }
+.viz:fullscreen .seam-gpu-host { max-width: calc(var(--room) * 860 / 356); }
 @container viz (max-width: 560px) { .seam-gpu-host { aspect-ratio: 430 / 470; } }
 .seam-gpu-host > .bd-own > .own-hit:not(.is-orbit) { cursor: default; }
 .seam-gpu-grip { position: absolute; top: 6%; bottom: 6%; width: 26px; margin-left: -13px; z-index: 4; cursor: ew-resize; touch-action: none; }
 .seam-gpu-grip::after { content: ""; position: absolute; left: 10px; top: calc(50% - 26px); width: 6px; height: 52px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgb(15 23 42 / .25), 0 2px 10px rgb(0 0 0 / .45); transition: height .18s, top .18s; }
 .seam-gpu-grip:hover::after { top: calc(50% - 34px); height: 68px; }
 .seam-gpu-caps { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 2.8rem; padding: .35rem .5rem 0; color: var(--fg-mute); font-size: .82rem; text-align: center; }
+.seam-gpu-caps[hidden] { display: none; }
 
 /* Skyline compact result strip under the 3D twilight scene */
 .sky-result { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .38rem; padding: .5rem .4rem .15rem; font-family: var(--vz-mono); }
@@ -691,7 +693,11 @@ html.dark .city-y { color: color-mix(in srgb, var(--vz-c0) 60%, #fff); fill: col
 
 /* Two-floors 3D pavilion + interactive price table */
 .floors-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; align-items: center; }
-@container viz (min-width: 600px) { .floors-layout { grid-template-columns: minmax(0, 1.85fr) minmax(218px, .92fr); gap: .85rem; } }
+@container viz (min-width: 600px) {
+  .floors-layout { grid-template-columns: minmax(0, 1.85fr) minmax(218px, .92fr); gap: .85rem; }
+  .viz:fullscreen .floors-layout { grid-template-columns: minmax(0, calc(var(--room) * 540 / 390)) minmax(218px, 1fr); }
+}
+.floors-layout[hidden] { display: none; }
 .floors-view { position: relative; width: 100%; aspect-ratio: 540 / 390; border-radius: 12px; overflow: hidden; }
 .floors-panel { display: grid; gap: .32rem; padding: .55rem .6rem; border-radius: 12px; background: var(--fig-soft); border: 1px solid var(--fig-line); font-family: var(--vz-mono); }
 .ft-head, .ft-row { display: grid; grid-template-columns: minmax(68px, 1fr) repeat(5, minmax(24px, 1fr)); gap: .25rem; align-items: center; }
