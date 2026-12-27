@@ -500,6 +500,7 @@ scene:
   harbour: bfe4206730
   hike: 1eb9e8895a
   islands: d40802462d
+  journey: d518eb5b60
   lanterns: 45bf41a2ac
   lasers: 15d2149aa0
   light: df5f0aa698
@@ -543,6 +544,7 @@ parts:
   harbour: ../base.js ../kit.js ./look.js
   hike: ../base.js ../kit.js ./path.js ./land.js ./look.js
   islands: ../base.js ./land.js ./sea.js
+  journey: ../base.js ../kit.js ./graph.js ./look.js
   lanterns: ../base.js ../kit.js ./tale.js ./look.js
   lasers: ../base.js ../kit.js ./board.js ./look.js
   light: ../base.js ./plan.js ./shaders.js
