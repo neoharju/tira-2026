@@ -235,7 +235,11 @@
     }
 
     // The caption of step i, if it's known before the step is drawn.
-    text(i) { const s = this.frames[i] && this.say(this.frames[i], i); return typeof s === "string" ? s : null; }
+    text(i) {
+      let s = this.frames[i] && this.say(this.frames[i], i);
+      if (typeof s === "function" && !s.length) s = s();
+      return typeof s === "string" ? s : null;
+    }
 
     go(i, instant = false) {
       const n = this.frames.length;

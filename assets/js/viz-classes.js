@@ -11,7 +11,7 @@
      The groups on the right are what the class stores. Each of them throws its elements through the wall, as a projector
      does, so the tower on the left is only a picture. One group is as high as one element. */
   V.register("super-stack", (fig) => {
-    const ui = V.frame(fig, { title: t("What does the class really store?", "Mitä luokka oikeasti tallentaa?"), split: true });
+    const ui = V.frame(fig, { title: t("A stack that stores groups", "Mitä luokka oikeasti tallentaa?"), split: true });
     const phone = fig.clientWidth < 560, FLOOR = 352, ROW = 34, ROOM = 8;
     const board = new Board(ui, phone ? 430 : 840, 384, { min: phone ? 340 : 600 });
     const [TX, TW, WALL, GX, GW] = phone ? [98, 104, 196, 322, 196] : [212, 188, 420, 640, 252];
@@ -51,15 +51,15 @@ def pop(self):
     }
     function film() {
       const F = [], now = () => F[F.length - 1].groups, add = (list) => F.push(...list);
-      add([{ groups: [[3, 8], [1, 4], [2, 5]].map(([count, x]) => ({ id: id++, count, x })), paper: true, ms: 3600, cap: t("The user of this stack sees six elements, but the class stores only **three groups**.", "Pinon käyttäjä näkee kuusi alkiota, mutta luokka tallentaa vain **kolme ryhmää**.") }]);
-      add([{ groups: [], ms: 1700, cap: t("We build it again, and begin with an empty stack.", "Rakennetaan pino uudestaan. Aluksi se on tyhjä.") }]);
-      add(pushed(now(), 3, 8, t("The call `push_many(3, 8)` stores one group. For the user, there are three new elements.", "Kutsu `push_many(3, 8)` tallentaa yhden ryhmän. Käyttäjälle pinossa on kolme uutta alkiota."), 3400));
-      add(pushed(now(), 1, 4, t("The method `push` uses `push_many` with the count 1, so `push(4)` also stores one group.", "Metodi `push` kutsuu metodia `push_many`, joten myös `push(4)` tallentaa yhden ryhmän."), 3200));
-      add(pushed(now(), 2, 5, t("After `push_many(2, 5)`, there are six elements in three groups.", "Kutsun `push_many(2, 5)` jälkeen pinossa on kuusi alkiota kolmessa ryhmässä."), 2600));
-      add(popped(now(), t("The method `pop` makes the count of the last group smaller. Here it goes from 2 to 1.", "Metodi `pop` pienentää viimeisen ryhmän lukumäärää. Tässä se muuttuu luvusta 2 lukuun 1."), "", 3000));
-      add(popped(now(), t("After the next `pop`, the count is 0.", "Seuraavan `pop`-kutsun jälkeen lukumäärä on 0."), t("A group without elements isn't needed any more, so it's removed.", "Ryhmää, jossa ei ole alkioita, ei enää tarvita, joten se poistetaan."), 2200));
-      add(pushed(now(), BILLION, 7, () => t(`The call \`push_many(${long()}, 7)\` adds a billion elements, and this is also only **one group**.`, `Kutsu \`push_many(${long()}, 7)\` lisää miljardi alkiota, ja tämäkin on vain **yksi ryhmä**.`), 3800));
-      add(popped(now(), t("Another `pop` changes one number. There's no loop in any of the methods, so each of them takes O(1)\u00a0time.", "Seuraava `pop` muuttaa yhtä lukua. Missään metodissa ei ole silmukkaa, joten jokainen niistä vie aikaa O(1)."), "", 3600));
+      add([{ groups: [[3, 8], [1, 4], [2, 5]].map(([count, x]) => ({ id: id++, count, x })), paper: true, ms: 3600, cap: t("The user of this stack sees six elements. Behind them, the class stores only **three groups**.", "Pinon käyttäjä näkee kuusi alkiota, mutta luokka tallentaa vain **kolme ryhmää**.") }]);
+      add([{ groups: [], ms: 1700, cap: t("Let's build the stack again, starting with an empty one.", "Rakennetaan pino uudestaan. Aluksi se on tyhjä.") }]);
+      add(pushed(now(), 3, 8, t("The call `push_many(3, 8)` stores a single group, although the user now sees three new elements.", "Kutsu `push_many(3, 8)` tallentaa yhden ryhmän. Käyttäjälle pinossa on kolme uutta alkiota."), 3400));
+      add(pushed(now(), 1, 4, t("Since `push` uses `push_many` with the count 1, the call `push(4)` stores one group as well.", "Metodi `push` kutsuu metodia `push_many`, joten myös `push(4)` tallentaa yhden ryhmän."), 3200));
+      add(pushed(now(), 2, 5, t("With `push_many(2, 5)`, we're back at six elements in three groups.", "Kutsun `push_many(2, 5)` jälkeen pinossa on kuusi alkiota kolmessa ryhmässä."), 2600));
+      add(popped(now(), t("A `pop` only lowers the count of the last group. Here it goes from 2 to 1.", "Metodi `pop` pienentää viimeisen ryhmän lukumäärää. Tässä se muuttuu luvusta 2 lukuun 1."), "", 3000));
+      add(popped(now(), t("After the next `pop`, the count is 0.", "Seuraavan `pop`-kutsun jälkeen lukumäärä on 0."), t("A group without any elements is no longer needed, so it's removed.", "Ryhmää, jossa ei ole alkioita, ei enää tarvita, joten se poistetaan."), 2200));
+      add(pushed(now(), BILLION, 7, () => t(`With the call \`push_many(${long()}, 7)\`, we add a billion elements. This is still only **one group**.`, `Kutsu \`push_many(${long()}, 7)\` lisää miljardi alkiota, ja tämäkin on vain **yksi ryhmä**.`), 3800));
+      add(popped(now(), t("Another `pop` changes a single number. Since none of the methods contains a loop, each of them takes O(1)\u00a0time.", "Seuraava `pop` muuttaa yhtä lukua. Missään metodissa ei ole silmukkaa, joten jokainen niistä vie aikaa O(1)."), "", 3600));
       return F;
     }
 
@@ -121,9 +121,9 @@ def pop(self):
     const buttons = [1, 5, BILLION].map((count) => [count, T.button("", () => push(count), `is-call ${count === 1 ? "is-primary" : ""}`)]);
     pop = T.button("pop()", () => {
       const last = now()[now().length - 1];
-      player.add(popped(now(), t(`The count of the last group goes from ${comma(last.count)} to ${comma(last.count - 1)}.`, `Viimeisen ryhmän lukumäärä muuttuu luvusta ${comma(last.count)} lukuun ${comma(last.count - 1)}.`), t("The last group has no elements left, so it's removed.", "Viimeisessä ryhmässä ei ole enää alkioita, joten se poistetaan."), 1200));
+      player.add(popped(now(), t(`This lowers the count of the last group from ${comma(last.count)} to ${comma(last.count - 1)}.`, `Viimeisen ryhmän lukumäärä muuttuu luvusta ${comma(last.count)} lukuun ${comma(last.count - 1)}.`), t("Now the last group is empty, so it's removed.", "Viimeisessä ryhmässä ei ole enää alkioita, joten se poistetaan."), 1200));
     }, "is-call");
-    T.button(t("Start again", "Aloita alusta"), () => player.add([{ groups: [], cap: t("The stack is empty, and there are no groups.", "Pino on tyhjä, eikä ryhmiä ole.") }]));
+    T.button(t("Start again", "Aloita alusta"), () => player.add([{ groups: [], cap: t("The stack is empty and doesn't have any groups.", "Pino on tyhjä, eikä ryhmiä ole.") }]));
     const names = () => buttons.forEach(([count, b]) => { b.textContent = call(count); });
     names();
     inPython(() => { names(); draw(player.frames[player.i], true); });
@@ -135,7 +135,7 @@ def pop(self):
      the mode. The class of the chapter can only add. When a block of the highest tower is taken away, the figure looks at
      all the counts, as a class with `remove` would have to do it. */
   V.register("running-mode", (fig) => {
-    const ui = V.frame(fig, { title: t("Which number has occurred most often?", "Mikä luku on esiintynyt useimmin?"), split: true });
+    const ui = V.frame(fig, { title: t("The mode after every new number", "Mikä luku on esiintynyt useimmin?"), split: true });
     const phone = fig.clientWidth < 560, N = 6, FLOOR = 306, TALL = 234, KEY = FLOOR + 26;
     const board = new Board(ui, phone ? 430 : 840, 378, { min: phone ? 340 : 600 }), show = facts(ui.stage);
     const [LEFT, STEP, WIDE, ANSWER] = phone ? [38, 57, 48, 393] : [92, 106, 80, 770], X = (i) => LEFT + STEP * i, KIND = ["is-c0", "is-c1", "is-c2", "is-c6", "is-c5", "is-c7"];
@@ -161,40 +161,40 @@ def add(self, x):
     // The method of the chapter: the state after a new number.
     function add(s, x, more) {
       const counts = s.counts.map((c, i) => c + (i === x - 1)), count = counts[x - 1], up = count > s.best;
-      const cap = !up ? (count === s.best ? t(`The ${x} has reached the line, but it isn't above it. The mode is still the ${s.mode}, because it got there first.`, `Luku ${x} ylsi viivalle mutta ei sen yli. Moodi on yhä ${s.mode}, koska se ehti sinne ensin.`) : t(`The count of the ${x} isn't above the line, so the mode is still the ${s.mode}.`, `Luvun ${x} lukumäärä ei ole viivan yläpuolella, joten moodi on yhä ${s.mode}.`))
-        : s.mode === x ? () => t(`The ${x} was already the mode, and now ${BEST()} is ${count}.`, `Luku ${x} oli jo moodi, ja nyt ${BEST()} on ${count}.`) : t(`The count of the ${x} is above the line now, so the ${x} is the **new mode**.`, `Luvun ${x} lukumäärä on nyt viivan yläpuolella, joten ${x} on **uusi moodi**.`);
+      const cap = !up ? (count === s.best ? t(`The ${x} has reached the line without going above it. The mode is still the ${s.mode}, which got there first.`, `Luku ${x} ylsi viivalle mutta ei sen yli. Moodi on yhä ${s.mode}, koska se ehti sinne ensin.`) : t(`The tower of the ${x} doesn't reach the line, so the mode is still the ${s.mode}.`, `Luvun ${x} lukumäärä ei ole viivan yläpuolella, joten moodi on yhä ${s.mode}.`))
+        : s.mode === x ? () => t(`The ${x} was already the mode. All that changes is ${BEST()}, which is now ${count}.`, `Luku ${x} oli jo moodi, ja nyt ${BEST()} on ${count}.`) : t(`Now the tower of the ${x} is higher than the line, which makes the ${x} the **new mode**.`, `Luvun ${x} lukumäärä on nyt viivan yläpuolella, joten ${x} on **uusi moodi**.`);
       return { counts, best: up ? count : s.best, mode: up ? x : s.mode, x, up, looked: 1, code: up ? ["count", "if", "best"] : ["count", "if"], cap, ms: 1500, ...more };
     }
     // What a class with `remove` would have to do. Only the mode is a problem.
     function removed(s, x, slow) {
       const counts = s.counts.map((c, i) => c - (i === x - 1)), out = { i: x - 1, j: counts[x - 1] }, F = [];
       if (x !== s.mode) return [{ ...s, counts, x: 0, out, looked: 1, code: [], ms: 1500, cap: t(`One ${x} is removed. This wasn't the highest tower, so the mode is still the ${s.mode}.`, `Yksi luku ${x} poistetaan. Sen torni ei ollut korkein, joten moodi on yhä ${s.mode}.`) }];
-      F.push({ counts, best: s.best, mode: null, lost: x, out, x: 0, looked: 1, code: [], ms: slow ? 4200 : 2600, cap: t(`One ${x} is removed. Now another number may be the mode, but the class doesn't know which one.`, `Yksi luku ${x} poistetaan. Nyt jokin toinen luku voi olla moodi, mutta luokka ei tiedä, mikä niistä.`) });
+      F.push({ counts, best: s.best, mode: null, lost: x, out, x: 0, looked: 1, code: [], ms: slow ? 4200 : 2600, cap: t(`One ${x} is removed. The mode might now be a different number, but nothing in the class tells us which one.`, `Yksi luku ${x} poistetaan. Nyt jokin toinen luku voi olla moodi, mutta luokka ei tiedä, mikä niistä.`) });
       let best = 0, mode = 0;
       counts.forEach((c, i) => {
         if (c > best) { best = c; mode = i + 1; }
-        F.push({ counts, best, mode: null, guess: mode, scan: i, x: 0, looked: i + 1, code: [], ms: slow ? 620 : 420, cap: t("It has to look at **all the counts** and find the largest one.", "Sen täytyy katsoa **kaikki lukumäärät** ja etsiä niistä suurin.") });
+        F.push({ counts, best, mode: null, guess: mode, scan: i, x: 0, looked: i + 1, code: [], ms: slow ? 620 : 420, cap: t("The only way to find out is to go through **all of the counts** and take the largest one.", "Sen täytyy katsoa **kaikki lukumäärät** ja etsiä niistä suurin.") });
       });
-      F.push({ counts, best, mode, x: 0, looked: N, code: [], ms: 3000, cap: !best ? t("There are no numbers left.", "Lukuja ei ole enää jäljellä.") : t(`The mode is ${mode === x ? "still" : "now"} the ${mode}. To find this out, the class had to look at 6 counts instead of one.`, `Moodi on ${mode === x ? "yhä" : "nyt"} ${mode}. Sen selvittämiseksi piti katsoa 6 lukumäärää eikä vain yhtä.`) });
+      F.push({ counts, best, mode, x: 0, looked: N, code: [], ms: 3000, cap: !best ? t("There are no numbers left.", "Lukuja ei ole enää jäljellä.") : t(`The mode is ${mode === x ? "still" : "now"} the ${mode}. To find this out, we had to look at 6 counts rather than one.`, `Moodi on ${mode === x ? "yhä" : "nyt"} ${mode}. Sen selvittämiseksi piti katsoa 6 lukumäärää eikä vain yhtä.`) });
       return F;
     }
     // Ten numbers in a row, with the same words for all of them.
     function ten(s) {
       const F = [];
-      for (let i = 0; i < 10; i++) F.push(s = add(s, 1 + Math.floor(N * random()), { ms: i < 9 ? 430 : 1300, cap: () => t(`Ten more numbers follow. Each of them changes only one count, and the class compares only this count with ${BEST()}.`, `Sitten tulee kymmenen lukua. Jokainen niistä muuttaa vain yhtä lukumäärää, ja luokka vertaa vain sitä muuttujaan ${BEST()}.`) }));
-      F.push({ ...s, x: 0, code: [], ms: 2800, cap: t(`After ${size(s)} numbers, the mode is the ${s.mode}. The answer was ready after each of them.`, `Kun lukuja on ${size(s)}, moodi on ${s.mode}. Vastaus oli valmiina jokaisen luvun jälkeen.`) });
+      for (let i = 0; i < 10; i++) F.push(s = add(s, 1 + Math.floor(N * random()), { ms: i < 9 ? 430 : 1300, cap: () => t(`Ten more numbers follow. Each of them changes a single count, which is then compared with ${BEST()}.`, `Sitten tulee kymmenen lukua. Jokainen niistä muuttaa vain yhtä lukumäärää, ja luokka vertaa vain sitä muuttujaan ${BEST()}.`) }));
+      F.push({ ...s, x: 0, code: [], ms: 2800, cap: t(`After ${size(s)} numbers, the mode is the ${s.mode}. We could have asked for it after every single one of them.`, `Kun lukuja on ${size(s)}, moodi on ${s.mode}. Vastaus oli valmiina jokaisen luvun jälkeen.`) });
       return F;
     }
     function film() {
       const F = [], now = () => F[F.length - 1];
       let s = EMPTY;
       for (const x of [2, 5, 1, 2, 4, 6, 2, 1, 4, 2, 6, 1, 3, 4, 2, 5, 4, 2, 6]) s = add(s, x);
-      F.push({ ...s, x: 0, code: [], paper: true, ms: 4200, cap: t("There's a block for each time that a number was added. The crown marks the **mode**, which is the number with the highest tower.", "Jokaista lisäystä kohden on yksi palikka. Kruunu on **moodilla** eli luvulla, jolla on korkein torni.") });
-      F.push({ ...EMPTY, x: 0, code: [], ms: 2000, cap: t("At the beginning, no number has been added, and all counts are 0.", "Aluksi lukuja ei ole lisätty, ja kaikki lukumäärät ovat 0.") });
-      F.push(add(now(), 1, { ms: 3000, cap: () => t(`The first number is a 1. Its count is larger than ${BEST()}, so the 1 is the mode.`, `Ensimmäinen luku on 1. Sen lukumäärä on suurempi kuin ${BEST()}, joten 1 on moodi.`) }));
+      F.push({ ...s, x: 0, code: [], paper: true, ms: 4200, cap: t("Every time a number was added, its tower grew by one block. The crown marks the **mode**, which is the number with the highest tower.", "Jokaista lisäystä kohden on yksi palikka. Kruunu on **moodilla** eli luvulla, jolla on korkein torni.") });
+      F.push({ ...EMPTY, x: 0, code: [], ms: 2000, cap: t("At the beginning, there are no numbers, and all of the counts are 0.", "Aluksi lukuja ei ole lisätty, ja kaikki lukumäärät ovat 0.") });
+      F.push(add(now(), 1, { ms: 3000, cap: () => t(`The first number is a 1. Its count is now larger than ${BEST()}, so the 1 is the mode.`, `Ensimmäinen luku on 1. Sen lukumäärä on suurempi kuin ${BEST()}, joten 1 on moodi.`) }));
       F.push(add(now(), 1, { ms: 2200 }));
-      F.push(add(now(), 2, { ms: 2800, cap: t("The count of the 2 is only 1. This isn't above the line, so nothing else changes.", "Luvun 2 lukumäärä on vain 1. Se ei ole viivan yläpuolella, joten mikään muu ei muutu.") }));
-      F.push(add(now(), 2, { ms: 3400, cap: t("Now both numbers have occurred twice. The mode is still the 1, because it got there first.", "Nyt molemmat luvut ovat esiintyneet kahdesti. Moodi on yhä 1, koska se ehti sinne ensin.") }));
+      F.push(add(now(), 2, { ms: 2800, cap: t("The 2 has occurred only once. This isn't above the line, so nothing else changes.", "Luvun 2 lukumäärä on vain 1. Se ei ole viivan yläpuolella, joten mikään muu ei muutu.") }));
+      F.push(add(now(), 2, { ms: 3400, cap: t("Now both numbers have occurred twice. The mode is still the 1, which got there first.", "Nyt molemmat luvut ovat esiintyneet kahdesti. Moodi on yhä 1, koska se ehti sinne ensin.") }));
       F.push(add(now(), 2, { ms: 3200 }));
       F.push(...ten(now()));
       F.push(...removed(now(), now().mode, true));
@@ -240,11 +240,11 @@ def add(self, x):
     board.pick((key) => {
       const x = +key.slice(3) + 1, s = known(now());
       if (clicks === "add") player.add([add(s, x)]);
-      else player.add(s.counts[x - 1] ? removed(s, x) : [{ ...s, x: 0, out: null, up: false, code: [], cap: t(`There's no ${x} that could be removed.`, `Lukua ${x} ei ole, joten sitä ei voi poistaa.`) }]);
+      else player.add(s.counts[x - 1] ? removed(s, x) : [{ ...s, x: 0, out: null, up: false, code: [], cap: t(`There's no ${x} that we could remove.`, `Lukua ${x} ei ole, joten sitä ei voi poistaa.`) }]);
     });
     T.button(t("Ten random numbers", "Kymmenen satunnaista lukua"), () => player.add(ten(known(now()))), "is-primary");
     const kind = T.toggle(t("A click", "Klikkaus"), [["add", t("adds a number", "lisää luvun")], ["remove", t("removes a number", "poistaa luvun")]], clicks, (key) => { clicks = key; });
-    T.button(t("Start again", "Aloita alusta"), () => { kind.set(clicks = "add"); player.add([{ ...EMPTY, x: 0, code: [], cap: t("All counts are 0. A click on a number adds it.", "Kaikki lukumäärät ovat 0. Luvun voi lisätä klikkaamalla sitä.") }]); });
+    T.button(t("Start again", "Aloita alusta"), () => { kind.set(clicks = "add"); player.add([{ ...EMPTY, x: 0, code: [], cap: t("All of the counts are 0. You can click on a number to add it.", "Kaikki lukumäärät ovat 0. Luvun voi lisätä klikkaamalla sitä.") }]); });
     inPython(() => draw(now(), true));
     player.playWhenVisible();
   });
@@ -255,7 +255,7 @@ def add(self, x):
      The second view is the end of a stack: the calls of a loop come one after the other, but without our destructor, each
      call begins inside the one before it, so they lie on each other. */
   V.register("linked-stack", (fig) => {
-    const ui = V.frame(fig, { title: t("Who owns each node?", "Kuka omistaa solmut?"), split: true });
+    const ui = V.frame(fig, { title: t("The owner of each node", "Kuka omistaa solmut?"), split: true });
     const phone = fig.clientWidth < 560, H = 334, Y = 166, KIND = ["is-c0", "is-c1", "is-c2", "is-c3", "is-c6", "is-c5", "is-c7"];
     const [FIRST, X0, SPAN, LEAST, MOST] = phone ? [38, 92, 282, 3, 4] : [74, 178, 590, 4, 6];      // the nodes share SPAN, and there are at most MOST of them
     const board = new Board(ui, phone ? 430 : 840, H, { min: phone ? 340 : 640 }), kind = (v) => KIND[(v - 1) % KIND.length];
@@ -303,25 +303,25 @@ def items(self):
     function pushed({ nodes }, v, slow = 1) {
       const node = { id: id++, v }, old = nodes[0] ? nodes[0].id : null, rest = chain(nodes).slice(1), py = inPython(), own = nodes.length > 0;
       return [
-        { nodes, above: node, links: chain(nodes), code: ["list", "push"], ms: 2000 * slow, cap: t(`A new node with the value ${v} is created.`, `Luodaan uusi solmu, jossa on arvo ${v}.`) },
-        { nodes, above: node, links: [...(py ? [["f", old]] : []), [node.id, old], ...rest], code: ["list", "push"], ms: 2800 * slow, cap: py ? (own ? t("Its `next` refers to the old first node, so for a moment there are two references to this node.", "Sen `next` viittaa vanhaan ensimmäiseen solmuun, joten siihen on hetken aikaa kaksi viittausta.") : t("Its `next` is `None`, because there's no other node yet.", "Sen `next` on `None`, koska muita solmuja ei vielä ole.")) : own ? t("The new node takes over the old first node, and `first_` is empty for a moment.", "Uusi solmu ottaa vanhan ensimmäisen solmun haltuunsa, ja `first_` on hetken aikaa tyhjä.") : t("The new node takes over what `first_` had, which is `nullptr`.", "Uusi solmu saa muuttujan `first_` arvon, joka on `nullptr`.") },
-        still([node, ...nodes], { code: ["list", "push"], ms: 2800 * slow, cap: py ? t("Then `_first` refers to the new node.", "Lopuksi `_first` viittaa uuteen solmuun.") : t("Then `first_` takes over the new node. Now each node has **exactly one owner**.", "Lopuksi `first_` ottaa uuden solmun haltuunsa. Nyt jokaisella solmulla on **täsmälleen yksi omistaja**.") }),
+        { nodes, above: node, links: chain(nodes), code: ["list", "push"], ms: 2000 * slow, cap: t(`We start by creating a new node with the value ${v}.`, `Luodaan uusi solmu, jossa on arvo ${v}.`) },
+        { nodes, above: node, links: [...(py ? [["f", old]] : []), [node.id, old], ...rest], code: ["list", "push"], ms: 2800 * slow, cap: py ? (own ? t("Its `next` refers to the old first node. For a moment, there are two references to this node.", "Sen `next` viittaa vanhaan ensimmäiseen solmuun, joten siihen on hetken aikaa kaksi viittausta.") : t("Its `next` is `None`, since there's no other node yet.", "Sen `next` on `None`, koska muita solmuja ei vielä ole.")) : own ? t("The new node takes over the old first node, leaving `first_` empty for a moment.", "Uusi solmu ottaa vanhan ensimmäisen solmun haltuunsa, ja `first_` on hetken aikaa tyhjä.") : t("The new node takes over what `first_` had. This is `nullptr`, since the stack was empty.", "Uusi solmu saa muuttujan `first_` arvon, joka on `nullptr`.") },
+        still([node, ...nodes], { code: ["list", "push"], ms: 2800 * slow, cap: py ? t("After this, `_first` refers to the new node.", "Lopuksi `_first` viittaa uuteen solmuun.") : t("Then `first_` takes over the new node. Every node now has **exactly one owner**.", "Lopuksi `first_` ottaa uuden solmun haltuunsa. Nyt jokaisella solmulla on **täsmälleen yksi omistaja**.") }),
       ];
     }
     function popped({ nodes }, slow = 1) {
       const [old, ...rest] = nodes, py = inPython(), next = rest.length ? rest[0].id : null;
       return [
-        { nodes, dead: old.id, links: [["f", next], ...(py ? [[old.id, next]] : []), ...chain(rest).slice(1)], code: ["list", "pop"], ms: 2800 * slow, cap: py ? t(`Now \`_first\` refers to ${rest.length ? "the second node" : "`None`"}, and nothing refers to the old first node any more.`, `Nyt \`_first\` viittaa ${rest.length ? "toiseen solmuun" : "arvoon `None`"}, eikä mikään enää viittaa vanhaan ensimmäiseen solmuun.`) : rest.length ? t("Now `first_` takes over the second node, and nobody owns the old first node any more.", "Nyt `first_` ottaa toisen solmun haltuunsa, eikä kukaan enää omista vanhaa ensimmäistä solmua.") : t("Now `first_` gets the value `nullptr`, and nobody owns the last node any more.", "Nyt muuttujan `first_` arvoksi tulee `nullptr`, eikä kukaan enää omista viimeistä solmua.") },
-        still(rest, { gone: old, code: ["list", "pop"], ms: 2600 * slow, cap: py ? t("So the old node disappears, and its memory is free again.", "Niinpä vanha solmu häviää, ja sen muisti vapautuu.") : t("So the old node is **destroyed**, and its memory is given back.", "Niinpä vanha solmu **tuhotaan** ja sen muisti vapautetaan.") }),
+        { nodes, dead: old.id, links: [["f", next], ...(py ? [[old.id, next]] : []), ...chain(rest).slice(1)], code: ["list", "pop"], ms: 2800 * slow, cap: py ? t(`Now \`_first\` refers to ${rest.length ? "the second node" : "`None`"}, and nothing refers to the old first node any more.`, `Nyt \`_first\` viittaa ${rest.length ? "toiseen solmuun" : "arvoon `None`"}, eikä mikään enää viittaa vanhaan ensimmäiseen solmuun.`) : rest.length ? t("Now `first_` takes over the second node, leaving the old first node without an owner.", "Nyt `first_` ottaa toisen solmun haltuunsa, eikä kukaan enää omista vanhaa ensimmäistä solmua.") : t("Now `first_` gets the value `nullptr`, leaving the last node without an owner.", "Nyt muuttujan `first_` arvoksi tulee `nullptr`, eikä kukaan enää omista viimeistä solmua.") },
+        still(rest, { gone: old, code: ["list", "pop"], ms: 2600 * slow, cap: py ? t("The old node therefore disappears, and its memory is free again.", "Niinpä vanha solmu häviää, ja sen muisti vapautuu.") : t("A node without an owner is **destroyed**, and its memory is given back.", "Niinpä vanha solmu **tuhotaan** ja sen muisti vapautetaan.") }),
       ];
     }
     function items({ nodes }) {
       const F = [], py = inPython();
-      nodes.forEach((n, i) => F.push(still(nodes, { walk: i, code: ["items", "for", "add"], ms: i ? 1100 : 3000, cap: i ? t("It goes from node to node, and each value is added to the result.", "Se kulkee solmusta toiseen, ja jokainen arvo lisätään tulokseen.") : py ? t("The variable `node` begins at the first node.", "Muuttuja `node` aloittaa ensimmäisestä solmusta.") : t("The plain pointer `node` begins at the first node. It only looks at the node and doesn't own it.", "Tavallinen osoitin `node` aloittaa ensimmäisestä solmusta. Se vain katsoo solmua eikä omista sitä.") })));
-      F.push(still(nodes, { walk: nodes.length, code: ["items", "end"], ms: 2600, cap: t(`At \`${nothing()}\` the loop ends. The result is ${nb(`[${nodes.map((n) => n.v).join(", ")}]`)}, and the stack hasn't changed.`, `Kun vastaan tulee \`${nothing()}\`, silmukka päättyy. Tulos on ${nb(`[${nodes.map((n) => n.v).join(", ")}]`)}, eikä pino ole muuttunut.`) }));
+      nodes.forEach((n, i) => F.push(still(nodes, { walk: i, code: ["items", "for", "add"], ms: i ? 1100 : 3000, cap: i ? t("From there, it goes from node to node, adding each value to the result.", "Se kulkee solmusta toiseen, ja jokainen arvo lisätään tulokseen.") : py ? t("The variable `node` starts at the first node.", "Muuttuja `node` aloittaa ensimmäisestä solmusta.") : t("The plain pointer `node` starts at the first node. It only looks at this node without owning it.", "Tavallinen osoitin `node` aloittaa ensimmäisestä solmusta. Se vain katsoo solmua eikä omista sitä.") })));
+      F.push(still(nodes, { walk: nodes.length, code: ["items", "end"], ms: 2600, cap: t(`At \`${nothing()}\` the loop ends. The result is ${nb(`[${nodes.map((n) => n.v).join(", ")}]`)}, while the stack itself hasn't changed.`, `Kun vastaan tulee \`${nothing()}\`, silmukka päättyy. Tulos on ${nb(`[${nodes.map((n) => n.v).join(", ")}]`)}, eikä pino ole muuttunut.`) }));
       return F;
     }
-    const words = () => (inPython() ? t("The variable `_first` refers to the first node, and each node refers to the next one.", "Muuttuja `_first` viittaa ensimmäiseen solmuun, ja jokainen solmu viittaa seuraavaan.") : t("The arrow to a node comes from its **owner**. The variable `first_` owns the first node, and each node owns the next one.", "Solmuun tuleva nuoli alkaa sen **omistajasta**. Muuttuja `first_` omistaa ensimmäisen solmun, ja jokainen solmu omistaa seuraavan."));
+    const words = () => (inPython() ? t("The variable `_first` refers to the first node, and each node refers to the next one.", "Muuttuja `_first` viittaa ensimmäiseen solmuun, ja jokainen solmu viittaa seuraavaan.") : t("The arrow to a node comes from its **owner**. The variable `first_` owns the first node, which owns the second one, and so on.", "Solmuun tuleva nuoli alkaa sen **omistajasta**. Muuttuja `first_` omistaa ensimmäisen solmun, ja jokainen solmu omistaa seuraavan."));
     function film() {
       const nodes = [3, 2, 1].map((v) => ({ id: id++, v })), F = [still(nodes, { paper: true, ms: 4200, cap: words() })];
       F.push(...pushed(F[0], 4), ...popped(still([{ id: id - 1, v: 4 }, ...nodes])), ...popped(still(nodes)));
@@ -372,13 +372,13 @@ def items(self):
     const [RX, RW, TX, TW, EX] = phone ? [14, 176, 306, 78, 372] : [46, 350, 600, 118, 690];
     function ending(n) {
       const F = [];
-      for (let k = 0; k <= 12; k++) { const done = Math.round((n * k) / 12); F.push({ n, done, open: Math.min(done, LIMIT.release), dead: done > LIMIT.release, code: ["end", "loop"], ms: k ? 260 : 900, cap: t(`Two versions of the stack destroy the same ${comma(n)} nodes.`, `Pinon kaksi versiota tuhoavat samat ${comma(n)} solmua.`) }); }
+      for (let k = 0; k <= 12; k++) { const done = Math.round((n * k) / 12); F.push({ n, done, open: Math.min(done, LIMIT.release), dead: done > LIMIT.release, code: ["end", "loop"], ms: k ? 260 : 900, cap: t(`Both versions of the stack have to destroy the same ${comma(n)} nodes.`, `Pinon kaksi versiota tuhoavat samat ${comma(n)} solmua.`) }); }
       const last = F[12];
       last.ms = 3000;
-      last.cap = n <= 12 ? t(`With our loop, each call ends before the next one begins. Without it, each call has to wait for the next one, so **${n} calls** are open at the same time.`, `Silmukan kanssa jokainen kutsu päättyy ennen seuraavaa. Ilman sitä jokainen kutsu odottaa seuraavaa, joten **${n} kutsua** on yhtä aikaa auki.`)
-        : n < LIMIT.debug ? t(`Each open call needs a little memory, and there's still enough for ${comma(n)} of them.`, `Jokainen avoin kutsu tarvitsee hieman muistia, ja sitä on vielä tarpeeksi ${comma(n)} kutsulle.`)
-        : !last.dead ? t(`With the preset \`debug\`, ${comma(n)} open calls are already too many. With \`release\`, each call needs less memory, and the program still works.`, `Asetuksella \`debug\` ${comma(n)} avointa kutsua on jo liikaa. Asetuksella \`release\` jokainen kutsu tarvitsee vähemmän muistia, ja ohjelma toimii vielä.`)
-        : t("There isn't enough memory for a million open calls, and the program **crashes**. With our loop, the million nodes are no problem.", "Miljoonalle avoimelle kutsulle ei ole tarpeeksi muistia, ja ohjelma **kaatuu**. Silmukan kanssa miljoona solmua ei ole ongelma.");
+      last.cap = n <= 12 ? t(`With our loop, each call ends before the next one begins. Without it, every call has to wait for the next one, leaving **${n} calls** open at once.`, `Silmukan kanssa jokainen kutsu päättyy ennen seuraavaa. Ilman sitä jokainen kutsu odottaa seuraavaa, joten **${n} kutsua** on yhtä aikaa auki.`)
+        : n < LIMIT.debug ? t(`Every open call needs a little memory. For ${comma(n)} of them, there's still enough.`, `Jokainen avoin kutsu tarvitsee hieman muistia, ja sitä on vielä tarpeeksi ${comma(n)} kutsulle.`)
+        : !last.dead ? t(`With the preset \`debug\`, ${comma(n)} open calls are already too many. With \`release\`, each call needs less memory, so the program still works.`, `Asetuksella \`debug\` ${comma(n)} avointa kutsua on jo liikaa. Asetuksella \`release\` jokainen kutsu tarvitsee vähemmän muistia, ja ohjelma toimii vielä.`)
+        : t("There isn't enough memory for a million open calls, so the program **crashes**. With our loop, the million nodes are no problem.", "Miljoonalle avoimelle kutsulle ei ole tarpeeksi muistia, ja ohjelma **kaatuu**. Silmukan kanssa miljoona solmua ei ole ongelma.");
       return F;
     }
     function drawEnd(f, instant) {
@@ -413,7 +413,7 @@ def items(self):
     const buttons = [
       T.button(`push(${value})`, (b) => {
         const had = now().nodes;
-        if (had.length === MOST) { act((s) => [still(s.nodes, { ms: 1500, cap: t("There's no more room in this figure. A real stack could have a million nodes.", "Kuvassa ei ole enää tilaa. Oikeassa pinossa voisi olla miljoona solmua.") })]); return; }
+        if (had.length === MOST) { act((s) => [still(s.nodes, { ms: 1500, cap: t("There's no more room in this figure, although a real stack could easily have a million nodes.", "Kuvassa ei ole enää tilaa. Oikeassa pinossa voisi olla miljoona solmua.") })]); return; }
         act((s) => pushed(s, value, 0.7));
         do value = (value % KIND.length) + 1; while (had.some((q) => q.v === value));      // two nodes never have the same colour
         b.textContent = `push(${value})`;
@@ -433,7 +433,7 @@ def items(self):
     function show() {
       buttons.forEach((b) => { b.hidden = view === "end"; });
       slider.el.hidden = view !== "end"; views.el.hidden = inPython();
-      ui.head.querySelector(".viz-title").textContent = inPython() ? t("What do push and pop change?", "Mitä push ja pop muuttavat?") : t("Who owns each node?", "Kuka omistaa solmut?");
+      ui.head.querySelector(".viz-title").textContent = inPython() ? t("The nodes of a stack", "Mitä push ja pop muuttavat?") : t("The owner of each node", "Kuka omistaa solmut?");
     }
     show();
     // The steps have other words in Python, and the view of the end is only for C++.
@@ -454,7 +454,7 @@ def items(self):
      page that was used at the end, so there the list is the other way round. The second view counts the hits of 100,000
      requests for each size of the cache. */
   V.register("lru-cache", (fig) => {
-    const ui = V.frame(fig, { title: t("Which page does the cache forget?", "Minkä sivun välimuisti unohtaa?") });
+    const ui = V.frame(fig, { title: t("A cache with room for a few pages", "Minkä sivun välimuisti unohtaa?") });
     const phone = fig.clientWidth < 560, PAGES = 8, MID = phone ? 215 : 432, PITCH = phone ? 52 : 86, WIDE = phone ? 42 : 70, LIST = phone ? 76 : 66, MAP = phone ? 214 : 212, LOG = 300, SHOWN = phone ? 12 : 21;
     const board = new Board(ui, phone ? 430 : 840, 326, { min: phone ? 340 : 600 }), show = facts(ui.stage);
     const NAME = "abcdefgh", KX = (p) => MID + (p - 3.5) * PITCH, LX = (i) => MID + (inPython() ? -1 : 1) * (i - (limit - 1) / 2) * PITCH, HUE = [0, 0.15, 0.29, 0.41, 0.53, 0.74, 0.86, 1], tone = (p) => ({ v: HUE[p] });      // no red and no green: these are for misses and hits
@@ -472,13 +472,13 @@ def items(self):
       return { list: [page, ...s.list.filter((q) => q !== page && q !== out)], page, hit, out, asked: [...s.asked, page], hits: s.hits + hit, log: [...s.log, { page, hit, n: s.asked.length }].slice(-SHOWN - 1) };
     }
     const percent = (s) => `${Math.round((100 * s.hits) / s.asked.length)}\u00a0%`, front = (page) => `**${NAME[page]}**`, py = (inPy, inCpp) => (inPython() ? inPy : inCpp);
-    const words = (f) => (f.hit ? t(`The page ${front(f.page)} is in the cache, so this is a hit. The map knows its node, and the node moves to the ${py("end", "front")}.`, `Sivu ${front(f.page)} on välimuistissa, joten tämä on osuma. Hajautustaulu tietää sen solmun, ja solmu siirtyy listan ${py("loppuun", "alkuun")}.`)
-      : f.out == null ? t(`The page ${front(f.page)} isn't there yet. There's still room, so it's added at the ${py("end", "front")}.`, `Sivua ${front(f.page)} ei vielä ole välimuistissa. Tilaa on vielä, joten se lisätään listan ${py("loppuun", "alkuun")}.`)
-      : t(`The page ${front(f.page)} isn't there. The page ${front(f.out)} hasn't been used for the longest time, so it has to go.`, `Sivua ${front(f.page)} ei ole välimuistissa. Sivun ${front(f.out)} edellisestä käytöstä on kulunut eniten aikaa, joten se poistetaan.`));
-    const opening = () => (limit === 1 ? t("There's room for only one page, so each new page throws out the old one.", "Välimuistissa on tilaa vain yhdelle sivulle, joten uusi sivu korvaa aina vanhan.")
-      : t(`${py("Inside, an `OrderedDict` has a list and a map.", `There's room for ${COUNT[limit]} pages.`)} The page at the ${py("end", "front")} was used last, and the one at the ${py("front", "end")} hasn't been used for the longest time.`, `Välimuistissa on tilaa ${limit} sivulle. Listan ${py("lopussa", "alussa")} on viimeksi käytetty sivu, ja ${py("alussa", "lopussa")} on sivu, jonka edellisestä käytöstä on kulunut eniten aikaa.`));
-    const many = () => t(`Each hit moves a node to the ${py("end", "front")}. Each miss adds a new node there, and the ${py("first", "last")} one is thrown out.`, `Jokainen osuma siirtää solmun listan ${py("loppuun", "alkuun")}. Jokainen huti lisää sinne uuden solmun, ja ${py("ensimmäinen", "viimeinen")} poistetaan.`);
-    const total = (s) => (way === "round" && !s.hits ? t(`Each page falls out just before it's needed again, so there isn't **a single hit**.`, "Jokainen sivu poistetaan juuri ennen kuin sitä taas tarvitaan, joten **yhtään osumaa** ei tule.")
+    const words = (f) => (f.hit ? t(`The page ${front(f.page)} is in the cache, which makes this a hit. The map leads us to its node, and the node moves to the ${py("end", "front")}.`, `Sivu ${front(f.page)} on välimuistissa, joten tämä on osuma. Hajautustaulu tietää sen solmun, ja solmu siirtyy listan ${py("loppuun", "alkuun")}.`)
+      : f.out == null ? t(`The page ${front(f.page)} isn't there yet. Since there's still room, it's added at the ${py("end", "front")}.`, `Sivua ${front(f.page)} ei vielä ole välimuistissa. Tilaa on vielä, joten se lisätään listan ${py("loppuun", "alkuun")}.`)
+      : t(`The page ${front(f.page)} isn't there. The page ${front(f.out)} has to go, since it hasn't been used for the longest time.`, `Sivua ${front(f.page)} ei ole välimuistissa. Sivun ${front(f.out)} edellisestä käytöstä on kulunut eniten aikaa, joten se poistetaan.`));
+    const opening = () => (limit === 1 ? t("There's room for only one page, so every new page throws out the old one.", "Välimuistissa on tilaa vain yhdelle sivulle, joten uusi sivu korvaa aina vanhan.")
+      : t(`${py("Inside, an `OrderedDict` has a list and a map.", `There's room for ${COUNT[limit]} pages.`)} The page at the ${py("end", "front")} was used last, whereas the one at the ${py("front", "end")} hasn't been used for the longest time.`, `Välimuistissa on tilaa ${limit} sivulle. Listan ${py("lopussa", "alussa")} on viimeksi käytetty sivu, ja ${py("alussa", "lopussa")} on sivu, jonka edellisestä käytöstä on kulunut eniten aikaa.`));
+    const many = () => t(`Every hit moves a node to the ${py("end", "front")}. Every miss adds a new node there and throws out the ${py("first", "last")} one.`, `Jokainen osuma siirtää solmun listan ${py("loppuun", "alkuun")}. Jokainen huti lisää sinne uuden solmun, ja ${py("ensimmäinen", "viimeinen")} poistetaan.`);
+    const total = (s) => (way === "round" && !s.hits ? t(`Every page falls out just before it's needed again, so we don't get **a single hit**.`, "Jokainen sivu poistetaan juuri ennen kuin sitä taas tarvitaan, joten **yhtään osumaa** ei tule.")
       : t(`Of ${s.asked.length} requests, **${s.hits === 1 ? "one was a hit" : `${s.hits} were hits`}**. This is a share of ${percent(s)}.`, `Pyynnöistä ${s.asked.length} **osumia oli ${s.hits}** eli ${percent(s)}.`));
 
     function plan() {      // 32 requests of the chosen kind
@@ -533,9 +533,9 @@ def items(self):
     const sizes = () => { shares ||= measure(); return range(PAGES, (i) => ({ upTo: i + 1, paper: i === PAGES - 1, ms: i ? 420 : 1500 })); };
     const share = () => `${Math.round(100 * shares[way][limit - 1])}\u00a0%`, places = () => plural(limit, "place");
     const result = () => ({
-      few: t(`With ${places()}, **${share()}** of the requests are hits. The first places help the most, because most requests are for the same few pages.`, `Kun paikkoja on ${limit}, pyynnöistä **${share()}** on osumia. Ensimmäisistä paikoista on eniten hyötyä, koska useimmat pyynnöt koskevat samoja sivuja.`),
-      equal: t(`With ${places()}, **${share()}** of the requests are hits. Each new place helps as much as the one before.`, `Kun paikkoja on ${limit}, pyynnöistä **${share()}** on osumia. Jokaisesta uudesta paikasta on yhtä paljon hyötyä.`),
-      round: limit < 5 ? t(`With ${places()}, there are **no hits**, because each of the five pages falls out just before it's needed again.`, `Kun paikkoja on ${limit}, osumia ei tule, koska jokainen viidestä sivusta poistetaan juuri ennen kuin sitä taas tarvitaan.`) : t(`With ${places()}, all five pages have room. After the first round, **each request** is a hit.`, `Kun paikkoja on ${limit}, kaikki viisi sivua mahtuvat. Ensimmäisen kierroksen jälkeen **jokainen pyyntö** on osuma.`),
+      few: t(`With ${places()}, **${share()}** of the requests are hits. The first few places help the most, since most requests are for the same few pages.`, `Kun paikkoja on ${limit}, pyynnöistä **${share()}** on osumia. Ensimmäisistä paikoista on eniten hyötyä, koska useimmat pyynnöt koskevat samoja sivuja.`),
+      equal: t(`With ${places()}, **${share()}** of the requests are hits. Every further place helps as much as the one before.`, `Kun paikkoja on ${limit}, pyynnöistä **${share()}** on osumia. Jokaisesta uudesta paikasta on yhtä paljon hyötyä.`),
+      round: limit < 5 ? t(`With ${places()}, there are **no hits** at all: each of the five pages falls out just before it's needed again.`, `Kun paikkoja on ${limit}, osumia ei tule, koska jokainen viidestä sivusta poistetaan juuri ennen kuin sitä taas tarvitaan.`) : t(`With ${places()}, there's room for all five pages. After the first round, **every request** is a hit.`, `Kun paikkoja on ${limit}, kaikki viisi sivua mahtuvat. Ensimmäisen kierroksen jälkeen **jokainen pyyntö** on osuma.`),
     })[way];
     function drawSizes({ upTo }, instant) {
       const box = phone ? { x: 52, y: 60, w: 356, h: 210 } : { x: 110, y: 60, w: 660, h: 210 };
@@ -560,7 +560,7 @@ def items(self):
     }
 
     function draw(f, instant) {
-      if (f.upTo) { drawSizes(f, instant); ui.setCaption(f.upTo === PAGES ? result() : t("For each size of the cache, the same 100,000 requests are sent to it, and the hits are counted.", "Jokaisen kokoiselle välimuistille lähetetään samat 100\u00a0000 pyyntöä, ja osumat lasketaan.")); return; }
+      if (f.upTo) { drawSizes(f, instant); ui.setCaption(f.upTo === PAGES ? result() : t("For each size of the cache, we send the same 100,000 requests and count the hits.", "Jokaisen kokoiselle välimuistille lähetetään samat 100\u00a0000 pyyntöä, ja osumat lasketaan.")); return; }
       drawCache(f, instant);
       ui.setCaption(f.cap());
     }
