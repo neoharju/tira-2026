@@ -27,7 +27,7 @@
     const T = 40, Q = 8, W = 780, H = 404, CY = 118, SX = 92, SW = 16.8, SY = [286, 346], SH = 34;
     const KIND = { first: { name: "getline and stod", cores: 1, ins: 42 }, one: { name: "this week, 1 thread", cores: 1, ins: 8 }, eight: { name: "this week, 8 threads", cores: 8, ins: 8 } };
     let kind = "first", film;
-    const ui = frame(fig, { title: "Who waits for whom?" });
+    const ui = frame(fig, { title: "The disk and the parser" });
     const board = new Board(ui, W, H, { min: 620 });
     const say = facts(ui.stage);
     const speed = SPEED || MODEL;
@@ -75,15 +75,19 @@
       board.draw(list, instant);
       const idle = f.strip.map((s) => (s.length ? Math.round(100 * (1 - s.reduce((a, b) => a + b, 0) / s.length)) : 0));
       say([["instructions per byte", K.cores === 1 ? K.ins : `${K.ins}, shared by 8 cores`], ...(SPEED ? [["disk", `${SPEED.disk} GB/s`], ["parser", `${SPEED[kind]} GB/s`]] : []), ["blocks in the table", f.done.length], ["the disk waits", `${idle[0]} %`, idle[0] > 15 ? "is-bad" : ""], ["the parser waits", `${idle[1]} %`, idle[1] > 15 ? "is-bad" : ""]]);
-      const here = SPEED ? "" : " in this model";
-      ui.setCaption(t === 0 ? `The disk reads the table block by block, and the parser turns the blocks into columns.${SPEED ? "" : " (This is a model. The disk delivers 3 GB/s, and a core executes 3 instructions per cycle.)"}`
-        : kind === "first" ? (full ? `**The disk waits for the parser.** The queue is full, so the disk can't read the next block before the parser takes one.` : "The disk is much faster than the parser, so more and more blocks wait in the queue.")
-        : kind === "one" ? (full ? `**The disk still waits**, but not as long. The parser is ${(speed.one / speed.first).toFixed(1)} times as fast as the first program${here}, and it's still slower than the disk.` : "The parser needs fewer instructions now, so the queue grows more slowly.")
-        : `**The parser waits for the disk.** The queue is empty, because a free core takes each block at once. Most of the cores have nothing to do${here}.`);
+      ui.setCaption(caption(f, t));
+    }
+    // From the first full queue on, the caption stays, although a place becomes free now and then.
+    function caption(f, t) {
+      const full = film.findIndex((q) => q.queue.length >= Q), late = full >= 0 && t >= full;
+      return t === 0 ? `The disk reads the table in blocks, which the parser turns into columns.${SPEED ? "" : " This is a model: the disk delivers 3 GB/s, and a core executes 3 instructions per cycle."}`
+        : kind === "first" ? (late ? "The queue is full, and the **disk must wait** until the parser takes another block. From now on, it's idle most of the time." : "The parser can't keep up with the disk, and more and more blocks are waiting in the queue.")
+        : kind === "one" ? (late ? `This parser is ${(speed.one / speed.first).toFixed(1)} times as fast as the first one, and the disk **still has to wait**, although much less than before.` : "This week's parser takes far fewer instructions for a byte. The queue still grows, but only slowly.")
+        : "With 8 threads, the **parser waits for the disk**. The queue is always empty, since some core is free whenever a block arrives. In fact, most of the cores have nothing to do.";
     }
     film = simulate();
-    const player = new Player(fig, { frames: film, interval: 330, apply: draw });
-    tools(ui).toggle("Parser", Object.entries(KIND).map(([k, v]) => [k, v.name]), kind, (k) => { kind = k; player.setFrames(simulate()); player.play(); });
+    const player = new Player(fig, { frames: film, interval: 330, say: caption, apply: draw });
+    tools(ui).toggle("Parser", Object.entries(KIND).map(([k, v]) => [k, v.name]), kind, (k) => { kind = k; film = simulate(); player.setFrames(film); player.play(); });
     player.playWhenVisible();
   });
 
@@ -92,7 +96,7 @@
     const N = 64, W = 872, H = 306, CW = 12, X0 = 92, YT = 42, ROWS = [["quotes", 92], ["inside", 124], ["separators", 156], ["free", 188]], YO = 262, OW = 48;
     const START = `4711,"Two boxes, please ring ""Smith""",19.99~4712,"Thank you",5`;
     let text = START, state = 0, w;
-    const ui = frame(fig, { title: "One question, 64 answers" });
+    const ui = frame(fig, { title: "The separators in a block of 64 bytes" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (i) => X0 + (i + 0.5) * CW;
     function compute() {
@@ -128,18 +132,21 @@
       if (step > 4) out.forEach((i, j) => list.push({ k: `v${i}`, t: "cell", x: X0 + (j + 0.5) * OW + 1, y: YO, w: OW - 7, h: 28, r: 6, s: i, f: 13, c: "is-mono is-ok", start: [X(i), ROWS[3][1]], hop: 14, delay: instant ? 0 : j * 0.22, z: 0.5 }));
       if (step > 4 && w.out.length > max) list.push({ k: "more", t: "text", x: X0 + max * OW, y: YO + 30, s: `and ${w.out.length - max} more`, a: "end", c: "" });
       board.draw(list, instant);
-      const n = w.out.length, lost = sep.reduce((a, b, i) => a + (b && inside[i] ? 1 : 0), 0), q = quotes.reduce((a, b) => a + b, 0);
-      ui.setCaption([
-        `A block of 64 bytes. (⏎ is a newline.) Which of the commas and newlines separate two fields?${state ? " The block before this one ended inside quotes." : ""}`,
-        `**quotes = equal(p, '"').** Two compares and two \`movemask\` give one bit for each of the 64 bytes. ${q === 1 ? "One of them is a quote." : `${q} of them are quotes.`}`,
-        `**inside = prefix_xor(quotes)${state ? " ^ state" : ""}.** Each quote turns the bits after it on or off. So a bit is 1 if there's an ${state ? "even" : "odd"} number of quotes up to there${state ? ", because this block began inside quotes" : ""}.`,
-        "**separators.** Two more compares find the commas and the newlines, and an OR joins them.",
-        lost ? `**free = separators & ~inside.** ${lost === 1 ? "One separator is" : `${lost} separators are`} inside quotes, and an AND removes ${lost === 1 ? "it" : "them"}.` : "**free = separators & ~inside.** This time no separator is inside quotes, so the AND removes nothing.",
-        n ? `**countr_zero** finds the lowest 1 bit, and \`bits & (bits - 1)\` removes it. The loop runs ${n === 1 ? "once" : `${n} times`}, and not 64 times.` : "There's no separator outside of quotes, so the loop doesn't run at all.",
-      ][step]);
+      ui.setCaption(say(null, step));
+    }
+    function say(f, step) {
+      const [, inside, sep] = w.bits, lost = sep.some((b, i) => b && inside[i]);
+      return [
+        `This is a block of 64 bytes, with ⏎ for a newline. We're looking for the commas and newlines that aren't inside quotes.${state ? " The previous block ended in the middle of a note." : ""}`,
+        "Two comparisons and two `movemask` give us a word with one bit per byte. A bit is 1 if the byte is a quote.",
+        state ? "The prefix XOR gives us the bytes **inside quotes**. Since we already begin inside, all of the bits are flipped, and the number of quotes up to such a byte must be even." : "The prefix XOR gives us the bytes **inside quotes**: a bit is 1 if the number of quotes up to this byte is odd.",
+        "Two more comparisons and an OR find all of the commas and newlines, wherever they are.",
+        lost ? "A single AND removes the separators inside quotes. What remains are the places where a field **really** ends." : "A single AND removes the separators inside quotes. This time, there aren't any.",
+        w.out.length ? "Finally, we write down the positions of the 1 bits. The loop runs once per **separator** rather than once per byte." : "There's no separator outside of the quotes, and nothing to write down.",
+      ][step];
     }
     compute();
-    const player = new Player(fig, { frames: FRAMES, interval: 2300, apply: draw });
+    const player = new Player(fig, { frames: FRAMES, interval: 2300, say, apply: draw });
     // After a change of the text, the bits move from their old places to the new ones.
     const again = (step = Math.max(player.i, 4)) => { compute(); player.pause(); if (player.i !== step) player.go(step); else draw(step, step, false); };
     const T = tools(ui);
@@ -154,7 +161,7 @@
     const HALF = 16, N = 2 * HALF, W = 860, H = 372, CW = 23.4, GAP = 26, X0 = 82, YT = 66, YB = 122, YA = [176, 220], YE = 278, YI = 320;
     const START = String.raw`["a\\\"b","c\\"]`;
     let text = START, push = 0, w;
-    const ui = frame(fig, { title: "An addition finds the escaped quotes" });
+    const ui = frame(fig, { title: "Finding escaped quotes with an addition" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (i) => X0 + (i + 0.5) * CW + (i >= HALF ? GAP : 0), place = (i) => (i < HALF ? 48 + i : i - HALF);   // cells 0 … 15 are bits 48 … 63 of the first word
 
@@ -209,19 +216,22 @@
       }
       if (step > 5) w.inside.forEach((b, i) => { if (b && i < len) list.push({ k: `i${i}`, t: "cell", x: X(i), y: YI, w: CW - 3, h: 22, r: 4, s: 1, c: "is-mono is-f is-ok", delay: instant ? 0 : i * 0.035 }); });
       board.draw(list, instant);
-      const odd = w.runs.filter((r) => r.long).length, n = w.runs.length, esc = w.quotes.filter((q, i) => q && w.escaped[i]).length;
-      ui.setCaption({
-        0: "A quote that comes after a backslash may be escaped. This depends on the number of backslashes before it.",
-        1: n ? "Each backslash gives a 1 bit. Backslashes that stand next to each other are a **run** of 1 bits." : "There's no backslash in this text, so no quote is escaped.",
-        2: n ? `We add a 1 at the beginning of each run. One addition is for the runs that begin at an **even** place (blue), and the other one for those that begin at an **odd** place (orange).` : "So there's nothing to add.",
-        3: n ? `**The carry runs through the 1 bits** and stops at the first 0 after them.${w.leaves ? " One run goes up to the end of the block, so its carry leaves the word. We keep one bit for the next block." : ""}` : "The sums are 0.",
-        4: w.over ? "**The second block** knows from this bit that its first byte is escaped. If this byte is a backslash, it doesn't begin a run any more." : "**The second block** does the same with its own runs. The first block told it that its first byte isn't escaped.",
-        5: n ? `Where did the carry stop? If the run began at an even place and its carry stops at an odd one, or the other way round, the run has an **odd** length, and the byte behind it is escaped. ${odd === 0 ? "This isn't the case for any run here." : odd === 1 ? "This is the case for one run here." : `This is the case for ${odd} runs here.`}` : "No byte is escaped.",
-        6: `Without the ${esc === 1 ? "escaped quote" : "escaped quotes"}, the same prefix XOR as before gives us the bytes inside strings.`,
-      }[step]);
+      ui.setCaption(say(step));
+    }
+    function say(step) {
+      const n = w.runs.length, esc = w.quotes.filter((q, i) => q && w.escaped[i]).length;
+      return {
+        0: "A quote behind a backslash may or may not be escaped. This depends on the **number of backslashes** in front of it.",
+        1: n ? "Every backslash becomes a 1 bit. Neighbouring backslashes form a **run** of 1 bits." : "There's no backslash in this text, and therefore no escaped quote.",
+        2: n ? "We add a 1 at the beginning of every run. This takes two additions: one for the runs that begin at an **even** place (blue), and one for those at an **odd** place (orange)." : "Without a run, there's nothing to add.",
+        3: n ? `The **carry** goes through all 1 bits of a run and stops at the first 0 behind it.${w.leaves ? " One run reaches the end of the block. Its carry leaves the word, and we keep it for the next block." : ""}` : "Both sums are 0.",
+        4: w.over ? "The **second block** only needs one bit from the first one: whether its first byte is escaped. This is the case here, and a backslash in this place can't begin a run." : "The **second block** only needs one bit from the first one: whether its first byte is escaped. This isn't the case here.",
+        5: n ? `From an even place to an odd one, or the other way round, the length of a run is **odd**. The byte behind such a run is escaped.${w.runs.some((r) => r.long) ? "" : " Here, all of the runs have an even length."}` : "No byte is escaped.",
+        6: `${esc ? `Without the escaped ${esc === 1 ? "quote" : "quotes"}, the` : "The"} same prefix XOR as before gives us the bytes **inside strings**.`,
+      }[step];
     }
     compute();
-    const player = new Player(fig, { frames: frames(), interval: 2500, apply: draw });
+    const player = new Player(fig, { frames: frames(), interval: 2500, say, apply: draw });
     const again = () => { compute(); const last = player.i >= player.frames.length - 1 || player.i > 2; player.setFrames(frames(), true); if (last) player.go(player.frames.length - 1); };
     const T = tools(ui);
     T.slider("Push the text to the right", { min: 0, max: HALF, value: 0, format: (v) => `${v}` }, (v) => { push = v; again(); });
@@ -238,7 +248,7 @@
     // The two tables of the solution of task 3. One bit for each group: comma 1, colon 2, brackets 4, tab and line ends 8, space 16.
     const OF_LOW = [16, 0, 0, 0, 0, 0, 0, 0, 0, 8, 8 | 2, 4, 1, 8 | 4, 0, 0], OF_HIGH = [8, 0, 16 | 1, 2, 0, 4, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0];
     let text = START, at = 0, pointed = false, w;
-    const ui = frame(fig, { title: "Where does something begin?" });
+    const ui = frame(fig, { title: "The structural index of a small document" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (i) => X0 + (i + 0.5) * CW, code = (c) => c.charCodeAt(0), group = (c) => OF_HIGH[code(c) >> 4] & OF_LOW[code(c) & 15];
     function compute() {
@@ -286,20 +296,28 @@
       range(Math.max(17, w.out.length)).forEach((j) => list.push({ k: `ps${j}`, t: "cell", x: X0 + (j + 0.5) * PW, y: YP, w: PW - 4, h: 29, c: "is-slot bd-flat" }));
       if (step >= 5) w.out.forEach((i, j) => list.push({ k: `o${i}`, t: "cell", x: X0 + (j + 0.5) * PW, y: YP, w: PW - 6, h: 27, r: 6, s: i, f: PW > 30 ? 13 : 10.5, c: `is-mono ${w.kind[i]}`, start: [X(i), RY + (w.kind[i] === "is-c5" ? 0 : w.kind[i] === "is-c2" ? 2 : 4) * RP], hop: 12, delay: instant ? 0 : j * 0.09, z: 0.4 }));
       board.draw(list, instant);
-      const say = (bits) => NAMES.filter((_n, b) => bits >> b & 1).map((x) => `“${x}”`).join(" and ") || "nothing";
-      const name = c === " " ? "The space" : `The byte \`${show(c)}\``;
-      if (pointed || step === 0) ui.setCaption(`${name} is ${hex(code(c))}. Its high half ${hex(hi, 1)} allows ${say(OF_HIGH[hi])}, and its low half ${hex(lo, 1)} allows ${say(OF_LOW[lo])}. ${hit ? `Both allow ${say(hit)}, so this is the answer.` : "They have nothing in common, so this byte is none of them."}`);
-      else ui.setCaption([
+      ui.setCaption(pointed ? look() : say(null, step));
+    }
+    // What the two tables say about the byte that is marked.
+    function look() {
+      const c = w.ch[at] || " ", hi = code(c) >> 4, lo = code(c) & 15, hit = group(c), allows = (bits) => NAMES.filter((_n, b) => bits >> b & 1).map((x) => `“${x}”`).join(" and ") || "nothing";
+      const name = `${c === " " ? "The space" : `The byte \`${show(c)}\``} is ${hex(code(c))}`;
+      if (!OF_HIGH[hi]) return `${name}. None of the characters that we're looking for begins with a ${hex(hi, 1)}, and we don't even need the low half.`;
+      if (OF_HIGH[hi] === OF_LOW[lo]) return `${name}. Both of its halves only allow ${allows(hit)}, which settles the matter.`;
+      return `${name}. Its high half allows ${allows(OF_HIGH[hi])}, while its low half allows ${allows(OF_LOW[lo])}. ${hit ? `Both agree on ${allows(hit)}.` : "They don't agree on anything, and this byte is in none of the groups."}`;
+    }
+    function say(f, step) {
+      return step === 0 ? look() : [
         "",
-        "`pshufb` does the two lookups for all bytes at the same time. The result gives us two words, one for the **six characters** and one for the **white space**.",
-        `The function of task 2 finds the **strings**.${w.structural.some((b, i) => b && w.inside[i]) ? " A comma or a bracket inside a string doesn't count." : ""}`,
-        "All the bytes that are left belong to a number, or to `true`, `false` or `null`. We call them **other**.",
-        "We only need the **first byte** of each of these words, so we remove a bit if there's another one directly before it.",
-        `**${w.out.length} places for ${n} bytes.** The second stage looks only at these. Blue is one of the six characters, green begins a string, and yellow begins a number or a word.`,
-      ][step]);
+        "`pshufb` looks up all of the bytes at once. We get two words: one for the **six characters**, and one for the **white space**.",
+        `The function of task 2 gives us the **strings**.${w.structural.some((b, i) => b && w.inside[i]) ? " A comma or a bracket inside a string doesn't count, of course." : ""}`,
+        "What is left must belong to a number, or to `true`, `false` or `null`. We call these bytes **other**.",
+        "We only need the **first byte** of such a word. All bytes with another one directly in front of them are removed.",
+        `The second stage only has to look at **${w.out.length} of the ${w.ch.length} bytes**: the six characters (blue), the first quote of a string (green), and the beginning of a number or a word (yellow).`,
+      ][step];
     }
     compute();
-    const player = new Player(fig, { frames: range(6), interval: 2700, apply: (f, i, instant) => { pointed = false; draw(f, i, instant); } });
+    const player = new Player(fig, { frames: range(6), interval: 2700, say, apply: (f, i, instant) => { pointed = false; draw(f, i, instant); } });
     const point = (i) => { if (i < 0 || i >= w.ch.length || (i === at && pointed)) return; player.pause(); at = i; pointed = true; draw(player.i, player.i, false); };
     board.svg.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return; const [x, y] = board.at(e); if (Math.abs(y - YT) < 18) point(Math.floor((x - X0) / CW)); });
     board.pick((k) => { if (k[0] === "t") point(+k.slice(1)); });
@@ -323,7 +341,7 @@
     ];
     const TEXTS = { good: ["Correct", "C3 9C 20 E6 9D B1 E4 BA AC 20 F0 9F 90 9F"], path: ["The path from the RFC", "2F C0 AE 2E 2F"], cut: ["A character that is cut", "E6 9D 2C 20 E4 BA AC"], half: ["Half of a pair", "61 ED A0 80 62"] };
     let kind = "good", bytes, frames;
-    const ui = frame(fig, { title: "Is this correct UTF-8?" });
+    const ui = frame(fig, { title: "Checking UTF-8 with three tables" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const parse = (t) => (t.match(/[0-9a-f]{1,2}/gi) || []).slice(0, 18).map((x) => parseInt(x, 16));
     const at = (i) => (i >= 0 && i < bytes.length ? bytes[i] : 0);
@@ -333,7 +351,24 @@
       const must = at(i - 2) >= 0xe0 || at(i - 3) >= 0xf0 ? TWO : 0;
       return { i, sel, got, and, must, error: and ^ must };
     }
-    function make() { frames = [...range(bytes.length + 1, look), { end: true }]; }
+    function make() { frames = [...range(bytes.length + 1, look), { end: true }]; frames.forEach((f) => { f.cap = tell(f); }); }
+    function tell(f) {
+      if (f.end) return frames.some((q) => q.error) ? "The text is **wrong**, and the function returns false." : "The text is **correct**. The real function does the same with 32 pairs at a time.";
+      const x = at(f.i - 1), pair = `${hex(x)} ${hex(at(f.i))}`, has = (bits) => f.error & bits, last = f.i === bytes.length;
+      if (last && f.error) return "The last character **isn't complete**. We notice this since we add a 0 behind the text.";
+      if (f.error & 127) return has(OVER2) ? `${pair} is **overlong**: it's a second way to write a character that fits into a single byte.`
+        : has(SURR) ? `${pair} is a **surrogate**: it's one half of a UTF-16 pair, and no character at all.`
+        : has(OVER3) ? `${pair} is **overlong**, since this character also fits into two bytes.`
+        : has(LARGE) || x >= 0xf5 ? `${pair} is **too large**. This number lies behind the last character of Unicode.`
+        : has(OVER4) ? `${pair} is **overlong**, since this character also fits into three bytes.`
+        : has(SHORT) ? `This character is **too short**. A longer one begins with ${hex(x)}, but ${hex(at(f.i))} doesn't continue it.`
+        : `This character is **too long**: ${hex(at(f.i))} continues a character, although ${hex(x)} was a complete one.`;
+      if (f.error) return f.must ? `**A byte is missing.** The character in front of ${hex(at(f.i))} should have been continued here.` : "**Two bytes in a row** continue a character here, although no character in front of them needs so many.";
+      return f.i === 0 ? "The tables have a lamp for every kind of mistake. A pair of bytes is wrong if the same lamp is on in **all three tables**. In front of the text, we add a 0."
+        : last ? "We also add a 0 behind the text. Otherwise, nobody would notice if the last character were cut off."
+        : f.and & TWO ? `The lamp for “two in a row” is on in all three tables. This is fine here, since both bytes belong to a character with ${at(f.i - 2) >= 0xf0 || at(f.i - 3) >= 0xf0 ? "four" : "three"} bytes.`
+        : "The three tables have no lamp in common, which means that this pair is fine.";
+    }
     // The characters of the text: a bracket with the character above its bytes.
     function characters() {
       const out = [];
@@ -371,13 +406,7 @@
         if (on) list.push({ k: `rl${b}`, t: "line", x: TX[0] + (f.sel[0] + 0.5) * TP, y, x2: RX - 9, y2: y, c: bad ? "is-bad" : "is-ok", start: [TX[0] + (f.sel[0] + 0.5) * TP, y], o: 0.8 });
       });
       board.draw(list, instant);
-      if (f.end) { ui.setCaption(seen.length ? `**This text is wrong.** The function returns false. ${seen.length === 1 ? "One pair has" : `${seen.length} pairs have`} an answer that isn't 0.` : `**This text is correct.** All ${n + 1} pairs gave 0. The real function does this for 32 pairs at the same time.`); return; }
-      const a = hex(at(f.i - 1)), b = hex(at(f.i)), names = NAMES.filter((_s, q) => f.error >> q & 1 && q < 7), first = f.i === 0 ? "This is the first byte, so we take 00 for the byte before it. " : f.i === n ? "After the last byte come zeros, so a character that isn't complete is found here. " : "";
-      ui.setCaption(first + (f.error & 127 ? `**${a} ${b}: ${names.join(", ")}.** This lamp is on in all three tables${f.error & OVER2 ? `, because ${a} ${b} is a second way to write a character that fits into one byte` : f.error & SURR ? ", because this would be half of a UTF-16 pair" : f.error & OVER3 ? ", because this character also fits into two bytes" : f.error & SHORT ? ", because a longer character begins here, and the next byte doesn't continue it" : f.error & LONG ? ", because a byte that continues a character comes after ASCII" : ""}.`
-        : f.must && !f.and ? `**${a} ${b}: a byte is missing.** The character that began before needs one more byte here, so “two in a row” should be on, and it's off.`
-        : f.and & TWO && !f.must ? `**${a} ${b}: two bytes in a row** that continue a character. No character that needs this many bytes begins before them.`
-        : f.and & TWO ? `${a} ${b}: two bytes in a row that continue a character. This is right here, because a character with ${at(f.i - 2) >= 0xf0 || at(f.i - 3) >= 0xf0 ? "four" : "three"} bytes began before them.`
-        : `${a} ${b}: no lamp is on in all three tables, so this pair is fine.`));
+      ui.setCaption(f.cap);
     }
     bytes = parse(TEXTS[kind][1]); make();
     const player = new Player(fig, { frames, interval: 1250, apply: draw });
@@ -392,7 +421,7 @@
   register("swar-digits", (fig) => {
     const W = 820, H = 432, CW = 84, X0 = 134, Y = [42, 108, 174, 246, 314, 382], NAMES = ["the text", "XOR 0x30…", "shift", "× 10", "× 100", "× 10,000"], TAIL = ",19.99~4";
     let text = "4711", w;
-    const ui = frame(fig, { title: "Eight digits become one number" });
+    const ui = frame(fig, { title: "From eight digits to one number" });
     const board = new Board(ui, W, H, { min: 700 });
     const X = (i, size = 1) => X0 + (i + 0.5) * size * CW;
     function compute() {
@@ -428,19 +457,22 @@
       });
       if (dead) list.push({ k: "dead", t: "text", x: X0 + 4 * CW, y: Y[5], s: "return false", c: "is-bad is-code", f: 18 });
       board.draw(list, instant);
-      const badAt = w.bad.indexOf(1), wrong = badAt >= 0 ? w.ch[badAt - gap] : "";
-      ui.setCaption([
-        `We load 8 characters at once. The number has ${n === 1 ? "one of them" : `${n} of them`}${n < 8 ? ", and the others belong to the next fields" : ""}.`,
-        "**One XOR for all eight.** The character `0` is 0x30 and `9` is 0x39, so an XOR with 0x30 in each byte leaves the value of the digit.",
-        gap ? `**The shift** moves the bytes by ${gap === 1 ? "one place" : `${gap} places`}. What comes after the number falls out of the word, and zeros come in for the digits that are missing.` : "The number fills the whole word, so the shift is 0 this time.",
-        w.wrong ? `**A wrong character.** We add 0x76 to each byte. For \`${show(wrong)}\` the value is ${w.sh[badAt]}, which is more than 9, so the highest bit of this byte becomes 1.` : "**The test.** We add 0x76 to each byte. If one of them is more than 9, its highest bit becomes 1. Here all of them stay 0.",
-        "**v · 10 + (v >> 8).** One multiplication multiplies all the left neighbours by 10, and one addition adds all the right ones. Now we have four numbers with two digits.",
-        "**v · 100 + (v >> 16).** The same again, and we have two numbers with four digits.",
-        `**v · 10,000 + (v >> 32).** After three multiplications the word contains ${comma(w.j[3][0])}.`,
-      ][dead ? 3 : step]);
+      ui.setCaption(say(null, step));
+    }
+    function say(f, step) {
+      const gap = 8 - w.n, badAt = w.bad.indexOf(1);
+      return [
+        gap ? `We load 8 characters at once, although the number only has ${["", "one", "two", "three", "four", "five", "six", "seven"][w.n]}. The others belong to the fields behind it.` : "We load 8 characters at once, which is exactly the length of this number.",
+        "A single XOR with 0x30 in every byte turns the digits into their values, since `0` is 0x30 and `9` is 0x39.",
+        gap ? "We **shift** the number to the end of the word. The characters behind it fall out, and zeros take the places of the missing digits." : "The number fills the whole word, and there's nothing to shift.",
+        w.wrong ? `We add 0x76 to every byte. The value of \`${show(w.ch[badAt - gap])}\` is larger than 9, which sets the highest bit of this byte: it **isn't a digit**.` : "Are these really digits? We add 0x76 to every byte. The highest bit would become 1 if a value were larger than 9.",
+        "Now all neighbours are **joined** at once. One multiplication by 10 and one addition are enough for the four pairs.",
+        "The same happens again, this time with a multiplication by 100.",
+        "The third multiplication joins the two halves. We didn't need a loop, or a branch that depends on the length of the number.",
+      ][w.wrong && step > 3 ? 3 : step];
     }
     compute();
-    const player = new Player(fig, { frames: range(7), interval: 2300, apply: draw });
+    const player = new Player(fig, { frames: range(7), interval: 2300, say, apply: draw });
     const change = (v) => { text = v || "0"; compute(); player.pause(); if (player.i < 6) player.go(6); else draw(6, 6, false); };
     const T = tools(ui);
     const box = T.text("Number", { value: text, max: 8, width: 7.5, clean: (v) => v.replace(/[^\x21-\x7e]/g, "") }, change);
@@ -504,7 +536,7 @@
     const W = 872, H = 424, BX = 52, BP = 6, BY = 116, NY = 240, L = 326, GAP = 220, ZY = 358, ZX = 436, ZW = 740, WAYS = ["the shortcut", "one multiplication", "two multiplications", "the slow function"];
     const TEXTS = [["0.1", "0.1"], ["19.99", "19.99"], ["1e23", "1e23"], ["9007199254740993", "9007199254740993"], ["1.7e-35", "1.7e-35"], ["The number that stopped PHP", "2.2250738585072011e-308"], ["25 digits", "1.000000000000000111022302"]];
     let text = "0.1", d;
-    const ui = frame(fig, { title: "Which double is the nearest?" });
+    const ui = frame(fig, { title: "The nearest double" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const ten = (q) => (q < 7 ? comma(10 ** q) : `10${[...String(q)].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")}`);
     const grouped = (n) => hex(n, 16).match(/.{4}/g).join(" ");
@@ -513,7 +545,7 @@
       const list = [];
       if (!d || d.huge) {
         list.push({ k: "none", t: "text", x: W / 2, y: H / 2, s: d ? "infinity" : "?", c: d ? "is-strong" : "is-bad", f: 26 });
-        board.draw(list, instant); ui.setCaption(d ? "This number is larger than the largest double, so the result is infinity." : "Type a number that is larger than 0, for example `3.14` or `6.02e23`."); return;
+        board.draw(list, instant); ui.setCaption(d ? "This number is larger than the largest `double`, and the result is infinity." : "You can type any number that is larger than 0, for example `3.14` or `6.02e23`."); return;
       }
       const way = d.slow ? 3 : d.quick ? 0 : d.r.twice ? 2 : 1;
       WAYS.forEach((s, i) => list.push({ k: `way${i}`, t: "cell", x: 122 + i * 209, y: 20, w: 196, h: 28, r: 14, s, f: 12.5, c: i === way ? (i === 3 ? "is-bad is-f is-on" : i ? "is-cur is-f is-on" : "is-ok is-f is-on") : "is-slot bd-flat", z: i === way ? 0.6 : 0 }));
@@ -540,12 +572,14 @@
       [0.5, 0, 1].forEach((u) => { const x = Z(u); if (Math.abs(x - ZX) < ZW / 2 - 6) list.push({ k: `zm${u}`, t: "line", x, y: ZY - 24, x2: x, y2: ZY + 20, c: u === 0.5 ? "is-bad is-bold is-dash" : "is-bold" }, { k: `zn${u}`, t: "text", x: Math.min(ZX + ZW / 2 - 60, Math.max(ZX - ZW / 2 + 60, x)), y: ZY + 29, s: u === 0.5 ? "the middle" : "a double", c: u === 0.5 ? "is-bad" : "", f: 11.5 }); });
       list.push({ k: "zv", t: "dot", x: ZX, y: ZY, r: 5, c: "is-cur is-f is-on", z: 0.9 });
       board.draw(list, instant);
-      const w = d.w.toLocaleString("en-US"), answer = `The nearest double is \`${name(d.value)}\`.`;
-      ui.setCaption(d.slow ? `**Too close to call.** The number has ${d.digits} digits, and w contains only the first 19. So it's somewhere in the orange interval, and the middle between two doubles is there too. The slow function looks at all of the digits. ${answer}`
-        : d.quick ? `**The shortcut.** ${w} and ${ten(Math.abs(d.q))} are both exact as a double, so one ${d.q < 0 ? "division" : "multiplication"} is enough, and it rounds only once. ${answer}`
-        : d.tie ? `**Exactly in the middle.** Both doubles are equally near, so we take the one with the even mantissa. ${answer}`
-        : d.r.twice ? `**Two multiplications.** After the first one, all of the 9 bits were 1, so the bits of 5^q that we had left out could change the result. The next 64 bits of 5^q decide it. ${answer}`
-        : `**One multiplication.** The 9 bits aren't all 1, so the bits of 5^q that we left out can't change the result. ${d.r.drop ? `This number is so small that its double has only ${keep} bits. ` : ""}The true value is in the blue interval${d.cut ? ", and w and w + 1 give the same double" : ""}. ${answer}`);
+      const w = d.w.toLocaleString("en-US");
+      ui.setCaption(d.slow ? "The first 19 digits only tell us that the number lies in the orange interval. Since the middle between two doubles is there as well, the **slow function** must look at all of the digits."
+        : d.quick ? (d.q ? `Both ${w} and ${ten(Math.abs(d.q))} are exact as a \`double\`. We only need one ${d.q < 0 ? "division" : "multiplication"}, which rounds **once** and gives us the nearest \`double\`.` : "This integer is exact as a `double`, and there's nothing to round.")
+        : d.tie ? "The number lies **exactly in the middle** between two doubles. Both are equally near, and we take the one with the even mantissa."
+        : d.r.twice ? "All of the 9 bits are 1, and the missing bits of the power of five could change the result. A **second multiplication** with the next 64 bits settles this."
+        : d.r.drop ? `One of the 9 bits is 0, and **one multiplication** is enough. For a number as small as this one, the \`double\` only has ${keep} bits.`
+        : d.cut ? "One of the 9 bits is 0, and **one multiplication** is enough. The digits after the first 19 don't matter, since w and w + 1 lead to the same `double`."
+        : "At least one of the 9 bits is 0. The missing bits of the power of five can't change the result, and **one multiplication** is enough.");
     }
     const load = (t, instant = false) => { text = t; d = nearestDouble(t); draw(instant); };
     load(text, true);
@@ -594,19 +628,22 @@
         if (step > 3) list.push({ k: `v${i}`, t: "cell", x: vx, y: YV, w: 86, h: 30, r: 7, s: bad ? "wrong" : ref + w.v[i], f: bad ? 12.5 : String(ref + w.v[i]).length > 8 ? 11.5 : 14, c: `is-mono ${bad ? "is-bad" : TONE[i]}`, start: laneAt(i, 5), sub: bad || !ref ? "" : `${comma(ref)} + ${comma(w.v[i])}`, delay: instant ? 0 : i * 0.05, z: 0.4 });
       });
       board.draw(list, instant);
-      const mb = (bits * 1e6) / 8e6, lost = w.lost, some = lost.length === 1 ? `value ${lost[0]}` : lost.length === 2 ? `the values ${lost[0]} and ${lost[1]}` : `the values ${lost.slice(0, -1).join(", ")} and ${lost[lost.length - 1]}`;
-      ui.setCaption([
-        `Eight values with ${bits === 1 ? "one bit" : `${bits} bits`} are exactly ${bits === 1 ? "one byte" : `${bits} bytes`}, so the pattern is the same for each group of eight. A column with a million values takes ${mb < 1 ? `${comma(mb * 1000)} KB` : `${+mb.toFixed(2)} MB`} instead of 4 MB.`,
-        lost.length ? `**The shuffle** gives each lane the four bytes in which its value begins. With ${bits} bits, four bytes aren't enough for ${some}: the bits with a cross are in a **fifth** byte. For this width we need lanes of 64 bits.` : "**The shuffle** gives each lane the four bytes in which its value begins. There are also bits of the neighbours in them.",
-        "**The shift.** Each lane moves by its own distance, until the value begins at bit 0. (Bit 0 is on the left here, as in the memory, so a shift to the right goes to the left in this picture.)",
-        `**The mask** has ${bits === 32 ? "only 1 bits, because the value fills its whole lane" : `${bits} bits, and an AND removes the bits of the neighbours`}.`,
-        lost.length ? `**${lost.length === 1 ? "One value is" : `${["", "", "Two", "Three", "Four", "Five", "Six"][lost.length] || lost.length} values are`} wrong**, because the highest bits were in a fifth byte. So for 27, 29, 30 and 31 bits we use four lanes of 64 bits, two times.`
-          : ref ? `**The addition** of the reference ${comma(ref)} gives us the values. One instruction does this for all eight lanes.` : "**The addition** of the reference comes last. In this picture it's 0, because the values are already large.",
-      ][step]);
+      ui.setCaption(say(null, step));
+    }
+    function say(f, step) {
+      const mb = (bits * 1e6) / 8e6, lost = w.lost, some = lost.length === 1 ? `value ${lost[0]}` : `the values ${lost.slice(0, -1).join(", ")} and ${lost[lost.length - 1]}`;
+      return [
+        bits === 32 ? "With 32 bits per value, these are ordinary integers, and we don't save anything." : `Eight values with ${bits === 1 ? "one bit" : `${bits} bits`} take up exactly ${bits === 1 ? "one byte" : `${bits} bytes`}, and the next eight begin at a whole byte again. A column with a million values shrinks from 4 MB to ${mb < 1 ? `${comma(mb * 1000)} KB` : `${+mb.toFixed(2)} MB`}.`,
+        lost.length ? `The **shuffle** gives every lane the four bytes in which its value begins. With ${bits} bits, this isn't enough for ${some}: the bits with a cross are in a fifth byte.` : bits === 32 ? "The **shuffle** gives every lane the four bytes of its value." : "The **shuffle** gives every lane the four bytes in which its value begins. Some of these bits belong to the neighbours.",
+        w.lanes.every((lane) => !lane.shift) ? "All values begin at a whole byte, and there's nothing to **shift**." : "Every lane is **shifted** by its own distance until its value begins at bit 0. We draw this bit on the left, as in memory, which makes a shift to the right go to the left.",
+        bits === 32 ? "The value fills its whole lane, and the **mask** doesn't remove anything." : `The AND with a **mask** of ${bits === 1 ? "one bit" : `${bits} bits`} removes everything that belongs to the neighbours.`,
+        lost.length ? `${lost.length === 1 ? "One value is" : `${["", "", "Two", "Three", "Four", "Five", "Six"][lost.length] || lost.length} values are`} **wrong**, since their highest bits were in a fifth byte. For 27, 29, 30 and 31 bits, we need lanes of 64 bits, and two registers for eight values.`
+          : ref ? "Finally, a single addition for all eight lanes adds the **reference**, and the values are complete." : "The values are already complete, since the **reference** is 0 in this picture.",
+      ][step];
     }
     compute();
-    const player = new Player(fig, { frames: range(5), interval: 2600, apply: draw });
-    tools(ui).slider("Bits for each value", { min: 1, max: 32, value: bits, format: (v) => `${v}` }, (v) => { bits = v; compute(); player.pause(); draw(player.i, player.i, false); });
+    const player = new Player(fig, { frames: range(5), interval: 2600, say, apply: draw });
+    tools(ui).slider("Bits per value", { min: 1, max: 32, value: bits, format: (v) => `${v}` }, (v) => { bits = v; compute(); player.pause(); draw(player.i, player.i, false); });
     player.playWhenVisible();
   });
 
@@ -679,15 +716,21 @@
         bar(0, start, 5, "is-c1", "load control"); bar(1, start + 5, 5, "is-c3", "look up length"); bar(2, sum, 1, "is-cur", "");
       });
       board.draw(list, instant);
-      const sum = g.len.join(" + ");
-      ui.setCaption(f.step === -1 ? (gv ? "**Group Varint.** Each control byte comes directly before the data of its four integers." : "**Stream VByte.** The control bytes come first, and then the data. Each control byte has the four lengths of a group.")
-        : f.step === 0 ? `**The control byte ${hex(g.control)}** contains four lengths with 2 bits each: ${g.len.join(", ")}. ${gv && f.g < 2 ? "The next control byte is behind the data of this group, so we can't load it yet." : ""}`
-        : f.step === 1 ? `**One shuffle.** We load 16 bytes, and row ${hex(g.control)} of the table says which byte goes to which place. The index 80 gives a zero.`
-        : gv ? `**The next address.** The lengths are ${sum} = ${g.total}. ${f.g < 2 ? "Only now do we know where the next control byte is, so the next group had to wait for two loads and an addition." : "In this model, the three groups take 33 cycles, because each one waits for the one before it."}`
-        : `**The next address.** The lengths are ${sum} = ${g.total}, so we move on by ${g.total} bytes. ${f.g < 2 ? "The CPU has loaded the next control byte long ago. Only this addition has to wait for the one before it." : "In this model, the three groups take 13 cycles, because their loads run at the same time."}`);
+      ui.setCaption(say(f));
+    }
+    function say(f) {
+      const gv = format === "gv", g = w.groups[f.g];
+      if (f.step === -1) return gv ? "In **Group Varint**, every control byte stands directly in front of the data that it describes." : "In **Stream VByte**, all control bytes come first, and the data follows. A control byte contains the four lengths of a group.";
+      if (f.g === 0) return [
+        gv ? "The control byte contains the four lengths, with 2 bits each. We can't load the next control byte yet, since it's behind the data of this group." : "The control byte contains the four lengths, with 2 bits each. It's also the number of a row in the table of shuffles.",
+        "We load 16 bytes, and a **single shuffle** moves the right ones into the four lanes. Wherever the table says 80, the lane receives a zero.",
+        gv ? "Only now do we know where the next control byte is. The next group **has to wait** for two loads and an addition." : `The next group begins ${g.total} bytes further on. This **addition** is the only step that depends on the group before.`,
+      ][f.step];
+      if (f.g === 2 && f.step === 2) return gv ? "In our model, the three groups take **33 cycles**, with every group waiting for the one before it." : "In our model, the three groups take **13 cycles**, since nearly all of their loads run in parallel.";
+      return gv ? "The other groups are decoded in the same way, but none of them can start before the previous one is finished." : "The other groups are decoded in the same way. Their control bytes were loaded long ago, since the CPU knew where to find them.";
     }
     compute();
-    const player = new Player(fig, { frames: FRAMES, interval: 2300, apply: draw });
+    const player = new Player(fig, { frames: FRAMES, interval: 2300, say, apply: draw });
     const T = tools(ui);
     T.toggle("Format", [["svb", "Stream VByte"], ["gv", "Group Varint"]], format, (k) => { format = k; const i = player.i; if (i) player.go(0); else draw(FRAMES[0], 0, false); setTimeout(() => player.play(), 700); });
     T.text("The first four numbers", { value: START, max: 43, width: 18, clean: (v) => v.replace(/[^0-9 ]/g, "") }, (v) => { const n = (v.match(/\d+/g) || []).slice(0, 4).map((x) => Math.min(4294967295, +x)); while (n.length < 4) n.push(0); numbers = n; compute(); player.pause(); draw(FRAMES[player.i], player.i, false); });
@@ -701,7 +744,7 @@
     const BLOCK = [0xff, 0x0a, ...bytes("sing a song of sixpence, "), 0x19, 0, 0x06, 0xd0, ...bytes("a pocket full"), 0x34, 0, 0x4f, ...bytes("rye,"), 5, 0, 0x06, 0x50, ...bytes(" rye!")];
     const DAMAGE = [[51, 0], [45, 1], [1, 255], [53, 0x60], [2, 0x72]];   // each of them ends at another check, and nothing finds the last one
     let block = [...BLOCK], wild = false, hurt = -1, frames;
-    const ui = frame(fig, { title: "Go back, and copy from there" });
+    const ui = frame(fig, { title: "Decoding an LZ4 block with 60 bytes" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const BX = (i) => X0 + (i % 30 + 0.5) * CW, BY = (i) => YB[Math.floor(i / 30)], OX = (o) => TX + (o % TR + 0.5) * TP, OY = (o) => YT[Math.floor(o / TR)];
     const letter = (x) => (x === 32 ? "" : x > 32 && x < 127 ? String.fromCharCode(x) : "·");
@@ -717,27 +760,27 @@
       const length = (n) => { if (n < 15) return n; for (;;) { if (i === size) return -1; const more = inn[i]; kind[i] = "l"; i++; n += more; if (more !== 255) return n; } };
       snap("start");
       for (;;) {
-        if (i === size) return stop("i == in.size()", "The block ends, but there should be another token.");
+        if (i === size) return stop("i == in.size()", "The block ends where another token should begin.");
         const token = inn[i]; kind[i] = "t"; seq = { token, at: i }; i++;
         const lit = length(token >> 4);
         if (lit < 0) return stop("i == in.size()", "The block ends in the middle of a length.");
         seq.lit = lit;
         snap("token");
-        if (lit > size - i) return stop("literals > in.size() - i", `The token says ${lit} literals, but there are only ${size - i} bytes left in the block.`);
-        if (lit > room - o) return stop("literals > out.size() - o", `${lit} literals don't fit into the output any more.`);
+        if (lit > size - i) return stop("literals > in.size() - i", `The token promises ${lit} literals, but only ${size - i} bytes are left in the block.`);
+        if (lit > room - o) return stop("literals > out.size() - o", `The ${lit} literals don't fit into the output any more.`);
         for (let k = 0; k < lit; k++) kind[i + k] = "x";
         if (wild && size - i - lit >= 16 && room - o - lit >= 16) for (let c = 0; c < lit; c += 16) { for (let k = 0; k < 16; k++) put(o + c + k, inn[i + c + k], c + k < lit ? "lit" : "over", { b: i + c + k }); snap("literals", { from: c, n: 16, wild: true, over: Math.max(0, c + 16 - lit) }); }
         else { for (let k = 0; k < lit; k++) put(o + k, inn[i + k], "lit", { b: i + k }, k); if (lit) snap("literals", { from: 0, n: lit, careful: wild }); }
         i += lit; o += lit;
         if (i === size) { snap("end"); return steps; }
-        if (size - i < 2) return stop("in.size() - i < 2", "There's no room for the two bytes of the distance.");
+        if (size - i < 2) return stop("in.size() - i < 2", "The two bytes of the distance are missing.");
         const distance = inn[i] | inn[i + 1] << 8; kind[i] = kind[i + 1] = "d"; i += 2; seq.distance = distance;
         let match = length(token & 15);
         if (match < 0) return stop("i == in.size()", "The block ends in the middle of a length.");
         match += 4; seq.match = match;
-        if (!distance) return stop("distance == 0", "A match with the distance 0 would copy each byte to itself, and we would see what was in this memory before.");
-        if (distance > o) return stop("distance > o", `The match goes back ${distance} bytes, but we have written only ${o}. So it would read before the beginning of the output.`);
-        if (match > room - o) return stop("match > out.size() - o", `${match} bytes don't fit into the output any more. There's room for ${room - o}.`);
+        if (!distance) return stop("distance == 0", "A match with the distance 0 would copy every byte to itself, and we would get to see whatever was in this memory before.");
+        if (distance > o) return stop("distance > o", `The match goes back ${distance} bytes, although we've only written ${o}. It would read whatever lies in front of our output.`);
+        if (match > room - o) return stop("match > out.size() - o", `The match has ${match} bytes, but there's only room for ${room - o} more.`);
         const end = o + match;
         let d = distance;
         if (wild && room - end >= 16) {
@@ -780,19 +823,29 @@
       }
       if (wrong) list.push({ k: "stop", t: "cell", x: W / 2, y: PY + 47, w: 330, h: 32, r: 16, s: f.check, f: 14, c: "is-mono is-bad is-f is-on", z: 0.8 });
       board.draw(list, instant);
-      const text = f.out.slice(0, f.o).map((x) => String.fromCharCode(x.v)).join(""), good = "sing a song of sixpence, sing a song of sixpence, a pocket full of rye, rye, rye, rye, rye, rye, rye!";
-      ui.setCaption(wrong ? `**This check stops the decoder.** ${f.why}`
-        : f.type === "start" ? (hurt >= 0 ? `One byte of the block is wrong now. Which of the checks will find it?` : "A block of 60 bytes. Click on a byte if you want to change it.")
-        : f.type === "end" ? (text === good ? `**60 bytes became 101.** The last sequence has only literals.` : `**No check finds this mistake.** All lengths and distances are possible, so the decoder is safe, but the text is wrong. This is why a file format also has a checksum.`)
-        : f.type === "token" ? `**The token ${hex(q.token)}.** Its high 4 bits are the number of literals${(q.token >> 4) === 15 ? `, and 15 means that another byte follows: 15 + ${q.lit - 15} = ${q.lit}` : ""}. Its low 4 bits are the length of the match, minus 4.`
-        : f.type === "literals" ? (f.wild ? `**A wild copy** of 16 bytes from the block. ${f.over ? `We only wanted ${16 - f.over} of them. The other ${f.over} are wrong, but the next copy writes over them.` : ""}` : `**The literals.** We copy ${f.n} bytes from the block to the text.${f.careful ? " There are fewer than 16 bytes after them in the block, so this copy has to be careful." : ""}`)
-        : f.wild ? `**A wild copy** of 16 bytes from ${f.d} bytes further back. ${f.over ? `The last ${f.over} are too many, and the next copy writes over them.` : ""}`
-        : f.single ? `**One byte after another.** The match goes back only ${f.d} bytes, and it copies ${f.n}. So it also reads bytes that it has just written, and the pattern repeats.${wild && !f.careful ? " After 16 bytes, we can take it from further back." : ""}`
-        : `**The match.** We go back ${f.d} bytes and copy ${f.n} bytes from there.${f.careful ? " We are near the end of the output, so this copy has to be careful." : ""}`);
+      ui.setCaption(f.cap);
     }
-    frames = decode();
+    // The first step of each kind has its own caption, and the later ones share a short one.
+    function tell() {
+      const seen = new Set(), first = (what) => !seen.has(what) && !!seen.add(what), good = "sing a song of sixpence, sing a song of sixpence, a pocket full of rye, rye, rye, rye, rye, rye, rye!", lastToken = frames.map((f) => f.type).lastIndexOf("token"), whole = frames[frames.length - 1].type === "end";
+      frames.forEach((f, i) => {
+        f.cap = f.type === "error" ? `The decoder **stops** at this check. ${f.why}`
+          : f.type === "start" ? (hurt >= 0 ? "One byte of the block is wrong now. Will any of the checks notice it?" : "These 60 bytes contain a text of 101 letters. You can click on a byte to change it.")
+          : f.type === "end" ? (f.out.slice(0, f.o).map((x) => String.fromCharCode(x.v)).join("") === good ? "The text is complete: **60 bytes have become 101**." : "**None of the checks has noticed it.** All lengths and distances are possible, and the decoder never leaves its arrays, but the text is wrong. A file format therefore also contains a checksum.")
+          : f.careful && first("careful") ? "Here, a wild copy would go beyond the end of the block or the output. We copy **exactly** as many bytes as we need."
+          : f.single ? (first("single") ? `This match only goes back ${f.d} bytes, but it's longer than that. It reads bytes that it has **just written**, and the pattern repeats.${wild && !f.careful ? " After 16 bytes, we can copy from further back." : ""}` : "This match also reads bytes that it has just written.")
+          : whole && i >= lastToken ? "The last sequence only consists of literals, without a match."
+          : f.type === "token" && first("token") ? "A sequence begins with its **token**. The high half is the number of literals, and the low half is the length of the match minus 4. A 15 means that another byte follows."
+          : f.wild && f.over && first("over") ? `Only ${16 - f.over} of these 16 bytes belong to the text. The others are **wrong**, but the next copy will overwrite them.`
+          : f.wild && first("wild") ? "This is a **wild copy**. It always moves 16 bytes, no matter how many we need."
+          : f.type === "literals" && !f.wild && first("literals") ? "The **literals** are simply copied from the block to the text."
+          : f.type === "match" && first("match") ? `The **match** isn't in the block at all. We go back ${f.d} bytes in the text that we've already written, and copy from there.`
+          : wild ? "The other copies work in the same way. The true length only decides where the next one begins." : "The next sequence consists of the same three parts: a token, some literals and a match.";
+      });
+    }
+    frames = decode(); tell();
     const player = new Player(fig, { frames, interval: 2300, apply: draw });
-    const again = (play = true) => { frames = decode(); player.setFrames(frames); if (play) player.play(); };
+    const again = (play = true) => { frames = decode(); tell(); player.setFrames(frames); if (play) player.play(); };
     const T = tools(ui);
     let next = 0;
     T.toggle("Copy", [[0, "exactly"], [1, "16 bytes at a time"]], 0, (v) => { wild = !!v; again(); });
@@ -807,7 +860,7 @@
     const W = 872, H = 500, CW = 13, X0 = 33, YT = 58, P = 4, PX = (p) => 33 + p * 206, PW = 190, YP = 118, TX = [250, 330, 540], TW = [70, 190, 90], TONE = ["is-c5", "is-c0", "is-c2", "is-c6"];
     const START = '1,"tea, green",3\n2,"two\nlines",5\n3,"a ""b"" c",7\n4,"x, y\nz",2\n', ROWS = 4;
     let text = START, push = 6, mode = "right", w;
-    const ui = frame(fig, { title: "Where does a part begin?" });
+    const ui = frame(fig, { title: "One table for four threads" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (i) => X0 + (i + 0.5) * CW, N = START.length;
     const fieldText = (t) => { const q = t.startsWith('"') && t.endsWith('"') && t.length > 1 ? t.slice(1, -1).replace(/""/g, '"') : t; return q.replace(/\n/g, "⏎"); };
@@ -873,19 +926,21 @@
       });
       if (!right && step >= 11) w.cuts.slice(1, -1).forEach((c, k) => { const to = w.starts[k + 1]; list.push({ k: `cut${k}`, t: "line", x: X0 + c * CW, y: YT + 22, x2: X0 + c * CW, y2: YT + 40, c: "is-bold" }); if (to > c) list.push({ k: `jump${k}`, t: "line", x: X0 + c * CW, y: YT + 34, x2: X0 + to * CW, y2: YT + 21, q: [X0 + ((c + to) / 2) * CW, YT + 58], c: "is-cur", head: 8 }); });
       board.draw(list, instant);
-      const bad = w.wrong.filter((r) => !r.good).length, q = w.parts[Math.max(0, chosen - 1)], flipped = text !== START;
-      ui.setCaption({
-        0: right && mode === "right" ? "Four threads want to read this table together. Each one gets a part of the text. (⏎ is a newline.)" : "The simple method: each thread goes to the next newline, and begins there.",
-        1: "**The first pass.** All threads count at the same time. A thread doesn't know if its part begins inside quotes, so it counts the fields for both cases.",
-        2: `Part 0 begins at the start of the text, so it's **outside** of quotes, and we take its first number. It has ${w.parts[0].q} ${w.parts[0].q === 1 ? "quote" : "quotes"}, which is ${w.parts[0].q % 2 ? "odd, so the state changes" : "even, so the state stays the same"}.`,
-        3: "", 4: "", 5: "",
-        6: flipped ? `**The second pass.** One quote is missing, so all the parts behind it have the wrong state. The table has ${w.fields.length} fields now${w.state ? ", and the text ends inside quotes" : ""}, so the function returns false.` : "**The second pass.** Each thread knows the state and the number of its first field, so it can write into the table without asking the others. Field f belongs to row f / 3 and column f mod 3.",
-        11: "Each part moves to the place after the next newline. But some of these newlines are inside a note.",
-        12: bad ? `**${bad === 1 ? "One row is" : `${bad} rows are`} broken.** A thread that begins in the middle of a note believes that it's at the start of a row.` : "This time all the newlines were real ones, so the result is right. Move the borders to see that this was luck.",
-      }[step] || `Part ${q.p} begins **${q.state ? "inside" : "outside"}**, so we take its ${q.state ? "second" : "first"} number. Before it there are ${q.first} fields.${q.p < P - 1 ? ` It has ${q.q} ${q.q === 1 ? "quote" : "quotes"}, so the state ${q.q % 2 ? "changes" : "stays the same"}.` : ""}`);
+      ui.setCaption(say(step));
+    }
+    function say(step) {
+      const bad = w.wrong.filter((r) => !r.good).length;
+      return {
+        0: mode === "right" ? "Four threads want to read this table together. We cut the text into four parts, without looking at what is there. The ⏎ stands for a newline." : "This is the simple method: every thread goes to the next newline and begins there.",
+        1: "In the **first pass**, all threads count at the same time. Nobody knows yet whether a part begins inside quotes, and every thread counts the fields for **both cases**.",
+        2: `The first part begins outside of quotes, of course, and we take its first number. It contains an ${w.parts[0].q % 2 ? "odd" : "even"} number of quotes, which means that the next part begins **${w.parts[1].state ? "inside" : "outside"}**.`,
+        6: text === START ? "In the **second pass**, all threads know the number of their first field. Field f belongs to row f / 3 and column f mod 3, and nobody has to wait for the others." : "One missing quote is enough: all parts behind it have the **wrong state**. At the end, the text is still inside quotes, and the function returns false.",
+        11: "The threads move to the place behind the next newline. However, some of these newlines are **inside a note**.",
+        12: bad ? `${bad === 1 ? "One row is" : `${bad} rows are`} **broken**. A thread that begins in the middle of a note takes the rest of this note for the beginning of a row.` : "This time, the threads have only met real newlines, and the result is right. If you move the borders, you'll see that this was **luck**.",
+      }[step] || "The loop goes on with the other parts. The number of quotes gives us the state of the next part, and the state decides which of the two numbers is right.";
     }
     compute();
-    const player = new Player(fig, { frames: frames(), interval: 2500, apply: draw });
+    const player = new Player(fig, { frames: frames(), interval: 2500, say, apply: draw });
     const last = () => { compute(); player.pause(); const n = player.frames.length - 1; if (player.i !== n) player.go(n); else draw(player.frames[n], n, false); };
     const T = tools(ui);
     T.toggle("Method", [["right", "two passes"], ["wrong", "begin at the next newline"]], mode, (m) => { mode = m; compute(); player.setFrames(frames()); player.play(); });

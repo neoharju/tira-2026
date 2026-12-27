@@ -23,15 +23,17 @@
     const step = (s, more) => ({ s, hot: [], gone: [], ...more });
 
     // One write. It gives the steps that follow from it: the write itself, a flush, and the merges.
-    function write(s, k, d, { ms = 1500, first } = {}) {
+    let flushed = false;      // the film explains a flush once
+    function write(s, k, d, { ms = 1500, say } = {}) {
       const v = { k, q: s.seq + 1, d }, out = [];
       s = { ...s, seq: s.seq + 1, user: s.user + 1, disk: s.disk + 1, mem: [...s.mem, v].sort(internal), log: [...s.log, v] };
-      const what = d ? `We delete key **${k}**. The tables never change, so the store writes a **tombstone** (✕), which hides the older versions of the key.` : `We write key **${k}**. ${first ? "It goes to the end of the log, and into its place in the memtable, which is sorted." : "It goes to the log and into the memtable."}`;
-      out.push(step(s, { ms: d ? Math.max(ms, 2600) : first ? 2800 : ms, at: v.q, say: s.mem.length < MEM ? what : `${what} Now the memtable is full.` }));
+      const what = say || (d ? `We delete key **${k}**. Since the tables never change, the store writes a **tombstone** (✕), which hides the older versions of this key.` : `Key **${k}** goes to the end of the log and into the memtable.`);
+      out.push(step(s, { ms: d ? Math.max(ms, 2600) : ms, at: v.q, say: s.mem.length < MEM || say ? what : `${what} The memtable is now full.` }));
       if (s.mem.length < MEM) return out;
       const t = table(s.mem);
       s = { ...s, mem: [], log: [], levels: [[t, ...s.levels[0]], s.levels[1], s.levels[2]], disk: s.disk + t.v.length };
-      out.push(step(s, { ms: ms + 600, hot: [t.id], say: "A **flush** writes the memtable to the disk as a new table of level 0. After this, the log isn't needed any more, and a new one begins." }));
+      out.push(step(s, { ms: ms + 600, hot: [t.id], say: flushed ? "Another **flush** writes the memtable to level 0." : "The memtable is full. A **flush** writes it to the disk as a new table of level 0, after which the old log is no longer necessary." }));
+      flushed = true;
       for (;;) {
         const from = s.levels[0].length >= TRIGGER ? 0 : count(s.levels[1]) > LIMIT ? 1 : -1;
         if (from < 0) return out;
@@ -52,33 +54,33 @@
       levels[l] = l ? here.filter((t) => t !== next) : [];
       levels[l + 1] = [...stay, ...made].sort((p, q) => p.lo - q.lo);
       const old = gone.length - dels, n = lower.length, where = s.levels.map((ts) => ts.flatMap((t) => t.v)), row = new Map(where.flatMap((vs, i) => vs.map((v) => [v.q, i])));
-      const start = l ? `Level 1 has ${count(here)} versions now, and it may hold ${LIMIT}. So one of its tables, with the keys ${next.lo} to ${next.hi}, moves down.` : `Level 0 has ${TRIGGER} tables now, so they move down.`;
-      const join = n ? ` It's a merge with ${n === 1 ? "the table" : `the ${n} tables`} of level ${l + 1} that ${l ? "it overlaps" : "they overlap"}.` : ` No table of level ${l + 1} is in the way.`;
-      const lost = old ? ` **${plural(old, "old version")} ${old === 1 ? "goes" : "go"} away**, because there's a newer one of the same key.` : "";
-      const tomb = dels ? ` Below this there's no older data, so ${dels === 1 ? "the tombstone goes" : `${dels} tombstones go`} away too.` : "";
+      const start = l ? `Level 1 now exceeds its limit of ${LIMIT} versions. One of its tables, with the ${next.lo < next.hi ? `keys ${next.lo} to ${next.hi}` : `key ${next.lo}`}, ` : `With ${TRIGGER} tables, level 0 is full. The **compaction** `, those = n > 1 ? `${n} tables` : "table";
+      const join = l ? (n ? `is merged with the ${those} of level 2 below it` : "moves down to level 2") : n ? `merges them with the ${those} of level 1 that they overlap` : "moves them down to level 1";
+      const lost = old ? `, dropping ${plural(old, "old version")}.` : ".";
+      const tomb = dels ? ` Since there's no older data below, ${dels === 1 ? "the tombstone goes" : `${dels} tombstones go`} as well.` : "";
       return step({ ...s, levels, disk: s.disk + keep.length, turn: l ? next.hi : s.turn }, { hot: made.map((t) => t.id), gone: gone.map((v) => ({ v, l: row.get(v.q), i: s.levels[0].findIndex((t) => t.v.includes(v)), n: s.levels[0].length })), say: (start + join + lost + tomb) });
     }
     // A read. One step for each place that it searches.
     function find(s, k) {
       const out = [], seen = [], add = (say, more) => out.push(step(s, { ms: 1700, look: k, seen: [...seen], say, ...more }));
-      const end = (v, where) => add(v.d ? `**It finds the tombstone of key ${k}** ${where}, so it knows that the key was deleted, and it stops.` : `**It finds key ${k}** ${where}. This is the newest version, because all of the older ones are further down. So it stops here.`, { hit: v.q, ms: 3200 });
+      const end = (v, where) => add(v.d ? `The read finds the **tombstone** of key ${k} in ${where}. This key was deleted, and there's no need to search any further.` : `The read finds key ${k} in ${where}. Older versions can only be further down, which means that **this version is the newest one**.`, { hit: v.q, ms: 3200 });
       let v = s.mem.find((q) => q.k === k), places = 0;
       seen.push("mem");
-      if (v) { end(v, "in the memtable"); return out; }
-      add(`Where is key **${k}**? The read starts with the memtable, which has the newest versions. ${k} isn't there.`);
+      if (v) { end(v, "the memtable"); return out; }
+      add(`Where is key **${k}**? The read starts with the memtable, which contains the newest versions, but doesn't find the key there.`);
       for (let l = 0; l < 3; l++) for (const [i, t] of s.levels[l].entries()) {
         if (k < t.lo || k > t.hi) continue;
         seen.push(t.id); places++;
         v = t.v.find((q) => q.k === k);
         const name = l ? `a table of level ${l}` : i ? "an older table of level 0" : "the newest table of level 0";
-        if (v) { end(v, `in ${name}`); return out; }
-        add(`The key isn't in ${name} either, although it could be: this table has keys from ${t.lo} to ${t.hi}.`);
+        if (v) { end(v, name); return out; }
+        add(`The key isn't in ${name} either, although the keys of this table range from ${t.lo} to ${t.hi}.`);
       }
-      add(`**The store has no key ${k}.** The read had to search the memtable and ${plural(places, "table")} to find this out.`, { ms: 3200 });
+      add(`**The store doesn't contain key ${k}.** To find this out, the read must search the memtable and ${plural(places, "table")}.`, { ms: 3200 });
       return out;
     }
 
-    const ui = frame(fig, { title: "Where do the writes go?" });
+    const ui = frame(fig, { title: "A small LSM tree" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     function draw(f, instant) {
@@ -123,20 +125,21 @@
     }
     const some = () => 1 + Math.floor(rand() * KEYS);
     function film() {
-      rand = rng(31); ids = 0;
+      rand = rng(31); ids = 0; flushed = false;
       let s = fresh();
       for (let i = 0; i < 41; i++) s = write(s, some(), rand() < 0.06).pop().s;
-      const F = [step(s, { ms: 3600, say: "A small store after 41 writes. Each tile is a version of a key, in the column of its key. **The yellow versions are new, and the blue ones are old.**" })], more = (list) => { F.push(...list); s = list[list.length - 1].s; };
-      more(write(s, some(), false, { first: true }));
-      while (F.length < 12) more(write(s, some(), false, { ms: 1200 }));
+      flushed = false;
+      const F = [step(s, { ms: 3600, say: "This is a small store after 41 writes. Every tile is a version of a key, in the column of this key. **Yellow versions are new, and blue ones are old.**" })], more = (list) => { F.push(...list); s = list[list.length - 1].s; }, next = { ms: 1200, say: "The next writes take the same way, until the memtable is full." };
+      { const k = some(); more(write(s, k, false, { ms: 2800, say: `We write key **${k}**. It goes to the end of the log and then into the memtable, where the keys are in order.` })); }
+      while (F.length < 12) more(write(s, some(), false, next));
       const deep = () => s.levels[2].flatMap((t) => t.v).filter((v) => !v.d && ![...s.mem, ...s.levels[0].flatMap((t) => t.v), ...s.levels[1].flatMap((t) => t.v)].some((e) => e.k === v.k));
       more(write(s, deep()[2].k, true));
-      while (!s.levels[0].length) more(write(s, some(), false, { ms: 1200 }));
+      while (!s.levels[0].length) more(write(s, some(), false, next));
       F.push(...deep().map((v) => find(s, v.k)).sort((p, q) => q.length - p.length)[0]);
       return F;
     }
     const player = story(fig, film(), draw, 1500), now = () => player.frames[player.i].s, T = tools(ui);
-    const many = (n) => { let s = now(); const out = []; for (let i = 0; i < n; i++) { const f = write(s, some(), false, { ms: n > 1 ? 420 : 1500 }); out.push(...f); s = f[f.length - 1].s; } player.add(out); };
+    const many = (n) => { let s = now(); const out = []; for (let i = 0; i < n; i++) { const f = write(s, some(), false, n > 1 ? { ms: 420, say: "Ten writes go to the log and into the memtable. When the memtable is full, a flush brings it to the disk." } : {}); out.push(...f); s = f[f.length - 1].s; } player.add(out); };
     T.button("Write a key", () => many(1), "is-primary");
     T.button("Write 10 keys", () => many(10));
     T.button("Delete a key", () => { const s = now(), live = s.levels.flat().flatMap((t) => t.v).filter((v) => !v.d); player.add(write(s, live.length ? live[Math.floor(rand() * live.length)].k : some(), true)); });
@@ -166,27 +169,27 @@
       const out = [];
       let at = 0;
       for (;;) {
-        const left = log.length - at, add = (ok, say, why) => out.push({ at, ok, n: Math.min(left, ok ? 8 + rd32(log, at + 4) : 8), say, why });
-        if (left === 0) { add(false, "The file ends here, right after a complete record. **Nothing is broken, and the recovery is finished.**", `The file ended right after record ${out.length}.`); return { steps: out, valid: at }; }
-        if (left < 8) { add(false, `Only ${plural(left, "byte")} ${left === 1 ? "is" : "are"} left, and this isn't enough for the checksum and the length. **So the next record is incomplete, and the recovery stops.**`, `After record ${out.length}, only ${plural(left, "byte")} ${left === 1 ? "was" : "were"} left.`); return { steps: out, valid: at }; }
+        const left = log.length - at, add = (ok, say) => out.push({ at, ok, n: Math.min(left, ok ? 8 + rd32(log, at + 4) : 8), say }), stop = (say) => { add(false, say); return { steps: out, valid: at }; };
+        if (left === 0) return stop("The file ends right after a complete record. **Nothing is broken, and the recovery is finished.**");
+        if (left < 8) return stop(`Only ${plural(left, "byte")} ${left === 1 ? "is" : "are"} left, which isn't even enough for a checksum and a length. The next record is **incomplete**, and the recovery stops here.`);
         const len = rd32(log, at + 4), sum = rd32(log, at);
-        if (len > left - 8) { add(false, `The length says ${comma(len)} bytes, but the file has only ${plural(left - 8, "more byte")}. **So this record is incomplete${len > 1e6 ? ", or the length is garbage" : ""}, and the recovery stops.**`, `After record ${out.length}, the length said ${comma(len)} bytes, and the file didn't have so many.`); return { steps: out, valid: at }; }
+        if (len > left - 8) return stop(`According to its length, the next record has ${comma(len)} bytes, but the file only contains ${left - 8} more. **This record is incomplete${len > 1e6 ? ", or its length is garbage" : ""}**, and the recovery stops here.`);
         const real = crc32c(log.slice(at + 4, at + 8 + len));
-        if (real !== sum) { add(false, `The record says that its checksum is \`${hex(sum)}\`, but its bytes have the checksum \`${hex(real)}\`. **So something is wrong here, and the recovery stops.**${sum === 0 && len === 0 ? " (The zeros look like an empty record, but the checksum of a length of 0 isn't 0.)" : ""}`, `The checksum after record ${out.length} was wrong.`); return { steps: out, valid: at }; }
-        add(true, `Record ${out.length + 1}: the length says ${len} bytes, and all of them are there. Their checksum is \`${hex(real)}\`, the same as in the record. **So the record is correct.**`);
+        if (real !== sum) return stop(sum === 0 && len === 0 ? `The zeros look like an empty record with the checksum 0. However, the checksum of a length of 0 is \`${hex(real)}\`, and **the recovery stops here**.` : `The record contains the checksum \`${hex(sum)}\`, but the checksum of its bytes is \`${hex(real)}\`. **Something is wrong here**, and the recovery stops.`);
+        add(true, out.length ? "The next records are correct as well: all of their bytes are there, and the checksums agree." : `According to its length, record 1 has ${len} bytes, and all of them are there. Since their checksum is also the same as in the record, **this record is correct**.`);
         at += 8 + len;
       }
     }
     const film = () => {
       const log = file(), { steps, valid } = recover(log), good = steps.filter((q) => q.ok).length, more = cut - safe;
       return [
-        { ms: 4200, say: `A log with ${recs.length} records. Each one has a checksum (turquoise), the length of its payload (blue), and the payload. \`write()\` has put all of them into the page cache, but **only the first ${SYNCED} were synced**, so only they are on the disk for sure.` },
-        { ms: 3600, crash: true, say: `**The power fails, and the page cache is gone.** The disk has all of the ${safe} synced bytes${more ? `, and by chance also ${more} of the others` : ""}.${tail === "gone" ? "" : ` After them, there ${tail === "zeros" ? "are only zeros" : "is garbage"}.`} You can drag the end of the correct bytes.` },
+        { ms: 4200, say: `A record consists of a checksum (turquoise), the length of its payload (blue) and the payload. All ${recs.length} records are in the page cache, but **only the first ${SYNCED} have been synced**.` },
+        { ms: 3600, crash: true, say: `**The power fails, and the page cache is lost.** ${more ? `Apart from the ${safe} synced bytes, another ${more} have reached the disk by chance` : `Only the ${safe} synced bytes are on the disk`}${tail === "gone" ? "" : `, followed by ${tail === "zeros" ? "zeros" : "garbage"}`}. You can move the end of the correct bytes.` },
         ...steps.map((q, i) => ({ ms: q.ok ? 1900 : 4200, crash: true, done: i, q, say: q.say })),
-        { ms: 4000, crash: true, done: good, valid, say: `${steps[steps.length - 1].why} So the recovery gives back ${plural(good, "record")}, and the **valid prefix** has ${valid} bytes. The store cuts the log there, and appends new records after it.` },
+        { ms: 4000, crash: true, done: good, valid, say: `The recovery returns the ${good} correct records. The **valid prefix** of the log has ${valid} bytes, and the store cuts the log at this point before it appends new records.` },
       ];
     };
-    const ui = frame(fig, { title: "What is left of the log after a crash?" });
+    const ui = frame(fig, { title: "A log after a crash" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     let log = file();
     const kind = (r, i) => (i < r.at + 4 ? 0 : i < r.at + 8 ? 1 : 2), of = (i) => recs.find((r) => i < r.at + r.n);
@@ -247,7 +250,7 @@
       const y = x + 1;
       return { way: out, before, hit: y < list.length && list[y].k === k ? y : -1, x };
     }
-    const ui = frame(fig, { title: "How does a search find its key?" });
+    const ui = frame(fig, { title: "A search in a skip list" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     // The colour of a tower in the large list is its height. The last two kinds are the lanes and the way of the search.
     const LANE = 6, WAY = 7, mesh = new Lines(board, [["color-mix(in srgb, var(--vz-c7) 40%, transparent)", 0.8], ...range(5, (i) => [ramp(i / 4), 1.3]), ["color-mix(in srgb, var(--vz-c7) 45%, transparent)", 0.8], ["var(--fg)", 3]], { fade: 0.05, light: 0.3 });
@@ -304,8 +307,8 @@
     const draw = (f, instant) => { const now = f.wide ? "large" : "small"; if (size !== now) { size = now; if (how) { how.set(size); slide.set(want); } } (f.wide ? wide : small)(f, instant); ui.setCaption(f.say); };
     let how = null;
     function find(k, list = nodes) {
-      const s = search(list, k), name = (x) => (x < 0 ? "the head" : list[x].k), F = s.way.map((q, i) => ({ list, s, i, k, ms: 1500, say: `${i === 0 ? `We look for key **${k}**. The search starts at the top of the head. ` : ""}${q.y >= list.length ? `There's no next node on level ${q.l}` : q.go ? `The next node on level ${q.l} is ${list[q.y].k}. This is smaller than ${k}, so the search goes there.` : `The next node on level ${q.l} is ${list[q.y].k}, which isn't smaller than ${k}`}${q.go ? "" : q.l ? ", so the search goes down one level." : ". This was the lowest level."}` }));
-      F.push({ list, s, i: s.way.length, k, ms: 3400, say: s.hit >= 0 ? `**Here it is.** The search took ${plural(s.way.length, "step")}, and in a plain list it would take ${s.x + 2}.` : `**Key ${k} isn't in the list.** Its place is between ${name(s.x)} and ${s.x + 1 < list.length ? list[s.x + 1].k : "the end"}.` });
+      const s = search(list, k), name = (x) => (x < 0 ? "the head" : list[x].k), F = s.way.map((_, i) => ({ list, s, i, k, ms: 1500, say: `We look for key **${k}**, starting at the top of the head. The search moves to the right while the next node is smaller than ${k}, and otherwise it goes down one level.` }));
+      F.push({ list, s, i: s.way.length, k, ms: 3400, say: s.hit >= 0 ? `**Here it is**, after ${plural(s.way.length, "step")}. In a plain list, the search would take ${plural(s.x + 2, "step")}.` : `**Key ${k} isn't in the list.** Its place would be between ${name(s.x)} and ${s.x + 1 < list.length ? list[s.x + 1].k : "the end"}.` });
       return F;
     }
     function insert(k) {
@@ -315,13 +318,13 @@
       let h = 1; const coins = [];
       while (h < TOP) { const yes = rand() < 0.25; coins.push(yes); if (!yes) break; h++; }
       const list = [...nodes, { k, h }].sort((a, b) => a.k - b.k), made = list.findIndex((q) => q.k === k), name = (x) => (x < 0 ? "the head" : nodes[x].k);
-      F.push({ list: nodes, s, i: s.way.length, k, ms: 2600, say: `Key **${k}** isn't in the list yet. The search has found the last node before it on each level: ${range(Math.min(h, s.before.length), (l) => `${name(s.before[l])} on level ${l}`).join(", ")}.` });
-      F.push({ list, made, h, link: 0, k, ms: 3000, say: `The new node gets a random **height of ${h}**. It starts with 1, and it grows by one with a probability of 1/4 each time. It has its own links already, but nobody can see it yet.` });
-      for (let l = 0; l < h; l++) F.push({ list, made, h, link: l + 1, k, ms: 2200, say: l ? `Now ${name(s.before[l])} links to it on level ${l} too.` : `Now ${name(s.before[0])} links to it on level 0. From this moment on, every reader can find it, **and no reader ever sees a broken list**.` });
+      F.push({ list: nodes, s, i: s.way.length, k, ms: 2600, say: `Key **${k}** isn't in the list yet. On every level, the search has found the last node before it.` });
+      F.push({ list, made, h, link: 0, k, ms: 3000, say: `The new node gets a random **height of ${h}**. Its own ${h > 1 ? "links are" : "link is"} already in place, but no reader can see the node yet.` });
+      for (let l = 0; l < h; l++) F.push({ list, made, h, link: l + 1, k, ms: 2200, say: l ? "The levels above follow one at a time. Even in between, a reader never sees a broken list." : `With a single store, ${name(s.before[0])} points to the new node on level 0. **From this moment on, every reader can find it.**` });
       nodes = list;
       return F;
     }
-    const big = (k) => { const s = search(large, k); return { wide: true, s, k, ms: 4200, say: `A list with ${comma(MANY)} keys. ${s.hit >= 0 ? `The search finds key **${k}**` : `Key **${k}** isn't in it, and the search finds this out`} after ${plural(s.way.length, "step")}, and in a plain list it would take ${comma(s.x + 2)}. **The high levels take the large steps, and the low levels the small ones.**` }; };
+    const big = (k) => { const s = search(large, k); return { wide: true, s, k, ms: 4200, say: `This list contains ${comma(MANY)} keys. The search finds key **${k}** after ${plural(s.way.length, "step")}, compared to ${comma(s.x + 2)} in a plain list. The high levels cover the large distances, and the low ones the last few nodes.` }; };
     const player = story(fig, [...find(FIRST), big(large[Math.floor((FIRST / 80) * MANY)].k)], draw, 1500), T = tools(ui);
     const far = (v) => large[Math.min(MANY - 1, Math.floor((v / 80) * MANY))].k;
     const slide = T.slider("Key", { min: 0, max: 80, value: want, format: (v) => (size === "small" ? String(v) : String(far(v))) }, (v) => { want = v; player.touched = true; if (size === "small") { const F = find(v); player.setFrames(F); player.go(F.length - 1, true); } else player.setFrames([big(far(v))]); });
@@ -344,28 +347,27 @@
     let key = 14, snap = 10;
     function film() {
       const want = `(${key}, ${snap})`, F = [], add = (say, more) => F.push({ ms: 2300, say, ...more });
-      add(`We look for key **${key}** at snapshot **${snap}**. The index is in memory, and it has one entry for each data block: the last key of the block and its sequence number.`, { ms: 3800, lo: 0, hi: N });
+      add(`We look for key **${key}** at snapshot **${snap}**. For every data block, the index in memory contains the last version of the block, which is its key and its sequence number.`, { ms: 3800, lo: 0, hi: N });
       let lo = 0, hi = N, n = 0;
       while (lo < hi) {
         const mid = (lo + hi) >> 1, v = index[mid], small = less(v, key, snap);
         n++;
-        const same = v.k === key ? `It has the same key, ${small ? `but version ${v.q} is newer than the snapshot. So it's` : `and version ${v.q} isn't newer than the snapshot. So it isn't`}` : small ? "It's" : "It isn't";
-        add(`The binary search looks at entry ${mid}, which is ${v.k}:${v.q}. ${same} smaller than ${want}, ${v.k === key ? "and" : "so"} ${small ? "we go on to the right of it" : "our block is this one or one to the left of it"}.`, { lo, hi, mid, n });
+        add(v.k !== key ? `A binary search looks for the first entry that isn't smaller than ${want} in the internal order.` : small ? `Entry ${mid} has the same key, but version ${v.q} is newer than the snapshot. This entry is therefore smaller than ${want}, and the search continues on its right.` : `Entry ${mid} has the same key, and version ${v.q} isn't newer than the snapshot. Our block is therefore this one or one on its left.`, { lo, hi, mid, n });
         if (small) lo = mid + 1; else hi = mid;
       }
-      if (lo === N) { add(`All of the entries are smaller than ${want}. **So the table has no answer, and the lookup didn't have to read a block.**`, { lo, hi, n, ms: 3600 }); return F; }
+      if (lo === N) { add(`All of the entries are smaller than ${want}. **This table has no answer**, and the lookup didn't even have to read a block.`, { lo, hi, n, ms: 3600 }); return F; }
       const b = lo;
-      add(`This is the first entry that isn't smaller than ${want}, so the answer can only be in **block ${b}**. The lookup reads this block from the disk, and its checksum is correct.`, { lo: b, hi: b + 1, b, n, read: true, ms: 3000 });
+      add(`Entry ${b} is the first one that isn't smaller than ${want}. If the table has an answer, it's in **block ${b}**, which the lookup now reads from the disk and checks.`, { lo: b, hi: b + 1, b, n, read: true, ms: 3000 });
       for (let i = 0; i < 4; i++) {
         const v = TABLE[b][i];
-        if (less(v, key, snap)) { add(v.k === key ? `Version ${v.q} is newer than snapshot ${snap}, so the scan goes on.` : `Key ${v.k} is smaller than ${key}, so the scan goes on.`, { lo: b, hi: b + 1, b, n, i }); continue; }
-        if (v.k !== key) add(`The next version, ${v.k}:${v.q}, isn't smaller than ${want}, but its key isn't ${key}. **So the table has no version of ${key} that the snapshot can see.**`, { lo: b, hi: b + 1, b, n, i, miss: true, ms: 3800 });
-        else add(v.v == null ? `**Version ${v.q} is a delete.** At snapshot ${snap}, key ${key} has no value, and the store doesn't have to search the older tables.` : `**Version ${v.q} is the answer:** at snapshot ${snap}, the value of key ${key} is "${v.v}". The lookup has read only one of the ${N} blocks.`, { lo: b, hi: b + 1, b, n, i, hit: true, ms: 3800 });
+        if (less(v, key, snap)) { add(`The scan skips everything that is smaller than ${want}: the versions of smaller keys, and those that are newer than the snapshot.`, { lo: b, hi: b + 1, b, n, i }); continue; }
+        if (v.k !== key) add(`The first version that isn't smaller is ${v.k}:${v.q}, which belongs to another key. **This table has no version of key ${key}** that the snapshot can see.`, { lo: b, hi: b + 1, b, n, i, miss: true, ms: 3800 });
+        else add(v.v == null ? `**Version ${v.q} is a delete.** At snapshot ${snap}, key ${key} has no value, and there's no need to search the older tables.` : `**Version ${v.q} is the answer.** At snapshot ${snap}, the value of key ${key} is "${v.v}", and the lookup has only read one of the ${N} blocks.`, { lo: b, hi: b + 1, b, n, i, hit: true, ms: 3800 });
         return F;
       }
       return F;
     }
-    const ui = frame(fig, { title: "Which block has the key?" });
+    const ui = frame(fig, { title: "A lookup in a table" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     function draw(f, instant) {
@@ -418,13 +420,13 @@
     const one = range(WORDS, (i) => ({ i, at: LAT * i, row: 0, word: i })), three = range(WORDS, (i) => ({ i, at: i, row: i % PARTS, word: PER * (i % PARTS) + Math.floor(i / PARTS) })), END = LAT * WORDS, FAST = WORDS + LAT - 1;
     const hue = ["is-c5", "is-c0", "is-c1"], F = [];
     const add = (t, view, say, more) => F.push({ t, view, say, ms: 1500, ...more });
-    add(3, 18, "Above, one chain. Each `crc32` needs the checksum that comes out of the one before it, and this takes **3 cycles**.", { ms: 3400 });
-    add(6, 18, "Below, three chains on three parts of the block. Their instructions don't need each other, so the CPU can start a new one **in every cycle**.", { ms: 3400 });
-    add(12, 18, "The unit for `crc32` is a pipeline. While one instruction is in its second and third cycle, the next ones can come in.", { ms: 2800 });
-    add(18, 18, "After 18 cycles, one chain has finished 6 instructions, and three chains have finished 16.", { ms: 2800 });
-    add(FAST, END, `Here is the whole block, ${8 * WORDS} bytes. The three chains are done after ${FAST} cycles, and by then one chain has only finished a third of it.`, { ms: 3600, zoom: true });
-    add(END, END, `One chain needs ${END} cycles for the same block. At the end, \`pclmulqdq\` moves the first two of the three checksums into place, and an XOR puts them together. **The result is the same.**`, { ms: 5200, sum: true });
-    const ui = frame(fig, { title: "Why are three chains faster than one?" });
+    add(3, 18, "At the top, there's a single chain. Every `crc32` must wait for the checksum of the one before it, which takes **3 cycles**.", { ms: 3400 });
+    add(6, 18, "At the bottom, three chains work on three parts of the block. Since they don't depend on each other, the CPU can start an instruction **in every cycle**.", { ms: 3400 });
+    add(12, 18, "The unit for `crc32` is a pipeline: while an instruction is in its second or third cycle, the next ones can already enter.", { ms: 2800 });
+    add(18, 18, "After 18 cycles, the single chain has finished 6 instructions, compared to 16 for the three chains.", { ms: 2800 });
+    add(FAST, END, `This is the whole block of ${8 * WORDS} bytes. The three chains finish after ${FAST} cycles, when the single chain has only reached a third of the block.`, { ms: 3600, zoom: true });
+    add(END, END, `The single chain requires ${END} cycles. In the other case, \`pclmulqdq\` moves two of the three checksums into place, and an XOR combines them. **The result is the same.**`, { ms: 5200, sum: true });
+    const ui = frame(fig, { title: "One chain or three" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     function draw(f, instant) {
@@ -484,25 +486,25 @@
     }
     function film() {
       const F = [], taken = new Set(), fate = new Map(), add = (say, more) => F.push({ taken: new Set(taken), fate: new Map(fate), say, ms: 1500, ...more });
-      add(`Three tables, and each of them is sorted. ${snap ? `Somebody still reads at **snapshot ${snap}**.` : "There's no live snapshot."} ${bottom ? "There's no older data below the output, so it's at the **bottom**." : "There may be older data of these keys below the output."}`, { ms: 3600 });
+      add(`We merge three sorted tables${snap ? `, while somebody still reads at **snapshot ${snap}**` : ", without any live snapshot"}. ${bottom ? "The output is at the **bottom**, with no older data below it." : "Below the output, there may be older data of these keys."}`, { ms: 3600 });
       for (const k of keys) {
         const group = all.filter((v) => v.k === k);
-        group.forEach((v, i) => { taken.add(v.q); if (k === keys[0] && i < 2) add(i ? `The next one is ${v.k}:${v.q}. A heap with one version of each table finds it.` : `The merge takes the smallest version of the three tables, which is ${v.k}:${v.q}.`, { now: v.q, ms: 2200 }); else if (group.length > 2) add(`The merge takes ${v.k}:${v.q}.`, { now: v.q, ms: 900 }); });
+        group.forEach((v, i) => { taken.add(v.q); if (k === keys[0] && i < 2) add(i ? `The next version of the same table now enters the heap, and the smallest one is ${v.k}:${v.q}.` : `A heap contains the next version of every table. The merge takes the smallest one, which is ${v.k}:${v.q}.`, { now: v.q, ms: 2200 }); else if (group.length > 2) add(`The merge takes the ${group.length} versions of key ${k}, from the newest to the oldest.`, { now: v.q, ms: 900 }); });
         const why = decide(group), kept = group.filter((v) => why.get(v.q).keep), lost = group.filter((v) => !why.get(v.q).keep), tomb = lost.filter((v) => why.get(v.q).s === "bottom");
         why.forEach((w, q) => fate.set(q, w));
-        const name = (list) => (list.length === 1 ? `version ${list[0].q}` : `the versions ${list.slice(0, -1).map((v) => v.q).join(", ")} and ${list[list.length - 1].q}`), old = lost.filter((v) => !tomb.includes(v)), second = kept.filter((v) => v !== group[0]);
+        const name = (list) => (list.length === 1 ? `Version ${list[0].q} is` : `Versions ${list.slice(0, -1).map((v) => v.q).join(", ")} and ${list[list.length - 1].q} are`), old = lost.filter((v) => !tomb.includes(v)), second = kept.filter((v) => v !== group[0]);
         const say = [`Key **${k}** is complete.`];
-        if (kept.includes(group[0])) say.push(group.length === 1 ? "It has only one version, so it stays." : `Version ${group[0].q} is the newest one, so it stays.`);
-        if (second.length) say.push(`Snapshot ${snap} sees version ${second[0].q}, so this one stays too.`);
-        if (old.length) say.push(`Nobody can see ${name(old)} any more.`);
-        if (tomb.length) say.push(`Version ${tomb[tomb.length - 1].q} is a delete, and there's nothing older that it could hide, so it goes too.`);
+        if (kept.includes(group[0])) say.push(group.length === 1 ? "Its only version stays." : `Version ${group[0].q} is the newest one and stays.`);
+        if (second.length) say.push(`Version ${second[0].q} stays as well, since snapshot ${snap} sees it.`);
+        if (old.length) say.push(`${name(old)} dropped, since no reader can see ${old.length > 1 ? "them" : "it"} any more.`);
+        if (tomb.length) say.push(`Version ${tomb[tomb.length - 1].q} is a delete with nothing older left to hide, and it can go as well.`);
         add(say.join(" "), { done: k, ms: 3400 });
       }
       const n = [...fate.values()].filter((w) => w.keep).length;
-      add(`The merge has read ${N} versions, and it writes ${n}. **Every reader still sees the same values as before.** You can change the snapshot, and choose the bottom.`, { ms: 4200, end: true });
+      add(`The merge has read ${N} versions and only writes ${n} of them. **Every reader still sees the same values as before.** You can change the snapshot, or move the output to the bottom.`, { ms: 4200, end: true });
       return F;
     }
-    const ui = frame(fig, { title: "Which versions can the compaction drop?" });
+    const ui = frame(fig, { title: "The merge of three tables" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     function draw(f, instant) {
@@ -602,7 +604,7 @@
       return [tops[Math.min(r.l, 4)] + r.i * (hs[Math.min(r.l, 4)] + 1.5), hs[Math.min(r.l, 4)]];
     };
     const PH = 204;
-    const ui = frame(fig, { title: "Is it better to merge often, or rarely?" });
+    const ui = frame(fig, { title: "Leveled and tiered compaction" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 }), COLORS = 24, palette = [...range(COLORS, (i) => ramp(i / (COLORS - 1))), "var(--vz-bad)"];
     const clouds = [0, 1].map((k) => new Points(board, [PX[k], TOP, PW, PH], { palette, size: 2, arc: 0.05 }));
     const shown = [null, null];
@@ -640,13 +642,17 @@
       });
       board.draw(L, instant);
       points(0, f, instant); points(1, f, instant);
-      const deep = two[0].moves.filter((m) => m.l === 1), under = deep.reduce((s, m) => s + m.n, 0), big = two[1].moves[two[1].moves.length - 1];
-      ui.setCaption(f.step === 0 ? `Two trees with the same ${comma(f.user)} writes to ${comma(KEYS)} keys. Each point is a version, and its place from left to right is its key. **The yellow ones are new, and the blue ones are old.**`
-        : f.step === STEPS ? `The leveled tree has written ${f.wa[0].toFixed(1)} times as much as the user, and the tiered tree only ${f.wa[1].toFixed(1)} times. But a read may have to look at ${f.ra[1]} runs in the tiered tree, and at ${f.ra[0]} in the leveled one. The tiered tree also keeps more old versions. **So neither of them is better in all three.**`
-          : deep.length ? `On the left, level 1 is too large, so ${deep.length === 1 ? "one of its tables moves" : `${deep.length} of its tables move`} down. ${deep.length === 1 ? "It's" : "They are"} merged with the ${under} tables of level 2 below ${deep.length === 1 ? "it" : "them"}, so **${under + deep.length} tables are written again**.${big && big.l > 0 ? ` On the right, ${RUNS} runs of tier ${big.l} become one run.` : ""}`
-            : big ? `On the right, ${RUNS} runs of tier ${big.l} become one run of tier ${big.l + 1}, and the old versions in them go away (red).` : "The memtable is full, and a flush writes 100 keys to both trees. In the leveled tree they go to level 0, and in the tiered tree to tier 0.");
+      ui.setCaption(say(f));
     }
-    const player = new Player(fig, { frames: film, interval: 1300, apply: (f, i, instant) => draw(f, instant) });
+    const merged = film.findIndex((f) => f.step && f.trees[0].moves.some((m) => m.l === 1)), half = Math.round((merged + STEPS) / 2);      // the first merge into level 2 that can be seen
+    function say(f) {
+      if (f.step === 0) return `Both trees have received the same ${comma(f.user)} writes to ${comma(KEYS)} keys. Every point is a version, in the column of its key. **Yellow points are new, and blue ones are old.**`;
+      if (f.step === STEPS) return "The leveled tree writes about twice as much. The tiered tree, on the other hand, has more runs to search and keeps more old versions. **Neither of them is better in all three respects.**";
+      if (f.step < merged) return "The memtable is full, and a flush writes its 100 keys to both trees: to level 0 on the left, and to tier 0 on the right.";
+      if (f.step === merged) { const deep = f.trees[0].moves.filter((m) => m.l === 1), under = deep.reduce((s, m) => s + m.n, 0); return `On the left, level 1 is too large. When ${deep.length === 1 ? "one of its tables moves" : `${deep.length} of its tables move`} down, ${under} tables of level 2 are in the way, and **${under + deep.length} tables must be written again**.`; }
+      return f.step < half ? "This happens again and again. Since level 2 is ten times as large as level 1, even a few tables from above overlap many tables below." : `The tiered tree is in no hurry. It waits until a tier contains ${RUNS} runs, and then turns them into a single run of the next tier. The old versions, in red, disappear.`;
+    }
+    const player = new Player(fig, { frames: film, interval: 1300, say, apply: (f, i, instant) => draw(f, instant) });
     player.playWhenVisible();
   });
   /* ------------------------------------------------------- Bloom filters */
@@ -687,16 +693,17 @@
       memo.set(id, out);
       return out;
     }
-    const F = [], add = (b, k, say, ms = 2600) => F.push({ b, k, say, ms, x: /chart/.test(say) ? 200 : 640 }), at = (b, k) => filters(b, k).n;
-    add(2, 1, `A filter has ${comma(KEYS)} keys, and we test **${comma(TESTS)} other keys**. Each light is a key for which the filter says "maybe", so we'd read a block for nothing.`, 3800);
-    add(4, 3, "When the filter has more bits for each key, there are fewer of them.");
-    add(6, 4, "The scale of the chart is logarithmic, and the best filters are on a straight line.");
-    add(8, 6, "For every 4.8 bits more, there are **10 times fewer** false positives.");
+    const F = [], add = (b, k, say, ms = 2600) => F.push({ b, k, say, ms, x: say === fewer ? 200 : 640 }), at = (b, k) => filters(b, k).n;
+    const fewer = "With more bits per key, false positives become rarer: 4.8 additional bits reduce them by a factor of **10**. On a logarithmic scale, the best filters therefore lie on a straight line.";
+    add(2, 1, `This filter contains ${comma(KEYS)} keys, and we test **${comma(TESTS)} other keys**. Every light is a key for which the filter still says "maybe", and we'd read a block in vain.`, 3800);
+    add(4, 3, fewer);
+    add(6, 4, fewer);
+    add(8, 6, fewer);
     add(10, 7, `With **10 bits per key** and 7 hash functions, the filter says "maybe" for only ${at(10, 7)[0]} of the ${comma(TESTS)} keys.`, 3400);
-    add(10, 2, "The number of hash functions matters too. With only 2 of them, a key has to find only 2 bits, and this happens too often.", 3600);
-    add(10, 16, `With 16 of them, each key also sets more bits, and ${Math.round(100 * filters(10, 16).full[0])} % of the bits are 1 now.`, 3600);
-    add(10, 7, `With 7 hash functions, half of the bits are 1, and **this is the best that we can do with 10 bits per key**. The split-block filter has a few more false positives in the same memory, ${at(10, 7)[1]} instead of ${at(10, 7)[0]}.`, 4200);
-    const ui = frame(fig, { title: "How often does a Bloom filter say maybe?" });
+    add(10, 2, "The number of hash functions matters as well. With only 2 of them, 2 bits of other keys are enough for a false positive, which happens far too often.", 3600);
+    add(10, 16, `With 16 hash functions, more bits must be set by chance. However, the inserted keys also set more of them, and ${Math.round(100 * filters(10, 16).full[0])} % of all bits are now 1.`, 3600);
+    add(10, 7, `With 7 hash functions, half of the bits are 1, and **we can't do better with 10 bits per key**. The split-block filter of the next section has ${at(10, 7)[1]} false positives rather than ${at(10, 7)[0]}.`, 4200);
+    const ui = frame(fig, { title: "The false positives of a Bloom filter" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage), HUE = ["is-c0", "is-c2"], tone = ["var(--vz-c0)", "var(--vz-c2)"];
     const cloud = [0, 1].map((g) => new Points(board, [GX[g], GY, GW, GW], { palette: ["color-mix(in srgb, var(--vz-c7) 55%, transparent)", tone[g]], size: 2 }));
@@ -729,7 +736,7 @@
     function free(b, k) {
       player.touched = true; player.pause();
       const n = at(b, k), top = best(b);
-      draw({ b, k, say: `With ${b} bits per key and ${plural(k, "hash function")}, the classic filter says "maybe" for **${comma(n[0])}** of the ${comma(TESTS)} keys, and the split-block filter for **${comma(n[1])}**. ${k === top ? `With ${b} bits, ${top} is the best number of hash functions.` : `With ${b} bits, the best number of hash functions would be ${top}.`}` }, false);
+      draw({ b, k, say: `With ${b} bits per key and ${plural(k, "hash function")}, the classic filter says "maybe" for **${comma(n[0])}** of the ${comma(TESTS)} keys, compared to **${comma(n[1])}** for the split-block filter. ${k === top ? "This is the best number of hash functions." : `The best number of hash functions would be ${top}.`}` }, false);
     }
     sb = T.slider("Bits per key", { min: 2, max: 20, value: F[player.i].b }, (v) => free(v, +sk.input.value));
     sk = T.slider("Hash functions", { min: 1, max: 16, value: F[player.i].k }, (v) => free(+sb.input.value, v));
@@ -749,18 +756,18 @@
     const list = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
     function look(x) {
       const b = SPLIT.block(x, BLOCKS), miss = has(x).flatMap((v, i) => (v ? [] : [i])), at = { x, b, before: Uint32Array.from(words.subarray(8 * b, 8 * b + 8)) }, F = [], add = (step, say, ms = 2600) => F.push({ ...at, step, say, ms });
-      add(0, `We test key **${comma(x)}** in a filter with ${comma(KEYS)} keys. Its block has 8 words of 32 bits, and ${count[b]} keys have already set their bits there.`, 4200);
-      add(1, "`_mm256_set1_epi32` puts x into all 8 lanes.");
-      add(2, "`_mm256_mullo_epi32` multiplies each lane by its own salt, and it keeps the low 32 bits of the product.", 3000);
-      add(3, "`_mm256_srli_epi32` shifts each lane to the right by 27, so only the top 5 bits are left. They are a number from 0 to 31.", 3000);
-      add(4, "`_mm256_sllv_epi32` shifts a 1 to the left by this number. So each lane has one bit, and together they are the mask.", 3000);
-      add(5, miss.length ? `\`_mm256_testc_si256\` looks for the bits of the mask in the block. ${miss.length === 1 ? `Lane ${miss[0]} doesn't have its bit` : `The lanes ${list(miss)} don't have their bits`}, so it returns 0, and **this key was never inserted**.` : inside.has(x) ? "`_mm256_testc_si256` looks for the bits of the mask in the block. All 8 of them are there, so it returns 1. **The key may be in the table.**" : "All 8 bits are in the block, so the test returns 1. But this key was never inserted, and its bits come from other keys. **This is a false positive.**", 4600);
+      add(0, `We test key **${comma(x)}**. Its block consists of 8 words of 32 bits, in which ${count[b]} keys have already set their bits.`, 4200);
+      add(1, "`_mm256_set1_epi32` puts x, the lower half of the hash, into all 8 lanes.");
+      add(2, "`_mm256_mullo_epi32` multiplies every lane by a salt of its own and keeps the low 32 bits of the product.", 3000);
+      add(3, "`_mm256_srli_epi32` shifts all lanes to the right by 27. Only their top 5 bits remain, which form a number from 0 to 31.", 3000);
+      add(4, "`_mm256_sllv_epi32` shifts a 1 to the left by this number. Every lane now contains a single bit, and together these bits are the mask.", 3000);
+      add(5, miss.length ? `\`_mm256_testc_si256\` looks for the bits of the mask in the block. ${miss.length === 1 ? `Lane ${miss[0]} doesn't have its bit` : miss.length === 8 ? "None of the lanes has its bit" : `Lanes ${list(miss)} don't have their bits`}, which means that **this key was never inserted**.` : inside.has(x) ? "All 8 bits of the mask are set in the block, and `_mm256_testc_si256` returns 1. **The key may be in the table.**" : "All 8 bits of the mask are set in the block, although this key was never inserted. Other keys have set them, and the result is a **false positive**.", 4600);
       return F;
     }
     function insert(x) {
       const b = SPLIT.block(x, BLOCKS), before = Uint32Array.from(words.subarray(8 * b, 8 * b + 8)), fresh = has(x).filter((v) => !v).length;
       SPLIT.insert(words, x); if (!inside.has(x)) { inside.add(x); count[b]++; }
-      return [{ x, b, before, step: 6, ms: 4200, say: `An insert computes the same mask, and \`_mm256_or_si256\` puts it into the block. ${fresh ? `${fresh === 1 ? "One of its 8 bits was" : `${fresh} of its 8 bits were`} still 0 before.` : "All of its 8 bits were 1 before, so nothing changes."}` }, ...look(x).slice(-1)];
+      return [{ x, b, before, step: 6, ms: 4200, say: `An insert computes the same mask, and \`_mm256_or_si256\` puts it into the block. ${fresh ? `${fresh === 1 ? "One of its 8 bits was" : `${fresh} of its 8 bits were`} still 0 before.` : "Since all of its 8 bits were already set, nothing changes."}` }, ...look(x).slice(-1)];
     }
     const ui = frame(fig, { title: "Eight bits at once" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
@@ -831,14 +838,14 @@
       return { parts, load, most: Math.max(...load) };
     }
     let keys = "skewed", cut = equal, way = "equal";
-    const result = () => { const P = plan(jobs[keys], cut), slow = P.load.indexOf(P.most), x = ALL / P.most; return `Thread ${slow} has ${Math.round(P.most)} of the ${ALL} blocks${x < 3 ? ", and the others wait for it" : ", and the others have nearly as many"}. **Four threads are ${x.toFixed(1)} times faster than one.**`; };
+    const result = () => { const P = plan(jobs[keys], cut), slow = P.load.indexOf(P.most), x = ALL / P.most; return `Thread ${slow} has ${Math.round(P.most)} of the ${ALL} blocks, and the others ${x < 3 ? "must wait for it" : "have almost as many"}. **Four threads are ${x.toFixed(1)} times faster than one.**`; };
     const F = [], add = (stage, bounds, say, ms = 3400) => F.push({ job: "skewed", stage, bounds, way: bounds === equal ? "equal" : bounds ? "index" : null, say, ms }), first = plan(jobs.skewed, equal), good = fromIndex(jobs.skewed), second = plan(jobs.skewed, good);
-    add("job", null, `A compaction with 8 tables. Each box is a data block of 4 KB, and it stands at its keys. Where many keys are close together, the blocks are narrow.`, 4200);
-    add("cut", equal, "Four threads will do the work, so we cut the keys into four ranges of the same length.", 2800);
-    add("run", equal, `Every block takes the same time, wherever its keys are. Thread ${first.load.indexOf(first.most)} has **${Math.round(first.most)} of the ${ALL} blocks**, and the others wait for it.`, 4600);
-    add("index", good, `Now we take the last key of each data block from the index blocks (the short lines), and we sort these ${ALL} keys. Every ${ALL / T}th of them is a boundary.`, 4600);
-    add("run", good, `All threads have about ${ALL / T} blocks, and they are done at nearly the same time. **This is ${(ALL / second.most).toFixed(1)} times faster than one thread.**`, 4200);
-    const ui = frame(fig, { title: "Where should we cut?" });
+    add("job", null, "This compaction has 8 tables. Every box is a data block of 4 KB, drawn at the position of its keys. The blocks are narrow where many keys are close together.", 4200);
+    add("cut", equal, "Four threads share the work. We first try the obvious way and cut the keys into four ranges of equal length.", 2800);
+    add("run", equal, `A block takes the same time wherever its keys are. Thread ${first.load.indexOf(first.most)} has **${Math.round(first.most)} of the ${ALL} blocks**, and the others must wait for it.`, 4600);
+    add("index", good, `The index blocks contain the last key of every data block (the short lines). We sort these ${ALL} keys, and every ${ALL / T}th of them becomes a boundary.`, 4600);
+    add("run", good, `Each thread now has about ${ALL / T} blocks, and all of them finish almost simultaneously. **This is ${(ALL / second.most).toFixed(1)} times faster than a single thread.**`, 4200);
+    const ui = frame(fig, { title: "A compaction with four threads" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let setKeys = null, setWay = null;
@@ -907,15 +914,16 @@
       const a = build(A), b = build(B), F = [], look = new Map(), levels = diff(a, b, N);
       let n = 0;
       const add = (say, more) => F.push({ a, b, look: new Map(look), n, say, ms: 2800, ...more });
-      if (first != null) { const up = new Set(); for (let i = N + first; i; i >>= 1) up.add(i); add(`Replica B gets a write in range ${first}, and replica A doesn't. The hash of this leaf changes, and so do the hashes of the ${SMALL} nodes above it.`, { up, ms: 4000 }); }
+      if (first != null) { const up = new Set(); for (let i = N + first; i; i >>= 1) up.add(i); add(`Replica B receives a write in range ${first} that replica A has missed. This changes the hash of the leaf and of the ${SMALL} nodes above it.`, { up, ms: 4000 }); }
       levels.forEach(({ seen, ne }, l) => {
         const eq = seen.length - ne.length, under = eq * (N >> l);
         n += seen.length;
         for (const i of seen) look.set(i, ne.includes(i) ? "ne" : "eq");
-        if (l === 0) add(ne.length ? "`diff` begins with the two roots. They're different, so the replicas don't have the same data." : "`diff` compares the two roots. **They're equal, so all of the data is equal**, and it's done after one comparison.", { ms: ne.length ? 2800 : 4000 });
-        else if (l === 1) add(eq ? `Then it compares their children. One pair is equal, so **the ${under} ranges below it are equal too**, and we don't have to look at them.` : "Then it compares their children. Both pairs are different, so it goes on in both halves.");
-        else if (l < SMALL) add(`It goes on below the red nodes, and compares ${seen.length} more pairs. ${eq ? `${eq === 1 ? "One of them is" : `${eq} of them are`} equal, so **${under} more ranges are equal**.` : "All of them are different."}`);
-        else add(`${ne.length === 1 ? `Range ${ne[0] - N} is different` : `The ranges ${list(ne.map((i) => i - N))} are different`}. **\`diff\` has compared ${n} pairs of hashes**, and now the replicas only send each other the versions of ${ne.length === 1 ? "this range" : "these ranges"}.`, { ms: 4600, paper: true });
+        const pairs = `${eq === 1 ? "one" : eq} of ${seen.length} pairs ${eq === 1 ? "is" : "are"} equal, which rules out **${under} more ranges**`;
+        if (l === 0) add(ne.length ? "`diff` starts with the two roots. Since they differ, the replicas don't contain the same data." : "`diff` compares the two roots. **Since they're equal, all of the data is equal**, and a single comparison is enough.", { ms: ne.length ? 2800 : 4000 });
+        else if (l === 1) add(eq ? `One pair of children is equal, which means that **the ${under} ranges below it are equal as well**. There's no need to look at them.` : "Both pairs of children differ, and the comparison continues in both halves.");
+        else if (l < SMALL) add(l > 2 ? `On the next level, ${eq ? pairs : `all of the ${seen.length} pairs differ`}.` : `The comparison only continues below the red nodes, where ${eq ? pairs : `all of the ${seen.length} pairs differ`}.`);
+        else add(`${ne.length === 1 ? `Only range ${ne[0] - N} differs` : `The ranges ${list(ne.map((i) => i - N))} differ`}. **\`diff\` has compared ${n} pairs of hashes**, and the replicas merely exchange the versions of ${ne.length === 1 ? "this range" : "these ranges"}.`, { ms: 4600, paper: true });
       });
       return F;
     }
@@ -924,9 +932,9 @@
       const a = build(range(M, (i) => i)), r = rng(12), pick = new Set();
       while (pick.size < d) pick.add(Math.floor(r() * M));
       const b = build(range(M, (i) => (pick.has(i) ? 5000 + i : i))), levels = diff(a, b, M), n = levels.reduce((s, l) => s + l.seen.length, 0);
-      return { big: true, d, a, b, pick, levels, n, ms: 5200, say: d ? `Here the trees have ${comma(M)} leaves, and ${plural(d, "range")} ${d === 1 ? "is" : "are"} different. **\`diff\` compares ${n} pairs of hashes** ${n < 0.75 * M ? `instead of ${comma(M)}.` : `, and there are only ${comma(M)} leaves. So the tree helps when few ranges are different.`}`.replace("** ,", "**,") : `The two trees with ${comma(M)} leaves are equal, and one comparison shows it.` };
+      return { big: true, d, a, b, pick, levels, n, ms: 5200, say: d ? `These trees have ${comma(M)} leaves, and ${plural(d, "range")} ${d === 1 ? "differs" : "differ"}. **\`diff\` compares ${n} pairs of hashes**${n < 0.75 * M ? ` rather than ${comma(M)}.` : ", which no longer saves any work. A Merkle tree only helps when few ranges differ."}` : `These two trees with ${comma(M)} leaves are equal, and a single comparison shows it.` };
     }
-    const ui = frame(fig, { title: "Which ranges are different?" });
+    const ui = frame(fig, { title: "The Merkle trees of two replicas" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const mesh = new Lines(board, [["color-mix(in srgb, var(--vz-c7) 30%, transparent)", 0.8], ["var(--vz-bad)", 2], ["var(--vz-ok)", 1.4]], { fade: 0.02, light: 0.35 });
     const show = facts(ui.stage);
@@ -976,11 +984,11 @@
     }
     const a0 = build(A);
     B[11] = writes++; hot.add(11);
-    const player = story(fig, [{ a: a0, b: a0, look: new Map(), n: 0, ms: 4200, say: "Two replicas of a store have cut their keys into the same 16 ranges. Each leaf has the hash of one range, and each node above has the hash of its two children. **At the moment, the trees are equal.**" }, ...film(11), large(5)], draw, 2800), T = tools(ui);
+    const player = story(fig, [{ a: a0, b: a0, look: new Map(), n: 0, ms: 4200, say: "Two replicas of a store use the same 16 key ranges. A leaf is the hash of one range, and every other node is the hash of its two children. **The two trees are still equal.**" }, ...film(11), large(5)], draw, 2800), T = tools(ui);
     const small = (frames) => { if (was.big) { player.touched = true; player.setFrames(frames); player.go(0, true); if (frames.length > 1) player.play(); } else player.add(frames); };
     board.pick((k) => { const i = +k.slice(1) - N; B[i] = writes++; hot.add(i); small(film(i)); });
     toggle = T.toggle("", [["small", "16 ranges"], ["big", `${comma(M)} ranges`]], "small", (v) => { player.touched = true; player.pause(); if (v === "big") draw(large(+slider.input.value), false); else { const F = film(); player.setFrames(F); player.go(F.length - 1, true); } });
-    T.button("Repair", () => { const n = hot.size; for (const i of hot) A[i] = B[i]; hot.clear(); const F = film(); small(n ? [{ ...F[0], look: new Map(), n: 0, ms: 3200, say: `Replica B sends the versions of ${plural(n, "range")} to replica A, and A computes the hashes of ${n === 1 ? "this leaf" : "these leaves"} and of the nodes above again.` }, ...F] : F); });
+    T.button("Repair", () => { const n = hot.size; for (const i of hot) A[i] = B[i]; hot.clear(); const F = film(); small(n ? [{ ...F[0], look: new Map(), n: 0, ms: 3200, say: `Replica B sends the versions of ${plural(n, "range")} to replica A, which then computes the hashes of ${n === 1 ? "this leaf" : "these leaves"} and of the nodes above again.` }, ...F] : F); });
     slider = T.slider("Different ranges", { min: 0, max: 100, value: 5 }, (v) => { player.touched = true; player.pause(); draw(large(v), false); });
     player.playWhenVisible();
   });

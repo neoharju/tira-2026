@@ -26,7 +26,7 @@
     // In the histogram, two points stand side by side in each row of a column.
     const step = (TALL - 6) / (Math.max(...sets.flatMap((q) => q.high)) / 2);
     for (const q of sets) { q.hx = Float32Array.from(q.bin, (b, i) => (b + (q.rank[i] % 2 ? 0.72 : 0.28)) / BINS); q.hy = Float32Array.from(q.rank, (r) => 1 - (1.4 + step * Math.floor(r / 2)) / TALL); }
-    const ui = frame(fig, { title: "2000 samples of the same function, on a quiet core and on a busy one" });
+    const ui = frame(fig, { title: "2000 samples on a quiet core and on a busy one" });
     const board = new Board(ui, W, H, { min: 680 });
     const clouds = sets.map((_, m) => new Points(board, [X0, TOP[m], PW, TALL], { palette: ["var(--vz-c5)", "var(--vz-bad)", "color-mix(in srgb, var(--vz-c7) 30%, transparent)"], size: 2.3, arc: 0.03, under: true }));
     let first = 40, shown = "";
@@ -57,16 +57,19 @@
       });
       board.draw(L, instant);
       points(at, instant);
-      const slow = sets[1].v.slice(first, first + FEW).filter((t) => t > 20).length, few = stats(sets[1].v.slice(first, first + FEW));
-      ui.setCaption([
-        "Each point is a sample, which is the time of 100 calls divided by 100. The first samples are at the top. On the busy core, a second program needs the same core, and about every ninth sample contains one of its time slices.",
-        "Now the points fall down, and the height of a column shows how many samples took this time. On the left, both cores have a sharp edge. There's nothing below 4.2 µs, because no accident makes a program faster.",
-        "The minimum and the median are the same on the two cores, although 218 samples of the busy one are ten times slower.",
-        `The mean of the busy core is **${us(sets[1].all.mean)} µs**, twice as much as on the quiet one. No sample is near this value, so it isn't the time of any call.`,
-        `A benchmark usually takes far fewer samples. These are ${FEW} samples in a row, and ${slow} of them ${slow === 1 ? "is" : "are"} slow on the busy core. The mean is ${us(few.mean)} µs now. It changes with the number of slow samples, and the median stays where it is.`,
-      ][at]);
+      ui.setCaption(say(null, at));
     }
-    const player = new Player(fig, { frames: [{ hold: 2.4 }, { hold: 2.4 }, { hold: 1.8 }, { hold: 2.2 }, { hold: 1 }], interval: 2400, apply: (f, i, instant) => draw(i, instant) });
+    function say(f, at) {
+      const some = sets[1].v.slice(first, first + FEW), slow = some.filter((t) => t > 20).length;
+      return [
+        "Every point is a sample: the time of 100 calls, divided by 100. The first samples are at the top. On the busy core, one sample in nine contains a time slice of a second program.",
+        "The points fall down, and the height of a column shows how many samples took this long. Both cores have a sharp edge on the left. **Nothing is faster than 4.2 µs**, since no accident makes a program faster.",
+        `The two cores have the same minimum and the same median, although ${sets[1].slow} samples of the busy one are ten times as slow.`,
+        `The mean of the busy core is **${us(sets[1].all.mean)} µs**, twice as much as on the quiet one. Since no sample comes close to this value, it isn't the time of any call.`,
+        `In practice, we take far fewer samples. Of these ${FEW}, ${slow ? (slow === 1 ? "one is slow" : `${slow} are slow`) : "none is slow"} on the busy core, which gives a mean of ${us(stats(some).mean)} µs. The mean changes all the time, while the median stays where it is.`,
+      ][at];
+    }
+    const player = new Player(fig, { frames: [{ hold: 2.4 }, { hold: 2.4 }, { hold: 1.8 }, { hold: 2.2 }, { hold: 1 }], interval: 2400, say, apply: (f, i, instant) => draw(i, instant) });
     const rand = rng(8);
     tools(ui).button(`Take ${FEW} other samples`, () => { first = Math.floor(rand() * (N - FEW)); if (player.i === 4) draw(4); else player.go(4); });
     player.playWhenVisible();
@@ -134,23 +137,26 @@
       }
       board.draw(L, instant);
       board.follow(at < 4 ? X(now) : W, instant);
-      const queue = sim.late.length, most = Math.floor(pause / sim.gap);
-      ui.setCaption([
-        `The server answers a request in 0.1 ms. The closed loop sends the next request when the answer is there. The open loop has a plan, with ${comma(rate)} requests in a second.`,
-        "Now the server has stopped. The closed loop waits for one answer, and it doesn't send anything in the meantime. In the open loop the requests continue to come, and all of them wait.",
-        `The stop is over. The first request has waited ${pause} ms, and ${most} requests have come since then.`,
-        `The server needs some time to empty the queue. In the open loop **${plural(queue, "request")}** were slow, and the closed loop has only seen one.`,
-        `These are the percentiles for ${comma(ALL)} requests and ${STOPS} such stops. The p99 of the closed loop is **${fmt(sim.at(0, 99))} ms**, and the p99 of the open loop is **${fmt(sim.at(1, 99))} ms**.`,
-      ][at]);
+      ui.setCaption(say(null, at));
+    }
+    function say(f, at) {
+      const late = Math.floor(pause / sim.gap);
+      return [
+        `The server answers a request in 0.1 ms. The closed loop waits for this answer before it sends the next request, while the open loop follows a plan with ${comma(rate)} requests per second.`,
+        "The server has stopped. The closed loop waits for a single answer and sends nothing in the meantime. In the open loop, the requests keep coming, and all of them must wait.",
+        `The stop is over. The first request has waited ${pause} ms, and ${late === 1 ? "one more has" : `${late} more have`} arrived since then.`,
+        `The server still needs some time to empty the queue. **${plural(sim.late.length, "request")} ${sim.late.length === 1 ? "was" : "were"} slow** in the open loop, whereas the closed loop has only seen a single one.`,
+        `With ${comma(ALL)} requests and ${STOPS} such stops, the closed loop reports a p99 of **${fmt(sim.at(0, 99))} ms**. The true p99, as seen by the users, is **${fmt(sim.at(1, 99))} ms**.`,
+      ][at];
     }
     const TIME = [1.2, 2.2, 1.8, 2.2, 0.6];
     mesh();
     let last = -1;
-    const player = new Player(fig, { frames: TIME.map((t, i) => ({ hold: [1.6, 2.6, 2.4, 2.6, 1][i] })), interval: 1700, apply: (f, i, instant) => { draw(i, instant); board.clock(moment(i), instant || i < last ? 0 : TIME[i]); last = i; } });
+    const player = new Player(fig, { frames: TIME.map((t, i) => ({ hold: [1.6, 2.6, 2.4, 2.6, 1][i] })), interval: 1700, say, apply: (f, i, instant) => { draw(i, instant); board.clock(moment(i), instant || i < last ? 0 : TIME[i]); last = i; } });
     const again = () => { mesh(); if (player.i < 4) player.go(4, true); else { draw(4, true); board.clock(1, 0); } };
     const T = tools(ui);
     T.slider("Length of the stop", { min: 10, max: 120, step: 10, value: pause, format: (v) => `${v} ms` }, (v) => { pause = v; again(); });
-    T.slider("Planned requests in a second", { min: 200, max: 1500, step: 100, value: rate, format: comma }, (v) => { rate = v; again(); });
+    T.slider("Planned requests per second", { min: 200, max: 1500, step: 100, value: rate, format: comma }, (v) => { rate = v; again(); });
     player.playWhenVisible();
   });
 
@@ -170,7 +176,7 @@
       return out;
     }
     const rate = (k, l) => run(k, l, 240).filter((q) => q.c >= 120).length / 120;
-    const ui = frame(fig, { title: "How many additions can a core start in a cycle?" });
+    const ui = frame(fig, { title: "Dependency chains on two adders" });
     const H = 356, board = new Board(ui, W, H, { min: 700 });
     const text = (v) => v.toFixed(2).replace(/\.?0+$/, "");
     function draw(now, instant) {
@@ -213,16 +219,21 @@
       for (let k = 1; k <= 8; k++) L.push({ k: `pick${k}`, t: "area", x: px + bw * (k - 1), y: py - 8, w: bw, h: base - py + 26, r: 3, c: "is-soft is-pick", o: 0.01, say: plural(k, "accumulator") });
       board.draw(L, instant);
       board.follow(now ? X(Math.min(now, CYCLES - 4)) : X0 + 160, instant);
-      const v = rate(chains, latency), idle = Math.round(100 * (1 - v / 2)), done = ops.filter((q) => q.c + latency <= CYCLES).length, last = live.filter((q) => q.c === now - 1).length;
-      ui.setCaption(
-        now === 0 ? `An addition takes ${plural(latency, "cycle")}, and it needs the last result of its accumulator. The core has two adders, and each of them can start an addition in every cycle.`
-        : !end ? (last === 2 ? "Both adders start an addition in this cycle." : last === 1 ? "Only one adder starts an addition in this cycle. No other accumulator is ready." : "No addition can start in this cycle, because the accumulator isn't ready.")
-        : chains < need ? `After ${CYCLES} cycles, ${done} vectors are added, and the adders were idle **${idle} %** of the time. To fill them we need latency × adders = ${latency} × 2 = **${need}** accumulators.`
-        : chains === need ? `With **${plural(need, "accumulator")}**, both adders start an addition in every cycle. This is the number from the formula, ${latency} × 2 = ${need}.`
-        : `${chains} accumulators aren't faster than ${need}. The adders are full, and the gaps between the additions of an accumulator show that it waits for a free adder.`);
+      ui.setCaption(say(null, now));
+    }
+    function say(f, now) {
+      const need = latency * PORT.length;
+      if (!now) return `An addition takes ${plural(latency, "cycle")} and requires the previous result of its accumulator. The core has two adders, and both of them can start an addition in every cycle.`;
+      if (now < CYCLES) return chains === 1 ? "Every addition must wait for the one before it. This is a **dependency chain**, and most of the places in the adders remain empty."
+        : chains < need ? "Every accumulator is a chain of its own, and the chains don't wait for each other. However, there are too few of them to fill both adders."
+        : chains === need ? "While one of the accumulators waits for its last result, the others are ready. Both adders therefore start an addition in every cycle."
+        : "There are more chains than the adders can serve. An accumulator whose last result is ready must now also wait for a free adder.";
+      return chains < need ? `After ${CYCLES} cycles, ${ops.filter((q) => q.c + latency <= CYCLES).length} vectors are added, and the adders were idle for **${Math.round(100 * (1 - rate(chains, latency) / 2))} %** of the time. To fill them, we need latency × adders = ${latency} × 2 = **${need}** accumulators.`
+        : chains === need ? `With **${plural(need, "accumulator")}**, both adders are always busy. This is exactly the number from the formula: ${latency} × 2 = ${need}.`
+        : `${chains} accumulators aren't faster than ${need}. The adders are already full, and the gaps in the chains show that every accumulator must wait for a free one.`;
     }
     ops = run(chains, latency, CYCLES);
-    const player = new Player(fig, { frames: range(CYCLES + 1, (c) => ({ hold: c === 0 ? 5 : c < 5 ? 2 : 1 })), interval: 420, apply: (f, i, instant) => draw(i, instant) });
+    const player = new Player(fig, { frames: range(CYCLES + 1, (c) => ({ hold: c === 0 ? 5 : c < 5 ? 2 : 1 })), interval: 420, say, apply: (f, i, instant) => draw(i, instant) });
     const again = () => { ops = run(chains, latency, CYCLES); if (player.i < CYCLES) player.go(CYCLES); else draw(CYCLES); };
     const T = tools(ui);
     const S = T.slider("Accumulators", { min: 1, max: 8, value: chains }, (v) => { chains = v; again(); });
@@ -249,7 +260,7 @@
         log.push({ i, t, g, was, used, one, table: [...table], past, w: [...w] });
       });
     }
-    const ui = frame(fig, { title: "Two predictors guess the same 36 branches" });
+    const ui = frame(fig, { title: "Two predictors and the same 36 branches" });
     const board = new Board(ui, W, H, { min: 700 });
     const AX = (v) => 46 + 52 * v, AY = 262, BX = (e) => 326 + 34.4 * e, BY = (v) => 304 - 19 * v, HX = (j) => 524 + 26 * j, HY = 160;
     const word = (e) => range(PAST, (b) => TN((e >> (PAST - 1 - b)) & 1)).join("");
@@ -289,16 +300,26 @@
       L.push({ k: "bw", t: "text", x: 858, y: HY, a: "end", s: `${now.w[1]} wrong`, c: `is-num ${now.w[1] ? "is-bad" : ""}`, f: 17 });
       board.draw(L, instant);
       board.follow(end ? W / 2 : at ? X(cur) : 0, instant);
-      const guess = (k) => `${now.g[k] ? "T" : "N"} (${now.g[k] === now.t ? "right" : "**wrong**"})`;
-      ui.setCaption(at === 0 ? "T means that a branch is taken, and N that it isn't. A counter goes up by one for T and down by one for N. If it's 2 or 3, the guess is T. You can click on a branch to change it."
-        : !end ? `Branch ${at} is ${now.t ? "taken" : "not taken"}. The single counter was ${now.was[0]}, so its guess was ${guess(0)}. The counter for the history \`${word(now.used)}\` was ${now.was[1]}, so its guess was ${guess(1)}.`
-        : { random: `One counter was wrong ${now.w[0]} times, and the predictor with history ${now.w[1]} times. The results are random, so there's nothing to learn. The \`if\` in a partition of random data is such a branch.`,
-          sorted: `Sorted data is easy. One counter was wrong ${now.w[0]} times, once at the start and twice when the direction changed. The other predictor needs ${now.w[1] - now.w[0]} more, because each new history starts with a counter of its own.`,
-          third: `After the first branch, the single counter always guesses T, so it's wrong for every third one. The other predictor was wrong ${now.w[1]} times at the start. After this, each history is always followed by the same result, and its counter has learned it.`,
-          own: `One counter was wrong ${plural(now.w[0], "time")}, and the predictor with history ${plural(now.w[1], "time")}. On our core, each wrong guess costs about 25 cycles.` }[kind]);
+      ui.setCaption(say(null, at));
+    }
+    const DURING = {
+      random: "The results are random, and neither of the predictors can find a pattern in them. Both are wrong about every second time.",
+      sorted: "As long as the result stays the same, all of the guesses are right. When it changes from T to N, both predictors must first learn the new direction.",
+      third: "Every third branch isn't taken. The single counter never learns this, whereas the other predictor has a separate counter for every situation.",
+      own: "These are your own results. The right guesses are green, and the wrong ones are red.",
+    };
+    function say(f, at) {
+      const { w } = log[at];
+      if (!at) return "A branch is either taken (T) or not (N). A counter goes up by one for a T and down by one for an N. At 2 or 3, its guess is T. You can click on a branch to change it.";
+      if (at < 7) return "The first predictor only has a single counter. The second one remembers the last 4 results, and they select one of its 16 counters.";
+      if (at < N) return DURING[kind];
+      return { random: `The single counter was wrong ${w[0]} times, and the predictor with history ${w[1]} times. Since the results are random, there's nothing to learn. The \`if\` in a partition of random data is such a branch.`,
+        sorted: `The single counter was only wrong once at the start, and twice when the direction changed. The other predictor made ${w[1] - w[0]} more mistakes, since a new history starts with a new counter.`,
+        third: "The single counter always guesses T and is wrong every third time. The other predictor was only wrong at the start, since a given history is always followed by the same result.",
+        own: `The single counter was wrong ${plural(w[0], "time")}, and the predictor with history ${plural(w[1], "time")}. On our core, every wrong guess costs about 25 cycles.` }[kind];
     }
     run();
-    const player = new Player(fig, { frames: range(N + 1, (i) => ({ hold: i === 0 ? 4 : i < 6 ? 2.4 : 1 })), interval: 620, apply: (f, i, instant) => draw(i, instant) });
+    const player = new Player(fig, { frames: range(N + 1, (i) => ({ hold: i === 0 ? 4 : i < 6 ? 2.4 : 1 })), interval: 620, say, apply: (f, i, instant) => draw(i, instant) });
     const T = tools(ui).toggle("Branches", [["random", "Random"], ["sorted", "Sorted data"], ["third", "Every third isn't taken"]], kind, (k) => { kind = k; taken = DATA[k](); run(); player.go(0, true); player.play(); });
     board.pick((key) => { const m = /^r(\d+)$/.exec(key); if (!m) return; player.pause(); taken[+m[1]] = !taken[+m[1]]; kind = "own"; T.set(null); run(); if (player.i < N) player.go(N); else draw(N); });
     player.playWhenVisible();
@@ -313,25 +334,26 @@
     const halves = (from) => (a, b) => [...a.slice(from, from + 4), ...b.slice(from, from + 4)];
     // A step: its name, and for each new register the function, the two registers that it reads, and the port that is busy with it.
     const UNPACK = [0, 2, 4, 6].flatMap((k) => [[lo, k, k + 1, 0], [hi, k, k + 1, 0]]), SHUFFLE = [[0, 2], [1, 3], [4, 6], [5, 7]].flatMap(([a, b]) => [[shuffle(0x44), a, b, 1], [shuffle(0xee), a, b, 1]]);
+    const both = (s) => [s, s];      // one caption for the first two registers of a step and for the others
     const WAYS = {
       rows: { names: ["r", "t", "u", "out"], heads: ["8 loads", "unpack", "shuffle", "permute"], cycles: 16, first: [[0, 1], [0, 1], [0, 4]],
         steps: [UNPACK, SHUFFLE, [0x20, 0x31].flatMap((imm) => range(4, (k) => [permute(imm), k, k + 4, 0]))], lines: [[1, 2], [3, 4], [5, 6]],
         code: "t0 = _mm256_unpacklo_ps(r0, r1);              // and (r2, r3), (r4, r5), (r6, r7)\nt1 = _mm256_unpackhi_ps(r0, r1);\nu0 = _mm256_shuffle_ps(t0, t2, 0x44);         // and (t1, t3), (t4, t6), (t5, t7)\nu1 = _mm256_shuffle_ps(t0, t2, 0xEE);\nout0 = _mm256_permute2f128_ps(u0, u4, 0x20);  // and (u1, u5), (u2, u6), (u3, u7)\nout4 = _mm256_permute2f128_ps(u0, u4, 0x31);",
-        say: ["Eight registers hold the 8 rows. `25` is the value in row 2 and column 5, and each row has its own colour. At the end, each register should hold a column.",
-          "The instructions `unpacklo` and `unpackhi` take values from the rows 0 and 1 in turns. Values that are neighbours in a column are neighbours in a register now.", "We do the same with the other pairs of rows. No value has left its half of the register.",
-          "In each half, `shuffle_ps` takes two values from one register and two from another. Four neighbours are now a part of one column.", "Each group of 4 values is complete, but the rows 0 to 3 and the rows 4 to 7 are still in different registers.",
-          "The instruction `permute2f128` joins the halves of two registers. This is the only step in which a value can cross the middle.", "Each register holds a column now. The function has 24 shuffles, and 16 of them can only run on port 5. This is why it takes 16 cycles."] },
+        say: ["Eight registers contain the 8 rows, and every row has a colour of its own. The value `25`, for example, is in row 2 and column 5. In the end, every register should contain a column.",
+          ...both("`unpacklo` and `unpackhi` take the values of two rows in turns. After this step, two neighbours in a column are also neighbours in a register."),
+          ...both("`shuffle_ps` takes two values from one register and two from another, which gives us four neighbours of a column. So far, no value has left its half of the register."),
+          "`permute2f128` joins the halves of two registers. This is the only step in which a value can cross the middle.", "Every register now contains a column. Of the 24 shuffles, 16 can only run on port 5, which explains why the function takes 16 cycles."] },
       halves: { names: ["in", "r", "t", "out"], heads: ["the memory", "16 loads", "unpack", "shuffle"], cycles: 11, first: [[0, 4], [0, 1], [0, 1]],
         steps: [[0, 4].flatMap((from) => range(4, (k) => [halves(from), k, k + 4, -1])), UNPACK, SHUFFLE], lines: [[1], [2, 3], [4, 5]],
         code: "r0 = halves(in, in + 4 * in_stride);         // two loads of 128 bits, joined by _mm256_insertf128_ps\nt0 = _mm256_unpacklo_ps(r0, r1);              // and (r2, r3), (r4, r5), (r6, r7)\nt1 = _mm256_unpackhi_ps(r0, r1);\nout0 = _mm256_shuffle_ps(t0, t2, 0x44);       // and (t1, t3), (t4, t6), (t5, t7)\nout1 = _mm256_shuffle_ps(t0, t2, 0xEE);",
-        say: ["Now the 8 rows are still in memory. A load can also fill one half of a register, and we use this to do the last step first.",
-          "One half of `r0` comes from row 0 and the other one from row 4. The instruction `insertf128` can read its half from memory, and then it doesn't need port 5.", "The other loads do the same. The registers `r4` to `r7` get the columns 4 to 7.",
-          "The unpacks are the same as before.", "Two values that are neighbours in a column are neighbours in a register.",
-          "The shuffles are the same too.", "The two halves of each column are already in one register, so we don't need the permutes. Port 5 has only 8 shuffles left, and the function takes 11 cycles."] },
+        say: ["This time, the 8 rows are still in memory. Since a load can also fill half of a register, we can do the last step first.",
+          ...both("One half of `r0` comes from row 0, and the other one from row 4. `insertf128` reads its half directly from memory and doesn't need port 5 for this."),
+          ...both("The unpacks are the same as before: two neighbours in a column become neighbours in a register."),
+          "The shuffles are also the same, but they are now the last step.", "The two halves of a column are already in the same register, and we don't need the permutes any more. With only 8 shuffles left on port 5, the function takes 11 cycles."] },
     };
     const W = 900, H = 356, TW = 19, X = (g, l) => 46 + 232 * g + TW * l + (l > 3 ? 7 : 0), Y = (k) => 56 + 28 * k;
     let way = "rows", follow = [2, 5], grids = [], code = null;
-    const ui = frame(fig, { title: "How do 8 rows become 8 columns?" });
+    const ui = frame(fig, { title: "From 8 rows to 8 columns" });
     const board = new Board(ui, W, H, { min: 720 });
     const start = range(8, (r) => range(8, (c) => [r, c]));
     const same = (a, b) => a[0] === b[0] && a[1] === b[1], place = (g, v) => { for (let k = 0; k < 8; k++) for (let l = 0; l < 8; l++) if (same(grids[g][k][l], v)) return [k, l]; return null; };
@@ -378,7 +400,7 @@
       ui.setCaption(q.say[at]);
     }
     build();
-    const player = new Player(fig, { frames: range(7, (i) => ({ hold: i % 2 ? 1.3 : 1 })), interval: 2700, apply: (f, i, instant) => draw(i, instant) });
+    const player = new Player(fig, { frames: range(7, (i) => ({ hold: i % 2 ? 1.3 : 1 })), interval: 2700, say: (f, i) => WAYS[way].say[i], apply: (f, i, instant) => draw(i, instant) });
     tools(ui).toggle("Registers", [["rows", "Load whole rows"], ["halves", "Load halves of two rows"]], way, (k) => { way = k; build(); player.go(0, true); player.play(); });
     board.pick((key) => { const m = /^v\d-(\d)(\d)$/.exec(key); if (m) { follow = [+m[1], +m[2]]; draw(player.i); } });
     player.playWhenVisible();
@@ -404,7 +426,7 @@
     const rows = walk(N), FRAMES = [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 40, 48, 50, 52, 56, 64, 72, 80, 96];
     while (FRAMES[FRAMES.length - 1] < ALL) FRAMES.push(Math.min(ALL, FRAMES[FRAMES.length - 1] + 104));
     let size = 16, loops = [rows, walk(size)];
-    const ui = frame(fig, { title: "Which writes find their line in the cache?" });
+    const ui = frame(fig, { title: "The writes of a transpose in a small cache" });
     const board = new Board(ui, W, H, { min: 700 });
     const FAINT = "color-mix(in srgb, var(--vz-c7) 34%, transparent)";
     const clouds = [0, 1].map((k) => [["var(--vz-c5)"], ["var(--vz-ok)", "var(--vz-bad)"]].map((colours, m) => new Points(board, [OX[k][m], OY, SIDE, SIDE], { palette: [FAINT, ...colours], size: 3.5, arc: 0, under: true })));
@@ -451,22 +473,24 @@
       SIZES.forEach((b, i) => L.push({ k: `pick${b}`, t: "area", x: bx + bw * i - 30, y: 302, w: 60, h: 78, r: 5, c: "is-soft is-pick", o: 0.01, say: `blocks of ${b} by ${b}` }));
       board.draw(L, instant);
       board.follow(at < 20 ? 0 : W, instant);
-      const n = FRAMES[at], b = size, over = st[1].n === ALL, per = MISSES[b] / (ALL / LINE);
-      ui.setCaption(
-        n === 0 ? `Two loops transpose the same matrix of ${N} × ${N} values. A line of the output has ${LINE} values. In this model, the cache has room for ${CACHE} such lines, which are blue in the drawing, and a miss takes as long as ${MISS} hits.`
-        : n <= N ? "The left loop reads a row. Each of its values goes to another row of the output and needs a new line, so all of the writes are misses (red)."
-        : n <= 2 * N ? `In the second row, the left loop comes back to the same lines. It has used ${N} lines since then, and the cache only holds ${CACHE}, so they are gone.`
-        : !over ? (b === 16 ? "The right loop finishes a block before it goes on. The 16 lines of a block stay in the cache, so only the first write to each line is a miss."
-          : b < 16 ? `The right loop finishes a block before it goes on. A block uses only ${b} values of each line, and the loop comes back for the others when the line is gone.`
-          : `A block of ${b} × ${b} needs ${b} lines at the same time. This is more than the cache holds, so the writes are misses again.`)
-        : n < ALL ? `The loop with blocks is finished. The other one still has to write ${comma(ALL - n)} values.`
-        : b === 24 ? "The blocks are too large for the cache, and they don't help at all. Both loops have a miss for each value."
-        : `Row by row, each of the ${comma(ALL)} writes was a miss. In blocks of ${b} × ${b} there were ${comma(MISSES[b])}, which is ${per === 1 ? "one for each line" : `${per} for each line`}. The reads and writes are the same, only their order is different.`);
+      ui.setCaption(say(null, at));
+    }
+    function say(f, at) {
+      const n = FRAMES[at], b = size, per = MISSES[b] / (ALL / LINE), over = loops[1].t[ALL - 1] <= n * MISS;
+      if (!n) return `Two loops transpose the same matrix of ${N} × ${N} values. A line of the output contains ${LINE} values. In this model, the cache has room for ${CACHE} such lines (blue), and a miss takes as long as ${MISS} hits.`;
+      if (n <= N) return "The left loop reads a whole row, but it must write every value to another row of the output. Every write therefore requires a new line, and **all of them are misses** (red).";
+      if (n <= 2 * N) return `For the second row, the left loop returns to the same ${N} lines. However, the cache only has room for ${CACHE} of them, and the lines are gone again.`;
+      if (!over) return b === 16 ? "The right loop finishes one block before it starts the next one. Since the 16 lines of a block stay in the cache, **only the first write to a line is a miss**."
+        : b < 16 ? `The right loop finishes one block before it starts the next one. However, a block only uses ${b} of the ${LINE} values in a line. When the loop comes back for the others, the line is gone.`
+        : `A block of ${b} × ${b} requires ${b} lines at once, which is more than the cache can hold. The writes are misses again.`;
+      if (n < ALL) return "The loop with blocks is finished, while the other one still has a long way to go.";
+      return b === 24 ? "The blocks are too large for the cache and don't help at all. Both loops have a miss for every value."
+        : `Row by row, every single write was a miss. In blocks of ${b} × ${b}, there ${per === 1 ? "is just one miss" : `are ${per} misses`} for every line of the output. **Both loops do the same work, merely in a different order.**`;
     }
     const MISSES = Object.fromEntries([...SIZES, N].map((b) => [b, walk(b).misses]));
     cloud(0); cloud(1);
     let last = -1;
-    const player = new Player(fig, { frames: FRAMES.map((n) => ({ hold: n === 0 ? 11 : n < 5 ? 2.2 : n === 48 || n === 96 ? 4 : n < 96 ? 1.5 : 1 })), interval: 300, apply: (f, i, instant) => { draw(i, instant); board.clock((FRAMES[i] * MISS) / END, instant || i !== last + 1 ? 0 : 0.3); last = i; } });
+    const player = new Player(fig, { frames: FRAMES.map((n) => ({ hold: n === 0 ? 11 : n < 5 ? 2.2 : n === 48 || n === 96 ? 4 : n < 96 ? 1.5 : 1 })), interval: 300, say, apply: (f, i, instant) => { draw(i, instant); board.clock((FRAMES[i] * MISS) / END, instant || i !== last + 1 ? 0 : 0.3); last = i; } });
     const choose = (b) => { size = b; loops = [rows, walk(b)]; cloud(1); T.set(b); player.go(0, true); player.play(); };
     const T = tools(ui).toggle("Size of a block", SIZES.map((b) => [b, `${b} × ${b}`]), size, choose);
     board.pick((key) => { const m = /^pick(\d+)$/.exec(key); if (m) choose(+m[1]); });
@@ -538,28 +562,31 @@
     };
     const PROGRAM = {
       chain: { run: [sum(1, 5, 8), sum(4, 5, 8)], unit: "values added", main: "B",
-        first: ["This is the sum with one accumulator. A round is a load (L), an addition (+), the index (i) and a branch (b). A curved line shows what a micro-op waits for, and each addition waits for the one before it.", "This is the sum with four accumulators. An addition only waits for the one of its own accumulator, and three others can run in the meantime."],
-        full: "The window is full, so a new micro-op can only enter when an old one leaves. The chain of additions is too slow for this.",
-        last: ["The adders are free, but the chain has to wait for its own results (core bound). More accumulators help here (task 3).", "The loop adds 3.2 times as many values in the same time."] },
+        first: ["This is the sum with one accumulator: a load (L), an addition (+), the index (i) and a branch (b) per round. The curved lines show that every addition waits for the one before it.", "With four accumulators, an addition only waits for the last one of its own chain. In the meantime, three others can run."],
+        during: ["The chain of additions is too slow. The window fills up, and a new micro-op can only enter when an old one leaves.", "The window never fills up, and all 4 slots receive a micro-op in every cycle."],
+        last: ["The adders are free, but the chain must wait for its own results (**core bound**). More accumulators help here (task 3).", "The loop adds 3.2 times as many values in the same time."] },
       branch: { run: [partition(true), partition(false)], unit: "values moved", main: "S",
-        first: ["This is a partition of random data. The branch (?) depends on a value that is still being loaded, so the core has to guess where the program goes next.", "This is the partition without the branch. It needs 11 micro-ops for each value instead of 8, but there's nothing to guess any more."],
-        last: ["They are lost each time that the core has guessed wrong. It helps to remove the branch (task 4).", "The program has more instructions for each value now, and it's still 3 times faster in this model."] },
+        first: ["This is a partition of random data. The branch (?) depends on a value that is still being loaded, and the core must guess where the program goes next.", "This partition has no branch. It requires 11 micro-ops per value rather than 8, but there's nothing to guess any more."],
+        during: ["The window fills up again. Since the data is random, about every second guess is wrong, and most of this work will be thrown away as well.", "Every micro-op is useful, and all 4 slots receive one in every cycle."],
+        last: ["They are lost whenever the core has guessed wrong. In this case, we should remove the branch (task 4).", "The program executes more instructions per value, but in this model, it's still 3 times as fast."] },
       memory: { run: [sum(4, 40, 8), sum(4, 5, 8)], unit: "values added", main: "B",
-        first: ["This is a sum that jumps through a large array. The loads wait for the memory, which takes 40 cycles here. On a real machine it's some hundreds.", "Now the program works on one block after the other. The data is in the cache, and a load takes 5 cycles."],
-        full: "The window is full, and the oldest micro-op is a load that waits for the memory. Nothing can leave before it, so nothing can enter.",
-        last: ["The core waits for its data (memory bound). Here we need better layouts, blocks and prefetches (tasks 5 and 6, week 25).", "The loop has the same instructions as before, but the core doesn't have to wait for the data."] },
+        first: ["This is a sum that jumps through a large array. Every load must wait for the memory, which takes 40 cycles here. On a real machine, it's some hundreds.", "The program now works on one block after the other. Its data is in the cache, and a load takes 5 cycles."],
+        during: ["The micro-ops leave the window in order. As long as the oldest one is a load that waits for the memory, the window is full, and nothing can enter.", "The loads are finished in time, and all 4 slots receive a micro-op in every cycle."],
+        last: ["The core waits for its data (**memory bound**). Better layouts, blocks and prefetches help here (tasks 5 and 6, week 25).", "The loop contains the same instructions as before, but it no longer has to wait for its data."] },
       code: { run: [code(false), code(true)], unit: "operations", main: "F",
-        first: ["This is a large program. Its instructions are in many places of the memory, and often the next ones aren't in the instruction cache.", "The compiler has built the same program with a profile. The usual path is one straight line now, so the next instructions are nearly always there."],
-        last: ["The window has room, but the front end is too slow. The compiler can help us here if it has a profile.", "The program does twice as many operations in the same time."] },
+        first: ["This is a large program. Its instructions are spread over the memory, and the next ones are often not in the instruction cache.", "The compiler has built the same program with a profile. The usual path is now a straight line, and the next instructions are nearly always in the cache."],
+        during: ["The next instructions are missing time and again. There's plenty of room in the window, but the front end can't deliver anything.", "The front end only has to wait now and then. In most cycles, all 4 slots receive a micro-op."],
+        last: ["The window has room, but the front end is too slow. If the compiler has a profile, it can help us here.", "The program executes twice as many operations in the same time."] },
       good: { run: [sum(4, 5, 8), sum(4, 5, 16)], unit: "values added", main: "R",
-        first: ["This is a good loop. It has four accumulators, and its data is in the cache.", "The loop uses AVX-512 now, so an addition works on 16 values instead of 8."],
-        last: ["This loop only gets faster if it needs fewer instructions for the same work.", "The slots are the same as before, but the loop adds twice as many values with them."] },
+        first: ["This is a good loop: it has four accumulators, and its data is in the cache.", "The loop now uses AVX-512, with an addition working on 16 values rather than 8."],
+        during: ["All 4 slots receive a micro-op in every cycle.", "The slots look the same as before, but there's more work in every addition."],
+        last: ["Such a loop only becomes faster if the same work takes fewer instructions.", "In the same slots, the loop now adds twice as many values."] },
     };
     const KIND = [["R", "retiring", "is-ok"], ["S", "bad speculation", "is-bad"], ["F", "front-end bound", "is-c3"], ["B", "back-end bound", "is-c1"]], TONE = Object.fromEntries(KIND.map(([k, , c]) => [k, c]));
     const W = 880, H = 322, X0 = 122, PX = 18.2, XR = X0 + PX * (ROOM - 0.5), CX = (c) => X0 + (PX * ROOM * (c + 0.5)) / CYCLES, CW = (PX * ROOM) / CYCLES, WY = 78, GY = 138;
     let name = "chain", cure = 0, runs = {};
     const frames = () => (runs[`${name}${cure}`] ||= core(PROGRAM[name].run[cure]));
-    const ui = frame(fig, { title: "What happens in the 4 slots of each cycle?" });
+    const ui = frame(fig, { title: "The 4 slots of every cycle" });
     const board = new Board(ui, W, H, { min: 700 });
     function draw(at, instant) {
       const F = frames(), now = F[at], L = [], p = PROGRAM[name], end = at === CYCLES, seen = F.slice(1, at + 1), id = `${name}${cure}`;
@@ -601,15 +628,17 @@
       L.push({ k: "wk", t: "text", x: XR + 24, y: 259, a: "start", s: comma(work), c: `is-num is-strong ${end && cure ? "is-ok" : ""}`, f: 21 }, { k: "wk2", t: "text", x: XR + 24, y: 280, a: "start", s: p.unit, f: 12 });
       board.draw(L, instant);
       board.follow(at ? CX(Math.min(at, CYCLES - 1)) : 0, instant);
-      const s = now.slots.map((q) => q.c);
-      ui.setCaption(at === 0 ? p.first[cure] : end ? `**${Math.round((100 * n[p.main]) / total)} %** of the slots are ${{ R: "retiring", S: "bad speculation", F: "front-end bound", B: "back-end bound" }[p.main]}${cure && p.main !== "R" ? " now" : ""}. ${p.last[cure]}`
-        : now.lost.length ? `The branch is finished, and the guess was **wrong**. The core throws away the ${now.lost.length} micro-ops that came after it.`
-        : now.again ? "The front end starts again at the right place. This takes some cycles, and their slots stay empty."
-        : s.includes("B") ? p.full || "The window is full, so a new micro-op can only enter when an old one leaves."
-        : s.includes("F") ? "The next instructions aren't in the instruction cache. The window has room, but the front end can't deliver anything."
-        : "All 4 slots get a micro-op in this cycle.");
+      ui.setCaption(say(null, at));
     }
-    const player = new Player(fig, { frames: range(CYCLES + 1, (i) => ({ hold: i === 0 ? 11 : i < 5 ? 2.5 : 1 })), interval: 460, apply: (f, i, instant) => draw(i, instant) });
+    function say(f, at) {
+      const F = frames(), now = F[at], p = PROGRAM[name], guess = name === "branch" && !cure, wrong = F.findIndex((q) => q.lost.length);
+      if (!at || (guess && at < wrong)) return p.first[cure];
+      if (at === CYCLES) { const all = F.slice(1).flatMap((q) => q.slots), part = all.filter((q) => q.c === p.main).length / all.length; return `**${Math.round(100 * part)} % of the slots are ${KIND.find(([k]) => k === p.main)[1]}.** ${p.last[cure]}`; }
+      if (guess && at === wrong) return `The branch is finished, and the guess was **wrong**. The core throws away the ${now.lost.length} micro-ops that came after it.`;
+      if (guess && F.slice(wrong, at + 1).every((q) => q.lost.length || q.again)) return "The front end must start again at the right place. This takes some cycles, in which the slots stay empty.";
+      return p.during[cure];
+    }
+    const player = new Player(fig, { frames: range(CYCLES + 1, (i) => ({ hold: i === 0 ? 11 : i < 5 ? 2.5 : 1 })), interval: 460, say, apply: (f, i, instant) => draw(i, instant) });
     const T = tools(ui), show = () => { player.go(0, true); player.play(); };
     T.toggle("Program", [["chain", "A chain"], ["branch", "A random branch"], ["memory", "Waits for memory"], ["code", "Too much code"], ["good", "A good loop"]], name, (k) => { name = k; cure = 0; V2.set("0"); show(); });
     const V2 = T.toggle("Version", [["0", "As it is"], ["1", "After a change"]], "0", (k) => { cure = +k; show(); });
@@ -627,7 +656,7 @@
     };
     const W = 880, H = 380, ops = (i) => 2 * DEGREE[i], per = (i) => ops(i) / BYTES, roof = (m, x) => Math.min(m.peak, x * m.mem);
     let threads = "4";
-    const ui = frame(fig, { title: "How fast can this loop get?" });
+    const ui = frame(fig, { title: "The roofline of a polynomial" });
     const board = new Board(ui, W, H, { min: 700 });
     const A = chart({ x: 58, y: 34, w: 520, h: 284, xs: [0.1, 100], ys: [1, 1000], logx: true, logy: true, xt: [0.1, 1, 10, 100], yt: [1, 10, 100, 1000], yf: comma, xname: "operations for each byte", yname: "GFLOP/s" });
     const roofLines = (k, m, on) => { const x = m.peak / m.mem; return [
@@ -657,13 +686,16 @@
       L.push({ k: "sh", t: "text", x: bx, y: 314, a: "start", s: `${Math.round((100 * g) / top)} % of the roof`, c: "is-num is-ok", f: 19 });
       board.draw(L, instant);
       board.follow(A.X(x), instant);
-      const share = Math.round((100 * g) / top), d = DEGREE[at], who = threads === "1" ? "one thread" : `${threads} threads`;
-      ui.setCaption(at === 0 ? `A polynomial of degree 1 does 2 operations for each value and moves ${BYTES} bytes. The cores need much less time for their part than the memory, so the memory is the limit.`
-        : !byMem ? `With degree ${d} the cores need longer than the memory, so the point is under the flat part of the roof. Here it helps to use more threads and better instructions.${threads === "4" ? ` With one chain in each round, the same loop only reached ${Math.round(100 * ONE_CHAIN)} %.` : ""}`
-        : at < 3 ? `Degree ${d} has ${ops(at)} operations for the same ${BYTES} bytes. The loop does more work, but it doesn't take longer, because the cores were waiting for the memory anyway.`
-        : `With degree ${d} the memory is still the limit. The loop reaches ${g} GFLOP/s with ${who}, which is ${share} % of the roof, and faster instructions wouldn't help much.`);
+      ui.setCaption(say(null, at));
     }
-    const player = new Player(fig, { frames: DEGREE.map((_, i) => ({ hold: i === 0 || i === DEGREE.length - 1 ? 2 : 1 })), interval: 2600, apply: (f, i, instant) => draw(i, instant) });
+    function say(f, at) {
+      const m = RUN[threads];
+      if (!at) return `A polynomial of degree 1 performs 2 operations per value and moves ${BYTES} bytes. The cores finish their part much faster than the memory, which means that **the memory is the limit**.`;
+      if (BYTES / m.mem <= ops(at) / m.peak) return `With degree ${DEGREE[at]}, **the cores are the limit**: the loop is now under the flat part of the roof. More threads and better instructions help here.${threads === "4" ? ` With a single chain, it only reached ${Math.round(100 * ONE_CHAIN)} %.` : ""}`;
+      return at < 3 ? `A higher degree means more operations for the same ${BYTES} bytes. The loop still doesn't take any longer, since the cores were only waiting for the memory anyway.`
+        : "The memory is still the limit. The loop has almost reached the roof, and faster instructions would hardly help.";
+    }
+    const player = new Player(fig, { frames: DEGREE.map((_, i) => ({ hold: i === 0 || i === DEGREE.length - 1 ? 2 : 1 })), interval: 2600, say, apply: (f, i, instant) => draw(i, instant) });
     tools(ui).toggle("Threads", [["1", "1"], ["2", "2"], ["4", "4"]], threads, (k) => { threads = k; draw(player.i); });
     const near = (x) => { let best = 0; DEGREE.forEach((_, i) => { if (Math.abs(A.X(per(i)) - x) < Math.abs(A.X(per(best)) - x)) best = i; }); return best; };
     board.drag((key, x) => { if (key !== "me") return; player.pause(); const i = near(x); if (i !== player.i) player.go(i); });
