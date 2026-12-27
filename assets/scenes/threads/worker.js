@@ -1,0 +1,41 @@
+/* k-means with elastic threads. Every point has a thread to its nearest ball (this is step 2 of the algorithm). A thread pulls the harder the longer it is, and a ball comes to rest where all of its threads
+   pull equally in all directions: this place is the mean of its points (step 3). */
+"use strict";
+const VERSION = self.location.search;
+importScripts("../base.js" + VERSION, "../kit.js" + VERSION, "./look.js" + VERSION);
+const START = [[-1.2, 2.6], [0.6, 2.2], [1.6, 0.6], [-5.4, -2.2]], LAST = 5;
+/* What happens in every step: [seconds, assign or pull] */
+const TALE = [[], [[0.4, "assign"]], [[0.4, "pull"]], [[0.6, "assign"]], [[0.3, "pull"], [1.5, "assign"], [2.5, "pull"], [3.7, "assign"], [4.7, "pull"], [5.9, "assign"], [6.9, "pull"], [8.1, "assign"], [9.1, "pull"], [10.3, "assign"], [11.3, "pull"]], []];
+const D = (() => { const r = random(11), g = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.2832 * r()), P = []; for (const [n, x, y, sx, sy] of [[56, -4.3, 1.4, 0.95, 0.62], [44, -2.6, -1.9, 0.90, 0.50], [50, 2.0, 1.7, 0.95, 0.60], [40, 4.3, -1.3, 0.90, 0.62]]) for (let i = 0; i < n; i++) P.push([clamp(x + sx * g(), -6.8, 6.8), clamp(y + sy * g(), -3.0, 3.3), 0.26 + 0.20 * r(), r()]); return P; })();
+let balls = [], pts = [], jobs = [], time = 0, rest = 0, at = -1, held = -1, over = -1, dirty = true, geo = null, changed = 0, cells = null, auto = 0, told = false, rounds = 0;
+const near = (p, B) => { let k = 0, d = 1e9; B.forEach((b, i) => { const e = (p[0] - b[0]) ** 2 + (p[1] - b[1]) ** 2; if (e < d - 1e-12) { d = e; k = i; } }); return k; };
+const where = () => balls.map((b) => b.at.to), mean = (k) => { let x = 0, y = 0, n = 0; pts.forEach((q, i) => { if (q.k === k) { x += D[i][0]; y += D[i][1]; n++; } }); return n ? [x / n, y / n] : null; };
+function act(what, now = false) {
+  if (what === "assign") { changed = 0; const B = where(); pts.forEach((q, i) => { const k = near(D[i], B); if (k !== q.k) { changed++; q.old = q.k < 0 ? 0 : q.k; q.fade.set(q.k < 0 ? 0 : 1); q.fade.to = 0; q.k = k; q.grow.set(0); q.wait = now ? 0 : 0.25 * D[i][3]; } if (now) { q.grow.set(1); q.fade.set(0); q.wait = 0; } }); }
+  else balls.forEach((b, k) => { const m = mean(k); if (!m) return; b.moved = Math.hypot(m[0] - b.at.to[0], m[1] - b.at.to[1]); if (now) b.at.set(m); else b.at.to = m; });
+}
+function state(i) { balls = START.map((p) => ({ at: spring(p.slice(), { half: 0.20, bounce: 0.42 }), hot: spring(0, { half: 0.08 }), moved: 0 })); pts = D.map(() => ({ k: -1, old: 0, grow: spring(0, { half: 0.10 }), fade: spring(0, { half: 0.07 }), wait: 0 })); for (const [, w] of TALE.slice(0, i).flat()) act(w, true); jobs = []; auto = 0; held = -1; }
+const camera = () => { const a = G.W / G.H, far = 15, half = Math.max(7.35, 3.6 * a); return lens({ eye: [0, -far * 0.72, far * 0.69], at: [0, 0.05, 0.25], wide: half / far, high: half / far / a, near: 3, far: 60, w: Math.round(G.w * G.q), h: Math.round(G.h * G.q) }); };
+const still = () => balls.every((b) => Math.hypot(b.at.x[0] - b.at.to[0], b.at.x[1] - b.at.to[1]) < 0.03 && Math.hypot(...b.at.v) < 0.1);
+Scene({
+  longest: 0.04,
+  build() { Kit.start(); dice(); if (!cells) cells = spring(0, { half: 0.25 }); const vao = gl.createVertexArray(), a = gl.createBuffer(), b = gl.createBuffer(); gl.bindVertexArray(vao); [a, b].forEach((q, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, q); if (!i) gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(D.flat()), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(i, 1); }); gl.bindVertexArray(null); geo = { vao, b }; if (!balls.length) state(G.step); },
+  step(i, instant) { const now = instant || G.calm; if (now) { state(i); for (const [, w] of TALE[i]) act(w, true); } else { if (at !== i - 1 || jobs.length || i === 0) state(i); jobs = TALE[i].map(([t, w]) => ({ t, w })); } at = i; rest = 0; cells.to = i > 0 ? 1 : 0; if (now) cells.set(cells.to); },
+  pointer(p) {
+    if (G.step !== LAST) return; const c = camera(), g = c.ground(p.x, p.y, HIGH); let best = -1, d = 0.75; if (p.on || p.down) balls.forEach((b, i) => { const e = Math.hypot(b.at.x[0] - g[0], b.at.x[1] - g[1]); if (e < d) { d = e; best = i; } }); if (best !== over) { over = best; rest = 0; }
+    if (p.down && held < 0 && best >= 0) { held = best; auto = 0; } if (held >= 0 && p.down) { balls[held].at.set([clamp(g[0], -6.8, 6.8), clamp(g[1], -3, 3.3)]); act("assign"); rest = 0; } else if (held >= 0 || p.click) { if (held < 0) { const q = [clamp(g[0], -6.8, 6.8), clamp(g[1], -3, 3.3)], k = near(q, where()); balls[k].at.to = q; act("assign"); } held = -1; auto = 1; rounds = 0; told = false; jobs = [{ t: 0.9, w: "pull" }]; rest = 0; if (G.calm) { for (let k = 0; k < 40; k++) { act("pull", true); act("assign", true); rounds++; if (!changed) break; } auto = 0; tell(); } }
+  },
+  draw(dt) {
+    let on = false; for (const j of jobs) j.t -= dt; while (jobs.length && jobs[0].t <= 0) { const j = jobs.shift(); act(j.w); if (auto && j.w === "pull") { rounds++; jobs.push({ t: 0.95, w: "assign" }); } else if (auto) { if (changed) jobs.push({ t: 0.75, w: "pull" }); else { auto = 0; tell(); } } } if (jobs.length) on = true;
+    balls.forEach((b, i) => { if (b.at.go(dt)) on = true; b.hot.to = held === i ? 1 : over === i ? 0.6 : 0; if (b.hot.go(dt)) on = true; }); for (const q of pts) { if (q.k >= 0) { if (q.wait > 0) { q.wait -= dt; on = true; } else { q.grow.to = 1; if (q.grow.go(dt)) on = true; } } if (q.fade.go(dt)) on = true; } if (cells.go(dt)) on = true; if (held >= 0) on = true;
+    if (on) rest = 0; else rest += dt; const live = G.calm ? 0 : 1 - smooth(3, 6, rest); time += dt * live; if (live > 0) on = true;
+    const W = Math.round(G.w * G.q), H = Math.round(G.h * G.q), c = camera(), all = { ...c.set, uDice: dice(), uB: vec4s(balls.map((b) => [...b.at.x, 0.05 * Math.min(1, Math.hypot(...b.at.v) * 0.25), b.hot.x])), uTone: ["c1", "c3", "c4", "c6"].flatMap((k) => G.c[k]), uMoonDir: V.unit([-0.45, 0.25, 0.8]), uMoon: [0.50, 0.75, 1.0], uSky: [0.09, 0.16, 0.24], uPage: G.c.page, uTime: time, uCells: cells.x, uView: [W, H] }, main = target("light", W, H);
+    into(main); use(program("field", RAY_VS, FIELD_FS), all); full(); gl.bindBuffer(gl.ARRAY_BUFFER, geo.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts.flatMap((q) => [Math.max(q.k, 0), q.k < 0 ? 0 : clamp(q.grow.x), q.old, clamp(q.fade.x)])), gl.DYNAMIC_DRAW); gl.enable(gl.BLEND); gl.bindVertexArray(geo.vao);
+    gl.blendFunc(gl.ONE, gl.ONE); for (const old of [1, 0]) { use(program("thread", THREAD_VS, THREAD_FS), { ...all, uOld: old }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 30, POINTS); }
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); use(program("blade", BLADE_VS, BLADE_FS), all); gl.drawArraysInstanced(gl.TRIANGLES, 0, 12, POINTS); gl.bindVertexArray(empty); use(program("ball", BALL_VS, BALL_FS), all); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, BALLS); gl.disable(gl.BLEND);
+    Kit.w = W; Kit.h = H; Kit.main = main; Kit.show({ glow: 0.13, rim: 70, still: false }); return on;
+  },
+});
+const WORDS = ["", "one round", "two rounds", "three rounds", "four rounds", "five rounds", "six rounds", "seven rounds", "eight rounds", "nine rounds", "ten rounds"];
+function tell() { const s = pts.reduce((a, q, i) => { const b = balls[q.k].at.to; return a + (D[i][0] - b[0]) ** 2 + (D[i][1] - b[1]) ** 2; }, 0) / POINTS, best = tell.best || (tell.best = (() => { let m = 1e9; const r = random(3); for (let k = 0; k < 40; k++) { let B = Array.from({ length: BALLS }, () => D[Math.floor(r() * POINTS)].slice(0, 2)), A = []; for (let j = 0; j < 30; j++) { A = D.map((p) => near(p, B)); B = B.map((b, i) => { const q = D.filter((_, n) => A[n] === i); return q.length ? [0, 1].map((u) => q.reduce((t, p) => t + p[u], 0) / q.length) : b; }); } m = Math.min(m, D.reduce((t, p, n) => t + (p[0] - B[A[n]][0]) ** 2 + (p[1] - B[A[n]][1]) ** 2, 0) / POINTS); } return m; })()), n = WORDS[rounds] || `${rounds} rounds`;
+  postMessage({ type: "say", text: s < best * 1.04 ? `After ${n}, nothing changes any more, and every group has a ball of its own again.` : `After ${n}, nothing changes any more. But this is merely a local minimum: with another start, the threads would be shorter.` }); }

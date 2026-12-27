@@ -507,6 +507,7 @@ scene:
   street: 749395fbc4
   strings: 31c13fabea
   thread: a5cb15abfe
+  threads: 4d16184381
 parts:
   /assets/js/cutout-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
   /assets/js/floors-worker.js: ./spectral-lib.js?v=71ac0b64d2 ./stage-lib.js?v=20d1b80dbe
@@ -542,3 +543,4 @@ parts:
   street: ../base.js ../kit.js ./table.js ./drive.js ./car.js ./look.js ./story.js
   strings: ../base.js ./net.js ./look.js
   thread: ../base.js ../kit.js ./maze.js ./look.js
+  threads: ../base.js ../kit.js ./look.js
