@@ -494,6 +494,7 @@ scene:
   comets: 999569738a
   cuckoos: 10483f8392
   dam: 66edd38029
+  deltas: ed0faf7beb
   drain: 4abf42eee5
   drops: 78657b711e
   embers: 7a19cd2ea4
@@ -554,6 +555,7 @@ parts:
   comets: ../base.js ../kit.js ./night.js ./look.js
   cuckoos: ../base.js ../kit.js ./hash.js ./look.js
   dam: ../base.js ../kit.js ./flood.js ./look.js
+  deltas: ../base.js ../kit.js ./heaps.js ./look.js
   drain: ../base.js ../kit.js ./floor.js ./look.js
   drops: ../base.js ../kit.js ./tree.js ./look.js
   embers: ../base.js ../kit.js ./look.js
