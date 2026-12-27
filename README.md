@@ -168,6 +168,7 @@ Core figure architecture:
 - `assets/js/viz-core.js` — figure chrome, step playback controls (`←`/`→`, `Space`, `Home`/`End`), and synced code, output, and variable panels.
 - `assets/js/viz-kit.js` — `Board` scene primitives (cells, edges, labels, curves), UI controls, charts, point clouds, and off-main-thread WebGL 2 worker stage helpers.
 - `assets/js/viz-gpu.js` & `assets/js/gpu-worker.js` — shared WebGL 2 worker renderer backing standard figures. The underlying SVG stays mounted for hit-testing, print output, and automatic fallback when WebGL 2 is unavailable. Dedicated `*-worker.js` workers render bespoke 3D/GPU figures on their own `OffscreenCanvas`.
+- `assets/js/ahead.js` — prepares what comes next while the browser is idle: it mounts the figures further down, fetches all files of a worker at once (`parts` in `_data/assets.yml`), starts the next two large pictures, and fetches the next chapter from 60 % of the page on. It does nothing while the page scrolls or if the reader saves data. Chrome and Edge also prerender a chapter when the pointer rests on its link (the speculation rule in `_includes/head.html`), so figures wait for `prerenderingchange`.
 - `assets/js/home.js` & `assets/js/home-worker.js` — standalone interactive hero animation on the home page.
 
 ### Scenes

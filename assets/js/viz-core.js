@@ -436,6 +436,14 @@
       }
     }, { rootMargin: "600px 0px" });
     figs.forEach((f) => io.observe(f));
+    // In the pauses, ahead.js asks for the next figure below. A figure in a closed part of the page waits until it's opened.
+    const ahead = window.TiraAhead;
+    if (ahead) ahead.figure = () => {
+      const next = figs.find((f) => !f.dataset.mounted && f.getClientRects().length > 0 && f.getBoundingClientRect().bottom > 0);
+      if (!next) return false;
+      io.unobserve(next); mount(next);
+      return true;
+    };
     // Deep links into a page should not jump when figures above get mounted.
     if (location.hash) {
       let id = "";
@@ -448,6 +456,8 @@
 
   window.TiraViz = { register: (name, fn) => { registry[name] = fn; }, lang, h, s, esc, rich, curl, icon, Player, CodePanel, frame, reduced, registry, mount, onPaper };
 
-  if (document.readyState === "complete") start();
-  else document.addEventListener("DOMContentLoaded", start, { once: true });
+  /* A page that the browser builds in the background (the speculation rule in _includes/head.html) begins with its figures when it's shown. */
+  const begin = () => (document.prerendering ? document.addEventListener("prerenderingchange", start, { once: true }) : start());
+  if (document.readyState === "complete") begin();
+  else document.addEventListener("DOMContentLoaded", begin, { once: true });
 })();

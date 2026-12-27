@@ -51,6 +51,10 @@
       document.addEventListener("visibilitychange", () => this.show());
       K.reduced.addEventListener("change", () => { this.send({ type: "calm", on: K.reduced.matches }); if (K.reduced.matches) this.player.pause(); });
       this.fit();
+      this.url = `${base}${this.meta.id}/worker.js?v=${this.version}`;
+      /* ahead.js may load it earlier, but not beyond the place from where its memory is given back. */
+      const close = () => ui.stage.getBoundingClientRect().top < 3.6 * window.innerHeight;
+      if (window.TiraAhead) window.TiraAhead.stage({ el: ui.stage, url: this.url, parts: fig.dataset.parts, start: () => { this.asked = performance.now(); this.load(); }, state: () => (this.gone || this.ready || !close() ? 2 : this.worker ? 1 : 0) });
     }
 
     send(m, move) { if (this.worker) this.worker.postMessage(m, move || []); }
@@ -95,7 +99,8 @@
       if (this.worker || this.gone || root.dataset.scenes === "off") return;
       const c = (this.canvas = K.h("canvas", { "aria-hidden": "true" })), calm = K.reduced.matches, begins = this.first && !!this.meta.opens && !calm && !this.player.touched;
       this.ui.stage.append(c); this.size = null; this.waits = begins; this.fit();
-      this.worker = new Worker(`${base}${this.meta.id}/worker.js?v=${this.version}`);
+      if (window.TiraAhead) window.TiraAhead.bring(this.url, this.fig.dataset.parts);
+      this.worker = new Worker(this.url);
       this.worker.addEventListener("error", (e) => { e.preventDefault(); this.fail(e.message); });
       this.worker.addEventListener("message", ({ data: m }) => this.hear(m));
       const off = c.transferControlToOffscreen(), { w, h, dpr } = this.size;
@@ -174,6 +179,7 @@
     }
     tidy();
   }
-  if (document.readyState === "complete") start();
-  else document.addEventListener("DOMContentLoaded", start, { once: true });
+  const begin = () => (document.prerendering ? document.addEventListener("prerenderingchange", start, { once: true }) : start());
+  if (document.readyState === "complete") begin();
+  else document.addEventListener("DOMContentLoaded", begin, { once: true });
 })();

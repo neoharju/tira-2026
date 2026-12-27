@@ -1183,6 +1183,7 @@ class Figure {
   ripple(spec) {
     if (this.ripples.length < 6 && spec.w * spec.h > 260) this.ripples.push({ x: spec.x, y: spec.y, r: Math.max(spec.w, spec.h) * 0.5, t: 0.001, c: spec.stroke && spec.stroke[3] > 0.5 ? spec.stroke : spec.fill });
   }
+  get filled() { return this.items.size + this.meshes.size + this.clouds.size + this.dials.size > 0; }
   // Bit 1: needs another frame. Bit 2: scene state changed (cannot reuse static look targets).
   step(dt) {
     let moving = false, changed = false;
@@ -1589,7 +1590,7 @@ function draw(fig, now, flowOnly = false) {
 
 function present(fig, w, h) {
   fig.cx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
-  if (!fig.shown && fig.items.size + fig.meshes.size + fig.clouds.size + fig.dials.size > 0) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
+  if (!fig.shown && fig.filled) { fig.shown = true; post({ type: "drawn", id: fig.id }); }
 }
 
 function frame(ms) {
@@ -1597,15 +1598,17 @@ function frame(ms) {
   if (lost || !gl || !theme || !fontsReady) return;
   const now = ms / 1000, dt = Math.min(0.05, last ? now - last : 0.016);
   const t0 = performance.now();
-  let again = false, drew = false;
+  let again = false, drew = false, next = null;      // next: a figure outside the window that has no picture yet
   for (const fig of figures.values()) {
-    if (!fig.visible || !fig.w || !fig.h) continue;
+    if (!fig.w || !fig.h) continue;
+    if (!fig.visible) { if (!fig.shown && fig.dirty && fig.filled && !next) next = fig; continue; }
     const st = fig.step(dt);
     const fullRedraw = fig.dirty || (st & 2) !== 0;
     const againFig = (st & 1) !== 0;
     if (fullRedraw || againFig) { fig.dirty = false; draw(fig, now, !fullRedraw); drew = true; }
     if (againFig) again = true;
   }
+  if (next && !drew) { next.step(dt); next.dirty = false; draw(next, now); }      // it's there when the reader comes, and it never disturbs a motion
   if (drew) {
     stats.frames++;
     stats.cpu.add(performance.now() - t0);
@@ -1614,7 +1617,7 @@ function frame(ms) {
   }
   last = again ? now : 0;
   if (!again) stats.lastFrame = 0;
-  if (again) loop();
+  if (again || next) loop();
 }
 function loop() {
   if (looping) return;

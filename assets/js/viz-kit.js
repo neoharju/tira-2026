@@ -958,7 +958,8 @@
     own.append(canvas, hit);
     host.append(own);
 
-    let worker = null, alive = true, visible = false, active = true, lastW = 0, lastH = 0, lastDpr = 0;
+    let worker = null, alive = true, near = false, visible = false, early = false, active = true, lastW = 0, lastH = 0, lastDpr = 0;
+    const pictured = () => canvas.style.opacity === "1";
     const queue = [];
     const pendingStats = new Map();
     const regKey = id || `${fig.dataset.viz || "fig"}-${Math.random().toString(36).slice(2, 6)}`;
@@ -995,8 +996,9 @@
       lastW = rw; lastH = rh; lastDpr = dpr;
       worker.postMessage({ type: "size", w: rw, h: rh, dpr, phone: fig.clientWidth < 560 });
     };
+    /* It draws while we see it. Before that, it only draws its first picture, when it's near or when ahead.js asks for it. */
     const syncVis = () => {
-      if (worker && alive) worker.postMessage({ type: "visible", on: active && visible && !document.hidden });
+      if (worker && alive) worker.postMessage({ type: "visible", on: active && !document.hidden && (visible || ((near || early) && !pictured())) });
     };
 
     const fail = (why) => {
@@ -1016,6 +1018,7 @@
     const boot = () => {
       if (worker || !alive) return;
       try {
+        if (window.TiraAhead) window.TiraAhead.bring(url);
         worker = new Worker(url);
         const off = canvas.transferControlToOffscreen();
         worker.onerror = (e) => { e.preventDefault(); fail(e.message || "worker error"); };
@@ -1029,6 +1032,7 @@
           if (m.type === "drawn") {
             canvas.style.opacity = 1;
             if (active) host.classList.add("has-worker-gpu");
+            syncVis();
             if (onReady) onReady();
           }
           if (onMessage) onMessage(m);
@@ -1044,14 +1048,14 @@
       }
     };
 
+    if (window.TiraAhead) {
+      window.TiraAhead.stage({ el: own, url: String(url), start: () => { early = true; if (active) boot(); }, state: () => (!alive || !active || pictured() ? 2 : worker ? 1 : 0) });
+    }
     const ro = new ResizeObserver(() => syncSize());
     ro.observe(own);
-    const io = new IntersectionObserver((es) => {
-      visible = es[es.length - 1].isIntersecting;
-      if (visible && active && !worker) boot();
-      else syncVis();
-    }, { rootMargin: "240px 0px" });
-    io.observe(own);
+    const watch = (margin, seen) => new IntersectionObserver((es) => { seen(es[es.length - 1].isIntersecting); syncVis(); }, { rootMargin: margin }).observe(own);
+    watch("240px 0px", (on) => { near = on; if (near && active) boot(); });
+    watch("40px 0px", (on) => { visible = on; });
     document.addEventListener("visibilitychange", syncVis);
     reduced.addEventListener("change", () => { if (worker && alive) worker.postMessage({ type: "calm", on: reduced.matches }); });
     let lastDark = document.documentElement.classList.contains("dark");
@@ -1070,9 +1074,9 @@
       setActive(on) {
         active = !!on;
         own.hidden = !active;
-        host.classList.toggle("has-worker-gpu", alive && active && canvas.style.opacity === "1");
+        host.classList.toggle("has-worker-gpu", alive && active && pictured());
         if (active) {
-          if (visible && !worker) boot();
+          if (near && !worker) boot();
           else { lastW = lastH = 0; syncSize(); }
         }
         syncVis();

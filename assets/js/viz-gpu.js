@@ -133,6 +133,7 @@
   }
   function start() {
     if (worker) return;
+    if (window.TiraAhead) window.TiraAhead.bring(script.dataset.worker, script.dataset.parts);
     try { worker = new Worker(script.dataset.worker); } catch (e) { fail(e.message); return; }
     worker.onerror = (e) => fail(e.message || "the worker did not start");
     worker.onmessage = ({ data: m }) => {

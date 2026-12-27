@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Writes _data/assets.yml and keeps ?v=<hash> cache-busters synchronized for
 every stylesheet, script, KaTeX asset, Web Worker URL, and importScripts() call.
+It also lists the files that each worker imports, and it keeps the hash of the
+speculation rule in _includes/head.html up to date.
 A scene in assets/scenes has one hash for all of its files and for the shared
 files of the scenes, because its worker gives its own version to each file that
 it imports.
@@ -11,6 +13,7 @@ it imports.
 Run this script after changing files in assets/js, assets/css, assets/katex, or
 assets/scenes, or after adding a figure or a scene, then commit the result.
 """
+import base64
 import hashlib
 import pathlib
 import re
@@ -56,6 +59,12 @@ def rewrite_worker_urls(text: str, hashes: dict[str, str]) -> str:
     return WORKER_URL_RE.sub(repl, text)
 
 
+def worker_parts(text: str) -> str:
+    """The files that a worker imports, so that a page can ask for all of them at once (assets/js/ahead.js)."""
+    calls = re.findall(r"importScripts\(([^)]*)\)", text)
+    return " ".join(name for call in calls for name in re.findall(r'"([^"]+\.js(?:\?[^"]*)?)"', call))
+
+
 def scene_hashes() -> dict[str, str]:
     shared = sorted(scenes_dir.glob("*.js"))
     hashes = {}
@@ -72,8 +81,20 @@ def scene_hashes() -> dict[str, str]:
     return hashes
 
 
+def rule_hash(text: str) -> str:
+    """The page head with the hash of its speculation rule in the Content-Security-Policy."""
+    rule = re.search(r'<script type="speculationrules">(.*?)</script>', text, re.S)
+    if not rule:
+        return text
+    digest = base64.b64encode(hashlib.sha256(rule.group(1).encode()).digest()).decode()
+    return re.sub(r"'sha256-[^']*'", f"'sha256-{digest}'", text)
+
+
 def main() -> None:
     check = "--check" in sys.argv
+    head = root / "_includes/head.html"
+    old_head = head.read_text()
+    new_head = rule_hash(old_head)
     js_files = sorted(js_dir.glob("*.js"))
     contents = {p.name: p.read_text() for p in js_files}
     updated: dict[str, str] = {}
@@ -122,6 +143,9 @@ def main() -> None:
     scenes = scene_hashes()
     lines.append("scene:")
     lines += [f"  {name}: {h}" for name, h in scenes.items()]
+    lines.append("parts:")
+    lines += [f"  /assets/js/{name}: {parts}" for name, text in sorted(contents.items()) if name.endswith("-worker.js") and (parts := worker_parts(text))]
+    lines += [f"  {name}: {worker_parts((scenes_dir / name / 'worker.js').read_text())}" for name in scenes]
     text = "\n".join(lines) + "\n"
 
     target = root / "_data/assets.yml"
@@ -129,6 +153,8 @@ def main() -> None:
         stale = [f"assets/js/{name}" for name in sorted(updated)]
         if not target.exists() or target.read_text() != text:
             stale.append("_data/assets.yml")
+        if new_head != old_head:
+            stale.append("_includes/head.html")
         if stale:
             sys.exit(f"asset hashes are out of date ({', '.join(stale)}): run python3 _scripts/asset-data.py and commit")
         print(f"asset hashes and _data/assets.yml are up to date ({len(assets)} assets, {len(seen)} figures, {len(scenes)} scenes)")
@@ -136,6 +162,8 @@ def main() -> None:
         for name, new_text in updated.items():
             (js_dir / name).write_text(new_text)
         target.write_text(text)
+        if new_head != old_head:
+            head.write_text(new_head)
         print(f"wrote {target.relative_to(root)}: {len(assets)} assets, {len(seen)} figures, {len(scenes)} scenes ({len(updated)} JS URLs updated)")
 
 
