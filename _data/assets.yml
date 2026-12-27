@@ -516,6 +516,7 @@ scene:
   pendulums: 089cef60f3
   petals: 10301d0faa
   ploughs: 65cda0faf9
+  points: 0d7ca9e87f
   river: 66a0667d28
   sieves: b7c89eabc3
   spores: 9b06bdf9ba
@@ -569,6 +570,7 @@ parts:
   pendulums: ../base.js ../kit.js ./swing.js ./look.js
   petals: ../base.js ../kit.js ./ring.js ./look.js
   ploughs: ../base.js ../kit.js ./plan.js ./look.js
+  points: ../base.js ../kit.js ./line.js ./look.js
   river: ../base.js ./net.js ./shaders.js
   sieves: ../base.js ../kit.js ./stones.js ./machine.js ./roll.js ./story.js ./shape.js ./look.js
   spores: ../base.js ../kit.js ./net.js ./look.js
