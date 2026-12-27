@@ -497,6 +497,7 @@ scene:
   drops: 78657b711e
   embers: 7a19cd2ea4
   fern: 615f5a7b52
+  fireflies: 84a593dec3
   floes: d54b6a8ea1
   fold: 290a5e332d
   fuses: fc24d0e26e
@@ -555,6 +556,7 @@ parts:
   drops: ../base.js ../kit.js ./tree.js ./look.js
   embers: ../base.js ../kit.js ./look.js
   fern: ../base.js ../kit.js ./rule.js ./look.js
+  fireflies: ../base.js ../kit.js ./means.js ./look.js
   floes: ../base.js ../kit.js ./story.js ./land.js ./water.js ./ice.js ./trace.js
   fold: ../base.js ./paper.js ./story.js ./bake.js ./look.js
   fuses: ../base.js ../kit.js ./plan.js ./look.js
