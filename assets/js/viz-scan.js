@@ -22,7 +22,7 @@
 
   register("warp-loads", (fig) => {
     const LANES = 32, SECTORS = 40, VALUES = 8 * SECTORS;
-    const ui = frame(fig, { title: "Which sectors does a warp load?" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 420 : 374;
+    const ui = frame(fig, { title: "The sectors that a warp loads" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 420 : 374;
     const board = new Board(ui, W, H), show = facts(ui.stage);
     // The lanes, the memory with rows of 4 or 8 sectors, and the place for the sectors that arrive.
     const PL = small ? 12.9 : 25.8, X0 = small ? 8.6 : 17, LY = small ? 32 : 40, lane = (i) => X0 + PL * (i + 0.5);
@@ -70,25 +70,26 @@
       last = f;
       const bytes = 32 * need.length;
       show([["sectors", got ? need.length : "?"], [small ? "bytes" : "bytes loaded", got ? comma(bytes) : "?"], [small ? "used" : "used by the lanes", got ? percent((4 * users.size) / bytes) : "?"]]);
-      ui.setCaption(words(f, need.length, users.size));
+      ui.setCaption(words(f));
       if (sliders && f.d) { sliders.d.set(f.d); sliders.s.set(f.s); [distance, first] = [f.d, f.s]; }
     }
-    function words({ a, d, s, got, kind }, n, used) {
-      if (over && over.lane != null) return `Lane ${over.lane} loads \`a[${a[over.lane]}]\`, and this value is in sector ${a[over.lane] >> 3}.`;
-      if (over) { const who = range(LANES).filter((i) => a[i] >> 3 === over.sector); return who.length ? `Sector ${over.sector} has the values ${8 * over.sector} to ${8 * over.sector + 7}. ${who.length === 1 ? `Only lane ${who[0]} needs something from it` : `${who.length} lanes need something from it`}, and the warp loads it once.` : `No lane needs anything from sector ${over.sector}, so the warp doesn't load it.`; }
-      if (!got) return "Each lane needs one `float`. First, the hardware finds out in which sectors these 32 values are.";
-      if (kind === "random") return `These are random addresses among the 320 values. They are in **${n} different sectors**, so most of what the warp loads isn't used.`;
-      if (kind === "same") return "All lanes load the same value, so the warp needs only **one sector**.";
-      if (kind === "mixed") return `The lanes load the same values in another order. It's still **${plural(n, "sector")}**, because the order of the lanes doesn't matter.`;
-      if (kind === "own") return `The 32 lanes use ${plural(used, "value")} from **${plural(n, "sector")}** now.`;
+    function words({ a, d, s, got, kind }) {
+      const n = new Set(a.map((q) => q >> 3)).size, used = new Set(a).size;
+      if (over && over.lane != null) return `Lane ${over.lane} loads \`a[${a[over.lane]}]\`, which is in sector ${a[over.lane] >> 3}.`;
+      if (over) { const who = range(LANES).filter((i) => a[i] >> 3 === over.sector), its = `the values ${8 * over.sector} to ${8 * over.sector + 7}`; return who.length > 1 ? `Sector ${over.sector} contains ${its}. The warp loads this sector **only once**, although ${who.length} lanes need something from it.` : who.length ? `Sector ${over.sector} contains ${its}. Only lane ${who[0]} needs something from this sector, but the warp must load all of it.` : `No lane needs anything from sector ${over.sector}, and the warp doesn't load it.`; }
+      if (!got) return "Every lane loads one `float`. The hardware first finds out which sectors contain these 32 values.";
+      if (kind === "random") return `These are random addresses among the 320 values. They're spread over **${n} sectors**, and most of what the warp loads is never used.`;
+      if (kind === "same") return "All lanes load the same value. This only requires **a single sector**.";
+      if (kind === "mixed") return `The lanes load the same values in another order. The warp still needs **${plural(n, "sector")}**, since the order of the lanes doesn't matter.`;
+      if (kind === "own") return `Now the 32 lanes use ${plural(used, "value")} from **${plural(n, "sector")}**.`;
       const from = s ? ` from \`a[${s}]\` on` : "";
-      if (d === 1) return a[0] % 8 ? `The lanes load 32 neighbours${from}. This isn't the beginning of a sector, so the warp needs a part of a **fifth sector**, and it has to load all of it.` : `The lanes load 32 neighbours${from}. They are in **4 sectors**, and the warp uses all bytes of them.`;
-      if (d >= 8) return "Each value is in a different sector now. The warp loads **1,024 bytes**, and the lanes use only 128 of them.";
-      return `The lanes load every ${["second", "third", "fourth", "fifth", "sixth", "seventh"][d - 2]} value${from}. The values between them are loaded too, because the memory only gives us whole sectors.`;
+      if (d === 1) return a[0] % 8 ? `The lanes load 32 neighbours${from}. Since this isn't the beginning of a sector, the warp must also load a **fifth sector**, although it only uses a part of it.` : `The lanes load 32 neighbours${from}, which fill exactly **4 sectors**. This is the best case: the warp uses every byte that it loads.`;
+      if (d >= 8) return "Now every value is in a sector of its own. The warp loads **1,024 bytes**, of which the lanes only use 128.";
+      return `The lanes only need every ${["second", "third", "fourth", "fifth", "sixth", "seventh"][d - 2]} value${from}. The values in between are loaded as well, since the memory only delivers **whole sectors**.`;
     }
     const scene = (d, s, more) => ({ a: steps(d, s), d, s, got: true, ...more });
     const FILM = [scene(1, 0, { got: false, hold: 1.5 }), scene(1, 0, { hold: 1.6 }), scene(1, 1, { hold: 1.5 }), scene(2, 0), scene(4, 0), scene(8, 0, { hold: 2 })];
-    player = film(fig, FILM, 2300, draw);
+    player = film(fig, FILM, 2300, draw, words);
     // A change by the reader. The film stops, and the lines go to their new values.
     function mine(f) { over = null; player.touched = true; player.pause(); draw(f, false); }
     const own = (a, kind) => mine({ a, got: true, kind }), T = tools(ui);
@@ -125,7 +126,7 @@
   register("transpose-tile", (fig) => {
     const WIDE = 96, TALL = 64, N = WIDE * TALL, WARPS = N / 32, ROWS = 16;
     let view = "simple", player = null, over = null, last = null;
-    const ui = frame(fig, { title: "From rows to columns", tabs: [["simple", "One thread for each element"], ["tiles", "Tiles"]], tab: view, onTab: (v) => { view = v; over = null; replay(player, films[v]); } });
+    const ui = frame(fig, { title: "The transpose of a matrix", tabs: [["simple", "One thread for each element"], ["tiles", "Tiles"]], tab: view, onTab: (v) => { view = v; over = null; replay(player, films[v]); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 470 : 398, board = new Board(ui, W, H), show = facts(ui.stage);
     const P = small ? 2.25 : 3.5, Q = small ? 3.5 : 5;      // the distance between two points: in the matrices, and in the tile
     const IN = small ? [10, 36] : [14, 88], OUT = small ? [276, 36] : [622, 32], TILE = small ? [54, 232] : [405, 120], BARS = small ? { x: 112, y: 398, w: 262, dy: 26 } : { x: 124, y: 346, w: 400, dy: 27 };
@@ -202,29 +203,29 @@
     const S0 = { view: "simple" }, T0 = { view: "tiles", rows: 0, cols: 0 };
     const films = {
       simple: [
-        { ...S0, loaded: 0, stored: 0, hold: 1.5, words: "Each thread copies one element of the matrix, and each point is an element. Its colour shows its row in the input." },
-        { ...S0, loaded: 1, stored: 0, lit: [[run(0), 0]], hold: 1.6, words: "The first warp loads 32 neighbours of a row, and these are in **4 sectors**." },
-        { ...S0, loaded: 1, stored: 1, lit: [[run(0), 0], [run(0), 2]], hold: 2.2, words: "In the output, the same elements are in 32 different rows. The warp has to store them into **32 sectors**." },
-        ...range(8, (i) => ({ ...S0, loaded: 24 * (i + 1), stored: 24 * (i + 1), words: "The other warps do the same. Each of them loads 4 sectors and stores into 32." })),
-        { ...S0, loaded: WARPS, stored: WARPS, hold: 2, words: "Now the output is complete. The stores needed eight times as many sectors as the loads, and together it's **6,912 sectors**." },
+        { ...S0, loaded: 0, stored: 0, hold: 1.5, words: "Every point is an element of the matrix, which is copied by its own thread. The colour shows the row of the element in the input." },
+        { ...S0, loaded: 1, stored: 0, lit: [[run(0), 0]], hold: 1.6, words: "The first warp loads 32 neighbours of a row, which are in **4 sectors**." },
+        { ...S0, loaded: 1, stored: 1, lit: [[run(0), 0], [run(0), 2]], hold: 2.2, words: "In the output, the same elements belong to 32 different rows. The warp must therefore store them into **32 sectors**." },
+        ...range(8, (i) => ({ ...S0, loaded: 24 * (i + 1), stored: 24 * (i + 1), words: "All of the other warps do the same: they load from 4 sectors and store into 32." })),
+        { ...S0, loaded: WARPS, stored: WARPS, hold: 2, words: "The output is complete. The stores required eight times as many sectors as the loads, which amounts to **6,912 sectors** in total." },
       ],
       tiles: [
-        { ...T0, t: 0, hold: 1.5, words: "Here, a block takes a tile of 32 \u00d7 32 elements. Its shared memory is still empty." },
-        { ...T0, t: 0, rows: 1, lit: [[tileRow(0, 0), 0]], hold: 1.6, words: "A warp copies one row of the tile into the shared memory. These are 32 neighbours, so it loads **4 sectors**." },
-        { ...T0, t: 0, rows: 32, gate: "wait", time: 2.2, hold: 1.7, words: "The other rows follow. All threads wait at the barrier until the tile is complete." },
-        { ...T0, t: 0, rows: 32, cols: 1, gate: "open", lit: [[tileCol(0, 0), 2]], hold: 1.9, words: "Then a warp reads one column of the tile. In the output, this is a part of a row, so the warp stores into only **4 sectors**." },
-        { ...T0, t: 0, rows: 32, cols: 32, gate: "open", time: 2, hold: 1.4, words: "The other columns become rows of the output, too." },
-        ...range(5, (i) => [{ ...T0, t: i + 1, rows: 32, gate: "wait", time: 1.1, hold: 0.8, words: "The other blocks do the same with their tiles. On a GPU, many of them run at the same time." }, { ...T0, t: i + 1, rows: 32, cols: 32, gate: "open", time: 1.1, hold: 0.8, words: "The other blocks do the same with their tiles. On a GPU, many of them run at the same time." }]).flat(),
-        { ...T0, t: 6, hold: 2, words: "The loads needed 768 sectors, as before, and the stores needed only 768 as well. Together it's **1,536 sectors**." },
+        { ...T0, t: 0, hold: 1.5, words: "This time, a block takes care of a tile of 32 \u00d7 32 elements. Its shared memory is still empty." },
+        { ...T0, t: 0, rows: 1, lit: [[tileRow(0, 0), 0]], hold: 1.6, words: "A warp copies a row of the tile into the shared memory. For these 32 neighbours, it only loads **4 sectors**." },
+        { ...T0, t: 0, rows: 32, gate: "wait", time: 2.2, hold: 1.7, words: "The other rows follow. All threads wait at the barrier, since the tile must be complete before we go on." },
+        { ...T0, t: 0, rows: 32, cols: 1, gate: "open", lit: [[tileCol(0, 0), 2]], hold: 1.9, words: "Then a warp reads a column of the tile. In the output, these elements are neighbours in a row, which means that the warp only stores into **4 sectors**." },
+        { ...T0, t: 0, rows: 32, cols: 32, gate: "open", time: 2, hold: 1.4, words: "The other columns become rows of the output as well." },
+        ...range(5, (i) => [{ ...T0, t: i + 1, rows: 32, gate: "wait", time: 1.1, hold: 0.8, words: "The other blocks do the same with their own tiles. On a real GPU, many of these blocks run at the same time." }, { ...T0, t: i + 1, rows: 32, cols: 32, gate: "open", time: 1.1, hold: 0.8, words: "The other blocks do the same with their own tiles. On a real GPU, many of these blocks run at the same time." }]).flat(),
+        { ...T0, t: 6, hold: 2, words: "The loads took 768 sectors as before, but the stores didn't take more than that this time. In total, we need **1,536 sectors** rather than 6,912." },
       ],
     };
-    player = film(fig, films.simple, 1500, draw);
+    player = film(fig, films.simple, 1500, draw, (f) => f.words);
     board.pick(() => {});
     board.hover((k, moved) => {
       const m = /^([io])(\d+)$/.exec(k);
       if (!m || moved === false) return;
       const w = +m[2], tiles = view === "tiles", set = m[1] === "i" ? run(w) : tiles ? range(32, (i) => ((w % 2) * 32 + i) * WIDE + (w >> 1)) : run(w), n = [sectorsIn(set, 0).length, sectorsIn(set, 2).length];
-      over = { set, words: !tiles ? `A warp copies these 32 elements. They are in **${n[0]} sectors** of the input and in **${n[1]} sectors** of the output.` : m[1] === "i" ? `A warp copies these 32 elements from **${n[0]} sectors** into a row of its tile. In the output, each of them is in another row.` : `A warp reads these 32 elements from a column of its tile, and stores them into **${n[1]} sectors**. In the input, each of them is in another row.` };
+      over = { set, words: !tiles ? `A warp copies these 32 elements. They're in **${n[0]} sectors** of the input, but in **${n[1]} sectors** of the output.` : m[1] === "i" ? `A warp copies these 32 elements from **${n[0]} sectors** into a row of its tile. In the output, all of them are in different rows.` : `A warp reads these 32 elements from a column of its tile and stores them into **${n[1]} sectors**. In the input, all of them are in different rows.` };
       player.touched = true; player.pause();
       draw(last, true);
     });
@@ -244,7 +245,7 @@
   register("banks", (fig) => {
     const N = 33 * 32, PACE = 0.105;
     let view = "32", read = "col", player = null, pick = null, kTool = null, k = 16;
-    const ui = frame(fig, { title: "One value from each bank at a time", tabs: [["32", "32 columns"], ["33", "33 columns"], ["k", "Several values"]], tab: view, onTab: (v) => { view = v; tools_(); replay(player, films[v]); } });
+    const ui = frame(fig, { title: "A tile and its 32 banks", tabs: [["32", "32 columns"], ["33", "33 columns"], ["k", "Several values"]], tab: view, onTab: (v) => { view = v; tools_(); replay(player, films[v]); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 552 : 396, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 17, y: 28, dx: 12.4, dy: 5.4 } : { x: 46, y: 34, dx: 17.2, dy: 7.5 }, HEAD = G.y + 33 * G.dy + (small ? 14 : 18), LANES = HEAD + (small ? 54 : 52), bankX = (b) => G.x + G.dx * (b + 0.5);
     const T = small ? { x: 19, y: 346, d: 5.7 } : { x: 648, y: 62, d: 5.9 }, C = small ? { x: 230, y: 358 } : { x: 648, y: 290 }, BAR = small ? { x: 19, y: 350, w: 392, h: 116 } : { x: 648, y: 84, w: 196, h: 150 };
@@ -295,7 +296,7 @@
       board.draw(L, instant);
       const sample = f.view === "k" ? `5 \u00b7 ${f.k}` : f.read === "row" ? `(${f.view} \u00b7 ${f.at} + 5)` : `(${f.view} \u00b7 5 + ${f.at})`;
       show([["different banks", go ? R.banks : "?"], ["the bank for lane 5", go ? nb(`${sample} % 32 = ${R.a[5] % 32}`) : "?"]]);
-      ui.setCaption(f.words || words(f, R));
+      ui.setCaption(say(f));
       if (pick) { pick.set(f.read || read); if (f.k) kTool.set(f.k); }
       if (f.read) read = f.read;
       if (f.k) k = f.k;
@@ -323,18 +324,22 @@
         if (q === 1 || q % 8 === 0 || now) text(`x${q}`, x, base + 13, String(q), { a: "middle", c: now ? "is-num" : "is-tick", f: now ? 12 : 10.5, o: now || Math.abs(q - f.k) > 2 ? 1 : 0 });
       }
     }
-    function words(f, R) {
-      if (f.view === "k") return R.steps === 1 ? `Each thread has ${plural(f.k, "value")}, so the lanes are ${f.k === 1 ? "next to each other" : `${f.k} places apart`}. They use **all 32 banks**, and the load takes one step.` : R.banks === 1 ? `The lanes are ${f.k} places apart, so all of them read from **the same bank**. The load takes ${R.steps} steps.` : `The lanes are ${f.k} places apart, and they use only **${R.banks} of the 32 banks**. The load takes ${R.steps} steps.`;
-      if (f.read === "row") return `The warp reads row ${f.at}. Its elements are next to each other in the memory, so they are in **32 different banks**, and all of them come in one step.`;
-      return f.view === "32" ? `The warp reads column ${f.at}. All of its elements are in **bank ${f.at}**, and this bank gives only one value in each step. The last lane gets its value in step 32.` : `The warp reads column ${f.at}. In the memory, its elements are on a slanted line now, and so they are in **32 different banks**. All of them come in one step.`;
+    function say(f) {
+      if (f.words) return f.words;
+      if (f.view === "k") {
+        const lanes = range(32, (l) => l * f.k), used = new Set(lanes.map((a) => a % BANKS)).size, most = Math.max(...bankSteps(lanes)), apart = f.k === 1 ? "next to each other" : `${f.k} places apart`;
+        return most === 1 ? `With ${plural(f.k, "value")} for every thread, the lanes are ${apart}. They now use **all 32 banks**, and the load takes a single step.` : used === 1 ? `The lanes are ${apart}, which means that all of them read from **the same bank**. The load takes ${most} steps.` : `The lanes are ${apart} and only use **${used} of the 32 banks**. The load therefore takes ${most} steps.`;
+      }
+      if (f.read === "row") return `The warp reads row ${f.at}. Its elements are next to each other in the memory and therefore in **32 different banks**, which deliver all of them in one step.`;
+      return f.view === "32" ? `The warp reads column ${f.at}. All of its elements are in **bank ${f.at}**, which only delivers one value at a time. The last lane must wait until step 32.` : `The warp reads column ${f.at}. Its elements now lie on a slanted line through **32 different banks**, which deliver all of them in one step.`;
     }
     const hold = (steps) => (steps * PACE + 2.4) / 1.6;
     const films = {
-      32: [{ view: "32", phase: "look", read: "row", at: 6, hold: 1.7, words: "A tile of 32 \u00d7 32 elements in the shared memory. An element has the same colour in both pictures, and each column of the tile lies in one bank." }, { view: "32", phase: "read", read: "row", at: 6, hold: hold(1) }, { view: "32", phase: "read", read: "col", at: 6, hold: hold(32) }],
-      33: [{ view: "32", phase: "look", read: "col", at: 6, hold: 1.2, words: "This is the tile with 32 columns again. Each column lies in one bank." }, { view: "33", phase: "look", read: "col", at: 6, hold: 1.9, words: "Now each row is one element longer. So each row begins one bank further to the right than the row before it, and the columns become slanted." }, { view: "33", phase: "read", read: "col", at: 6, hold: hold(1) }, { view: "33", phase: "read", read: "row", at: 6, hold: hold(1), words: "A row still goes through 32 different banks. So with the additional column, rows and columns are both fast." }],
-      k: [{ view: "k", phase: "look", k: 16, hold: 1.8, words: "Here, each thread adds up 16 neighbours, and the values of a thread have one colour. All lanes begin at the same time, each with its first value." }, { view: "k", phase: "read", k: 16, hold: hold(16) }, { view: "k", phase: "read", k: 15, hold: hold(1) }],
+      32: [{ view: "32", phase: "look", read: "row", at: 6, hold: 1.7, words: "This is a tile of 32 \u00d7 32 elements in the shared memory. An element has the same colour in both pictures. Every column of the tile lies in a single bank." }, { view: "32", phase: "read", read: "row", at: 6, hold: hold(1) }, { view: "32", phase: "read", read: "col", at: 6, hold: hold(32) }],
+      33: [{ view: "32", phase: "look", read: "col", at: 6, hold: 1.2, words: "Here's the tile with 32 columns again, where every column lies in a single bank." }, { view: "33", phase: "look", read: "col", at: 6, hold: 1.9, words: "Now every row is one element longer. A row therefore begins one bank further to the right than the row before it, and the columns **become slanted**." }, { view: "33", phase: "read", read: "col", at: 6, hold: hold(1) }, { view: "33", phase: "read", read: "row", at: 6, hold: hold(1), words: "A row still goes through 32 different banks. With the additional column, rows and columns are **both fast**." }],
+      k: [{ view: "k", phase: "look", k: 16, hold: 1.8, words: "Here, every thread adds up 16 neighbours, which have the same colour. All lanes start at the same time with the first of their values." }, { view: "k", phase: "read", k: 16, hold: hold(16) }, { view: "k", phase: "read", k: 15, hold: hold(1) }],
     };
-    player = film(fig, films[32], 1600, draw);
+    player = film(fig, films[32], 1600, draw, say);
     const B = tools(ui), mine = (f) => swap(player, [{ ...f, phase: "look", hold: 0.7, words: undefined }, { ...f, hold: 2 }]);
     pick = B.toggle("The warp reads", [["row", "A row"], ["col", "A column"]], read, (v) => { read = v; mine({ view, phase: "read", read, at: 6 }); });
     kTool = B.slider("Values for each thread", { min: 1, max: 33, value: k }, (v) => { k = v; mine({ view: "k", phase: "read", k }); });
@@ -361,7 +366,7 @@
     for (const i of order) prefix.push(prefix[prefix.length - 1] + values[i]);
 
     let view = "tree", player = null;
-    const ui = frame(fig, { title: "How 8,192 values become one sum", tabs: [["tree", "Three levels"], ["line", "Only atomic operations"]], tab: view, onTab: (v) => { view = v; replay(player, films[v]); } });
+    const ui = frame(fig, { title: "The sum of 8,192 values", tabs: [["tree", "Three levels"], ["line", "Only atomic operations"]], tab: view, onTab: (v) => { view = v; replay(player, films[v]); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 420 : 410, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 11, wide: 105, lane: 3.0, warp: 6.4, px: 1.5, py: 2.3, array: 30, block: 146, shared: 234, sum: 268, mem: [334, 62], dot: 1.5, ball: 2.8 } : { x: 14, wide: 212, lane: 6.1, warp: 9.6, px: 3.05, py: 3.05, array: 28, block: 160, shared: 266, sum: 304, mem: [342, 60], dot: 2.7, ball: 5 };
     const threadAt = (b, t) => [G.x + b * G.wide + G.lane * ((t % 32) + 0.5), G.block + G.warp * ((t >> 5) + 0.5)];
@@ -448,22 +453,22 @@
     function number(L, [x, y], s, from, instant, hot) {
       L.push({ k: "total", t: "cell", x, y, w: small ? 96 : 112, h: 34, r: 8, s: comma(s), f: 17, c: "is-c0 is-f", g: hot ? 0.3 : 0.05, z: 0.8, ...(from != null && !instant ? { from, time: 0.45, delay: 0.35 } : {}) });
     }
-    const T0 = { view: "tree", round: 0 }, ADD = "In each round, every thread takes one value and adds it to its own sum. The 32 lanes of a warp load neighbours, so this is fast.", FOLD = "Now the lanes of a warp read each other's registers. The right half gives its sums to the left half, and after five rounds, lane 0 has the sum of its warp.", FEW = "Each block adds its sum to the one number in the memory of the GPU. These are only **4 atomic operations** for 8,192 values.";
+    const T0 = { view: "tree", round: 0 }, ADD = "In every round, all threads load a value and add it to their own sum. This is fast, since the 32 lanes of a warp load neighbours.", FOLD = "The lanes of a warp can read each other's registers. The right half passes its sums to the left half, and after five rounds, **lane 0** has the sum of the whole warp.", FEW = "Every block adds its sum to a number in the memory of the GPU. For all of the 8,192 values, this only takes **4 atomic operations**.";
     const films = {
       tree: [
-        { ...T0, hold: 2, words: "The array is divided into four pieces, one for each block. A block has 8 warps, which are the rows, and each of its 256 threads is a point." },
+        { ...T0, hold: 2, words: "The array is divided into four pieces, one for every block. The rows of a block are its 8 warps, and the points are its 256 threads." },
         ...range(ROUNDS, (i) => ({ ...T0, round: i + 1, words: ADD })),
         ...range(5, (i) => ({ ...T0, round: ROUNDS, fold: i + 1, hold: i ? 1 : 1.3, words: FOLD })),
-        { ...T0, round: ROUNDS, fold: 5, stage: "warps", hold: 2, words: "The warps can't read each other's registers. So lane 0 of each warp writes its sum into the shared memory of the block." },
-        { ...T0, round: ROUNDS, fold: 5, stage: "blocks", sent: 0, hold: 1.8, words: "After a barrier, one thread adds up the 8 sums of its block." },
+        { ...T0, round: ROUNDS, fold: 5, stage: "warps", hold: 2, words: "The warps can't read each other's registers. Lane 0 of every warp therefore writes its sum into the **shared memory** of the block." },
+        { ...T0, round: ROUNDS, fold: 5, stage: "blocks", sent: 0, hold: 1.8, words: "After a barrier, a single thread adds up the 8 sums of its block." },
         ...range(BLOCKS, (i) => ({ ...T0, round: ROUNDS, fold: 5, stage: "blocks", sent: i + 1, hold: i === BLOCKS - 1 ? 2.5 : 1, words: FEW })),
       ],
       line: (() => {
         const at = [0, 1, 2, 4, 8, 16, 32, 64, 128, 328, 728, 1528, ...range(6, (i) => 2528 + 1000 * i), N];      // from here on, the line moves by whole columns
-        return at.map((taken, i) => ({ view: "line", taken, before: i ? at[i - 1] : 0, time: i > 8 ? 1.05 : 0.9, hold: i ? (i === at.length - 1 ? 2.4 : 1) : 2, words: i === 0 ? "Here, each thread adds its value to the sum directly. The GPU can only do these additions one after the other, so the threads have to wait in a line." : i < 9 ? "The number can only take one value at a time." : i < at.length - 1 ? "This is in fast motion now. The result is right, but a sum of 8,192 values needs 8,192 atomic operations." : `The sum is the same, but it took **8,192 atomic operations**. With the three levels, it's only 4.` }));
+        return at.map((taken, i) => ({ view: "line", taken, before: i ? at[i - 1] : 0, time: i > 8 ? 1.05 : 0.9, hold: i ? (i === at.length - 1 ? 2.4 : 1) : 2, words: i === 0 ? "Here, every thread adds its value directly to the sum. Since the GPU can only do these additions one after the other, the threads must wait in a line." : i < 9 ? "The number only takes one value at a time." : i < at.length - 1 ? "From now on, we're in fast motion. The result will be right, but every one of the 8,192 values takes an atomic operation." : "The sum is the same, but it took **8,192 atomic operations**. With the three levels, 4 of them are enough." }));
       })(),
     };
-    player = film(fig, films.tree, 1050, draw);
+    player = film(fig, films.tree, 1050, draw, (f) => f.words);
     if (reduced.matches) player.go(films.tree.length - 1, true); else player.playWhenVisible();
   });
 
@@ -490,7 +495,7 @@
   register("float-order", (fig) => {
     const MOST = 4000, BASE = 4998000, PARTS = BLOCK_SUMS.length, inOrder = range(PARTS), rand = rng(21);
     let view = "atomic", player = null, more = null, mine = [];
-    const ui = frame(fig, { title: "The order changes the sum", tabs: [["atomic", "Atomic operations"], ["fixed", "A fixed order"], ["own", "Your browser"]], tab: view, onTab: (v) => { view = v; more.hidden = v !== "own"; replay(player, films[v]()); } });
+    const ui = frame(fig, { title: "The sum of ten million numbers", tabs: [["atomic", "Atomic operations"], ["fixed", "A fixed order"], ["own", "Your browser"]], tab: view, onTab: (v) => { view = v; more.hidden = v !== "own"; replay(player, films[v]()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 384 : 392, board = new Board(ui, W, H), show = facts(ui.stage);
     const S = { x: small ? 8 : 12, w: small ? 398 : 816, y: 40, h: small ? 18 : 20 }, end = [S.x + S.w + (small ? 7 : 12), S.y], P = { x: small ? 10 : 14, w: small ? 410 : 832, top: 92, base: H - 44 };
     // Orange is an atomic operation, as in the other figures of this chapter.
@@ -534,24 +539,24 @@
     }
     const first = `${fixed(BASE + measured[0], 1)}`, M = { kind: "atomic", list: measured, order: 0 }, F = { kind: "fixed", list: fixedRuns, order: 0 }, films = {
       atomic: () => [
-        { ...M, n: 0, hold: 1.5, words: "Each of the 245 blocks has added up its piece of ten million numbers. Each bar is one of these sums, and its colour shows the place of the piece in the array." },
-        { ...M, n: 1, order: 1, sweep: true, hold: 1.7, words: `With atomic operations, the blocks add their sums in the order in which they finish. In the first run, the result is ${first}.` },
-        { ...M, n: 2, old: 1, order: 2, sweep: true, hold: 1.6, words: "In the next run they finish in another order, and we get another result." },
-        { ...M, n: 200, old: 2, order: 3, hold: 2.5, words: "After 200 runs, there are **nine different results**. Neighbouring `float`s of this size are 0.5 apart, so there can't be anything between the columns." },
+        { ...M, n: 0, hold: 1.5, words: "The 245 blocks have added up their pieces of ten million numbers. Every bar is one of these sums, and its colour shows where the piece is in the array." },
+        { ...M, n: 1, order: 1, sweep: true, hold: 1.7, words: `With atomic operations, the sums are added in the order in which the blocks finish. The first run gives us ${first}.` },
+        { ...M, n: 2, old: 1, order: 2, sweep: true, hold: 1.6, words: "In the next run, the blocks finish in a different order, and we get a **different result**." },
+        { ...M, n: 200, old: 2, order: 3, hold: 2.5, words: "After 200 runs, there are **nine different results**. The gaps between the columns are no accident: neighbouring `float`s of this size are 0.5 apart." },
       ],
       fixed: () => [
-        { ...F, n: 0, order: 1, hold: 0.8, words: "Now the blocks write their sums into an array, each of them into its own place." },
-        { ...F, n: 1, order: 0, sweep: true, hold: 1.7, words: `Then the sums are added in the order of the blocks, which is always the same. The result is ${fixed(BASE + fixedRuns[0], 1)}.` },
-        { ...F, n: 200, old: 1, order: 0, hold: 2.5, words: `All 200 runs give the same result, **${fixed(BASE + fixedRuns[0], 1)}**. It isn't exact either, but it doesn't change any more.` },
+        { ...F, n: 0, order: 1, hold: 0.8, words: "Now the blocks write their sums into an array, in which every block has its own place." },
+        { ...F, n: 1, order: 0, sweep: true, hold: 1.7, words: `Then we add up this array from the beginning to the end. The order is always the same, and the result is ${fixed(BASE + fixedRuns[0], 1)}.` },
+        { ...F, n: 200, old: 1, order: 0, hold: 2.5, words: `All 200 runs give us **${fixed(BASE + fixedRuns[0], 1)}**. This isn't the exact sum either, but at least it doesn't change any more.` },
       ],
       own: () => {
         compute(200);
         const O = { kind: "own", list: mine, order: 3, wide: true }, n = mine.length;
-        return [{ ...O, n: 0, order: 0, hold: 0.8, words: "Your browser has the same 245 sums here. It puts them into a random order, adds them up with 32-bit `float`s, and draws a dot for the result." }, { ...O, n, words: own(n), hold: 2 }];
+        return [{ ...O, n: 0, order: 0, hold: 0.8, words: "Your browser has the same 245 sums. It adds them up in a random order with 32-bit `float`s and draws a dot for the result." }, { ...O, n, words: own(n), hold: 2 }];
       },
     };
-    const own = (n) => `These are ${comma(n)} random orders, and they give **${new Set(mine.slice(0, n)).size} different results**. The blocks on the GPU don't finish in a completely random order, so there were fewer results.`;
-    player = film(fig, films.atomic(), 1900, draw);
+    const own = (n) => `These are ${comma(n)} random orders with **${new Set(mine.slice(0, n)).size} different results**. The GPU gave us fewer, since its blocks don't finish in a completely random order.`;
+    player = film(fig, films.atomic(), 1900, draw, (f) => f.words);
     more = tools(ui).button("200 more", () => {
       const old = mine.length;
       compute(Math.min(MOST, old + 200));
@@ -579,7 +584,7 @@
       return rows;
     }
     let view = "near", text = EXAMPLE, over = null, player = null, last = null;
-    const ui = frame(fig, { title: "The hash value of a text in four rounds", tabs: [["near", "Neighbours first"], ["far", "Far lanes first"]], tab: view, onTab: (v) => { view = v; over = null; replay(player, scenes()); } });
+    const ui = frame(fig, { title: "The hash value of a text", tabs: [["near", "Neighbours first"], ["far", "Far lanes first"]], tab: view, onTab: (v) => { view = v; over = null; replay(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 420 : 414, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 10, p: 25.6, y: 36, row: 72, h: 22, pad: 1.5, f: 13 } : { x: 106, p: 46.4, y: 44, row: 72, h: 27, pad: 2.5, f: 16 };
     const X = (c) => G.x + G.p * (c + 0.5), Y = (r) => G.y + G.row * r, wide = (r) => 2 ** r, low = G.h / 2 + (small ? 12 : 15), tall = G.h + (small ? 26 : 29), FY = small ? H - 23 : H - 18;
@@ -626,23 +631,23 @@
       board.draw(L, instant);
       last = f;
       show([["the loop", comma(loop(text))], ["the tree", done ? comma(rows[4][0].hash) : "?", done ? (right ? "is-ok" : "is-bad") : ""], ...(small ? [] : [["rounds", `${round} of 4`]])]);
-      ui.setCaption(words(f, right));
+      ui.setCaption(words(f));
     }
-    function words({ rows, round, near }, right) {
+    function words({ rows, round, near }) {
       if (over && over.r <= round) {
         const p = rows[over.r][over.j];
-        if (!over.r) return over.j < text.length ? `Lane ${over.j} has the character ${quoted(text[over.j])}. Its code is ${p.hash}, so this lane begins with the part \`{${p.hash}, 31}\`. The bright cells show its way through the rounds.` : `Lane ${over.j} doesn't have a character. It begins with the neutral element \`{0, 1}\`.`;
+        if (!over.r) return over.j < text.length ? `Lane ${over.j} has the character ${quoted(text[over.j])} with the code ${p.hash}. It starts with the part \`{${p.hash}, 31}\`, and the bright cells show its way through the rounds.` : `There's no character for lane ${over.j}. It starts with the neutral element \`{0, 1}\`.`;
         const other = rows[over.r - 1][p.from[1]].lane;
-        return `Lane ${p.lane} gets the part of lane ${other}, and puts it behind its own part. The result belongs to the text ${quoted(read(p)) === "``" ? "without any characters" : quoted(read(p))}.`;
+        return `Lane ${p.lane} takes the part of lane ${other} and puts it behind its own. The result belongs to the text ${quoted(read(p)) === "``" ? "without any characters" : quoted(read(p))}.`;
       }
-      const whole = rows[4][0], first = rows[round][0], half = 2 ** round;
-      if (round === 0) return near && text.length < N ? "Each lane with a character has the part that consists of its code and the power 31. The other lanes have the neutral element `{0, 1}`." : near ? "Each lane has one character. Its part consists of the code of the character and the power 31." : "The lanes have the same characters, but now they begin with the largest distance, as in `sum_of_warp`.";
-      if (round === 4) return right ? (near ? "After four rounds, lane 0 has the hash value of the whole text. It's the same number as with the loop." : read(whole) === text ? "The new order gives the same text here, so the result is right. With most texts, it's wrong." : "The characters are in another order, and we get the same number only by chance.") : `The result is the hash value of ${quoted(read(whole))}. This isn't our text, so it's a **different number**.`;
-      if (near) return round === 1 ? "With the distance 1, lane 0 takes the part of lane 1, lane 2 takes the part of lane 3, and so on. The line below shows the calculation for lane 0." : `Lane 0 takes the part of lane ${half / 2}, which begins exactly where its own part ends. The colours are still in the order of the text.`;
-      return `Lane 0 takes the part of lane ${N / half}${round === 1 ? ", and these two aren't neighbours" : ""}. ${mixed(first) ? "The colours show that the characters aren't in order any more." : "In this short text, the characters are still in order."}`;
+      const whole = rows[4][0], first = rows[round][0], half = 2 ** round, right = whole.hash === loop(text);
+      if (round === 0) return !near ? "The lanes have the same characters, but start with the largest distance this time, as in `sum_of_warp`." : text.length < N ? "The part of a lane consists of the code of its character and the power 31. Lanes without a character have the neutral element `{0, 1}`." : "Every lane has one character. Its part consists of the code of this character and the power 31.";
+      if (round === 4) return !right ? `The result is the hash value of ${quoted(read(whole))}, which isn't our text. The loop gives us **a different number**.` : near ? "After four rounds, lane 0 has the hash value of the whole text. It's the same number as with the loop." : read(whole) === text ? "In this text, the order happens to stay the same, and the result is right. With most texts, it would be wrong." : "The characters are in a different order, and the number is only right by chance.";
+      if (near) return round === 1 ? "With the distance 1, every other lane takes the part of its right neighbour. The last line of the picture shows the calculation for lane 0." : `Now lane 0 takes the part of lane ${half / 2}, which begins **exactly where its own part ends**. The colours are still in the order of the text.`;
+      return !mixed(first) ? `Lane 0 takes the part of lane ${N / half}. In this short text, the characters are still in order.` : round === 1 ? `Lane 0 takes the part of lane ${N / half}, although these two aren't neighbours. The colours show that the characters are **no longer in order**.` : `Then lane 0 takes the part of lane ${N / half}. The characters stay in the wrong order.`;
     }
     const mixed = (p) => { const own = p.at.filter((i) => i < text.length); return own.some((i, k) => k && i !== own[k - 1] + 1); };
-    player = film(fig, scenes(), 2300, draw);
+    player = film(fig, scenes(), 2300, draw, words);
     tools(ui).text("Text", { value: text, max: N, width: 13, clean: (v) => plain(v).slice(0, N) }, (v) => { text = v; over = null; swap(player, scenes()); });
     board.pick((k) => point(k));
     board.hover((k, moved) => { if (moved !== false) point(k); });
@@ -656,7 +661,7 @@
   register("warp-scan", (fig) => {
     const N = 16, ROUNDS = 4, rand = rng(8);
     let values = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3], without = false, over = null, player = null, last = null, held = null;
-    const ui = frame(fig, { title: "After each round, a lane has twice as many values" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 424 : 412;
+    const ui = frame(fig, { title: "The scan of a warp" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 424 : 412;
     const board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 5, p: 26.25, unit: 6, base: 78, num: 91, lane: 120, h: 25, arc: 34, top: 188, foot: H - 8 } : { x: 78, p: 48.5, unit: 8, base: 96, num: 109, lane: 139, h: 28, arc: 34, top: 200, foot: H - 8 };
     const X = (i) => G.x + G.p * (i + 0.5), low = (i, r) => Math.max(0, i - 2 ** r + 1), under = G.lane + G.h / 2 + 5;
@@ -702,22 +707,23 @@
       last = f;
       const added = sum(range(r, (q) => N - 2 ** q));
       show([["rounds", r], ["additions", added], ["a loop", small ? `${N - 1} in ${N - 1} rounds` : `${N - 1} additions in ${N - 1} rounds`]]);
-      ui.setCaption(words(r, ex));
+      ui.setCaption(words(f));
     }
-    function words(r, ex) {
+    function words({ r }) {
+      const ex = without && r === ROUNDS;
       if (over != null) {
         const a = low(over, r), list = values.slice(a, over + (ex ? 0 : 1)), s = sum(list);
-        if (!list.length) return "There are no values before lane 0, so its sum is 0.";
-        return `Lane ${over} has ${list.length === 1 ? `only the value ${list[0]}` : `the sum of ${list.length} values`} now${list.length > 1 ? `: ${list.join(" + ")} = ${s}` : ""}.`;
+        if (!list.length) return "No values come before lane 0, and its sum is 0.";
+        return list.length === 1 ? `Lane ${over} only has the value ${list[0]} at this point.` : `Lane ${over} now has the sum of ${list.length} values: ${list.join(" + ")} = ${s}.`;
       }
-      if (ex) return "Each lane has subtracted its own value again. This is the **exclusive scan**, and lane 0 has the sum 0.";
-      return ["Each lane has one value of its own. Below, a sum is a stack of the values that are in it, and at the beginning this is only the own value.",
-        "Each lane gets the sum of the lane before it, and adds it to its own. So there are two values in each sum now. Only lane 0 has nothing before it.",
-        "The distance is 2 now. The sum that comes from the left consists of two values, so after this round there are four of them in most of the sums.",
-        "With the distance 4, a sum has up to eight values. The first four lanes don't get anything, because their sums are already complete.",
-        "Now each lane has the sum of all values up to its own. This took **49 additions in 4 rounds**. A loop needs only 15 additions, but it has to do them one after the other."][r];
+      if (ex) return "Every lane has subtracted its own value again, which gives us the **exclusive scan**. The sum of lane 0 is now 0.";
+      return ["Every lane has one value. The stacks show which values are already **part of a sum**, and at first, this is only the value of the lane itself.",
+        "Every lane adds the sum of the lane before it to its own. The sums now contain two values, except for lane 0, which has nothing before it.",
+        "The distance is 2 now. Since the sum from the left already contains two values, most of the sums contain **four of them** after this round.",
+        "With the distance 4, a sum contains up to eight values. The first four lanes don't get anything, since their sums are already complete.",
+        "All lanes have the sum of the values up to their own. This took **49 additions in 4 rounds**. A loop only needs 15 of them, but one after the other."][r];
     }
-    player = film(fig, scenes(), 2100, draw);
+    player = film(fig, scenes(), 2100, draw, words);
     const T = tools(ui);
     T.toggle("Scan", [["in", "inclusive"], ["ex", "exclusive"]], "in", (v) => { without = v === "ex"; over = null; swap(player, scenes(), ROUNDS); });
     T.button("Other values", () => { values = range(N, () => Math.floor(rand() * 10)); over = null; swap(player, scenes(), player.i); });
@@ -777,9 +783,16 @@
       if (step === 3) values.forEach((_, i) => { if (i % m < at) L.push({ k: `h${i}`, t: "area", x: X(i) - G.p / 2, y: G.top - 6, w: G.p, h: G.out - G.top + 18, r: 3, c: "is-soft is-pick", o: 0.01, say: `the result ${up[i]} at place ${i}` }); });
       const read = step === 0 ? 0 : step === 1 ? p * at : step === 2 ? N : N + p * at, wrote = step === 3 ? p * at : 0;
       show([["values read", read], [small ? "written" : "values written", wrote], ["together", read + wrote]]);
-      if (over != null) return `The result at place ${over} is ${up[over]}. The pieces before its own have the sum ${before(Math.floor(over / m))}, and ${over % m ? `the values before it in its own piece add ${up[over] - before(Math.floor(over / m))}` : "nothing comes before it in its own piece"}.`;
-      return ["", "Step 1: All blocks read their pieces at the same time, and each of them adds up its own values.", `Step 2: This is the exclusive scan of the ${NAME[p]} sums. Each sum goes to all blocks further to the right, so a block knows the sum of everything before its piece.`,
-        at === m ? "The parts of the staircase fit together. Each value was read twice, and each result was written once, so **12 bytes** moved for each value." : "Step 3: The blocks read their pieces again. Each of them calculates the scan of its own piece, and begins at the height that it knows."][step] || `The array is cut into ${NAME[p]} pieces, and each block gets one of them.`;
+    }
+    function told({ view: v, step, p, at, words }) {
+      if (v === "tile") return words;
+      const m = N / p, before = (b) => up[b * m];
+      if (over != null) return `The result at place ${over} is ${up[over]}. The pieces before its own add up to ${before(Math.floor(over / m))}${over % m ? `, and the values before it in its own piece add another ${up[over] - before(Math.floor(over / m))}` : ". In its own piece, nothing comes before it"}.`;
+      return step === 0 ? `The array is cut into ${NAME[p]} pieces, one for every block.`
+        : step === 1 ? "In the first step, every block adds up its own piece. All of the blocks do this at the same time."
+        : step === 2 ? `The second step is the exclusive scan of the ${NAME[p]} sums. After this, every block knows the sum of all values **before its own piece**.`
+        : at < m ? "In the third step, the blocks read their pieces again. Every block calculates the scan of its own piece, starting at the height that it already knows."
+        : "The parts of the staircase fit together. All values were read twice and every result was written once, which amounts to **12 bytes** for every value.";
     }
 
     /* One tile. The drawing goes from the top to the bottom, and on a phone from the left to the right. */
@@ -811,24 +824,24 @@
       sums.forEach((s, w) => { const [x, y] = P(Q.extra[w], Q.s); L.push({ k: `x${w}`, t: "cell", x, y, ...size(small ? 17 : 29, small ? 30 : 24), r: 4, s: s == null ? null : String(s), f: 12, c: s == null ? "is-slot" : `is-c2${stage ? " is-f" : ""}` }); });
       if (gate) { const [x, y] = P(Q.u - 4, Q.gate), [x2, y2] = P(small ? 484 : end + 6, Q.gate), wait = gate === "wait"; L.push({ k: "gate", t: "line", x, y, x2, y2, c: wait ? "is-c0 is-wide" : "is-ok is-dash", g: wait ? 0.3 : 0.1 }); if (!small) put("gate-t", end + 14, Q.gate, wait ? "barrier" : "open", { c: wait ? "is-c0" : "is-ok" }); }
       show([["step", phase ? `${phase} of 5` : "\u2013"], ["between two lanes", group === "warp" ? "1 place" : phase === 2 || phase === 4 ? "3 places" : "\u2013"], ["barriers", f.gates]]);
-      return f.words;
+
     }
     function tileFilm() {
       const S = Array(CELLS).fill(null), O = Array(CELLS).fill(null), T = Array(THREADS).fill(null), sums = [null, null], F = [], changed = new Set();
       let gates = 0;
       const snap = (m) => { if (m.gate === "wait") gates++; F.push({ view: "tile", S: [...S], O: [...O], T: [...T], sums: [...sums], changed: new Set(changed), gates, ...m }); }, all = (at) => range(THREADS, (t) => [t, at(t)]);
-      snap({ phase: 0, hold: 1.8, words: `A block with ${THREADS} threads in two warps, and a tile with ${CELLS} values. Each thread is responsible for three neighbours in this tile.` });
-      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([t, i]) => { S[i] = T[t] = tile[i]; }); snap({ phase: 1, links: all((t) => THREADS * r + t), gate: r === 2 ? "wait" : null, hold: r ? 1 : 1.6, words: `Step 1: Each warp copies ${LANES} neighbours at a time into the shared memory. Most of these values belong to other threads, but this doesn't matter yet.` }); }
-      for (let k = 0; k < PER; k++) { T.forEach((s, t) => { T[t] = (k ? s : 0) + S[PER * t + k]; }); snap({ phase: 2, links: all((t) => PER * t + k), gate: k ? null : "open", hold: k ? 1 : 1.6, words: "Step 2: Now each thread adds up its own three values. Neighbouring lanes are 3 places apart now, and in the shared memory this isn't a problem." }); }
+      snap({ phase: 0, hold: 1.8, words: `This is a block with ${THREADS} threads in two warps, and a tile with ${CELLS} values. Every thread is responsible for three neighbours in this tile.` });
+      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([t, i]) => { S[i] = T[t] = tile[i]; }); snap({ phase: 1, links: all((t) => THREADS * r + t), gate: r === 2 ? "wait" : null, hold: r ? 1 : 1.6, words: `The warps copy ${LANES} neighbours at a time into the shared memory. Most of these values belong to other threads, but this **doesn't matter yet**.` }); }
+      for (let k = 0; k < PER; k++) { T.forEach((s, t) => { T[t] = (k ? s : 0) + S[PER * t + k]; }); snap({ phase: 2, links: all((t) => PER * t + k), gate: k ? null : "open", hold: k ? 1 : 1.6, words: "Now every thread adds up its own three values. The lanes are three places apart at this point, which isn't a problem in the shared memory." }); }
       const own = [...T];
-      for (const d of [1, 2, 4].filter((x) => x < LANES)) { const old = [...T]; T.forEach((_, t) => { if (t % LANES >= d) T[t] = old[t] + old[t - d]; }); snap({ phase: 3, d, hold: d === 1 ? 1.4 : 1, words: `Step 3: Each warp calculates the scan of its ${LANES} sums, with the distances ${LANES > 4 ? "1, 2 and 4" : "1 and 2"}.` }); }
+      for (const d of [1, 2, 4].filter((x) => x < LANES)) { const old = [...T]; T.forEach((_, t) => { if (t % LANES >= d) T[t] = old[t] + old[t - d]; }); snap({ phase: 3, d, hold: d === 1 ? 1.4 : 1, words: `The lanes of a warp calculate the scan of their ${LANES} sums, with the distances ${LANES > 4 ? "1, 2 and 4" : "1 and 2"}.` }); }
       sums[0] = T[LANES - 1]; sums[1] = T[THREADS - 1];
       own.forEach((s, t) => { T[t] -= s; });
-      snap({ phase: 3, stage: "write", gate: "wait", hold: 2, words: "The last lane has the sum of its whole warp, and writes it into the shared memory. Then each lane subtracts its own sum again, because we need the exclusive scan." });
+      snap({ phase: 3, stage: "write", gate: "wait", hold: 2, words: "The last lane writes the sum of its warp into the shared memory. After this, all lanes subtract their own sum again, since we need the **exclusive** scan." });
       for (let t = LANES; t < THREADS; t++) T[t] += sums[0];
-      snap({ phase: 3, stage: "add", gate: "open", hold: 2, words: `After the barrier, the threads of warp 1 add ${sums[0]}, the sum of warp 0. Now each thread knows the sum of all values before its first one.` });
-      for (let k = 0; k < PER; k++) { T.forEach((s, t) => { const i = PER * t + k, v = S[i]; S[i] = s; T[t] = s + v; changed.add(i); }); snap({ phase: 4, links: all((t) => PER * t + k), gate: k === 2 ? "wait" : null, hold: k ? 1 : 1.6, words: "Step 4: Each thread goes through its three values again, and replaces each of them by the sum of all values before it." }); }
-      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([t, i]) => { O[i] = T[t] = S[i]; }); snap({ phase: 5, links: all((t) => THREADS * r + t), gate: r ? null : "open", hold: r === 2 ? 2.4 : 1, words: r === 2 ? `The tile is done. The threads worked on groups of three, but the memory of the GPU was only used in groups of ${LANES} neighbours.` : `Step 5: The warps copy the results to the output, again with ${LANES} neighbours at a time.` }); }
+      snap({ phase: 3, stage: "add", gate: "open", hold: 2, words: `After the barrier, the threads of warp 1 add ${sums[0]}, the sum of warp 0. Now every thread knows the sum of all values **before its first one**.` });
+      for (let k = 0; k < PER; k++) { T.forEach((s, t) => { const i = PER * t + k, v = S[i]; S[i] = s; T[t] = s + v; changed.add(i); }); snap({ phase: 4, links: all((t) => PER * t + k), gate: k === 2 ? "wait" : null, hold: k ? 1 : 1.6, words: "The threads go through their three values once more, and replace every value by the sum of everything before it." }); }
+      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([t, i]) => { O[i] = T[t] = S[i]; }); snap({ phase: 5, links: all((t) => THREADS * r + t), gate: r ? null : "open", hold: r === 2 ? 2.4 : 1, words: r === 2 ? `The tile is done. Although the threads worked on groups of three, the memory of the GPU was only used in groups of **${LANES} neighbours**.` : `The warps copy the results to the output, again with ${LANES} neighbours at a time.` }); }
       return F;
     }
     const films = {
@@ -838,10 +851,11 @@
     function draw(f, instant) {
       const L = [], put = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: 12, ...m });
       last = f;
-      ui.setCaption((f.view === "steps" ? whole : oneTile)(f, L, put, instant));
+      (f.view === "steps" ? whole : oneTile)(f, L, put, instant);
+      ui.setCaption(told(f));
       board.draw(L, instant);
     }
-    player = film(fig, films.steps(), 1150, draw);
+    player = film(fig, films.steps(), 1150, draw, told);
     tool = tools(ui).toggle("Blocks", [["2", "2"], ["4", "4"], ["8", "8"]], "4", (v) => { blocks = +v; over = null; replay(player, films.steps()); });
     const point = (k) => { if (!/^h\d+$/.test(k) || last.view !== "steps") return; over = +k.slice(1); player.touched = true; player.pause(); draw(last, true); };
     board.pick(point);
@@ -879,7 +893,7 @@
   register("look-back", (fig) => {
     const N = 16, PLACES = 8, PARTS = 4, r1 = rng(77), tiles = range(N, () => range(PARTS, () => 1 + Math.floor(r1() * 9))), sums = tiles.map(sum), upTo = sums.map((_, j) => sum(sums.slice(0, j + 1)));
     let view = "back", seed = 2154, slow = null, over = null, tip = null, player = null, last = null, runs = null;
-    const ui = frame(fig, { title: "The sum before each tile", tabs: [["back", "Look-back"], ["chain", "Chained scan"]], tab: view, onTab: (v) => { view = v; over = tip = null; replay(player, scenes()); } });
+    const ui = frame(fig, { title: "The tiles of a scan in one pass", tabs: [["back", "Look-back"], ["chain", "Chained scan"]], tab: view, onTab: (v) => { view = v; over = tip = null; replay(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 520 : 420, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 19, p: 25.5, num: 40, tile: 50, th: 34, place: 101, top: 124, foot: 508, bar: 9, off: 1.4 } : { x: 84, p: 48, num: 11, tile: 21, th: 38, place: 78, top: 106, foot: 412, bar: 14, off: 2.8 };
     const X = (j) => G.x + G.p * (j + 0.5), lane = (j, b) => X(j) + G.off * (b - (PLACES - 1) / 2);
@@ -941,37 +955,37 @@
       last = f;
       const done = R.runs.filter((r) => r.done <= now), looked = done.filter((r) => r.j), other = chained ? runs.back : runs.chain;
       show([[small ? "places" : "places for each block", looked.length ? fixed(sum(looked.map((r) => r.looks.length)) / looked.length, 1) : "\u2013"], [small ? "waited" : "blocks that waited", R.runs.filter((r) => r.looks.some((q) => q.at > q.from && q.from < now)).length], [small ? "end" : "time until the end", R.end], [chained ? "look-back" : small ? "chained" : "chained scan", other.end]]);
-      ui.setCaption(caption(R, now, end));
+      ui.setCaption(caption(f));
     }
     function key(L, put, c, s, i, x, y) {
       const line = i === 1 || i === 2;
       L.push(line ? { k: `k${i}`, t: "line", x, y, x2: x + 14, y2: y, c, w: 2.4, g: 0 } : { k: `k${i}`, t: "cell", x: x + 7, y, w: 14, h: 9, r: 3, c: `${c} is-f bd-flat`, g: 0 });
       put(`kt${i}`, x + 19, y, s, { f: 11.5 });
     }
-    function caption(R, now, end) {
-      const chained = view === "chain", name = (j) => `The block of tile ${j}`;
-      if (tip != null) return slow === tip ? `The block of tile ${tip} is slow. With a click, it becomes as fast as the others.` : `With a click, the block of tile ${tip} becomes slow.`;
+    function caption({ now }) {
+      const chained = view === "chain", R = runs[view], end = now >= R.end, name = (j) => `The block of tile ${j}`;
+      if (tip != null) return slow === tip ? `The block of tile ${tip} is slow. A click makes it as fast as the others.` : `A click makes the block of tile ${tip} slow.`;
       if (over != null) {
         const r = R.runs[over], stop = r.looks[r.looks.length - 1];
         if (now < r.start) return `Tile ${over} doesn't have a block yet.`;
         if (now < r.got) return `${name(over)} is still loading its values.`;
-        if (now < r.done) return `${name(over)} knows the sum of its own tile, which is ${sums[over]}. ${chained ? `Now it needs the complete sum of tile ${over - 1}.` : "Now it needs the sum of everything before it."}`;
-        if (!r.looks.length) return `Nothing comes before tile 0, so its block can write the complete sum at once. It's ${upTo[0]}.`;
-        const list = [sums[over], ...r.looks.map(({ p }) => (p === stop.p ? upTo[p] : sums[p]))], wait = r.wait ? ` It had to wait for ${plural(r.wait, "unit")} of time.` : "";
+        if (now < r.done) return `${name(over)} knows the sum of its own tile, which is ${sums[over]}. Now it ${chained ? `needs the complete sum of tile ${over - 1}` : "needs the sum of everything before this tile"}.`;
+        if (!r.looks.length) return `Since nothing comes before tile 0, its block can write the complete sum immediately. This sum is ${upTo[0]}.`;
+        const list = [sums[over], ...r.looks.map(({ p }) => (p === stop.p ? upTo[p] : sums[p]))], wait = r.wait ? ` The block had to wait for ${plural(r.wait, "unit")} of time.` : "";
         return `${name(over)} adds ${nb(`${list.join(" + ")} = ${upTo[over]}`)}. The last of these numbers is the complete sum of tile ${stop.p}.${wait}`;
       }
-      if (now < 0) return "Each tile has a few values and a place for a sum. When a block starts, it takes the number of its tile from the counter.";
-      if (end) return chained ? `The blocks were done one after the other. All together, they waited for **${R.wait} units** of time, and with the look-back it's ${runs.back.wait}.` : `A block looked at ${fixed(R.back, 1)} places on average, and all blocks together waited for **${R.wait} units** of time. On our real GPU, with 40 million values, it was 8.6 places.`;
+      if (now < 0) return "Every tile consists of a few values and has a place for a sum. When a block starts, it takes the number of its tile **from the counter**.";
+      if (end) return chained ? `The blocks were done one after the other. In total, they waited for **${R.wait} units** of time, compared with ${runs.back.wait} for the look-back.` : `On average, a block looked at ${fixed(R.back, 1)} places, and in total, the blocks waited for **${R.wait} units** of time. On our real GPU, it was 8.6 places for 40 million values.`;
       const s = slow != null && R.runs.some((r) => r.looks.some((q) => q.p === slow && q.at > q.from)) ? R.runs[slow] : null;
-      if (s && now >= s.start && now < s.got && R.runs.some((r) => r.got <= now && r.done > now && r.j > slow)) return chained ? `The block of tile ${slow} is slow, and everybody behind it waits. None of these blocks can add anything yet.` : `The block of tile ${slow} is slow. The blocks behind it have already added up everything back to this tile, and now they wait for its sum.`;
-      if (s && now >= s.got && now <= s.got + 8) return chained ? `Now the complete sum of tile ${slow} is there, and it goes from block to block.` : `As soon as the sum of tile ${slow} is there, all blocks that waited for it go on at the same time.`;
+      if (s && now >= s.start && now < s.got && R.runs.some((r) => r.got <= now && r.done > now && r.j > slow)) return chained ? `The block of tile ${slow} is slow, and **everybody behind it waits**. None of these blocks can add anything yet.` : `The block of tile ${slow} is slow. The blocks behind it have already added up everything back to this tile, and **only its sum is missing**.`;
+      if (s && now >= s.got && now <= s.got + 8) return chained ? `Finally, the complete sum of tile ${slow} is there. It's passed on **from block to block**.` : `As soon as the sum of tile ${slow} is there, all of the blocks that waited for it go on **at the same time**.`;
       const first = Math.min(...R.runs.slice(1).map((r) => r.got)), firstEnd = Math.min(...R.runs.map((r) => r.end));
-      if (now < first) return "Eight blocks run at the same time, and each of them loads one tile. Some of them are faster than others.";
-      if (chained) return now < firstEnd + 3 ? "In the chained scan, a block waits until the place directly before its own has the sum of everything up to there. This is the thick frame." : "The complete sum goes from block to block. When a block is done, a new one takes the next tile.";
-      return now < first + 3 ? "A block that has added up its tile writes this sum into its place, with a thin frame. This doesn't need any other block." : now < firstEnd + 3 ? "Then it goes back from place to place and adds the sums that it finds. It stops at a thick frame, because this is the sum of everything up to there." : "Now the block writes its own complete sum, with a thick frame, and then its results. After this, a new block takes the next tile.";
+      if (now < first) return "Eight blocks run at the same time, with one tile for every block. Some of them load their values faster than others.";
+      if (chained) return now < firstEnd + 3 ? "In the chained scan, a block waits for the sum of everything up to the tile **directly before its own**. Such a complete sum has a thick frame." : "The complete sum is passed on from block to block. When a block is done, a new one takes the next tile.";
+      return now < first + 3 ? "A block that has added up its tile writes this sum into its place, with a thin frame. For this, it doesn't need any other block." : now < firstEnd + 3 ? "Then it goes back from place to place, adding the sums that it finds. At a **thick frame** it can stop, since this is the sum of everything up to there." : "When a block has found its complete sum, it writes this sum with a thick frame, followed by its results. A new block then takes the next tile.";
     }
     compute();
-    player = film(fig, scenes(), 1000, draw);
+    player = film(fig, scenes(), 1000, draw, caption);
     const T = tools(ui), again = () => { compute(); over = tip = null; replay(player, scenes()); };
     const lazy = T.button("One slow block", () => { slow = slow == null ? 3 : null; mark(); again(); });
     const mark = () => lazy.setAttribute("aria-pressed", String(slow != null));
@@ -989,7 +1003,7 @@
   register("compaction", (fig) => {
     const N = 24, TILE = 8, HUES = [5, 1, 3], r1 = rng(17037), values = range(N, () => Math.floor(100 * r1()));
     let view = "three", limit = 40, over = null, player = null, last = null, slider = null;
-    const ui = frame(fig, { title: "Which place does each value get?", tabs: [["three", "Three kernels"], ["one", "One pass"]], tab: view, onTab: (v) => { view = v; over = null; replay(player, films[v]); } });
+    const ui = frame(fig, { title: "The values below a limit", tabs: [["three", "Three kernels"], ["one", "One pass"]], tab: view, onTab: (v) => { view = v; over = null; replay(player, films[v]); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 484 : 412, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 4, p: 17.6, top: 22, foot: 122, val: 139, flag: 176, base: 262, sum: 274, out: 440, shared: 200, place: 270, w: 15.6, f: 11 } : { x: 66, p: 32.4, top: 12, foot: 122, val: 140, flag: 174, base: 268, sum: 281, out: 376, shared: 200, place: 264, w: 28, f: 13 };
     const X = (i) => G.x + G.p * (i + 0.5), rise = (G.foot - G.top) / 100, level = () => G.foot - rise * limit;
@@ -1030,7 +1044,7 @@
       last = f;
       const total = `${before[N - 1]} + ${+stays[N - 1]} = ${n}`;
       show([["limit", limit], ["values that stay", (three ? step >= 2 : step >= 3) ? (three ? nb(total) : n) : "?"], ["kernels", three ? 3 : 1]]);
-      ui.setCaption(words(f, { stays, before, n, total }));
+      ui.setCaption(words(f));
     }
     /* One pass: the tiles, what their blocks do in the shared memory, and the place of each tile for its number. */
     function tilesOf({ step }, L, put, label, { stays, before, soft, tone, instant }) {
@@ -1055,17 +1069,18 @@
         }
       });
     }
-    function words({ view: v, step }, { stays, before, n, total }) {
+    function words({ view: v, step }) {
+      const stays = values.map((q) => q < limit), before = values.map((_, i) => stays.slice(0, i).filter(Boolean).length), n = stays.filter(Boolean).length, total = nb(`${before[N - 1]} + ${+stays[N - 1]} = ${n}`);
       if (over != null) {
-        if (!stays[over]) return `The value ${values[over]} isn't below the limit, so it gets a 0 and isn't copied.`;
-        return `The value ${values[over]} stays. ${before[over] === 1 ? "One value" : before[over] ? `${before[over]} values` : "No value"} before it ${before[over] > 1 ? "stay" : "stays"}${before[over] ? " too" : ""}, so it goes to place ${before[over]} of the output.`;
+        if (!stays[over]) return `The value ${values[over]} isn't below the limit. It gets a 0 and isn't copied.`;
+        const b = before[over];
+        return b ? `The value ${values[over]} stays. Since ${b === 1 ? "one value before it stays" : `${b} values before it stay`} as well, it goes to place ${b} of the output.` : `The value ${values[over]} is the first one that stays, and goes to place 0 of the output.`;
       }
-      if (v === "three") return [`We want to copy the values below ${limit}, and they should stay in the same order.`, "The first kernel writes a 1 for each value that stays, and a 0 for all others.", "The second kernel is an exclusive scan of these ones and zeros. So we know for each value how many of the values before it stay.", n ? `This is its place in the output, and the third kernel copies it there. The last sum and the last flag give the number of values: **${nb(total)}**.` : `No value is below ${limit}, so the third kernel doesn't copy anything. The last sum and the last flag give ${nb(total)}.`][step];
-      const counts = [0, 1, 2].map((t) => before[TILE * t]);
-      return ["The same values in three tiles of 8. There's one block for each tile.", "Each block loads its tile. It moves the values that stay to the beginning of its tile in the shared memory, so they're next to each other.", "Then it counts them, and writes this number into the place of its tile.", `With the look-back, each block finds out how many values stay before its tile. Here these are ${counts[0]}, ${counts[1]} and ${counts[2]}.`, n ? "All values of a tile go to the output together, and they're still next to each other. So the memory of the GPU is used well." : "With this limit, there's nothing to copy."][step];
+      if (v === "three") return [`We want to copy the values below ${limit} without changing their order.`, "The first kernel writes a 1 for every value that stays, and a 0 for all of the others.", "The second kernel is an exclusive scan of these numbers. For every value, it tells us **how many of the values before it** stay.", n ? `This is the place in the output to which the third kernel copies the value. The last sum and the last flag give us the number of values: **${total}**.` : `No value is below ${limit}, and the third kernel has nothing to copy. The last sum and the last flag give us ${total}.`][step];
+      return ["Here are the same values in three tiles of 8, one for every block.", "Every block loads its tile. In the shared memory, it moves the values that stay to the beginning, where they're **next to each other**.", "Then it counts these values and writes the number into the place of its tile.", "The look-back tells every block how many values stay **before its tile**. This is where its own values begin in the output.", n ? "All values of a tile go to the output together. They're still next to each other, which keeps the number of sectors small." : "With this limit, there's nothing to copy."][step];
     }
     const films = { three: range(4, (step) => ({ view: "three", step, hold: step === 3 ? 2 : 1.2 })), one: range(5, (step) => ({ view: "one", step, hold: step === 4 ? 2 : 1.2 })) };
-    player = film(fig, films.three, 2200, draw);
+    player = film(fig, films.three, 2200, draw, words);
     // The film goes to its end when the limit changes, so that the reader sees what becomes of the output.
     function set(v) { v = clamp(Math.round(v), 0, 100); if (v === limit && last.step === films[view].length - 1) return; limit = v; over = null; slider.set(limit); swap(player, films[view]); }
     slider = tools(ui).slider("Limit", { min: 0, max: 100, value: limit }, set);
@@ -1083,7 +1098,7 @@
   register("bracket-depth", (fig) => {
     const MAX = 40, EXAMPLES = [["Fine", "f(a[i], g(b[j]), c)"], ["One ) too many", "f(a[i])), g(b[j], c)"], ["One ( never closed", "f(a[i], g(b[j], c)"]];
     let text = EXAMPLES[0][1], over = null, player = null, last = null, field = null;
-    const ui = frame(fig, { title: "Each pair of brackets is one layer" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 424 : 392, board = new Board(ui, W, H), show = facts(ui.stage);
+    const ui = frame(fig, { title: "The depth of the brackets" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 424 : 392, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 24, end: 394, p: 26, foot: 316, tall: 26, f: 13.5, high: 58, num: 354, deep: 398 } : { x: 74, end: 814, p: 40, foot: 306, tall: 32, f: 17, high: 62, num: 340, deep: 372 };
     function analyse() {
       const steps = [...text].map((c) => ("([".includes(c) ? 1 : ")]".includes(c) ? -1 : 0)), open = [], pairs = [], lone = [], high = [], nest = [], after = [];
@@ -1153,21 +1168,21 @@
       if (over != null && over < text.length) {
         const who = text[over] === " " ? "This space" : `The character ${quoted(text[over])}`, d = a.high[over], own = a.steps[over];
         if (a.lone.includes(over)) return `${who} closes a pair that was never opened. After it, the sum is ${num(a.after[over])}.`;
-        if (a.open.includes(over)) return `${who} is never closed, so its layer goes on to the end of the text.`;
+        if (a.open.includes(over)) return `${who} is never closed. Its layer goes on to the end of the text.`;
         if (!a.fine) return `The sum of all numbers up to this character is ${num(a.after[over])}.`;
-        if (own) return `${who} belongs to its own pair. There ${d === 1 ? "are no other pairs" : d === 2 ? "is one more pair" : `are ${d - 1} more pairs`} around it, so its depth is ${d}.`;
-        return `${who} ${d === 0 ? "isn't in any brackets" : d === 1 ? "is in one pair of brackets" : `is in ${d} pairs of brackets`}, so its depth is ${d}.`;
+        if (own) return `${who} belongs to its own pair. With ${d === 1 ? "no other pair" : d === 2 ? "one more pair" : `${d - 1} more pairs`} around it, it has the depth ${d}.`;
+        return `${who} ${d === 0 ? "isn't in any brackets" : d === 1 ? "is in one pair of brackets" : `is in ${d} pairs of brackets`}. Its depth is ${d}.`;
       }
-      if (!text.length) return "The text is empty, so there's nothing to add up.";
-      if (step === 0) return "For each character of this text, we want to know how many pairs of brackets it's in.";
-      if (step === 1) return `An opening bracket gets the number 1, a closing bracket gets ${num(-1)}, and all other characters get 0.`;
-      if (step === 2) return "The scan gives us the sum of the numbers up to each place. The line goes up at an opening bracket, and down after a closing one.";
+      if (!text.length) return "In an empty text, there's nothing to add up.";
+      if (step === 0) return "For every character of this text, we want to know how many pairs of brackets it's in.";
+      if (step === 1) return `An opening bracket gets the number 1, and a closing one gets ${num(-1)}. All of the other characters get a 0.`;
+      if (step === 2) return "The scan gives us the sum of the numbers up to any given character. The line goes up at an opening bracket and down after a closing one.";
       const lone = a.lone.length, open = a.open.length;
-      if (lone) return `The line goes below 0, because ${lone === 1 ? "a closing bracket has" : `${lone} closing brackets have`} no partner.${open ? ` Also, ${open === 1 ? "an opening bracket is" : `${open} opening brackets are`} never closed.${a.end ? "" : " So the sum at the end is 0, but the brackets still don't match."}` : ""}`;
-      if (open) return `At the end, the sum is ${a.end} and not 0, because ${open === 1 ? "one bracket is never closed. Its layer goes" : `${open} brackets are never closed. Their layers go`} on to the end of the text.`;
-      return a.pairs.length ? `Each pair of brackets is one layer of the hill. The depth of a character is the number of layers below it, and here it's at most ${a.top}.` : "There are no brackets in this text, so the depth is 0 everywhere.";
+      if (lone) return `The line goes **below 0**, since ${lone === 1 ? "a closing bracket has" : `${lone} closing brackets have`} no partner.${open ? ` On top of this, ${open === 1 ? "an opening bracket is" : `${open} opening brackets are`} never closed.${a.end ? "" : " The sum at the end is 0, but the brackets still don't match."}` : ""}`;
+      if (open) return `The sum at the end is ${a.end} rather than 0, since ${open === 1 ? "one bracket is never closed. Its layer goes on" : `${open} brackets are never closed. Their layers go on`} **to the end of the text**.`;
+      return a.pairs.length ? `Every pair of brackets is **one layer** of the hill. The depth of a character is the number of layers under it, which is at most ${a.top} here.` : "There are no brackets in this text, and the depth is 0 everywhere.";
     }
-    player = film(fig, scenes(), 2300, draw);
+    player = film(fig, scenes(), 2300, draw, words);
     const T = tools(ui), change = (s) => { text = s; over = null; swap(player, scenes()); };
     field = T.text("Text", { value: text, max: MAX, width: small ? 17 : 15.5, clean: (s) => plain(s).slice(0, MAX) }, change);
     EXAMPLES.forEach(([name, s]) => T.button(name, () => { field.set(s); change(s); }));
@@ -1185,7 +1200,7 @@
     const MAX = 16, NAMES = ["outside", "inside", "after a backslash"], KINDS = ["is-c5", "is-c3", "is-c1"], ALL = 17;      // of the 27 functions, only 17 can occur
     const of = (c) => (c === '"' ? [1, 0, 1] : c === "\\" ? [0, 2, 1] : [0, 1, 1]), then = (f, g) => f.map((s) => g[s]);
     let text = '{"a\\"b": 1}', over = null, player = null, last = null;
-    const ui = frame(fig, { title: "Two functions become one" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 440 : 420, board = new Board(ui, W, H), show = facts(ui.stage);
+    const ui = frame(fig, { title: "Characters as functions" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 440 : 420, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 6, end: 424, p: 38, char: 17, ch: 24, f: 14, top: 51, gap: 5, pad: 5, row: 20, dot: 2.3, line: 1.7, arc: 24, state: 124, panel: 158, name: 178, big: 226, step: 72, A: 112, C: 318, r: 8, w: 3.4 }
       : { x: 92, end: 852, p: 68, char: 22, ch: 28, f: 16, top: 66, gap: 11, pad: 9, row: 25, dot: 3, line: 2.2, arc: 30, state: 153, panel: 186, name: 208, big: 252, step: 60, A: 270, C: 666, r: 10, w: 4.4 };
     // All rounds of the scan, and the number of different functions up to each round.
@@ -1268,26 +1283,27 @@
       board.draw(L, instant);
       last = f;
       show([["round", `${q} of ${a.rounds}`], ["distance", part === "two" || (q && !end) ? d : "\u2013"], [small ? "functions" : "different functions so far", `${a.kinds[part === "two" ? q - 1 : q]} of ${ALL}`]]);
-      ui.setCaption(words(f, sel));
+      ui.setCaption(words(f));
     }
-    function words({ a, q, part }, sel) {
+    function words({ a, q, part }) {
       if (!a.n) return "The text is empty.";
+      const sel = chosen({ a, q, part });
       const d = 2 ** (q - 1), f = a.rows[q][sel], TO = ["outside", "inside", "the state after a backslash"], text1 = (i, j) => quoted(text.slice(i, j + 1)), point = over != null;
       if (part === "end") {
         if (point) return `After the text ${text1(0, sel)}, ${["we're outside of a string", "we're inside of a string", "the last character is a backslash in a string"][a.states[sel]]}.`;
-        return `We begin outside, so only this line is left. It leads to the state after the character. ${a.states.some(Boolean) ? `The string lights up${a.escaped != null ? ", with its escaped quote" : ""}.` : "Here, no character is in a string."}`;
+        return `Since we begin outside of a string, only this line is left. It leads to the state after the character. ${a.states.some(Boolean) ? `The string lights up${a.escaped != null ? ", **including its escaped quote**" : ""}.` : "Here, no character is in a string."}`;
       }
       if (part === "two") {
-        if (sel < d) return `There's no lane ${sel} \u2212 ${d}, so lane ${sel} keeps its function. It already belongs to the whole text up to there.`;
-        if (point) return `Lane ${sel} takes the function of lane ${sel - d}, and puts it in front of its own. So first comes ${text1(low(sel - d, q - 1), sel - d)}, and then ${text1(low(sel, q - 1), sel)}.`;
-        return q === 1 ? "Each lane takes the function of the lane before it, and puts it in front of its own. We don't know the state yet, so we follow the lines from all three states." : `Now the distance is ${d}, and lane ${sel} puts the function of lane ${sel - d} in front of its own.`;
+        if (sel < d) return `There's no lane ${sel} \u2212 ${d}, and lane ${sel} keeps its function, which already stands for the whole text up to there.`;
+        if (point) return `Lane ${sel} puts the function of lane ${sel - d} in front of its own. First comes ${text1(low(sel - d, q - 1), sel - d)}, followed by ${text1(low(sel, q - 1), sel)}.`;
+        return q === 1 ? "Every lane puts the function of the lane before it in front of its own. Since we don't know the state yet, we follow the lines from **all three states**." : `With the distance ${d}, lane ${sel} puts the function of lane ${sel - d} in front of its own.`;
       }
-      if (!q) return point ? `The character ${quoted(text[sel])} leads from outside to ${TO[f[0]]}, from inside to ${TO[f[1]]}, and after a backslash to ${TO[f[2]]}.` : `Each character is a function. It tells us for each of the three states where we go from there. The large box shows the one of lane ${sel}.`;
+      if (!q) return point ? `The character ${quoted(text[sel])} leads from outside to ${TO[f[0]]}, from inside to ${TO[f[1]]}, and after a backslash to ${TO[f[2]]}.` : `Every character is a function, which tells us for all three states where we go from there. The large box shows the function of lane ${sel}.`;
       const count = sel - low(sel, q) + 1, whole = low(sel, q) === 0;
-      if (point) return `The function of lane ${sel} belongs to the text ${text1(low(sel, q), sel)} now${whole ? ", and this is everything up to there" : ""}.`;
-      return q === 1 ? "We don't need the state in the middle any more. So the two functions become one, which does the same as both characters together." : `The two functions become one again. In lane ${sel}, it now belongs to ${count} characters${whole ? ", which is the whole text up to there" : ""}.`;
+      if (point) return `The function of lane ${sel} now stands for the text ${text1(low(sel, q), sel)}${whole ? ", which is everything up to there" : ""}.`;
+      return q === 1 ? "The state in the middle is no longer needed. The two functions become **a single one**, which does the same as both characters together." : `The two functions become one again. The function of lane ${sel} now stands for ${count} characters${whole ? ", which is **everything up to there**" : ""}.`;
     }
-    player = film(fig, scenes(), 1900, draw);
+    player = film(fig, scenes(), 1900, draw, words);
     tools(ui).text("Text", { value: text, max: MAX, width: 13, clean: (s) => plain(s).slice(0, MAX) }, (s) => { text = s; over = null; swap(player, scenes()); });
     board.pick((k) => point(k));
     board.hover((k, moved) => { if (moved !== false) point(k); });
