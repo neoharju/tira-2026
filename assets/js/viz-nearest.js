@@ -1299,7 +1299,7 @@
         WAYS.forEach((w, i) => {
           const pts = w.pts.map((e) => [X(e.recall), Y(e.q)]);
           if (pts.length > 1) L.push(...curve(`s${w.id}`, pts, `${w.c} is-bold`, { g: 0.06 }));
-          w.pts.forEach((e, j) => { const best_ = e === picks[i], on = pick ? pick === e : best_ && i === top, ok = reaches(w, e); L.push({ k: `d${w.id}-${j}`, t: "dot", x: pts[j][0], y: pts[j][1], r: on ? 9 : best_ && !pick ? 7 : 5, c: `${w.c} is-f is-pick`, g: on ? 0.6 : 0, z: on ? 0.7 : 0.2, o: ok || on ? 1 : 0.55, say: `${w.of(e)}, recall ${r3(e.recall)}` }); });
+          w.pts.forEach((e, j) => { const best_ = e === picks[i], on = pick ? pick === e : best_ && i === top, ok = reaches(w, e, need); L.push({ k: `d${w.id}-${j}`, t: "dot", x: pts[j][0], y: pts[j][1], r: on ? 9 : best_ && !pick ? 7 : 5, c: `${w.c} is-f is-pick`, g: on ? 0.6 : 0, z: on ? 0.7 : 0.2, o: ok || on ? 1 : 0.55, say: `${w.of(e)}, recall ${r3(e.recall)}` }); });
         });
         L.push({ k: "need", t: "line", x: nx, y: Y0 - 4, x2: nx, y2: BASE, c: "is-cur", w: 2, g: 0.2, ...move }, { k: "grip", t: "cell", x: grip, y: BASE + 16, w: small ? 44 : 52, h: small ? 21 : 22, r: 11, c: "is-f is-cur is-grab", s: need3(need), f: small ? 12.5 : 13, z: 1, g: 0.3, say: `the recall that we need is ${need3(need)}`, ...move });
         // The names stand between two stops of the cursor, so that it never crosses them. The last one makes way.

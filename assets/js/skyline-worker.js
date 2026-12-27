@@ -11,7 +11,7 @@
    - Ping-pong temporal accumulation with 3x3 YCoCg variance neighborhood clipping + Kawase HDR bloom. */
 "use strict";
 
-importScripts("./spectral-lib.js?v=111838c35d", "./stage-lib.js?v=783ebb9b8e");
+importScripts("./spectral-lib.js?v=71ac0b64d2", "./stage-lib.js?v=20d1b80dbe");
 
 (() => {
   const { SPECTRAL_CORE_GLSL, MULTI_VOLUME_GLSL, FULL_VS, createTFParticles } = self.TiraSpectral;

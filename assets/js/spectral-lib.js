@@ -663,14 +663,16 @@ void main() {
      row. Pace gets the times of the pictures and says how fine the next ones are. limit: the time that a picture may take, in ms. */
   const LEAST = 0.45;
   class Pace {
-    constructor(limit = 15.8) { this.limit = limit; this.fine = this.most = 1; this.fast = 0; this.forget(5); }
-    forget(skip = 3) { this.times = []; this.skip = skip; }      // something changed, so the next pictures say nothing yet
-    add(ms, more = 1) {
+    constructor(limit = 15.8) { this.limit = limit; this.fine = this.most = 1; this.fast = 0; this.forget(5, true); }
+    forget(skip = 3, all = false) { this.times = []; this.skip = skip; if (all) this.time = 0; }      // something changed, so the next pictures say nothing yet. time: how long a picture took the last time that we looked
+    /* The figure has been in another state so far, and this one needs at least as long. So we don't have to begin with all pixels. */
+    follow({ fine, time }) { if (!this.time && time > this.limit) this.fine = Math.min(this.fine, Math.max(LEAST, fine * Math.sqrt((0.88 * this.limit) / time))); }
+    add(ms, more = 1, sure = false) {      // sure: a time from the timer of the GPU
       if (this.skip > 0) { this.skip--; return; }
       this.times.push(ms);
       const n = this.times.length, t = [...this.times].sort((a, b) => a - b)[n >> 1], limit = more * this.limit;
-      if (n < 24 && !(n > 7 && t > 2.4 * limit) && !(n > 15 && t > 1.4 * limit)) return;      // far too slow: we know it after a few pictures
-      this.times = [];
+      if (n < 24 && !(n > 7 && t > (sure ? 1.1 : 2.4) * limit) && !(n > 15 && t > 1.4 * limit)) return;      // far too slow: we know it after a few pictures
+      this.times = []; this.time = t;
       if (t > limit && this.fine > LEAST) {
         this.fine = Math.max(LEAST, this.fine * Math.max(0.55, Math.sqrt((0.88 * limit) / t))); this.fast = 0; this.skip = 3;
         if (t > 1.4 * limit) this.most = Math.min(1, this.fine * 1.1);
@@ -685,23 +687,24 @@ void main() {
      Chrome and Edge have a timer for the GPU. In Firefox and Safari, the fences tell us when a picture is done. As long as the
      pictures come as fast as the screen shows them, there is no need for less work. (5: Firefox tells us a little late.) */
   class Clock {
-    constructor(gl, tell) { this.gl = gl; this.tell = tell; this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); this.query = this.note = null; this.timed = false; this.fences = []; this.idle = this.poll = 0; }
+    constructor(gl, tell) { this.gl = gl; this.tell = tell; this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"); this.queries = []; this.note = null; this.timed = false; this.fences = []; this.idle = this.poll = 0; }
     stop() { clearTimeout(this.poll); this.poll = 0; this.fences = []; }
     /* Chrome stops a worker that has four unfinished pictures, but Firefox lets the queue get longer and longer. Then everything on
        the page comes many seconds late, also the figures of the other workers. So a loop has to wait itself when there are four. */
     get behind() { this.landed(); return this.fences.length > 3; }
     ask() {      // a question about an unfinished picture would stop the worker, so the answer comes with a later one
-      const { gl, timer, query } = this;
-      if (!query || !gl.getQueryParameter(query.q, gl.QUERY_RESULT_AVAILABLE)) return;
-      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) this.tell(gl.getQueryParameter(query.q, gl.QUERY_RESULT) / 1e6, query.note);
-      gl.deleteQuery(query.q);
-      this.query = null;
+      const { gl, timer, queries } = this;
+      while (queries.length && gl.getQueryParameter(queries[0].q, gl.QUERY_RESULT_AVAILABLE)) {
+        const { q, note } = queries.shift();
+        if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) this.tell(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6, note, true);
+        gl.deleteQuery(q);
+      }
     }
     begin(note, timed = true) {
       const { gl, timer } = this;
       this.note = note;
-      this.timed = !!(timed && timer && !this.query);
-      if (this.timed) { this.query = { q: gl.createQuery(), note }; gl.beginQuery(timer.TIME_ELAPSED_EXT, this.query.q); }
+      this.timed = !!(timed && timer && this.queries.length < 3);
+      if (this.timed) { const q = gl.createQuery(); this.queries.push({ q, note }); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); }
     }
     end(gap) {      // gap: the time since the picture before, or 0
       const { gl } = this;

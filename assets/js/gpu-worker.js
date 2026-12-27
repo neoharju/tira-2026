@@ -15,7 +15,7 @@
 
    All positions are CSS pixels of the figure. Colours are linear. */
 "use strict";
-importScripts("./spectral-lib.js?v=111838c35d");
+importScripts("./spectral-lib.js?v=71ac0b64d2");
 const { SPECTRAL_CORE_GLSL: SPEC_GLSL, CLEAN_GLSL: CLEAN, GROW_FS, Ring, Pace, Clock, Program, compiled } = self.TiraSpectral;
 
 /* ----------------------------------------------------------------- shaders */
@@ -704,7 +704,7 @@ function setup() {
   prog = programs();
   open = false;
   if (clock) clock.stop();
-  clock = new Clock(gl, (ms, note) => { if (note.fig.pace.fine === note.fine) note.fig.pace.add(ms); });
+  clock = new Clock(gl, (ms, note, sure) => { if (note.fig.pace.fine === note.fine) note.fig.pace.add(ms, 1, sure); });
   if (!waits) startLook();
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);

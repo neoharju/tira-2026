@@ -7,7 +7,7 @@
   if (!V || !V.kit) return;
   const { register, frame, reduced } = V;
   const { Board, Lines, Points, Program, graph, t, tools, facts, film, swap, replay, rng, shuffle, ramp, range, plural, comma, fixed, nb, onView, workerStage } = V.kit;
-  const CUTOUT_WORKER = new URL("cutout-worker.js?v=35e6fb0178", document.currentScript.src).href;
+  const CUTOUT_WORKER = new URL("cutout-worker.js?v=c43daff022", document.currentScript.src).href;
 
   const FI = V.lang === "fi";
   const narrow = (fig) => fig.clientWidth < 560;

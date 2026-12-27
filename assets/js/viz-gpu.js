@@ -459,8 +459,8 @@
       if (q.t !== "box" || q.words.length || !(q.slot || (solid.length < 900 && solid.some((r, j) => j > i && r.t === "box" && Math.abs(r.x - q.x) < 3 && Math.abs(r.y - q.y) < 3 && Math.abs(r.w - q.w) < 7 && Math.abs(r.h - q.h) < 7)))) continue;
       Object.assign(q, { place: true, z: 0, g: 0 }); solid.splice(i, 1); areas.push(q);
     }
-    // The cells that lie next to a cell in its row (or in its column): they are one body with it. An empty one is often some pixels lower, and here it gets the same size.
-    const close = (gap, q, k) => gap > -2.5 && gap < k * Math.min(q.w, q.h), row = (q, r) => Math.abs(r.y - q.y) < 1.5 && Math.abs(r.h - q.h) <= 4.5 && close(Math.abs(r.x - q.x) - (r.w + q.w) / 2, q, 0.36), column = (q, r) => Math.abs(r.x - q.x) < 1.5 && Math.abs(r.w - q.w) <= 4.5 && close(Math.abs(r.y - q.y) - (r.h + q.h) / 2, q, 0.2);
+    // The cells that lie next to a cell in its row (or in its column): they are one body with it. An empty one is often some pixels lower, and here it gets the same size. (0.203: many columns have a gap of exactly 0.2, and rounded places must not decide about those.)
+    const close = (gap, q, k) => gap > -2.5 && gap < k * Math.min(q.w, q.h), row = (q, r) => Math.abs(r.y - q.y) < 1.5 && Math.abs(r.h - q.h) <= 4.5 && close(Math.abs(r.x - q.x) - (r.w + q.w) / 2, q, 0.36), column = (q, r) => Math.abs(r.x - q.x) < 1.5 && Math.abs(r.w - q.w) <= 4.5 && close(Math.abs(r.y - q.y) - (r.h + q.h) / 2, q, 0.203);
     const beside = (q) => { let any = false; for (const r of solid) if (r !== q && r.t === "box" && r.kind === q.kind) { if (row(q, r)) { any = true; if (r.h > q.h) q.h = r.h; } else if (column(q, r)) { any = true; if (r.w > q.w) q.w = r.w; } } return any; };
     // A box with other boxes in it is a frame: it lies flat below them, and its tone is in its border.
     if (solid.length < 900) for (let i = solid.length - 1; i >= 0; i--) {

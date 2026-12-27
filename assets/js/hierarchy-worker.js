@@ -13,6 +13,8 @@
    Without WebGL 2, painter() draws the same scenes with the 2D context. paper() draws one moment for the printer, in the page.
 
    The world: x goes to the right, y upwards, and z towards the reader. The middle of the map is the origin. All colours are linear. */
+if (self.importScripts)
+  importScripts("./spectral-lib.js?v=71ac0b64d2");
 (() => {
   "use strict";
   const { sin, cos, min, max, abs, hypot, round, floor, ceil, exp, sqrt, PI } = Math;
@@ -67,22 +69,23 @@ float shade(vec3 p, vec3 n) {
 }
 vec3 spill(vec3 p) { return texture(uSpill, (p.xz - uBounds.xy) / uBounds.zw).rgb * exp(-max(p.y, 0.) / 46.); }
 `;
-  const FULL = `${HEAD}out vec2 vUv; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.; vUv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }`;
+  // uPart: how much of the picture that it reads is in use (see `fine`). vAt goes from 0 to 1.
+  const FULL = `${HEAD}uniform vec2 uPart; out vec2 vUv, vAt; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.; vAt = p * .5 + .5; vUv = vAt * uPart; gl_Position = vec4(p, 0., 1.); }`;
 
   const GROUND_VS = `${HEAD}uniform vec4 uBox; out vec2 vP; out float vW; void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vP = mix(uBox.xy, uBox.zw, q); gl_Position = uView * vec4(vP.x, 0., vP.y, 1.); vW = gl_Position.w; }`;
   // The map: land and water. In the picture uCoast, four rows have the radius of each lake for 256 directions, and the last one has the middle of the river.
   const GROUND_FS = `${HEAD}${LIGHT}
-uniform sampler2D uCoast; uniform vec2 uLake[4]; uniform vec4 uSize; uniform vec3 uLand, uWater, uShore; uniform float uWet, uShow, uMirror, uMask;
+uniform sampler2D uCoast; uniform vec2 uLake[4], uBanks; uniform float uFar[4]; uniform vec4 uSize; uniform vec3 uLand, uWater, uShore; uniform float uWet, uShow, uMirror, uMask;
 in vec2 vP; in float vW; out vec4 o;
 const float T = 6.2831853;
 void main() {
   vec2 half_ = uSize.xy * .5, q = vP + half_;
-  float d = 1e6;
-  if (uWet > .5) {
-    for (int i = 0; i < 4; i++) { vec2 p = vP - uLake[i]; d = min(d, length(p) - texture(uCoast, vec2(atan(p.y, p.x) / T, (float(i) + .5) / 5.)).r); }
-    d = min(d, abs(vP.x - texture(uCoast, vec2(clamp(q.y / uSize.y, .002, .998), .9)).r) - uSize.z);
+  float px = max(fwidth(q.x) + fwidth(q.y), 1e-4) * .6, near = .35 + 4. * max(.9, px), d = 1e6;
+  if (uWet > .5) {      // far from the water, nothing depends on the distance to it
+    for (int i = 0; i < 4; i++) { vec2 p = vP - uLake[i]; float l = length(p); if (l < uFar[i] + near) d = min(d, l - textureLod(uCoast, vec2(atan(p.y, p.x) / T, (float(i) + .5) / 5.), 0.).r); }
+    if (abs(vP.x - uBanks.x) < uBanks.y + near) d = min(d, abs(vP.x - textureLod(uCoast, vec2(clamp(q.y / uSize.y, .002, .998), .9), 0.).r) - uSize.z);
   }
-  float px = max(fwidth(q.x) + fwidth(q.y), 1e-4) * .6, wet = uWet * smoothstep(px, -px, d), coast = uWet * exp(-pow(max(abs(d) - .35, 0.) / max(.9, px), 2.));
+  float wet = uWet * smoothstep(px, -px, d), coast = uWet * exp(-pow(max(abs(d) - .35, 0.) / max(.9, px), 2.));
   if (uMask > .5) { if (wet < .5) discard; o = vec4(0.); return; }
   vec2 b = abs(vP) - half_ - uSize.w; float rim = length(max(b, 0.)) + min(max(b.x, b.y), 0.) - 6., inside = smoothstep(px, -px, rim);
   vec3 p = vec3(vP.x, 0., vP.y), glow = spill(p);
@@ -205,19 +208,20 @@ void main() { vec2 p = aA.xz, q = aB.xz, d = q - p; float len = length(d); d = l
   const SPILL_FS = `${HEAD}in vec3 vC; in vec2 vQ; flat in float vLen; out vec4 o; void main() { float d = length(vec2(max(max(-vQ.x, vQ.x - vLen), 0.), vQ.y)); o = vec4(vC * sat(1. - d / 5.), 0.); }`;
   const BLUR = `${HEAD}uniform sampler2D uTex; uniform vec2 uStep; in vec2 vUv; out vec4 o;
 void main() { vec3 c = texture(uTex, vUv).rgb * .1964826; const float a[4] = float[4](1.411764, 3.294117, 5.176470, 7.058823), w[4] = float[4](.2969069, .0944703, .0103813, .0002596); for (int i = 0; i < 4; i++) c += (texture(uTex, vUv + uStep * a[i]).rgb + texture(uTex, vUv - uStep * a[i]).rgb) * w[i]; o = vec4(c, 1.); }`;
-  const DOWN = `${HEAD}uniform sampler2D uTex; uniform vec2 uStep; uniform float uKnee; in vec2 vUv; out vec4 o;
-vec3 tap(vec2 d) { vec3 c = min(texture(uTex, vUv + d * uStep).rgb, vec3(24.)); if (uKnee > 0.) { float l = max(c.r, max(c.g, c.b)); c *= max(l - uKnee, 0.) / max(l, 1e-4); } return c; }
+  const DOWN = `${HEAD}uniform sampler2D uTex; uniform vec2 uStep, uMost; uniform float uKnee; in vec2 vUv; out vec4 o;
+vec3 tap(vec2 d) { vec3 c = min(texture(uTex, min(vUv + d * uStep, uMost)).rgb, vec3(24.)); if (uKnee > 0.) { float l = max(c.r, max(c.g, c.b)); c *= max(l - uKnee, 0.) / max(l, 1e-4); } return c; }
 void main() { o = vec4(tap(vec2(0.)) * .25 + (tap(vec2(-1., -1.)) + tap(vec2(1., -1.)) + tap(vec2(-1., 1.)) + tap(vec2(1., 1.))) * .125 + (tap(vec2(-2., 0.)) + tap(vec2(2., 0.)) + tap(vec2(0., -2.)) + tap(vec2(0., 2.))) * .0625, 1.); }`;
-  const UP = `${HEAD}uniform sampler2D uTex; uniform vec2 uStep; uniform float uGain; in vec2 vUv; out vec4 o;
-void main() { vec3 c = texture(uTex, vUv).rgb * 4.; for (int i = 0; i < 4; i++) { vec2 d = vec2(i & 1, i >> 1) * 2. - 1.; c += texture(uTex, vUv + d * uStep).rgb * 2.; c += texture(uTex, vUv + (i < 2 ? vec2(d.x, 0.) : vec2(0., d.x)) * uStep * 1.4).rgb; } o = vec4(c / 16. * uGain, 0.); }`;
-  const LAST = `${HEAD}uniform sampler2D uTex, uBloom; uniform float uGlow; uniform vec4 uRim; uniform vec3 uCard; in vec2 vUv; out vec4 o;
+  const UP = `${HEAD}uniform sampler2D uTex; uniform vec2 uStep, uMost; uniform float uGain; in vec2 vUv; out vec4 o;
+vec3 at(vec2 d) { return texture(uTex, min(vUv + d * uStep, uMost)).rgb; }
+void main() { vec3 c = at(vec2(0.)) * 4.; for (int i = 0; i < 4; i++) { vec2 d = vec2(i & 1, i >> 1) * 2. - 1.; c += at(d) * 2.; c += at((i < 2 ? vec2(d.x, 0.) : vec2(0., d.x)) * 1.4); } o = vec4(c / 16. * uGain, 0.); }`;
+  const LAST = `${HEAD}uniform sampler2D uTex, uBloom; uniform float uGlow; uniform vec4 uRim; uniform vec3 uCard; uniform vec2 uGlowPart; in vec2 vUv, vAt; out vec4 o;
 vec3 srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-6)), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 void main() {
   vec4 s = texture(uTex, vUv);
-  vec2 p = vUv / uPix.xy * 2., e = min(p, 2. / uPix.xy - p); float rim = smoothstep(0., uRim.x, e.x) * smoothstep(0., uRim.y, e.y);
+  vec2 p = vAt / uPix.xy * 2., e = min(p, 2. / uPix.xy - p); float rim = smoothstep(0., uRim.x, e.x) * smoothstep(0., uRim.y, e.y);
   vec3 c = s.rgb + uCard * (1. - sat(s.a));
   if (uDark > .5) {
-    c += texture(uBloom, vUv).rgb * uGlow;
+    c += texture(uBloom, vAt * uGlowPart).rgb * uGlow;
     float l = max(c.r, max(c.g, c.b)), t = l < .6 ? l : .6 + .4 * (1. - exp(-(l - .6) / .4)); c = mix(c * (t / max(l, 1e-5)), vec3(t), .72 * smoothstep(1., 5., l));     // a bright light turns white, as in a film
   }
   c = srgb(mix(uCard, c, rim)) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
@@ -263,6 +267,7 @@ void main() {
       sheet: program(SHEET_VS, SHEET_FS), tile: program(TILE_VS, TILE_FS), text: program(TEXT_VS, TEXT_FS), spill: program(SPILL_VS, SPILL_FS), blur: program(FULL, BLUR), down: program(FULL, DOWN), up: program(FULL, UP), last: program(FULL, LAST),
     };
     Object.values(P).forEach(ask);
+    gl.useProgram(P.blur.p); gl.uniform2f(P.blur.u.uPart, 1, 1);
     /* --- buffers and pictures */
     const texture = (w, h, inner, format, type, filter, more) => {
       const t = gl.createTexture();
@@ -293,19 +298,23 @@ void main() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     const shores = texture(1, 1, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR, [[gl.TEXTURE_WRAP_S, gl.REPEAT]]);
-    let size = null, S = null, tint = null, view = null, coast = null, field = [0, 1, 1, 0], lamp = 1, scale = 1;
+    let size = null, S = null, tint = null, view = null, coast = null, water = null, field = [0, 1, 1, 0], lamp = 1, fine = 1;
     function free() {
       if (!S) return;
       for (const f of [S.many, S.sun.f, S.scene.f, ...S.chain.map((q) => q.f)]) gl.deleteFramebuffer(f);
       for (const q of [S.sun.t, S.scene.t, ...S.chain.map((c) => c.t)]) gl.deleteTexture(q);
       gl.deleteRenderbuffer(S.colour); gl.deleteRenderbuffer(S.depth); S = null;
     }
-    // The pictures for the size of now. The scene has `scale` times as many pixels in each direction as the canvas, and the texts always have all of them.
+    /* The pictures for the size of now. In a motion, the scene has `fine` times as many pixels in each direction as the canvas (see Pace), and
+       it fills only a corner of them, [pw, ph]. So the number of pixels can change in every picture. The texts always have all of them. */
     function room() {
-      const W = max(2, round(size.w * size.dpr)), H = max(2, round(size.h * size.dpr)), w = max(2, round(W * scale)), h = max(2, round(H * scale));
-      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-      if (S && S.w === w && S.h === h) return;
-      free();
+      const w = max(2, round(size.w * size.dpr)), h = max(2, round(size.h * size.dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      if (!S || S.w !== w || S.h !== h) { free(); build(w, h); }
+      let from = S.scene; from.pw = min(w, max(2, round(w * fine))); from.ph = min(h, max(2, round(h * fine)));
+      for (const q of S.chain) { q.pw = min(q.w, max(2, ceil(from.pw / 2))); q.ph = min(q.h, max(2, ceil(from.ph / 2))); from = q; }
+    }
+    function build(w, h) {
       const most = min(4, gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)[0] || 0), store = (f) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, most, f, w, h); return r; };
       const many = gl.createFramebuffer(), colour = store(gl.RGBA16F), depth = store(gl.DEPTH24_STENCIL8), chain = [];
       gl.bindFramebuffer(gl.FRAMEBUFFER, many); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colour); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, depth);
@@ -359,15 +368,21 @@ void main() {
       gl.useProgram(q.p); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, w, h);
       const u = q.u;
       if (u.uView) gl.uniformMatrix4fv(u.uView, false, view.m);
-      if (u.uPix) { const k = size.dpr * (f ? scale : 1); gl.uniform4f(u.uPix, 2 / w, 2 / h, k * size.unit, k * view.unit); }
+      if (u.uPix) { const k = size.dpr * (f ? fine : 1); gl.uniform4f(u.uPix, 2 / w, 2 / h, k * size.unit, k * view.unit); }
       if (u.uDark) gl.uniform1f(u.uDark, tint.dark);
       if (u.uField) { gl.uniform4f(u.uField, ...field); gl.uniform3fv(u.uRamp, tint.ramp); }
       return u;
     }
+    const source = (u, q) => { bind(0, q.t); gl.uniform1i(u.uTex, 0); gl.uniform2f(u.uPart, q.pw / q.w, q.ph / q.h); if (u.uStep) gl.uniform2f(u.uStep, 1 / q.w, 1 / q.h); if (u.uMost) gl.uniform2f(u.uMost, (q.pw - 0.5) / q.w, (q.ph - 0.5) / q.h); };
     const full = () => { gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); }, quad = () => { gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
     // The lamp stands on the left behind the reader, and its picture covers the whole map.
     const LAMP = (() => { const v = [-0.52, 0.72, 0.46], l = hypot(...v); return v.map((q) => q / l); })();
     const SUNVIEW = (() => { const f = LAMP, r = (() => { const v = [f[2], 0, -f[0]], l = hypot(...v); return v.map((q) => q / l); })(), u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]], s = 1 / 400; return new Float32Array([r[0] * s, u[0] * s, -f[0] * s * 0.8, 0, r[1] * s, u[1] * s, -f[1] * s * 0.8, 0, r[2] * s, u[2] * s, -f[2] * s * 0.8, 0, 0, 0, 0, 1]); })();
+    // How far the water goes: the largest radius of each lake, the river as [middle, half its width with all its bends], and the boxes around them.
+    function around({ coast, lakes, river }) {
+      const row = (i) => coast.subarray(256 * i, 256 * i + 256), far = [0, 1, 2, 3].map((i) => max(...row(i))), low = min(...row(4)), high = max(...row(4)), wide = (high - low) / 2 + river, mid = (low + high) / 2;
+      return { far, banks: [mid, wide], boxes: [...far.map((r, i) => { const x = lakes[2 * i], z = lakes[2 * i + 1], a = r + 1; return [x - a, z - a, x + a, z + a]; }), [mid - wide - 1, null, mid + wide + 1, null]] };
+    }
     function light(u) {
       if (u.uShade) { gl.uniform1i(u.uShade, 1); bind(1, S.sun.t); gl.uniformMatrix4fv(u.uSun, false, SUNVIEW); gl.uniform1f(u.uShadow, (tint.dark ? 0.55 : 1) * lamp); }
       if (u.uLamp) gl.uniform3f(u.uLamp, ...LAMP);
@@ -397,57 +412,60 @@ void main() {
       for (let i = 0; i < 2; i++) for (const [a, b, dx, dy] of [[0, 1, 1, 0], [1, 0, 0, 1]]) { u = use(P.blur, spill[b].f, spill[b].w, spill[b].h); bind(0, spill[a].t); gl.uniform1i(u.uTex, 0); gl.uniform2f(u.uStep, (dx * (1 + i)) / spill[b].w, (dy * (1 + i)) / spill[b].h); full(); }
       // 3. the scene
       const g = scene.ground(state, tint);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, S.many); gl.viewport(0, 0, S.w, S.h);
+      const { pw, ph } = S.scene, on = (q) => use(q, S.many, pw, ph);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, S.many); gl.viewport(0, 0, pw, ph);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      const lines = (m, { bias = 0, faint = 1, grow = 1 } = {}) => { if (!m.n) return; const q = use(P.line, S.many, S.w, S.h); gl.uniform1f(q.uBias, bias); gl.uniform1f(q.uThin, 1); gl.uniform1f(q.uFaint, faint); gl.uniform1f(q.uGrow, grow); m.draw(); };
-      const towers = (flip) => { const q = use(P.tower, S.many, S.w, S.h); light(q); gl.uniform1f(q.uFrom, 0); gl.uniform1f(q.uFlip, flip); gl.uniform3f(q.uSky, ...tint.sky); gl.uniform3f(q.uKey, ...tint.key); stand(q); };
+      const lines = (m, { bias = 0, faint = 1, grow = 1 } = {}) => { if (!m.n) return; const q = on(P.line); gl.uniform1f(q.uBias, bias); gl.uniform1f(q.uThin, 1); gl.uniform1f(q.uFaint, faint); gl.uniform1f(q.uGrow, grow); m.draw(); };
+      const towers = (flip) => { const q = on(P.tower); light(q); gl.uniform1f(q.uFrom, 0); gl.uniform1f(q.uFlip, flip); gl.uniform3f(q.uSky, ...tint.sky); gl.uniform3f(q.uKey, ...tint.key); stand(q); };
       if (g.show > 0.004) {
-        u = use(P.ground, S.many, S.w, S.h);
+        u = on(P.ground);
         light(u);
-        const [w, h] = g.size;
-        gl.uniform4f(u.uBox, -w / 2 - g.edge - 9, -h / 2 - g.edge - 9, w / 2 + g.edge + 9, h / 2 + g.edge + 9); gl.uniform4f(u.uSize, w, h, g.river || 0, g.edge); gl.uniform1f(u.uWet, g.wet ? 1 : 0); gl.uniform1f(u.uMirror, g.wet ? 1 : 0); gl.uniform1f(u.uShow, g.show);
-        if (g.wet) { if (coast !== g.coast) { coast = g.coast; gl.bindTexture(gl.TEXTURE_2D, shores); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 256, 5, 0, gl.RED, gl.FLOAT, coast); } gl.uniform2fv(u.uLake, g.lakes); }
+        const [w, h] = g.size, box = [-w / 2 - g.edge - 9, -h / 2 - g.edge - 9, w / 2 + g.edge + 9, h / 2 + g.edge + 9];
+        gl.uniform4f(u.uSize, w, h, g.river || 0, g.edge); gl.uniform1f(u.uWet, g.wet ? 1 : 0); gl.uniform1f(u.uMirror, g.wet ? 1 : 0); gl.uniform1f(u.uShow, g.show);
+        if (g.wet) { if (coast !== g.coast) { coast = g.coast; water = around(g); gl.bindTexture(gl.TEXTURE_2D, shores); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 256, 5, 0, gl.RED, gl.FLOAT, coast); } gl.uniform2fv(u.uLake, g.lakes); gl.uniform1fv(u.uFar, water.far); gl.uniform2f(u.uBanks, ...water.banks); }
         gl.uniform1i(u.uCoast, 3); bind(3, shores);
         gl.uniform3f(u.uLand, ...g.land); gl.uniform3f(u.uWater, ...g.water); gl.uniform3f(u.uShore, ...g.shore);
         if (g.wet) {      // the water marks its place, and the towers upside down are drawn only there
-          gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); gl.uniform1f(u.uMask, 1); quad();
+          gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); gl.uniform1f(u.uMask, 1); gl.colorMask(false, false, false, false);
+          for (const [a, b, c, d] of water.boxes) { gl.uniform4f(u.uBox, a, b ?? box[1], c, d ?? box[3]); quad(); }
+          gl.colorMask(true, true, true, true);
           gl.stencilFunc(gl.EQUAL, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); gl.enable(gl.DEPTH_TEST); towers(-1);
           gl.disable(gl.STENCIL_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
-          use(P.ground, S.many, S.w, S.h); light(u); gl.uniform1i(u.uCoast, 3); bind(3, shores);
+          on(P.ground); light(u); gl.uniform1i(u.uCoast, 3); bind(3, shores);
         }
-        gl.uniform1f(u.uMask, 0);
+        gl.uniform1f(u.uMask, 0); gl.uniform4f(u.uBox, ...box);
         quad();
-        for (const q of (scene.tiles && scene.tiles(state, tint)) || []) { u = use(P.tile, S.many, S.w, S.h); gl.uniform2f(u.uCell, q.level, q.cell); gl.uniform4f(u.uInk, ...q.ink); M.tiles.draw(); }
+        for (const q of (scene.tiles && scene.tiles(state, tint)) || []) { u = on(P.tile); gl.uniform2f(u.uCell, q.level, q.cell); gl.uniform4f(u.uInk, ...q.ink); M.tiles.draw(); }
         lines(M.roads, { faint: g.show });
       }
       lines(M.under);
       gl.enable(gl.DEPTH_TEST);
       towers(1);
       gl.depthMask(false);
-      if (M.walls.n) { use(P.wall, S.many, S.w, S.h); M.walls.draw(); }
+      if (M.walls.n) { on(P.wall); M.walls.draw(); }
       for (const q of (scene.webs && scene.webs(state, tint)) || []) lines(M[q.web], { bias: 0.0006, faint: q.o, grow: q.grow });
       // Behind a tower, a line is still there, but faint.
       gl.depthFunc(gl.GREATER); lines(M.lines, { bias: 0.0012, faint: 0.3 }); gl.depthFunc(gl.LEQUAL); lines(M.lines, { bias: 0.0012 });
       const sheet = scene.sheet && scene.sheet(state, tint);
-      if (sheet && sheet.ink[3] > 0.003) { u = use(P.sheet, S.many, S.w, S.h); gl.uniform4f(u.uBox, ...sheet.box); gl.uniform1f(u.uAt, sheet.at); gl.uniform4f(u.uInk, ...sheet.ink); quad(); }
+      if (sheet && sheet.ink[3] > 0.003) { u = on(P.sheet); gl.uniform4f(u.uBox, ...sheet.box); gl.uniform1f(u.uAt, sheet.at); gl.uniform4f(u.uInk, ...sheet.ink); quad(); }
       gl.disable(gl.DEPTH_TEST);
-      if (M.dots.n) { u = use(P.dot, S.many, S.w, S.h); gl.uniform1f(u.uBias, 0); gl.uniform1f(u.uThin, scene.thin == null ? 0.6 : scene.thin); M.dots.draw(); }
+      if (M.dots.n) { u = on(P.dot); gl.uniform1f(u.uBias, 0); gl.uniform1f(u.uThin, scene.thin == null ? 0.6 : scene.thin); M.dots.draw(); }
       gl.depthMask(true);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, S.many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, S.scene.f);
-      gl.blitFramebuffer(0, 0, S.w, S.h, 0, 0, S.w, S.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.blitFramebuffer(0, 0, pw, ph, 0, 0, pw, ph, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_STENCIL_ATTACHMENT]);
       // 4. bloom
       gl.disable(gl.BLEND);
       if (tint.dark) {
         let from = S.scene;
-        S.chain.forEach((q, i) => { u = use(P.down, q.f, q.w, q.h); bind(0, from.t); gl.uniform1i(u.uTex, 0); gl.uniform2f(u.uStep, 1 / from.w, 1 / from.h); gl.uniform1f(u.uKnee, i ? 0 : 0.75); full(); from = q; });
+        S.chain.forEach((q, i) => { u = use(P.down, q.f, q.pw, q.ph); source(u, from); gl.uniform1f(u.uKnee, i ? 0 : 0.75); full(); from = q; });
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-        for (let i = S.chain.length - 1; i > 0; i--) { const a = S.chain[i], b = S.chain[i - 1]; u = use(P.up, b.f, b.w, b.h); bind(0, a.t); gl.uniform1i(u.uTex, 0); gl.uniform2f(u.uStep, 1 / a.w, 1 / a.h); gl.uniform1f(u.uGain, 0.92); full(); }
+        for (let i = S.chain.length - 1; i > 0; i--) { const a = S.chain[i], b = S.chain[i - 1]; u = use(P.up, b.f, b.pw, b.ph); source(u, a); gl.uniform1f(u.uGain, 0.92); full(); }
         gl.disable(gl.BLEND);
       }
       // 5. the output
       u = use(P.last, null, canvas.width, canvas.height);
-      bind(0, S.scene.t); bind(1, S.chain[0].t); gl.uniform1i(u.uTex, 0); gl.uniform1i(u.uBloom, 1); gl.uniform1f(u.uGlow, tint.dark ? 0.2 : 0);
+      const glow = S.chain[0]; bind(1, glow.t); gl.uniform1i(u.uBloom, 1); gl.uniform2f(u.uGlowPart, glow.pw / glow.w, glow.ph / glow.h); source(u, S.scene); gl.uniform1f(u.uGlow, tint.dark ? 0.2 : 0);
       const rim = min(scene.rim || 26, 0.04 * size.w) * size.dpr; gl.uniform4f(u.uRim, rim, rim * 0.7, 0, 0); gl.uniform3f(u.uCard, ...tint.L.card);
       full();
       if (M.text.n) {
@@ -457,7 +475,7 @@ void main() {
       }
     }
     return {
-      render, free, forget, view: () => view, scale: (v) => { if (v) scale = v; return scale; },
+      gl, render, free, forget, view: () => view, fine(v) { fine = v; },
       resize(m) { const again = !size || size.dpr !== m.dpr || size.unit !== m.unit; size = m; if (again) forget(); },
       paint(m) { tint = colours(m); },
     };
@@ -553,7 +571,7 @@ void main() {
       });
       words.forEach(write);
     }
-    return { render, free() {}, forget() {}, view: () => view, scale: () => 1, resize(m) { size = m; }, paint(m) { tint = colours(m); } };
+    return { render, free() {}, forget() {}, view: () => view, fine() {}, resize(m) { size = m; }, paint(m) { tint = colours(m); } };
   }
 
   /* ================================================================ the cells of a road network */
@@ -1023,40 +1041,38 @@ void main() {
   function show(canvas, post, plain) {
     const next = self.requestAnimationFrame ? (f) => self.requestAnimationFrame(f) : (f) => setTimeout(() => f(performance.now()), 16), kept = {};
     let E = plain ? painter(canvas) : engine(canvas), scene = null, state = null, from = null, to = null, begin = 0, long = 0, visible = false, calm = false, dirty = true, busy = false, gone = 0;
-    let turn = [0, 0], want = [0, 0], last = 0, pace = { n: 0, mean: 0, before: 0, fixed: false };
+    let turn = [0, 0], want = [0, 0], last = 0;
+    const { Pace, Clock } = self.TiraSpectral || {}, pace = Pace && !plain ? new Pace(13) : null, watch = () => (pace ? new Clock(E.gl, (ms, fine, sure) => { if (fine === pace.fine) pace.add(ms, 1, sure); }) : null);
+    let clock = watch();
     function move(now) {
       if (!to) return;
       const t = long > 0 ? clamp((now - begin) / long) : 1;
       for (const key in to) state[key] = from[key] + (to[key] - from[key]) * (scene.steady.includes(key) ? t : io(min(1, t * max(1, long / 1700))));      // a camera doesn't need longer than 1.7 seconds
       if (t >= 1) to = null;
     }
-    /* If a slow GPU needs more than 18 ms for a picture of a film, the next pictures have fewer pixels. If this doesn't help, the pixels
-       come back: then the browser only draws 30 pictures each second, for example to save the battery. */
-    function adapt(ms) {
-      if (pace.fixed || plain || ms > 200) return;
-      pace.mean += (ms - pace.mean) / ++pace.n;
-      if (pace.n < 20) return;
-      const k = E.scale();
-      if (pace.before && pace.mean > 0.9 * pace.before) { E.scale(min(1, k / 0.87)); pace.fixed = true; } else if (pace.mean > 17.6 && k > 0.55) { pace.before = pace.mean; E.scale(k * 0.87); } else pace.before = 0;
-      pace.n = pace.mean = 0;
-    }
     function tick(now) {
       busy = false;
       if (!visible || !scene || gone || !kept.size || !kept.tint) return;
-      const moving = to || abs(want[0] - turn[0]) + abs(want[1] - turn[1]) > 0.0005, dt = now - last;
-      if (moving && last) adapt(dt);
+      if (clock && clock.behind) { go(); return; }
+      const moving = to || abs(want[0] - turn[0]) + abs(want[1] - turn[1]) > 0.0005, dt = now - last, gap = last ? dt : 0, timed = clock && moving;
+      if (clock) clock.ask();
       last = moving ? now : 0;
       move(now);
       const k = calm ? 1 : 1 - exp(-min(100, max(0, dt)) / 70); turn = turn.map((v, i) => v + (want[i] - v) * k);
+      // On a slow chip, the pictures of a motion have fewer pixels. Its last picture always has all of them.
+      const fine = timed ? pace.fine : 1;
+      E.fine(fine);
+      if (timed) clock.begin(fine);
       E.render(scene, { ...state, yaw: turn[0], pitch: turn[1] });
+      if (timed) clock.end(gap);
       if (dirty) { dirty = false; post({ type: "drawn" }); }
       if (moving) go();
     }
     const go = () => { if (!busy) { busy = true; next(tick); } };
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gone = setTimeout(() => post({ type: "error", message: "the context is lost" }), 4000); });
-    canvas.addEventListener("webglcontextrestored", () => { clearTimeout(gone); gone = 0; E = engine(canvas); E.resize(kept.size); E.paint(kept.tint); if (scene) scene.inked = null; go(); });
+    canvas.addEventListener("webglcontextrestored", () => { clearTimeout(gone); gone = 0; E = engine(canvas); if (clock) clock.stop(); clock = watch(); E.resize(kept.size); E.paint(kept.tint); if (scene) scene.inked = null; go(); });
     return (m) => {
-      if (m.type === "size") { kept.size = m; E.resize(m); }
+      if (m.type === "size") { kept.size = m; E.resize(m); if (pace) pace.forget(); }
       else if (m.type === "tint") { kept.tint = m; E.paint(m); }
       else if (m.type === "fonts") E.forget();
       else if (m.type === "calm") calm = m.on;

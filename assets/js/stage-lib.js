@@ -383,7 +383,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
         stage.post = createPost(gl, stage.hdr, stage.programs, look.levels);
         stage.targets = {};
         if (clock) clock.stop();
-        clock = new Clock(gl, (ms, { fine, rest: r }) => { if (!stage.calm && r === rest && fine === stage.fine) paces[rest].add(ms, rest && full ? 2 : 1); });
+        clock = new Clock(gl, (ms, { fine, rest: r }, sure) => { if (!stage.calm && r === rest && fine === stage.fine) paces[rest].add(ms, rest && full ? 2 : 1, sure); });
         paces.forEach((p) => p.forget(5));
         setup(gl);
         fresh = true;
@@ -403,7 +403,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
     function settle(moving, dt) {
       still = moving ? 0 : still + dt;
       const next = still > 2.5 ? 1 : 0;      // the pauses between the steps of a film are shorter
-      if (next !== rest) { rest = next; paces[rest].forget(); }
+      if (next !== rest) { rest = next; paces[rest].forget(); if (!rest) paces[0].follow(paces[1]); }
     }
 
     /* Only a frame changes the size of the canvas, because a new size makes it empty. So the page never shows an empty one, and
@@ -415,7 +415,7 @@ ${clean ? CLEAN_GLSL : ""}void main() {
       fresh = false;
       stage.fine = fine;
       now = [w, h];
-      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; paces.forEach((p) => p.forget(3, true)); }
       deleteTargets(gl, Object.values(stage.targets));
       stage.targets = targets(w, h);
       stage.post.resize(w, h);
