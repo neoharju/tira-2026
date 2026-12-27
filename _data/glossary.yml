@@ -41,6 +41,10 @@
   fi: "tasoitettu aikavaativuus"
   text: "The average time of an operation in a long sequence of operations, where many fast ones pay for a few slow ones."
   week: 2
+- en: "amplitude"
+  fi: "amplitudi"
+  text: "One of the 2ⁿ complex numbers in the state of n qubits. The square of its absolute value is the probability to measure its index."
+  week: 49
 - en: "arc"
   fi: "suunnattu kaari"
   text: "An edge that goes in only one direction."
@@ -145,6 +149,10 @@
   fi: "Bloom-suodatin"
   text: "A small array of bits that tells us that a key is certainly not in a set, or that it may be there."
   week: 31
+- en: "Born rule"
+  fi: "Bornin sääntö"
+  text: "The rule of quantum mechanics that the probability of a result is the square of the absolute value of its amplitude."
+  week: 49
 - en: "bound"
   fi: ""
   text: "A distance for each query of a vector search. A vector that is further away can't be one of the k best, so we don't have to look at it any more."
@@ -297,6 +305,10 @@
   fi: "konstruktori"
   text: "The function of a class that runs when a new object is made."
   week: 6
+- en: "control (of a gate)"
+  fi: "ohjauskubitti"
+  text: "A qubit that a gate only reads. The gate changes only the amplitudes in whose index this bit is 1."
+  week: 49
 - en: "copy engine"
   fi: ""
   text: "A part of a GPU that only copies data. It doesn't need the cores, so a kernel can run during the copy."
@@ -377,6 +389,10 @@
   fi: "laite"
   text: "In a program with CUDA, the GPU and its memory. The CPU is called the host."
   week: 41
+- en: "diagonal gate"
+  fi: ""
+  text: "A gate whose matrix is diagonal. It merely multiplies every amplitude by a number, without ever mixing two of them."
+  week: 49
 - en: "dictionary"
   fi: "sanakirja"
   text: "A data structure that stores a value for each key. In C++ it's called a *map*, for example `std::unordered_map`."
@@ -429,6 +445,10 @@
   fi: "upotus"
   text: "A vector that a neural network computes for a text or an image. Similar things get similar vectors."
   week: 23
+- en: "entanglement"
+  fi: "lomittuminen"
+  text: "The property of a state of several qubits that isn't a product of one state for each qubit. The results of their measurements then depend on each other."
+  week: 49
 - en: "exception"
   fi: "poikkeus"
   text: "An error that a function throws. If nobody catches it, the program stops with a message."
@@ -437,6 +457,10 @@
   fi: ""
   text: "A proof for a greedy algorithm. We show that we can change any best solution into the one of the algorithm without making it worse."
   week: 9
+- en: "expected cut"
+  fi: ""
+  text: "The mean number of cut edges if we measure the state of QAOA many times. We look for angles that make it as large as possible."
+  week: 49
 - en: "false positive"
   fi: "väärä positiivinen"
   text: "A filter tells us that a key may be in the set, although it isn't."
@@ -445,6 +469,10 @@
   fi: ""
   text: "Two threads write to different variables that are in the same cache line, so the line has to go back and forth between their cores."
   week: 17
+- en: "fast Fourier transform (FFT)"
+  fi: "nopea Fourier-muunnos"
+  text: "An algorithm that divides a Fourier transform with N numbers into smaller ones. It needs about N log N operations, compared to N² for the definition."
+  week: 49
 - en: "filter"
   fi: "suodatus"
   text: "An algorithm that copies the values which satisfy a condition, and leaves out all others."
@@ -461,6 +489,10 @@
   fi: "Ford–Fulkersonin algoritmi"
   text: "It finds a maximum flow. As long as there's a path with room, it sends more flow along this path."
   week: 16
+- en: "four-step method"
+  fi: ""
+  text: "A way to calculate a large Fourier transform with few passes over the memory. The numbers form a matrix. The transforms of the columns are followed by the twiddle factors, the transforms of the rows and a transposition."
+  week: 49
 - en: "FP16"
   fi: ""
   text: "A floating-point number with 16 bits: one for the sign, 5 for the exponent and 10 for the fraction. In CUDA, its type is called half."
@@ -497,10 +529,22 @@
   fi: "roskienkeruu"
   text: "We find the data that nobody can reach any more, such as old versions of a row, and free its memory."
   week: 32
+- en: "gate"
+  fi: "kvanttiportti"
+  text: "A step of a program for a quantum computer. In a simulation, it's a small unitary matrix that changes all pairs of amplitudes with a certain distance."
+  week: 49
+- en: "gate fusion"
+  fi: ""
+  text: "To multiply the matrices of several gates on a few qubits first. A simulation then goes over the memory only once for all of them."
+  week: 49
 - en: "ghost row"
   fi: ""
   text: "A copy of a row that belongs to another GPU. We need it to calculate the rows at the border between the two."
   week: 48
+- en: "global qubit"
+  fi: ""
+  text: "A qubit whose bit says on which GPU an amplitude is. To change it, the GPUs must exchange a part of their amplitudes. All other qubits are local."
+  week: 49
 - en: "GPU"
   fi: "grafiikkasuoritin"
   text: "A processor that was made for images. It runs tens of thousands of threads at the same time."
@@ -517,6 +561,10 @@
   fi: "ahne algoritmi"
   text: "An algorithm that always takes the choice that looks best now, and never takes it back."
   week: 9
+- en: "Grover's search"
+  fi: "Groverin algoritmi"
+  text: "An algorithm for quantum computers that finds one of N numbers with about √N calls of a function. A simulation of it needs more work than a simple search."
+  week: 49
 - en: "hash function"
   fi: "hajautusfunktio"
   text: "A function that turns a key into a number, from which we get the place of the key in a hash table."
@@ -581,6 +629,10 @@
   fi: "konekäsky"
   text: "One step of the CPU, such as an addition or a load from memory."
   week: 17
+- en: "interference"
+  fi: "interferenssi"
+  text: "The effect that amplitudes can cancel each other or become larger together, because they're added before the probability is calculated."
+  week: 49
 - en: "interpreter"
   fi: ""
   text: "A program that goes through a list of steps, looks at each step, and does what it says. It works for every list, but it's slower than machine code that was made for one of them."
@@ -601,6 +653,10 @@
   fi: "inversio"
   text: "Two elements of a list where the larger one comes first."
   week: 5
+- en: "inversion about the average"
+  fi: ""
+  text: "The second part of a step in Grover's search. Every amplitude a becomes 2m − a, where m is the mean of all amplitudes."
+  week: 49
 - en: "inverted index"
   fi: "käänteisindeksi"
   text: "A data structure with a list for each word, which has all documents that contain this word."
@@ -629,6 +685,10 @@
   fi: "Kosarajun algoritmi"
   text: "It finds the strongly connected components of a graph with two depth-first searches."
   week: 13
+- en: "Kronecker product"
+  fi: "Kroneckerin tulo"
+  text: "A large matrix that is made of two smaller ones: every element of the first matrix is multiplied by the whole second matrix."
+  week: 49
 - en: "Kruskal's algorithm"
   fi: "Kruskalin algoritmi"
   text: "It builds a minimum spanning tree. It goes through the edges from the lightest to the heaviest one, and takes each edge that connects two components."
@@ -721,10 +781,18 @@
   fi: ""
   text: "A part of an SM that multiplies two small matrices with one instruction. NVIDIA calls it the tensor core."
   week: 45
+- en: "MaxCut"
+  fi: "maksimileikkaus"
+  text: "The problem of dividing the nodes of a graph into two sides, such that as many edges as possible go from one side to the other. It's NP-hard."
+  week: 49
 - en: "maximum flow"
   fi: "maksimivirtaus"
   text: "The largest flow that we can send from the source to the sink."
   week: 16
+- en: "measurement"
+  fi: "mittaus"
+  text: "The step that gives us a result from a quantum computer. We get a single random index, after which the state is lost."
+  week: 49
 - en: "median"
   fi: "mediaani"
   text: "The element in the middle of a sorted list."
@@ -917,10 +985,22 @@
   fi: ""
   text: "A step on a graph in which each node writes to its neighbours. The opposite is a pull."
   week: 22
+- en: "QAOA"
+  fi: ""
+  text: "The quantum approximate optimization algorithm. In each layer, it changes the phases of the solutions by their value and then mixes them. The angles are chosen such that good solutions become likely."
+  week: 49
 - en: "quantization"
   fi: "kvantisointi"
   text: "We store numbers with fewer bits, and accept that they become a little less exact."
   week: 23
+- en: "quantum Fourier transform"
+  fi: "kvantti-Fourier-muunnos"
+  text: "The Fourier transform of the amplitudes of a state. A quantum computer needs only about n² gates for it, but a measurement gives a single random index."
+  week: 49
+- en: "qubit"
+  fi: "kubitti"
+  text: "The bit of a quantum computer. Since the state of n qubits consists of 2ⁿ complex numbers, every additional qubit doubles the memory of a simulation."
+  week: 49
 - en: "queue"
   fi: "jono"
   text: "The element that came first also leaves first."
@@ -1169,6 +1249,10 @@
   fi: "alipuu"
   text: "A node of a tree together with everything below it."
   week: 7
+- en: "superposition"
+  fi: "superpositio"
+  text: "A state in which more than one amplitude is different from 0."
+  week: 49
 - en: "sweep line"
   fi: "pyyhkäisyviiva"
   text: "We sort events by their time or their place, and then we go through them from left to right."
@@ -1177,6 +1261,10 @@
   fi: "hitaimpien pyyntöjen viive"
   text: "How long the slowest requests take, for example the slowest 1 %."
   week: 33
+- en: "target (of a gate)"
+  fi: ""
+  text: "The qubit that a gate changes. If it's the qubit k, the gate works on pairs of amplitudes with the distance 2ᵏ."
+  week: 49
 - en: "template"
   fi: "malli"
   text: "A function or a class for many types. The compiler makes a version of it for each type that we use."
@@ -1221,6 +1309,10 @@
   fi: "trie"
   text: "A tree for strings, where each edge stands for one character."
   week: 29
+- en: "twiddle factor"
+  fi: ""
+  text: "A power of e^(2πi/N) by which a number is multiplied between two steps of a fast Fourier transform."
+  week: 49
 - en: "type"
   fi: "tyyppi"
   text: "It tells which kind of value a variable holds, and how much memory it needs."
@@ -1241,6 +1333,10 @@
   fi: "union-find-rakenne"
   text: "A data structure with groups of elements. It joins two groups, and it tells whether two elements are in the same one."
   week: 15
+- en: "unitary matrix"
+  fi: "unitaarinen matriisi"
+  text: "A complex matrix that doesn't change the length of any vector. Its inverse is the transposed matrix with conjugated elements."
+  week: 49
 - en: "upper bound"
   fi: "yläraja"
   text: "An algorithm never needs more time than this. The notation $$O(\\ldots)$$ gives an upper bound."
