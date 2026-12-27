@@ -4,7 +4,7 @@ const VERSION = self.location.search;
 importScripts("../base.js" + VERSION, "../kit.js" + VERSION, "./network.js" + VERSION, "./look.js" + VERSION);
 const LAST = 4, END = LONG / 2, SPEED = 1.55; let values = shuffled(8), run = send(values), head = -END, goal = -END, at = -1, wait = 0, time = 0, rest = 0, over = -1, told = null, seed = 40, two = false;
 const ZERO_ONE = shuffled(21).map((v) => (v >= 9 ? 1 : 0));
-function begin(i, now) { at = i; told = null; over = -1; two = i === 3; values = i === 3 ? ZERO_ONE : shuffled(i === 2 ? 3 : i === LAST ? 21 : 8); run = send(values); goal = i === 0 ? xAt(0) + 0.05 : END + 1; if (!(i === 1 && !now)) head = -END - 0.2; if (now) head = goal; wait = i === 1 ? 0.2 : 0.4; }
+function begin(i, now) { const was = at; at = i; told = null; over = -1; two = i === 3; values = i === 3 ? ZERO_ONE : shuffled(i === 2 ? 3 : i === LAST ? 21 : 8); run = send(values); goal = i === 0 ? xAt(0) + 0.05 : END + 1; if (!(i === 1 && was === 0 && !now)) head = -END - 0.2; if (now) head = goal; wait = i === 1 ? 0.2 : 0.4; }
 const camera = () => { const a = G.W / G.H, far = 15, half = Math.max(7.25, 3.45 * a); return lens({ eye: [0, -far * 0.62, far * 0.79], at: [0, -0.05, 0.3], wide: half / far, high: half / far / a, near: 3, far: 60, w: Math.round(G.w * G.q), h: Math.round(G.h * G.q) }); };
 const tone = (t) => { const S = [[0.05, 0.26, 1.0], [0.02, 0.72, 0.86], [0.26, 0.86, 0.22], [1.0, 0.78, 0.08]], k = Math.min(2, Math.floor(t * 3)); return V.mix(S[k], S[k + 1], t * 3 - k); };
 Scene({

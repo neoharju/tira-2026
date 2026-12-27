@@ -15,7 +15,7 @@ Scene({
   step(i, instant) { begin(i, instant || G.calm); rest = 0; },
   pointer(p) {
     if (G.step !== LAST) return; const c = camera(); let best = -1, d = p.click ? 1e9 : Math.max(34, G.W * 0.06); if (p.on || p.click) for (let k = 0; k < 2; k++) { const s = c.project(spirit(k)), e = Math.hypot(s[0] - p.x, s[1] - p.y); if (e < d) { d = e; best = k; } } if (best !== over) { over = best; rest = 0; }
-    if (p.click) { const s = best ? ring.c : ring.p; s.go = !s.go; told = ""; rest = 0; if (G.calm) { for (let i = 0; i < 400; i++) ring.go(0.04); } }
+    if (p.click) { const s = best ? ring.c : ring.p; s.go = !s.go; told = ""; rest = 0; if (G.calm) { for (let i = 0; i < 400; i++) ring.go(0.04); if (ring.p.go && ring.c.go) { ring.p.go = ring.c.go = false; for (let i = 0; i < 100; i++) ring.go(0.04); } } }
   },
   draw(dt) {
     let on = false; clock += dt; if (at === 0 && ring.tail >= 6) ring.p.go = false; if (at === 1 && clock > 9) ring.p.go = ring.c.go = false; if (at === 4 && ring.tail >= 35) ring.p.go = false; if (ring.go(dt)) on = true; if (on) rest = 0; else rest += dt; const live = G.calm ? 0 : 1 - smooth(7, 10, rest); time += dt * live; if (live > 0) on = true;

@@ -7,7 +7,7 @@ let ships = [], whirls = null, buf = null, seat = 0, time = 0, rest = 0, at = -1
 const placeX = (s) => START + (WAY * s.done) / (WORK * OARS), bench = (i) => (-0.36 + (0.72 * (i >> 1)) / 15) , side = (i) => (i & 1 ? 1 : -1);
 const asp = () => G.H / G.W;
 function crew(i) { return i === 0 ? [new Ship(0.5, all(0))] : i === 1 ? [new Ship(0.29, all(0)), new Ship(0.70, MIXED)] : i === 2 ? [new Ship(0.29, all(0)), new Ship(0.70, all(1))] : i === 3 ? [new Ship(0.29, all(0), LOOPS), new Ship(0.70, all(0), LOOPS, true)] : [new Ship(0.5, mine)]; }
-function begin(i, now) { at = i; ships = crew(i); whirls.fill(-99); if (now && i < LAST) { ships.forEach((s) => s.finish()); } }
+function begin(i, now) { at = i; ships = crew(i); whirls.fill(-99); if (now && (i < LAST || G.calm)) { ships.forEach((s) => s.finish()); } }
 function splash(s) { const x = placeX(s); for (let i = 0; i < OARS; i++) if (s.now[i]) { whirls.set([x + bench(i) * LONG - REACH * 0.36, s.y * asp() + side(i) * (BEAM + REACH * 0.80), time, s.kind[i]], 4 * seat); seat = (seat + 1) % WHIRLS; } }
 Scene({
   longest: 0.05,

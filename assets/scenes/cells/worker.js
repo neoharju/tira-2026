@@ -22,7 +22,7 @@ Scene({
     queue = []; told = null; const now = instant || G.calm; if (now) { set(Math.min(i + 1, TALE.length)); view = null; at = i; return; }
     if (at !== i - 1 || Tree.jobs.length || i === 0) { set(i); if (at !== i - 1) view = null; } at = i; for (const [v, t, f] of TALE[i]) Tree.insert(v, Tree.now + t, f);
   },
-  pointer(p) { if (G.step !== TALE.length - 1 || !p.click || queue.length > 5) return; const v = fresh(p.x); if (v !== null) queue.push(v); },
+  pointer(p) { if (G.step !== TALE.length - 1 || !p.click || !view || queue.length > 5) return; const v = fresh(p.x); if (v !== null) queue.push(v); },
   draw(dt) {
     let on = false; if (queue.length && !Tree.jobs.length) {
       if (Tree.keys.filter((k) => !k.copy).length >= ROOM + 4) { set(1); queue = []; postMessage({ type: "say", text: "The tree no longer fits into the picture. Let's start again with a single page." }); }

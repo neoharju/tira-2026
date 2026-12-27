@@ -338,7 +338,7 @@ function Scene(scene) {
       else if (m.type === "theme") { themed(m.theme); if (!lost && scene.theme) scene.theme(); wake(); }
       else if (m.type === "calm") { G.calm = m.on; wake(); }
       else if (m.type === "speed") G.speed = Math.min(4, Math.max(0.25, +m.k || 1)); // 0.5: the scene moves half as fast
-      else if (m.type === "pointer") { Object.assign(G.pointer, m.p); if (!lost && scene.pointer) scene.pointer(m.p); wake(); }
+      else if (m.type === "pointer") { Object.assign(G.pointer, m.p); if (!lost && told && scene.pointer) scene.pointer(m.p); wake(); }      // told: many scenes only know where their things are when they've drawn them once
       else if (m.type === "lose") { kill.loseContext(); setTimeout(() => kill.restoreContext(), 400); }
       else if (m.type === "ask") postMessage({ type: "told", w: G.W, h: G.H, q: G.q, ms: G.ms || 0, frame: G.frame, moving: !!raf });
       else if (m.type === "free") { scene.free && scene.free(); cancelAnimationFrame(raf); kill && kill.loseContext(); close(); }
