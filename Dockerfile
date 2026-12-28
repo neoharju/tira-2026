@@ -7,7 +7,7 @@
 # Without Compose:
 #   docker build -t tira-site .
 #   docker run --rm -it -p 4000:4000 -p 35729:35729 -v "$PWD":/site:ro tira-site
-FROM ruby:3.3-slim-bookworm
+FROM ruby:4.0-slim-bookworm
 
 # Compilers for the gems with native extensions (nokogiri, commonmarker, ffi, ...).
 # libssl-dev: the openssl gem (needed by jekyll-remote-theme) is compiled
