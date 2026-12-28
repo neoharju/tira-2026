@@ -171,7 +171,7 @@ function picture(still) {
   const bright = (q) => { const m = Math.max(...q); return G.dark ? q : q.map((x) => (x / m) * 0.9); }, found = bright(c.ok.map((x, i) => mix(x, c.done[i], 0.35))), cur = bright(c.cur), from = [], to = [], tint = [], line = [];
   for (const v of order.slice(1)) { const e = by[v], A = at(up[v]), B = at(v), on = (t) => A.map((a, i) => mix(a, B[i], t)); for (const [a, b, q] of [[0, light.green[e], found], [light.green[e], light.blue[e], cur]]) if (b - a > 0.004) { const f = on(a), g = on(b), s = cam.at(f), t = cam.at(g); from.push(...f, 0); to.push(...g, 0); tint.push(...q, 0); line.push(s[0], s[1], t[0], t[1]); } }
   const lights = from.length / 4, fill = (a) => { const f = new Float32Array(32); f.set(a); return f; }, rim = 26, high = smooth(1.5, 3.5, height.x);
-  const balls = each(N, (v) => [...at(v), light.found[v].x]).sort((a, b) => a[2] - b[2] || b[1] - a[1]), lit = [], cord = []; for (let e = 0; e < M; e++) { const dir = Net.TIGHT[e] ? (up[EDGES[e][1]] === EDGES[e][0] ? 1 : -1) : 1; cord.push(FIRST[e], SIZE[e], LENGTH[e], dir); lit.push(light.blue[e], light.green[e], light.flash[e], 0); }
+  const balls = each(N, (v) => Object.assign([...at(v), light.found[v].x], { v })).sort((a, b) => a[2] - b[2] || b[1] - a[1]), lit = [], cord = []; for (let e = 0; e < M; e++) { const dir = Net.TIGHT[e] ? (up[EDGES[e][1]] === EDGES[e][0] ? 1 : -1) : 1; cord.push(FIRST[e], SIZE[e], LENGTH[e], dir); lit.push(light.blue[e], light.green[e], light.flash[e], 0); }
   const all = { ...look, uView: cam.m, uEye: cam.eye, uRay0: cam.ray0, uRayX: cam.rayX, uRayY: cam.rayY, uSize: [G.W, G.H], uFocal: cam.f, uBall: new Float32Array(balls.flat()), uFrom: fill(from), uTo: fill(to), uTint: fill(tint), uLights: lights, uCord: new Float32Array(cord), uLit: new Float32Array(lit), uLine: fill(line), uUnit: cam.S, uCur: c.cur, uFound: c.ok, uFoundGlow: found, uPage: c.page, uRim: rim, uFade: [1 - high, rim], uRule: [RULER, net.P[3 * root + 1], 4.6 / cam.S, 0], uShow: grip.x * smooth(0.05, 0.5, net.height()) };
   const q = still ? 1 : G.q, pix = (t) => [G.W / t.w, G.H / t.h], strings = { uPoints: { tex: points.tex } };
 
@@ -198,23 +198,28 @@ function picture(still) {
   use(program("edge", Look.OVAL_VS(true), Look.EDGE_FS), edge); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 2 * Look.PARTS + 2);
   gl.enable(gl.BLEND); if (all.uShow > 0.004 || !warm) { gl.blendFunc(gl.ZERO, gl.SRC_COLOR); use(program("slot", Look.SLOT_VS, Look.SLOT_FS), now); strip(bare, 4, 1); } gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-  /* The lines to the ruler are in the plane of the net. What still lies behind it comes before them, and the rest after them: first the balls with their digits, then the strings */
-  const deep = (v) => at(v)[2] < -BALL, nodes = each(N, (v) => v), back = [nodes.filter(deep).length, parts.filter((p) => p[3]).length], part = (behind) => {
-    const [ball, piece] = behind ? [0, 0] : back, [n, m] = behind ? back : [N - ball, pieces - piece];
-    if (n) { use(program("ball", Look.BALL_VS, Look.BALL_FS), { ...now, ...strings, uAir: air, uFirst: ball }); strip(bare, 4, n); }
+  /* the wire and the ring of the hand */
+  const held = cam.at(at(root)), rad = (BALL * cam.f) / held[2], steel = G.dark ? [0.55, 0.66, 0.82] : [0.20, 0.26, 0.36], big = clamp(0.085 * cam.S, 5, 11), ring = [held[0], held[1] - rad - big * 0.86], drop = (1 - grip.x) * 70, T = [], hand = [];
+  const halo = (v) => { const s = rings[v].x; if (s < 0.004) return []; const q = cam.at(at(v)), r = (BALL * cam.f) / q[2] + 5; return [[q[0], q[1], q[0], q[1], 1, 2 * r + 8, 0, r, ...c.cur, s * 0.8]]; };
+  if (grip.x > 0.004) hand.push([ring[0], -20, ring[0], ring[1] - big - drop, 2, 2, 0, 0, ...steel, grip.x], [ring[0], ring[1] - drop, ring[0], ring[1] - drop, 3, 2 * big + 6, big * 0.2 + 0.5, big, ...steel, grip.x]);
+  hand.push(...halo(root));
+  const stroke = (L) => { if (!L.length) return; gl.bindBuffer(gl.ARRAY_BUFFER, thin.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(L.flat()), gl.DYNAMIC_DRAW); use(program("thin", Look.THIN_VS, Look.THIN_FS), { uSize: [G.W, G.H], uPix: now.uPix, uRim: rim }); strip(thin.vao, 4, L.length); };
+
+  /* The lines to the ruler are in the plane of the net. What still lies behind it comes before them, and the rest after them: first the balls with their digits, then the strings. The hand comes right before the ball that it holds */
+  const deep = (v) => at(v)[2] < -BALL, nodes = each(N, (v) => v), back = [nodes.filter(deep).length, parts.filter((p) => p[3]).length], own = balls.findIndex((b) => b.v === root), part = (behind) => {
+    const [ball, piece] = behind ? [0, 0] : back, [n, m] = behind ? back : [N - ball, pieces - piece], here = deep(root) === behind;
+    const orbs = (from, to) => { if (to > from) use(program("ball", Look.BALL_VS, Look.BALL_FS), { ...now, ...strings, uAir: air, uFirst: from }), strip(bare, 4, to - from); }; orbs(ball, here ? own : ball + n); if (here) { stroke(hand); orbs(own, ball + n); }
     write(nodes.filter((v) => deep(v) === behind).map((v) => { const q = cam.at(at(v)); return { s: v, x: q[0], y: q[1], size: (1.12 * BALL * cam.f) / q[2], weight: 700, color: [0.93, 0.96, 1], halo: 0.55, ground: [0.006, 0.011, 0.024], zoom: true }; }), still);
     if (m) { use(program("cord", Look.CORD_VS, Look.CORD_FS), { ...now, ...strings, uAir: air }); gl.bindVertexArray(cords.vao); gl.bindBuffer(gl.ARRAY_BUFFER, cords.buffer); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 8 * piece); strip(cords.vao, 10, m); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0); }
   }; part(true);
-  /* the ruler, the lines to it, the wire and the ring of the hand */
-  const held = cam.at(at(root)), rad = (BALL * cam.f) / held[2], show = all.uShow, zero = P[3 * root + 1], steel = G.dark ? [0.55, 0.66, 0.82] : [0.20, 0.26, 0.36], T = [], size = sizes(), text = [];
+  /* the ruler and the lines to it */
+  const show = all.uShow, zero = P[3 * root + 1], size = sizes(), text = [];
   if (show > 0.004 || !warm) use(program("rule", Look.RULE_VS, Look.RULE_FS), { ...now, ...ruler }), strip(bare, 4, 1);
   const across = (v, q, r, k) => { const m = level(v, q), x = q[0] - Math.sqrt(Math.max(0, r * r - (m[2] - q[1]) ** 2)) - 4; return [mix(x, m[0], k), mix(m[2], m[1], k), x, m[2]]; };
   if (show > 0.004) T.push([...across(root, held, rad, show), 0, 1.2, 0, 0, ...steel, 0.55 * show]);
   for (const v of order.slice(1)) { const k = light.found[v].x; if (k < 0.004) continue; const q = cam.at(at(v)), r = (BALL * cam.f) / q[2]; T.push([...across(v, q, r, k), 0, 1.3, 0, 0, ...c.ok, 0.7 * k]); text.push({ s: PATHS[root].dist[v], x: q[0] + away[v].x, y: q[1] + away[v].y, size: size.dist, weight: 700, color: c.ok, alpha: k, halo: 0.7 }); }
-  const big = clamp(0.085 * cam.S, 5, 11), ring = [held[0], held[1] - rad - big * 0.86], drop = (1 - grip.x) * 70; if (grip.x > 0.004) T.push([ring[0], -20, ring[0], ring[1] - big - drop, 2, 2, 0, 0, ...steel, grip.x], [ring[0], ring[1] - drop, ring[0], ring[1] - drop, 3, 2 * big + 6, big * 0.2 + 0.5, big, ...steel, grip.x]);
-  rings.forEach((s, v) => { if (s.x < 0.004) return; const q = cam.at(at(v)), r = (BALL * cam.f) / q[2] + 5; T.push([q[0], q[1], q[0], q[1], 1, 2 * r + 8, 0, r, ...c.cur, s.x * 0.8]); });
-  if (!warm) T.push([0, 0, 1, 0, 0, 1, 0, 0, ...steel, 0]);
-  if (T.length) { gl.bindBuffer(gl.ARRAY_BUFFER, thin.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(T.flat()), gl.DYNAMIC_DRAW); use(program("thin", Look.THIN_VS, Look.THIN_FS), { uSize: [G.W, G.H], uPix: now.uPix, uRim: rim }); strip(thin.vao, 4, T.length); }
+  T.push(...nodes.filter((v) => v !== root).flatMap(halo)); if (!warm) T.push([0, 0, 1, 0, 0, 1, 0, 0, ...steel, 0]);
+  stroke(T);
 
   part(false);
 

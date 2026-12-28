@@ -386,21 +386,33 @@
     }
     if (fig.requestFullscreen) {        // for a lecture hall: the figure alone on the screen
       const full = h("button", { type: "button", class: "viz-btn is-bare viz-full", "aria-label": T.full, title: T.full, html: icon("expand") });
-      const picture = () => Math.max(0, ...Array.from(stage.querySelectorAll("svg:not(.icon), .floors-view, .pic-frame, .seam-gpu-host"), (e) => e.getBoundingClientRect().height));
-      let page = 0;       // how high the picture is on the page
-      full.addEventListener("click", () => { if (document.fullscreenElement === fig) document.exitFullscreen(); else { page = picture(); fig.requestFullscreen().catch(() => {}); } });
+      const pictures = () => Array.from(stage.querySelectorAll("svg:not(.icon), .floors-view, .pic-frame, .seam-gpu-host")), high = (e) => e.getBoundingClientRect().height, picture = () => Math.max(0, ...pictures().map(high));
+      /* How high the picture is on the page. Another tab can have a drawing of another shape, so this is calculated from the width that the stage has there. A picture that isn't a board counts with the height from before the full screen. */
+      let wide = 0, tall = 0;
+      const board = (e) => { const v = e.viewBox.baseVal, w = Math.min(wide, parseFloat(e.style.maxWidth) || Infinity); return (Math.max(w, parseFloat(getComputedStyle(e).minWidth) || 0) * v.height) / v.width; };
+      const page = () => Math.max(0, ...pictures().map((e) => (!high(e) ? 0 : e.matches(".bd") ? board(e) : tall)));
+      full.addEventListener("click", () => {
+        if (document.fullscreenElement === fig) { document.exitFullscreen(); return; }
+        const c = getComputedStyle(stage); wide = stage.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); tall = picture();
+        fig.requestFullscreen().catch(() => {});
+      });
       // While a page loads, Firefox says that full screen isn't allowed. So the question comes after that.
       const late = () => setTimeout(() => { if (!document.fullscreenEnabled) full.remove(); });
       if (document.readyState === "complete") late(); else window.addEventListener("pageshow", late, { once: true });
       /* viz.css gives the picture most of the screen (--room). If the words, the code and the buttons need more than the rest, the picture gives it to them. But it only gets smaller
-         if the whole figure then fits, and not much smaller than on the page. A figure with long code on a small screen keeps its large picture, and one scrolls to the code. */
+         if the whole figure then fits, and not much smaller than on the page. A figure with long code on a small screen keeps its large picture, and one scrolls to the code.
+         Everything is measured without the scrollbar, and a figure that fits doesn't get one. A scrollbar makes the figure narrower, which changes the height of the picture and of the caption.
+         Some figures would fit only with it, or only without it, and would change their size without end. */
       const fit = () => {
-        fig.style.removeProperty("--room");
-        const more = () => fig.scrollHeight - fig.clientHeight, over = document.fullscreenElement === fig ? more() : 0;
-        const room = over > 0 ? Math.floor(picture() - over) : 0;
-        if (room <= 0 || room < 0.9 * page) return;
-        fig.style.setProperty("--room", `${room}px`);
-        if (more() > 0) fig.style.removeProperty("--room");      // something else is too high
+        const on = document.fullscreenElement === fig, more = () => fig.scrollHeight - fig.clientHeight;
+        fig.style.removeProperty("--room"); fig.style.scrollbarWidth = on ? "none" : "";
+        if (!on) return;
+        let over = more(); const room = Math.floor(picture() - over);
+        if (over > 0 && room > 0 && room >= 0.9 * page()) {
+          fig.style.setProperty("--room", `${room}px`); over = more();
+          if (over > 0) fig.style.removeProperty("--room");      // something else is too high
+        }
+        if (over > 0) fig.style.scrollbarWidth = "";
       };
       const sizes = new ResizeObserver(() => requestAnimationFrame(fit));      // not during the callback, as for the caption below
       fig.addEventListener("fullscreenchange", () => {
