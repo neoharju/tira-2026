@@ -28,7 +28,7 @@ hash:
   /assets/js/viz-choices.js: 937eaa668e
   /assets/js/viz-classes.js: b305fc3216
   /assets/js/viz-columns.js: 3dce817132
-  /assets/js/viz-core.js: 55dc66e1fa
+  /assets/js/viz-core.js: 684d1b296e
   /assets/js/viz-course.js: 0361840d78
   /assets/js/viz-devices.js: 1e54086b2c
   /assets/js/viz-directed.js: 5fcd39738b
@@ -530,10 +530,10 @@ scene:
   stalks: 4692bdf56e
   sticks: 0a0edc68a8
   street: 0f70a24b11
-  strings: 0b207d4c19
+  strings: fd619727f1
   swallows: 73983f3f09
   thread: 16b37caf24
-  threads: c020c45943
+  threads: 5ce7d8f9a8
   tide: 0a37f78876
   towers: 0f1295245a
 parts:
