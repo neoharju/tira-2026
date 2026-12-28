@@ -68,11 +68,11 @@ class Tale {
     t = begin(); a = this.drill(8, t).t1; end(a + 0.2);                                                                              // 6  key 8
     t = begin(); this.leave(t); end(t + 1.1); this.ready = this.t;                                                                    // 7  the reader's turn
   }
-  /* The free play. now: the time of the click. An action starts when the one before it lets it. */
+  /* The free play. now: the time of the click. An action starts when the one before it lets it. A drill always shows what it found before it leaves */
   click(key, now) { const busy = this.drills.filter((d) => d.t1 > now).length; if (busy > 2) return false; const t = Math.max(now, this.ready); this.ready = this.drill(key, t, { over: 0.8, down: 0.35, pace: 104 }).t1 - 0.45; return true; }
   flake(now) {
     if (this.flakes.filter((f) => f.t0 > now).length > 3) return false;
-    let t = Math.max(now, this.ready - 0.9, this.falling ?? 0); if (this.drills.length) this.leave(Math.max(now, Math.min(t, this.drills[this.drills.length - 1].t1))); const f = this.snow(...this.ahead(), t, 1.5); this.next++; this.falling = t + 0.34; this.ready = Math.max(this.ready, f.t1 + 0.1);
+    const last = this.drills[this.drills.length - 1], t = Math.max(now, this.ready - 0.9, this.falling ?? 0, last ? last.te - 0.05 : 0); if (last) this.leave(Math.max(now, Math.min(Math.max(t, last.te + 0.4), last.t1))); const f = this.snow(...this.ahead(), t, 1.5); this.next++; this.falling = t + 0.34; this.ready = Math.max(this.ready, f.t1 + 0.1);
     if (f.full) { const e = this.frost(f.t1 + 0.28); this.falling = e.t0 + 0.55; this.ready = e.t1; if (this.store.layers.filter((l) => !l.thick).length === MANY) { const p = this.press(e.t1 + 0.15); this.falling = p.t1 - 1.3; this.ready = p.t1; } }
     return true;
   }

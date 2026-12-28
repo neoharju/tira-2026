@@ -162,10 +162,10 @@ let warm = false;
 const strip = (vao, corners, n) => { gl.bindVertexArray(vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); };
 function picture(still) {
   const { P, X } = net, look = Look.MATERIAL[G.dark ? "dark" : "light"], c = G.c, { by, up, order } = PATHS[net.root], root = net.root, at = (v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]];
-  /* the points of the strings, and their pieces from the back to the front */
+  /* the points of the strings, and their pieces from the back to the front. The ones behind the net come first (p[3]) */
   for (let i = 0; i < POINTS; i++) { points.data[4 * i] = X[3 * i]; points.data[4 * i + 1] = X[3 * i + 1]; points.data[4 * i + 2] = X[3 * i + 2]; }
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, points.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, POINTS, 1, gl.RGBA, gl.FLOAT, points.data);
-  const parts = []; for (let e = 0; e < M; e++) for (let i = FIRST[e]; i < FIRST[e] + SIZE[e]; i++) { const o = 3 * i; parts.push([i, e, (X[o + 1] + X[o + 4]) * cam.Z[1] + (X[o + 2] + X[o + 5]) * cam.Z[2]]); } parts.sort((a, b) => b[2] - a[2]);
+  const parts = []; for (let e = 0; e < M; e++) for (let i = FIRST[e]; i < FIRST[e] + SIZE[e]; i++) { const o = 3 * i; parts.push([i, e, (X[o + 1] + X[o + 4]) * cam.Z[1] + (X[o + 2] + X[o + 5]) * cam.Z[2], X[o + 2] + X[o + 5] < -2 * BALL ? 1 : 0]); } parts.sort((a, b) => b[3] - a[3] || b[2] - a[2]);
   gl.bindBuffer(gl.ARRAY_BUFFER, cords.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(parts.flatMap((p) => [p[0], p[1]])), gl.DYNAMIC_DRAW); const pieces = parts.length;
   /* the glowing pieces as line lights: green from the held node to the place where the news is, then blue */
   const bright = (q) => { const m = Math.max(...q); return G.dark ? q : q.map((x) => (x / m) * 0.9); }, found = bright(c.ok.map((x, i) => mix(x, c.done[i], 0.35))), cur = bright(c.cur), from = [], to = [], tint = [], line = [];
@@ -198,6 +198,13 @@ function picture(still) {
   use(program("edge", Look.OVAL_VS(true), Look.EDGE_FS), edge); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 2 * Look.PARTS + 2);
   gl.enable(gl.BLEND); if (all.uShow > 0.004 || !warm) { gl.blendFunc(gl.ZERO, gl.SRC_COLOR); use(program("slot", Look.SLOT_VS, Look.SLOT_FS), now); strip(bare, 4, 1); } gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
+  /* The lines to the ruler are in the plane of the net. What still lies behind it comes before them, and the rest after them: first the balls with their digits, then the strings */
+  const deep = (v) => at(v)[2] < -BALL, nodes = each(N, (v) => v), back = [nodes.filter(deep).length, parts.filter((p) => p[3]).length], part = (behind) => {
+    const [ball, piece] = behind ? [0, 0] : back, [n, m] = behind ? back : [N - ball, pieces - piece];
+    if (n) { use(program("ball", Look.BALL_VS, Look.BALL_FS), { ...now, ...strings, uAir: air, uFirst: ball }); strip(bare, 4, n); }
+    write(nodes.filter((v) => deep(v) === behind).map((v) => { const q = cam.at(at(v)); return { s: v, x: q[0], y: q[1], size: (1.12 * BALL * cam.f) / q[2], weight: 700, color: [0.93, 0.96, 1], halo: 0.55, ground: [0.006, 0.011, 0.024], zoom: true }; }), still);
+    if (m) { use(program("cord", Look.CORD_VS, Look.CORD_FS), { ...now, ...strings, uAir: air }); gl.bindVertexArray(cords.vao); gl.bindBuffer(gl.ARRAY_BUFFER, cords.buffer); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 8 * piece); strip(cords.vao, 10, m); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0); }
+  }; part(true);
   /* the ruler, the lines to it, the wire and the ring of the hand */
   const held = cam.at(at(root)), rad = (BALL * cam.f) / held[2], show = all.uShow, zero = P[3 * root + 1], steel = G.dark ? [0.55, 0.66, 0.82] : [0.20, 0.26, 0.36], T = [], size = sizes(), text = [];
   if (show > 0.004 || !warm) use(program("rule", Look.RULE_VS, Look.RULE_FS), { ...now, ...ruler }), strip(bare, 4, 1);
@@ -209,10 +216,8 @@ function picture(still) {
   if (!warm) T.push([0, 0, 1, 0, 0, 1, 0, 0, ...steel, 0]);
   if (T.length) { gl.bindBuffer(gl.ARRAY_BUFFER, thin.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(T.flat()), gl.DYNAMIC_DRAW); use(program("thin", Look.THIN_VS, Look.THIN_FS), { uSize: [G.W, G.H], uPix: now.uPix, uRim: rim }); strip(thin.vao, 4, T.length); }
 
-  use(program("ball", Look.BALL_VS, Look.BALL_FS), { ...now, ...strings, uAir: air }); strip(bare, 4, N);
-  use(program("cord", Look.CORD_VS, Look.CORD_FS), { ...now, ...strings, uAir: air }); strip(cords.vao, 10, pieces);
+  part(false);
 
-  for (let v = 0; v < N; v++) { const q = cam.at(at(v)); text.push({ s: v, x: q[0], y: q[1], size: (1.12 * BALL * cam.f) / q[2], weight: 700, color: [0.93, 0.96, 1], halo: 0.55, ground: [0.006, 0.011, 0.024], zoom: true }); }
   for (let e = 0; e < M; e++) text.push({ s: EDGES[e][2], x: label[e].sx, y: label[e].sy, size: size.weight, weight: 600, color: c.ink, halo: 0.75 });
   if (show > 0.004) for (let k = 0; k < 8; k++) { const y = zero - k, q = cam.at([RULER, y, 0]), a = show * smooth(0.06, 0.2, y); text.push({ s: k, x: cam.at([RULER - all.uRule[2], y, 0])[0] - 3 - size.rule * 0.5, y: q[1], size: size.rule, weight: marks[k] > 0.5 ? 700 : 500, color: marks[k] > 0.5 ? c.ok : c.soft, alpha: a, halo: 0.4 }); }
   write(text, still); gl.disable(gl.BLEND); warm = true;

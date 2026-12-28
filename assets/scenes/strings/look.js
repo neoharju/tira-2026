@@ -229,8 +229,8 @@ void main() {
 }`;
 
   /* ---------------------------------------------------------------- the balls: dark frosted glass. Light that comes through a string goes into the glass and spreads there */
-  const BALL_VS = `${SCENE}flat out vec4 vBall; out vec3 vTo;
-void main() { vBall = uBall[gl_InstanceID]; vec3 C = vBall.xyz, V = normalize(uEye - C), X = normalize(cross(vec3(0., 1., 0.), V)), Y = cross(V, X); vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
+  const BALL_VS = `${SCENE}uniform int uFirst; flat out vec4 vBall; out vec3 vTo;
+void main() { vBall = uBall[gl_InstanceID + uFirst]; vec3 C = vBall.xyz, V = normalize(uEye - C), X = normalize(cross(vec3(0., 1., 0.), V)), Y = cross(V, X); vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
 #ifdef MIRROR
   float m = BALL + 3. * (MELT(C.y));
 #else
