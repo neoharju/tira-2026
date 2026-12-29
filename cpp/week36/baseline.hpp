@@ -22,8 +22,8 @@ public:
             ids[i] = it->second;
         }
     }
-    std::size_t size() const { return keys_.size(); }
-    std::uint64_t key(std::uint32_t id) const { return keys_[id]; }
+    [[nodiscard]] std::size_t size() const { return keys_.size(); }
+    [[nodiscard]] std::uint64_t key(std::uint32_t id) const { return keys_[id]; }
 
 private:
     std::unordered_map<std::uint64_t, std::uint32_t> ids_;

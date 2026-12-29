@@ -27,15 +27,15 @@ public:
     Frames(const Frames&) = delete;
     Frames& operator=(const Frames&) = delete;
 
-    std::size_t count() const { return entries_.size(); }
-    std::byte* bytes(FrameId f) { return memory_ + f * page_bytes; }
-    std::span<std::byte> memory() { return {memory_, count() * page_bytes}; }
+    [[nodiscard]] std::size_t count() const { return entries_.size(); }
+    [[nodiscard]] std::byte* bytes(FrameId f) { return memory_.data + f * page_bytes; }
+    [[nodiscard]] std::span<std::byte> memory() { return {memory_.data, memory_.bytes}; }
 
     // The frame of a page, if the page is in the pool.
-    std::optional<FrameId> find(PageId page) const;
+    [[nodiscard]] std::optional<FrameId> find(PageId page) const;
 
     // The number of frames without a pin: so many new pages have room.
-    std::size_t unpinned() const { return count() - pinned_; }
+    [[nodiscard]] std::size_t unpinned() const { return count() - pinned_; }
 
     // One more pin for a page that is in the pool.
     void pin(FrameId f);
@@ -49,7 +49,7 @@ public:
         PageId old_page;  // no_page: the frame was empty
         bool dirty;       // of the old page
     };
-    Replaced replace(PageId page);
+    [[nodiscard]] Replaced replace(PageId page);
 
     // Takes one pin away. `dirty`: the page was changed. Throws std::logic_error
     // if the page is not in the pool, or has no pin.
@@ -58,12 +58,23 @@ public:
     // Takes a page out of the pool, with all its pins: its read has failed.
     void drop(PageId page);
 
-    PageId page_of(FrameId f) const { return entries_[f].page; }
-    bool is_dirty(FrameId f) const { return entries_[f].dirty; }
+    [[nodiscard]] PageId page_of(FrameId f) const { return entries_[f].page; }
+    [[nodiscard]] bool is_dirty(FrameId f) const { return entries_[f].dirty; }
     void mark_clean(FrameId f) { entries_[f].dirty = false; }
-    std::uint32_t pins(FrameId f) const { return entries_[f].pins; }
+    [[nodiscard]] std::uint32_t pins(FrameId f) const { return entries_[f].pins; }
 
 private:
+    struct MappedMemory {
+        std::byte* data = nullptr;
+        std::size_t bytes = 0;
+        explicit MappedMemory(std::size_t n) : data(n > 0 ? static_cast<std::byte*>(os::map(n)) : nullptr), bytes(n) {}
+        ~MappedMemory() {
+            if (data != nullptr) os::unmap(data, bytes);
+        }
+        MappedMemory(const MappedMemory&) = delete;
+        MappedMemory& operator=(const MappedMemory&) = delete;
+    };
+
     static constexpr FrameId none = std::numeric_limits<FrameId>::max();
     struct Entry {
         PageId page = no_page;
@@ -75,7 +86,7 @@ private:
     void link_newest(FrameId f);
     void unlink(FrameId f);
 
-    std::byte* memory_;
+    MappedMemory memory_;
     std::vector<Entry> entries_;
     std::unordered_map<PageId, FrameId> table_;
     std::vector<FrameId> empty_;

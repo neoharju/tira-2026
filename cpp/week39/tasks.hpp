@@ -63,7 +63,7 @@ struct Usage {
 //
 // The trace is correct: a block number is given back before it is allocated again,
 // and only blocks in use are given back. The numbers are smaller than trace.size().
-Usage heap_usage(std::span<const Event> trace, std::span<const std::uint32_t> classes);
+[[nodiscard]] Usage heap_usage(std::span<const Event> trace, std::span<const std::uint32_t> classes);
 
 // One bar of a histogram: `count` requests of exactly `bytes` bytes.
 struct SizeCount {
@@ -79,11 +79,11 @@ struct SizeCount {
 // The histogram is sorted by size, its sizes are different and its counts are
 // positive. k >= 1. The sum of count * (largest size) is less than 2^62. An empty
 // histogram has no classes.
-std::vector<std::uint32_t> best_classes(std::span<const SizeCount> histogram, std::size_t k);
+[[nodiscard]] std::vector<std::uint32_t> best_classes(std::span<const SizeCount> histogram, std::size_t k);
 
 // The internal waste of the requests with these classes (sorted, and the last one
 // is large enough). Given.
-std::uint64_t internal_waste(std::span<const SizeCount> histogram, std::span<const std::uint32_t> classes);
+[[nodiscard]] std::uint64_t internal_waste(std::span<const SizeCount> histogram, std::span<const std::uint32_t> classes);
 
 // ---------------------------------------------------------------- Direct I/O
 
@@ -98,7 +98,7 @@ std::uint64_t internal_waste(std::span<const SizeCount> histogram, std::span<con
 // * The reads take no block before the first one or after the last one of the range.
 // * The function uses at most 1 MB of memory for itself, and `out` gets only the
 //   bytes of the range: the memory before and after it does not change.
-std::size_t read_direct(File& file, std::uint64_t offset, std::span<std::byte> out);
+[[nodiscard]] std::size_t read_direct(File& file, std::uint64_t offset, std::span<std::byte> out);
 
 // ---------------------------------------------------------------- Pages with a queue
 
@@ -125,7 +125,7 @@ namespace baseline {
 // malloc and free for many threads, behind one lock.
 class LockedHeap {
 public:
-    void* allocate(std::size_t bytes);
+    [[nodiscard]] void* allocate(std::size_t bytes);
     void deallocate(void* p) noexcept;
 
 private:
@@ -133,10 +133,10 @@ private:
 };
 
 // The dynamic program with three loops: O(k n^2).
-std::vector<std::uint32_t> best_classes(std::span<const SizeCount> histogram, std::size_t k);
+[[nodiscard]] std::vector<std::uint32_t> best_classes(std::span<const SizeCount> histogram, std::size_t k);
 
 // One page of 4096 bytes after the other.
-std::size_t read_direct(File& file, std::uint64_t offset, std::span<std::byte> out);
+[[nodiscard]] std::size_t read_direct(File& file, std::uint64_t offset, std::span<std::byte> out);
 
 // A log that writes and syncs each record alone.
 class SyncLog {
@@ -157,7 +157,7 @@ void read_pages(File& file, std::span<const PageId> pages, std::span<std::byte> 
 class SyncPool {
 public:
     SyncPool(File& file, std::size_t frames) : file_(file), frames_(frames) {}
-    bool fix_many(std::span<const PageId> pages, std::span<std::byte*> data);
+    [[nodiscard]] bool fix_many(std::span<const PageId> pages, std::span<std::byte*> data);
     void unfix(PageId page, bool dirty) { frames_.unpin(page, dirty); }
     void checkpoint();
 

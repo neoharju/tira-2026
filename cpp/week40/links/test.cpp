@@ -14,18 +14,22 @@
 
 #include "links.hpp"
 #include "load.hpp"
+#include "parts.hpp"
 #include "test_tools.hpp"
 
 using namespace w40;
 
 namespace {
 
-LinkOptions small(int version) {
+struct SmallSetup {
+    TempLogDir dir;
     LinkOptions o;
-    o.links = optimized ? 20'000 : 2'000;
-    o.log = (std::filesystem::temp_directory_path() / std::format("w40-test-{}-{:x}.log", version, now_ns())).string();
-    return o;
-}
+    explicit SmallSetup(int version, int threads = 8) : dir(std::format("w40-test-{}-", version)) {
+        o.threads = threads;
+        o.links = optimized ? 20'000 : 2'000;
+        o.log = dir.file("links.log");
+    }
+};
 
 LinkAnswer ask(LinkService& service, LinkQuestion::Kind kind, const std::string& code = {}, const std::string& address = {}) {
     LinkRequest r;
@@ -69,10 +73,11 @@ TEST_CASE("links: codes are unique, and look random") {
 
 TEST_CASE("links: open, create, clicks and top") {
     using enum LinkQuestion::Kind;
-    for (int v = 0; v < static_cast<int>(std::size(link_versions)); ++v) {
+    for (int v = 0; v < static_cast<int>(link_versions.size()); ++v) {
         CAPTURE(v);
-        const MakeLinks make = link_versions[v];
-        const LinkOptions o = small(v);
+        const MakeLinks make = link_versions[static_cast<std::size_t>(v)];
+        const SmallSetup setup(v);
+        const LinkOptions& o = setup.o;
         const int before = threads_before();
         std::unique_ptr<LinkService> service = make(o);
         CHECK(at_most_threads(before + o.threads));
@@ -97,16 +102,36 @@ TEST_CASE("links: open, create, clicks and top") {
         for (int tries = 0; tries < 200 && !known(); ++tries) std::this_thread::sleep_for(std::chrono::milliseconds(50));
         CHECK(known());  // the counters can be late, but in the end they are right
         service.reset();
-        std::filesystem::remove(o.log);
+    }
+}
+
+TEST_CASE("links: honors options.threads cap for 1, 2, 4, and 8 threads") {
+    using enum LinkQuestion::Kind;
+    for (int v = 0; v < static_cast<int>(link_versions.size()); ++v) {
+        for (const int threads : {1, 2, 4, 8}) {
+            CAPTURE(v);
+            CAPTURE(threads);
+            SmallSetup setup(v, threads);
+            setup.o.links = 100;
+            const int before = threads_before();
+            std::unique_ptr<LinkService> service = link_versions[static_cast<std::size_t>(v)](setup.o);
+            CHECK(at_most_threads(before + threads));
+            const std::string code = code_of(setup.o.seed, 0);
+            CHECK(ask(*service, open, code).address == address_of(code));
+            CHECK(ask(*service, top).top.size() == 10);
+            service.reset();
+            CHECK(clicks_in(setup.o.log)[code] == 1);
+        }
     }
 }
 
 TEST_CASE("links: no click is lost under stress, and each click is in the log") {
     using enum LinkQuestion::Kind;
-    for (int v = 0; v < static_cast<int>(std::size(link_versions)); ++v) {
+    for (int v = 0; v < static_cast<int>(link_versions.size()); ++v) {
         CAPTURE(v);
-        const MakeLinks make = link_versions[v];
-        const LinkOptions o = small(v);
+        const MakeLinks make = link_versions[static_cast<std::size_t>(v)];
+        const SmallSetup setup(v);
+        const LinkOptions& o = setup.o;
         std::unique_ptr<LinkService> service = make(o);
         std::vector<LinkRequest> requests(optimized ? 60'000 : 6'000);
         const std::vector<std::uint64_t> arrivals(requests.size());
@@ -130,42 +155,42 @@ TEST_CASE("links: no click is lost under stress, and each click is in the log") 
         CHECK(all_counted());
         service.reset();
         CHECK(clicks_in(o.log) == expected);
-        std::filesystem::remove(o.log);
     }
 }
 
 TEST_CASE("links: the last clicks are in the log too when the service ends") {
-    for (int v = 0; v < static_cast<int>(std::size(link_versions)); ++v) {
+    for (int v = 0; v < static_cast<int>(link_versions.size()); ++v) {
         CAPTURE(v);
         for (std::uint64_t round = 0; round < 3; ++round) {
-            const LinkOptions o = small(v);
-            std::unique_ptr<LinkService> service = link_versions[v](o);
+            const SmallSetup setup(v);
+            const LinkOptions& o = setup.o;
+            std::unique_ptr<LinkService> service = link_versions[static_cast<std::size_t>(v)](o);
             std::vector<LinkRequest> requests(500);
             std::uint64_t created = 0;
             ask_links(std::span(requests), std::vector<std::uint64_t>(requests.size()), o, 8 + round, created);
             send_all(*service, std::span(requests));
             service.reset();  // at once: the last lines can still be in a buffer
             CHECK(clicks_in(o.log) == clicks_of(requests));
-            std::filesystem::remove(o.log);
         }
     }
 }
 
 TEST_CASE("links: a service that ends answers or rejects everybody") {
-    for (int v = 0; v < static_cast<int>(std::size(link_versions)); ++v) {
+    for (int v = 0; v < static_cast<int>(link_versions.size()); ++v) {
         CAPTURE(v);
-        const MakeLinks make = link_versions[v];
-        const LinkOptions o = small(v);
+        const MakeLinks make = link_versions[static_cast<std::size_t>(v)];
+        const SmallSetup setup(v);
+        const LinkOptions& o = setup.o;
         std::uint64_t created = 0;
         check_shutdown([&] { return make(o); },
                        [&](std::span<LinkRequest> requests) { ask_links(requests, std::vector<std::uint64_t>(requests.size()), o, 6, created); }, 3000);
-        std::filesystem::remove(o.log);
     }
 }
 
 TEST_CASE("links: with too many requests, version 5 rejects some and answers the others") {
-    LinkOptions o = small(5);
-    o.queue_limit = 1000;
+    SmallSetup setup(5);
+    setup.o.queue_limit = 1000;
+    const LinkOptions& o = setup.o;
     std::unique_ptr<LinkService> service = links_v5(o);
     std::vector<LinkRequest> requests(optimized ? 200'000 : 20'000);
     std::uint64_t created = 0;
@@ -180,5 +205,4 @@ TEST_CASE("links: with too many requests, version 5 rejects some and answers the
     CHECK(count(std::span<const LinkRequest>(requests), Status::answered) >= 1000);
     CHECK(check_links(requests, known) == "");
     service.reset();
-    std::filesystem::remove(o.log);
 }

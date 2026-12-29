@@ -342,7 +342,7 @@ TEST_CASE("harness: the usage meter sees who works and who sleeps") {
     const std::jthread busy([&] {
         name_thread("busy one");
         ++ready;
-        while (!stop) now_ns();
+        while (!stop) (void)now_ns();
     });
     const std::jthread lazy([&] {
         name_thread("lazy one");

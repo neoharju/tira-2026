@@ -34,9 +34,15 @@ public:
     ~Dispatcher() { stop(); }
 
     void push(Request& request) {
+        bool rejected = false;
         {
             const std::lock_guard lock(mutex_);
-            queue_.push_back(&request);
+            if (stopped_) rejected = true;
+            else queue_.push_back(&request);
+        }
+        if (rejected) {
+            request.reject();
+            return;
         }
         ready_.notify_one();
     }

@@ -31,11 +31,11 @@ struct DirectRules {
 class File {
 public:
     virtual ~File() = default;
-    virtual std::int64_t pread(std::byte* to, std::size_t bytes, std::uint64_t offset) = 0;
-    virtual std::int64_t pwrite(const std::byte* from, std::size_t bytes, std::uint64_t offset) = 0;
-    virtual std::int64_t fdatasync() = 0;
+    [[nodiscard]] virtual std::int64_t pread(std::byte* to, std::size_t bytes, std::uint64_t offset) = 0;
+    [[nodiscard]] virtual std::int64_t pwrite(const std::byte* from, std::size_t bytes, std::uint64_t offset) = 0;
+    [[nodiscard]] virtual std::int64_t fdatasync() = 0;
     // The rules of this file for direct I/O, or {1, 1} if it goes through the page cache.
-    virtual DirectRules rules() const = 0;
+    [[nodiscard]] virtual DirectRules rules() const = 0;
 };
 
 // A real file, from a folder of the system. It closes itself.
@@ -48,12 +48,12 @@ public:
     OsFile(const OsFile&) = delete;
     OsFile& operator=(const OsFile&) = delete;
 
-    std::int64_t pread(std::byte* to, std::size_t bytes, std::uint64_t offset) override;
-    std::int64_t pwrite(const std::byte* from, std::size_t bytes, std::uint64_t offset) override;
-    std::int64_t fdatasync() override;
-    DirectRules rules() const override { return rules_; }
+    [[nodiscard]] std::int64_t pread(std::byte* to, std::size_t bytes, std::uint64_t offset) override;
+    [[nodiscard]] std::int64_t pwrite(const std::byte* from, std::size_t bytes, std::uint64_t offset) override;
+    [[nodiscard]] std::int64_t fdatasync() override;
+    [[nodiscard]] DirectRules rules() const override { return rules_; }
 
-    int descriptor() const { return fd_; }
+    [[nodiscard]] int descriptor() const { return fd_; }
 
     // Turns direct I/O on or off. Returns false if the file system does not have it.
     bool direct(bool on);
@@ -69,18 +69,18 @@ private:
 // The folder for the files of the tests and the benchmarks: the environment
 // variable TIRA_SCRATCH, or the current folder. It must be on a disk: /tmp is
 // in memory on many computers.
-std::filesystem::path scratch_folder();
+[[nodiscard]] std::filesystem::path scratch_folder();
 
 // False if the folder is in memory (tmpfs). Then the times say nothing about a disk.
-bool scratch_is_on_a_disk();
+[[nodiscard]] bool scratch_is_on_a_disk();
 
 // The test data. Every 8 bytes of a file are a random number that depends only
 // on the seed and on their place, so a test can check any range without a copy
 // of the file.
-std::byte expected_byte(std::uint64_t seed, std::uint64_t offset);
+[[nodiscard]] std::byte expected_byte(std::uint64_t seed, std::uint64_t offset);
 void expected_bytes(std::uint64_t seed, std::uint64_t offset, std::span<std::byte> out);
 // True if `bytes` are the bytes of the test data at `offset`.
-bool is_expected(std::uint64_t seed, std::uint64_t offset, std::span<const std::byte> bytes);
+[[nodiscard]] bool is_expected(std::uint64_t seed, std::uint64_t offset, std::span<const std::byte> bytes);
 
 // Writes the first `bytes` bytes of the test data into the file, and makes them
 // durable. Throws std::system_error if the disk is full.

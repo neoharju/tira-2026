@@ -76,34 +76,43 @@ std::vector<std::uint32_t> best_classes(std::span<const SizeCount> histogram, st
 }
 
 namespace {
-struct AlignedPage {
-    alignas(page_bytes) std::byte bytes[page_bytes];
+struct AlignedDeleter {
+    std::align_val_t align;
+    void operator()(std::byte* p) const noexcept { ::operator delete(p, align); }
 };
 
-// Reads or writes one whole page. A page after the end of the file is an error.
+// Reads or writes one whole page, retrying on -EINTR and short transfers.
+// A page after the end of the file (n == 0) is an error.
 void transfer(File& file, bool write, std::byte* bytes, PageId page) {
-    std::int64_t n = 0;
-    const std::uint64_t offset = std::uint64_t{page} * page_bytes;
-    do n = write ? file.pwrite(bytes, page_bytes, offset) : file.pread(bytes, page_bytes, offset);
-    while (n == -EINTR);
-    if (n != static_cast<std::int64_t>(page_bytes)) throw_error(n < 0 ? n : -EIO, "baseline: a page");
+    const std::uint64_t base = std::uint64_t{page} * page_bytes;
+    for (std::size_t done = 0; done < page_bytes;) {
+        const std::int64_t n =
+            write ? file.pwrite(bytes + done, page_bytes - done, base + done) : file.pread(bytes + done, page_bytes - done, base + done);
+        if (n == -EINTR) continue;
+        if (n <= 0) throw_error(n < 0 ? n : -EIO, "baseline: a page");
+        done += static_cast<std::size_t>(n);
+    }
 }
 }  // namespace
 
 std::size_t read_direct(File& file, std::uint64_t offset, std::span<std::byte> out) {
-    const auto buffer = std::make_unique<AlignedPage>();
-    const std::size_t block = file.rules().block;
+    const DirectRules rules = file.rules();
+    const std::size_t block = std::max<std::size_t>(rules.block, 1);
+    const std::size_t align = std::max<std::size_t>(rules.memory, page_bytes);
+    const std::size_t buf_size = std::max(page_bytes, block);
+    const std::unique_ptr<std::byte, AlignedDeleter> buffer(
+        static_cast<std::byte*>(::operator new(buf_size, std::align_val_t{align})), AlignedDeleter{std::align_val_t{align}});
     std::size_t done = 0;
     while (done < out.size()) {
         const std::uint64_t at = offset + done;
-        const std::size_t skip = at % block;  // the bytes of the block before the range
-        const std::size_t bytes = page_bytes - (at - skip) % page_bytes;  // to the end of the page
-        const std::int64_t n = file.pread(buffer->bytes, bytes, at - skip);
+        const std::size_t skip = static_cast<std::size_t>(at % block);  // the bytes of the block before the range
+        const std::size_t bytes = buf_size - static_cast<std::size_t>((at - skip) % buf_size);  // to the end of the buffer-aligned block
+        const std::int64_t n = file.pread(buffer.get(), bytes, at - skip);
         if (n == -EINTR) continue;
         if (n < 0) throw_error(n, "read_direct");
         if (static_cast<std::size_t>(n) <= skip) break;  // the end of the file
         const std::size_t use = std::min(static_cast<std::size_t>(n) - skip, out.size() - done);
-        std::memcpy(out.data() + done, buffer->bytes + skip, use);
+        std::memcpy(out.data() + done, buffer.get() + skip, use);
         done += use;
     }
     return done;
@@ -115,10 +124,14 @@ std::uint64_t SyncLog::append(std::string_view payload) {
     const std::lock_guard lock(lock_);
     for (std::size_t done = 0; done < record.size();) {
         const std::int64_t n = file_.pwrite(reinterpret_cast<const std::byte*>(record.data()) + done, record.size() - done, end_ + done);
-        if (n < 0 && n != -EINTR) throw_error(n, "SyncLog: pwrite");
-        if (n > 0) done += static_cast<std::size_t>(n);
+        if (n == -EINTR) continue;
+        if (n <= 0) throw_error(n < 0 ? n : -EIO, "SyncLog: pwrite");
+        done += static_cast<std::size_t>(n);
     }
-    if (const std::int64_t r = file_.fdatasync(); r < 0) throw_error(r, "SyncLog: fdatasync");
+    std::int64_t r = 0;
+    do r = file_.fdatasync();
+    while (r == -EINTR);
+    if (r < 0) throw_error(r, "SyncLog: fdatasync");
     end_ += record.size();
     return end_;
 }

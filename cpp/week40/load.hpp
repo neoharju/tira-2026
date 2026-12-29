@@ -45,7 +45,7 @@ struct Load {
 // nearly at the same time, and sometimes none comes for a while. Real clients
 // behave like this, because they do not know of each other. In nanoseconds
 // after the start, for the time from 0 to `seconds`.
-inline std::vector<std::uint64_t> poisson_arrivals(double rate, double seconds, std::uint64_t seed) {
+[[nodiscard]] inline std::vector<std::uint64_t> poisson_arrivals(double rate, double seconds, std::uint64_t seed) {
     Random random(seed);
     std::vector<std::uint64_t> times;
     times.reserve(static_cast<std::size_t>(rate * seconds * 1.1) + 16);
@@ -123,7 +123,7 @@ Result run_open_loop(S& service, std::span<typename S::Request> requests, std::s
             result.latency.record(end - r.planned);
         }
     }
-    result.throughput = static_cast<double>(in_time) / load.seconds;
+    result.throughput = load.seconds > 0 ? static_cast<double>(in_time) / load.seconds : 0.0;
     return result;
 }
 
@@ -154,7 +154,7 @@ Result run_closed_loop(S& service, std::span<typename S::Request> requests, int 
         result.rejected += r.status() == Status::rejected;
         if (r.status() == Status::answered) result.latency.record(r.finished - r.planned);
     }
-    result.throughput = static_cast<double>(result.answered) / result.seconds;
+    result.throughput = result.seconds > 0 ? static_cast<double>(result.answered) / result.seconds : 0.0;
     return result;
 }
 

@@ -13,7 +13,7 @@ inline constexpr std::size_t page_bytes = 4096;
 // Throws std::bad_alloc if the system has no memory. A call costs some
 // microseconds, and then each page costs a page fault when it is touched the
 // first time. Any thread can call it.
-void* map(std::size_t bytes, std::size_t alignment = page_bytes);
+[[nodiscard]] void* map(std::size_t bytes, std::size_t alignment = page_bytes);
 
 // Gives a mapping back: the address and the size of one call of map.
 void unmap(void* address, std::size_t bytes) noexcept;
@@ -22,10 +22,10 @@ void unmap(void* address, std::size_t bytes) noexcept;
 void prefer_huge_pages(void* address, std::size_t bytes) noexcept;
 
 // The bytes that are mapped now, and the calls of map since the program started.
-std::size_t mapped_bytes() noexcept;
-std::uint64_t map_calls() noexcept;
+[[nodiscard]] std::size_t mapped_bytes() noexcept;
+[[nodiscard]] std::uint64_t map_calls() noexcept;
 
 // The physical memory that this process has now, in bytes (its resident set).
-std::size_t resident_bytes();
+[[nodiscard]] std::size_t resident_bytes();
 
 }  // namespace w39::os

@@ -37,8 +37,8 @@ public:
     // until the program has taken the result: do not free it, do not change it,
     // and do not read it before. Returns false, and does nothing, if capacity()
     // requests are in flight.
-    virtual bool read(std::byte* to, std::size_t bytes, std::uint64_t offset, std::uint64_t id) = 0;
-    virtual bool write(const std::byte* from, std::size_t bytes, std::uint64_t offset, std::uint64_t id) = 0;
+    [[nodiscard]] virtual bool read(std::byte* to, std::size_t bytes, std::uint64_t offset, std::uint64_t id) = 0;
+    [[nodiscard]] virtual bool write(const std::byte* from, std::size_t bytes, std::uint64_t offset, std::uint64_t id) = 0;
 
     // Gives the new requests to the kernel, and waits until take() can give at
     // least `wait_for` results. This is one system call for all requests together.
@@ -47,10 +47,10 @@ public:
 
     // Takes one result. Requests finish in any sequence. Returns nothing if no
     // result is there. This is not a system call.
-    virtual std::optional<Completion> take() = 0;
+    [[nodiscard]] virtual std::optional<Completion> take() = 0;
 
-    virtual std::size_t capacity() const = 0;   // the largest number of requests in flight
-    virtual std::size_t in_flight() const = 0;  // the requests whose results were not taken yet
+    [[nodiscard]] virtual std::size_t capacity() const = 0;   // the largest number of requests in flight
+    [[nodiscard]] virtual std::size_t in_flight() const = 0;  // the requests whose results were not taken yet
 };
 
 // The real one.
@@ -65,21 +65,21 @@ public:
     Ring& operator=(const Ring&) = delete;
 
     // True if this process can make a ring. In many containers it cannot.
-    static bool available();
+    [[nodiscard]] static bool available();
 
-    bool read(std::byte* to, std::size_t bytes, std::uint64_t offset, std::uint64_t id) override;
-    bool write(const std::byte* from, std::size_t bytes, std::uint64_t offset, std::uint64_t id) override;
+    [[nodiscard]] bool read(std::byte* to, std::size_t bytes, std::uint64_t offset, std::uint64_t id) override;
+    [[nodiscard]] bool write(const std::byte* from, std::size_t bytes, std::uint64_t offset, std::uint64_t id) override;
     void submit(std::size_t wait_for = 0) override;
-    std::optional<Completion> take() override;
-    std::size_t capacity() const override { return entries_; }
-    std::size_t in_flight() const override { return in_flight_; }
+    [[nodiscard]] std::optional<Completion> take() override;
+    [[nodiscard]] std::size_t capacity() const override { return entries_; }
+    [[nodiscard]] std::size_t in_flight() const override { return in_flight_; }
 
     // Tells the kernel about the memory of all later requests. Without it, the
     // kernel has to look up and lock the pages of the memory for each request.
     // Returns false if the kernel says no (the limit is `ulimit -l`).
     bool register_memory(std::span<std::byte> memory);
 
-    std::uint64_t system_calls() const { return system_calls_; }
+    [[nodiscard]] std::uint64_t system_calls() const { return system_calls_; }
 
 private:
     io_uring_sqe* next_entry();

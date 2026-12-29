@@ -91,9 +91,12 @@ std::string check_routes(std::span<const RouteRequest> requests, const w19::Road
         std::vector<std::jthread> threads;
         for (unsigned t = 0; t < std::max(1u, std::thread::hardware_concurrency()); ++t)
             threads.emplace_back([&] {
-                for (std::size_t i = next.fetch_add(step); i < requests.size(); i = next.fetch_add(step)) {
+                for (std::size_t i = next.fetch_add(step);
+                     i < requests.size() && bad.load(std::memory_order_relaxed) == requests.size();
+                     i = next.fetch_add(step)) {
                     const RouteRequest& r = requests[i];
-                    if (r.status() == Status::answered && shortest(map.graph, r.question.source, r.question.target) != r.answer.distance) bad = i;
+                    if (r.status() == Status::answered && shortest(map.graph, r.question.source, r.question.target) != r.answer.distance)
+                        bad.store(i, std::memory_order_relaxed);
                 }
             });
     }

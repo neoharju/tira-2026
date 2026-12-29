@@ -7,6 +7,7 @@
 #include <omp.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <optional>
 #include <string_view>
@@ -70,7 +71,7 @@ bool bench_select_with(std::string_view task, engine::Select select_fn, double g
     std::vector<std::int32_t> col;
     std::int32_t lo = 0, hi = 0;
     std::uint64_t want = 0, got = 0;
-    alignas(64) std::uint16_t sel[batch_size];
+    alignas(64) std::array<std::uint16_t, batch_size> sel{};
     const auto run = [&](auto select) {
         std::uint64_t sum = 0;
         for (std::size_t start = 0; start < col.size(); start += batch_size) {
@@ -106,12 +107,10 @@ bool bench_select() {
 // row changes before each call.
 bool bench_nulls() {
     constexpr std::size_t batches = 8, n = batches * batch_size, passes = 100;
-    std::vector<std::int32_t> a, b, out_a(n), out_b(n);
+    std::vector<std::int32_t> a_base, a_user, b, out_a(n), out_b(n);
     std::vector<std::uint8_t> av, bv, ov_a(bitmap_bytes(n)), ov_b(bitmap_bytes(n));
     std::uint64_t got_a = 0, got_b = 0;
-    std::vector<std::int32_t> a0;
-    const auto run = [&](auto add, std::vector<std::int32_t>& out, std::vector<std::uint8_t>& ov) {
-        a = a0;
+    const auto run = [&](auto add, std::vector<std::int32_t>& a, std::vector<std::int32_t>& out, std::vector<std::uint8_t>& ov) {
         std::uint64_t sum = 0;
         for (std::size_t p = 0; p < passes; ++p) {
             for (std::size_t s = 0; s < n; s += batch_size) {
@@ -128,7 +127,7 @@ bool bench_nulls() {
     auto r = tira::compare_fresh(
         [&](std::uint64_t seed) {
             Random rng(seed);
-            a0.resize(n);
+            a_base.resize(n);
             b.resize(n);
             av.assign(bitmap_bytes(n), 0);
             bv.assign(bitmap_bytes(n), 0);
@@ -136,12 +135,13 @@ bool bench_nulls() {
                 const bool va = rng() % 10 != 0, vb = rng() % 10 != 0;  // 10 % nulls in each column
                 if (va) av[i / 8] = static_cast<std::uint8_t>(av[i / 8] | 1u << (i % 8));
                 if (vb) bv[i / 8] = static_cast<std::uint8_t>(bv[i / 8] | 1u << (i % 8));
-                a0[i] = static_cast<std::int32_t>(rng() % 2'000'001) - 1'000'000;
+                a_base[i] = static_cast<std::int32_t>(rng() % 2'000'001) - 1'000'000;
                 b[i] = static_cast<std::int32_t>(rng() % 2'000'001) - 1'000'000;
-                if (!(va && vb)) a0[i] = 2'147'483'000, b[i] = 1'000'000;  // a null row: its values overflow
+                if (!(va && vb)) a_base[i] = 2'147'483'000, b[i] = 1'000'000;  // a null row: its values overflow
             }
+            a_user = a_base;
         },
-        [&] { got_a = run(baseline::add_checked, out_a, ov_a); }, [&] { got_b = run(add_checked, out_b, ov_b); },
+        [&] { got_a = run(baseline::add_checked, a_base, out_a, ov_a); }, [&] { got_b = run(add_checked, a_user, out_b, ov_b); },
         [&] {
             if (got_a != got_b || ov_a != ov_b) return false;
             for (std::size_t i = 0; i < n; ++i)

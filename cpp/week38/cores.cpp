@@ -5,11 +5,11 @@
 #include <sched.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <latch>
 #include <print>
 #include <utility>
 
@@ -42,16 +42,16 @@ const std::vector<int>& cores() {
 
 void on_cores(unsigned threads, const std::function<void(unsigned)>& f) {
     const std::vector<int>& cpus = cores();
-    std::atomic<unsigned> missing{threads};
+    std::latch ready(static_cast<std::ptrdiff_t>(threads));
     std::vector<std::jthread> team;
+    team.reserve(threads);
     for (unsigned i = 0; i < threads; ++i) {
         team.emplace_back([&, i] {
             cpu_set_t one;
             CPU_ZERO(&one);
             CPU_SET(static_cast<std::size_t>(cpus[i % cpus.size()]), &one);
             pthread_setaffinity_np(pthread_self(), sizeof one, &one);  // if it fails, the thread runs anywhere
-            missing.fetch_sub(1, std::memory_order_acq_rel);
-            while (missing.load(std::memory_order_acquire) != 0) std::this_thread::yield();
+            ready.arrive_and_wait();
             f(i);
         });
     }

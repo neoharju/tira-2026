@@ -12,13 +12,16 @@ namespace w37 {
 namespace {
 
 // Reads the rest of a length. The 4 bits of the token hold 0 to 15, and 15 means:
-// add the next byte, and go on while this byte is 255.
-bool read_length(std::span<const std::uint8_t> in, std::size_t& i, std::size_t& length) {
+// add the next byte, and go on while this byte is 255. Rejects any length above
+// `limit` without overflowing size_t.
+bool read_length(std::span<const std::uint8_t> in, std::size_t& i, std::size_t& length, std::size_t limit) {
+    if (length > limit) return false;
     if (length < 15) return true;
     std::uint8_t more = 255;
     while (more == 255) {
         if (i == in.size()) return false;
         more = in[i++];
+        if (more > limit - length) return false;
         length += more;
     }
     return true;
@@ -37,8 +40,8 @@ std::optional<std::size_t> lz4_decode(std::span<const std::uint8_t> in, std::spa
         const std::uint8_t token = in[i++];
 
         std::size_t literals = token >> 4;
-        if (!read_length(in, i, literals)) return std::nullopt;
-        if (literals > in.size() - i || literals > out.size() - o) return std::nullopt;
+        if (!read_length(in, i, literals, out.size() - o)) return std::nullopt;
+        if (literals > in.size() - i) return std::nullopt;
         std::copy_n(in.begin() + static_cast<std::ptrdiff_t>(i), literals, out.begin() + static_cast<std::ptrdiff_t>(o));
         i += literals;
         o += literals;
@@ -47,10 +50,11 @@ std::optional<std::size_t> lz4_decode(std::span<const std::uint8_t> in, std::spa
         if (in.size() - i < 2) return std::nullopt;
         const std::size_t distance = in[i] | std::size_t{in[i + 1]} << 8;
         i += 2;
+        if (out.size() - o < 4) return std::nullopt;
         std::size_t match = token & 15;
-        if (!read_length(in, i, match)) return std::nullopt;
+        if (!read_length(in, i, match, out.size() - o - 4)) return std::nullopt;
         match += 4;
-        if (distance == 0 || distance > o || match > out.size() - o) return std::nullopt;
+        if (distance == 0 || distance > o) return std::nullopt;
         for (const std::size_t end = o + match; o < end; ++o) out[o] = out[o - distance];  // it can read bytes that it has just written
     }
 }
@@ -62,8 +66,8 @@ std::optional<std::size_t> lz4_decode_wild(std::span<const std::uint8_t> in, std
         const std::uint8_t token = in[i++];
 
         std::size_t literals = token >> 4;
-        if (!read_length(in, i, literals)) return std::nullopt;
-        if (literals > in.size() - i || literals > out.size() - o) return std::nullopt;
+        if (!read_length(in, i, literals, out.size() - o)) return std::nullopt;
+        if (literals > in.size() - i) return std::nullopt;
         if (in.size() - i - literals >= 16 && out.size() - o - literals >= 16) {
             for (std::size_t c = 0; c < literals; c += 16) copy16(&out[o + c], &in[i + c]);  // up to 15 bytes too many
         } else if (literals > 0) {
@@ -76,10 +80,11 @@ std::optional<std::size_t> lz4_decode_wild(std::span<const std::uint8_t> in, std
         if (in.size() - i < 2) return std::nullopt;
         std::size_t distance = in[i] | std::size_t{in[i + 1]} << 8;
         i += 2;
+        if (out.size() - o < 4) return std::nullopt;
         std::size_t match = token & 15;
-        if (!read_length(in, i, match)) return std::nullopt;
+        if (!read_length(in, i, match, out.size() - o - 4)) return std::nullopt;
         match += 4;
-        if (distance == 0 || distance > o || match > out.size() - o) return std::nullopt;
+        if (distance == 0 || distance > o) return std::nullopt;
         const std::size_t end = o + match;
         if (out.size() - end >= 16) {
             if (distance < 16) {

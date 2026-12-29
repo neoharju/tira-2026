@@ -3,6 +3,7 @@
 #include "engines.hpp"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -21,14 +22,14 @@ std::int64_t sum_product(std::span<const std::int32_t> a, std::span<const std::i
 
 std::int64_t vectorized(const Sales& t, const Query& q, Select select, Refine refine) {
     std::int64_t total = 0;
-    std::uint16_t sel[batch_size];
+    std::array<std::uint16_t, batch_size> sel{};
     for (std::size_t start = 0; start < t.rows(); start += batch_size) {
         const std::size_t len = std::min(batch_size, t.rows() - start);
         const auto column = [&](const std::vector<std::int32_t>& c) { return std::span(c).subspan(start, len); };
         std::size_t n = select(column(t.day), q.day_lo, q.day_hi, std::span(sel));
-        n = refine(column(t.quantity), std::span(sel, n), q.quantity_lo, q.quantity_hi, std::span(sel));
-        n = refine(column(t.discount), std::span(sel, n), q.discount_lo, q.discount_hi, std::span(sel));
-        total += sum_product(column(t.price), column(t.quantity), std::span(sel, n));
+        n = refine(column(t.quantity), std::span(sel).first(n), q.quantity_lo, q.quantity_hi, std::span(sel));
+        n = refine(column(t.discount), std::span(sel).first(n), q.discount_lo, q.discount_hi, std::span(sel));
+        total += sum_product(column(t.price), column(t.quantity), std::span(sel).first(n));
     }
     return total;
 }

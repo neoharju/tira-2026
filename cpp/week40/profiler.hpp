@@ -43,6 +43,6 @@ private:
 
 // The functions with the most samples: `self` counts the samples in the function
 // itself, `total` also the ones in functions that it called.
-std::string profile_table(const std::vector<std::pair<std::string, std::size_t>>& stacks, std::size_t lines = 12);
+[[nodiscard]] std::string profile_table(const std::vector<std::pair<std::string, std::size_t>>& stacks, std::size_t lines = 12);
 
 }  // namespace w40

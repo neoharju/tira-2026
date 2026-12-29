@@ -345,6 +345,7 @@ public:
             std::abort();
         }
         fail(std::format("{} uses memory that is not a variable: is an index too large, or a pointer wrong?", thread_name(running_)), Where::current());
+        if (!destroying_ && std::uncaught_exceptions() == 0) throw Stop{};
         leave();
     }
 
@@ -653,9 +654,15 @@ private:
             // structures. A broken structure can make them crash or run forever.
             for (int t = 1; t <= thread_count_; ++t) threads_[0].clock.join(threads_[index(t)].clock);
             ending_ = true;
+            crash_caught_ = 0;
             if (sigsetjmp(escape_[0], 0) == 0) finish(run);
+            else record_crash();
+            crash_caught_ = 0;
+            destroying_ = true;
             if (sigsetjmp(escape_[0], 0) == 0)
                 while (!run.shared_.empty()) run.shared_.pop_back();
+            else record_crash();
+            destroying_ = false;
             ending_ = false;
             if (!draining_) {
                 const auto leaked = std::ranges::count(objects_, false, &Object::dead);
@@ -676,9 +683,18 @@ private:
         if (draining_) return;
         try {
             for (const auto& f : run.finally_) f();
+        } catch (const Stop&) {
         } catch (const std::exception& e) {
             fail(std::format("at the end: {}", e.what()), Where::current());
         }
+    }
+
+    void record_crash() {
+        if (crash_caught_ == 0) return;
+        const int crashed = static_cast<int>(crash_thread_);
+        const auto* addr = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(crash_address_));
+        crash_caught_ = 0;
+        fail(std::format("{} uses memory at the address {}: does it follow a null pointer?", thread_name(crashed), addr), Where::current());
     }
 
     // The running thread cannot go on: it leaves its function at once.
@@ -689,7 +705,12 @@ private:
         for (;;) {
             const int me = running_;
             try {
-                if (sigsetjmp(escape_[index(me)], 0) == 0) run_->threads_[index(me - 1)].second();
+                crash_caught_ = 0;
+                if (sigsetjmp(escape_[index(me)], 0) == 0) {
+                    run_->threads_[index(me - 1)].second();
+                } else {
+                    record_crash();
+                }
             } catch (const Stop&) {
             } catch (const std::exception& e) {
                 fail(std::format("an exception leaves {}: {}", thread_name(me), e.what()), Where::current());
@@ -704,9 +725,11 @@ private:
     }
 
     // A thread that follows a null pointer. A bug in lock-free code often looks like
-    // that, so it must not stop the program: the handler reports the execution, and
-    // the thread jumps out of its function. The sanitizers have their own handlers
-    // and stop the program: then we only print the execution.
+    // that, so it must not stop the program: the handler records only signal-safe
+    // scalar fields (zero allocations or container mutations), jumps back to the
+    // fiber entry point, and formats the diagnostic outside signal context. The
+    // sanitizers have their own handlers and stop the program: then we only print
+    // the execution.
     void catch_crashes() {
 #if defined(W38_ASAN) || defined(W38_TSAN)
         __sanitizer_set_death_callback([] {
@@ -721,12 +744,15 @@ private:
         action.sa_flags = SA_SIGINFO | SA_NODEFER;
         action.sa_sigaction = [](int, siginfo_t* info, void*) {
             if (current == nullptr || (current->running_ == 0 && !current->ending_)) {  // not in a scenario: crash as usual
-                signal(SIGSEGV, SIG_DFL);
+                struct sigaction dfl = {};
+                dfl.sa_handler = SIG_DFL;
+                sigaction(SIGSEGV, &dfl, nullptr);
                 return;
             }
-            current->fail(std::format("{} uses memory at the address {}: does it follow a null pointer?", current->thread_name(current->running_), info->si_addr),
-                          Where::current());
-            current->leave();
+            current->crash_thread_ = current->running_;
+            current->crash_address_ = info != nullptr ? reinterpret_cast<std::uintptr_t>(info->si_addr) : 0;
+            current->crash_caught_ = 1;
+            siglongjmp(current->escape_[static_cast<std::size_t>(current->running_)], 1);
         };
         sigaction(SIGSEGV, &action, &old_action_);
 #endif
@@ -919,7 +945,10 @@ private:
         Thread& me = threads_[now_running()];
         if (++me.clock.t[now_running()] > 1'000'000) {  // a walk along a list that has become a circle, for example
             fail(std::format("a million steps of {}, and no end", thread_name(running_)), Where::current());
-            if (running_ != 0 || ending_) leave();
+            if (running_ != 0 || ending_) {
+                if (!destroying_ && std::uncaught_exceptions() == 0) throw Stop{};
+                leave();
+            }
         }
         return me;
     }
@@ -1123,6 +1152,10 @@ private:
     int running_ = 0;
     bool starting_ = false;            // the threads go to their first step
     bool ending_ = false;              // all threads are done
+    bool destroying_ = false;          // shared destructors are running (cannot throw Stop)
+    volatile sig_atomic_t crash_caught_ = 0;
+    volatile sig_atomic_t crash_thread_ = 0;
+    volatile std::uintptr_t crash_address_ = 0;
 
     std::vector<Variable> variables_;
     std::size_t used_variables_ = 0;

@@ -8,6 +8,7 @@
 #include <array>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 
 #include "links.hpp"
@@ -19,15 +20,14 @@ namespace {
 
 class Links final : public LinkService {
 public:
-    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(std::max(1, o.threads - 1), [this](Batch batch, int) { handle(batch); }) {
+    explicit Links(const LinkOptions& o) : log_(o.log, o.threads >= 2) {
         for (std::size_t i = 0; i < o.links; ++i) {
             const std::string code = code_of(o.seed, i);
-            Shard& s = shard_of(code);
-            const std::lock_guard lock(s.mutex);
-            s.links[code] = {address_of(code), 0};
+            shard_of(code).links[code] = {address_of(code), 0};
         }
+        dispatcher_.emplace(std::max(1, o.threads - 1), [this](Batch batch, int) { handle(batch); });
     }
-    void submit(LinkRequest& r) override { dispatcher_.push(r); }
+    void submit(LinkRequest& r) override { dispatcher_->push(r); }
 
 private:
     struct Link {
@@ -82,7 +82,7 @@ private:
 
     LogWriter log_;
     std::array<Shard, 64> shards_;
-    BatchDispatcher<LinkRequest> dispatcher_;  // the last member: its threads end before the rest goes away
+    std::optional<BatchDispatcher<LinkRequest>> dispatcher_;  // the last member: its threads end before the rest goes away
 };
 
 }  // namespace

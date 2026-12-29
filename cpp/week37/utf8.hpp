@@ -8,11 +8,11 @@ namespace w37 {
 // True if each byte of the text is a part of a correct UTF-8 character (RFC 3629).
 // The method of Keiser and Lemire (2021): 32 bytes at a time, with three table
 // lookups for each byte.
-bool is_utf8(std::string_view text);
+[[nodiscard]] bool is_utf8(std::string_view text);
 
 namespace baseline {
 // One character at a time.
-bool is_utf8(std::string_view text);
+[[nodiscard]] bool is_utf8(std::string_view text);
 }
 
 }  // namespace w37

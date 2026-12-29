@@ -37,13 +37,13 @@ struct CsvIndex {
 // nothing in between. `inside_quotes` is true if the text begins inside quotes:
 // a piece from the middle of a longer text can do that (task 8). `out` has room
 // for text.size() positions, and text.size() < 2^32.
-CsvIndex csv_index(std::string_view text, bool inside_quotes, std::span<std::uint32_t> out);
+[[nodiscard]] CsvIndex csv_index(std::string_view text, bool inside_quotes, std::span<std::uint32_t> out);
 
 // Task 2 is the class StringScanner in task2_strings.hpp. This function runs it
 // over a text: bit i % 64 of mask[i / 64] is 1 if byte i is inside a string.
 // mask.size() == (json.size() + 63) / 64, and the bits after the end of the text
 // are 0. Returns false if the text ends inside a string. (json.cpp, given)
-bool string_mask(std::string_view json, std::span<std::uint64_t> mask);
+[[nodiscard]] bool string_mask(std::string_view json, std::span<std::uint64_t> mask);
 
 // Task 3. The places of a JSON text where a parser must look, in increasing order:
 //
@@ -57,7 +57,7 @@ bool string_mask(std::string_view json, std::span<std::uint64_t> mask);
 //
 // `out` has room for json.size() positions, and json.size() < 2^32. Returns the
 // number of positions, or std::nullopt if the text ends inside a string.
-std::optional<std::size_t> json_index(std::string_view json, std::span<std::uint32_t> out);
+[[nodiscard]] std::optional<std::size_t> json_index(std::string_view json, std::span<std::uint32_t> out);
 
 // ---------------------------------------------------------------- Numbers
 
@@ -66,7 +66,7 @@ std::optional<std::size_t> json_index(std::string_view json, std::span<std::uint
 // anything). The caller promises begin <= end <= text.size() for each field, and
 // out.size() == fields.size(). The function reads no byte before the first and
 // after the last byte of `text`.
-bool parse_integers(std::string_view text, std::span<const Field> fields, std::span<std::uint64_t> out);
+[[nodiscard]] bool parse_integers(std::string_view text, std::span<const Field> fields, std::span<std::uint64_t> out);
 
 // Task 5. Reads a number in the form that JSON has: '-' or nothing; one or more
 // digits; '.' and one or more digits, or nothing; 'e' or 'E', '+' or '-' or
@@ -81,7 +81,7 @@ bool parse_integers(std::string_view text, std::span<const Field> fields, std::s
 // The compiler refuses the functions of the library in this file (no_library.hpp).
 // exact_double is there for the few numbers that need it: some of those with more
 // than 19 digits. The tests count its calls.
-bool parse_double(std::string_view text, double& value);
+[[nodiscard]] bool parse_double(std::string_view text, double& value);
 
 // ---------------------------------------------------------------- Compressed integers
 
@@ -91,7 +91,7 @@ bool parse_double(std::string_view text, double& value);
 // out[i] = reference + integer i, modulo 2^32. Returns false if bits > 32, or if
 // `packed` has fewer than (out.size() * bits + 7) / 8 bytes. If bits is 0, all
 // integers are 0.
-bool unpack(std::span<const std::uint8_t> packed, unsigned bits, std::uint32_t reference, std::span<std::uint32_t> out);
+[[nodiscard]] bool unpack(std::span<const std::uint8_t> packed, unsigned bits, std::uint32_t reference, std::span<std::uint32_t> out);
 
 // Task 6. values[i] = start + values[0] + ... + values[i], modulo 2^32, in place.
 void prefix_sum(std::span<std::uint32_t> values, std::uint32_t start);
@@ -104,7 +104,7 @@ void prefix_sum(std::span<std::uint32_t> values, std::uint32_t start);
 // that belong to no integer can be anything. Returns the number of bytes of `in`
 // that the integers use, with the control bytes, or std::nullopt if `in` is too
 // short.
-std::optional<std::size_t> svb_decode(std::span<const std::uint8_t> in, std::span<std::uint32_t> out);
+[[nodiscard]] std::optional<std::size_t> svb_decode(std::span<const std::uint8_t> in, std::span<std::uint32_t> out);
 
 // ---------------------------------------------------------------- A table
 
@@ -112,27 +112,26 @@ std::optional<std::size_t> svb_decode(std::span<const std::uint8_t> in, std::spa
 // (omp_get_max_threads()). The result is the same as with one thread
 // (baseline::parse_orders), for each number of threads. Returns false if the text
 // is not a correct table (then `out` can contain anything). text.size() < 2^32.
-bool parse_orders(std::string_view text, Orders& out);
+[[nodiscard]] bool parse_orders(std::string_view text, Orders& out);
 
 // ---------------------------------------------------------------- Baselines
 
 // Simple versions for comparison (baseline.cpp).
 namespace baseline {
 // One byte at a time, with a branch for each question.
-CsvIndex csv_index(std::string_view text, bool inside_quotes, std::span<std::uint32_t> out);
-bool string_mask(std::string_view json, std::span<std::uint64_t> mask);
-std::optional<std::size_t> json_index(std::string_view json, std::span<std::uint32_t> out);
+[[nodiscard]] CsvIndex csv_index(std::string_view text, bool inside_quotes, std::span<std::uint32_t> out);
+[[nodiscard]] bool string_mask(std::string_view json, std::span<std::uint64_t> mask);
+[[nodiscard]] std::optional<std::size_t> json_index(std::string_view json, std::span<std::uint32_t> out);
 // value = 10 * value + digit, one digit at a time.
-bool parse_integers(std::string_view text, std::span<const Field> fields, std::span<std::uint64_t> out);
-// strtod of the C library. It reads on after the end of `text` until a byte cannot
-// belong to a number, so `text` must be a part of a longer text.
-bool parse_double(std::string_view text, double& value);
+[[nodiscard]] bool parse_integers(std::string_view text, std::span<const Field> fields, std::span<std::uint64_t> out);
+// strtod of the C library on a null-terminated copy of `text`.
+[[nodiscard]] bool parse_double(std::string_view text, double& value);
 // One integer at a time, without a branch.
-bool unpack(std::span<const std::uint8_t> packed, unsigned bits, std::uint32_t reference, std::span<std::uint32_t> out);
+[[nodiscard]] bool unpack(std::span<const std::uint8_t> packed, unsigned bits, std::uint32_t reference, std::span<std::uint32_t> out);
 void prefix_sum(std::span<std::uint32_t> values, std::uint32_t start);
-std::optional<std::size_t> svb_decode(std::span<const std::uint8_t> in, std::span<std::uint32_t> out);
+[[nodiscard]] std::optional<std::size_t> svb_decode(std::span<const std::uint8_t> in, std::span<std::uint32_t> out);
 // One thread, with your functions of tasks 1, 4 and 5.
-bool parse_orders(std::string_view text, Orders& out);
+[[nodiscard]] bool parse_orders(std::string_view text, Orders& out);
 }  // namespace baseline
 
 }  // namespace w37

@@ -42,13 +42,15 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
     endif()
 
     # Step 1: the interpreter with counters (-fprofile-generate), and a program
-    # that runs train() of task 7 on it.
+    # that runs train() of task 7 on it. Link ONLY workload.cpp, task7_train.cpp,
+    # and the instrumented interpreter (never the full w33 library).
     # -fprofile-prefix-path makes the names of the profile files the same in step 1 and step 3.
     w33_vm(w33_${v}_gen ${v} "${vm_sources}" ${lto} -fprofile-generate -fprofile-update=single
       -fprofile-dir=${profile}/${v} -fprofile-prefix-path=${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/w33_${v}_gen.dir)
-    add_executable(w33_train_${v} train_main.cpp)
+    add_executable(w33_train_${v} train_main.cpp workload.cpp task7_train.cpp)
     target_compile_definitions(w33_train_${v} PRIVATE W33_VM=${v})
-    target_link_libraries(w33_train_${v} PRIVATE w33 w33_${v}_gen)
+    target_include_directories(w33_train_${v} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(w33_train_${v} PRIVATE common w33_${v}_gen)
     target_link_options(w33_train_${v} PRIVATE ${lto} -fprofile-generate)
 
     # Step 2: the training run. The program writes the profile when it ends.

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 #include "load.hpp"
@@ -14,10 +15,11 @@ namespace w40 {
 class Zipf {
 public:
     explicit Zipf(std::size_t n) : sum_(n) {
+        if (n == 0) throw std::invalid_argument("Zipf requires n >= 1");
         double sum = 0;
         for (std::size_t i = 0; i < n; ++i) sum_[i] = sum += 1.0 / static_cast<double>(i + 1);
     }
-    std::uint64_t operator()(Random& random) const {
+    [[nodiscard]] std::uint64_t operator()(Random& random) const {
         return static_cast<std::uint64_t>(std::ranges::upper_bound(sum_, random.unit() * sum_.back()) - sum_.begin());
     }
 

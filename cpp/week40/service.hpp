@@ -22,7 +22,7 @@ namespace w40 {
 inline constexpr std::size_t always_accepted = 1000;
 
 // The clock of all measurements, in nanoseconds. It never goes back.
-inline std::uint64_t now_ns() {
+[[nodiscard]] inline std::uint64_t now_ns() {
     const auto t = std::chrono::steady_clock::now().time_since_epoch();
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(t).count());
 }
@@ -49,12 +49,12 @@ struct alignas(64) Request {
     void reject() { finish(Status::rejected); }
 
     // For the client.
-    Status status() const {
+    [[nodiscard]] Status status() const {
         const Status s = status_.load(std::memory_order_acquire);
         if (s != Status::waiting) open();
         return s;
     }
-    bool done() const { return status() != Status::waiting; }
+    [[nodiscard]] bool done() const { return status() != Status::waiting; }
     std::uint64_t planned = 0;   // when the client wanted to send it
     std::uint64_t sent = 0;      // when submit() was called
     std::uint64_t finished = 0;  // when the service called reply() or reject()

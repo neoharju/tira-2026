@@ -864,8 +864,8 @@ TEST_CASE("task5: a disk that fails") {
     file.data.resize(3'000'000);
     file.bad_offset = 2'500'000;
     std::vector<std::byte> out(1'000'000);
-    CHECK(error_of([&] { read_direct(file, 2'000'000, out); }) == EIO);
-    CHECK(error_of([&] { read_direct(file, 1'000'000, out); }) == 0);
+    CHECK(error_of([&] { (void)read_direct(file, 2'000'000, out); }) == EIO);
+    CHECK(error_of([&] { (void)read_direct(file, 1'000'000, out); }) == 0);
 }
 
 TEST_CASE("task5: a real file") {

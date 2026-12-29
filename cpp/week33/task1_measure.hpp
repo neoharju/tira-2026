@@ -11,18 +11,18 @@
 
 namespace w33 {
 
-inline Summary summarize(std::span<const double> samples) {
+[[nodiscard]] inline Summary summarize(std::span<const double> samples) {
     (void)samples;  // TODO
     return {};
 }
 
-inline bool pin_to_cpu(int cpu) {
+[[nodiscard]] inline bool pin_to_cpu(int cpu) {
     (void)cpu;  // TODO: sched_setaffinity
     return false;
 }
 
 template <class Now, class F>
-Measurement measure(Now&& now, F&& f, const Options& options = {}) {
+[[nodiscard]] Measurement measure(Now&& now, F&& f, const Options& options = {}) {
     Measurement m;
     for (int s = 0; s < options.samples; ++s) {  // TODO: a warm-up, and a batch that is long enough
         const double start = now();

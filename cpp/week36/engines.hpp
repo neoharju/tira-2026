@@ -14,17 +14,17 @@ using Refine = std::size_t (*)(std::span<const std::int32_t>, std::span<const st
 
 // One vector at a time (MonetDB/X100, DuckDB): batches of batch_size rows, a
 // selection vector, and a primitive for each step.
-std::int64_t vectorized(const Sales& t, const Query& q, Select select, Refine refine);
+[[nodiscard]] std::int64_t vectorized(const Sales& t, const Query& q, Select select, Refine refine);
 
 // One row at a time (Volcano): a tree of operators and expressions with
 // virtual functions. Each row goes through the tree.
-std::int64_t volcano(const Sales& t, const Query& q);
+[[nodiscard]] std::int64_t volcano(const Sales& t, const Query& q);
 
 // One column at a time (MonetDB): each step reads whole columns and writes its
 // whole result to memory before the next step starts.
-std::int64_t column_at_a_time(const Sales& t, const Query& q);
+[[nodiscard]] std::int64_t column_at_a_time(const Sales& t, const Query& q);
 
 // One loop for this query, as a compiler for queries makes it (HyPer).
-std::int64_t fused(const Sales& t, const Query& q);
+[[nodiscard]] std::int64_t fused(const Sales& t, const Query& q);
 
 }  // namespace w36::engine

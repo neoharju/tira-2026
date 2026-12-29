@@ -31,13 +31,14 @@ public:
         max_ = std::max(max_, other.max_);
     }
 
-    std::uint64_t count() const { return count_; }
-    std::uint64_t max() const { return max_; }
+    [[nodiscard]] std::uint64_t count() const { return count_; }
+    [[nodiscard]] std::uint64_t max() const { return max_; }
 
     // The latency that p per cent of the requests did not exceed: the upper end
     // of its bucket, so at most 2.2 % too high. 0 if there are no values.
-    double percentile(double p) const {
+    [[nodiscard]] double percentile(double p) const {
         if (count_ == 0) return 0;
+        if (std::isnan(p)) p = 0.0;
         // Exact integer rank (matching week 33) avoids floating-point ceil overshoots
         // such as ceil(99.9 / 100 * 1000) == 1000.
         const auto milli = static_cast<std::uint64_t>(std::llround(std::clamp(p, 0.0, 100.0) * 1000));
@@ -50,7 +51,7 @@ public:
         return static_cast<double>(max_);
     }
 
-    static std::size_t bucket_of(std::uint64_t ns) {
+    [[nodiscard]] static std::size_t bucket_of(std::uint64_t ns) {
         if (ns <= 1) return 0;
         return std::min(buckets - 1, static_cast<std::size_t>(std::log2(static_cast<double>(ns)) * per_octave));
     }

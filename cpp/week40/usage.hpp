@@ -20,9 +20,9 @@ struct ThreadUsage {
 
 class UsageMeter {
 public:
-    UsageMeter();                             // the measurement starts
-    std::vector<ThreadUsage> threads() const; // the threads that exist now, since the start
-    static int count_threads();               // of this process, now
+    UsageMeter();                                           // the measurement starts
+    [[nodiscard]] std::vector<ThreadUsage> threads() const; // the threads that exist now, since the start
+    [[nodiscard]] static int count_threads();               // of this process, now
 
 private:
     struct Counters {
@@ -35,6 +35,6 @@ private:
 };
 
 // A table for the terminal: one line for each thread, equal names together.
-std::string usage_table(const std::vector<ThreadUsage>& threads);
+[[nodiscard]] std::string usage_table(const std::vector<ThreadUsage>& threads);
 
 }  // namespace w40

@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 
 #include "links.hpp"
@@ -20,17 +21,17 @@ namespace {
 
 class Links final : public LinkService {
 public:
-    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(std::max(1, o.threads - 2), [this](Batch batch, int) { handle(batch); }) {
+    explicit Links(const LinkOptions& o) : log_(o.log, o.threads >= 2), background_page_(o.threads >= 3) {
         for (std::size_t i = 0; i < o.links; ++i) {
             const std::string code = code_of(o.seed, i);
-            Shard& s = shard_of(code);
-            const std::lock_guard lock(s.mutex);
-            s.links[code] = {address_of(code), 0};
+            shard_of(code).links[code] = {address_of(code), 0};
         }
         page_ = make_page();
-        page_thread_ = std::jthread([this](const std::stop_token& stop) { keep_page_fresh(stop); });
+        if (background_page_) page_thread_ = std::jthread([this](const std::stop_token& stop) { keep_page_fresh(stop); });
+        const int workers = background_page_ ? o.threads - 2 : 1;
+        dispatcher_.emplace(workers, [this](Batch batch, int) { handle(batch); });
     }
-    void submit(LinkRequest& r) override { dispatcher_.push(r); }
+    void submit(LinkRequest& r) override { dispatcher_->push(r); }
 
 private:
     struct Link {
@@ -85,6 +86,7 @@ private:
         return std::make_shared<const std::vector<Popular>>(best.list());
     }
     Page page() {
+        if (!background_page_) return make_page();
         const std::lock_guard lock(page_mutex_);
         return page_;
     }
@@ -92,19 +94,23 @@ private:
         name_thread("top ten");
         std::condition_variable_any wake;
         while (!stop.stop_requested()) {
+            {
+                std::unique_lock lock(page_mutex_);
+                if (wake.wait_for(lock, stop, std::chrono::milliseconds(250), [] { return false; }) || stop.stop_requested()) return;
+            }
             Page fresh = make_page();
-            std::unique_lock lock(page_mutex_);
+            const std::lock_guard lock(page_mutex_);
             page_ = std::move(fresh);
-            wake.wait_for(lock, stop, std::chrono::milliseconds(250), [] { return false; });
         }
     }
 
     LogWriter log_;
+    bool background_page_ = true;
     std::array<Shard, 64> shards_;
     std::mutex page_mutex_;  // for page_: the pointer, not the page
     Page page_;
     std::jthread page_thread_;
-    BatchDispatcher<LinkRequest> dispatcher_;  // the last member: its threads end before the rest goes away
+    std::optional<BatchDispatcher<LinkRequest>> dispatcher_;  // the last member: its threads end before the rest goes away
 };
 
 }  // namespace
