@@ -33,8 +33,8 @@ EdgeList read_dimacs(const std::string& path) {
         char kind = *p++;
         if (kind == 'p') {  // p sp <nodes> <arcs>
             if (header) throw bad("two p lines");
-            while (p < end && *p == ' ') ++p;
-            while (p < end && *p != ' ' && *p != '\n') ++p;  // the word "sp"
+            while (p < end && (*p == ' ' || *p == '\t')) ++p;
+            while (p < end && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') ++p;  // the word "sp"
             std::uint64_t n, m;
             number(n);
             number(m);
@@ -80,7 +80,7 @@ EdgeList road_grid(Node width, Node height, std::uint64_t seed) {
         if (v / width + 1 < height && coin(rng) < 0.4) link(v, v + width);
     }
     // Shuffle the edge list, as in a file that lists the arcs in any order.
-    std::shuffle(g.edges.begin(), g.edges.end(), rng);
+    std::ranges::shuffle(g.edges, rng);
     return g;
 }
 
@@ -96,6 +96,7 @@ EdgeList benchmark_graph() {
 }
 
 std::vector<Query> random_queries(Node nodes, std::size_t count, std::uint64_t seed) {
+    if (nodes == 0) return {};
     std::mt19937_64 rng(seed);
     std::uniform_int_distribution<Node> node(0, nodes - 1);
     std::vector<Query> q(count);

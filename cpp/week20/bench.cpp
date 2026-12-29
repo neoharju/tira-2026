@@ -13,6 +13,14 @@ using namespace w20;
 
 namespace {
 
+struct ScopedOmpThreads {
+    int saved;
+    explicit ScopedOmpThreads(int n) : saved(omp_get_max_threads()) { omp_set_num_threads(n); }
+    ~ScopedOmpThreads() { omp_set_num_threads(saved); }
+    ScopedOmpThreads(const ScopedOmpThreads&) = delete;
+    ScopedOmpThreads& operator=(const ScopedOmpThreads&) = delete;
+};
+
 // A small road network for the contraction benchmarks, and a larger one for
 // the queries and the tables.
 const Graph& small_grid() {
@@ -105,24 +113,30 @@ bool bench_table() {
     if (distance_table(in, min_plus_row) != distance_table(in, baseline::min_plus_row))
         return wrong("task6 256 x 256 distance table", "the table is not the baseline's");
     std::vector<Dist> want, got;
-    auto t = tira::compare_fresh([&](std::uint64_t seed) { in = make(seed); },
-                                 [&] { want = distance_table(in, baseline::min_plus_row); },
-                                 [&] { got = distance_table(in, min_plus_row); }, [&] { return got == want; }, 9, 206);
+    auto run_rows = [&](RowFunction row, std::vector<Dist>& out) {
+        for (std::size_t i = 0; i < in.spaces.size(); ++i) row(in.spaces[i], in.B.data(), in.T, out.data() + i * in.T);
+    };
+    auto t = tira::compare_fresh(
+        [&](std::uint64_t seed) {
+            in = make(seed);
+            want.resize(in.spaces.size() * in.T);
+            got.resize(in.spaces.size() * in.T);
+        },
+        [&] { run_rows(baseline::min_plus_row, want); }, [&] { run_rows(min_plus_row, got); }, [&] { return got == want; }, 9,
+        206);
     return tira::report("task6 256 x 256 distance table", t, 3.0);
 }
 
 bool bench_parallel() {
     if (!same(contract_parallel(small_grid(), small_order()), baseline::contract_parallel(small_grid(), small_order())))
         return wrong("task8 parallel contraction", "your hierarchy is not the baseline's");
-    int all = omp_get_max_threads();
     Contraction c;
     Hierarchy want, got;
     auto t = tira::compare_fresh(
         [&](std::uint64_t seed) { c = new_contraction(seed); },
         [&] {  // your contract_parallel on one thread
-            omp_set_num_threads(1);
+            ScopedOmpThreads one(1);
             want = contract_parallel(c.g, c.order);
-            omp_set_num_threads(all);
         },
         [&] { got = contract_parallel(c.g, c.order); }, [&] { return same(got, want); }, 3, 208);
     return tira::report("task8 parallel contraction", t, 1.3);

@@ -17,11 +17,11 @@ struct TableInput {
     std::vector<Dist> B;           // rows * T values
     std::vector<std::vector<RowDist>> spaces;
 };
-TableInput table_input(const Hierarchy& h, std::span<const Node> sources, std::span<const Node> targets);
+[[nodiscard]] TableInput table_input(const Hierarchy& h, std::span<const Node> sources, std::span<const Node> targets);
 
 // Calls `row` (for example min_plus_row) for every source. The result has
 // sources.size() rows of T values; INF where there is no path.
 using RowFunction = void (*)(std::span<const RowDist>, const Dist*, std::uint32_t, Dist*);
-std::vector<Dist> distance_table(const TableInput& in, RowFunction row = min_plus_row);
+[[nodiscard]] std::vector<Dist> distance_table(const TableInput& in, RowFunction row = min_plus_row);
 
 }  // namespace w20

@@ -17,7 +17,7 @@ public:
     // Starts a new query: afterwards dist(v) == INF for every node v.
     void begin_query() { std::ranges::fill(dist_, INF); }
 
-    Dist dist(Node v) const { return dist_[v]; }
+    [[nodiscard]] Dist dist(Node v) const { return dist_[v]; }
     void set_dist(Node v, Dist d) { dist_[v] = d; }
 
     // For the tests: continues as if `count` more queries had been started.

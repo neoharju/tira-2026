@@ -1,17 +1,40 @@
 // Tests for week 19. Run one task's tests with: ./w19_test -tc="task4*"
 #include <doctest/doctest.h>
-#include <omp.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <random>
+#include <stdexcept>
 
 #include "baseline.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w19;
 
 namespace {
+
+struct TempDir {
+    std::filesystem::path dir;
+    TempDir() {
+        std::string tmpl = (std::filesystem::temp_directory_path() / "tira-w19-XXXXXX").string();
+        if (char* created = ::mkdtemp(tmpl.data()); created != nullptr) {
+            dir = created;
+        } else {
+            throw std::runtime_error("mkdtemp failed");
+        }
+    }
+    ~TempDir() {
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+};
 
 // Random directed graphs with up to 15 nodes: zero weights, loops, parallel
 // arcs and nodes that cannot be reached all happen.
@@ -109,7 +132,7 @@ TEST_CASE("task2: straight-line bound") {
         for (Node v = 0; v < m.graph.nodes(); ++v) REQUIRE(std::abs(static_cast<long long>(h(v)) - ref[v]) <= 1);
         for (Node u = 0; u < m.graph.nodes(); ++u)  // consistent: h(u) <= w + h(v) for every arc
             for (std::uint32_t e = m.graph.offset[u]; e < m.graph.offset[u + 1]; ++e)
-                REQUIRE(h(u) <= m.graph.weight[e] + h(m.graph.target[e]));
+                REQUIRE(std::uint64_t{h(u)} <= std::uint64_t{m.graph.weight[e]} + h(m.graph.target[e]));
     }
     // Two nodes at the same point: the arc between them does not count.
     std::vector<Point> p = {{0, 0}, {0, 0}, {30, 40}};
@@ -205,11 +228,35 @@ TEST_CASE("task8: landmark rows in parallel") {
     RoadMap m = road_map(40, 30, 15);
     auto landmarks = baseline::farthest_landmarks(m.graph, 8, 3);
     auto want = baseline::landmark_rows(m.graph, m.reverse, landmarks);
-    int saved = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        CAPTURE(t);
-        omp_set_num_threads(t);
-        CHECK(landmark_rows(m.graph, m.reverse, landmarks) == want);
-    }
-    omp_set_num_threads(saved);
+    tira::test::with_thread_counts([&] { CHECK(landmark_rows(m.graph, m.reverse, landmarks) == want); });
+}
+
+TEST_CASE("loader: read_dimacs_map checks its input") {
+    TempDir tmp;
+    const auto gr_path = (tmp.dir / "map.gr").string();
+    const auto co_path = (tmp.dir / "map.co").string();
+    auto load = [&](const std::string& gr, const std::string& co) {
+        std::ofstream(gr_path, std::ios::binary) << gr;
+        std::ofstream(co_path, std::ios::binary) << co;
+        return read_dimacs_map(gr_path, co_path);
+    };
+    // Valid map: nodes 1 and 2 form the largest SCC, node 3 hangs off node 2.
+    const RoadMap m = load("c ok\np sp\t3\t3\na 1 2 7\na 2 1 9\na 2 3 5", "v 1 0 10\nv 2 10 20\nv 3 20 30");
+    CHECK(m.graph.nodes() == 2);
+    CHECK(m.graph.arcs() == 2);
+    CHECK(m.points.size() == 2);
+    // Huge edge count in header does not cause huge allocation.
+    CHECK(load("p sp 2 99999999999999\na 1 2 7\na 2 1 7\n", "v 1 0 0\nv 2 1 1\n").graph.nodes() == 2);
+    // Malformed / hostile inputs must throw without OOM or UB.
+    CHECK_THROWS(load("p sp 2147483647 1\na 1 2 1\n", "v 1 0 0\n"));  // unbounded n OOM DoS
+    CHECK_THROWS(load("a 2147483647 1 1\n", "v 1 0 0\n"));            // arc before p line
+    CHECK_THROWS(load("c no header\n", "v 1 0 0\n"));
+    CHECK_THROWS(load("p sp 2 1\np sp 2 1\na 1 2 1\n", "v 1 0 0\nv 2 1 1\n"));
+    CHECK_THROWS(load("p sp 0 0\n", ""));
+    CHECK_THROWS(load("p sp 3 0\n", "v 1 0 0\nv 2 1 0\nv 3 2 0\n"));   // empty graph
+    CHECK_THROWS(load("p sp 2 1\na 3 1 5\n", "v 1 0 0\nv 2 1 1\n"));
+    CHECK_THROWS(load("p sp 2 1\na 0 1 5\n", "v 1 0 0\nv 2 1 1\n"));
+    CHECK_THROWS(load("p sp 2 1\na 1 2 2147483648\n", "v 1 0 0\nv 2 1 1\n"));
+    CHECK_THROWS(load("p sp 2 1\na 1 2 5\n", "v 99 0 0\n"));
+    CHECK(random_queries(0, 5, 1).empty());
 }

@@ -90,6 +90,7 @@ std::vector<DocId> decode(std::span<const std::uint8_t> bytes, std::size_t count
         for (int shift = 0;; shift += 7) {
             if (i >= bytes.size() || shift >= 35) throw std::runtime_error("truncated or malformed varint");
             const std::uint8_t byte = bytes[i++];
+            if (shift == 28 && byte > 0x0Fu) throw std::runtime_error("malformed varint (overflow)");
             x |= std::uint32_t{byte & 127u} << shift;
             if (byte < 128) break;
         }

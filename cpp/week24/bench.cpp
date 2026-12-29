@@ -172,7 +172,7 @@ bool bench_batch() {
 bool bench_settings() {
     const std::string_view task = "task8 recall and work";
     const Settings s = tuned_settings();
-    if (s.params.m < 2 || s.params.m > 64 || s.params.ef_construction > 400 || s.ef < 1)
+    if (s.params.m < 2 || s.params.m > 64 || s.params.ef_construction < 1 || s.params.ef_construction > 400 || s.ef < 1)
         return wrong(task, "the settings are outside the allowed range");
     Hnsw h;
     const double build_time = tira::seconds([&] { h = build(base(), s.params); });

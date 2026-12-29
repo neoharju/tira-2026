@@ -39,7 +39,7 @@ public:
         }
     }
 
-    Dist dist(Node x) const { return dist_[x]; }
+    [[nodiscard]] Dist dist(Node x) const { return dist_[x]; }
 
 private:
     std::vector<Dist> dist_;

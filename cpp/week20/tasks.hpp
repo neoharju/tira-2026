@@ -17,13 +17,13 @@ namespace w20 {
 // from u to w that is not longer and avoids v and every node x with
 // skip[x] != 0 (skip may be empty). Compute all of them before changing g.
 // The order of the result does not matter.
-std::vector<Shortcut> shortcuts_for(const DynGraph& g, Node v, std::span<const std::uint8_t> skip, WitnessSearch& ws);
+[[nodiscard]] std::vector<Shortcut> shortcuts_for(const DynGraph& g, Node v, std::span<const std::uint8_t> skip, WitnessSearch& ws);
 
 // Task 2. Contracts all nodes in the given order and returns the hierarchy.
 // The shortcuts of a node are added (add_shortcut) after it has been removed
 // (remove_node), and `shortcuts` counts the ones that changed the graph.
 // Task 3 asks you to make this fast.
-Hierarchy contract(const Graph& g, std::span<const Node> order);
+[[nodiscard]] Hierarchy contract(const Graph& g, std::span<const Node> order);
 
 // Task 6. One row of a distance table, with AVX2 intrinsics:
 // D[j] = min(BIG, min over {row, dist} in space of dist + B[row * T + j])
@@ -42,6 +42,6 @@ void min_plus_row(std::span<const RowDist> space, const Dist* B, std::uint32_t T
 // of the round are removed and their shortcuts are added in sorted order
 // (operator< of Shortcut). The rank of a node is its position when the
 // rounds are put one after another, each round in the order of `order`.
-Hierarchy contract_parallel(const Graph& g, std::span<const Node> order);
+[[nodiscard]] Hierarchy contract_parallel(const Graph& g, std::span<const Node> order);
 
 }  // namespace w20

@@ -12,9 +12,22 @@ DynGraph make_dyn(const Graph& g) {
     return d;
 }
 
+namespace {
+void erase_node(std::vector<Arc>& arcs, Node v) {
+    for (std::size_t i = 0; i < arcs.size();) {
+        if (arcs[i].node == v) {
+            arcs[i] = arcs.back();
+            arcs.pop_back();
+        } else {
+            ++i;
+        }
+    }
+}
+}  // namespace
+
 void remove_node(DynGraph& g, Node v) {
-    for (Arc a : g.in[v]) std::erase_if(g.out[a.node], [v](Arc x) { return x.node == v; });
-    for (Arc b : g.out[v]) std::erase_if(g.in[b.node], [v](Arc x) { return x.node == v; });
+    for (Arc a : g.in[v]) erase_node(g.out[a.node], v);
+    for (Arc b : g.out[v]) erase_node(g.in[b.node], v);
     g.out[v].clear();
     g.in[v].clear();
 }
@@ -25,7 +38,10 @@ bool add_shortcut(DynGraph& g, const Shortcut& s) {
         if (a.weight <= s.weight) return false;
         a = {s.to, s.weight, s.middle};
         for (Arc& b : g.in[s.to])
-            if (b.node == s.from) b = {s.from, s.weight, s.middle};
+            if (b.node == s.from) {
+                b = {s.from, s.weight, s.middle};
+                break;
+            }
         return true;
     }
     g.out[s.from].push_back({s.to, s.weight, s.middle});
@@ -38,6 +54,10 @@ Graph csr(std::span<const std::vector<Arc>> arcs, std::vector<Node>& middle) {
     Graph g;
     g.offset.assign(arcs.size() + 1, 0);
     for (std::size_t u = 0; u < arcs.size(); ++u) g.offset[u + 1] = g.offset[u] + static_cast<std::uint32_t>(arcs[u].size());
+    const std::uint32_t total = g.offset.back();
+    g.target.reserve(total);
+    g.weight.reserve(total);
+    middle.reserve(total);
     for (const auto& list : arcs)
         for (Arc a : list) {
             g.target.push_back(a.node);

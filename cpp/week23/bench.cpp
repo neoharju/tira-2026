@@ -90,14 +90,23 @@ bool bench_distance() {
         if (l2_squared(data[i], q[0], data.dim) != baseline::l2_squared(data[i], q[0], data.dim) ||
             inner_product(data[i], q[0], data.dim) != baseline::inner_product(data[i], q[0], data.dim))
             return wrong(task, "a distance is not the baseline's");
-    float want = 0, got = 0;
+    float want_l2 = 0, want_ip = 0, got_l2 = 0, got_ip = 0;
     auto run = [&](auto distance, float& s) {
         s = 0;
         for (std::size_t j = 0; j < q.n; ++j)
             for (std::size_t i = 0; i < data.n; ++i) s += distance(data[i], q[j], data.dim);
     };
-    auto t = tira::compare_fresh([&](std::uint64_t seed) { q = fresh_queries(16, seed); }, [&] { run(baseline::l2_squared, want); },
-                                 [&] { run(l2_squared, got); }, [&] { return got == want; }, 15, 231);
+    auto t = tira::compare_fresh(
+        [&](std::uint64_t seed) { q = fresh_queries(16, seed); },
+        [&] {
+            run(baseline::l2_squared, want_l2);
+            run(baseline::inner_product, want_ip);
+        },
+        [&] {
+            run(l2_squared, got_l2);
+            run(inner_product, got_ip);
+        },
+        [&] { return got_l2 == want_l2 && got_ip == want_ip; }, 15, 231);
     return tira::report(task, t, 5);
 }
 
@@ -248,27 +257,20 @@ bool bench_fast_scan() {
         baseline::fast_scan(packed, tables[j], want);
         if (sums != want) return wrong(task, "a sum is not the baseline's");
     }
-    // Each round has new tables. The check examines each of the 20 scans at 64
-    // random places. It selects the places after the scan, without a time
-    // measurement.
+    // Each round has new tables and separate pre-allocated output buffers so
+    // only fast_scan runs inside the timed region; the check verifies all 20
+    // scans afterwards without a time measurement.
     std::vector<QuantizedTable> round(20);
-    std::vector<std::uint64_t> check_want(20), check_got(20);
-    std::mt19937_64 places(72);
-    std::vector<std::size_t> at(64);
-    auto sample = [&](const std::vector<std::uint16_t>& v) {
-        std::uint64_t h = 0;
-        for (std::size_t i : at) h = h * 0x9E3779B97F4A7C15ULL + v[i];
-        return h;
-    };
+    std::vector<std::vector<std::uint16_t>> want_all(20, std::vector<std::uint16_t>(sums.size()));
+    std::vector<std::vector<std::uint16_t>> got_all(20, std::vector<std::uint16_t>(sums.size()));
     auto t = tira::compare_fresh(
         [&](std::uint64_t seed) {
             const Dataset fq = fresh_queries(20, seed);
             for (std::size_t j = 0; j < 20; ++j) round[j] = quantize_table(baseline::pq_table(pq, fq[j]), pq.m);
-            for (std::size_t& i : at) i = places() % base().n;
         },
-        [&] { for (std::size_t j = 0; j < 20; ++j) baseline::fast_scan(packed, round[j], want), check_want[j] = sample(want); },
-        [&] { for (std::size_t j = 0; j < 20; ++j) fast_scan(packed, round[j], sums), check_got[j] = sample(sums); },
-        [&] { return check_got == check_want && sums == want; }, 9, 237);
+        [&] { for (std::size_t j = 0; j < 20; ++j) baseline::fast_scan(packed, round[j], want_all[j]); },
+        [&] { for (std::size_t j = 0; j < 20; ++j) fast_scan(packed, round[j], got_all[j]); },
+        [&] { return got_all == want_all; }, 9, 237);
     const bool ok = tira::report(task, t, 6);
     // Recall: the best 100 or 1000 by the sums, re-ranked by exact distance.
     Results best100(q.n), best1000(q.n);

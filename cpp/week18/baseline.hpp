@@ -8,7 +8,7 @@
 namespace w18::baseline {
 
 // O(m log m) with a stable sort.
-Graph build_csr(Node nodes, std::span<const Edge> edges);
+[[nodiscard]] Graph build_csr(Node nodes, std::span<const Edge> edges);
 
 // Dijkstra without a heap: every round scans all nodes for the unsettled
 // node with the smallest (distance, node). O(n^2) time, which is fine for the
@@ -18,10 +18,10 @@ struct SimpleResult {
     std::vector<Node> order;   // the settled nodes in order
     std::vector<Node> parent;  // parent[v]: the node before v on a shortest path
 };
-SimpleResult simple_dijkstra(const Graph& g, Node source, Node target = INF);
+[[nodiscard]] SimpleResult simple_dijkstra(const Graph& g, Node source, Node target = INF);
 
-PathResult shortest_path(const Graph& g, Node source, Node target);
-std::vector<Dist> distances(const Graph& g, std::span<const Query> queries);
+[[nodiscard]] PathResult shortest_path(const Graph& g, Node source, Node target);
+[[nodiscard]] std::vector<Dist> distances(const Graph& g, std::span<const Query> queries);
 
 // The workspace of task 8 before the change: begin_query() writes INF to
 // every node.
@@ -29,7 +29,7 @@ class ResettingWorkspace {
 public:
     explicit ResettingWorkspace(Node nodes) : dist_(nodes, INF) {}
     void begin_query() { std::ranges::fill(dist_, INF); }
-    Dist dist(Node v) const { return dist_[v]; }
+    [[nodiscard]] Dist dist(Node v) const { return dist_[v]; }
     void set_dist(Node v, Dist d) { dist_[v] = d; }
 
 private:

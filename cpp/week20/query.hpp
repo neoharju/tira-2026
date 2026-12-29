@@ -14,12 +14,12 @@ public:
     // Task 4. The distance from s to t (INF if t cannot be reached): Dijkstra
     // upwards from s in h.up and upwards from t in h.down. A search stops when
     // its smallest key is at least mu, the best distance found so far.
-    Dist distance(Node s, Node t);
+    [[nodiscard]] Dist distance(Node s, Node t);
 
     // Task 5. A shortest path s, ..., t in the original graph (empty if t
     // cannot be reached): the path in the hierarchy with every shortcut
     // replaced by the roads that it stands for.
-    std::vector<Node> path(Node s, Node t);
+    [[nodiscard]] std::vector<Node> path(Node s, Node t);
 
 private:
     const Hierarchy& h_;

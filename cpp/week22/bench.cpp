@@ -17,6 +17,14 @@ using namespace w22;
 
 namespace {
 
+struct ScopedOmpThreads {
+    int saved;
+    explicit ScopedOmpThreads(int n) : saved(omp_get_max_threads()) { omp_set_num_threads(n); }
+    ~ScopedOmpThreads() { omp_set_num_threads(saved); }
+    ScopedOmpThreads(const ScopedOmpThreads&) = delete;
+    ScopedOmpThreads& operator=(const ScopedOmpThreads&) = delete;
+};
+
 const Graph& graph() {
     static const Graph g = benchmark_graph();
     return g;
@@ -177,7 +185,6 @@ bool bench_parallel() {
     const double change = baseline::pull_step(in, degree, x, want, 0.85);
     if (!near(pull_step_parallel(in, degree, x, y, 0.85), change, 1e-9) || !near(y, want, 1e-12))
         return wrong(task, "the result is not the baseline's");
-    const int all = omp_get_max_threads();
     // Each round has new random ranks. Their sum is 1.
     double c1 = 0, c2 = 0;
     auto t = tira::compare_fresh(
@@ -187,9 +194,8 @@ bool bench_parallel() {
             for (double& v : x) v = u(rng) / g.nodes();
         },
         [&] {  // your pull_step_parallel on one thread
-            omp_set_num_threads(1);
+            ScopedOmpThreads one(1);
             c1 = pull_step_parallel(in, degree, x, want, 0.85);
-            omp_set_num_threads(all);
         },
         [&] { c2 = pull_step_parallel(in, degree, x, y, 0.85); }, [&] { return near(c2, c1, 1e-9) && near(y, want, 1e-12); }, 15,
         227);
@@ -204,14 +210,14 @@ bool bench_order() {
     std::ranges::sort(sorted);
     for (Node i = 0; i < g.nodes(); ++i)
         if (sorted.size() != g.nodes() || sorted[i] != i) return wrong(task, "the order is not a permutation");
-    const Graph in = transpose(g), reordered = transpose(relabel(g, id));
+    const Graph in = transpose(g), relabeled = relabel(g, id), reordered = transpose(relabeled);
     const auto before = static_cast<double>(simulated_misses(in)), after = static_cast<double>(simulated_misses(reordered));
     const double goal = 1.4;
     const bool ok = before >= goal * after;
     std::println("{:<32} cache misses {:10.0f} before, {:10.0f} after: {:5.2f}x fewer  goal {:4.2f}x  {}", task, before, after,
                  before / after, goal, ok ? "ok" : "BELOW GOAL");
     // The time of a pull step before and after, for information.
-    const auto degree = out_degrees(g), new_degree = out_degrees(relabel(g, id));
+    const auto degree = out_degrees(g), new_degree = out_degrees(relabeled);
     const auto x = uniform(g.nodes());
     std::vector<double> y(g.nodes()), contrib(g.nodes());
     auto t = tira::compare([&] { tira::keep(pull_step_contrib(in, degree, x, y, contrib, 0.85)); },

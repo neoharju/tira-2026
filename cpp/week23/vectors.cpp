@@ -106,6 +106,7 @@ Dataset read_fvecs(const std::string& path, std::size_t max_count) {
         x.values.insert(x.values.end(), row.begin(), row.end());
         ++x.n;
     }
+    if (x.n < max_count && in.gcount() != 0) throw std::runtime_error("truncated file " + path);
     return x;
 }
 
@@ -128,6 +129,7 @@ Dataset benchmark_queries() {
 }
 
 Dataset initial_centroids(const Dataset& data, std::size_t k, std::uint64_t seed) {
+    if (data.n == 0 && k > 0) throw std::invalid_argument("initial_centroids: empty dataset");
     std::mt19937_64 rng(seed);
     std::vector<std::size_t> pick(data.n);
     std::iota(pick.begin(), pick.end(), std::size_t{0});

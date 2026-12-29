@@ -1,23 +1,45 @@
 // Tests for week 18. Run one task's tests with: ./w18_test -tc="task5*"
 #include <doctest/doctest.h>
-#include <omp.h>
+#include <unistd.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <queue>
 #include <random>
+#include <stdexcept>
 
 #include "baseline.hpp"
 #include "heap4.hpp"
 #include "heap8.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 #include "workspace.hpp"
 
 using namespace w18;
 
 namespace {
+
+struct TempDir {
+    std::filesystem::path dir;
+    TempDir() {
+        std::string tmpl = (std::filesystem::temp_directory_path() / "tira-w18-XXXXXX").string();
+        if (char* created = ::mkdtemp(tmpl.data()); created != nullptr) {
+            dir = created;
+        } else {
+            throw std::runtime_error("mkdtemp failed");
+        }
+    }
+    ~TempDir() {
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+};
 
 // A small road network plus 5 extra nodes that cannot be reached from it.
 Graph test_graph(Node width, Node height, std::uint64_t seed) {
@@ -56,11 +78,11 @@ void check_heap(Heap& heap) {
 
 template <class Kernel>
 void check_kernel() {
-    alignas(64) std::uint64_t a[8 * 3 + 8] = {};
+    alignas(64) std::array<std::uint64_t, 8 * 3 + 8> a{};
     std::mt19937_64 rng(9);
     for (int round = 0; round < 50000; ++round) {
         std::size_t h = static_cast<std::size_t>(round % 3);
-        std::uint64_t* c = a + 8 * h + 8;
+        std::uint64_t* c = a.data() + 8 * h + 8;
         for (int j = 0; j < 8; ++j) {
             switch (round % 6) {
                 case 0: c[j] = rng(); break;                                      // any 64-bit keys
@@ -72,7 +94,7 @@ void check_kernel() {
             }
         }
         CAPTURE(round);
-        REQUIRE(Kernel::min_child(a, h) == MinChildScalar::min_child(a, h));
+        REQUIRE(Kernel::min_child(a.data(), h) == MinChildScalar::min_child(a.data(), h));
     }
 }
 
@@ -177,13 +199,7 @@ TEST_CASE("task7: parallel queries") {
     queries.push_back({3, 3});
     queries.push_back({0, g.nodes() - 1});
     auto want = baseline::distances(g, queries);
-    int saved = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        CAPTURE(t);
-        omp_set_num_threads(t);
-        CHECK(distances(g, queries) == want);
-    }
-    omp_set_num_threads(saved);
+    tira::test::with_thread_counts([&] { CHECK(distances(g, queries) == want); });
 }
 
 TEST_CASE("task8: versioned workspace") {
@@ -220,7 +236,8 @@ TEST_CASE("task8: versioned workspace") {
 // must give an exception, not a memory error. Run this test in the debug
 // preset. There, AddressSanitizer finds a read or a write outside the arrays.
 TEST_CASE("loader: read_dimacs checks its input") {
-    const auto path = (std::filesystem::temp_directory_path() / "w18_loader_test.gr").string();
+    TempDir tmp;
+    const auto path = (tmp.dir / "w18_loader_test.gr").string();
     auto load = [&](const std::string& text) {
         std::ofstream(path, std::ios::binary) << text;
         return read_dimacs(path);
@@ -228,6 +245,7 @@ TEST_CASE("loader: read_dimacs checks its input") {
     const EdgeList g = load("c ok\np sp 3 2\na 1 2 7\na 3 1 9");  // No newline at the end.
     CHECK(g.nodes == 3);
     CHECK(g.edges == std::vector<Edge>{{0, 1, 7}, {2, 0, 9}});
+    CHECK(load("p sp\t3\t1\na 1 2 7\n").edges.size() == 1);     // Tab-delimited p line.
     CHECK_THROWS(load("p sp 3 1\na 5 1 7\n"));                 // Node 5 in a graph of 3 nodes.
     CHECK_THROWS(load("p sp 3 1\na 0 1 7\n"));                 // The node numbers start at 1.
     CHECK_THROWS(load("p sp 3 1\na 1 2 4294967296\n"));        // A weight above 2^32 - 1.
@@ -237,5 +255,5 @@ TEST_CASE("loader: read_dimacs checks its input") {
     CHECK_THROWS(load("p sp 4294967295 1\n"));                 // INF is not a node.
     CHECK_THROWS(load("p sp 3 1\na 1 x 7\n"));
     CHECK(load("p sp 3 99999999999999\na 1 2 7\n").edges.size() == 1);  // A very large count does not cause a large allocation.
-    std::filesystem::remove(path);
+    CHECK(random_queries(0, 5, 1).empty());
 }

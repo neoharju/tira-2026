@@ -1,13 +1,14 @@
 // Tests for week 21. Run one task's tests with: ./w21_test -tc="task5*"
 #include <doctest/doctest.h>
-#include <omp.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <iterator>
 #include <random>
 
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w21;
@@ -33,8 +34,8 @@ std::vector<std::uint32_t> std_intersection(std::span<const std::uint32_t> a, st
 // Documents where many have the same score: copies of a few texts.
 std::vector<std::string> tied_docs() {
     std::vector<std::string> docs;
-    const char* texts[] = {"ka lo", "ka", "lo mi", "ka ka lo", "mi"};
-    for (int i = 0; i < 40; ++i) docs.emplace_back(texts[i * 7 % 5]);
+    constexpr std::array<const char*, 5> texts = {"ka lo", "ka", "lo mi", "ka ka lo", "mi"};
+    for (int i = 0; i < 40; ++i) docs.emplace_back(texts[static_cast<std::size_t>(i * 7 % 5)]);
     return docs;
 }
 
@@ -192,6 +193,22 @@ TEST_CASE("task6: intersection with AVX2") {
     std::vector<std::uint32_t> out(b.size() + 8);
     out.resize(intersect_avx2(a, b, out.data()));
     CHECK(out == std::vector<std::uint32_t>{1, 2147483648u, 4294967295u});
+    // Guard pages before and after tail-length buffers catch OOB SIMD loads and stores past min(na, nb) + 8.
+    for (std::size_t na : {0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31}) {
+        for (std::size_t nb : {0, 1, 7, 8, 9, 15, 16, 33}) {
+            const auto va = random_set(na, 64, rng()), vb = random_set(nb, 64, rng());
+            const auto want = std_intersection(va, vb);
+            for (auto side : {tira::test::Side::end, tira::test::Side::begin}) {
+                auto ga = tira::test::Guarded<std::uint32_t>::copy(va, side);
+                auto gb = tira::test::Guarded<std::uint32_t>::copy(vb, side);
+                tira::test::Guarded<std::uint32_t> gout(std::min(na, nb) + 8, side);
+                const std::size_t count = intersect_avx2(std::span<const std::uint32_t>(ga.data(), ga.size()),
+                                                         std::span<const std::uint32_t>(gb.data(), gb.size()), gout.data());
+                REQUIRE(count == want.size());
+                CHECK(std::equal(gout.begin(), gout.begin() + static_cast<std::ptrdiff_t>(count), want.begin()));
+            }
+        }
+    }
 }
 
 TEST_CASE("task7: delta and varint coding") {
@@ -210,6 +227,11 @@ TEST_CASE("task7: delta and varint coding") {
         CHECK(bytes == baseline::encode(p));
         CHECK(decode(bytes, p.size()) == p);
     }
+    // Baseline decoder rejects overflowing 5-byte varints (5th byte > 0x0F) and truncated streams.
+    const std::array<std::uint8_t, 5> overflow_varint = {0x80, 0x80, 0x80, 0x80, 0x10};
+    const std::array<std::uint8_t, 1> truncated_varint = {0x80};
+    CHECK_THROWS(static_cast<void>(baseline::decode(overflow_varint, 1)));
+    CHECK_THROWS(static_cast<void>(baseline::decode(truncated_varint, 1)));
 }
 
 TEST_CASE("task8: building the index in parallel") {
@@ -217,11 +239,7 @@ TEST_CASE("task8: building the index in parallel") {
         {}, {"one"}, {"a b", "b c"}, {"", "x", "", "x y", "Y"}, tied_docs(), generate_documents(150, 8), sample_docs()};
     std::vector<Index> want;
     for (const auto& c : corpora) want.push_back(baseline::build_index(c));
-    const int saved = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(t);
-        CAPTURE(t);
+    tira::test::with_thread_counts([&] {
         for (std::size_t i = 0; i < corpora.size(); ++i) CHECK(build_index_parallel(corpora[i]) == want[i]);
-    }
-    omp_set_num_threads(saved);
+    });
 }

@@ -108,6 +108,7 @@ Vectors read_fvecs(const std::string& path, std::size_t max_count) {
         for (float v : row) x.values.push_back(static_cast<std::uint8_t>(std::clamp(std::round(v), 0.0f, 255.0f)));
         ++x.n;
     }
+    if (x.n < max_count && in.gcount() != 0) throw std::runtime_error("truncated file " + path);
     return x;
 }
 

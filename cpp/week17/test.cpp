@@ -67,6 +67,17 @@ TEST_CASE("task3: blend RGBA pixels") {
         baseline::blend_rgba(s, d, std::span(want).subspan(1));
         blend_rgba(s, d, std::span(got).subspan(1));
         CHECK(got == want);
+        // Guard pages immediately before and after tail-length buffers catch OOB SIMD loads/stores even in Release.
+        if (n <= 31) {
+            for (auto side : {tira::test::Side::end, tira::test::Side::begin}) {
+                auto gs = tira::test::Guarded<Rgba>::copy(s, side);
+                auto gd = tira::test::Guarded<Rgba>::copy(d, side);
+                tira::test::Guarded<Rgba> gout(n, side);
+                blend_rgba(std::span<const Rgba>(gs.data(), gs.size()), std::span<const Rgba>(gd.data(), gd.size()),
+                           std::span<Rgba>(gout.data(), gout.size()));
+                CHECK(std::ranges::equal(gout, std::span(want).subspan(1)));
+            }
+        }
     }
 }
 

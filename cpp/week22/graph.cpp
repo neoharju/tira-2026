@@ -101,8 +101,8 @@ Graph web_graph(Node nodes, std::uint64_t seed) {
     }
     // Random numbers for the pages, then remove repeated links.
     std::vector<Node> id(nodes);
-    std::iota(id.begin(), id.end(), Node{0});
-    std::shuffle(id.begin(), id.end(), rng);
+    std::ranges::iota(id, Node{0});
+    std::ranges::shuffle(id, rng);
     for (Edge& e : edges) e = {id[e.from], id[e.to]};
     Graph g = sorted_csr(nodes, edges);
     std::vector<Edge> unique;
@@ -119,20 +119,26 @@ Graph read_snap(const std::string& path) {
     std::vector<std::pair<std::uint64_t, std::uint64_t>> pairs;
     std::string line;
     while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') continue;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
         const char* p = line.data();
         const char* end = line.data() + line.size();
+        while (p < end && (*p == ' ' || *p == '\t')) ++p;
+        if (p == end || *p == '#') continue;
         std::uint64_t a = 0, b = 0;
         auto r = std::from_chars(p, end, a);
         while (r.ptr < end && (*r.ptr == ' ' || *r.ptr == '\t')) ++r.ptr;
         auto r2 = std::from_chars(r.ptr, end, b);
-        if (r.ec != std::errc{} || r2.ec != std::errc{}) throw std::runtime_error("bad line in " + path + ": " + line);
+        if (r.ec != std::errc{} || r2.ec != std::errc{} || r2.ptr != end)
+            throw std::runtime_error("bad line in " + path + ": " + line);
         pairs.push_back({a, b});
     }
+    if (pairs.empty()) throw std::runtime_error("empty graph in " + path);
     std::vector<std::uint64_t> ids;
+    ids.reserve(2 * pairs.size());
     for (auto [a, b] : pairs) ids.push_back(a), ids.push_back(b);
     std::ranges::sort(ids);
-    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    auto [first, last] = std::ranges::unique(ids);
+    ids.erase(first, last);
     if (ids.size() >= std::numeric_limits<Node>::max()) throw std::runtime_error("too many pages in " + path);
     auto number = [&](std::uint64_t x) { return static_cast<Node>(std::ranges::lower_bound(ids, x) - ids.begin()); };
     std::vector<Edge> edges;
@@ -149,9 +155,9 @@ Graph benchmark_graph() {
             // Random numbers for the pages, as in web_graph: the SNAP numbers may
             // already have some locality, and task 8 starts from a random order.
             std::vector<Node> id(g.nodes());
-            std::iota(id.begin(), id.end(), Node{0});
+            std::ranges::iota(id, Node{0});
             std::mt19937_64 rng(42);
-            std::shuffle(id.begin(), id.end(), rng);
+            std::ranges::shuffle(id, rng);
             return relabel(g, id);
         }
     }

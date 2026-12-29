@@ -9,6 +9,7 @@
 #include "baseline.hpp"
 #include "query.hpp"
 #include "table.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w20;
@@ -170,6 +171,17 @@ TEST_CASE("task6: SIMD distance table") {
         CAPTURE(round);
         REQUIRE(got == want);
     }
+    // Boundary case permitted by tasks.hpp: dist == BIG and b == BIG give
+    // 2 * BIG == 0x80000000, which flips bit 31 and catches signed _mm256_min_epi32.
+    {
+        const std::vector<Dist> B = {BIG, BIG - 1, 0, 1, BIG, BIG / 2, BIG, 7,
+                                     BIG, 5, BIG, BIG - 1, 0, BIG, BIG, BIG};
+        const std::vector<RowDist> space = {{0, BIG}, {1, BIG - 1}, {0, BIG - 1}, {1, BIG}};
+        std::vector<Dist> got(8), want(8);
+        min_plus_row(space, B.data(), 8, got.data());
+        baseline::min_plus_row(space, B.data(), 8, want.data());
+        CHECK(got == want);
+    }
     Graph g = road_grid(30, 25, 12);
     Hierarchy h = baseline::contract(g, baseline::node_order(g));
     std::vector<Node> sources = {0, 17, 300, 749}, targets;
@@ -183,24 +195,24 @@ TEST_CASE("task6: SIMD distance table") {
 
 TEST_CASE("task7: parallel contraction") {
     std::mt19937_64 rng(13);
-    int saved = omp_get_max_threads();
-    for (int round = 0; round < 300; ++round) {
-        Graph g = random_graph(rng);
-        auto order = random_order(g.nodes(), rng);
-        auto want = baseline::contract_parallel(g, order);
-        omp_set_num_threads(1 + round % 4);
-        CAPTURE(round);
-        check_same(contract_parallel(g, order), want);
+    {
+        struct Restore {
+            int saved;
+            ~Restore() { omp_set_num_threads(saved); }
+        } restore{omp_get_max_threads()};
+        for (int round = 0; round < 300; ++round) {
+            Graph g = random_graph(rng);
+            auto order = random_order(g.nodes(), rng);
+            auto want = baseline::contract_parallel(g, order);
+            omp_set_num_threads(1 + round % 4);
+            CAPTURE(round);
+            check_same(contract_parallel(g, order), want);
+        }
     }
     Graph g = road_grid(20, 15, 14);
     auto order = baseline::node_order(g);
     auto want = baseline::contract_parallel(g, order);
-    for (int t : {1, 2, 3, 4, 7}) {
-        CAPTURE(t);
-        omp_set_num_threads(t);
-        check_same(contract_parallel(g, order), want);
-    }
-    omp_set_num_threads(saved);
+    tira::test::with_thread_counts([&] { check_same(contract_parallel(g, order), want); });
 }
 
 TEST_CASE("task8: fast parallel contraction is still right") {

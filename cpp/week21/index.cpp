@@ -1,6 +1,7 @@
 #include "index.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <random>
 
@@ -101,7 +102,7 @@ std::vector<std::string> generate_documents(std::size_t count, std::uint64_t see
 
 std::vector<std::vector<TermId>> random_queries(const Index& index, std::size_t count, std::uint64_t seed) {
     const DocId n = index.num_docs();
-    std::vector<TermId> bands[3];  // common, medium, rare
+    std::array<std::vector<TermId>, 3> bands;  // common, medium, rare
     for (TermId t = 0; t < index.num_terms(); ++t) {
         const std::uint64_t df = index.offset[t + 1] - index.offset[t];
         if (df < 2) continue;
@@ -142,7 +143,8 @@ std::vector<std::uint32_t> random_set(std::size_t count, std::uint32_t universe,
     while (v.size() < count) {  // sparse: draw what is missing, then remove the repeated values
         for (std::size_t i = v.size(); i < count; ++i) v.push_back(static_cast<std::uint32_t>(below(rng, universe)));
         std::ranges::sort(v);
-        v.erase(std::unique(v.begin(), v.end()), v.end());
+        auto [first, last] = std::ranges::unique(v);
+        v.erase(first, last);
     }
     return v;
 }

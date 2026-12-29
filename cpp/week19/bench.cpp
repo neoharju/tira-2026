@@ -15,6 +15,14 @@ using namespace w19;
 
 namespace {
 
+struct ScopedOmpThreads {
+    int saved;
+    explicit ScopedOmpThreads(int n) : saved(omp_get_max_threads()) { omp_set_num_threads(n); }
+    ~ScopedOmpThreads() { omp_set_num_threads(saved); }
+    ScopedOmpThreads(const ScopedOmpThreads&) = delete;
+    ScopedOmpThreads& operator=(const ScopedOmpThreads&) = delete;
+};
+
 const RoadMap& road() {
     static const RoadMap m = benchmark_map();
     return m;
@@ -199,7 +207,6 @@ bool bench_rows() {
         std::println("{:<32} WRONG: the rows are not the baseline's (run the tests)", "task8 landmark rows in parallel");
         return false;
     }
-    int all = omp_get_max_threads();
     // Each round has new random landmarks.
     std::vector<Node> round(landmarks.size());
     std::vector<LandmarkRow> want, got;
@@ -209,9 +216,8 @@ bool bench_rows() {
             for (Node& v : round) v = static_cast<Node>(rng() % m.graph.nodes());
         },
         [&] {  // your landmark_rows on one thread
-            omp_set_num_threads(1);
+            ScopedOmpThreads one(1);
             want = landmark_rows(m.graph, m.reverse, round);
-            omp_set_num_threads(all);
         },
         [&] { got = landmark_rows(m.graph, m.reverse, round); }, [&] { return got == want; }, 3, 198);
     return tira::report("task8 landmark rows in parallel", t, 2.5);
