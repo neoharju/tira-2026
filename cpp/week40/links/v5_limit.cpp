@@ -4,6 +4,7 @@
 // only collects requests whose clients have gone away long ago. Now the
 // dispatcher rejects a request at once when o.queue_limit others wait. This is
 // the only difference from version 4.
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <memory>
@@ -19,7 +20,7 @@ namespace {
 
 class Links final : public LinkService {
 public:
-    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(o.threads - 2, [this](Batch batch, int) { handle(batch); }, o.queue_limit) {
+    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(std::max(1, o.threads - 2), [this](Batch batch, int) { handle(batch); }, o.queue_limit) {
         for (std::size_t i = 0; i < o.links; ++i) {
             const std::string code = code_of(o.seed, i);
             Shard& s = shard_of(code);

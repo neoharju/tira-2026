@@ -116,9 +116,11 @@ W39_EXPORT void free(void* p) noexcept {
 
 W39_EXPORT void* calloc(std::size_t count, std::size_t bytes) noexcept {
     if (bytes != 0 && count > std::numeric_limits<std::size_t>::max() / bytes) return errno = ENOMEM, nullptr;
-    void* const p = allocate(count * bytes);
-    // A large block is a new mapping, and the kernel has filled it with zeros.
-    if (p != nullptr && count * bytes <= max_small) std::memset(p, 0, count * bytes);
+    const std::size_t total = count * bytes;
+    void* const p = allocate(total);
+    // Zero all allocated bytes, including large blocks: SizeClassHeap does not
+    // guarantee whether a large block came from a fresh OS mapping or a cached one.
+    if (p != nullptr && total > 0) std::memset(p, 0, total);
     return p;
 }
 
@@ -137,7 +139,10 @@ W39_EXPORT void* realloc(void* p, std::size_t bytes) noexcept {
 W39_EXPORT void* memalign(std::size_t alignment, std::size_t bytes) noexcept { return allocate_aligned(alignment, bytes); }
 W39_EXPORT void* aligned_alloc(std::size_t alignment, std::size_t bytes) noexcept { return allocate_aligned(alignment, bytes); }
 W39_EXPORT void* valloc(std::size_t bytes) noexcept { return allocate_aligned(page_bytes, bytes); }
-W39_EXPORT void* pvalloc(std::size_t bytes) noexcept { return allocate_aligned(page_bytes, (bytes + page_bytes - 1) / page_bytes * page_bytes); }
+W39_EXPORT void* pvalloc(std::size_t bytes) noexcept {
+    if (bytes > std::numeric_limits<std::size_t>::max() - page_bytes + 1) return errno = ENOMEM, nullptr;
+    return allocate_aligned(page_bytes, (bytes + page_bytes - 1) / page_bytes * page_bytes);
+}
 W39_EXPORT int posix_memalign(void** result, std::size_t alignment, std::size_t bytes) noexcept {
     const int before = errno;
     void* const p = alignment % sizeof(void*) != 0 ? (errno = EINVAL, nullptr) : allocate_aligned(alignment, bytes);

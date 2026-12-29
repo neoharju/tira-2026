@@ -55,16 +55,16 @@ std::vector<std::int32_t> make_ints(std::size_t n, Pattern p, std::uint64_t seed
             for (std::size_t k = 0; k < n / 100; ++k) std::swap(v[rng.below(n)], v[rng.below(n)]);
             break;
         case Pattern::median_killer: {
-            // Musser (1997): for n = 2k, positions 1 ... 2k (from 1).
-            const std::size_t k = n / 2;
-            for (std::size_t i = 1; i <= k; ++i) {
-                if (i % 2 == 1) {
-                    v[i - 1] = static_cast<std::int32_t>(i);
-                    v[i] = static_cast<std::int32_t>(k + i);
-                }
-                v[k + i - 1] = static_cast<std::int32_t>(2 * i);
+            // Musser (1997): a permutation of 0 ... m - 1 for m = 4j (even k = m / 2),
+            // plus the trailing elements m ... n - 1 so every n produces a permutation of 0 ... n - 1.
+            const std::size_t m = n & ~std::size_t{3};
+            const std::size_t k = m / 2;
+            for (std::size_t i = 0; i < k; i += 2) {
+                v[i] = static_cast<std::int32_t>(i);
+                v[i + 1] = static_cast<std::int32_t>(k + i);
             }
-            if (n % 2 == 1) v[n - 1] = static_cast<std::int32_t>(n);
+            for (std::size_t i = 0; i < k; ++i) v[k + i] = static_cast<std::int32_t>(2 * i + 1);
+            for (std::size_t i = m; i < n; ++i) v[i] = static_cast<std::int32_t>(i);
             break;
         }
     }

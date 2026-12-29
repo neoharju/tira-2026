@@ -3,7 +3,9 @@
 #include <cxxabi.h>
 #include <dlfcn.h>
 #include <execinfo.h>
+#include <fcntl.h>
 #include <signal.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -40,15 +42,24 @@ struct Sample {
 constexpr std::size_t capacity = 200'000;
 std::unique_ptr<Sample[]> samples;
 std::atomic<std::size_t> used{0};
+std::atomic<bool> stopping{true};
+std::atomic<std::size_t> in_flight{0};
+struct sigaction previous_action {};
+
+static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<std::size_t>::is_always_lock_free);
 
 void take_sample(int, siginfo_t* info, void*) {
     const int saved = errno;
-    const std::size_t i = used.fetch_add(1, std::memory_order_relaxed);
-    if (i < capacity) {
-        Sample& s = samples[i];
-        s.thread = info->si_value.sival_int;
-        s.depth = backtrace(s.frame, max_depth);
+    in_flight.fetch_add(1, std::memory_order_seq_cst);
+    if (!stopping.load(std::memory_order_seq_cst) && info != nullptr && info->si_code == SI_TIMER) {
+        const std::size_t i = used.fetch_add(1, std::memory_order_relaxed);
+        if (i < capacity) {
+            Sample& s = samples[i];
+            s.thread = info->si_value.sival_int;
+            s.depth = backtrace(s.frame, max_depth);
+        }
     }
+    in_flight.fetch_sub(1, std::memory_order_acq_rel);
     errno = saved;
 }
 
@@ -136,17 +147,69 @@ std::map<void*, Place> places_of(const std::set<void*>& addresses) {
         places[a] = {{short_name(demangled(info.dli_sname))}, library, true};
     }
 
+    if (ours.empty()) return places;
     std::error_code error;
-    const std::string program = std::filesystem::read_symlink("/proc/self/exe", error).string();
+    std::string program = std::filesystem::read_symlink("/proc/self/exe", error).string();
+    if (error || program.empty()) return places;
     std::string list = (std::filesystem::temp_directory_path(error) / "w40-profile-XXXXXX").string();
-    const int file = mkstemp(list.data());
-    if (file < 0) return places;
-    close(file);
-    {
-        std::ofstream out(list);
-        for (void* a : ours) out << std::format("{:#x}\n", static_cast<std::uint64_t>(static_cast<char*>(a) - static_cast<char*>(self.dli_fbase)));
+    if (error) return places;
+    const int in_fd = mkostemp(list.data(), O_CLOEXEC);
+    if (in_fd < 0) return places;
+    unlink(list.c_str());
+
+    std::string input;
+    input.reserve(ours.size() * 20);
+    const auto base = reinterpret_cast<std::uintptr_t>(self.dli_fbase);
+    for (void* a : ours) input += std::format("{:#x}\n", static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(a) - base));
+    for (std::size_t written = 0; written < input.size();) {
+        const ssize_t n = write(in_fd, input.data() + written, input.size() - written);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            close(in_fd);
+            return places;
+        }
+        written += static_cast<std::size_t>(n);
     }
-    if (FILE* in = popen(std::format("addr2line -fai -e '{}' < '{}' 2> /dev/null", program, list).c_str(), "r")) {
+    if (lseek(in_fd, 0, SEEK_SET) < 0) {
+        close(in_fd);
+        return places;
+    }
+
+    int out_pipe[2]{-1, -1};
+    if (pipe2(out_pipe, O_CLOEXEC) != 0) {
+        close(in_fd);
+        return places;
+    }
+
+    char arg0[] = "addr2line";
+    char arg1[] = "-fai";
+    char arg2[] = "-e";
+    char* const argv[] = {arg0, arg1, arg2, program.data(), nullptr};
+
+    const pid_t pid = fork();
+    if (pid < 0) {
+        close(in_fd);
+        close(out_pipe[0]);
+        close(out_pipe[1]);
+        return places;
+    }
+    if (pid == 0) {
+        if (dup2(in_fd, STDIN_FILENO) < 0 || dup2(out_pipe[1], STDOUT_FILENO) < 0) _exit(127);
+        const int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) {
+            dup2(devnull, STDERR_FILENO);
+            if (devnull > STDERR_FILENO) close(devnull);
+        }
+        if (in_fd > STDERR_FILENO) close(in_fd);
+        if (out_pipe[0] > STDERR_FILENO) close(out_pipe[0]);
+        if (out_pipe[1] > STDERR_FILENO) close(out_pipe[1]);
+        execvp("addr2line", argv);
+        _exit(127);
+    }
+
+    close(in_fd);
+    close(out_pipe[1]);
+    if (FILE* in = fdopen(out_pipe[0], "r")) {
         char* line = nullptr;
         std::size_t size = 0, at = 0;  // `at` addresses have come so far
         for (bool is_name = true; getline(&line, &size, in) > 0;) {
@@ -160,24 +223,33 @@ std::map<void*, Place> places_of(const std::set<void*>& addresses) {
             is_name = !is_name;  // -f: a line with the function, and then a line with the file
         }
         std::free(line);
-        pclose(in);
+        fclose(in);
+    } else {
+        close(out_pipe[0]);
     }
-    std::filesystem::remove(list, error);
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
     return places;
 }
 
 }  // namespace
 
 Profiler::Profiler(Clock clock, int samples_per_second) {
+    if (samples_per_second <= 0) throw std::invalid_argument("samples_per_second must be positive");
     samples = std::make_unique<Sample[]>(capacity);
-    used = 0;
+    used.store(0, std::memory_order_relaxed);
+    stopping.store(false, std::memory_order_release);
     void* warm[4];
     backtrace(warm, 4);  // the first call loads a library, and a signal handler must not do that
 
     struct sigaction action {};
     action.sa_sigaction = take_sample;
     action.sa_flags = SA_SIGINFO | SA_RESTART;  // a system call that the signal interrupts starts again
-    if (sigaction(SIGPROF, &action, nullptr) != 0) throw std::runtime_error("the profiler cannot use SIGPROF");
+    if (sigaction(SIGPROF, &action, &previous_action) != 0) {
+        stopping.store(true, std::memory_order_relaxed);
+        samples.reset();
+        throw std::runtime_error("the profiler cannot use SIGPROF");
+    }
     running_ = true;
 
     std::error_code error;
@@ -199,10 +271,14 @@ Profiler::Profiler(Clock clock, int samples_per_second) {
         if (timer_create(clock == Clock::cpu ? cpu_clock_of(tid) : CLOCK_MONOTONIC, &event, &timer) != 0) continue;  // the thread has just ended
         threads_.emplace_back(tid, name);
         timers_.push_back(timer);
-        const long gap = 1'000'000'000L / samples_per_second;
+        constexpr std::int64_t billion = 1'000'000'000;
+        const std::int64_t gap = std::max<std::int64_t>(1, billion / samples_per_second);
+        const std::int64_t first = 1 + gap * static_cast<std::int64_t>(timers_.size() % 16) / 16;  // not all threads at the same moment
         itimerspec when{};
-        when.it_interval.tv_nsec = gap;
-        when.it_value.tv_nsec = 1 + gap * static_cast<long>(timers_.size() % 16) / 16;  // not all threads at the same moment
+        when.it_interval.tv_sec = static_cast<time_t>(gap / billion);
+        when.it_interval.tv_nsec = static_cast<long>(gap % billion);
+        when.it_value.tv_sec = static_cast<time_t>(first / billion);
+        when.it_value.tv_nsec = static_cast<long>(first % billion);
         timer_settime(timer, 0, &when, nullptr);
     }
 }
@@ -210,16 +286,19 @@ Profiler::Profiler(Clock clock, int samples_per_second) {
 std::vector<std::pair<std::string, std::size_t>> Profiler::stop() {
     if (!running_) return {};
     running_ = false;
+    stopping.store(true, std::memory_order_seq_cst);
     for (timer_t timer : timers_) timer_delete(timer);
     timers_.clear();
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));  // the last signals can still be on their way
-    signal(SIGPROF, SIG_IGN);
+    sigaction(SIGPROF, &previous_action, nullptr);
+    while (in_flight.load(std::memory_order_seq_cst) != 0) std::this_thread::yield();
 
-    const std::size_t n = std::min(used.load(), capacity);
+    const std::size_t n = std::min(used.load(std::memory_order_acquire), capacity);
     constexpr int skip = 2;  // the handler, and the frame that the kernel makes for a signal
     // The inner frame is the address where the thread was. The others are return
     // addresses: one byte before them is still in the call.
-    const auto address = [](const Sample& s, int i) { return static_cast<void*>(static_cast<char*>(s.frame[i]) - (i > skip)); };
+    const auto address = [](const Sample& s, int i) {
+        return reinterpret_cast<void*>(reinterpret_cast<std::uintptr_t>(s.frame[i]) - static_cast<std::uintptr_t>(i > skip));
+    };
     std::set<void*> addresses;
     for (std::size_t i = 0; i < n; ++i)
         for (int f = skip; f < samples[i].depth; ++f) addresses.insert(address(samples[i], f));
@@ -228,6 +307,7 @@ std::vector<std::pair<std::string, std::size_t>> Profiler::stop() {
     std::map<std::string, std::size_t> stacks;
     for (std::size_t i = 0; i < n; ++i) {
         const Sample& s = samples[i];
+        if (s.thread < 0 || static_cast<std::size_t>(s.thread) >= threads_.size()) continue;
         std::string stack = threads_[static_cast<std::size_t>(s.thread)].second;
         std::string caller;  // the library of the last frame
         for (int f = s.depth; f-- > skip;) {

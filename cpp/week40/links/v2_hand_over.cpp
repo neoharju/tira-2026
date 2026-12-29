@@ -16,7 +16,7 @@ namespace {
 
 class Links final : public LinkService {
 public:
-    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(o.threads - 1, [this](Batch batch, int) { handle(batch); }) {
+    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(std::max(1, o.threads - 1), [this](Batch batch, int) { handle(batch); }) {
         const std::lock_guard lock(mutex_);
         for (std::size_t i = 0; i < o.links; ++i) {
             const std::string code = code_of(o.seed, i);

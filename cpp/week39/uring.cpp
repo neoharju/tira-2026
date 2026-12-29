@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <cstdint>
 #include <cstring>
+#include <limits>
 #include <system_error>
 #include <thread>
 
@@ -96,13 +98,17 @@ io_uring_sqe* Ring::next_entry() {
 
 bool Ring::push(std::uint8_t operation, std::uint8_t fixed_operation, const std::byte* memory, std::size_t bytes, std::uint64_t offset,
                 std::uint64_t id) {
+    if (bytes > std::numeric_limits<std::uint32_t>::max())
+        throw std::system_error(EINVAL, std::generic_category(), "io_uring: transfer exceeds 4 GiB");
     io_uring_sqe* const e = next_entry();
     if (e == nullptr) return false;
-    const bool fixed = !registered_.empty() && memory >= registered_.data() && memory + bytes <= registered_.data() + registered_.size();
+    const auto addr = reinterpret_cast<std::uintptr_t>(memory);
+    const auto base = reinterpret_cast<std::uintptr_t>(registered_.data());
+    const bool fixed = !registered_.empty() && addr >= base && addr - base <= registered_.size() && bytes <= registered_.size() - (addr - base);
     e->opcode = fixed ? fixed_operation : operation;
     e->flags = IOSQE_FIXED_FILE;
     e->fd = 0;
-    e->addr = reinterpret_cast<std::uintptr_t>(memory);
+    e->addr = addr;
     e->len = static_cast<std::uint32_t>(bytes);
     e->off = offset;
     e->user_data = id;

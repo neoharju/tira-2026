@@ -56,6 +56,8 @@ public:
         while (!try_lock(begin_read())) {}
     }
     void unlock() { word_.store(word_.load(std::memory_order_relaxed) + 1, std::memory_order_release); }
+    // Releases a lock taken with try_lock(v) when the node was not changed, so readers do not retry.
+    void unlock_unchanged(std::uint64_t v) { word_.store(v, std::memory_order_release); }
 
     std::uint64_t locks() const { return word_.load(std::memory_order_relaxed) / 2; }  // how often it was locked so far
 
@@ -182,12 +184,20 @@ private:
         if (node != root_.load(std::memory_order_relaxed)) return std::nullopt;  // it was split, and it is not the root any more
         for (;;) {
             if (node->count.load(std::memory_order_relaxed) == Capacity) {
-                if (parent != nullptr && !parent->version.try_lock(parent_version)) return std::nullopt;
-                if (node->version.try_lock(version)) {  // from the root down, as in week 32, but nobody ever waits here
+                if (parent != nullptr) {
+                    if (!node->version.unchanged(version)) return std::nullopt;
+                    if (!parent->version.try_lock(parent_version)) return std::nullopt;
+                    if (!node->version.try_lock(version)) {
+                        parent->version.unlock_unchanged(parent_version);
+                        return std::nullopt;
+                    }
                     split(node, parent);
                     node->version.unlock();
+                    parent->version.unlock();
+                } else if (node->version.try_lock(version)) {
+                    split(node, nullptr);
+                    node->version.unlock();
                 }
-                if (parent != nullptr) parent->version.unlock();
                 return std::nullopt;
             }
             if (node->level == 0) break;

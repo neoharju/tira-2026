@@ -4,6 +4,7 @@
 // only lock, and everybody waits. Now the links are in 64 shards, and each shard
 // has its own lock (week 28). The page locks one shard after the other. It may
 // do that: the contract does not ask for all counters at one moment.
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <mutex>
@@ -18,7 +19,7 @@ namespace {
 
 class Links final : public LinkService {
 public:
-    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(o.threads - 1, [this](Batch batch, int) { handle(batch); }) {
+    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(std::max(1, o.threads - 1), [this](Batch batch, int) { handle(batch); }) {
         for (std::size_t i = 0; i < o.links; ++i) {
             const std::string code = code_of(o.seed, i);
             Shard& s = shard_of(code);

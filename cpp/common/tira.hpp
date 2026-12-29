@@ -15,17 +15,30 @@
 
 namespace tira {
 
-// True if this CPU can run AVX-512 code (avx512f, which the course uses).
+// True if this CPU supports AVX-512 Foundation (avx512f), as used in weeks 18,
+// 25, and 26. Kernels that also use avx512vl/bw/dq check those extensions too.
 inline bool has_avx512() {
     __builtin_cpu_init();  // needed if this runs before main()
     return __builtin_cpu_supports("avx512f");
 }
 
 // Tells the compiler that `value` is used, so it does not delete the
-// computation that produced it.
+// computation that produced it. The non-const overload also marks trivially
+// copyable lvalues as read-write so the compiler cannot constant-fold or break
+// loop-carried dependencies across iterations.
 template <class T>
 void keep(const T& value) {
     asm volatile("" : : "r,m"(value) : "memory");
+}
+
+template <class T>
+requires std::is_trivially_copyable_v<T>
+void keep(T& value) {
+    if constexpr (std::is_integral_v<T> || std::is_pointer_v<T> || std::is_enum_v<T>) {
+        asm volatile("" : "+r,m"(value) : : "memory");
+    } else {
+        asm volatile("" : "+m"(value) : : "memory");
+    }
 }
 
 // The number of threads that OpenMP uses: OMP_NUM_THREADS if it is set,

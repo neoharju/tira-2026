@@ -77,7 +77,9 @@ private:
 #ifdef __SANITIZE_ADDRESS__
     void close() const { __asan_poison_memory_region(&question, bytes()); }
     void open() const { __asan_unpoison_memory_region(&question, bytes()); }
-    std::size_t bytes() const { return static_cast<std::size_t>(reinterpret_cast<const char*>(&planned) - reinterpret_cast<const char*>(&question)); }
+    std::size_t bytes() const {
+        return static_cast<std::size_t>(reinterpret_cast<std::uintptr_t>(&planned) - reinterpret_cast<std::uintptr_t>(&question));
+    }
 #else
     void close() const {}
     void open() const {}

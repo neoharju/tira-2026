@@ -124,11 +124,19 @@ void write_test_data(File& file, std::uint64_t bytes, std::uint64_t seed) {
     for (std::uint64_t offset = 0; offset < bytes;) {
         const std::size_t n = std::min<std::uint64_t>(piece, bytes - offset);
         expected_bytes(seed, offset, {buffer.get(), n});
-        const std::int64_t done = file.pwrite(buffer.get(), n, offset);
+        std::int64_t done = 0;
+        do {
+            done = file.pwrite(buffer.get(), n, offset);
+        } while (done == -EINTR);
         if (done < 0) throw_error(done, "write_test_data");
+        if (done == 0) throw std::system_error(EIO, std::generic_category(), "write_test_data: zero-byte write");
         offset += static_cast<std::uint64_t>(done);
     }
-    if (const std::int64_t r = file.fdatasync(); r < 0) throw_error(r, "write_test_data");
+    std::int64_t r = 0;
+    do {
+        r = file.fdatasync();
+    } while (r == -EINTR);
+    if (r < 0) throw_error(r, "write_test_data");
 }
 
 }  // namespace w39

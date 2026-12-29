@@ -394,7 +394,15 @@ public:
     }
 
     bool compare_exchange(std::uint32_t id, std::uint64_t& expected, std::uint64_t desired, Order success, Order failure, Where where) {
-        success = weakened(success, where, Kind::compare);
+        if (success != Order::relaxed) {
+            const Order next = weakened(success, where, Kind::compare);
+            if (next != success) {
+                success = next;
+                failure = detail::weaken_failure(failure, success);
+            }
+        } else if (failure != Order::relaxed) {
+            failure = weakened(failure, where, Kind::load);
+        }
         reach({Kind::compare, id, true, success == Order::seq_cst || failure == Order::seq_cst}, where);
         Thread& me = tick();
         Variable& v = use(id, where);

@@ -31,7 +31,9 @@
 #include "tira.hpp"
 #include "workload.hpp"
 
-#if defined(__has_feature)
+#if defined(__SANITIZE_THREAD__)
+#define W39_TSAN 1
+#elif defined(__has_feature)
 #if __has_feature(thread_sanitizer)
 #define W39_TSAN 1
 #endif

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <stdexcept>
 
 namespace w37 {
 
@@ -96,6 +97,7 @@ std::optional<std::size_t> lz4_decode_wild(std::span<const std::uint8_t> in, std
 }
 
 std::vector<std::uint8_t> lz4_encode(std::span<const std::uint8_t> in) {
+    if (in.size() >= (std::uint64_t{1} << 32)) throw std::length_error("lz4_encode: input exceeds 4 GiB");
     std::vector<std::uint8_t> out;
     const auto put_length = [&](std::size_t length) {  // the bytes after a token with 15
         for (length -= 15; length >= 255; length -= 255) out.push_back(255);

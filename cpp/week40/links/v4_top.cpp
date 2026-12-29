@@ -4,6 +4,7 @@
 // that are in the same batch behind it wait. The page may be one second old, so
 // a thread of its own makes it four times in a second, and a request only copies
 // the last one.
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <memory>
@@ -19,7 +20,7 @@ namespace {
 
 class Links final : public LinkService {
 public:
-    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(o.threads - 2, [this](Batch batch, int) { handle(batch); }) {
+    explicit Links(const LinkOptions& o) : log_(o.log), dispatcher_(std::max(1, o.threads - 2), [this](Batch batch, int) { handle(batch); }) {
         for (std::size_t i = 0; i < o.links; ++i) {
             const std::string code = code_of(o.seed, i);
             Shard& s = shard_of(code);
