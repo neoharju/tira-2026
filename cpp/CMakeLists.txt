@@ -228,3 +228,11 @@ foreach(week 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 3
     add_subdirectory(week${week})
   endif()
 endforeach()
+
+# ---------------------------------------------------------------- Part VII (CPU assembly, weeks 50-53)
+enable_language(ASM)
+foreach(week 50 51 52 53)
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/week${week})
+    add_subdirectory(week${week})
+  endif()
+endforeach()

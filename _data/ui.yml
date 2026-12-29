@@ -63,7 +63,7 @@ fi:
 en:
   site_title: Data Structures and Algorithms (unofficial)
   site_subtitle: in modern C++
-  site_description: A course in six parts, from lists and sorting to the code inside databases, search engines and GPUs, in modern C++.
+  site_description: A course in seven parts, from lists and sorting to databases, GPUs, x86-64 assembly and PTX, in modern C++.
   home: /
   other: fi
   other_home: /fi/

@@ -297,3 +297,55 @@ week49:
     34: array and struct layouts
     42: tiles in the shared memory
     48: splitting state across GPUs
+week50:
+  short: x86-64 asm
+  needs:
+    33: ports, dependency chains and measurements
+    34: AVX2 and AVX-512 registers
+week51:
+  short: BLIS, T-MAC
+  needs:
+    33: the roofline and cache blocking
+    34: shuffles and VNNI dot products
+    50: Intel-syntax assembly and zero-spill loops
+week52:
+  short: HFT asm
+  needs:
+    33: tail latency and branch prediction
+    38: atomics and memory ordering
+    39: ring buffers and non-temporal writes
+    50: inline assembly and code alignment
+week53:
+  short: JIT, GFNI
+  needs:
+    31: carryless CRC-32C
+    34: register lookup tables
+    37: fast parsing and compression
+    50: System V ABI and instruction encoding
+week54:
+  short: PTX, SASS
+  needs:
+    38: acquire and release memory orders
+    41: warps, registers and occupancy
+    42: warp reductions
+    45: matrix units
+week55:
+  short: PTX GEMM
+  needs:
+    45: tiles, layouts and FP8
+    51: register-blocked GEMM microkernels
+    54: inline PTX, lop3 and cache modifiers
+week56:
+  short: B300 PTX
+  needs:
+    45: tensor cores and block scales
+    54: PTX memory scopes and barriers
+    55: asynchronous copy and swizzled layouts
+week57:
+  short: FA4, megakernel
+  needs:
+    45: tiled matrix products
+    46: batched nearest-neighbour search
+    54: fast exponentials and PTX atomics
+    55: PTX mma.sync pipelines
+    56: warp specialization and mbarrier

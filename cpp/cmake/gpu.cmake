@@ -109,7 +109,47 @@ function(tira_gpu_week week)
   set_tests_properties(${tests} PROPERTIES RESOURCE_LOCK gpu TIMEOUT 300)
 endfunction()
 
-foreach(week 41 42 43 44 45 46 47 48 49)
+get_filename_component(cuda_bin ${CMAKE_CUDA_COMPILER} DIRECTORY)
+find_program(TIRA_CUOBJDUMP cuobjdump HINTS ${cuda_bin})
+find_package(Python3 COMPONENTS Interpreter)
+
+# Compiles a target-arch (sm_86 / sm_89 / sm_100a / sm_103a) kernel into a .fatbin
+# (embedding both PTX and SASS) on any host with CUDA 13.5+ and runs
+# cpp/common/check_sass.py against the disassembled SASS/PTX.
+function(tira_blackwell_cubin target arch source)
+  cmake_parse_arguments(ARG "NO_SPILLS" "" "REQUIRE_SASS;REQUIRE_PTX;FORBID_SASS" ${ARGN})
+  string(REGEX REPLACE "^sm_" "" arch_num "${arch}")
+  set(fatbin "${CMAKE_CURRENT_BINARY_DIR}/${target}.fatbin")
+  add_custom_command(
+    OUTPUT "${fatbin}"
+    COMMAND ${CMAKE_CUDA_COMPILER} -std=c++23 -O3 -lineinfo
+            -gencode "arch=compute_${arch_num},code=[${arch},compute_${arch_num}]"
+            -fatbin
+            -I${CMAKE_CURRENT_SOURCE_DIR} -I${CMAKE_SOURCE_DIR}/common
+            "${CMAKE_CURRENT_SOURCE_DIR}/${source}" -o "${fatbin}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${source}"
+    COMMENT "Compiling ${arch} fatbin (PTX+SASS): ${target}"
+  )
+  add_custom_target(${target} ALL DEPENDS "${fatbin}")
+  if(Python3_Interpreter_FOUND AND TIRA_CUOBJDUMP)
+    set(cmd ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/common/check_sass.py" "${fatbin}" --cuobjdump "${TIRA_CUOBJDUMP}")
+    if(ARG_NO_SPILLS)
+      list(APPEND cmd --no-spills)
+    endif()
+    foreach(pat IN LISTS ARG_REQUIRE_SASS)
+      list(APPEND cmd --require-sass "${pat}")
+    endforeach()
+    foreach(pat IN LISTS ARG_REQUIRE_PTX)
+      list(APPEND cmd --require-ptx "${pat}")
+    endforeach()
+    foreach(pat IN LISTS ARG_FORBID_SASS)
+      list(APPEND cmd --forbid-sass "${pat}")
+    endforeach()
+    add_test(NAME "${target}.sass" COMMAND ${cmd})
+  endif()
+endfunction()
+
+foreach(week 41 42 43 44 45 46 47 48 49 54 55 56 57)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/week${week})
     add_subdirectory(week${week})
   endif()

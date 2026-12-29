@@ -22,7 +22,7 @@ hero:
 
 ## How the course works
 
-The course has six parts, and each of them takes eight weeks. Parts I and II are about the algorithms that every programmer needs: lists, sorting, hashing, trees and graphs. From Part III on we write larger programs, such as a route planner, a search engine and the inside of a database, and we make them fast. Part VI is about programs for the GPU. (It has one more chapter, in which we simulate a quantum computer. No other chapter needs it.)
+The course has seven parts, and each of them takes eight weeks. Parts I and II are about the algorithms that every programmer needs: lists, sorting, hashing, trees and graphs. From Part III on we write larger programs, such as a route planner, a search engine and the inside of a database, and we make them fast. Part VI is about programs for the GPU. (It has one more chapter, in which we simulate a quantum computer. No other chapter needs it.) Part VII goes one layer deeper, dropping below C++ and CUDA into Intel-syntax x86-64 assembly and PTX for BLIS/LLM microkernels, nanosecond HFT loops, and Blackwell-era GPU kernels.
 
 For each week there's a chapter on this site, a lecture of two hours, and eight tasks. In Parts I and II, a task is a small problem that we solve with the algorithms of the chapter. Later on, we use the tasks to write the most important pieces of the larger programs ourselves. When you hand in your code, a program tests it and, for most tasks from week 17 on, also measures how fast it is.
 
