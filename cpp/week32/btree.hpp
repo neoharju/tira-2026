@@ -26,7 +26,7 @@ inline constexpr int max_height = 40;  // enough for capacity 3 and 2^30 keys
 // The latch protects every field of the node: hold it shared to read the
 // node, and exclusive to change it.
 struct Node {
-    std::shared_mutex latch;
+    mutable std::shared_mutex latch;
     int level = 0;
     int count = 0;
     Key keys[max_capacity];
@@ -58,7 +58,7 @@ public:
 
     // Task 1. The value of the key, or nothing. Shared latches, coupled from
     // the root down to the leaf.
-    std::optional<Value> find(Key key);
+    [[nodiscard]] std::optional<Value> find(Key key);
     // Task 1. Appends the pairs with lo <= key <= hi to `out`, in increasing
     // order: down to the leaf of lo with shared latches, then right along
     // the leaves, latching the next leaf before releasing the current one.
@@ -88,11 +88,11 @@ public:
     // the counts and the leaf links. Throws std::logic_error if a rule is
     // broken.
     void validate() const;
-    std::size_t size() const;  // the number of keys (one thread only)
+    [[nodiscard]] std::size_t size() const;  // the number of keys (one thread only)
 
     // Given: the operations without any latches, for one thread, or for a
     // caller that holds a lock around the whole tree (baseline::LockedTree).
-    std::optional<Value> find_plain(Key key) const;
+    [[nodiscard]] std::optional<Value> find_plain(Key key) const;
     bool insert_plain(Key key, Value value);
 
     // Given: puts the key into the leaf path.back() and splits full nodes up
@@ -107,9 +107,9 @@ public:
     // Given helpers. They change one node, whose latch the caller must hold
     // exclusively.
     // The child of an inner node to follow for a key: the number of keys < key.
-    static int child_index(const Node* n, Key key);
+    [[nodiscard]] static int child_index(const Node* n, Key key);
     // The place of the key in a leaf: the number of keys < key.
-    static int leaf_index(const Node* n, Key key);
+    [[nodiscard]] static int leaf_index(const Node* n, Key key);
     // Puts the key at place i of a leaf that has room, moving larger keys right.
     static void leaf_put(Node* leaf, int i, Key key, Value value);
     // Puts a separator and the child on its right after children[i] of an
@@ -120,16 +120,16 @@ public:
     // keeps the first half of its keys (rounded up), the separator is a copy
     // of its largest key, and the new leaf is linked after it. In an inner
     // node the middle key moves up.
-    std::pair<Key, Node*> split(Node* n);
+    [[nodiscard]] std::pair<Key, Node*> split(Node* n);
     // A new node with this level, owned by the tree.
-    Node* new_node(int level);
+    [[nodiscard]] Node* new_node(int level);
 
-    std::shared_mutex root_latch;
+    alignas(64) mutable std::shared_mutex root_latch;
     Node* root;
     int capacity;
 
 private:
-    std::mutex nodes_mutex_;
+    alignas(64) mutable std::mutex nodes_mutex_;
     std::vector<std::unique_ptr<Node>> nodes_;
 };
 
@@ -139,11 +139,11 @@ namespace baseline {
 class LockedTree {
 public:
     explicit LockedTree(int capacity = max_capacity) : tree_(capacity) {}
-    std::optional<Value> find(Key key);
+    [[nodiscard]] std::optional<Value> find(Key key) const;
     bool insert(Key key, Value value);
 
 private:
-    std::shared_mutex mutex_;
+    mutable std::shared_mutex mutex_;
     ConcurrentTree tree_;
 };
 }  // namespace baseline

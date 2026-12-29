@@ -6,7 +6,7 @@
 namespace w30 {
 
 struct SimdTest {
-    static unsigned mask(const Node& n, const Rect& q) { return intersect_mask_avx2(n, q); }
+    [[nodiscard]] static unsigned mask(const Node& n, const Rect& q) { return intersect_mask_avx2(n, q); }
 };
 
 }  // namespace w30

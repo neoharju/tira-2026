@@ -131,7 +131,7 @@ public:
     BPlusTree();  // an empty tree: one empty leaf, the root
 
     // Task 1. The value of the key, or nothing.
-    std::optional<Value> find(Key key) const;
+    [[nodiscard]] std::optional<Value> find(Key key) const;
     // Task 2. Adds the key with its value and returns true, or replaces the
     // value of a key that is already there and returns false. A full page
     // (64 keys) splits into two of 33 and 32 keys.
@@ -143,7 +143,7 @@ public:
     // merges with it.
     bool erase(Key key);
 
-    std::size_t size() const { return count; }
+    [[nodiscard]] std::size_t size() const { return count; }
 
     // Checks every rule of the tree: the order of the keys, the keys of the
     // inner nodes, the fill of the pages, the depth of the leaves, the leaf
@@ -158,8 +158,8 @@ public:
     int height = 1;
     std::size_t count = 0;  // the number of keys
 
-    PageId new_leaf();  // a free page, or a new one at the end; count 0, no links (the rest is not set)
-    PageId new_inner();
+    [[nodiscard]] PageId new_leaf();  // a free page, or a new one at the end; count 0, no links (the rest is not set)
+    [[nodiscard]] PageId new_inner();
     void free_leaf(PageId page) { free_leaves.push_back(page); }
     void free_inner(PageId page) { free_inners.push_back(page); }
 };
@@ -170,6 +170,6 @@ public:
 // larger half). The levels above are made in the same way, with 65 children per
 // node, until one node remains: the root. The pages are numbered from the left
 // on each level, and the inner levels from the bottom up.
-BPlusTree bulk_load(std::span<const std::pair<Key, Value>> sorted);
+[[nodiscard]] BPlusTree bulk_load(std::span<const std::pair<Key, Value>> sorted);
 
 }  // namespace w26

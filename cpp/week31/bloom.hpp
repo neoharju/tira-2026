@@ -13,7 +13,7 @@ namespace w31 {
 
 // The hash of a key for the filters: a good 64-bit mixer (the finalizer of
 // splitmix64), not a cryptographic hash.
-constexpr std::uint64_t hash_key(Key key) {
+[[nodiscard]] constexpr std::uint64_t hash_key(Key key) {
     std::uint64_t z = key + 0x9E3779B97F4A7C15ULL;
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
@@ -45,15 +45,15 @@ public:
     explicit SplitBlockBloom(std::size_t block_count = 1) : blocks(std::max<std::size_t>(block_count, 1), BloomBlock{}) {}
     // A filter for n keys with about bits_per_key bits per key:
     // ceil(n * bits_per_key / 256) blocks, at least 1.
-    static SplitBlockBloom for_keys(std::size_t n, double bits_per_key = 10.0);
+    [[nodiscard]] static SplitBlockBloom for_keys(std::size_t n, double bits_per_key = 10.0);
 
     // Task 6. Scalar code.
     void insert(std::uint64_t hash);
-    bool may_contain(std::uint64_t hash) const;
+    [[nodiscard]] bool may_contain(std::uint64_t hash) const;
 
     // Task 7. The same with AVX2: the 8 words of a block are one register.
     void insert_avx2(std::uint64_t hash);
-    bool may_contain_avx2(std::uint64_t hash) const;
+    [[nodiscard]] bool may_contain_avx2(std::uint64_t hash) const;
 
     std::vector<BloomBlock> blocks;  // all bits 0 at the start
 };
@@ -67,7 +67,7 @@ class BloomFilter {
 public:
     explicit BloomFilter(std::size_t n, double bits_per_key = 10.0, int k = 7);
     void insert(std::uint64_t hash);
-    bool may_contain(std::uint64_t hash) const;  // stops at the first bit that is 0
+    [[nodiscard]] bool may_contain(std::uint64_t hash) const;  // stops at the first bit that is 0
 
     std::vector<std::uint64_t> words;
     std::uint64_t m;  // bits

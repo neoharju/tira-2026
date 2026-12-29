@@ -39,6 +39,7 @@ public:
 
     // True on a hit; on a miss the key is put in the cache.
     bool access(std::uint64_t key) {
+        if (capacity_ == 0) return false;
         sketch_.increment(key);
         if (const auto it = where_.find(key); it != where_.end()) {  // TODO: this is LRU
             order_.splice(order_.begin(), order_, it->second);
@@ -53,9 +54,9 @@ public:
         return false;
     }
 
-    bool contains(std::uint64_t key) const { return where_.contains(key); }
-    std::size_t size() const { return where_.size(); }
-    const Sketch& sketch() const { return sketch_; }
+    [[nodiscard]] bool contains(std::uint64_t key) const { return where_.contains(key); }
+    [[nodiscard]] std::size_t size() const { return where_.size(); }
+    [[nodiscard]] const Sketch& sketch() const { return sketch_; }
 
 private:
     std::size_t capacity_;

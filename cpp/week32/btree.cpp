@@ -121,15 +121,14 @@ bool ConcurrentTree::insert_plain(Key key, Value value) {
 bool ConcurrentTree::insert_coarse(Key key, Value value) {
     std::unique_lock top(root_latch);
     Node* path[max_height];
+    std::unique_lock<std::shared_mutex> locks[max_height];
     int depth = 0;
     for (Node* n = root;; n = n->children[child_index(n, key)]) {
-        n->latch.lock();
+        locks[depth] = std::unique_lock(n->latch);
         path[depth++] = n;
         if (n->level == 0) break;
     }
-    const bool added = insert_into_path(std::span(path, static_cast<std::size_t>(depth)), key, value);
-    for (int d = depth; d-- > 0;) path[d]->latch.unlock();
-    return added;
+    return insert_into_path(std::span(path, static_cast<std::size_t>(depth)), key, value);
 }
 
 namespace {
@@ -175,7 +174,7 @@ std::size_t ConcurrentTree::size() const {
 
 namespace baseline {
 
-std::optional<Value> LockedTree::find(Key key) {
+std::optional<Value> LockedTree::find(Key key) const {
     std::shared_lock lock(mutex_);
     return tree_.find_plain(key);
 }

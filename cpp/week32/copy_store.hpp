@@ -43,7 +43,7 @@ public:
 
     CopyStore() { copies_.push_back({0, std::make_shared<const Map>()}); }
 
-    Txn begin() {
+    [[nodiscard]] Txn begin() {
         std::scoped_lock lock(mutex_);
         Txn t;
         t.id = ++next_;
@@ -52,7 +52,7 @@ public:
         return t;
     }
 
-    std::optional<Value> get(Txn& t, Key key) {
+    [[nodiscard]] std::optional<Value> get(Txn& t, Key key) {
         if (const auto it = t.writes.find(key); it != t.writes.end()) return it->second;
         std::scoped_lock lock(mutex_);
         if constexpr (bug == Bug::dirty_read)
@@ -144,7 +144,7 @@ private:
         return copies_.front().second.get();
     }
 
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::vector<std::pair<Ts, std::shared_ptr<const Map>>> copies_;  // by timestamp
     std::map<Key, Ts> last_write_;                                   // the newest commit that wrote each key
     std::map<TxnId, std::map<Key, std::optional<Value>>> pending_;   // dirty_read only

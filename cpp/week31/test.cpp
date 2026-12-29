@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w31;
@@ -189,6 +190,17 @@ void check_filter(Insert insert, Query query) {
 }  // namespace
 
 TEST_CASE("task1 write-ahead log") {
+    SUBCASE("decode_batch rejects sequence numbers above max_seq") {
+        const std::vector<Entry> two = {{1, 1, Kind::put, "a"}, {2, 2, Kind::put, "b"}};
+        std::vector<Entry> ops;
+        CHECK_FALSE(decode_batch(encode_batch(max_seq + 1, two), ops));
+        CHECK_FALSE(decode_batch(encode_batch(max_seq, two), ops));  // second entry exceeds max_seq
+        CHECK_FALSE(decode_batch(encode_batch(~Seq{0}, two), ops));  // uint64_t wraparound
+        CHECK(ops.empty());
+        CHECK(decode_batch(encode_batch(max_seq - 1, two), ops));
+        REQUIRE(ops.size() == 2);
+        CHECK(ops[1].seq == max_seq);
+    }
     SUBCASE("the format of a record") {
         std::string log;
         append_record(log, "abc");
@@ -385,6 +397,23 @@ TEST_CASE("task3 table lookup") {
             CHECK_THROWS_AS((void)t.get(t.index[b].last_key, t.index[b].last_seq), Corruption);
         }
     }
+    SUBCASE("a damaged or forged footer throws Corruption") {
+        const std::string bytes = *make_table(std::vector<Entry>{{5, 1, Kind::put, "abc"}, {10, 2, Kind::put, "def"}}).file;
+        const std::size_t foot_at = bytes.size() - footer_size;
+        // Any single-bit corruption in the 60-byte footer must be caught by the footer CRC / magic.
+        for (std::size_t off = 0; off < footer_size; ++off) {
+            std::string damaged = bytes;
+            damaged[foot_at + off] = static_cast<char>(damaged[foot_at + off] ^ 1);
+            CHECK_THROWS_AS((void)Table::open(std::make_shared<const std::string>(std::move(damaged))), Corruption);
+        }
+        // Even with a recomputed valid footer CRC, an inflated version count must be rejected before table_entries().
+        std::string forged = bytes;
+        const std::uint64_t huge = ~std::uint64_t{0};
+        std::memcpy(forged.data() + foot_at + 32, &huge, 8);
+        const std::uint32_t crc = crc32c(std::string_view(forged).substr(foot_at, footer_size - 4));
+        std::memcpy(forged.data() + foot_at + footer_size - 4, &crc, 4);
+        CHECK_THROWS_AS((void)Table::open(std::make_shared<const std::string>(std::move(forged))), Corruption);
+    }
     SUBCASE("a block with a correct crc but a wrong length throws Corruption") {
         std::string bytes = *make_table(std::vector<Entry>{{5, 1, Kind::put, "abc"}}).file;
         REQUIRE(bytes[16] == 3);  // the length of the value
@@ -463,9 +492,8 @@ TEST_CASE("task7 split-block Bloom filter with AVX2") {
 
 TEST_CASE("task8 subcompactions") {
     const auto jobs = test_jobs(12);
-    for (const int threads : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(threads);
-        CAPTURE(threads);
+    tira::test::with_thread_counts([&] {
+        const int threads = omp_get_max_threads();
         for (const Job& j : jobs) {
             CAPTURE(j.writes.size());
             CAPTURE(j.job.target_size);
@@ -483,52 +511,60 @@ TEST_CASE("task8 subcompactions") {
             }
             CHECK_MESSAGE(small <= static_cast<std::size_t>(4 * threads), "too many small tables: use at most 4 parts per thread");
         }
-    }
-    omp_set_num_threads(static_cast<int>(tira::threads()));
+    });
 }
 
 TEST_CASE("store: the parts together") {
-    const LsmOptions options{.memtable_bytes = 32 << 10, .level0_files = 4, .level1_bytes = 128 << 10, .target_size = 32 << 10};
-    Lsm db(options);
-    std::vector<Entry> history;  // every version, for the reads at snapshots
-    std::map<Key, std::optional<std::string>> latest;
-    std::vector<Seq> live;
-    std::mt19937_64 rng(13);
-    Seq seq = 0;
-    auto check = [&](int samples) {
-        const auto model = sorted(history);
-        for (int i = 0; i < samples; ++i) {
-            const Key k = rng() % 6000;
-            const Seq s = live.empty() || rng() % 2 ? max_seq : live[rng() % live.size()];
-            const auto want = model_get(model, k, s);
-            const auto got = db.get(k, s);
-            const std::optional<std::string> w = want && want->kind == Kind::put ? std::optional(want->value) : std::nullopt;
-            if (got != w) FAIL("get(" << k << ", " << s << ") is wrong");
-        }
-    };
-    for (int i = 1; i <= 120'000; ++i) {
-        const Key k = rng() % 6000;
-        if (rng() % 5 == 0) {
-            db.del(k);
-            history.push_back({k, ++seq, Kind::del, {}});
-        } else {
-            const std::string v = random_value(rng, 0, 60);
-            db.put(k, v);
-            history.push_back({k, ++seq, Kind::put, v});
-        }
-        if (i % 7000 == 0) live.push_back(db.snapshot());
-        if (i % 11'000 == 0 && live.size() > 2) {
-            db.release(live.front());
-            live.erase(live.begin());
-        }
-        if (i % 20'000 == 0) {
-            db.crash_and_recover();
-            db.validate();
-            check(3000);
-        }
+    SUBCASE("options validation") {
+        CHECK_THROWS_AS(Lsm(LsmOptions{.levels = 1}), std::invalid_argument);
+        CHECK_THROWS_AS(Lsm(LsmOptions{.levels = 0}), std::invalid_argument);
+        CHECK_THROWS_AS(Lsm(LsmOptions{.levels = -1}), std::invalid_argument);
+        CHECK_THROWS_AS(Lsm(LsmOptions{.level0_files = 0}), std::invalid_argument);
+        CHECK_THROWS_AS(Lsm(LsmOptions{.level1_bytes = 0}), std::invalid_argument);
     }
-    check(20'000);
-    INFO("levels: " << db.shape());
-    CHECK(db.stats().compactions > 0);
-    CHECK(db.stats().write_amplification() > 1.0);
+    SUBCASE("end-to-end workload") {
+        const LsmOptions options{.memtable_bytes = 32 << 10, .level0_files = 4, .level1_bytes = 128 << 10, .target_size = 32 << 10};
+        Lsm db(options);
+        std::vector<Entry> history;  // every version, for the reads at snapshots
+        std::map<Key, std::optional<std::string>> latest;
+        std::vector<Seq> live;
+        std::mt19937_64 rng(13);
+        Seq seq = 0;
+        auto check = [&](int samples) {
+            const auto model = sorted(history);
+            for (int i = 0; i < samples; ++i) {
+                const Key k = rng() % 6000;
+                const Seq s = live.empty() || rng() % 2 ? max_seq : live[rng() % live.size()];
+                const auto want = model_get(model, k, s);
+                const auto got = db.get(k, s);
+                const std::optional<std::string> w = want && want->kind == Kind::put ? std::optional(want->value) : std::nullopt;
+                if (got != w) FAIL("get(" << k << ", " << s << ") is wrong");
+            }
+        };
+        for (int i = 1; i <= 120'000; ++i) {
+            const Key k = rng() % 6000;
+            if (rng() % 5 == 0) {
+                db.del(k);
+                history.push_back({k, ++seq, Kind::del, {}});
+            } else {
+                const std::string v = random_value(rng, 0, 60);
+                db.put(k, v);
+                history.push_back({k, ++seq, Kind::put, v});
+            }
+            if (i % 7000 == 0) live.push_back(db.snapshot());
+            if (i % 11'000 == 0 && live.size() > 2) {
+                db.release(live.front());
+                live.erase(live.begin());
+            }
+            if (i % 20'000 == 0) {
+                db.crash_and_recover();
+                db.validate();
+                check(3000);
+            }
+        }
+        check(20'000);
+        INFO("levels: " << db.shape());
+        CHECK(db.stats().compactions > 0);
+        CHECK(db.stats().write_amplification() > 1.0);
+    }
 }

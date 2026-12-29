@@ -28,8 +28,8 @@ class ShardedPool {
 public:
     ShardedPool(std::size_t frames, std::size_t shards, Disk& disk);
 
-    std::byte* fetch(PageId page);
-    std::pair<PageId, std::byte*> create();
+    [[nodiscard]] std::byte* fetch(PageId page);
+    [[nodiscard]] std::pair<PageId, std::byte*> create();
     bool unpin(PageId page, bool dirty);
     void flush_all();
 
@@ -39,10 +39,10 @@ public:
     // destroyed or released; a WriteGuard unpins the page as dirty. The guard
     // is empty (false) if every frame of the shard is pinned. Never wait for a
     // latch while you hold the mutex of a shard.
-    ReadGuard fetch_read(PageId page);
-    WriteGuard fetch_write(PageId page);
+    [[nodiscard]] ReadGuard fetch_read(PageId page);
+    [[nodiscard]] WriteGuard fetch_write(PageId page);
 
-    std::size_t shard_of(PageId page) const { return mix(page) & (shards.size() - 1); }
+    [[nodiscard]] std::size_t shard_of(PageId page) const { return mix(page) & (shards.size() - 1); }
 
     // The state of the pool, open for your code. A Shard is aligned to a cache
     // line so that the mutexes of two shards never share one, and each frame
@@ -51,7 +51,7 @@ public:
     struct alignas(64) FrameLatch : std::shared_mutex {};
     struct alignas(64) Shard {
         Shard(std::size_t frames, Disk& d) : pool(frames, d), latches(frames) {}
-        std::mutex mutex;
+        mutable std::mutex mutex;
         BufferPool pool;
         std::vector<FrameLatch> latches;  // one per frame of the pool (task 8)
     };
@@ -71,7 +71,7 @@ public:
     // Task 8. Unlocks the latch, unpins the page and empties the guard. Does
     // nothing if the guard is empty.
     void release();
-    explicit operator bool() const { return bytes != nullptr; }
+    [[nodiscard]] explicit operator bool() const { return bytes != nullptr; }
 
     ShardedPool* pool = nullptr;
     PageId page = no_page;
@@ -93,7 +93,7 @@ public:
     // the lost-flush window where a completed write is unlocked before its
     // dirty bit is set.
     void release();
-    explicit operator bool() const { return bytes != nullptr; }
+    [[nodiscard]] explicit operator bool() const { return bytes != nullptr; }
 
     ShardedPool* pool = nullptr;
     PageId page = no_page;
@@ -106,7 +106,7 @@ namespace baseline {
 class LockedPool {
 public:
     LockedPool(std::size_t frames, Disk& disk) : pool_(frames, disk) {}
-    std::byte* fetch(PageId page) {
+    [[nodiscard]] std::byte* fetch(PageId page) {
         std::scoped_lock lock(mutex_);
         return pool_.fetch(page);
     }
@@ -116,7 +116,7 @@ public:
     }
 
 private:
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     BufferPool pool_;
 };
 }  // namespace baseline

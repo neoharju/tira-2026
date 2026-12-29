@@ -78,7 +78,8 @@ struct Checker {
         if (node.count < (is_root ? 1 : min_keys)) broken("inner node " + std::to_string(page) + (is_root ? " (the root) has no keys" : " has fewer than 32 keys"));
         for (std::size_t i = 0; i < node.count; ++i) {
             if (i > 0 && node.keys[i - 1] >= node.keys[i]) broken("the keys of inner node " + std::to_string(page) + " are not increasing");
-            if (has_low && node.keys[i] <= low) broken("inner node " + std::to_string(page) + " has a key outside its range");
+            if ((has_low && node.keys[i] <= low) || (has_high && node.keys[i] >= high))
+                broken("inner node " + std::to_string(page) + " has a key outside its range");
         }
         for (std::size_t i = 0; i <= node.count; ++i) {
             const bool lo = i > 0 || has_low, hi = i < node.count || has_high;
@@ -99,10 +100,14 @@ void BPlusTree::validate() const {
         const PageId prev = i > 0 ? c.leaf_order[i - 1] : no_page, next = i + 1 < c.leaf_order.size() ? c.leaf_order[i + 1] : no_page;
         if (leaf.prev != prev || leaf.next != next) broken("the links of leaf " + std::to_string(c.leaf_order[i]) + " are wrong");
     }
-    for (PageId page : free_leaves)
-        if (page >= leaves.size() || c.leaf_seen[page]) broken("free leaf " + std::to_string(page) + " is in use or out of range");
-    for (PageId page : free_inners)
-        if (page >= inners.size() || c.inner_seen[page]) broken("free inner node " + std::to_string(page) + " is in use or out of range");
+    for (PageId page : free_leaves) {
+        if (page >= leaves.size()) broken("free leaf " + std::to_string(page) + " is out of range");
+        if (c.leaf_seen[page]++) broken("free leaf " + std::to_string(page) + " is in use or listed twice");
+    }
+    for (PageId page : free_inners) {
+        if (page >= inners.size()) broken("free inner node " + std::to_string(page) + " is out of range");
+        if (c.inner_seen[page]++) broken("free inner node " + std::to_string(page) + " is in use or listed twice");
+    }
 }
 
 namespace {

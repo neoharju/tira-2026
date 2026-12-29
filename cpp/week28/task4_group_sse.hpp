@@ -10,13 +10,13 @@
 namespace w28 {
 
 struct SseGroup {
-    static Mask match(const std::int8_t* ctrl, std::int8_t h2) {
+    [[nodiscard]] static Mask match(const std::int8_t* ctrl, std::int8_t h2) {
         return ScalarGroup::match(ctrl, h2);  // TODO
     }
-    static Mask match_empty(const std::int8_t* ctrl) {
+    [[nodiscard]] static Mask match_empty(const std::int8_t* ctrl) {
         return ScalarGroup::match_empty(ctrl);  // TODO
     }
-    static Mask match_empty_or_deleted(const std::int8_t* ctrl) {
+    [[nodiscard]] static Mask match_empty_or_deleted(const std::int8_t* ctrl) {
         return ScalarGroup::match_empty_or_deleted(ctrl);  // TODO
     }
 };

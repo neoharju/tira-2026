@@ -32,9 +32,9 @@ void MvccStore::finish(Txn& t) {
     t.written.clear();
 }
 
-std::size_t MvccStore::versions() {
+std::size_t MvccStore::versions() const {
     std::size_t n = 0;
-    for (auto& s : shards) {
+    for (const auto& s : shards) {
         std::shared_lock lock(s->latch);
         for (const auto& [key, head] : s->chains)
             for (const Version* v = head.get(); v; v = v->older.get()) ++n;

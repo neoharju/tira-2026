@@ -36,12 +36,12 @@ struct CompactionJob {
 };
 
 // Task 5. The tables of the output, in order.
-std::vector<std::string> compact(const CompactionJob& job);
+[[nodiscard]] std::vector<std::string> compact(const CompactionJob& job);
 
 // Task 8. The same versions with OpenMP threads: the key range is split into
 // parts, and each thread writes the tables of one part. Rule 4 holds in each
 // part, so a part's last table can be smaller than target_size. The versions
 // of the output, read in order through all tables, are those of compact().
-std::vector<std::string> compact_parallel(const CompactionJob& job);
+[[nodiscard]] std::vector<std::string> compact_parallel(const CompactionJob& job);
 
 }  // namespace w31

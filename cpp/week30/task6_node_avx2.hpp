@@ -9,7 +9,7 @@
 
 namespace w30 {
 
-inline unsigned intersect_mask_avx2(const Node& n, const Rect& q) {
+[[nodiscard]] inline unsigned intersect_mask_avx2(const Node& n, const Rect& q) {
     return ScalarTest::mask(n, q);  // TODO
 }
 

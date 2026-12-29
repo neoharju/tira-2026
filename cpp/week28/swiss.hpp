@@ -3,6 +3,7 @@
 // task2_swiss.cpp, task3_swiss_erase.cpp and task5_batch.cpp; the group
 // functions of task 4 in task4_group_sse.hpp.
 #pragma once
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -10,6 +11,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "hash.hpp"
@@ -30,16 +32,16 @@ using Mask = std::uint32_t;
 // Task 4 writes SseGroup with the same functions in a few SSE2 instructions.
 struct ScalarGroup {
     // The slots whose control byte is h2.
-    static Mask match(const std::int8_t* ctrl, std::int8_t h2) {
+    [[nodiscard]] static Mask match(const std::int8_t* ctrl, std::int8_t h2) {
         Mask m = 0;
         for (std::size_t i = 0; i < group_size; ++i)
             if (ctrl[i] == h2) m |= Mask{1} << i;
         return m;
     }
     // The empty slots.
-    static Mask match_empty(const std::int8_t* ctrl) { return match(ctrl, kEmpty); }
+    [[nodiscard]] static Mask match_empty(const std::int8_t* ctrl) { return match(ctrl, kEmpty); }
     // The slots that are empty or deleted (whose top bit is set).
-    static Mask match_empty_or_deleted(const std::int8_t* ctrl) {
+    [[nodiscard]] static Mask match_empty_or_deleted(const std::int8_t* ctrl) {
         Mask m = 0;
         for (std::size_t i = 0; i < group_size; ++i)
             if (ctrl[i] < 0) m |= Mask{1} << i;
@@ -75,26 +77,37 @@ public:
     explicit SwissMap(std::size_t capacity = 16, std::uint64_t seed = 0)
         : ctrl(capacity, kEmpty), slots(capacity), growth_left(capacity - capacity / 8), seed_(seed) {}
 
-    std::optional<Value> find(Key key) const;  // task 2
-    bool insert(Key key, Value value);         // task 2
-    bool erase(Key key);                       // task 3
+    [[nodiscard]] std::optional<Value> find(Key key) const;  // task 2
+    bool insert(Key key, Value value);                       // task 2
+    bool erase(Key key);                                     // task 3
     // Task 5. out[i] = find(keys[i]) for every i, faster.
     void find_batch(std::span<const Key> keys, std::span<std::optional<Value>> out) const;
 
-    std::size_t size() const { return count; }
-    std::size_t capacity() const { return slots.size(); }
-    std::size_t groups() const { return slots.size() / group_size; }
-    std::uint64_t seed() const { return seed_; }
+    [[nodiscard]] std::size_t size() const { return count; }
+    [[nodiscard]] std::size_t capacity() const { return slots.size(); }
+    [[nodiscard]] std::size_t groups() const { return slots.size() / group_size; }
+    [[nodiscard]] std::uint64_t seed() const { return seed_; }
 
-    // Checks the bookkeeping: H2 of every full slot, count, tombstones and
-    // growth_left, and that every key can be found from its first group.
+    // Checks the bookkeeping: capacity, valid control bytes, H2 of every full
+    // slot, key uniqueness, count, tombstones and growth_left, and that every
+    // key can be found from its first group.
     void validate() const {
         auto broken = [](const std::string& what) { throw std::logic_error("SwissMap::validate: " + what); };
+        if (ctrl.size() != slots.size()) broken("ctrl and slots have different sizes");
+        if (slots.size() < group_size || !std::has_single_bit(slots.size()))
+            broken("the capacity is not a power of two of at least 16");
         std::size_t full = 0, deleted = 0;
+        std::unordered_set<Key> seen_keys;
+        seen_keys.reserve(std::min(count, slots.size()));
         for (std::size_t i = 0; i < slots.size(); ++i) {
-            if (ctrl[i] == kDeleted) ++deleted;
-            if (ctrl[i] < 0) continue;
+            if (ctrl[i] == kEmpty) continue;
+            if (ctrl[i] == kDeleted) {
+                ++deleted;
+                continue;
+            }
+            if (ctrl[i] < 0) broken("slot " + std::to_string(i) + " has an invalid control byte");
             ++full;
+            if (!seen_keys.insert(slots[i].key).second) broken("slot " + std::to_string(i) + " has a duplicate key");
             const std::uint64_t h = hash_key(slots[i].key, seed_);
             if (ctrl[i] != static_cast<std::int8_t>(h & 127)) broken("slot " + std::to_string(i) + " has a wrong H2");
             // Every group before the key's group in its probe sequence must have no empty slot.
@@ -108,7 +121,8 @@ public:
         }
         if (full != count) broken("count is not the number of full slots");
         if (deleted != tombstones) broken("tombstones is not the number of deleted slots");
-        if (growth_left != slots.size() - slots.size() / 8 - count - tombstones) broken("growth_left is wrong");
+        const std::size_t max_used = slots.size() - slots.size() / 8;
+        if (count + tombstones > max_used || growth_left != max_used - count - tombstones) broken("growth_left is wrong");
     }
 
     // The table, open for your code.

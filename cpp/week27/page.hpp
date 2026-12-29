@@ -56,29 +56,32 @@ struct SlottedPage {
     void compact();
 
     // The record of a slot, or an empty span if the slot is free or missing.
-    std::span<const std::byte> get(SlotId slot) const;
+    [[nodiscard]] std::span<const std::byte> get(SlotId slot) const;
 
-    std::uint16_t slot_count() const { return load16(0); }
-    std::uint16_t free_end() const { return load16(2); }
-    std::uint16_t garbage() const { return load16(4); }
-    std::size_t free_begin() const { return header_size + slot_size * slot_count(); }
+    [[nodiscard]] std::uint16_t slot_count() const { return load16(0); }
+    [[nodiscard]] std::uint16_t free_end() const { return load16(2); }
+    [[nodiscard]] std::uint16_t garbage() const { return load16(4); }
+    [[nodiscard]] std::size_t free_begin() const { return header_size + slot_size * slot_count(); }
     // The bytes that insert can use without compacting.
-    std::size_t free_space() const { return free_end() - free_begin(); }
+    [[nodiscard]] std::size_t free_space() const {
+        const std::size_t end = free_end(), beg = free_begin();
+        return end >= beg ? end - beg : 0;
+    }
 
     // Checks the format: the slots, the records and the header agree. Throws
     // std::logic_error with a message if something is wrong.
     void validate() const;
 
     // The 16-bit numbers of the page (memcpy: the page has no alignment rules).
-    std::uint16_t load16(std::size_t at) const {
+    [[nodiscard]] std::uint16_t load16(std::size_t at) const {
         std::uint16_t v;
         std::memcpy(&v, bytes + at, sizeof v);
         return v;
     }
     void store16(std::size_t at, std::uint16_t v) { std::memcpy(bytes + at, &v, sizeof v); }
     // Slot s: its offset is at byte 8 + 4s and its length at byte 10 + 4s.
-    std::uint16_t slot_offset(SlotId s) const { return load16(header_size + slot_size * s); }
-    std::uint16_t slot_length(SlotId s) const { return load16(header_size + slot_size * s + 2); }
+    [[nodiscard]] std::uint16_t slot_offset(SlotId s) const { return load16(header_size + slot_size * s); }
+    [[nodiscard]] std::uint16_t slot_length(SlotId s) const { return load16(header_size + slot_size * s + 2); }
 };
 
 }  // namespace w27

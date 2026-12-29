@@ -26,9 +26,9 @@ struct Item {
 // is bits 63-56 and byte 7 is bits 7-0. In this order, comparing the bytes one
 // by one gives the same result as comparing the keys as numbers.
 inline constexpr unsigned key_bytes = 8;
-constexpr std::uint8_t key_byte(Key key, unsigned i) { return static_cast<std::uint8_t>(key >> (56 - 8 * i)); }
+[[nodiscard]] constexpr std::uint8_t key_byte(Key key, unsigned i) { return static_cast<std::uint8_t>(key >> (56 - 8 * i)); }
 // The bits of the first d bytes of a key (d = 0 ... 8): key & prefix_mask(d).
-constexpr Key prefix_mask(unsigned d) { return d == 0 ? 0 : ~Key{0} << (64 - 8 * d); }
+[[nodiscard]] constexpr Key prefix_mask(unsigned d) { return d == 0 ? 0 : ~Key{0} << (64 - 8 * d); }
 
 // The kind of a node. Every node starts with its kind, so a child is a Node*,
 // and its kind tells what it really is.
@@ -87,11 +87,11 @@ struct Node256 : Inner {
 
 // The given parts (art.cpp). New nodes come from operator new, so that many
 // threads can make nodes at the same time (task 7).
-Leaf* new_leaf(Key key, Value value);
+[[nodiscard]] Leaf* new_leaf(Key key, Value value);
 // An inner node of the given kind without children (count 0). The bytes
 // after the first `depth` bytes of prefix must be 0. A Node48 starts with
 // no_child in all of index; the other arrays start with zeros.
-Inner* new_inner(Kind kind, unsigned depth, Key prefix);
+[[nodiscard]] Inner* new_inner(Kind kind, unsigned depth, Key prefix);
 // Adds a child to a node that has room for it. The byte must be larger than
 // the bytes of all children that the node has (bulk_build adds the children
 // in increasing order).
@@ -105,35 +105,35 @@ void free_tree(Node* n);
 // values, built from the top down: the root branches on the first byte where
 // the first and the last key differ, and so on. The tree of a set of keys is
 // always the same: inserting the same keys in any order gives this tree.
-Node* bulk_build_nodes(std::span<const Item> sorted);
+[[nodiscard]] Node* bulk_build_nodes(std::span<const Item> sorted);
 // Checks every rule of the comment above: kinds and counts, depths, prefixes,
 // the order of the bytes in Node4 and Node16, that every leaf is where its key
 // belongs, and that the tree has `count` leaves. Throws std::logic_error if not.
 void validate_tree(const Node* root, std::size_t count);
 // The tree as numbers, from the top down, children in the order of their bytes:
 // two trees have the same shape exactly when they have the same nodes.
-std::vector<std::uint64_t> shape(const Node* root);
+[[nodiscard]] std::vector<std::uint64_t> shape(const Node* root);
 
 struct Stats {
     std::size_t leaves = 0, node4 = 0, node16 = 0, node48 = 0, node256 = 0;
     std::size_t bytes = 0;  // sizeof of all nodes and leaves
     std::size_t max_depth = 0;  // the most inner nodes on a path from the root
 };
-Stats stats(const Node* root);
+[[nodiscard]] Stats stats(const Node* root);
 
 // The search inside a Node16. The tree is a template of the search, so that
 // the same code runs with these scalar loops and with your SIMD versions
 // (SimdSearch in simd_search.hpp, tasks 4 and 5).
 struct ScalarSearch {
     // The place i of byte b in n.keys[0 ... n.count - 1], or -1 if b is not there.
-    static int find16(const Node16& n, std::uint8_t b) {
+    [[nodiscard]] static int find16(const Node16& n, std::uint8_t b) {
         for (int i = 0; i < n.count; ++i)
             if (n.keys[i] >= b) return n.keys[i] == b ? i : -1;
         return -1;
     }
     // The number of keys among n.keys[0 ... n.count - 1] that are less than b:
     // the place where b belongs.
-    static int lower16(const Node16& n, std::uint8_t b) {
+    [[nodiscard]] static int lower16(const Node16& n, std::uint8_t b) {
         int i = 0;
         while (i < n.count && n.keys[i] < b) ++i;
         return i;
@@ -161,7 +161,7 @@ public:
     }
 
     // Task 1. The value of the key, or nothing.
-    std::optional<Value> find(Key key) const;
+    [[nodiscard]] std::optional<Value> find(Key key) const;
     // Task 2. Adds the key with its value and returns true, or replaces the
     // value of a key that is already there and returns false.
     bool insert(Key key, Value value);
@@ -169,7 +169,7 @@ public:
     // order of the keys (nothing if lo > hi).
     void scan(Key lo, Key hi, std::vector<Item>& out) const;
 
-    std::size_t size() const { return count; }
+    [[nodiscard]] std::size_t size() const { return count; }
     void validate() const { validate_tree(root, count); }
 
     Node* root = nullptr;  // nullptr: an empty tree; a Leaf: a tree of one key
@@ -178,7 +178,7 @@ public:
 
 // The tree of `sorted` (different keys in increasing order), see bulk_build_nodes.
 template <class Search>
-Art<Search> bulk_build(std::span<const Item> sorted) {
+[[nodiscard]] Art<Search> bulk_build(std::span<const Item> sorted) {
     return Art<Search>(bulk_build_nodes(sorted), sorted.size());
 }
 

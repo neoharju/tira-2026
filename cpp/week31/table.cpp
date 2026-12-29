@@ -65,6 +65,7 @@ std::string TableBuilder::finish() {
     put_u32(ib, crc32c(ib));
     out_ += ib;
     // The footer.
+    const std::size_t footer_start = out_.size();
     put_u64(out_, filter_offset);
     put_u64(out_, fb.size());
     put_u64(out_, index_offset);
@@ -72,6 +73,7 @@ std::string TableBuilder::finish() {
     put_u64(out_, count_);
     put_u64(out_, smallest_);
     put_u64(out_, table_magic);
+    put_u32(out_, crc32c(std::string_view(out_).substr(footer_start)));
     std::string table = std::move(out_);
     *this = TableBuilder(block_size_);
     return table;
@@ -98,10 +100,12 @@ Table Table::open(std::shared_ptr<const std::string> file) {
     if (!file) throw Corruption("no file");
     const std::string_view f = *file;
     if (f.size() < footer_size) throw Corruption("the file is too small for a footer");
-    const char* foot = f.data() + f.size() - footer_size;
+    const std::string_view foot_view = f.substr(f.size() - footer_size);
+    const char* foot = foot_view.data();
+    if (get_u64(foot + 48) != table_magic) throw Corruption("the magic number is wrong: this is not a table");
+    if (!crc_ok(foot_view)) throw Corruption("the crc of the footer is wrong");
     const std::uint64_t filter_offset = get_u64(foot), filter_size = get_u64(foot + 8);
     const std::uint64_t index_offset = get_u64(foot + 16), index_size = get_u64(foot + 24);
-    if (get_u64(foot + 48) != table_magic) throw Corruption("the magic number is wrong: this is not a table");
     // The parts must fill the file exactly: data | filter | index | footer.
     // Each check is written so that no sum can overflow.
     const std::uint64_t body = f.size() - footer_size;
@@ -133,6 +137,11 @@ Table Table::open(std::shared_ptr<const std::string> file) {
     std::memcpy(t.filter.blocks.data(), fb.data(), std::size_t{filter_blocks} * sizeof(BloomBlock));
     t.versions = get_u64(foot + 32);
     if ((blocks == 0) != (t.versions == 0)) throw Corruption("the count of versions does not match the blocks");
+    constexpr std::uint64_t min_entry_bytes = 17;  // key(8) + tag(8) + varint(>=1)
+    const std::uint64_t max_possible_versions =
+        blocks == 0 ? 0 : (filter_offset - std::uint64_t{blocks} * 8) / min_entry_bytes;
+    if (t.versions < blocks || t.versions > max_possible_versions)
+        throw Corruption("the count of versions in the footer does not fit the data section");
     t.smallest = blocks ? get_u64(foot + 40) : 0;
     t.largest = blocks ? t.index.back().last_key : 0;
     if (blocks > 0 && (t.smallest > t.largest || t.smallest > t.index.front().last_key))

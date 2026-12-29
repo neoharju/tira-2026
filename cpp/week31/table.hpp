@@ -38,11 +38,12 @@ namespace w31 {
 // the internal key of its last version, and where the block is in the table
 // (the size includes the trailer); then [count of data blocks: 4][crc: 4].
 //
-// The footer, the last 56 bytes:
+// The footer, the last 60 bytes:
 //   [filter offset: 8][filter size: 8][index offset: 8][index size: 8]
-//   [count of versions: 8][smallest key: 8][magic: 8]
+//   [count of versions: 8][smallest key: 8][magic: 8][crc: 4]
+// where crc = crc32c of the first 56 bytes of the footer.
 inline constexpr std::uint64_t table_magic = 0x3133572D41524954ULL;  // "TIRA-W31" in ASCII
-inline constexpr std::size_t footer_size = 56;
+inline constexpr std::size_t footer_size = 60;
 inline constexpr std::size_t index_entry_size = 28;
 
 // Writes a table. The versions must come in the internal order.
@@ -54,11 +55,11 @@ public:
     void add(Key key, Seq seq, Kind kind, std::string_view value);
     // The bytes of the data blocks so far: the finished blocks with their
     // trailers, and the versions of the block that is not finished yet.
-    std::size_t data_bytes() const { return out_.size() + block_.size(); }
-    std::size_t versions() const { return count_; }
-    bool empty() const { return count_ == 0; }
+    [[nodiscard]] std::size_t data_bytes() const { return out_.size() + block_.size(); }
+    [[nodiscard]] std::size_t versions() const { return count_; }
+    [[nodiscard]] bool empty() const { return count_ == 0; }
     // The table. The builder is empty again after this.
-    std::string finish();
+    [[nodiscard]] std::string finish();
 
 private:
     void end_block();
@@ -82,16 +83,17 @@ struct IndexEntry {
 // Reads one version from the start of `in` and removes its bytes from `in`.
 // Returns false if `in` ends inside the version, or its kind is not put or
 // del. `value` is a view into `in`.
-bool decode_entry(std::string_view& in, Key& key, Seq& seq, Kind& kind, std::string_view& value);
+[[nodiscard]] bool decode_entry(std::string_view& in, Key& key, Seq& seq, Kind& kind, std::string_view& value);
 
 // A table opened for reading.
 class Table {
 public:
-    // Opens a table. Checks the footer, the magic number, the crc of the
-    // filter and the index blocks, and that every offset and size in them is
-    // inside the file. Throws Corruption if something is wrong. The table
-    // shares the ownership of the bytes, so they live as long as the table.
-    static Table open(std::shared_ptr<const std::string> file);
+    // Opens a table. Checks the footer, its magic number and crc, the crc of
+    // the filter and the index blocks, and that every offset, size and count
+    // in them is inside the file. Throws Corruption if something is wrong. The
+    // table shares the ownership of the bytes, so they live as long as the
+    // table.
+    [[nodiscard]] static Table open(std::shared_ptr<const std::string> file);
 
     // Task 3. The newest version of key with seq <= snapshot in this table,
     // or nothing. Find the data block with a binary search on the index: the
@@ -99,13 +101,13 @@ public:
     // the internal order. Check the crc of the block, and search it. Throws
     // Corruption if the crc is wrong, or if the bytes of the block are not
     // `count` versions followed by the trailer.
-    std::optional<Lookup> get(Key key, Seq snapshot) const;
+    [[nodiscard]] std::optional<Lookup> get(Key key, Seq snapshot) const;
 
     // The filter: false means that the key is surely not in the table.
-    bool may_contain(Key key) const { return filter.may_contain(hash_key(key)); }
+    [[nodiscard]] bool may_contain(Key key) const { return filter.may_contain(hash_key(key)); }
     // The bytes of data block i, with its trailer.
-    std::string_view block(std::size_t i) const { return std::string_view(*file).substr(index[i].offset, index[i].size); }
-    std::size_t size() const { return file->size(); }
+    [[nodiscard]] std::string_view block(std::size_t i) const { return std::string_view(*file).substr(index[i].offset, index[i].size); }
+    [[nodiscard]] std::size_t size() const { return file->size(); }
 
     std::shared_ptr<const std::string> file;
     std::vector<IndexEntry> index;  // the index block, decoded
@@ -122,12 +124,12 @@ public:
     void seek_to_first() { load(0); }
     // Goes to the first version with a key >= key (with the index).
     void seek(Key key);
-    bool valid() const { return valid_; }
+    [[nodiscard]] bool valid() const { return valid_; }
     void next();
-    Key key() const { return key_; }
-    Seq seq() const { return seq_; }
-    Kind kind() const { return kind_; }
-    std::string_view value() const { return value_; }
+    [[nodiscard]] Key key() const { return key_; }
+    [[nodiscard]] Seq seq() const { return seq_; }
+    [[nodiscard]] Kind kind() const { return kind_; }
+    [[nodiscard]] std::string_view value() const { return value_; }
 
 private:
     void load(std::size_t block);
@@ -143,8 +145,8 @@ private:
 };
 
 // Makes a table of these versions (in the internal order) and opens it.
-Table make_table(std::span<const Entry> entries, std::size_t block_size = 4096);
+[[nodiscard]] Table make_table(std::span<const Entry> entries, std::size_t block_size = 4096);
 // All versions of a table, in order.
-std::vector<Entry> table_entries(const Table& t);
+[[nodiscard]] std::vector<Entry> table_entries(const Table& t);
 
 }  // namespace w31

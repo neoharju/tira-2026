@@ -38,12 +38,17 @@ struct Version {
     // stack would overflow.
     ~Version() {
         std::unique_ptr<Version> p = std::move(older);
-        while (p) p = std::move(p->older);
+        while (p) {
+            auto next = std::move(p->older);
+            p = std::move(next);
+        }
     }
 };
 
 // A transaction. Its snapshot is the newest commit timestamp when it began:
 // it sees the versions with commit <= snapshot, and its own pending versions.
+// Every transaction started with begin() must end with commit() or abort() so
+// its snapshot is removed from `active` and does not pin gc().
 struct Txn {
     TxnId id = 0;
     Ts snapshot = 0;
@@ -62,13 +67,13 @@ public:
     explicit MvccStore(std::size_t shards = 64);
 
     // Given. Starts a transaction: snapshot = last_commit.
-    Txn begin();
+    [[nodiscard]] Txn begin();
 
     // Task 4. The value of the key that the transaction sees: its own
     // pending version if it has one, otherwise the newest version with
     // commit <= snapshot. Nothing if there is no such version, or if it is a
     // delete.
-    std::optional<Value> get(const Txn& t, Key key);
+    [[nodiscard]] std::optional<Value> get(const Txn& t, Key key);
 
     // Task 5. Writes a value (put) or a delete (erase) as a pending version.
     // If the transaction has a pending version of the key already, change it.
@@ -100,21 +105,22 @@ public:
     std::size_t gc();
 
     // Given: the number of versions in all chains (for the tests).
-    std::size_t versions();
+    [[nodiscard]] std::size_t versions() const;
 
     // The state of the store, open for your code.
     struct alignas(64) Shard {
-        std::shared_mutex latch;
+        mutable std::shared_mutex latch;
         std::unordered_map<Key, std::unique_ptr<Version>> chains;  // the newest version of each key
     };
-    Shard& shard_of(Key key) { return *shards[(key * 0x9E3779B97F4A7C15ULL) >> 58 & (shards.size() - 1)]; }
+    [[nodiscard]] Shard& shard_of(Key key) { return *shards[(key * 0x9E3779B97F4A7C15ULL) >> 58 & (shards.size() - 1)]; }
+    [[nodiscard]] const Shard& shard_of(Key key) const { return *shards[(key * 0x9E3779B97F4A7C15ULL) >> 58 & (shards.size() - 1)]; }
     std::vector<std::unique_ptr<Shard>> shards;
 
-    std::shared_mutex commit_latch;  // begin takes it shared; commit exclusive
-    Ts last_commit = 0;              // the newest commit timestamp (under commit_latch)
+    alignas(64) mutable std::shared_mutex commit_latch;  // begin takes it shared; commit exclusive
+    Ts last_commit = 0;                                  // the newest commit timestamp (under commit_latch)
 
-    std::mutex active_mutex;          // protects the two fields below
-    std::multiset<Ts> active;         // the snapshots of the active transactions
+    alignas(64) mutable std::mutex active_mutex;         // protects the two fields below
+    std::multiset<Ts> active;                            // the snapshots of the active transactions
     TxnId next_txn = 0;
 
     // Given: ends a transaction (removes its snapshot from `active`). commit

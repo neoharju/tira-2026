@@ -31,13 +31,13 @@ public:
     Keys() = default;
     explicit Keys(std::size_t n, bool huge_pages = false);
 
-    std::size_t size() const { return n_; }
-    Key* data() { return p_.get(); }
-    const Key* data() const { return p_.get(); }
-    Key& operator[](std::size_t i) { return p_[i]; }
-    const Key& operator[](std::size_t i) const { return p_[i]; }
-    operator std::span<Key>() { return {data(), n_}; }
-    operator std::span<const Key>() const { return {data(), n_}; }
+    [[nodiscard]] std::size_t size() const { return n_; }
+    [[nodiscard]] Key* data() { return p_.get(); }
+    [[nodiscard]] const Key* data() const { return p_.get(); }
+    [[nodiscard]] Key& operator[](std::size_t i) { return p_[i]; }
+    [[nodiscard]] const Key& operator[](std::size_t i) const { return p_[i]; }
+    [[nodiscard]] operator std::span<Key>() { return {data(), n_}; }
+    [[nodiscard]] operator std::span<const Key>() const { return {data(), n_}; }
     friend bool operator==(const Keys& a, const Keys& b);
 
 private:
@@ -45,13 +45,15 @@ private:
     std::size_t n_ = 0;
 };
 
+[[nodiscard]] bool operator==(const Keys& a, const Keys& b);
+
 // n different sorted keys: from a random start, every key is 1 to 15 larger
 // than the one before. n must be at most 2^27, so that the keys stay below none.
-std::vector<Key> sorted_keys(std::size_t n, std::uint64_t seed);
+[[nodiscard]] std::vector<Key> sorted_keys(std::size_t n, std::uint64_t seed);
 
 // `count` random queries from 10 below the smallest key to 10 above the
 // largest: some are keys, most are not.
-std::vector<Key> random_queries(std::span<const Key> sorted, std::size_t count, std::uint64_t seed);
+[[nodiscard]] std::vector<Key> random_queries(std::span<const Key> sorted, std::size_t count, std::uint64_t seed);
 
 // The static B+ tree of tasks 3, 4, 5, 7 and 8, with nodes of B = 16 keys
 // (64 bytes, one cache line).
@@ -72,13 +74,13 @@ struct StaticBTree {
     std::vector<std::size_t> start;  // start[j]: the first node of level j in keys
     Keys keys;                       // 16 keys per node
 
-    std::size_t levels() const { return nodes.size(); }
-    Key* node(std::size_t level, std::size_t t) { return keys.data() + (start[level] + t) * B; }
-    const Key* node(std::size_t level, std::size_t t) const { return keys.data() + (start[level] + t) * B; }
+    [[nodiscard]] std::size_t levels() const { return nodes.size(); }
+    [[nodiscard]] Key* node(std::size_t level, std::size_t t) { return keys.data() + (start[level] + t) * B; }
+    [[nodiscard]] const Key* node(std::size_t level, std::size_t t) const { return keys.data() + (start[level] + t) * B; }
 };
 
 // The shape of the tree for n keys: n, nodes and start, and the keys
 // allocated but not written. Your builds fill in the keys.
-StaticBTree static_btree_shape(std::size_t n, bool huge_pages = false);
+[[nodiscard]] StaticBTree static_btree_shape(std::size_t n, bool huge_pages = false);
 
 }  // namespace w25

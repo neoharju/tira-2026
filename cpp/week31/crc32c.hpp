@@ -15,11 +15,11 @@ namespace w31 {
 // Task 4. With the crc32 instruction of SSE4.2 (_mm_crc32_u64 and friends).
 // Now it calls the baseline. The log (task 1) and the tables (tasks 3, 5
 // and 8) call this function.
-std::uint32_t crc32c(std::string_view data, std::uint32_t crc = 0);
+[[nodiscard]] std::uint32_t crc32c(std::string_view data, std::uint32_t crc = 0);
 
 namespace baseline {
 // One byte at a time with a table of 256 entries (Sarwate, 1988).
-std::uint32_t crc32c(std::string_view data, std::uint32_t crc = 0);
+[[nodiscard]] std::uint32_t crc32c(std::string_view data, std::uint32_t crc = 0);
 }  // namespace baseline
 
 }  // namespace w31

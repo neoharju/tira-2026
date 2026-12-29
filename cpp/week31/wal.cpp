@@ -24,6 +24,7 @@ bool decode_batch(std::string_view in, std::vector<Entry>& ops) {
     if (in.size() < 12) return false;
     const Seq first = get_u64(in.data());
     const std::uint32_t count = get_u32(in.data() + 8);
+    if (first > max_seq || (count > 0 && static_cast<Seq>(count - 1) > max_seq - first)) return false;
     in.remove_prefix(12);
     std::vector<Entry> got;
     for (std::uint32_t i = 0; i < count; ++i) {

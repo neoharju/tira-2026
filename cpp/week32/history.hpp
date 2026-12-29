@@ -43,6 +43,6 @@ using History = std::vector<TxnRecord>;
 //     overlap: if A.commit < B.commit, then A.commit <= B.snapshot.
 // Returns nothing if the history follows the rules, and otherwise a short
 // description of the first problem that it finds.
-std::optional<std::string> check_history(const History& h);
+[[nodiscard]] std::optional<std::string> check_history(const History& h);
 
 }  // namespace w32

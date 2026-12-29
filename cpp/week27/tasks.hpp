@@ -29,8 +29,8 @@ public:
     explicit LruReplacer(std::size_t frames);
     void record_access(FrameId frame);
     void set_evictable(FrameId frame, bool evictable);
-    std::optional<FrameId> evict();
-    std::size_t size() const { return count_; }
+    [[nodiscard]] std::optional<FrameId> evict();
+    [[nodiscard]] std::size_t size() const { return count_; }
 
 private:
     void unlink(FrameId f);

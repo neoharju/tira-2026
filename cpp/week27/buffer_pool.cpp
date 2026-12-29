@@ -1,6 +1,7 @@
 // The given parts of the disk and the buffer pool.
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <stdexcept>
 #include <type_traits>
@@ -21,13 +22,13 @@ PageId Disk::allocate() {
 }
 
 void Disk::read(PageId page, std::byte* to) {
-    if (page >= next_.load()) throw std::out_of_range("Disk::read: the page was not allocated");
+    if (page >= next_.load(std::memory_order_acquire)) throw std::out_of_range("Disk::read: the page was not allocated");
     std::memcpy(to, data_[page].bytes, page_size);
     reads_.fetch_add(1, std::memory_order_relaxed);
 }
 
 void Disk::write(PageId page, const std::byte* from) {
-    if (page >= next_.load()) throw std::out_of_range("Disk::write: the page was not allocated");
+    if (page >= next_.load(std::memory_order_acquire)) throw std::out_of_range("Disk::write: the page was not allocated");
     std::memcpy(data_[page].bytes, from, page_size);
     writes_.fetch_add(1, std::memory_order_relaxed);
 }
@@ -41,7 +42,12 @@ BufferPool::BufferPool(std::size_t frames, Disk& d)
 FrameId BufferPool::frame_of(const std::byte* data) const {
     static_assert(std::is_standard_layout_v<Buffer> && offsetof(Buffer, bytes) == 0);
     if (buffers.empty() || !data) throw std::out_of_range("BufferPool::frame_of: no frame for pointer");
-    return static_cast<FrameId>(reinterpret_cast<const Buffer*>(data) - buffers.data());
+    const auto base = reinterpret_cast<std::uintptr_t>(buffers.data());
+    const auto addr = reinterpret_cast<std::uintptr_t>(data);
+    const auto total_bytes = buffers.size() * sizeof(Buffer);
+    if (addr < base || addr - base >= total_bytes || (addr - base) % sizeof(Buffer) != 0)
+        throw std::out_of_range("BufferPool::frame_of: pointer is not a frame start");
+    return static_cast<FrameId>((addr - base) / sizeof(Buffer));
 }
 
 std::uint32_t BufferPool::pin_count(PageId page) const {

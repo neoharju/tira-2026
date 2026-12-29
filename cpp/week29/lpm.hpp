@@ -28,8 +28,8 @@ class BinaryTrie {
 public:
     explicit BinaryTrie(std::span<const Route> routes);
     // The hop of the longest prefix that matches the address, or no_route.
-    Hop lookup(std::uint32_t address) const;
-    std::size_t bytes() const { return nodes.size() * sizeof(TrieNode); }
+    [[nodiscard]] Hop lookup(std::uint32_t address) const;
+    [[nodiscard]] std::size_t bytes() const { return nodes.size() * sizeof(TrieNode); }
 
 private:
     struct TrieNode {
@@ -53,8 +53,8 @@ inline constexpr std::uint32_t group_bit = 0x8000'0000;
 class Lpm {
 public:
     explicit Lpm(std::span<const Route> routes);
-    Hop lookup(std::uint32_t address) const;
-    std::size_t bytes() const { return (tbl24.size() + tbl8.size()) * sizeof(std::uint32_t); }
+    [[nodiscard]] Hop lookup(std::uint32_t address) const;
+    [[nodiscard]] std::size_t bytes() const { return (tbl24.size() + tbl8.size()) * sizeof(std::uint32_t); }
 
     std::vector<std::uint32_t> tbl24;
     std::vector<Hop> tbl8;
@@ -63,11 +63,11 @@ public:
 // n different routes whose lengths follow the global IPv4 BGP table of 2025
 // (about 60 % of the routes are /24), plus a few longer prefixes as in the
 // table of a provider's own network. The prefixes are in 1.0.0.0-223.255.255.255.
-std::vector<Route> bgp_like_table(std::size_t n, std::uint64_t seed);
+[[nodiscard]] std::vector<Route> bgp_like_table(std::size_t n, std::uint64_t seed);
 // The routes of a text file with one route per line, "a.b.c.d/length AS"
 // (tools/download_bgp.sh); lines of another form are skipped.
-std::vector<Route> read_table(const std::string& path);
+[[nodiscard]] std::vector<Route> read_table(const std::string& path);
 // n addresses to look up: 90 % inside the prefix of a random route, 10 % random.
-std::vector<std::uint32_t> lookup_addresses(std::span<const Route> routes, std::size_t n, std::uint64_t seed);
+[[nodiscard]] std::vector<std::uint32_t> lookup_addresses(std::span<const Route> routes, std::size_t n, std::uint64_t seed);
 
 }  // namespace w29

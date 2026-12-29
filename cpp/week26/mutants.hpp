@@ -32,7 +32,7 @@ public:
         v.erase(it);
         return true;
     }
-    std::optional<Value> find(Key key) const {
+    [[nodiscard]] std::optional<Value> find(Key key) const {
         const auto it = lower(key);
         if (it == v.end() || it->first != key) return std::nullopt;
         return it->second;
@@ -40,7 +40,7 @@ public:
     void scan(Key lo, Key hi, std::vector<std::pair<Key, Value>>& out) const {
         for (auto it = lower(lo); it != v.end() && it->first <= hi; ++it) out.push_back(*it);
     }
-    std::size_t size() const { return v.size(); }
+    [[nodiscard]] std::size_t size() const { return v.size(); }
     void validate() const {
         for (std::size_t i = 1; i < v.size(); ++i)
             if (v[i - 1].first >= v[i].first) throw std::logic_error("SortedVectorMap: keys out of order");
@@ -92,7 +92,7 @@ struct MutantSizeCountsReplace : SortedVectorMap {
         inserts -= erased;
         return erased;
     }
-    std::size_t size() const { return inserts; }
+    [[nodiscard]] std::size_t size() const { return inserts; }
     std::size_t inserts = 0;
 };
 
@@ -125,7 +125,7 @@ struct MutantSignedOrder : SortedVectorMap {
         v.erase(it);
         return true;
     }
-    std::optional<Value> find(Key key) const {
+    [[nodiscard]] std::optional<Value> find(Key key) const {
         const auto it = std::lower_bound(v.begin(), v.end(), key, before);
         if (it == v.end() || it->first != key) return std::nullopt;
         return it->second;
@@ -138,7 +138,7 @@ struct MutantSignedOrder : SortedVectorMap {
 
 // Bug: find misses the smallest key of the map.
 struct MutantFindMissesFirst : SortedVectorMap {
-    std::optional<Value> find(Key key) const {
+    [[nodiscard]] std::optional<Value> find(Key key) const {
         if (!v.empty() && v.front().first == key) return std::nullopt;
         return SortedVectorMap::find(key);
     }

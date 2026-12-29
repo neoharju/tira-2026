@@ -10,15 +10,30 @@
 
 namespace w31 {
 
-Lsm::Lsm(LsmOptions options) : levels(static_cast<std::size_t>(options.levels)), opt_(options), compact_pointer_(levels.size(), 0) {}
+Lsm::Lsm(LsmOptions options) : opt_(options) {
+    if (options.levels < 2) throw std::invalid_argument("Lsm: levels must be at least 2");
+    if (options.level0_files == 0) throw std::invalid_argument("Lsm: level0_files must be at least 1");
+    if (options.level1_bytes == 0) throw std::invalid_argument("Lsm: level1_bytes must be at least 1");
+    levels.resize(static_cast<std::size_t>(options.levels));
+    compact_pointer_.assign(levels.size(), 0);
+}
 
 void Lsm::write(Key key, Kind kind, std::string_view value) {
-    const Entry op{key, ++last_seq_, kind, std::string(value)};
+    const Seq seq = ++last_seq_;
+    batch_buf_.clear();
+    put_u64(batch_buf_, seq);
+    put_u32(batch_buf_, 1);
+    batch_buf_.push_back(static_cast<char>(kind));
+    put_u64(batch_buf_, key);
+    if (kind == Kind::put) {
+        put_varint32(batch_buf_, static_cast<std::uint32_t>(value.size()));
+        batch_buf_ += value;
+    }
     const std::size_t before = log_.size();
-    append_record(log_, encode_batch(op.seq, std::span(&op, 1)));  // first the log...
+    append_record(log_, batch_buf_);  // first the log...
     stats_.log_bytes += log_.size() - before;
     stats_.user_bytes += 8 + value.size();
-    mem_.add(key, op.seq, kind, value);  // ...then the memtable
+    mem_.add(key, seq, kind, value);  // ...then the memtable
     if (mem_.bytes() >= opt_.memtable_bytes) flush();
 }
 

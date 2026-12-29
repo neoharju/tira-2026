@@ -33,7 +33,7 @@ struct StressOptions {
 //   store.abort(t);
 //   store.gc();
 template <class Store>
-std::optional<std::string> stress(Store& store, const StressOptions& options) {
+[[nodiscard]] std::optional<std::string> stress(Store& store, const StressOptions& options) {
     (void)store;  // TODO
     (void)options;
     return std::nullopt;

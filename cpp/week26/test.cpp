@@ -15,6 +15,7 @@
 #include "mutants.hpp"
 #include "task5_fuzz.hpp"
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w26;
@@ -156,27 +157,55 @@ TEST_CASE("task3 scan") {
 }
 
 TEST_CASE("task4 erase from trees made by bulk_load") {
-    for (std::size_t n : tree_sizes) {
-        const Pairs pairs = random_pairs(n, n + 4);
-        BPlusTree t = bulk_load(pairs);
-        std::map<Key, Value> want(pairs.begin(), pairs.end());
-        std::vector<Key> order;
-        for (const auto& [k, v] : pairs) order.push_back(k), order.push_back(k + 1);  // also keys that are not there
-        std::mt19937_64 rng(n);
-        std::ranges::shuffle(order, rng);
-        bool results = true;
-        for (std::size_t i = 0; i < order.size(); ++i) {
-            results = results && t.erase(order[i]) == (want.erase(order[i]) == 1);
-            if (i % 997 == 0 || i + 1 == order.size() || order.size() < 300) {
-                check_valid(t);
-                if (i % 9973 == 0) CHECK(contents(t) == contents(want));
+    SUBCASE("random erases") {
+        for (std::size_t n : tree_sizes) {
+            const Pairs pairs = random_pairs(n, n + 4);
+            BPlusTree t = bulk_load(pairs);
+            std::map<Key, Value> want(pairs.begin(), pairs.end());
+            std::vector<Key> order;
+            for (const auto& [k, v] : pairs) order.push_back(k), order.push_back(k + 1);  // also keys that are not there
+            std::mt19937_64 rng(n);
+            std::ranges::shuffle(order, rng);
+            bool results = true;
+            for (std::size_t i = 0; i < order.size(); ++i) {
+                results = results && t.erase(order[i]) == (want.erase(order[i]) == 1);
+                if (i % 997 == 0 || i + 1 == order.size() || order.size() < 300) {
+                    check_valid(t);
+                    if (i % 9973 == 0) CHECK(contents(t) == contents(want));
+                }
             }
+            INFO("n = " << n);
+            CHECK_MESSAGE(results, "erase returned a wrong result");
+            CHECK(t.size() == 0);
+            CHECK(t.height == 1);
+            CHECK(contents(t).empty());
         }
-        INFO("n = " << n);
-        CHECK_MESSAGE(results, "erase returned a wrong result");
-        CHECK(t.size() == 0);
-        CHECK(t.height == 1);
-        CHECK(contents(t).empty());
+    }
+    SUBCASE("validate rejects duplicate free pages and inner upper-bound violations") {
+        BPlusTree t = bulk_load(random_pairs(5000, 99));
+        check_valid(t);
+        const PageId unused_leaf = t.new_leaf();
+        t.free_leaf(unused_leaf);
+        check_valid(t);
+        t.free_leaf(unused_leaf);  // double-free
+        CHECK_THROWS_AS(t.validate(), std::logic_error);
+        t.free_leaves.pop_back();
+        check_valid(t);
+
+        const PageId unused_inner = t.new_inner();
+        t.free_inner(unused_inner);
+        t.free_inner(unused_inner);  // double-free
+        CHECK_THROWS_AS(t.validate(), std::logic_error);
+        t.free_inners.pop_back();
+        check_valid(t);
+
+        // Height-3 tree: corrupt a non-root inner node's separator to >= parent upper bound.
+        REQUIRE(t.height == 3);
+        const PageId child_inner = t.inners[t.root].children[0];
+        const Key high = t.inners[t.root].keys[0];
+        Inner& inner = t.inners[child_inner];
+        inner.keys[inner.count - 1] = high;
+        CHECK_THROWS_AS(t.validate(), std::logic_error);
     }
 }
 
@@ -271,16 +300,13 @@ TEST_CASE("task7 node search with AVX-512") {
 }
 
 TEST_CASE("task8 parallel bulk load") {
-    const int threads = omp_get_max_threads();
-    for (int th : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(th);
+    tira::test::with_thread_counts([&] {
         for (std::size_t n : tree_sizes) {
             const Pairs pairs = random_pairs(n, n + 8);
             const BPlusTree got = bulk_load_parallel(pairs);
-            INFO("threads = " << th << ", n = " << n);
+            INFO("n = " << n);
             CHECK(same_pages(got, bulk_load(pairs)));
             check_valid(got);
         }
-    }
-    omp_set_num_threads(threads);
+    });
 }

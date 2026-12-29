@@ -7,10 +7,13 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <latch>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <random>
 #include <set>
+#include <shared_mutex>
 #include <thread>
 #include <tuple>
 #include <vector>
@@ -163,7 +166,9 @@ TEST_CASE("task1 find and scan with latch coupling") {
                                     evens += out[q].first % 2 == 0;
                                 }
                                 const Key top = std::min(hi, n - 1);
-                                const std::size_t want = static_cast<std::size_t>((top - top % 2 - (lo + lo % 2)) / 2 + 1);
+                                const Key lo_even = lo + lo % 2;
+                                const Key top_even = top - top % 2;
+                                const std::size_t want = lo_even > top_even ? 0 : static_cast<std::size_t>((top_even - lo_even) / 2 + 1);
                                 if (!ok || evens != want) ++bad;
                             }
                         }
@@ -251,12 +256,19 @@ TEST_CASE("task2 insert with latch coupling") {
         Node* leaf = first->children[0];
         const Key a = leaf->keys[0];                // a key in the first leaf
         const Key b = last->children[0]->keys[0];  // a key under the last level-1 node
-        leaf->latch.lock();  // the test holds the first leaf: the insert of `a` must wait for it
-        std::jthread tb;
-        std::jthread ta([&] { t.insert(a, 5); });
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));  // `a` waits at the leaf now
-        const bool passed = finishes([&] { t.insert(b, 6); }, tb);
-        leaf->latch.unlock();
+        std::latch started(1);
+        std::jthread ta, tb;
+        bool passed = false;
+        {
+            std::unique_lock hold(leaf->latch);  // the test holds the first leaf: the insert of `a` must wait for it
+            ta = std::jthread([&] {
+                started.count_down();
+                t.insert(a, 5);
+            });
+            started.wait();
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));  // `a` waits at the leaf now
+            passed = finishes([&] { t.insert(b, 6); }, tb);
+        }
         ta.join();
         tb.join();
         CHECK_MESSAGE(passed, "while one insert waited for a leaf, an insert under another level-1 node could not finish: release the latches above a safe node");
@@ -319,13 +331,14 @@ TEST_CASE("task3 optimistic insert and erase") {
         REQUIRE(leaf->count < t.capacity);
         const Key a = leaf->keys[0], fresh = leaf->keys[0] + 1;  // `fresh` belongs in the same leaf
         REQUIRE(leaf_of(t, fresh) == leaf);
-        t.root_latch.lock_shared();  // a long reader holds root_latch and the root, shared
-        t.root->latch.lock_shared();
         std::jthread ti, te;
-        const bool inserted = finishes([&] { t.insert_optimistic(fresh, 7); }, ti);
-        const bool erased = finishes([&] { t.erase(a); }, te);
-        t.root->latch.unlock_shared();
-        t.root_latch.unlock_shared();
+        bool inserted = false, erased = false;
+        {
+            std::shared_lock hold_root_latch(t.root_latch);  // a long reader holds root_latch and the root, shared
+            std::shared_lock hold_root(t.root->latch);
+            inserted = finishes([&] { t.insert_optimistic(fresh, 7); }, ti);
+            erased = finishes([&] { t.erase(a); }, te);
+        }
         ti.join();
         te.join();
         CHECK_MESSAGE(inserted, "insert_optimistic waited for a reader of the root: it should take only shared latches above the leaf");
@@ -337,6 +350,15 @@ TEST_CASE("task3 optimistic insert and erase") {
 }
 
 TEST_CASE("task4 snapshot reads") {
+    SUBCASE("long version chain destroys iteratively without UB") {
+        std::unique_ptr<Version> head;
+        for (Ts c = 1; c <= 2000; ++c) {
+            head = std::make_unique<Version>(c, false, c, std::move(head));
+            head->commit = c;
+        }
+        CHECK(head->value == 2000);
+        head.reset();
+    }
     SUBCASE("a chain made by hand") {
         MvccStore s;
         // newest first: pending by txn 9; a delete at 8; 10 at 4; 5 at 2
@@ -391,11 +413,16 @@ TEST_CASE("task5 writes, commits and aborts") {
         CHECK(s.erase(c, 1));
         CHECK(!s.get(c, 1));
         CHECK(s.commit(c) == 2);
-        CHECK(!s.get(s.begin(), 1));
+        {
+            Txn r = s.begin();
+            CHECK(!s.get(r, 1));
+            s.abort(r);
+        }
         CHECK(!s.put(b, 1, 99));  // a newer version committed after b's snapshot
         s.abort(b);
         Txn d = s.begin();
         CHECK(s.commit(d) == 3);  // a transaction without writes gets a timestamp too
+        CHECK(s.active.empty());
     }
     SUBCASE("first updater wins") {
         MvccStore s;
@@ -406,8 +433,13 @@ TEST_CASE("task5 writes, commits and aborts") {
         CHECK(s.put(a, 5, 3));  // a changes its own version
         s.abort(b);
         s.commit(a);
-        CHECK(s.get(s.begin(), 5) == 3);
+        {
+            Txn r = s.begin();
+            CHECK(s.get(r, 5) == 3);
+            s.abort(r);
+        }
         CHECK(s.versions() == 1);
+        CHECK(s.active.empty());
     }
     SUBCASE("abort removes the pending versions") {
         MvccStore s;

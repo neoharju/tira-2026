@@ -76,12 +76,10 @@ void new_round(Round& r, std::uint64_t seed, bool with_maps = true) {
     }
 }
 
-double tree_find_seconds(const BPlusTree& t) {
-    return tira::seconds([&] {
-        Value s = 0;
-        for (Key k : shuffled()) s ^= *t.find(k);
-        tira::keep(s);
-    });
+void run_tree_finds(const BPlusTree& t) {
+    Value s = 0;
+    for (Key k : shuffled()) s ^= *t.find(k);
+    tira::keep(s);
 }
 
 bool bench_find() {
@@ -282,10 +280,10 @@ void tree_with(NodeSearch f, std::string_view name) {
         std::println("      (your find of task 1 does not work yet, so the tree is not timed)");
         return;
     }
-    auto t = tira::compare([] { tira::keep(tree_find_seconds(loaded())); },
+    auto t = tira::compare([] { run_tree_finds(loaded()); },
                            [&] {
                                node_search = f;
-                               tira::keep(tree_find_seconds(loaded()));
+                               run_tree_finds(loaded());
                                node_search = old;
                            },
                            5);

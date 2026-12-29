@@ -93,6 +93,27 @@ TEST_CASE("task1 slotted page") {
         const std::vector<std::byte> big(SlottedPage::max_record + 1, std::byte{3});
         CHECK_FALSE(p.insert(big).has_value());
     }
+    SUBCASE("corrupt page bounds checks") {
+        SlottedPage p;
+        // Corrupt slot_count past the end of the 4096-byte page (max 1022 slots).
+        p.store16(0, 2000);
+        CHECK(p.get(1500).empty());
+        CHECK(p.free_space() == 0);
+        CHECK_THROWS_AS(p.validate(), std::logic_error);
+
+        // Corrupt slot offset/length past page_size and free_end < free_begin.
+        SlottedPage q;
+        q.store16(0, 1);
+        q.store16(2, 4);  // free_end < free_begin (12)
+        CHECK(q.free_space() == 0);
+        q.store16(SlottedPage::header_size, static_cast<std::uint16_t>(page_size + 10));
+        q.store16(SlottedPage::header_size + 2, 16);
+        CHECK(q.get(0).empty());
+        q.store16(SlottedPage::header_size, static_cast<std::uint16_t>(page_size - 4));
+        q.store16(SlottedPage::header_size + 2, 16);  // offset + length > page_size
+        CHECK(q.get(0).empty());
+        CHECK_THROWS_AS(q.validate(), std::logic_error);
+    }
     SUBCASE("a record of max_record bytes fills an empty page") {
         SlottedPage p;
         const std::vector<std::byte> r(SlottedPage::max_record, std::byte{9});
@@ -223,6 +244,17 @@ TEST_CASE("task2 CLOCK replacement") {
 }
 
 TEST_CASE("task3 buffer pool") {
+    SUBCASE("frame_of validates frame pointers") {
+        Disk disk(4);
+        BufferPool pool(2, disk);
+        CHECK(pool.frame_of(pool.frame_data(0)) == FrameId{0});
+        CHECK(pool.frame_of(pool.frame_data(1)) == FrameId{1});
+        CHECK_THROWS_AS((void)pool.frame_of(nullptr), std::out_of_range);
+        CHECK_THROWS_AS((void)pool.frame_of(pool.frame_data(0) + 1), std::out_of_range);
+        CHECK_THROWS_AS((void)pool.frame_of(pool.frame_data(1) + page_size), std::out_of_range);
+        BufferPool other(1, disk);
+        CHECK_THROWS_AS((void)pool.frame_of(other.frame_data(0)), std::out_of_range);
+    }
     SUBCASE("hits, misses, pins and dirty pages") {
         Disk disk(10);
         for (int i = 0; i < 4; ++i) disk.allocate();
@@ -355,6 +387,12 @@ TEST_CASE("task4 frequency sketch") {
 }
 
 TEST_CASE("task5 W-TinyLFU") {
+    SUBCASE("zero-capacity LRU baseline does not crash") {
+        baseline::LruCache empty(0);
+        CHECK_FALSE(empty.access(1));
+        CHECK_FALSE(empty.contains(1));
+        CHECK(empty.size() == 0);
+    }
     SUBCASE("a hit is a key in the cache, and the cache never grows too large") {
         for (const std::size_t capacity : {2, 3, 50, 101, 1000}) {
             WTinyLfu<ExactSketch> cache(capacity);

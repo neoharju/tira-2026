@@ -11,7 +11,7 @@
 
 namespace w29 {
 
-inline int lower16_sse(const Node16& n, std::uint8_t b) {
+[[nodiscard]] inline int lower16_sse(const Node16& n, std::uint8_t b) {
     return ScalarSearch::lower16(n, b);  // TODO
 }
 

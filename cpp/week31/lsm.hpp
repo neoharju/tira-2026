@@ -41,7 +41,7 @@ struct LsmStats {
     std::uint64_t table_gets = 0;    // calls of Table::get: each reads a data block
     std::uint64_t filter_skips = 0;  // tables that a filter said "no" for
     // Bytes written to the disk per byte that the user wrote.
-    double write_amplification() const {
+    [[nodiscard]] double write_amplification() const {
         return user_bytes ? static_cast<double>(log_bytes + flush_bytes + compaction_bytes) / static_cast<double>(user_bytes) : 0.0;
     }
 };
@@ -53,11 +53,11 @@ public:
     void put(Key key, std::string_view value);
     void del(Key key);
     // The value of the key, as a reader with this snapshot sees it.
-    std::optional<std::string> get(Key key, Seq snapshot = max_seq);
+    [[nodiscard]] std::optional<std::string> get(Key key, Seq snapshot = max_seq);
 
     // A snapshot: the reads with it see exactly the writes made before it.
     // Compactions keep the versions that a live snapshot can see.
-    Seq snapshot();
+    [[nodiscard]] Seq snapshot();
     void release(Seq snapshot);
 
     // Writes the memtable to a new table of level 0, and compacts if needed.
@@ -66,10 +66,10 @@ public:
     // which a real store would read from its file.
     void crash_and_recover();
 
-    const LsmStats& stats() const { return stats_; }
-    std::size_t table_bytes() const;  // the bytes of all tables
+    [[nodiscard]] const LsmStats& stats() const { return stats_; }
+    [[nodiscard]] std::size_t table_bytes() const;  // the bytes of all tables
     // The number of tables on each level, for example "5 3 12 0".
-    std::string shape() const;
+    [[nodiscard]] std::string shape() const;
     // Checks that the tables of levels 1, 2, ... are sorted by key and do not
     // overlap. Throws std::logic_error if not.
     void validate() const;
@@ -89,7 +89,8 @@ private:
     LsmOptions opt_;
     LsmStats stats_;
     MemTable mem_;
-    std::string log_;  // the write-ahead log of the memtable
+    std::string log_;        // the write-ahead log of the memtable
+    std::string batch_buf_;  // reusable scratch buffer for single-op WAL encoding
     Seq last_seq_ = 0;
     std::uint64_t next_file_ = 1;
     std::multiset<Seq> snapshots_;

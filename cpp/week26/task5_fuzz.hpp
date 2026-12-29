@@ -22,7 +22,7 @@
 namespace w26 {
 
 template <class Map>
-bool differential(std::span<const std::uint8_t> input, Map& map) {
+[[nodiscard]] bool differential(std::span<const std::uint8_t> input, Map& map) {
     std::map<Key, Value> model;
     (void)input;  // TODO
     (void)map;
