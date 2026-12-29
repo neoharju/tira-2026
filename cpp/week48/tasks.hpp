@@ -27,13 +27,15 @@ namespace w48 {
 // Task 1. Sends the array `data`, which is in pinned memory of the host, through a kernel in parts of `part` values (the last part can be
 // smaller), and writes the results to the same places of `data`. work(stream, values, first) puts the kernel for one part into the stream.
 // It changes the values of the part in the memory of the GPU, and `first` is the place of its first value in the whole array. The function
-// may use the memory for three parts on the GPU, and it returns when everything is done.
+// may use the memory for three parts on the GPU (allocated with stream-ordered buffers such as cuda::make_device_buffer), and it returns
+// when everything is done.
 using Work = void (*)(cuda::stream_ref stream, span<float> values, std::size_t first);
 void process(cuda::device_ref device, span<float> data, std::size_t part, Work work);
 
 // Task 2. Writes `keys` in sorted order to `sorted`. Both arrays have the same size and are in pinned memory of the host. The function may
-// use at most `memory` bytes of the GPU (at least 4 MB), and the keys can be a lot larger than this. It may change the array `keys`, for
-// example to keep the sorted runs there, but it has no other memory of this size on the host. It returns when everything is done.
+// use at most `memory` bytes of the GPU (at least 4 MB, allocated with stream-ordered buffers such as cuda::make_device_buffer), and the
+// keys can be a lot larger than this. It may change the array `keys`, for example to keep the sorted runs there, but it has no other memory
+// of this size on the host. It returns when everything is done.
 void sort_large(cuda::device_ref device, span<std::uint32_t> keys, span<std::uint32_t> sorted, std::size_t memory);
 
 // A plate of metal that is divided by rows. The arrays of GPU g have rows[g] + 2 rows with `width` values. The first one is a copy of the
@@ -76,12 +78,12 @@ struct Message {
 
 // Task 8. The messages that bring `bytes` bytes (at least 1) from GPU 0 to all others as fast as possible in the model of `link`. A GPU sends
 // its messages in the order of the plan, and it receives them in this order.
-std::vector<Message> plan_broadcast(int gpus, std::size_t bytes, Link link);
+[[nodiscard]] std::vector<Message> plan_broadcast(int gpus, std::size_t bytes, Link link);
 
 // The time of such a plan in the model. A message starts when its GPU has all bytes of the message and has sent all its earlier messages,
 // and when the other GPU has received all its earlier ones. The function throws an exception if one of the GPUs doesn't get all bytes, or
 // if it sends bytes that no earlier message has brought to it.
-double plan_seconds(int gpus, std::size_t bytes, Link link, const std::vector<Message>& plan);
+[[nodiscard]] double plan_seconds(int gpus, std::size_t bytes, Link link, const std::vector<Message>& plan);
 
 // Simple versions for comparison (baseline.cu). The benchmarks compare your speed with them.
 namespace baseline {
@@ -108,7 +110,7 @@ void kmeans(Gpus& gpus, const Communicators& communicators, const Parts& pixels,
 void sort_keys(Gpus& gpus, const Parts& keys);
 
 // GPU 0 sends everything to one GPU after the other.
-std::vector<Message> plan_broadcast(int gpus, std::size_t bytes, Link link);
+[[nodiscard]] std::vector<Message> plan_broadcast(int gpus, std::size_t bytes, Link link);
 
 }  // namespace baseline
 

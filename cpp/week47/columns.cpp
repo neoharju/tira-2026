@@ -54,6 +54,7 @@ GpuStrings to_gpu(cuda::stream_ref stream, const std::vector<std::string>& strin
 std::vector<std::string> to_host(cuda::stream_ref stream, const GpuStrings& strings) {
     const auto offsets = tira::to_host(stream, strings.offsets);
     const auto chars = tira::to_host(stream, strings.chars);
+    if (offsets.empty()) return {};
     std::vector<std::string> all(offsets.size() - 1);
     for (std::size_t i = 0; i < all.size(); ++i)
         if (offsets[i] <= offsets[i + 1] && offsets[i + 1] <= chars.size()) all[i].assign(chars.begin() + offsets[i], chars.begin() + offsets[i + 1]);

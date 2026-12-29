@@ -1,6 +1,7 @@
 // Speed goals for week 41. Run them with the preset gpu: ./w41_bench [task]
 // The inputs and the results are in the memory of the GPU. The times have the launch of the kernel and the wait for
 // its end, but not the copies between the host and the GPU.
+#include <algorithm>
 #include <cmath>
 #include <random>
 
@@ -11,6 +12,57 @@
 using namespace w41;
 
 namespace {
+
+// Flushes the GPU L2 cache between runners so the second runner does not inherit cached inputs,
+// runs two warm-up rounds, and uses even measured rounds for a symmetric order split.
+template <class F, class B, class Y, class C>
+tira::Timing compare_gpu_fresh(cuda::stream_ref stream, F&& fresh, B&& baseline, Y&& yours, C&& check, int rounds, std::uint64_t salt) {
+    const auto l2 = static_cast<std::size_t>(stream.device().attribute(cuda::device_attributes::l2_cache_size));
+    const std::size_t flush_bytes = std::max<std::size_t>(std::size_t{2} * l2, std::size_t{1} << 20);
+    auto flush_buf = tira::gpu_buffer<std::uint8_t>(stream, flush_bytes);
+    const auto flush_l2 = [&] {
+        cuda::fill_bytes(stream, flush_buf, std::uint8_t{0});
+        stream.sync();
+    };
+    std::vector<double> tb, ty;
+    tira::Timing t;
+    for (int r = -2; r < rounds; ++r) {
+        fresh(tira::round_seed(salt, r));
+        double b = 0, y = 0;
+        if (r % 2 == 0) {
+            flush_l2();
+            b = tira::seconds(baseline);
+            flush_l2();
+            y = tira::seconds(yours);
+        } else {
+            flush_l2();
+            y = tira::seconds(yours);
+            flush_l2();
+            b = tira::seconds(baseline);
+        }
+        if (!check()) {
+            t.ok = false;
+            return t;
+        }
+        if (r >= 0) tb.push_back(b), ty.push_back(y);
+    }
+    const auto percentile = [](std::vector<double> v, double p) {
+        std::ranges::sort(v);
+        const double at = p * static_cast<double>(v.size() - 1);
+        const auto lo = static_cast<std::size_t>(at);
+        const std::size_t hi = std::min(lo + 1, v.size() - 1);
+        return v[lo] + (v[hi] - v[lo]) * (at - static_cast<double>(lo));
+    };
+    std::vector<double> ratios;
+    ratios.reserve(tb.size());
+    for (std::size_t i = 0; i < tb.size(); ++i) ratios.push_back(ty[i] > 0.0 ? tb[i] / ty[i] : 0.0);
+    t.baseline = percentile(tb, 0.5);
+    t.yours = percentile(ty, 0.5);
+    t.ratio = percentile(ratios, 0.5);
+    t.spread = t.ratio > 0.0 ? (percentile(ratios, 0.75) - percentile(ratios, 0.25)) / t.ratio : 0.0;
+    t.fresh = true;
+    return t;
+}
 
 bool bench_blend() {
     cuda::stream stream{tira::gpu()};
@@ -35,17 +87,19 @@ bool bench_blend() {
             stream.sync();
         },
         [&] { baseline::blend(top, bottom, want); }, [&] { blend(stream, gpu_top, gpu_bottom, got), stream.sync(); },
-        [&] { return tira::to_host(stream, got) == want; }, 9, 411);
+        [&] { return tira::to_host(stream, got) == want; }, 10, 411);
     return tira::report("task1 blend (GPU / all cores)", t, 3.0);  // provisional
 }
 
 bool bench_mandelbrot() {
     cuda::stream stream{tira::gpu()};
     const int width = 1920, height = 1080;
+    const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     const std::uint32_t limit = 2000;
     View view{};
-    auto want = tira::gpu_buffer<std::uint32_t>(stream, width * height), got = tira::gpu_buffer<std::uint32_t>(stream, width * height);
-    auto t = tira::compare_fresh(
+    auto want = tira::gpu_buffer<std::uint32_t>(stream, pixels), got = tira::gpu_buffer<std::uint32_t>(stream, pixels);
+    auto t = compare_gpu_fresh(
+        stream,
         [&](std::uint64_t seed) {  // a place at the border of the set, where the numbers of steps are very different
             std::mt19937_64 rng(seed);
             const float shift = static_cast<float>(rng() % 1000) * 1e-6f;
@@ -53,7 +107,7 @@ bool bench_mandelbrot() {
         },
         [&] { baseline::mandelbrot(stream, view, width, height, limit, want), stream.sync(); },
         [&] { mandelbrot(stream, view, width, height, limit, got), stream.sync(); },
-        [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 9, 414);
+        [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 10, 414);
     return tira::report("task4 mandelbrot", t, 1.5);  // provisional
 }
 
@@ -65,7 +119,8 @@ bool bench_group_sums() {
     auto gpu_values = tira::gpu_buffer<std::int32_t>(stream, 1);
     auto gpu_starts = tira::gpu_buffer<std::uint32_t>(stream, groups + 1);
     auto want = tira::gpu_buffer<std::int64_t>(stream, groups), got = tira::gpu_buffer<std::int64_t>(stream, groups);
-    auto t = tira::compare_fresh(
+    auto t = compare_gpu_fresh(
+        stream,
         [&](std::uint64_t seed) {
             std::mt19937_64 rng(seed);
             starts.assign(1, 0);
@@ -77,7 +132,7 @@ bool bench_group_sums() {
         },
         [&] { baseline::group_sums(stream, gpu_values, gpu_starts, want), stream.sync(); },
         [&] { group_sums(stream, gpu_values, gpu_starts, got), stream.sync(); },
-        [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 9, 417);
+        [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 10, 417);
     return tira::report("task7 group_sums", t, 50.0);  // provisional
 }
 
@@ -87,7 +142,8 @@ bool bench_accelerations() {
     std::vector<Body> bodies(n);
     auto gpu_bodies = tira::gpu_buffer<Body>(stream, n);
     auto want = tira::gpu_buffer<Acceleration>(stream, n), got = tira::gpu_buffer<Acceleration>(stream, n);
-    auto t = tira::compare_fresh(
+    auto t = compare_gpu_fresh(
+        stream,
         [&](std::uint64_t seed) {
             std::mt19937_64 rng(seed);
             std::uniform_real_distribution<float> place(-1, 1), mass(0.1f, 1);
@@ -105,7 +161,7 @@ bool bench_accelerations() {
             }
             return true;
         },
-        9, 418);
+        10, 418);
     return tira::report("task8 accelerations", t, 10.0);  // provisional
 }
 

@@ -10,7 +10,12 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
-#include <cuda/std/cstdint>
+
+#ifdef __CUDACC__
+#define W43_BOTH __host__ __device__
+#else
+#define W43_BOTH
+#endif
 
 namespace w43 {
 
@@ -18,12 +23,12 @@ using Slot = std::uint64_t;
 inline constexpr Slot empty = ~Slot{0};
 inline constexpr std::size_t bucket_size = 4;
 
-__host__ __device__ constexpr Slot make_slot(std::uint32_t key, std::uint32_t value) { return Slot{key} << 32 | value; }
-__host__ __device__ constexpr std::uint32_t key_of(Slot slot) { return static_cast<std::uint32_t>(slot >> 32); }
-__host__ __device__ constexpr std::uint32_t value_of(Slot slot) { return static_cast<std::uint32_t>(slot); }
+[[nodiscard]] W43_BOTH constexpr Slot make_slot(std::uint32_t key, std::uint32_t value) { return Slot{key} << 32 | value; }
+[[nodiscard]] W43_BOTH constexpr std::uint32_t key_of(Slot slot) { return static_cast<std::uint32_t>(slot >> 32); }
+[[nodiscard]] W43_BOTH constexpr std::uint32_t value_of(Slot slot) { return static_cast<std::uint32_t>(slot); }
 
 // The end of MurmurHash3 for 32 bits. Each bit of the key changes each bit of the result with a probability of about 1/2.
-__host__ __device__ constexpr std::uint32_t mix(std::uint32_t x) {
+[[nodiscard]] W43_BOTH constexpr std::uint32_t mix(std::uint32_t x) {
     x ^= x >> 16;
     x *= 0x85ebca6bu;
     x ^= x >> 13;
@@ -32,11 +37,11 @@ __host__ __device__ constexpr std::uint32_t mix(std::uint32_t x) {
     return x;
 }
 
-__host__ __device__ constexpr std::size_t first_bucket(std::uint32_t key, std::size_t buckets) { return mix(key) & (buckets - 1); }
+[[nodiscard]] W43_BOTH constexpr std::size_t first_bucket(std::uint32_t key, std::size_t buckets) { return mix(key) & (buckets - 1); }
 
 // The path jumps by the same number of buckets each time, and this number is different for each key. It's odd, so the path
 // visits all buckets before it comes back to the first one.
-__host__ __device__ constexpr std::size_t next_bucket(std::size_t bucket, std::uint32_t key, std::size_t buckets) {
+[[nodiscard]] W43_BOTH constexpr std::size_t next_bucket(std::size_t bucket, std::uint32_t key, std::size_t buckets) {
     return (bucket + (mix(key ^ 0x9e3779b9u) | 1)) & (buckets - 1);
 }
 

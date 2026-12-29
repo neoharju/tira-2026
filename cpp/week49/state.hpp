@@ -25,12 +25,12 @@ struct alignas(8) Amplitude {
     float re, im;
     friend bool operator==(const Amplitude&, const Amplitude&) = default;
 };
-W49_BOTH constexpr Amplitude operator+(Amplitude a, Amplitude b) { return {a.re + b.re, a.im + b.im}; }
-W49_BOTH constexpr Amplitude operator-(Amplitude a, Amplitude b) { return {a.re - b.re, a.im - b.im}; }
-W49_BOTH constexpr Amplitude operator*(Amplitude a, Amplitude b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
+[[nodiscard]] W49_BOTH constexpr Amplitude operator+(Amplitude a, Amplitude b) { return {a.re + b.re, a.im + b.im}; }
+[[nodiscard]] W49_BOTH constexpr Amplitude operator-(Amplitude a, Amplitude b) { return {a.re - b.re, a.im - b.im}; }
+[[nodiscard]] W49_BOTH constexpr Amplitude operator*(Amplitude a, Amplitude b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
 
 // The square of the absolute value: the probability that a measurement gives the number of this element.
-W49_BOTH constexpr float probability(Amplitude a) { return a.re * a.re + a.im * a.im; }
+[[nodiscard]] W49_BOTH constexpr float probability(Amplitude a) { return a.re * a.re + a.im * a.im; }
 
 // ---------------------------------------------------------------- Gates
 
@@ -43,12 +43,12 @@ inline constexpr float half_root = 0.70710678f;                                 
 inline constexpr Matrix H{{half_root, 0}, {half_root, 0}, {half_root, 0}, {-half_root, 0}};  // (x + y, x - y) / sqrt(2)
 inline constexpr Matrix X{{0, 0}, {1, 0}, {1, 0}, {0, 0}};                                   // (y, x)
 inline constexpr Matrix Z{{1, 0}, {0, 0}, {0, 0}, {-1, 0}};                                  // (x, -y)
-Matrix phase(double angle);     // (x, w * y) with w = cos(angle) + i * sin(angle)
-Matrix rotate_x(double angle);  // (c * x - i * s * y, -i * s * x + c * y) with c = cos(angle / 2) and s = sin(angle / 2)
-Matrix inverse(const Matrix& m);  // the matrix that takes the change of m back (for the matrices of gates)
+[[nodiscard]] Matrix phase(double angle);     // (x, w * y) with w = cos(angle) + i * sin(angle)
+[[nodiscard]] Matrix rotate_x(double angle);  // (c * x - i * s * y, -i * s * x + c * y) with c = cos(angle / 2) and s = sin(angle / 2)
+[[nodiscard]] Matrix inverse(const Matrix& m);  // the matrix that takes the change of m back (for the matrices of gates)
 
 // A mask with a 1 in the place of this qubit.
-W49_BOTH constexpr std::uint64_t bit(int qubit) { return std::uint64_t{1} << qubit; }
+[[nodiscard]] W49_BOTH constexpr std::uint64_t bit(int qubit) { return std::uint64_t{1} << qubit; }
 
 // A gate changes pairs of amplitudes whose numbers differ only in the bit `target`: x is the one with the bit 0, and y the one with the
 // bit 1. It changes only the pairs whose numbers have a 1 in all bits of the mask `controls`. With the mask 0, these are all pairs. The
@@ -58,7 +58,7 @@ struct Gate {
     int target;
     std::uint64_t controls = 0;
 };
-Gate inverse(const Gate& gate);
+[[nodiscard]] Gate inverse(const Gate& gate);
 
 // The gates of a circuit, in the order in which they change the state.
 using Circuit = std::vector<Gate>;
@@ -79,15 +79,15 @@ public:
         return *this;
     }
 
-    std::size_t size() const { return size_; }
-    Amplitude* data() { return memory_.get(); }
-    const Amplitude* data() const { return memory_.get(); }
-    Amplitude* begin() { return data(); }
-    Amplitude* end() { return data() + size_; }
-    const Amplitude* begin() const { return data(); }
-    const Amplitude* end() const { return data() + size_; }
-    Amplitude& operator[](std::size_t i) { return data()[i]; }
-    const Amplitude& operator[](std::size_t i) const { return data()[i]; }
+    [[nodiscard]] std::size_t size() const { return size_; }
+    [[nodiscard]] Amplitude* data() { return memory_.get(); }
+    [[nodiscard]] const Amplitude* data() const { return memory_.get(); }
+    [[nodiscard]] Amplitude* begin() { return data(); }
+    [[nodiscard]] Amplitude* end() { return data() + size_; }
+    [[nodiscard]] const Amplitude* begin() const { return data(); }
+    [[nodiscard]] const Amplitude* end() const { return data() + size_; }
+    [[nodiscard]] Amplitude& operator[](std::size_t i) { return data()[i]; }
+    [[nodiscard]] const Amplitude& operator[](std::size_t i) const { return data()[i]; }
 
 private:
     struct Free {
@@ -99,12 +99,12 @@ private:
 };
 
 // The number of qubits of a state.
-int qubits_of(std::span<const Amplitude> state);
+[[nodiscard]] int qubits_of(std::span<const Amplitude> state);
 
 // The sum of all probabilities. It's 1, except for rounding errors.
-double total_probability(std::span<const Amplitude> state);
+[[nodiscard]] double total_probability(std::span<const Amplitude> state);
 
 // Measures all qubits: the result is i with the probability |state[i]|^2. `random` is a random number in [0, 1).
-std::uint64_t measure(std::span<const Amplitude> state, double random);
+[[nodiscard]] std::uint64_t measure(std::span<const Amplitude> state, double random);
 
 }  // namespace w49

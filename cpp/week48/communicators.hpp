@@ -20,10 +20,10 @@ public:
     Communicators(const Communicators&) = delete;
     Communicators& operator=(const Communicators&) = delete;
 
-    ncclComm_t operator[](int g) const { return list_[static_cast<std::size_t>(g)]; }
+    [[nodiscard]] ncclComm_t operator[](int g) const { return list_[static_cast<std::size_t>(g)]; }
 
     // Does this computer have NCCL?
-    static bool available();
+    [[nodiscard]] static bool available();
 
 private:
     std::vector<ncclComm_t> list_;

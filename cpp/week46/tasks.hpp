@@ -69,7 +69,7 @@ struct Index {
     virtual ~Index() = default;
     virtual void search(cuda::stream_ref stream, Vectors queries, span<Result> best) = 0;
 };
-std::unique_ptr<Index> make_index(cuda::stream_ref stream, Vectors vectors);
+[[nodiscard]] std::unique_ptr<Index> make_index(cuda::stream_ref stream, Vectors vectors);
 
 // Simple versions for comparison (baseline.cu). The benchmarks compare your speed with them.
 namespace baseline {
@@ -95,7 +95,7 @@ void search_graph(cuda::stream_ref stream, Vectors queries, Vectors vectors, spa
 void make_graph(cuda::stream_ref stream, span<const std::uint32_t> near, span<std::uint32_t> graph);
 
 // Lists, and the simple search in the 8 lists that are nearest to the query.
-std::unique_ptr<Index> make_index(cuda::stream_ref stream, Vectors vectors);
+[[nodiscard]] std::unique_ptr<Index> make_index(cuda::stream_ref stream, Vectors vectors);
 
 }  // namespace baseline
 

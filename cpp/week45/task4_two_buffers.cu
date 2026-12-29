@@ -1,5 +1,8 @@
 // Task 4: the product with two buffers. This version has only one buffer for the tiles in the shared memory, so the matrix units have
 // to wait for each load, and the loads wait for the matrix units.
+#include <cuda/std/cstring>
+#include <cuda/std/memory>
+
 #include "task_helpers.hpp"
 
 namespace w45 {
@@ -9,6 +12,16 @@ namespace {
 // A block computes a tile of c with 128 rows and 256 columns, and each of its 8 warps computes 64 x 64 numbers of this tile.
 // The block goes through the direction k in steps of 8.
 constexpr int rows = 128, columns = 256, depth = 8;
+
+template <class T>
+__device__ __forceinline__ void copy16(const T* from, T* to) {
+    cuda::std::memcpy(cuda::std::assume_aligned<16>(to), cuda::std::assume_aligned<16>(from), 16);
+}
+
+__device__ __forceinline__ void store_pair(float* to, float x, float y) {
+    const float pair[2] = {x, y};
+    cuda::std::memcpy(cuda::std::assume_aligned<8>(to), pair, sizeof pair);
+}
 
 __global__ void product_kernel(Shape shape, span<const half> a, span<const half> b, span<float> c) {
     __shared__ alignas(16) half a_tile[rows][depth];
@@ -22,9 +35,9 @@ __global__ void product_kernel(Shape shape, span<const half> a, span<const half>
     float sum[4][8][4] = {};
     for (int k = 0; k < shape.k; k += depth) {
         // Each thread copies 16 bytes (8 numbers) of b, and the first 128 threads also copy 16 bytes of a.
-        if (thread < rows) *reinterpret_cast<uint4*>(a_tile[thread]) = *reinterpret_cast<const uint4*>(&a[(first_row + thread) * shape.k + k]);
+        if (thread < rows) copy16(&a[(first_row + thread) * shape.k + k], a_tile[thread]);
         const int from_row = thread / 32, from_column = thread % 32 * 8;
-        *reinterpret_cast<uint4*>(&b_tile[from_row][from_column]) = *reinterpret_cast<const uint4*>(&b[(k + from_row) * shape.n + first_column + from_column]);
+        copy16(&b[(k + from_row) * shape.n + first_column + from_column], &b_tile[from_row][from_column]);
         __syncthreads();
 
         // The warp loads 64 rows of a (8 pieces) and 64 columns of b (8 pieces). Then it multiplies.
@@ -48,8 +61,8 @@ __global__ void product_kernel(Shape shape, span<const half> a, span<const half>
 #pragma unroll
         for (int q = 0; q < 8; ++q) {
             const int row = first_row + warp_row + 16 * p + lane / 4, column = first_column + warp_column + 8 * q + lane % 4 * 2;
-            *reinterpret_cast<float2*>(&c[row * shape.n + column]) = {sum[p][q][0], sum[p][q][1]};
-            *reinterpret_cast<float2*>(&c[(row + 8) * shape.n + column]) = {sum[p][q][2], sum[p][q][3]};
+            store_pair(&c[row * shape.n + column], sum[p][q][0], sum[p][q][1]);
+            store_pair(&c[(row + 8) * shape.n + column], sum[p][q][2], sum[p][q][3]);
         }
     }
 }

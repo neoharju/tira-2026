@@ -14,7 +14,8 @@ namespace {
 __global__ void mandelbrot_kernel(View view, int width, std::uint32_t limit, span<std::uint32_t> out) {
     const auto i = cuda::gpu_thread.rank(cuda::grid);
     if (i >= out.size()) return;
-    const int x = static_cast<int>(i) % width, y = static_cast<int>(i) / width;
+    const auto w = static_cast<std::size_t>(width);
+    const int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
     out[i] = mandelbrot_steps(point_of(view, x, y), limit);
 }
 
@@ -45,11 +46,13 @@ __global__ void accelerations_kernel(span<const Body> bodies, float softening, s
 }  // namespace
 
 void mandelbrot(cuda::stream_ref stream, View view, int width, int height, std::uint32_t limit, span<std::uint32_t> out) {
-    cuda::launch(stream, cuda::distribute<256>(width * height), mandelbrot_kernel, view, width, limit, out);
+    if (width <= 0 || height <= 0 || out.empty()) return;
+    cuda::launch(stream, cuda::distribute<256>(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)), mandelbrot_kernel, view, width, limit, out);
 }
 
 void group_sums(cuda::stream_ref stream, span<const std::int32_t> values, span<const std::uint32_t> starts,
                 span<std::int64_t> out) {
+    if (out.empty()) return;
     // The host needs the starts of the groups for the launches, but they are in the memory of the GPU.
     std::vector<std::uint32_t> bounds(starts.size());
     cuda::copy_bytes(stream, starts, bounds);
@@ -61,7 +64,8 @@ void group_sums(cuda::stream_ref stream, span<const std::int32_t> values, span<c
 }
 
 void accelerations(cuda::stream_ref stream, span<const Body> bodies, float softening, span<Acceleration> out) {
-    cuda::launch(stream, cuda::distribute<256>(static_cast<int>(bodies.size())), accelerations_kernel, bodies, softening, out);
+    if (bodies.empty()) return;
+    cuda::launch(stream, cuda::distribute<256>(bodies.size()), accelerations_kernel, bodies, softening, out);
 }
 
 }  // namespace w41::baseline

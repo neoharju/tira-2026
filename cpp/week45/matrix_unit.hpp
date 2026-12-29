@@ -32,11 +32,11 @@ __device__ __forceinline__ void mma_8x8x16(int (&c)[2], std::uint32_t a, std::ui
 // of the matrix. If b is stored row by row, use load_pieces_transposed: it's the same, but it also transposes each piece.
 __device__ __forceinline__ void load_pieces(std::uint32_t (&d)[4], const void* row) {
     asm volatile("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0,%1,%2,%3}, [%4];"
-                 : "=r"(d[0]), "=r"(d[1]), "=r"(d[2]), "=r"(d[3]) : "r"(static_cast<std::uint32_t>(__cvta_generic_to_shared(row))));
+                 : "=r"(d[0]), "=r"(d[1]), "=r"(d[2]), "=r"(d[3]) : "r"(static_cast<std::uint32_t>(__cvta_generic_to_shared(row))) : "memory");
 }
 __device__ __forceinline__ void load_pieces_transposed(std::uint32_t (&d)[4], const void* row) {
     asm volatile("ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {%0,%1,%2,%3}, [%4];"
-                 : "=r"(d[0]), "=r"(d[1]), "=r"(d[2]), "=r"(d[3]) : "r"(static_cast<std::uint32_t>(__cvta_generic_to_shared(row))));
+                 : "=r"(d[0]), "=r"(d[1]), "=r"(d[2]), "=r"(d[3]) : "r"(static_cast<std::uint32_t>(__cvta_generic_to_shared(row))) : "memory");
 }
 
 }  // namespace w45

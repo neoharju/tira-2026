@@ -8,6 +8,7 @@
 #include <cuda/algorithm>
 #include <cuda/buffer>
 #include <cuda/memory_pool>
+#include <cuda_runtime.h>
 #include <map>
 #include <numeric>
 #include <random>
@@ -42,14 +43,28 @@ std::string difference(const std::vector<T>& got, const std::vector<T>& want) {
 }
 
 // The most memory of the GPU that `work` has used at one time.
+// Measures stream-ordered pool allocations (`cuda::make_device_buffer` / `cudaMallocAsync`), which tasks 1 and 2 require.
+// If no stream-ordered pool memory was used, falls back to any non-pool `cudaMemGetInfo` delta (excluding pool reservations)
+// so a leaked raw `cudaMalloc` is not silently reported as 0.
 template <class F>
 std::size_t memory_of(F&& work) {
     using namespace cuda::memory_pool_attributes;
     auto pool = cuda::device_default_memory_pool(tira::gpu());
     const std::size_t before = pool.attribute(used_mem_current);
+    const std::size_t reserved_before = pool.attribute(reserved_mem_current);
+    std::size_t free_before = 0, total = 0;
+    cudaMemGetInfo(&free_before, &total);
     pool.set_attribute(used_mem_high, 0);
     work();
-    return pool.attribute(used_mem_high) - before;
+    const std::size_t high = pool.attribute(used_mem_high);
+    const std::size_t pool_peak = high > before ? high - before : 0;
+    if (pool_peak > 0) return pool_peak;
+    const std::size_t reserved_after = pool.attribute(reserved_mem_current);
+    const std::size_t reserved_delta = reserved_after > reserved_before ? reserved_after - reserved_before : 0;
+    std::size_t free_after = 0;
+    cudaMemGetInfo(&free_after, &total);
+    const std::size_t live_delta = free_before > free_after ? free_before - free_after : 0;
+    return live_delta > reserved_delta ? live_delta - reserved_delta : 0;
 }
 
 // Calls a function in the middle of a program. When it starts, the streams of the GPUs are still busy with the values of its arrays. Directly
@@ -414,8 +429,10 @@ TEST_CASE("task8: the messages of a plan really bring the data to all GPUs") {
                 for (std::size_t i = 0; i < plan.size(); ++i) {
                     const Message& m = plan[i];
                     cuda::stream_ref link = gpus[m.from].link;
-                    for (std::size_t j = 0; j < i; ++j)  // the messages that bring some of these bytes
-                        if (plan[j].to == m.from && plan[j].first < m.first + m.bytes && m.first < plan[j].first + plan[j].bytes) link.wait(arrived[j]);
+                    for (std::size_t j = 0; j < i; ++j) {  // sender data dependencies and receiver write serialization
+                        const bool overlap = plan[j].first < m.first + m.bytes && m.first < plan[j].first + plan[j].bytes;
+                        if ((plan[j].to == m.from || plan[j].to == m.to) && overlap) link.wait(arrived[j]);
+                    }
                     const auto memory = [&](int g) { return span<std::byte>(reinterpret_cast<std::byte*>(parts[g].data()) + m.first, m.bytes); };
                     gpus.copy(m.from, m.to, memory(m.from), memory(m.to));
                     arrived.push_back(link.record_event());

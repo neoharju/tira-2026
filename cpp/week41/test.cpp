@@ -90,7 +90,11 @@ TEST_CASE("task3 busy_lanes") {
         CAPTURE(warp_width);
         const int warp_height = 32 / warp_width, width = 3 * warp_width, height = 5 * warp_height;
         std::vector<std::uint32_t> image(static_cast<std::size_t>(width * height));
-        for (auto& s : image) s = static_cast<std::uint32_t>(rng() % 1000 * (rng() % 1000));
+        for (auto& s : image) {
+            const std::uint64_t a = rng() % 1000;
+            const std::uint64_t b = rng() % 1000;
+            s = static_cast<std::uint32_t>(a * b);
+        }
         double sum = 0;
         std::vector<double> longest(15, 0);
         for (int y = 0; y < height; ++y)
@@ -105,8 +109,10 @@ TEST_CASE("task3 busy_lanes") {
         CHECK(busy_lanes(image, width, height, warp_width) == doctest::Approx(sum / all));
     }
 
-    // The sums don't fit into 32 bits.
-    CHECK(busy_lanes(std::vector<std::uint32_t>(32 * 64, 4'000'000'000u), 32, 64, 32) == doctest::Approx(1.0));
+    // The sums don't fit into 32 bits. Alternating values ensure 32-bit wraparound breaks the ratio.
+    std::vector<std::uint32_t> large(32 * 64);
+    for (std::size_t i = 0; i < large.size(); ++i) large[i] = i % 2 == 0 ? 2'000'000'000u : 4'000'000'000u;
+    CHECK(busy_lanes(large, 32, 64, 32) == doctest::Approx(0.75));
 }
 
 TEST_CASE("task4 mandelbrot") {
@@ -243,12 +249,18 @@ TEST_CASE("task8 accelerations") {
         auto out = tira::to_gpu(stream, std::vector<Acceleration>(n, Acceleration{9, 9, 9, 9}));
         accelerations(stream, gpu_bodies, softening, out);
         const auto got = tira::to_host(stream, out);
+        bool all_finite = true;
         double worst = 0;
         for (std::size_t i = 0; i < n; ++i) {
             const auto& e = expected[i];
             const double size = std::sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) + 1e-3 * static_cast<double>(n);
-            worst = std::max({worst, std::abs(got[i].x - e[0]) / size, std::abs(got[i].y - e[1]) / size, std::abs(got[i].z - e[2]) / size});
+            const double ex = std::abs(got[i].x - e[0]) / size;
+            const double ey = std::abs(got[i].y - e[1]) / size;
+            const double ez = std::abs(got[i].z - e[2]) / size;
+            all_finite &= std::isfinite(ex) && std::isfinite(ey) && std::isfinite(ez);
+            worst = std::max({worst, ex, ey, ez});
         }
+        CHECK(all_finite);
         CHECK(worst < 1e-4);
     }
 }

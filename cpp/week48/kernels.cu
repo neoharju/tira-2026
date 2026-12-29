@@ -44,7 +44,7 @@ __global__ void add_pixels_kernel(span<const std::uint32_t> pixels, span<const s
         for (int i = 0; i < 4; ++i) local_sums[i][thread] = 0;
     }
     __syncthreads();
-    const std::size_t first = cuda::block.rank(cuda::grid) * tile, last = cuda::std::min(first + tile, pixels.size());
+    const std::size_t first = static_cast<std::size_t>(cuda::block.rank(cuda::grid)) * tile, last = cuda::std::min(first + tile, pixels.size());
     for (std::size_t i = first + thread; i < last; i += 256) {
         const int red = pixels[i] & 255, green = pixels[i] >> 8 & 255, blue = pixels[i] >> 16 & 255;
         int best = 1 << 30;
@@ -133,10 +133,12 @@ void heat_rows(cuda::stream_ref stream, std::size_t width, span<const float> now
 void add_pixels(cuda::stream_ref stream, span<const std::uint32_t> pixels, span<const std::uint32_t> colours, span<std::uint64_t> sums) {
     if (colours.empty() || colours.size() > 256 || sums.size() != 4 * colours.size()) throw std::length_error("add_pixels: there have to be 1 to 256 colours, and 4 sums for each");
     cuda::fill_bytes(stream, sums, 0);
-    if (!pixels.empty()) cuda::launch(stream, cuda::make_config(cuda::block_dims<256>(), cuda::grid_dims(static_cast<int>((pixels.size() + tile - 1) / tile))), add_pixels_kernel, pixels, colours, sums);
+    if (!pixels.empty())
+        cuda::launch(stream, cuda::make_config(cuda::block_dims<256>(), cuda::grid_dims(static_cast<unsigned int>((pixels.size() + tile - 1) / tile))), add_pixels_kernel, pixels, colours, sums);
 }
 
 void new_colours(cuda::stream_ref stream, span<const std::uint64_t> sums, span<std::uint32_t> colours) {
+    if (colours.empty()) return;
     cuda::launch(stream, cuda::distribute<256>(colours.size()), new_colours_kernel, sums, colours);
 }
 

@@ -16,8 +16,9 @@ namespace {
 __global__ void transpose_kernel(span<const std::uint32_t> in, int width, int height, span<std::uint32_t> out) {
     const auto i = cuda::gpu_thread.rank(cuda::grid);
     if (i >= in.size()) return;
-    const std::size_t x = i % width, y = i / width;
-    out[x * height + y] = in[i];
+    const auto w = static_cast<std::size_t>(width), h = static_cast<std::size_t>(height);
+    const std::size_t x = i % w, y = i / w;
+    out[x * h + y] = in[i];
 }
 
 // Each thread adds its value to the only sum.
@@ -52,6 +53,7 @@ __global__ void write_kernel(span<const std::uint32_t> in, std::uint32_t limit, 
 }  // namespace
 
 void transpose(cuda::stream_ref stream, span<const std::uint32_t> in, int width, int height, span<std::uint32_t> out) {
+    if (width <= 0 || height <= 0 || in.empty()) return;
     cuda::launch(stream, cuda::distribute<256>(in.size()), transpose_kernel, in, width, height, out);
 }
 
@@ -97,7 +99,7 @@ std::size_t filter(cuda::stream_ref stream, span<const std::uint32_t> in, std::u
     cuda::copy_bytes(stream, flags.last(1), span<std::uint32_t>(&last_flag, 1));
     cuda::copy_bytes(stream, places.last(1), span<std::uint32_t>(&last_place, 1));
     stream.sync();
-    return last_place + last_flag;
+    return std::size_t{last_place} + last_flag;
 }
 
 }  // namespace w42::baseline

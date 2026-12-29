@@ -47,7 +47,7 @@ State::State(std::span<const Amplitude> values) : size_(values.size()), memory_(
     for (std::size_t i = 0; i < size_; ++i) memory_[i] = values[i];
 }
 
-int qubits_of(std::span<const Amplitude> state) { return std::countr_zero(state.size()); }
+int qubits_of(std::span<const Amplitude> state) { return state.empty() ? 0 : std::countr_zero(state.size()); }
 
 double total_probability(std::span<const Amplitude> state) {
     double sum = 0;

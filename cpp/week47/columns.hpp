@@ -16,14 +16,14 @@ using cuda::std::span;
 
 // One bit for each row of a table: the row i has the bit i % 32 of the word i / 32. So a warp with 32 rows has one word. The bits
 // after the last row are always 0.
-__host__ __device__ constexpr std::size_t words_for(std::size_t rows) { return (rows + 31) / 32; }
+[[nodiscard]] __host__ __device__ constexpr std::size_t words_for(std::size_t rows) { return (rows + 31) / 32; }
 
 // A column with whole numbers. A row has a value if its bit in `valid` is 1. If it's 0, the row is NULL, and its number in `values`
 // can be anything.
 struct Column {
     span<const std::int32_t> values;
     span<const std::uint32_t> valid;
-    __host__ __device__ std::size_t rows() const { return values.size(); }
+    [[nodiscard]] __host__ __device__ std::size_t rows() const { return values.size(); }
 };
 
 // The place for a new column.
@@ -37,7 +37,7 @@ struct NewColumn {
 struct Strings {
     span<const std::uint32_t> offsets;
     span<const char> chars;
-    __host__ __device__ std::size_t rows() const { return offsets.size() - 1; }
+    [[nodiscard]] __host__ __device__ std::size_t rows() const { return offsets.empty() ? 0 : offsets.size() - 1; }
 };
 
 // --------------------------------------------------------- A packed column
@@ -70,27 +70,27 @@ struct GpuColumn {
     cuda::device_buffer<std::uint32_t> valid;
     GpuColumn(cuda::stream_ref stream, const std::vector<std::int32_t>& values, const std::vector<std::uint32_t>& valid);
     GpuColumn(cuda::stream_ref stream, std::size_t rows);  // without values
-    Column view() const { return {values, valid}; }
-    NewColumn new_view() { return {values, valid}; }
+    [[nodiscard]] Column view() const { return {values, valid}; }
+    [[nodiscard]] NewColumn new_view() { return {values, valid}; }
 };
 
 struct GpuStrings {
     cuda::device_buffer<std::uint32_t> offsets;
     cuda::device_buffer<char> chars;
-    Strings view() const { return {offsets, chars}; }
+    [[nodiscard]] Strings view() const { return {offsets, chars}; }
 };
-GpuStrings to_gpu(cuda::stream_ref stream, const std::vector<std::string>& strings);
-std::vector<std::string> to_host(cuda::stream_ref stream, const GpuStrings& strings);
+[[nodiscard]] GpuStrings to_gpu(cuda::stream_ref stream, const std::vector<std::string>& strings);
+[[nodiscard]] std::vector<std::string> to_host(cuda::stream_ref stream, const GpuStrings& strings);
 
 struct GpuPacked {
     std::size_t rows;
     cuda::device_buffer<Block> blocks;
     cuda::device_buffer<std::uint32_t> words;
-    Packed view() const { return {rows, blocks, words}; }
-    std::size_t bytes() const { return blocks.size() * sizeof(Block) + words.size() * 4; }
+    [[nodiscard]] Packed view() const { return {rows, blocks, words}; }
+    [[nodiscard]] std::size_t bytes() const { return blocks.size() * sizeof(Block) + words.size() * 4; }
 };
 // Packs a column on the host. Each block takes the smaller one of the two forms.
-GpuPacked pack(cuda::stream_ref stream, const std::vector<std::int32_t>& values);
+[[nodiscard]] GpuPacked pack(cuda::stream_ref stream, const std::vector<std::int32_t>& values);
 
 // ------------------------------------------------- The shop of week 36
 
@@ -114,11 +114,11 @@ struct Shop {
     HostSales sales;
     HostProducts products;
 };
-Shop make_shop(std::size_t sales, std::size_t products, std::uint64_t seed);
+[[nodiscard]] Shop make_shop(std::size_t sales, std::size_t products, std::uint64_t seed);
 
 struct PackedSales {
     Packed day, product, quantity, price, discount;
-    __host__ __device__ std::size_t rows() const { return day.rows; }
+    [[nodiscard]] __host__ __device__ std::size_t rows() const { return day.rows; }
 };
 struct Products {
     span<const std::uint32_t> number, category;
@@ -129,8 +129,8 @@ struct GpuShop {
     cuda::device_buffer<std::uint32_t> number, category;
     GpuStrings name;
     GpuShop(cuda::stream_ref stream, const Shop& shop);
-    PackedSales sales() const { return {day.view(), product.view(), quantity.view(), price.view(), discount.view()}; }
-    Products products() const { return {number, category, name.view()}; }
+    [[nodiscard]] PackedSales sales() const { return {day.view(), product.view(), quantity.view(), price.view(), discount.view()}; }
+    [[nodiscard]] Products products() const { return {number, category, name.view()}; }
 };
 
 // SELECT category, SUM(price * quantity) FROM sales JOIN products ON sales.product = products.number
@@ -141,20 +141,20 @@ struct Query {
     std::string word;
 };
 // The answer on the host, one row after the other: the sum for each category.
-std::vector<std::int64_t> revenue(const Shop& shop, const Query& query);
+[[nodiscard]] std::vector<std::int64_t> revenue(const Shop& shop, const Query& query);
 
 // ------------------------------------------------------- Random columns
 
 // Random numbers from low to high - 1.
-std::vector<std::int32_t> random_values(std::size_t rows, std::int32_t low, std::int32_t high, std::uint64_t seed);
+[[nodiscard]] std::vector<std::int32_t> random_values(std::size_t rows, std::int32_t low, std::int32_t high, std::uint64_t seed);
 
 // One bit for each row, and it's 1 with this probability.
-std::vector<std::uint32_t> random_bits(std::size_t rows, double probability, std::uint64_t seed);
+[[nodiscard]] std::vector<std::uint32_t> random_bits(std::size_t rows, double probability, std::uint64_t seed);
 
 // Comments of customers: words with spaces between them. Most comments have fewer than 100 characters, but one of 200 has several thousand.
-std::vector<std::string> random_comments(std::size_t rows, std::uint64_t seed);
+[[nodiscard]] std::vector<std::string> random_comments(std::size_t rows, std::uint64_t seed);
 
 // Keys for a join or for groups: numbers of `different` keys, and a few of them are much more frequent than the others.
-std::vector<std::uint32_t> random_keys(std::size_t rows, std::uint32_t different, std::uint64_t seed);
+[[nodiscard]] std::vector<std::uint32_t> random_keys(std::size_t rows, std::uint32_t different, std::uint64_t seed);
 
 }  // namespace w47

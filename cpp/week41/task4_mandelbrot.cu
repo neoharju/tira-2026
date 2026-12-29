@@ -11,14 +11,16 @@ namespace {
 __global__ void mandelbrot_kernel(View view, int width, std::uint32_t limit, span<std::uint32_t> out) {
     const auto i = cuda::gpu_thread.rank(cuda::grid);
     if (i >= out.size()) return;
-    const int x = static_cast<int>(i) % width, y = static_cast<int>(i) / width;
+    const auto w = static_cast<std::size_t>(width);
+    const int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
     out[i] = mandelbrot_steps(point_of(view, x, y), limit);
 }
 
 }  // namespace
 
 void mandelbrot(cuda::stream_ref stream, View view, int width, int height, std::uint32_t limit, span<std::uint32_t> out) {
-    cuda::launch(stream, cuda::distribute<256>(width * height), mandelbrot_kernel, view, width, limit, out);
+    if (width <= 0 || height <= 0 || out.empty()) return;
+    cuda::launch(stream, cuda::distribute<256>(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)), mandelbrot_kernel, view, width, limit, out);
 }
 
 }  // namespace w41

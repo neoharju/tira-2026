@@ -38,7 +38,7 @@ void radix_sort(cuda::stream_ref stream, span<std::uint32_t> keys, span<std::uin
 // Task 5. Merges two sorted arrays into one. The items are in the order of their keys, and the values don't matter for the
 // order. Items with the same key come in this order: first the ones of a, then the ones of b, and in each of them the
 // order stays the same. out has room for exactly all items. a or b (or both) can be empty.
-struct Item {
+struct alignas(8) Item {
     std::uint32_t key, value;
     friend bool operator==(const Item&, const Item&) = default;
 };
@@ -56,7 +56,7 @@ void find(cuda::stream_ref stream, span<const Slot> table, span<const std::uint3
 // Task 8. How often does each key occur? `groups` gets one pair (key, number) for each different key, in the order of the
 // keys, and the function returns the number of these pairs. groups has room for at least as many pairs as there are
 // different keys, and its other places can have any values at the end. The key 0xffffffff doesn't occur.
-std::size_t count_groups(cuda::stream_ref stream, span<const std::uint32_t> keys, span<Slot> groups);
+[[nodiscard]] std::size_t count_groups(cuda::stream_ref stream, span<const std::uint32_t> keys, span<Slot> groups);
 
 // Simple versions for comparison (baseline.cu and baseline.cpp). The benchmarks compare your speed with them.
 namespace baseline {
@@ -69,7 +69,7 @@ void insert(std::span<const Slot> pairs, std::span<Slot> table);  // on the host
 // A table without buckets: each step of a path goes to another slot, and the slots of a path aren't neighbours.
 void insert_without_buckets(std::span<const Slot> pairs, std::span<Slot> table);  // on the host, with all cores
 void find_without_buckets(cuda::stream_ref stream, span<const Slot> table, span<const std::uint32_t> keys, span<std::uint32_t> values);
-std::size_t count_groups(cuda::stream_ref stream, span<const std::uint32_t> keys, span<Slot> groups);
+[[nodiscard]] std::size_t count_groups(cuda::stream_ref stream, span<const std::uint32_t> keys, span<Slot> groups);
 }  // namespace baseline
 
 }  // namespace w43
