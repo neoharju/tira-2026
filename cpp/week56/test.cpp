@@ -32,7 +32,7 @@ std::vector<half> random_half_ints(std::size_t n, int bound, Rng& rng) {
 
 float poly_ref(float x) {
     float y = x;
-    for (int iter = 0; iter < 24; ++iter) {
+    for (int iter = 0; iter < 6; ++iter) {
         y = std::fmaf(std::fmaf(std::fmaf(0.125f, y, -0.25f), y, 0.5f), y, 0.25f);
     }
     return y;

@@ -51,7 +51,7 @@ __global__ void fused_norm_rope_kv_kernel(int rows, int d, float eps,
             float4 s{xv.x + rv.x, xv.y + rv.y, xv.z + rv.z, xv.w + rv.w};
             reg_res[i] = s;
             reg_gam[i] = gv;
-            *reinterpret_cast<float4*>(r_out_row + v * 4) = s;
+            ptx::st_cs_v4(r_out_row + v * 4, s);
             sum_sq = fmaf(s.x, s.x, sum_sq);
             sum_sq = fmaf(s.y, s.y, sum_sq);
             sum_sq = fmaf(s.z, s.z, sum_sq);
@@ -94,7 +94,7 @@ __global__ void fused_norm_rope_kv_kernel(int rows, int d, float eps,
             qv.z = fmaf(y2, cs0.y, -y3 * sn0.y);
             qv.w = fmaf(y2, sn0.y, y3 * cs0.y);
             reg_q[i] = qv;
-            *reinterpret_cast<float4*>(q_out_row + v * 4) = qv;
+            ptx::st_cs_v4(q_out_row + v * 4, qv);
             local_max = fmaxf(local_max, fmaxf(fmaxf(fabsf(qv.x), fabsf(qv.y)), fmaxf(fabsf(qv.z), fabsf(qv.w))));
         }
     }
@@ -127,7 +127,7 @@ __global__ void fused_norm_rope_kv_kernel(int rows, int d, float eps,
                                          (static_cast<std::uint32_t>(qbyte(reg_q[i].y)) << 8) |
                                          (static_cast<std::uint32_t>(qbyte(reg_q[i].z)) << 16) |
                                          (static_cast<std::uint32_t>(qbyte(reg_q[i].w)) << 24);
-            *reinterpret_cast<std::uint32_t*>(kv_row + v * 4) = packed;
+            ptx::st_cs_u32(kv_row + v * 4, packed);
         }
     }
 }

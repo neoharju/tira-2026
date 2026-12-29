@@ -33,7 +33,7 @@ __global__ void vec128_axpby_kernel(float alpha, const float4* __restrict__ a, f
             fmaf(alpha, va.z, beta * vb.z),
             fmaf(alpha, va.w, beta * vb.w),
         };
-        ptx::st_global_cs_v4(po, *reinterpret_cast<const uint4*>(&res));
+        ptx::st_global_wb_v4(po, *reinterpret_cast<const uint4*>(&res));
         pa += stride;
         pb += stride;
         po += stride;

@@ -91,18 +91,31 @@ __global__ void flash_attn_ptx_kernel(int seq_len, bool causal,
             }
         }
 
-        // 2. Scale by log2(e)/sqrt(d), apply causal mask, compute tile row max across 4-lane quad.
+        // 2. Scale by log2(e)/sqrt(d), apply causal mask ONLY on diagonal boundary tiles, compute row max.
+        const bool need_mask = causal && (kv_start + kBc - 1 > q_tile_row);
         float mt0 = -1e20f, mt1 = -1e20f;
+        if (need_mask) {
 #pragma unroll
-        for (int q_idx = 0; q_idx < 4; ++q_idx) {
-            const int c0 = kv_start + q_idx * 8 + (lane & 3) * 2;
-            const int c1 = c0 + 1;
-            s_acc[q_idx][0] = (causal && c0 > r0) ? -1e20f : (s_acc[q_idx][0] * scale_log2e);
-            s_acc[q_idx][1] = (causal && c1 > r0) ? -1e20f : (s_acc[q_idx][1] * scale_log2e);
-            s_acc[q_idx][2] = (causal && c0 > r1) ? -1e20f : (s_acc[q_idx][2] * scale_log2e);
-            s_acc[q_idx][3] = (causal && c1 > r1) ? -1e20f : (s_acc[q_idx][3] * scale_log2e);
-            mt0 = fmaxf(mt0, fmaxf(s_acc[q_idx][0], s_acc[q_idx][1]));
-            mt1 = fmaxf(mt1, fmaxf(s_acc[q_idx][2], s_acc[q_idx][3]));
+            for (int q_idx = 0; q_idx < 4; ++q_idx) {
+                const int c0 = kv_start + q_idx * 8 + (lane & 3) * 2;
+                const int c1 = c0 + 1;
+                s_acc[q_idx][0] = (c0 > r0) ? -1e20f : (s_acc[q_idx][0] * scale_log2e);
+                s_acc[q_idx][1] = (c1 > r0) ? -1e20f : (s_acc[q_idx][1] * scale_log2e);
+                s_acc[q_idx][2] = (c0 > r1) ? -1e20f : (s_acc[q_idx][2] * scale_log2e);
+                s_acc[q_idx][3] = (c1 > r1) ? -1e20f : (s_acc[q_idx][3] * scale_log2e);
+                mt0 = fmaxf(mt0, fmaxf(s_acc[q_idx][0], s_acc[q_idx][1]));
+                mt1 = fmaxf(mt1, fmaxf(s_acc[q_idx][2], s_acc[q_idx][3]));
+            }
+        } else {
+#pragma unroll
+            for (int q_idx = 0; q_idx < 4; ++q_idx) {
+                s_acc[q_idx][0] *= scale_log2e;
+                s_acc[q_idx][1] *= scale_log2e;
+                s_acc[q_idx][2] *= scale_log2e;
+                s_acc[q_idx][3] *= scale_log2e;
+                mt0 = fmaxf(mt0, fmaxf(s_acc[q_idx][0], s_acc[q_idx][1]));
+                mt1 = fmaxf(mt1, fmaxf(s_acc[q_idx][2], s_acc[q_idx][3]));
+            }
         }
         mt0 = fmaxf(mt0, __shfl_xor_sync(0xffffffffu, mt0, 1));
         mt0 = fmaxf(mt0, __shfl_xor_sync(0xffffffffu, mt0, 2));

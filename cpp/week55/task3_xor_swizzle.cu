@@ -11,8 +11,9 @@ namespace {
 
 constexpr int BM = 128, BN = 128, BK = 32;
 
-__global__ void xor_swizzle_gemm_kernel(Shape s, const half* __restrict__ a, const half* __restrict__ b,
-                                        float* __restrict__ c) {
+__global__ __launch_bounds__(256, 2) void xor_swizzle_gemm_kernel(Shape s, const half* __restrict__ a,
+                                                                  const half* __restrict__ b,
+                                                                  float* __restrict__ c) {
     // Zero padding bytes: A is 128x32 (4 chunks/row -> shift=1, mask=3); B is 32x128 (16 chunks/row -> mask=7).
     __shared__ alignas(16) half sa[BM][BK];
     __shared__ alignas(16) half sb[BK][BN];
@@ -28,18 +29,16 @@ __global__ void xor_swizzle_gemm_kernel(Shape s, const half* __restrict__ a, con
     float acc[2][8][4] = {};
 
     for (int k0 = 0; k0 < s.k; k0 += BK) {
-        // 256 threads copy 512 chunks of A (2/thread) and 512 chunks of B (2/thread) with XOR swizzle.
-#pragma unroll
+        // Sequential non-unrolled 2-pass copy keeps live temporaries minimal -> REG <= 128, STACK: 0.
+#pragma unroll 1
         for (int p = 0; p < 2; ++p) {
             const int idx = tid + p * 256;
             const int ar = idx >> 2, ac = idx & 3;
-            const int ac_sw = xor_swizzle_chunk(ar, ac, 4);
-            *reinterpret_cast<uint4*>(&sa[ar][ac_sw * 8]) =
+            *reinterpret_cast<uint4*>(&sa[ar][xor_swizzle_chunk(ar, ac, 4) * 8]) =
                 *reinterpret_cast<const uint4*>(&a[(bm + ar) * s.k + k0 + ac * 8]);
 
             const int br = idx >> 4, bc = idx & 15;
-            const int bc_sw = xor_swizzle_chunk(br, bc, 16);
-            *reinterpret_cast<uint4*>(&sb[br][bc_sw * 8]) =
+            *reinterpret_cast<uint4*>(&sb[br][xor_swizzle_chunk(br, bc, 16) * 8]) =
                 *reinterpret_cast<const uint4*>(&b[(k0 + br) * s.n + bn + bc * 8]);
         }
         __syncthreads();

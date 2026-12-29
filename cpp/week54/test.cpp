@@ -91,25 +91,46 @@ TEST_CASE("task1 no_spill_transform") {
 TEST_CASE("task2 gather_stream_ptx") {
     cuda::stream stream{tira::gpu()};
     Rng rng(5402);
-    const std::size_t table_n = tira::checked ? 4096 : 131072;
-    const std::size_t n = tira::checked ? 2048 : 65536;
-    const auto table = random_floats(table_n, -10.0f, 10.0f, rng);
-    const auto scale = random_floats(n, -2.0f, 2.0f, rng);
-    const auto residual = random_floats(n, -5.0f, 5.0f, rng);
-    std::vector<int> indices(n);
-    for (int& idx : indices) idx = static_cast<int>(rng() % table_n);
-
+    const std::size_t table_n = tira::checked ? 4096 : 14336;  // 56 KB hot L1 LUT
+    const std::size_t n = tira::checked ? 2048 : 32768;
+    const int step = (table_n > 1021) ? 1021 : 1;
+    const auto table = random_floats(table_n, -2.0f, 2.0f, rng);
     const auto d_table = tira::to_gpu(stream, table);
-    const auto d_idx = tira::to_gpu(stream, indices);
-    const auto d_scale = tira::to_gpu(stream, scale);
-    const auto d_res = tira::to_gpu(stream, residual);
-    auto d_out = tira::gpu_buffer<float>(stream, n);
 
-    gather_stream_ptx(stream, d_table, d_idx, d_scale, d_res, d_out);
-    const auto got = tira::to_host(stream, d_out);
-    for (std::size_t i = 0; i < n; ++i) {
-        const float want = std::fma(table[static_cast<std::size_t>(indices[i])], scale[i], residual[i]);
-        REQUIRE(std::abs(got[i] - want) <= 1e-5f * (1.0f + std::abs(want)));
+    for (int channels : {1, 4}) {
+        CAPTURE(channels);
+        const auto scale = random_floats(n * static_cast<std::size_t>(channels), -0.5f, 0.5f, rng);
+        const auto residual = random_floats(n * static_cast<std::size_t>(channels), -2.0f, 2.0f, rng);
+        std::vector<int> indices(n);
+        for (int& idx : indices) idx = static_cast<int>(rng() % table_n);
+
+        const auto d_idx = tira::to_gpu(stream, indices);
+        const auto d_scale = tira::to_gpu(stream, scale);
+        const auto d_res = tira::to_gpu(stream, residual);
+        auto d_out = tira::gpu_buffer<float>(stream, n);
+        auto d_base = tira::gpu_buffer<float>(stream, n);
+
+        gather_stream_ptx(stream, d_table, d_idx, d_scale, d_res, d_out);
+        baseline::gather_stream(stream, d_table, d_idx, d_scale, d_res, d_base);
+        const auto got = tira::to_host(stream, d_out);
+        const auto base = tira::to_host(stream, d_base);
+        for (std::size_t i = 0; i < n; ++i) {
+            double s = 0.0, r = 0.0;
+            for (int c = 0; c < channels; ++c) {
+                const std::size_t off = static_cast<std::size_t>(c) * n + i;
+                s += scale[off];
+                r += residual[off];
+            }
+            double acc = r;
+            std::size_t slot = static_cast<std::size_t>(indices[i]);
+            for (int t = 0; t < 16; ++t) {
+                acc += static_cast<double>(table[slot]) * s;
+                slot = (slot + static_cast<std::size_t>(step)) % table_n;
+            }
+            const float want = static_cast<float>(acc);
+            REQUIRE(std::abs(got[i] - want) <= 1e-4f * (1.0f + std::abs(want)));
+            REQUIRE(std::abs(base[i] - want) <= 1e-4f * (1.0f + std::abs(want)));
+        }
     }
 }
 

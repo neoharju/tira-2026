@@ -57,24 +57,36 @@ __device__ __forceinline__ int dp4a_s8(std::uint32_t a, std::uint32_t b, int acc
 }
 
 // Unpacks 4 packed E2M1 nibbles (low 16 bits of word) into 4 signed int8 values scaled by 2
-// (exact integers in {-12,-8,-6,-4,-3,-2,-1,0,1,2,3,4,6,8,12}) using prmt.b32 + lop3.b32.
+// (exact integers in {-12,-8,-6,-4,-3,-2,-1,0,1,2,3,4,6,8,12}) using branchless prmt.b32 + lop3.b32.
+// 7 instructions, zero comparisons/branches, exact for all 16 E2M1 codes including -0.0 -> 0!
 __device__ __forceinline__ std::uint32_t unpack_e2m1x4_s8x4(std::uint32_t packed16) {
-    // 8 unsigned magnitudes scaled by 2: {0, 1, 2, 3} in lut_lo, {4, 6, 8, 12} in lut_hi.
-    constexpr std::uint32_t lut_lo = 0x03020100u;
-    constexpr std::uint32_t lut_hi = 0x0C080604u;
-    // Extract 4 x 3-bit magnitude selectors into nibble positions of sel:
-    // nibble i's bits [2:0] -> byte-selector i of prmt (0..7).
-    const std::uint32_t sel = lop3<0xC0>(packed16, 0x7777u, 0u);  // packed16 & 0x7777u
-    const std::uint32_t mags = prmt(lut_lo, lut_hi, sel);
-    // Apply sign bit only for non-zero negative nibbles (0x9..0xF); -0.0 (0x8) stays 0x00 so
-    // two's-complement (+1) never overflows across byte boundaries (max mag 12 -> ~12 + 1 = 0xF4).
-    const std::uint32_t s0 = ((packed16 & 0x000Fu) > 0x0008u) ? 0x000000FFu : 0u;
-    const std::uint32_t s1 = ((packed16 & 0x00F0u) > 0x0080u) ? 0x0000FF00u : 0u;
-    const std::uint32_t s2 = ((packed16 & 0x0F00u) > 0x0800u) ? 0x00FF0000u : 0u;
-    const std::uint32_t s3 = ((packed16 & 0xF000u) > 0x8000u) ? 0xFF000000u : 0u;
-    const std::uint32_t smask = lop3<0xFE>(s0, s1, s2) | s3;  // bitwise OR via lop3
-    const std::uint32_t inv = lop3<0x3C>(mags, smask, 0u);    // a ^ b (0xF0 ^ 0xCC = 0x3C)
-    return inv + (smask & 0x01010101u);
+    // 8 unsigned magnitudes scaled by 2: {0, 1, 2, 3} / {4, 6, 8, 12} and their exact negations.
+    constexpr std::uint32_t pos_lo = 0x03020100u;
+    constexpr std::uint32_t pos_hi = 0x0C080604u;
+    constexpr std::uint32_t neg_lo = 0xFDFEFF00u;  // {-0=0x00, -1=0xFF, -2=0xFE, -3=0xFD}
+    constexpr std::uint32_t neg_hi = 0xF4F8FAFCu;  // {-4=0xFC, -6=0xFA, -8=0xF8, -12=0xF4}
+
+    const std::uint32_t sel = lop3<0xC0>(packed16, 0x7777u, 0u);  // 3-bit mag selectors
+    const std::uint32_t pos = prmt(pos_lo, pos_hi, sel);
+    const std::uint32_t neg = prmt(neg_lo, neg_hi, sel);
+    // prmt with 0x80808080: nibble bit 3 == 0 -> 0x80, bit 3 == 1 -> sign-extend bit 7 -> 0xFF.
+    const std::uint32_t sbytes = prmt(0x80808080u, 0x80808080u, packed16);
+    const std::uint32_t smask = (sbytes & 0x01010101u) * 0xFFu;   // 0xFF for negative, 0x00 for positive
+    // lop3 0xCA = (A & B) | (~A & C): select neg where smask==0xFF else pos.
+    return lop3<0xCA>(smask, neg, pos);
+}
+
+__device__ __forceinline__ float4 ld_global_nc_v4_f32(const float* ptr) {
+    float4 v;
+    asm volatile("ld.global.nc.v4.f32 {%0,%1,%2,%3}, [%4];"
+                 : "=f"(v.x), "=f"(v.y), "=f"(v.z), "=f"(v.w)
+                 : "l"(ptr));
+    return v;
+}
+
+__device__ __forceinline__ void st_global_cs_v4_f32(float* ptr, float4 v) {
+    asm volatile("st.global.cs.v4.f32 [%0], {%1,%2,%3,%4};"
+                 :: "l"(ptr), "f"(v.x), "f"(v.y), "f"(v.z), "f"(v.w));
 }
 
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800

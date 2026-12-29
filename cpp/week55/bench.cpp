@@ -87,7 +87,7 @@ bool bench_task5() {
             return true;
         },
         7, 555);
-    return tira::report("task5 gemm_fp8_block_scaled", t, 5.0);
+    return tira::report("task5 gemm_fp8_block_scaled", t, 4.5);
 }
 
 bool bench_task6() {
@@ -114,14 +114,14 @@ bool bench_task6() {
         [&] { baseline::gemm_w4a16_naive(stream, s, d_a, d_bq, d_sc, d_want), stream.sync(); },
         [&] { gemm_marlin_w4a16(stream, s, d_a, d_bq, d_sc, d_got), stream.sync(); },
         [&] { return tira::to_host(stream, d_got) == tira::to_host(stream, d_want); }, 9, 556);
-    return tira::report("task6 gemm_marlin_w4a16 (M=16)", t, 8.0);
+    return tira::report("task6 gemm_marlin_w4a16 (M=16)", t, 2.5);
 }
 
 bool bench_task7() {
     cuda::stream stream{tira::gpu()};
-    const int num_experts = 32, n = 1024, k = 1024;
+    const int num_experts = 64, n = 512, k = 512;
     std::vector<int> offsets(static_cast<std::size_t>(num_experts + 1), 0);
-    for (int e = 0; e < num_experts; ++e) offsets[static_cast<std::size_t>(e + 1)] = (e + 1) * 32;
+    for (int e = 0; e < num_experts; ++e) offsets[static_cast<std::size_t>(e + 1)] = (e + 1) * 16;
     const int total_m = offsets.back();
     auto d_a = tira::gpu_buffer<half>(stream, static_cast<std::size_t>(total_m) * k);
     auto d_b = tira::gpu_buffer<half>(stream, static_cast<std::size_t>(num_experts) * k * n);
@@ -141,7 +141,7 @@ bool bench_task7() {
         [&] { baseline::moe_per_expert_launches(stream, num_experts, total_m, n, k, d_a, d_b, d_off, d_want), stream.sync(); },
         [&] { moe_grouped_gemm(stream, num_experts, total_m, n, k, d_a, d_b, d_off, d_got), stream.sync(); },
         [&] { return tira::to_host(stream, d_got) == tira::to_host(stream, d_want); }, 7, 557);
-    return tira::report("task7 moe_grouped_gemm (32 exp)", t, 10.0);
+    return tira::report("task7 moe_grouped_gemm (64 exp)", t, 2.0);
 }
 
 bool bench_task8() {

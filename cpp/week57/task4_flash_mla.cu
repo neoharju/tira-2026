@@ -1,5 +1,8 @@
 // Task 4: FlashMLA paged latent KV-cache decode (block_size = 64, Split-KV across SMs,
 // absorbed latent projection q_h . [c_t^{KV}; k_t^R] -> weighted sum of c_t^{KV}, LSE combine).
+// 4 warps per Split-KV CTA process disjoint tokens within each 64-token page using 128-bit
+// ld.global.nc.v4.f32 loads and warp-only reductions (ZERO __syncthreads() in the token loop!),
+// merging the 4 warps once per split via exact log-sum-exp before Stage 2 cross-split combine.
 #include <cuda/launch>
 
 #include "ptx_helpers.cuh"
@@ -12,10 +15,11 @@ namespace {
 constexpr int kPageSize = 64;
 constexpr float kLog2E = 1.4426950408889634074f;
 constexpr int kThreads = 128;  // 4 warps per Split-KV CTA
+constexpr int kWarps = kThreads >> 5;
 
 // Stage 1: Each CTA computes one KV split for one (batch, head) pair.
 // Grid: (num_splits, batch * num_heads). Block: 128 threads (4 warps).
-// Threads partition d_latent (up to 128) for O accumulation, while warps collaborate on Q.K dot.
+// Each warp owns a strided subset of tokens in the split with ZERO per-token CTA barriers!
 __global__ void flash_mla_split_kernel(MlaConfig cfg, span<const float> q, span<const float> kv_cache,
                                        span<const int> block_table, span<const int> seq_lens,
                                        span<float> partial_o, span<float> partial_lse) {
@@ -26,7 +30,7 @@ __global__ void flash_mla_split_kernel(MlaConfig cfg, span<const float> q, span<
     const int lane = tid & 31;
     const int warp = tid >> 5;
 
-    const int d_lat = cfg.d_latent;
+    const int d_lat = cfg.d_latent;  // multiple of 32, <= 128
     const int d_tot = d_lat + cfg.d_rope;
     const int seq = seq_lens[b];
     const int total_pages = (seq + kPageSize - 1) / kPageSize;
@@ -41,18 +45,22 @@ __global__ void flash_mla_split_kernel(MlaConfig cfg, span<const float> q, span<
         return;
     }
 
-    // Cache query vector [d_tot] in shared memory for fast broadcast across all threads.
-    __shared__ float q_sh[256];
-    __shared__ float warp_dots[4];
-    __shared__ float s_score;
+    __shared__ alignas(16) float q_sh[256];
+    __shared__ float warp_o[kWarps][128];
+    __shared__ float warp_m[kWarps];
+    __shared__ float warp_l[kWarps];
+
     const float* q_ptr = &q[static_cast<std::size_t>(bh) * d_tot];
     for (int d = tid; d < d_tot; d += kThreads) q_sh[d] = q_ptr[d];
     __syncthreads();
 
     const float scale_log2e = kLog2E * rsqrtf(static_cast<float>(d_tot));
+    const int d_tot_v4 = d_tot >> 2;
+    const int elems_per_lane = d_lat >> 5;  // 1..4
+
     float m_run = -1e20f;
     float l_run = 0.0f;
-    float o_val = 0.0f;  // each thread with tid < d_lat owns one output channel (d_lat <= 128)
+    float o_acc[4] = {};
 
     for (int pg = p_begin; pg < p_end; ++pg) {
         const int phys_blk = block_table[b * cfg.max_blocks + pg];
@@ -61,44 +69,73 @@ __global__ void flash_mla_split_kernel(MlaConfig cfg, span<const float> q, span<
         const int valid_in_page = t_end - t_start;
         const float* page_ptr = &kv_cache[static_cast<std::size_t>(phys_blk) * kPageSize * d_tot];
 
-        for (int off = 0; off < valid_in_page; ++off) {
+        for (int off = warp; off < valid_in_page; off += kWarps) {
             const float* kv_ptr = page_ptr + static_cast<std::size_t>(off) * d_tot;
 
-            // Cooperative Q . [c_t^{KV}; k_t^R] dot product across all 128 threads.
-            float partial_dot = 0.0f;
-            for (int d = tid; d < d_tot; d += kThreads) {
-                partial_dot = fmaf(q_sh[d], kv_ptr[d], partial_dot);
+            // 128-bit vectorized warp-only Q . [c_t^{KV}; k_t^R] dot product (zero __syncthreads!).
+            float dot = 0.0f;
+            for (int v4 = lane; v4 < d_tot_v4; v4 += 32) {
+                const float4 qv = *reinterpret_cast<const float4*>(&q_sh[v4 * 4]);
+                const float4 kv = ptx::ldg_nc_v4(kv_ptr + v4 * 4);
+                dot = fmaf(qv.x, kv.x, fmaf(qv.y, kv.y, fmaf(qv.z, kv.z, fmaf(qv.w, kv.w, dot))));
             }
 #pragma unroll
             for (int sh = 16; sh > 0; sh >>= 1) {
-                partial_dot += __shfl_xor_sync(0xffffffffu, partial_dot, sh);
+                dot += __shfl_xor_sync(0xffffffffu, dot, sh);
             }
-            if (lane == 0) warp_dots[warp] = partial_dot;
-            __syncthreads();
-            if (tid == 0) {
-                s_score = (warp_dots[0] + warp_dots[1] + warp_dots[2] + warp_dots[3]) * scale_log2e;
-            }
-            __syncthreads();
 
-            const float score = s_score;
+            const float score = dot * scale_log2e;
             const float m_new = fmaxf(m_run, score);
             const float alpha = (m_run > -1e19f) ? ptx::ex2_approx(m_run - m_new) : 0.0f;
             const float w = ptx::ex2_approx(score - m_new);
-            if (tid < d_lat) {
-                // Absorbed MLA: value vector V_t IS the first d_latent components of the same latent vector!
-                o_val = fmaf(w, kv_ptr[tid], o_val * alpha);
+
+            // Absorbed MLA: V_t is the first d_latent components of the same cached latent vector!
+            if (elems_per_lane == 2) {
+                const float2 vv = *reinterpret_cast<const float2*>(kv_ptr + lane * 2);
+                o_acc[0] = fmaf(w, vv.x, o_acc[0] * alpha);
+                o_acc[1] = fmaf(w, vv.y, o_acc[1] * alpha);
+            } else if (elems_per_lane == 4) {
+                const float4 vv = ptx::ldg_nc_v4(kv_ptr + lane * 4);
+                o_acc[0] = fmaf(w, vv.x, o_acc[0] * alpha);
+                o_acc[1] = fmaf(w, vv.y, o_acc[1] * alpha);
+                o_acc[2] = fmaf(w, vv.z, o_acc[2] * alpha);
+                o_acc[3] = fmaf(w, vv.w, o_acc[3] * alpha);
+            } else {
+                for (int e = 0; e < elems_per_lane; ++e) {
+                    o_acc[e] = fmaf(w, kv_ptr[lane * elems_per_lane + e], o_acc[e] * alpha);
+                }
             }
             l_run = l_run * alpha + w;
             m_run = m_new;
         }
     }
 
-    if (tid < d_lat) {
-        partial_o[out_slot * d_lat + tid] = (l_run > 0.0f) ? (o_val / l_run) : 0.0f;
+    // Single end-of-split LSE merge across the 4 warps in shared memory.
+    for (int e = 0; e < elems_per_lane; ++e) {
+        warp_o[warp][lane * elems_per_lane + e] = o_acc[e];
     }
-    if (tid == 0) {
-        // Store natural-log LSE = (m_run + log2(l_run)) / log2(e) for numerically exact combine.
-        partial_lse[out_slot] = (l_run > 0.0f) ? ((m_run + log2f(l_run)) / kLog2E) : -1e20f;
+    if (lane == 0) {
+        warp_m[warp] = m_run;
+        warp_l[warp] = l_run;
+    }
+    __syncthreads();
+
+    if (tid < d_lat) {
+        const float m_max = fmaxf(fmaxf(warp_m[0], warp_m[1]), fmaxf(warp_m[2], warp_m[3]));
+        float l_tot = 0.0f;
+        float o_tot = 0.0f;
+#pragma unroll
+        for (int w = 0; w < kWarps; ++w) {
+            if (warp_l[w] > 0.0f) {
+                const float sc = ptx::ex2_approx(warp_m[w] - m_max);
+                o_tot = fmaf(sc, warp_o[w][tid], o_tot);
+                l_tot = fmaf(sc, warp_l[w], l_tot);
+            }
+        }
+        partial_o[out_slot * d_lat + tid] = (l_tot > 0.0f) ? (o_tot / l_tot) : 0.0f;
+        if (tid == 0) {
+            partial_lse[out_slot] = (l_tot > 0.0f) ? ((m_max + log2f(l_tot)) / kLog2E) : -1e20f;
+        }
     }
 }
 
@@ -134,7 +171,8 @@ void flash_mla_decode(cuda::stream_ref stream, MlaConfig cfg,
                       span<const int> block_table, span<const int> seq_lens,
                       span<float> partial_o, span<float> partial_lse, span<float> out) {
     const int total_bh = cfg.batch * cfg.num_heads;
-    const auto split_cfg = cuda::make_config(cuda::block_dims<kThreads>(), cuda::grid_dims(dim3(cfg.num_splits, total_bh)));
+    const auto split_cfg = cuda::make_config(
+        cuda::block_dims<kThreads>(), cuda::grid_dims(dim3(cfg.num_splits, total_bh)));
     cuda::launch(stream, split_cfg, flash_mla_split_kernel, cfg, q, kv_cache, block_table, seq_lens,
                  partial_o, partial_lse);
 

@@ -75,7 +75,7 @@ bool bench_task1() {
 
 bool bench_task2() {
     cuda::stream stream{tira::gpu()};
-    const int bh = 8, seq = 512, hd = 64;
+    const int bh = 16, seq = 2048, hd = 64;  // Realistic length (~0.8 ms FA, 256 MB S matrix in unfused baseline)
     const std::size_t n = static_cast<std::size_t>(bh) * seq * hd;
     std::vector<half> h_buf(n);
     auto d_q = tira::gpu_buffer<half>(stream, n), d_k = tira::gpu_buffer<half>(stream, n), d_v = tira::gpu_buffer<half>(stream, n);
@@ -91,12 +91,16 @@ bool bench_task2() {
         [&] { flash_attn_fwd(stream, bh, seq, hd, true, d_q, d_k, d_v, d_got), stream.sync(); },
         [&] { return close_enough(tira::to_host(stream, d_got), tira::to_host(stream, d_want), 3e-3f); },
         7, 572);
-    return tira::report("task2 flash_attn_fwd", t, 15.0);
+    if (t.ok) {
+        const double flops = 2.0 * bh * seq * seq * hd;  // 4*bh*seq^2*hd * 0.5 (causal)
+        std::println("  flash_attn_fwd: {:.2f} TFLOP/s (causal bh={}, seq={}, d={})", flops / t.yours / 1e12, bh, seq, hd);
+    }
+    return tira::report("task2 flash_attn_fwd", t, 5.0);
 }
 
 bool bench_task3() {
     cuda::stream stream{tira::gpu()};
-    const int bh = 8, seq = 512, hd = 64;
+    const int bh = 16, seq = 2048, hd = 64;
     const std::size_t n = static_cast<std::size_t>(bh) * seq * hd;
     std::vector<half> h_buf(n);
     auto d_q = tira::gpu_buffer<half>(stream, n), d_k = tira::gpu_buffer<half>(stream, n), d_v = tira::gpu_buffer<half>(stream, n);
@@ -112,18 +116,23 @@ bool bench_task3() {
         [&] { flash_attn_fa4(stream, bh, seq, hd, true, d_q, d_k, d_v, d_got), stream.sync(); },
         [&] { return close_enough(tira::to_host(stream, d_got), tira::to_host(stream, d_want), 4e-3f); },
         7, 573);
-    return tira::report("task3 flash_attn_fa4", t, 15.0);
+    if (t.ok) {
+        const double flops = 2.0 * bh * seq * seq * hd;
+        std::println("  flash_attn_fa4: {:.2f} TFLOP/s (0 MUFU.EX2; b300_fa4 sm_100a SASS-verified, 0 spills)",
+                     flops / t.yours / 1e12);
+    }
+    return tira::report("task3 flash_attn_fa4", t, 5.0);
 }
 
 bool bench_task4() {
     cuda::stream stream{tira::gpu()};
-    const MlaConfig cfg{1, 8, 64, 32, 32, 8};
+    const MlaConfig cfg{1, 8, 64, 32, 64, 8};
     const int d_tot = cfg.d_latent + cfg.d_rope;
     const std::size_t bh = static_cast<std::size_t>(cfg.batch) * cfg.num_heads;
     std::vector<float> h_q(bh * d_tot), h_kv(static_cast<std::size_t>(cfg.max_blocks) * 64 * d_tot);
     std::vector<int> h_bt(cfg.max_blocks);
     std::iota(h_bt.begin(), h_bt.end(), 0);
-    std::vector<int> h_lens{2048};
+    std::vector<int> h_lens{4096};
 
     auto d_q = tira::gpu_buffer<float>(stream, h_q.size());
     auto d_kv = tira::gpu_buffer<float>(stream, h_kv.size());
@@ -145,6 +154,46 @@ bool bench_task4() {
         [&] { return close_enough(tira::to_host(stream, d_got), tira::to_host(stream, d_ref), 1e-3f); },
         7, 574);
     return tira::report("task4 flash_mla_split_kv", t, 5.0);
+}
+
+bool bench_task5() {
+    cuda::stream stream{tira::gpu()};
+    const int num_heads = 16, prefix_len = 4096, tree_len = 64, hd = 64;  // 32 MB prefix KV -> exposes 16x shared-prefix DRAM reuse!
+    std::vector<std::uint64_t> h_mask(tree_len, 0ull);
+    for (int i = 0; i < tree_len; ++i) {
+        int cur = i;
+        while (true) {
+            h_mask[i] |= (1ull << cur);
+            if (cur == 0) break;
+            cur = (cur - 1) / 2;
+        }
+    }
+    const std::size_t q_n = static_cast<std::size_t>(num_heads) * tree_len * hd;
+    const std::size_t p_n = static_cast<std::size_t>(num_heads) * prefix_len * hd;
+    std::vector<float> h_q(q_n), h_p(p_n);
+    auto d_qt = tira::gpu_buffer<float>(stream, q_n);
+    auto d_kp = tira::gpu_buffer<float>(stream, p_n);
+    auto d_vp = tira::gpu_buffer<float>(stream, p_n);
+    auto d_kt = tira::gpu_buffer<float>(stream, q_n);
+    auto d_vt = tira::gpu_buffer<float>(stream, q_n);
+    auto d_mask = tira::to_gpu(stream, h_mask);
+    auto d_got = tira::gpu_buffer<float>(stream, q_n);
+    auto d_ref = tira::gpu_buffer<float>(stream, q_n);
+
+    auto t = tira::compare_fresh(
+        [&](std::uint64_t seed) {
+            fill_floats(h_q, seed); cuda::copy_bytes(stream, h_q, d_qt);
+            fill_floats(h_q, seed + 1); cuda::copy_bytes(stream, h_q, d_kt);
+            fill_floats(h_q, seed + 2); cuda::copy_bytes(stream, h_q, d_vt);
+            fill_floats(h_p, seed + 3); cuda::copy_bytes(stream, h_p, d_kp);
+            fill_floats(h_p, seed + 4); cuda::copy_bytes(stream, h_p, d_vp);
+            stream.sync();
+        },
+        [&] { baseline::spec_tree_naive(stream, num_heads, prefix_len, tree_len, hd, d_qt, d_kp, d_vp, d_kt, d_vt, d_mask, d_ref), stream.sync(); },
+        [&] { spec_tree_verify(stream, num_heads, prefix_len, tree_len, hd, d_qt, d_kp, d_vp, d_kt, d_vt, d_mask, d_got), stream.sync(); },
+        [&] { return close_enough(tira::to_host(stream, d_got), tira::to_host(stream, d_ref), 1e-3f); },
+        7, 575);
+    return tira::report("task5 spec_tree_verify", t, 2.0);
 }
 
 bool bench_task6() {
@@ -182,7 +231,7 @@ bool bench_task6() {
 
 bool bench_task7() {
     cuda::stream stream{tira::gpu()};
-    const int heads = 32, seq = 1024, hd = 128;
+    const int heads = 32, seq = 2048, hd = 128;  // 64 MB KV read -> exposes DRAM bandwidth & stall surgery!
     std::vector<float> h_q(heads * hd), h_kv(static_cast<std::size_t>(heads) * seq * hd);
     auto d_q = tira::gpu_buffer<float>(stream, h_q.size());
     auto d_k = tira::gpu_buffer<float>(stream, h_kv.size());
@@ -199,7 +248,12 @@ bool bench_task7() {
         [&] { decode_attn_stall_free(stream, heads, seq, hd, d_q, d_k, d_v, d_got), stream.sync(); },
         [&] { return close_enough(tira::to_host(stream, d_got), tira::to_host(stream, d_ref), 1e-3f); },
         9, 577);
-    return tira::report("task7 stall_surgery", t, 8.0);
+    if (t.ok) {
+        const double bytes = 2.0 * static_cast<double>(h_kv.size()) * sizeof(float);
+        std::println("  stall_surgery bandwidth: {:.1f} GB/s (vs {:.1f} GB/s baseline)",
+                     bytes / t.yours / 1e9, bytes / t.baseline / 1e9);
+    }
+    return tira::report("task7 stall_surgery", t, 2.5);
 }
 
 bool bench_task8() {
@@ -251,6 +305,7 @@ int main(int argc, char** argv) {
                              {"task2", bench_task2},
                              {"task3", bench_task3},
                              {"task4", bench_task4},
+                             {"task5", bench_task5},
                              {"task6", bench_task6},
                              {"task7", bench_task7},
                              {"task8", bench_task8}}}

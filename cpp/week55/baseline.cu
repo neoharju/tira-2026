@@ -85,57 +85,200 @@ __global__ void unswizzled_smem_kernel(Shape s, const half* __restrict__ a, cons
     }
 }
 
-__global__ void fp8_naive_kernel(Shape s, Fp8Blocks a, Fp8Blocks b, float* __restrict__ c) {
-    const int idx = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-    if (idx >= s.m * s.n) return;
-    const int i = idx / s.n, j = idx % s.n;
+// Task 5 baseline: HONEST shared-memory tiled FP32 CUDA-core block-scaled FP8 GEMM
+// (coalesced uint2 loads into smem, 2x2 register tiling, no Tensor Cores).
+__global__ void fp8_tiled_cuda_kernel(Shape s, Fp8Blocks a, Fp8Blocks b, float* __restrict__ c) {
+    constexpr int T = 32;
+    __shared__ float sa[T][T + 1];
+    __shared__ float sb[T][T + 1];
+    const int tx = static_cast<int>(threadIdx.x);  // 0..15 -> 2 cols/thread
+    const int ty = static_cast<int>(threadIdx.y);  // 0..15 -> 2 rows/thread
+    const int tid = ty * 16 + tx;
+    const int bm = static_cast<int>(blockIdx.y) * T;
+    const int bn = static_cast<int>(blockIdx.x) * T;
     const int nblk = s.k / 32;
-    float total = 0.0f;
+
+    float acc00 = 0.0f, acc01 = 0.0f, acc10 = 0.0f, acc11 = 0.0f;
+    const int r0 = ty * 2, r1 = r0 + 1;
+    const int c0 = tx * 2, c1 = c0 + 1;
+
     for (int blk = 0; blk < nblk; ++blk) {
-        float part = 0.0f;
-        const int base_a = i * s.k + blk * 32;
-        const int base_b = j * s.k + blk * 32;
-        for (int t = 0; t < 32; ++t) {
-            part = fmaf(ptx::e4m3_to_float(a.values[base_a + t]), ptx::e4m3_to_float(b.values[base_b + t]),
-                        part);
-        }
-        total = fmaf(part, a.scales[i * nblk + blk] * b.scales[j * nblk + blk], total);
-    }
-    c[idx] = total;
-}
-
-__global__ void w4a16_naive_kernel(Shape s, const half* __restrict__ a, const std::uint32_t* __restrict__ b_q4,
-                                   const half* __restrict__ scales, float* __restrict__ c) {
-    const int idx = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-    if (idx >= s.m * s.n) return;
-    const int i = idx / s.n, j = idx % s.n;
-    const int words_k = s.k / 8;
-    const int groups_k = s.k / 128;
-    float sum = 0.0f;
-    for (int kw = 0; kw < words_k; ++kw) {
-        const std::uint32_t w = b_q4[j * words_k + kw];
-        const half sc = scales[j * groups_k + (kw / 16)];
+        const int kb = blk * 32;
+        // 256 threads load 32x32 = 1024 bytes (4 bytes/thread via uint32) for A and B^T.
+        const int lr = tid >> 3;
+        const int lc = (tid & 7) * 4;
+        const std::uint32_t wa = *reinterpret_cast<const std::uint32_t*>(&a.values[(bm + lr) * s.k + kb + lc]);
+        const std::uint32_t wb = *reinterpret_cast<const std::uint32_t*>(&b.values[(bn + lr) * s.k + kb + lc]);
+        const std::uint8_t* pa = reinterpret_cast<const std::uint8_t*>(&wa);
+        const std::uint8_t* pb = reinterpret_cast<const std::uint8_t*>(&wb);
 #pragma unroll
-        for (int t = 0; t < 8; ++t) {
-            const int q = static_cast<int>((w >> (4 * t)) & 0xFu) - 8;
-            const half bv = __hmul(__int2half_rn(q), sc);
-            sum = fmaf(__half2float(a[i * s.k + kw * 8 + t]), __half2float(bv), sum);
+        for (int t = 0; t < 4; ++t) {
+            sa[lr][lc + t] = ptx::e4m3_to_float(pa[t]);
+            sb[lr][lc + t] = ptx::e4m3_to_float(pb[t]);
         }
+        __syncthreads();
+
+        float d00 = 0.0f, d01 = 0.0f, d10 = 0.0f, d11 = 0.0f;
+#pragma unroll
+        for (int t = 0; t < 32; ++t) {
+            const float a0 = sa[r0][t], a1 = sa[r1][t];
+            const float b0 = sb[c0][t], b1 = sb[c1][t];
+            d00 = fmaf(a0, b0, d00);
+            d01 = fmaf(a0, b1, d01);
+            d10 = fmaf(a1, b0, d10);
+            d11 = fmaf(a1, b1, d11);
+        }
+        const float sa0 = a.scales[(bm + r0) * nblk + blk];
+        const float sa1 = a.scales[(bm + r1) * nblk + blk];
+        const float sb0 = b.scales[(bn + c0) * nblk + blk];
+        const float sb1 = b.scales[(bn + c1) * nblk + blk];
+        acc00 = fmaf(d00, sa0 * sb0, acc00);
+        acc01 = fmaf(d01, sa0 * sb1, acc01);
+        acc10 = fmaf(d10, sa1 * sb0, acc10);
+        acc11 = fmaf(d11, sa1 * sb1, acc11);
+        __syncthreads();
     }
-    c[idx] = sum;
+
+    c[(bm + r0) * s.n + bn + c0] = acc00;
+    c[(bm + r0) * s.n + bn + c1] = acc01;
+    c[(bm + r1) * s.n + bn + c0] = acc10;
+    c[(bm + r1) * s.n + bn + c1] = acc11;
 }
 
-// Per-expert tiled GEMM kernel launched once per expert (baseline for Task 7).
-__global__ void single_expert_kernel(int m, int n, int k, const half* __restrict__ a,
-                                     const half* __restrict__ b, float* __restrict__ c) {
+// Task 6 baseline: HONEST unfused W4A16 GPU pipeline — (1) fast vectorized dequantize b_q4 -> b_fp16
+// in global memory (writing 32 MB FP16), followed by (2) Tensor Core FP16 GEMM reading b_fp16 back!
+__global__ void w4a16_dequant_to_fp16_kernel(int total_words, int words_k, int groups_k,
+                                             const std::uint32_t* __restrict__ b_q4,
+                                             const half* __restrict__ scales, uint4* __restrict__ b_fp16) {
     const int idx = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-    if (idx >= m * n) return;
-    const int i = idx / n, j = idx % n;
-    float sum = 0.0f;
-    for (int p = 0; p < k; ++p) {
-        sum = fmaf(__half2float(a[i * k + p]), __half2float(b[p * n + j]), sum);
+    if (idx >= total_words) return;
+    const int row = idx / words_k;
+    const int kw = idx - row * words_k;
+    const std::uint32_t w = __ldg(b_q4 + idx);
+    const half sc = __ldg(scales + row * groups_k + (kw >> 4));
+    half h[8];
+#pragma unroll
+    for (int t = 0; t < 8; ++t) {
+        const int q = static_cast<int>((w >> (4 * t)) & 0xFu) - 8;
+        h[t] = __hmul(__int2half_rn(q), sc);
     }
-    c[idx] = sum;
+    b_fp16[idx] = *reinterpret_cast<const uint4*>(h);
+}
+
+// Fast Tensor Core FP16 GEMM for A(M, K) * B^T(N, K) (used as stage 2 of unfused W4A16 baseline).
+__global__ void w4a16_unfused_tc_gemm_kernel(Shape s, const half* __restrict__ a,
+                                             const half* __restrict__ b_t, float* __restrict__ c) {
+    constexpr int TBM = 16, TBN = 64, TBK = 32;
+    __shared__ alignas(16) half sa[TBM][TBK];
+    __shared__ alignas(16) half sb[TBN][TBK];  // B^T is row-major (N, K)
+
+    const int tid = static_cast<int>(threadIdx.x);
+    const int warp = tid >> 5;
+    const int lane = tid & 31;
+    const int bm = static_cast<int>(blockIdx.y) * TBM;
+    const int bn = static_cast<int>(blockIdx.x) * TBN;
+    const int wn = warp * 16;
+
+    float acc[2][4] = {};
+    for (int k0 = 0; k0 < s.k; k0 += TBK) {
+        if (tid < 64) {
+            const int ar = tid >> 2, ac = tid & 3;
+            *reinterpret_cast<uint4*>(&sa[ar][xor_swizzle_chunk(ar, ac, 4) * 8]) =
+                *reinterpret_cast<const uint4*>(&a[(bm + ar) * s.k + k0 + ac * 8]);
+        }
+#pragma unroll
+        for (int p = 0; p < 2; ++p) {
+            const int idx = tid + p * 128;
+            const int br = idx >> 2, bc = idx & 3;
+            *reinterpret_cast<uint4*>(&sb[br][xor_swizzle_chunk(br, bc, 4) * 8]) =
+                *reinterpret_cast<const uint4*>(&b_t[(bn + br) * s.k + k0 + bc * 8]);
+        }
+        __syncthreads();
+
+#pragma unroll
+        for (int ks = 0; ks < 2; ++ks) {
+            std::uint32_t fa[4], fb_all[4];
+            const int ar = lane & 15;
+            const int cc = ks * 2 + (lane >> 4);
+            ptx::ldmatrix_x4(fa, ptx::smem_u32(&sa[ar][xor_swizzle_chunk(ar, cc, 4) * 8]));
+            const int br = wn + (lane & 15);
+            ptx::ldmatrix_x4(fb_all, ptx::smem_u32(&sb[br][xor_swizzle_chunk(br, cc, 4) * 8]));
+            const std::uint32_t fb0[2] = {fb_all[0], fb_all[2]};
+            const std::uint32_t fb1[2] = {fb_all[1], fb_all[3]};
+            ptx::mma_m16n8k16(acc[0], fa, fb0);
+            ptx::mma_m16n8k16(acc[1], fa, fb1);
+        }
+        __syncthreads();
+    }
+
+#pragma unroll
+    for (int ni = 0; ni < 2; ++ni) {
+        const int r = bm + (lane >> 2);
+        const int col = bn + wn + ni * 8 + (lane & 3) * 2;
+        *reinterpret_cast<float2*>(&c[r * s.n + col]) = float2{acc[ni][0], acc[ni][1]};
+        *reinterpret_cast<float2*>(&c[(r + 8) * s.n + col]) = float2{acc[ni][2], acc[ni][3]};
+    }
+}
+
+// Task 7 baseline: HONEST per-expert Tensor Core tiled GEMM (identical 16x64x32 XOR-swizzled
+// ldmatrix + mma.sync tile to moe_grouped_gemm, launched once per expert after D2H offsets sync).
+__global__ void single_expert_tc_kernel(int n, int k, const half* __restrict__ a,
+                                        const half* __restrict__ b, float* __restrict__ c) {
+    constexpr int EBM = 16, EBN = 64, EBK = 32;
+    __shared__ alignas(16) half sa[EBM][EBK];
+    __shared__ alignas(16) half sb[EBK][EBN];
+
+    const int bm = static_cast<int>(blockIdx.y) * EBM;
+    const int bn = static_cast<int>(blockIdx.x) * EBN;
+    const int tid = static_cast<int>(threadIdx.x);
+    const int warp = tid >> 5;
+    const int lane = tid & 31;
+    const int wn = warp * 16;
+
+    float acc[2][4] = {};
+    for (int k0 = 0; k0 < k; k0 += EBK) {
+        if (tid < 64) {
+            const int ar = tid >> 2, ac = tid & 3;
+            *reinterpret_cast<uint4*>(&sa[ar][xor_swizzle_chunk(ar, ac, 4) * 8]) =
+                *reinterpret_cast<const uint4*>(&a[static_cast<std::size_t>(bm + ar) * k + k0 + ac * 8]);
+        }
+#pragma unroll
+        for (int p = 0; p < 2; ++p) {
+            const int idx = tid + p * 128;
+            const int br = idx >> 3, bc = idx & 7;
+            *reinterpret_cast<uint4*>(&sb[br][xor_swizzle_chunk(br, bc, 8) * 8]) =
+                *reinterpret_cast<const uint4*>(&b[static_cast<std::size_t>(k0 + br) * n + bn + bc * 8]);
+        }
+        __syncthreads();
+
+#pragma unroll
+        for (int ks = 0; ks < 2; ++ks) {
+            std::uint32_t fa[4], fb[4];
+            const int ar = lane & 15;
+            const int ac = ks * 2 + (lane >> 4);
+            ptx::ldmatrix_x4(fa, ptx::smem_u32(&sa[ar][xor_swizzle_chunk(ar, ac, 4) * 8]));
+
+            const int kr = ks * 16 + (lane & 15);
+            const int bc = (wn >> 3) + (lane >> 4);
+            ptx::ldmatrix_x4_trans(fb, ptx::smem_u32(&sb[kr][xor_swizzle_chunk(kr, bc, 8) * 8]));
+
+            const std::uint32_t b0[2] = {fb[0], fb[1]};
+            const std::uint32_t b1[2] = {fb[2], fb[3]};
+            ptx::mma_m16n8k16(acc[0], fa, b0);
+            ptx::mma_m16n8k16(acc[1], fa, b1);
+        }
+        __syncthreads();
+    }
+
+#pragma unroll
+    for (int ni = 0; ni < 2; ++ni) {
+        const int r = bm + (lane >> 2);
+        const int col = bn + wn + ni * 8 + (lane & 3) * 2;
+        *reinterpret_cast<float2*>(&c[static_cast<std::size_t>(r) * n + col]) =
+            float2{acc[ni][0], acc[ni][1]};
+        *reinterpret_cast<float2*>(&c[static_cast<std::size_t>(r + 8) * n + col]) =
+            float2{acc[ni][2], acc[ni][3]};
+    }
 }
 
 // Unfused data-parallel GEMM (1 CTA per 64x64 tile) + separate SwiGLU kernel (baseline for Task 8).
@@ -215,13 +358,23 @@ void gemm_unswizzled_smem(cuda::stream_ref stream, Shape shape, span<const half>
 }
 
 void gemm_fp8_naive(cuda::stream_ref stream, Shape shape, Fp8Blocks a, Fp8Blocks b, span<float> c) {
-    cuda::launch(stream, cuda::distribute<256>(c.size()), fp8_naive_kernel, shape, a, b, c.data());
+    const auto cfg = cuda::make_config(cuda::block_dims<16, 16>(),
+                                       cuda::grid_dims(dim3(shape.n / 32, shape.m / 32)));
+    cuda::launch(stream, cfg, fp8_tiled_cuda_kernel, shape, a, b, c.data());
 }
 
 void gemm_w4a16_naive(cuda::stream_ref stream, Shape shape, span<const half> a,
                       span<const std::uint32_t> b_q4, span<const half> scales, span<float> c) {
-    cuda::launch(stream, cuda::distribute<256>(c.size()), w4a16_naive_kernel, shape, a.data(), b_q4.data(),
-                 scales.data(), c.data());
+    const std::size_t b_elems = static_cast<std::size_t>(shape.n) * static_cast<std::size_t>(shape.k);
+    auto b_fp16 = cuda::make_device_buffer<half>(stream, stream.device(), b_elems, cuda::no_init);
+    const int total_words = static_cast<int>(b_q4.size());
+    cuda::launch(stream, cuda::distribute<256>(total_words), w4a16_dequant_to_fp16_kernel, total_words,
+                 shape.k / 8, shape.k / 128, b_q4.data(), scales.data(),
+                 reinterpret_cast<uint4*>(b_fp16.data()));
+    const auto cfg = cuda::make_config(cuda::block_dims<128>(),
+                                       cuda::grid_dims(dim3(shape.n / 64, shape.m / 16)));
+    cuda::launch(stream, cfg, w4a16_unfused_tc_gemm_kernel, shape, a.data(), b_fp16.data(), c.data());
+    stream.sync();
 }
 
 void moe_per_expert_launches(cuda::stream_ref stream, int num_experts, int /*total_m*/, int n, int k,
@@ -234,8 +387,9 @@ void moe_per_expert_launches(cuda::stream_ref stream, int num_experts, int /*tot
         const int r0 = h_off[static_cast<std::size_t>(e)];
         const int me = h_off[static_cast<std::size_t>(e + 1)] - r0;
         if (me <= 0) continue;
-        const std::size_t elems = static_cast<std::size_t>(me) * static_cast<std::size_t>(n);
-        cuda::launch(stream, cuda::distribute<256>(elems), single_expert_kernel, me, n, k,
+        const auto cfg = cuda::make_config(cuda::block_dims<128>(),
+                                           cuda::grid_dims(dim3(n / 64, me / 16)));
+        cuda::launch(stream, cfg, single_expert_tc_kernel, n, k,
                      a.data() + static_cast<std::size_t>(r0) * k,
                      b.data() + static_cast<std::size_t>(e) * k * n,
                      c.data() + static_cast<std::size_t>(r0) * n);

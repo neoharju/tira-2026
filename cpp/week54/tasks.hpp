@@ -17,8 +17,12 @@ using cuda::std::span;
 void no_spill_transform(cuda::stream_ref stream, int rows, span<const float> in, span<const float> weights,
                         span<const float> bias, span<float> out);
 
-// Task 2: Explicit PTX cache policies (.cg bypass L1, .L2::256B / .cs streaming load, .cs streaming store).
-// out[i] = table[indices[i]] * scale[i] + residual[i].
+// Task 2: Explicit PTX cache policies (.ca pins a hot L1-resident lookup table, .cg/.L2::256B bypasses
+// L1 for un-reused streaming inputs so they stop evicting the hot table, .cs evict-first streaming store).
+// `scale` and `residual` have `C * n` elements in SoA layout [C, n] where n = out.size() and C >= 1.
+// For each i in [0, n), reduces s = sum_{c=0}^{C-1} scale[c*n + i], r = sum_{c=0}^{C-1} residual[c*n + i],
+// and accumulates 16 strided probes into `table` with step = (table.size() > 1021 ? 1021 : 1):
+//   out[i] = r + s * sum_{t=0}^{15} table[(indices[i] + t * step) % table.size()].
 void gather_stream_ptx(cuda::stream_ref stream, span<const float> table, span<const int> indices,
                        span<const float> scale, span<const float> residual, span<float> out);
 

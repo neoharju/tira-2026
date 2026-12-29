@@ -1,6 +1,8 @@
 // Task 7 (Blackwell Ultra B300 sm_103a fatbin): Hardware e2m1x2 quantization +
-// 2-CTA cooperative (cta_group::2) block-scaled NVFP4 (block16, ue4m3) and
-// MXFP4 (block32, ue8m0) tcgen05.mma kernels.
+// hardware-legal 2-CTA cooperative (cta_group::2) block-scaled NVFP4 (block16, ue4m3) and
+// MXFP4 (block32, ue8m0) tcgen05.mma kernels with %cluster_ctarank leader election,
+// multicast::cluster commit (cta_mask = 0x3), advancing K-loop descriptors & TMEM scale-factor
+// addresses, tcgen05.fence::after_thread_sync, and full-tile epilogue.
 #include <cstdint>
 
 namespace {
@@ -20,6 +22,12 @@ __device__ __forceinline__ std::uint32_t elect_one_lane() {
         "}\n"
         : "=r"(pred));
     return pred;
+}
+
+__device__ __forceinline__ std::uint32_t cluster_cta_rank() {
+    std::uint32_t r;
+    asm volatile("mov.u32 %0, %%cluster_ctarank;" : "=r"(r));
+    return r;
 }
 
 }  // namespace
@@ -45,33 +53,47 @@ extern "C" __global__ void b300_quantize_e2m1x2_kernel(const float* __restrict__
 }
 
 // B300 2-CTA cooperative NVFP4 (block16, ue4m3 scales) tcgen05.mma kernel.
-extern "C" __global__ void b300_tcgen05_nvfp4_cta2_kernel(std::uint64_t desc_a, std::uint64_t desc_b,
-                                                          std::uint32_t idesc, std::uint32_t sfa_tmem,
-                                                          std::uint32_t sfb_tmem, int k_steps,
-                                                          float* __restrict__ out_c) {
+extern "C" __global__ void __cluster_dims__(2, 1, 1)
+b300_tcgen05_nvfp4_cta2_kernel(std::uint64_t desc_a_base, std::uint64_t desc_b_base,
+                               std::uint32_t idesc, std::uint32_t sfa_tmem_base,
+                               std::uint32_t sfb_tmem_base, int k_steps,
+                               float* __restrict__ out_c, int ldc) {
     constexpr std::uint32_t kTmemCols = 128u;
+    constexpr std::uint16_t kClusterMask = 0x3u;  // both CTAs in the 2-CTA cluster
     __shared__ alignas(8) std::uint32_t tmem_base_smem;
     __shared__ alignas(8) std::uint64_t mma_mbar;
 
     const int tid = static_cast<int>(threadIdx.x);
+    const std::uint32_t cta_rank = cluster_cta_rank();
     const std::uint32_t tmem_smem_addr = smem_addr_u32(&tmem_base_smem);
     const std::uint32_t mbar_addr = smem_addr_u32(&mma_mbar);
 
     if (tid == 0) {
         asm volatile("mbarrier.init.shared::cta.b64 [%0], 1;" :: "r"(mbar_addr) : "memory");
+        asm volatile("fence.proxy.async.shared::cta;" ::: "memory");
     }
     __syncthreads();
 
+    // Both CTAs in the cluster cooperatively allocate 128 TMEM columns via cta_group::2.
     if (tid < 32) {
         asm volatile("tcgen05.alloc.cta_group::2.sync.aligned.shared::cta.b32 [%0], %1;"
                      :: "r"(tmem_smem_addr), "r"(kTmemCols) : "memory");
+        asm volatile("tcgen05.relinquish_alloc_permit.cta_group::2.sync.aligned;" ::: "memory");
     }
-    __syncthreads();
+    asm volatile("barrier.cluster.arrive.aligned;" ::: "memory");
+    asm volatile("barrier.cluster.wait.aligned;" ::: "memory");
 
     const std::uint32_t tmem_c = tmem_base_smem;
 
-    if (tid < 32 && elect_one_lane()) {
+    // Hardware rule for cta_group::2: ONLY the leader CTA (cta_rank == 0), single elected thread,
+    // issues the 2-CTA MMA K-loop and multicast-commits to both CTAs' mbarriers!
+    if (cta_rank == 0u && tid < 32 && elect_one_lane()) {
         for (int ks = 0; ks < k_steps; ++ks) {
+            // Advance SMEM descriptors (32 bytes = 64 FP4 K-elements -> +2 in 16B units) and TMEM SF cols.
+            const std::uint64_t da = desc_a_base + static_cast<std::uint64_t>(ks) * 2u;
+            const std::uint64_t db = desc_b_base + static_cast<std::uint64_t>(ks) * 2u;
+            const std::uint32_t sfa = sfa_tmem_base + static_cast<std::uint32_t>(ks) * 4u;
+            const std::uint32_t sfb = sfb_tmem_base + static_cast<std::uint32_t>(ks) * 4u;
             const std::uint32_t accumulate = (ks > 0) ? 1u : 0u;
             asm volatile(
                 "{\n\t"
@@ -79,14 +101,15 @@ extern "C" __global__ void b300_tcgen05_nvfp4_cta2_kernel(std::uint64_t desc_a, 
                 "setp.ne.b32 p, %4, 0;\n\t"
                 "tcgen05.mma.cta_group::2.kind::mxf4nvf4.block_scale.block16 [%0], %1, %2, %3, [%5], [%6], p;\n\t"
                 "}\n"
-                :: "r"(tmem_c), "l"(desc_a), "l"(desc_b), "r"(idesc), "r"(accumulate),
-                   "r"(sfa_tmem), "r"(sfb_tmem)
+                :: "r"(tmem_c), "l"(da), "l"(db), "r"(idesc), "r"(accumulate),
+                   "r"(sfa), "r"(sfb)
                 : "memory");
         }
-        asm volatile("tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.b64 [%0];"
-                     :: "r"(mbar_addr) : "memory");
+        asm volatile("tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.multicast::cluster.b64 [%0], %1;"
+                     :: "r"(mbar_addr), "h"(kClusterMask) : "memory");
     }
 
+    // Both CTAs wait on their local mbarrier notified by the multicast commit.
     asm volatile(
         "{\n\t"
         ".reg .pred p;\n\t"
@@ -95,20 +118,26 @@ extern "C" __global__ void b300_tcgen05_nvfp4_cta2_kernel(std::uint64_t desc_a, 
         "@!p bra WAIT_NVFP4;\n\t"
         "}\n"
         :: "r"(mbar_addr) : "memory");
+    asm volatile("tcgen05.fence::after_thread_sync;" ::: "memory");
 
-    std::uint32_t r0, r1, r2, r3;
-    asm volatile("tcgen05.ld.sync.aligned.32x32b.x4.b32 {%0, %1, %2, %3}, [%4];"
-                 : "=r"(r0), "=r"(r1), "=r"(r2), "=r"(r3)
-                 : "r"(tmem_c));
-    asm volatile("tcgen05.wait::ld.sync.aligned;" ::: "memory");
+    // Each CTA drains its half of the 256x128 output tile (128 DP rows per CTA x 128 cols).
+    const std::uint32_t warp_dp_row = static_cast<std::uint32_t>((tid >> 5) * 32u);
+    const std::uint32_t dp_row = warp_dp_row + static_cast<std::uint32_t>(tid & 31);
+    const std::uint32_t lane_tmem_base = tmem_c + (warp_dp_row << 16);
+    float* row_out = out_c + static_cast<std::size_t>(cta_rank * 128u + dp_row) * ldc;
 
-    const int base = tid * 4;
-    out_c[base + 0] = __uint_as_float(r0);
-    out_c[base + 1] = __uint_as_float(r1);
-    out_c[base + 2] = __uint_as_float(r2);
-    out_c[base + 3] = __uint_as_float(r3);
+    for (std::uint32_t col = 0u; col < kTmemCols; col += 4u) {
+        std::uint32_t r0, r1, r2, r3;
+        asm volatile("tcgen05.ld.sync.aligned.32x32b.x4.b32 {%0, %1, %2, %3}, [%4];"
+                     : "=r"(r0), "=r"(r1), "=r"(r2), "=r"(r3)
+                     : "r"(lane_tmem_base + col));
+        asm volatile("tcgen05.wait::ld.sync.aligned;" ::: "memory");
+        *reinterpret_cast<float4*>(row_out + col) =
+            float4{__uint_as_float(r0), __uint_as_float(r1), __uint_as_float(r2), __uint_as_float(r3)};
+    }
 
-    __syncthreads();
+    asm volatile("barrier.cluster.arrive.aligned;" ::: "memory");
+    asm volatile("barrier.cluster.wait.aligned;" ::: "memory");
     if (tid < 32) {
         asm volatile("tcgen05.dealloc.cta_group::2.sync.aligned.b32 %0, %1;"
                      :: "r"(tmem_c), "r"(kTmemCols));
@@ -116,41 +145,56 @@ extern "C" __global__ void b300_tcgen05_nvfp4_cta2_kernel(std::uint64_t desc_a, 
 }
 
 // B300 2-CTA cooperative MXFP4 (block32, ue8m0 scales) tcgen05.mma kernel.
-extern "C" __global__ void b300_tcgen05_mxfp4_cta2_kernel(std::uint64_t desc_a, std::uint64_t desc_b,
-                                                          std::uint32_t idesc, std::uint32_t sfa_tmem,
-                                                          std::uint32_t sfb_tmem, float* __restrict__ out_c) {
+extern "C" __global__ void __cluster_dims__(2, 1, 1)
+b300_tcgen05_mxfp4_cta2_kernel(std::uint64_t desc_a_base, std::uint64_t desc_b_base,
+                               std::uint32_t idesc, std::uint32_t sfa_tmem_base,
+                               std::uint32_t sfb_tmem_base, int k_steps,
+                               float* __restrict__ out_c, int ldc) {
     constexpr std::uint32_t kTmemCols = 128u;
+    constexpr std::uint16_t kClusterMask = 0x3u;
     __shared__ alignas(8) std::uint32_t tmem_base_smem;
     __shared__ alignas(8) std::uint64_t mma_mbar;
 
     const int tid = static_cast<int>(threadIdx.x);
+    const std::uint32_t cta_rank = cluster_cta_rank();
     const std::uint32_t tmem_smem_addr = smem_addr_u32(&tmem_base_smem);
     const std::uint32_t mbar_addr = smem_addr_u32(&mma_mbar);
 
     if (tid == 0) {
         asm volatile("mbarrier.init.shared::cta.b64 [%0], 1;" :: "r"(mbar_addr) : "memory");
+        asm volatile("fence.proxy.async.shared::cta;" ::: "memory");
     }
     __syncthreads();
 
     if (tid < 32) {
         asm volatile("tcgen05.alloc.cta_group::2.sync.aligned.shared::cta.b32 [%0], %1;"
                      :: "r"(tmem_smem_addr), "r"(kTmemCols) : "memory");
+        asm volatile("tcgen05.relinquish_alloc_permit.cta_group::2.sync.aligned;" ::: "memory");
     }
-    __syncthreads();
+    asm volatile("barrier.cluster.arrive.aligned;" ::: "memory");
+    asm volatile("barrier.cluster.wait.aligned;" ::: "memory");
 
     const std::uint32_t tmem_c = tmem_base_smem;
 
-    if (tid < 32 && elect_one_lane()) {
-        asm volatile(
-            "{\n\t"
-            ".reg .pred p;\n\t"
-            "setp.ne.b32 p, 0, 0;\n\t"
-            "tcgen05.mma.cta_group::2.kind::mxf4nvf4.block_scale.block32 [%0], %1, %2, %3, [%4], [%5], p;\n\t"
-            "}\n"
-            :: "r"(tmem_c), "l"(desc_a), "l"(desc_b), "r"(idesc), "r"(sfa_tmem), "r"(sfb_tmem)
-            : "memory");
-        asm volatile("tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.b64 [%0];"
-                     :: "r"(mbar_addr) : "memory");
+    if (cta_rank == 0u && tid < 32 && elect_one_lane()) {
+        for (int ks = 0; ks < k_steps; ++ks) {
+            const std::uint64_t da = desc_a_base + static_cast<std::uint64_t>(ks) * 2u;
+            const std::uint64_t db = desc_b_base + static_cast<std::uint64_t>(ks) * 2u;
+            const std::uint32_t sfa = sfa_tmem_base + static_cast<std::uint32_t>(ks) * 2u;
+            const std::uint32_t sfb = sfb_tmem_base + static_cast<std::uint32_t>(ks) * 2u;
+            const std::uint32_t accumulate = (ks > 0) ? 1u : 0u;
+            asm volatile(
+                "{\n\t"
+                ".reg .pred p;\n\t"
+                "setp.ne.b32 p, %4, 0;\n\t"
+                "tcgen05.mma.cta_group::2.kind::mxf4nvf4.block_scale.block32 [%0], %1, %2, %3, [%5], [%6], p;\n\t"
+                "}\n"
+                :: "r"(tmem_c), "l"(da), "l"(db), "r"(idesc), "r"(accumulate),
+                   "r"(sfa), "r"(sfb)
+                : "memory");
+        }
+        asm volatile("tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.multicast::cluster.b64 [%0], %1;"
+                     :: "r"(mbar_addr), "h"(kClusterMask) : "memory");
     }
 
     asm volatile(
@@ -161,19 +205,25 @@ extern "C" __global__ void b300_tcgen05_mxfp4_cta2_kernel(std::uint64_t desc_a, 
         "@!p bra WAIT_MXFP4;\n\t"
         "}\n"
         :: "r"(mbar_addr) : "memory");
+    asm volatile("tcgen05.fence::after_thread_sync;" ::: "memory");
 
-    std::uint32_t r0, r1, r2, r3;
-    asm volatile("tcgen05.ld.sync.aligned.32x32b.x4.b32 {%0, %1, %2, %3}, [%4];"
-                 : "=r"(r0), "=r"(r1), "=r"(r2), "=r"(r3)
-                 : "r"(tmem_c));
-    asm volatile("tcgen05.wait::ld.sync.aligned;" ::: "memory");
+    const std::uint32_t warp_dp_row = static_cast<std::uint32_t>((tid >> 5) * 32u);
+    const std::uint32_t dp_row = warp_dp_row + static_cast<std::uint32_t>(tid & 31);
+    const std::uint32_t lane_tmem_base = tmem_c + (warp_dp_row << 16);
+    float* row_out = out_c + static_cast<std::size_t>(cta_rank * 128u + dp_row) * ldc;
 
-    out_c[tid * 4 + 0] = __uint_as_float(r0);
-    out_c[tid * 4 + 1] = __uint_as_float(r1);
-    out_c[tid * 4 + 2] = __uint_as_float(r2);
-    out_c[tid * 4 + 3] = __uint_as_float(r3);
+    for (std::uint32_t col = 0u; col < kTmemCols; col += 4u) {
+        std::uint32_t r0, r1, r2, r3;
+        asm volatile("tcgen05.ld.sync.aligned.32x32b.x4.b32 {%0, %1, %2, %3}, [%4];"
+                     : "=r"(r0), "=r"(r1), "=r"(r2), "=r"(r3)
+                     : "r"(lane_tmem_base + col));
+        asm volatile("tcgen05.wait::ld.sync.aligned;" ::: "memory");
+        *reinterpret_cast<float4*>(row_out + col) =
+            float4{__uint_as_float(r0), __uint_as_float(r1), __uint_as_float(r2), __uint_as_float(r3)};
+    }
 
-    __syncthreads();
+    asm volatile("barrier.cluster.arrive.aligned;" ::: "memory");
+    asm volatile("barrier.cluster.wait.aligned;" ::: "memory");
     if (tid < 32) {
         asm volatile("tcgen05.dealloc.cta_group::2.sync.aligned.b32 %0, %1;"
                      :: "r"(tmem_c), "r"(kTmemCols));

@@ -1,6 +1,8 @@
 // Task 8 (Blackwell sm_100a fatbin): Programmatic Dependent Launch (PDL).
 // Producer executes RMSNorm and triggers griddepcontrol.launch_dependents (PREEXIT in SASS)
-// before epilogue telemetry; Consumer executes prologue setup before griddepcontrol.wait (ACQBULK).
+// before epilogue telemetry; Consumer overlaps independent weight tile (W^T) HBM->SMEM prefetch
+// with the upstream RMSNorm epilogue BEFORE executing griddepcontrol.wait (ACQBULK in SASS)
+// right ahead of loading the upstream `norm_in` activations!
 #include <cstdint>
 
 extern "C" __global__ void b300_pdl_rmsnorm_producer(const float* __restrict__ x,
@@ -19,7 +21,6 @@ extern "C" __global__ void b300_pdl_rmsnorm_producer(const float* __restrict__ x
         sum_sq = fmaf(v, v, sum_sq);
     }
 
-    // Warp reduction followed by shared-memory block reduction.
     for (int off = 16; off > 0; off >>= 1) {
         sum_sq += __shfl_xor_sync(0xffffffffu, sum_sq, off);
     }
@@ -43,7 +44,7 @@ extern "C" __global__ void b300_pdl_rmsnorm_producer(const float* __restrict__ x
     }
 
     // Signal the Blackwell grid scheduler to launch the dependent GEMM grid immediately,
-    // overlapping its prologue and TMA setup with our remaining epilogue bookkeeping.
+    // overlapping its weight-tile prefetch with our remaining epilogue bookkeeping.
     asm volatile("griddepcontrol.launch_dependents;" ::: "memory");
 
     if (tid == 0 && row_inv_rms != nullptr) {
@@ -55,23 +56,37 @@ extern "C" __global__ void b300_pdl_gemm_consumer(const float* __restrict__ norm
                                                   const float* __restrict__ w_t,
                                                   float* __restrict__ out,
                                                   int m, int n, int k) {
-    // Independent prologue work (address calculation & shared scratch zeroing) executes
-    // concurrently while the upstream RMSNorm producer finishes draining its epilogue.
-    __shared__ float a_tile[16][16];
-    const int row = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-    const int col = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-    a_tile[threadIdx.y][threadIdx.x] = 0.0f;
-    __syncthreads();
+    constexpr int T = 16;
+    __shared__ float a_tile[T][T + 1];
+    __shared__ float b_tile[T][T + 1];
 
-    // Enforce global-memory visibility of the upstream RMSNorm producer before first read.
+    const int tx = static_cast<int>(threadIdx.x);
+    const int ty = static_cast<int>(threadIdx.y);
+    const int row = static_cast<int>(blockIdx.y) * T + ty;
+    const int col = static_cast<int>(blockIdx.x) * T + tx;
+
+    // Independent prologue work: prefetch the FIRST weight tile W^T[col, 0..15] from HBM into
+    // shared memory concurrently while the upstream RMSNorm producer finishes draining its epilogue!
+    b_tile[ty][tx] = (col < n && ty < k) ? w_t[static_cast<std::size_t>(col) * k + ty] : 0.0f;
+
+    // Enforce global-memory visibility of the upstream RMSNorm producer right before first norm_in read.
     asm volatile("griddepcontrol.wait;" ::: "memory");
 
-    if (row >= m || col >= n) return;
-    float acc = a_tile[threadIdx.y][threadIdx.x];
-    const float* a_row = norm_in + static_cast<std::size_t>(row) * k;
-    const float* b_row = w_t + static_cast<std::size_t>(col) * k;
-    for (int e = 0; e < k; ++e) {
-        acc = fmaf(a_row[e], b_row[e], acc);
+    float acc = 0.0f;
+    for (int k0 = 0; k0 < k; k0 += T) {
+        a_tile[ty][tx] = (row < m && k0 + tx < k) ? norm_in[static_cast<std::size_t>(row) * k + k0 + tx] : 0.0f;
+        if (k0 > 0) {
+            b_tile[ty][tx] = (col < n && k0 + ty < k) ? w_t[static_cast<std::size_t>(col) * k + k0 + ty] : 0.0f;
+        }
+        __syncthreads();
+#pragma unroll
+        for (int e = 0; e < T; ++e) {
+            acc = fmaf(a_tile[ty][e], b_tile[e][tx], acc);
+        }
+        __syncthreads();
     }
-    out[static_cast<std::size_t>(row) * n + col] = acc;
+
+    if (row < m && col < n) {
+        out[static_cast<std::size_t>(row) * n + col] = acc;
+    }
 }

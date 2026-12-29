@@ -1,6 +1,7 @@
 // Task 6: Fused W4A16 Marlin-style GEMM for skinny LLM decode (M >= 16, multiple of 16).
-// Stages FP16 activations A in shared memory and unpacks 4-bit weights B_q4 directly into
-// Tensor Core registers via prmt.b32 + lop3.b32 (0xEA) + sub.f16x2 + mul.f16x2 (zero I2F!).
+// Stages FP16 activations A in XOR-swizzled shared memory (BK = 64 -> 32-byte full DRAM sector loads
+// per INT4 weight column) and unpacks 4-bit weights B_q4 directly into Tensor Core registers via
+// prmt.b32 + lop3.b32 (0xEA) + sub.f16x2 + mul.f16x2 (zero I2F!).
 #include <cuda/launch>
 
 #include "ptx_mma.hpp"
@@ -10,9 +11,10 @@ namespace w55 {
 
 namespace {
 
-constexpr int BM = 16, BN = 64, BK = 32;
+constexpr int BM = 16, BN = 64, BK = 64;
 
 // 4 warps (128 threads) per CTA: each warp owns a 16x16 output slice (two m16n8k16 tiles in N).
+// BK = 64 reads 2 contiguous uint4s = 32 bytes (an exact 32-byte L2/DRAM sector) per column of B_q4!
 __global__ void marlin_w4a16_gemm_kernel(Shape s, const half* __restrict__ a,
                                          const std::uint32_t* __restrict__ b_q4,
                                          const half* __restrict__ scales, float* __restrict__ c) {
@@ -34,18 +36,17 @@ __global__ void marlin_w4a16_gemm_kernel(Shape s, const half* __restrict__ a,
     float acc[2][4] = {};
 
     for (int k0 = 0; k0 < s.k; k0 += BK) {
-        // 64 threads load 16x32 = 512 halves (64 uint4 chunks) into XOR-swizzled shared memory.
-        if (tid < 64) {
-            const int ar = tid >> 2;
-            const int ac = tid & 3;
-            const int ac_sw = xor_swizzle_chunk(ar, ac, 4);
-            *reinterpret_cast<uint4*>(&sa[ar][ac_sw * 8]) =
-                *reinterpret_cast<const uint4*>(&a[(bm + ar) * s.k + k0 + ac * 8]);
-        }
+        // All 128 threads cooperatively load 16x64 = 1024 halves (128 uint4 chunks = 1/thread) into
+        // XOR-swizzled shared memory (8 chunks/row -> 0 bank conflicts).
+        const int ar = tid >> 3;
+        const int ac = tid & 7;
+        const int ac_sw = xor_swizzle_chunk(ar, ac, 8);
+        *reinterpret_cast<uint4*>(&sa[ar][ac_sw * 8]) =
+            *reinterpret_cast<const uint4*>(&a[(bm + ar) * s.k + k0 + ac * 8]);
         __syncthreads();
 
+        // All 64 weights in [k0, k0 + 64) belong to the same group_size=128 scale entry.
         const int grp_idx = k0 >> 7;
-        // Load scales for both N=8 slices owned by this warp.
         const int col0 = bn + wn + grp;
         const int col1 = col0 + 8;
         const half2 sc0_h2 = __half2half2(__ldg(&scales[col0 * groups_k + grp_idx]));
@@ -53,18 +54,23 @@ __global__ void marlin_w4a16_gemm_kernel(Shape s, const half* __restrict__ a,
         const std::uint32_t sc0 = *reinterpret_cast<const std::uint32_t*>(&sc0_h2);
         const std::uint32_t sc1 = *reinterpret_cast<const std::uint32_t*>(&sc1_h2);
 
-        // Load all 4 packed uint32_t words (= 32 INT4 weights = 16 bytes) per column in 1 coalesced uint4!
-        const uint4 w0_all = *reinterpret_cast<const uint4*>(&b_q4[col0 * words_k + (k0 >> 3)]);
-        const uint4 w1_all = *reinterpret_cast<const uint4*>(&b_q4[col1 * words_k + (k0 >> 3)]);
-        const std::uint32_t w0_arr[4] = {w0_all.x, w0_all.y, w0_all.z, w0_all.w};
-        const std::uint32_t w1_arr[4] = {w1_all.x, w1_all.y, w1_all.z, w1_all.w};
+        // Load 8 packed uint32_t words (= 64 INT4 weights = 32 bytes = 1 full DRAM sector!) per column.
+        const int kw_base = k0 >> 3;
+        const uint4 w0_lo = *reinterpret_cast<const uint4*>(&b_q4[col0 * words_k + kw_base]);
+        const uint4 w0_hi = *reinterpret_cast<const uint4*>(&b_q4[col0 * words_k + kw_base + 4]);
+        const uint4 w1_lo = *reinterpret_cast<const uint4*>(&b_q4[col1 * words_k + kw_base]);
+        const uint4 w1_hi = *reinterpret_cast<const uint4*>(&b_q4[col1 * words_k + kw_base + 4]);
+        const std::uint32_t w0_arr[8] = {w0_lo.x, w0_lo.y, w0_lo.z, w0_lo.w,
+                                         w0_hi.x, w0_hi.y, w0_hi.z, w0_hi.w};
+        const std::uint32_t w1_arr[8] = {w1_lo.x, w1_lo.y, w1_lo.z, w1_lo.w,
+                                         w1_hi.x, w1_hi.y, w1_hi.z, w1_hi.w};
 
 #pragma unroll
-        for (int ks = 0; ks < 2; ++ks) {
+        for (int ks = 0; ks < 4; ++ks) {
             std::uint32_t fa[4];
             const int r = lane & 15;
             const int cc = ks * 2 + (lane >> 4);
-            const int csw = xor_swizzle_chunk(r, cc, 4);
+            const int csw = xor_swizzle_chunk(r, cc, 8);
             ptx::ldmatrix_x4(fa, ptx::smem_u32(&sa[r][csw * 8]));
 
             // Fused in-register Marlin dequantization straight into Tensor Core B fragments!

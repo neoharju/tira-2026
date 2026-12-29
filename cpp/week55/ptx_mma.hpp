@@ -128,11 +128,19 @@ __device__ __forceinline__ std::uint32_t marlin_unpack_pair(std::uint32_t w, std
     return r;
 }
 
-// ------------------------------------------------------------ Scoped GPU atomic & 128-bit store
+// ------------------------------------------------------------ Scoped GPU atomic & 128-bit load/store
 __device__ __forceinline__ std::uint32_t atom_acq_rel_add_gpu(std::uint32_t* p, std::uint32_t v) {
     std::uint32_t old;
-    asm volatile("atom.acq_rel.gpu.add.u32 %0, [%1], %2;" : "=r"(old) : "l"(p), "r"(v) : "memory");
+    asm volatile("atom.acq_rel.gpu.global.add.u32 %0, [%1], %2;" : "=r"(old) : "l"(p), "r"(v) : "memory");
     return old;
+}
+
+__device__ __forceinline__ float4 ld_global_cg_v4_f32(const float* p) {
+    float4 v;
+    asm volatile("ld.global.cg.v4.f32 {%0,%1,%2,%3}, [%4];"
+                 : "=f"(v.x), "=f"(v.y), "=f"(v.z), "=f"(v.w)
+                 : "l"(p));
+    return v;
 }
 
 __device__ __forceinline__ void st_global_v4_f32(float* p, float4 v) {

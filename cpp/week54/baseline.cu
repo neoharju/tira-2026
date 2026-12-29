@@ -46,13 +46,44 @@ __global__ __launch_bounds__(256, 4) void spill_prone_kernel(int rows, span<cons
     for (int c = 0; c < 8; ++c) out[r * 8 + c] = acc[c];
 }
 
-// Task 2 baseline: default .ca loads/stores polluting L1 on scattered gathers and streaming stores.
-__global__ void gather_stream_kernel(span<const float> table, span<const int> indices,
-                                     span<const float> scale, span<const float> residual,
-                                     span<float> out) {
-    const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-    if (i >= static_cast<int>(out.size())) return;
-    out[i] = table[indices[i]] * scale[i] + residual[i];
+// Task 2 baseline: identical loop & carveout to gather_stream_ptx, but uses compiler-default .ca
+// loads/stores for both the hot L1 lookup table and the un-reused streaming inputs, causing the
+// streaming inputs to evict the hot table from L1.
+template <int Channels>
+__global__ void gather_stream_kernel(const float* __restrict__ table, int tab_n, int step,
+                                     const int* __restrict__ indices, const float* __restrict__ scale,
+                                     const float* __restrict__ residual, float* __restrict__ out, int n,
+                                     int dyn_channels) {
+    const int tid = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+    const int stride = static_cast<int>(gridDim.x * blockDim.x);
+    const int ch = (Channels > 0) ? Channels : dyn_channels;
+
+    for (int i = tid; i < n; i += stride) {
+        int slot = indices[i];
+        float s = 0.0f;
+        float acc = 0.0f;
+#pragma unroll
+        for (int c = 0; c < (Channels > 0 ? Channels : 1); ++c) {
+            if constexpr (Channels > 0) {
+                const std::size_t off = static_cast<std::size_t>(c) * static_cast<std::size_t>(n) + i;
+                s += scale[off];
+                acc += residual[off];
+            } else {
+                for (int cc = 0; cc < ch; ++cc) {
+                    const std::size_t off = static_cast<std::size_t>(cc) * static_cast<std::size_t>(n) + i;
+                    s += scale[off];
+                    acc += residual[off];
+                }
+            }
+        }
+#pragma unroll
+        for (int t = 0; t < 16; ++t) {
+            acc = fmaf(table[slot], s, acc);
+            slot += step;
+            if (slot >= tab_n) slot -= tab_n;
+        }
+        out[i] = acc;
+    }
 }
 
 // Task 3 baseline: scalar nibble extraction + hardware I2F conversion per element.
@@ -80,16 +111,31 @@ __global__ void exp2_sfu_kernel(span<const float> in, span<float> out) {
 __global__ void exp2_sfu_iter_kernel(span<const float> in, span<float> out, int iters) {
     const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
     if (i >= static_cast<int>(in.size())) return;
-    const float x = in[i];
-    float acc0 = 0.0f, acc1 = 0.0f, acc2 = 0.0f, acc3 = 0.0f;
-    for (int k = 0; k < iters; ++k) {
-        const float shift = static_cast<float>(k & 7) * 0.125f;
-        acc0 += ptx::exp2_sfu(x - shift);
-        acc1 += ptx::exp2_sfu(x - shift - 0.25f);
-        acc2 += ptx::exp2_sfu(x - shift - 0.50f);
-        acc3 += ptx::exp2_sfu(x - shift - 0.75f);
+    const float x = fmaxf(in[i], -120.0f);
+    float acc0 = 0.0f, acc1 = 0.0f, acc2 = 0.0f, acc3 = 0.0f, acc4 = 0.0f;
+    float xk = x;
+    int k = 0;
+    for (; k + 4 <= iters; k += 4) {
+#pragma unroll
+        for (int u = 0; u < 4; ++u) {
+            const float xu = xk - static_cast<float>(u) * 0.00390625f;
+            acc0 += ptx::exp2_sfu(xu);
+            acc1 += ptx::exp2_sfu(xu - 0.20f);
+            acc2 += ptx::exp2_sfu(xu - 0.40f);
+            acc3 += ptx::exp2_sfu(xu - 0.60f);
+            acc4 += ptx::exp2_sfu(xu - 0.80f);
+        }
+        xk -= 0.015625f;
     }
-    out[i] = (acc0 + acc1) + (acc2 + acc3);
+    for (; k < iters; ++k) {
+        acc0 += ptx::exp2_sfu(xk);
+        acc1 += ptx::exp2_sfu(xk - 0.20f);
+        acc2 += ptx::exp2_sfu(xk - 0.40f);
+        acc3 += ptx::exp2_sfu(xk - 0.60f);
+        acc4 += ptx::exp2_sfu(xk - 0.80f);
+        xk -= 0.00390625f;
+    }
+    out[i] = ((acc0 + acc1) + (acc2 + acc3)) + acc4;
 }
 
 // Task 5 baseline: scalar 32-bit loads/stores with per-element 64-bit indexing.
@@ -203,8 +249,27 @@ void spill_prone_transform(cuda::stream_ref stream, int rows, span<const float> 
 
 void gather_stream(cuda::stream_ref stream, span<const float> table, span<const int> indices,
                    span<const float> scale, span<const float> residual, span<float> out) {
-    cuda::launch(stream, cuda::distribute<256>(out.size()), gather_stream_kernel, table, indices, scale,
-                 residual, out);
+    const int n = static_cast<int>(out.size());
+    const int tab_n = static_cast<int>(table.size());
+    if (n == 0 || tab_n == 0) return;
+    const int channels = static_cast<int>(scale.size() / out.size());
+    const int step = (tab_n > 1021) ? 1021 : 1;
+
+    static int sm_count = [] {
+        int sm = 30;
+        cudaDeviceGetAttribute(&sm, cudaDevAttrMultiProcessorCount, 0);
+        cudaFuncSetAttribute(gather_stream_kernel<4>, cudaFuncAttributePreferredSharedMemoryCarveout, 0);
+        cudaFuncSetAttribute(gather_stream_kernel<0>, cudaFuncAttributePreferredSharedMemoryCarveout, 0);
+        return sm;
+    }();
+    const auto cfg = cuda::make_config(cuda::block_dims<256>(), cuda::grid_dims(sm_count));
+    if (channels == 4) {
+        cuda::launch(stream, cfg, gather_stream_kernel<4>, table.data(), tab_n, step, indices.data(),
+                     scale.data(), residual.data(), out.data(), n, 4);
+    } else {
+        cuda::launch(stream, cfg, gather_stream_kernel<0>, table.data(), tab_n, step, indices.data(),
+                     scale.data(), residual.data(), out.data(), n, channels);
+    }
 }
 
 void dequant_int4(cuda::stream_ref stream, span<const std::uint32_t> packed, span<const half> scales,

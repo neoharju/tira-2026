@@ -92,17 +92,30 @@ __global__ void flash_attn_fa4_kernel(int seq_len, bool causal,
             }
         }
 
+        const bool need_mask = causal && (kv_start + kBc - 1 > q_tile_row);
         float mt0 = -1e20f, mt1 = -1e20f;
+        if (need_mask) {
 #pragma unroll
-        for (int q_idx = 0; q_idx < 4; ++q_idx) {
-            const int c0 = kv_start + q_idx * 8 + (lane & 3) * 2;
-            const int c1 = c0 + 1;
-            s_acc[q_idx][0] = (causal && c0 > r0) ? -1e20f : (s_acc[q_idx][0] * scale_log2e);
-            s_acc[q_idx][1] = (causal && c1 > r0) ? -1e20f : (s_acc[q_idx][1] * scale_log2e);
-            s_acc[q_idx][2] = (causal && c0 > r1) ? -1e20f : (s_acc[q_idx][2] * scale_log2e);
-            s_acc[q_idx][3] = (causal && c1 > r1) ? -1e20f : (s_acc[q_idx][3] * scale_log2e);
-            mt0 = fmaxf(mt0, fmaxf(s_acc[q_idx][0], s_acc[q_idx][1]));
-            mt1 = fmaxf(mt1, fmaxf(s_acc[q_idx][2], s_acc[q_idx][3]));
+            for (int q_idx = 0; q_idx < 4; ++q_idx) {
+                const int c0 = kv_start + q_idx * 8 + (lane & 3) * 2;
+                const int c1 = c0 + 1;
+                s_acc[q_idx][0] = (c0 > r0) ? -1e20f : (s_acc[q_idx][0] * scale_log2e);
+                s_acc[q_idx][1] = (c1 > r0) ? -1e20f : (s_acc[q_idx][1] * scale_log2e);
+                s_acc[q_idx][2] = (c0 > r1) ? -1e20f : (s_acc[q_idx][2] * scale_log2e);
+                s_acc[q_idx][3] = (c1 > r1) ? -1e20f : (s_acc[q_idx][3] * scale_log2e);
+                mt0 = fmaxf(mt0, fmaxf(s_acc[q_idx][0], s_acc[q_idx][1]));
+                mt1 = fmaxf(mt1, fmaxf(s_acc[q_idx][2], s_acc[q_idx][3]));
+            }
+        } else {
+#pragma unroll
+            for (int q_idx = 0; q_idx < 4; ++q_idx) {
+                s_acc[q_idx][0] *= scale_log2e;
+                s_acc[q_idx][1] *= scale_log2e;
+                s_acc[q_idx][2] *= scale_log2e;
+                s_acc[q_idx][3] *= scale_log2e;
+                mt0 = fmaxf(mt0, fmaxf(s_acc[q_idx][0], s_acc[q_idx][1]));
+                mt1 = fmaxf(mt1, fmaxf(s_acc[q_idx][2], s_acc[q_idx][3]));
+            }
         }
         mt0 = fmaxf(mt0, __shfl_xor_sync(0xffffffffu, mt0, 1));
         mt0 = fmaxf(mt0, __shfl_xor_sync(0xffffffffu, mt0, 2));
@@ -115,7 +128,7 @@ __global__ void flash_attn_fa4_kernel(int seq_len, bool causal,
             if (m0 <= -1e19f) {
                 m0 = mt0;
             } else if (mt0 > m0 + kRescaleTau) {
-                const float alpha0 = ptx::fa4_poly_exp2(m0 - mt0);
+                const float alpha0 = ptx::fa4_poly_exp2_softmax(m0 - mt0);
                 l0 *= alpha0;
 #pragma unroll
                 for (int j = 0; j < 8; ++j) {
@@ -129,7 +142,7 @@ __global__ void flash_attn_fa4_kernel(int seq_len, bool causal,
             if (m1 <= -1e19f) {
                 m1 = mt1;
             } else if (mt1 > m1 + kRescaleTau) {
-                const float alpha1 = ptx::fa4_poly_exp2(m1 - mt1);
+                const float alpha1 = ptx::fa4_poly_exp2_softmax(m1 - mt1);
                 l1 *= alpha1;
 #pragma unroll
                 for (int j = 0; j < 8; ++j) {
@@ -140,14 +153,16 @@ __global__ void flash_attn_fa4_kernel(int seq_len, bool causal,
             }
         }
 
+        // Branchless zero-F2I FA4 minimax polynomial exp2 (zero MUFU.EX2!):
+        // Masked entries are -1e20f which clamp to -126.0f -> 2^-126 ~ 1.17e-38 (exact 0 in FP16!).
         float lt0 = 0.0f, lt1 = 0.0f;
         std::uint32_t p_frag[4][2];
 #pragma unroll
         for (int q_idx = 0; q_idx < 4; ++q_idx) {
-            const float p0 = (s_acc[q_idx][0] > -1e19f) ? ptx::fa4_poly_exp2(s_acc[q_idx][0] - m0) : 0.0f;
-            const float p1 = (s_acc[q_idx][1] > -1e19f) ? ptx::fa4_poly_exp2(s_acc[q_idx][1] - m0) : 0.0f;
-            const float p2 = (s_acc[q_idx][2] > -1e19f) ? ptx::fa4_poly_exp2(s_acc[q_idx][2] - m1) : 0.0f;
-            const float p3 = (s_acc[q_idx][3] > -1e19f) ? ptx::fa4_poly_exp2(s_acc[q_idx][3] - m1) : 0.0f;
+            const float p0 = ptx::fa4_poly_exp2_softmax(s_acc[q_idx][0] - m0);
+            const float p1 = ptx::fa4_poly_exp2_softmax(s_acc[q_idx][1] - m0);
+            const float p2 = ptx::fa4_poly_exp2_softmax(s_acc[q_idx][2] - m1);
+            const float p3 = ptx::fa4_poly_exp2_softmax(s_acc[q_idx][3] - m1);
             lt0 += p0 + p1;
             lt1 += p2 + p3;
             p_frag[q_idx][0] = ptx::pack_f16x2(p0, p1);

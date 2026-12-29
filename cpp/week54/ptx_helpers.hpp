@@ -7,9 +7,35 @@
 namespace w54::ptx {
 
 // ------------------------------------------------------------ Cache-policy loads/stores
+__device__ __forceinline__ float ld_global_ca_f32(const float* p) {
+    float v;
+    asm volatile("ld.global.ca.f32 %0, [%1];" : "=f"(v) : "l"(p));
+    return v;
+}
+
 __device__ __forceinline__ float ld_global_cg(const float* p) {
     float v;
+#if __CUDA_ARCH__ >= 800
+    asm volatile("ld.global.cg.L2::256B.f32 %0, [%1];" : "=f"(v) : "l"(p));
+#else
     asm volatile("ld.global.cg.f32 %0, [%1];" : "=f"(v) : "l"(p));
+#endif
+    return v;
+}
+
+__device__ __forceinline__ int ld_global_cg_i32(const int* p) {
+    int v;
+#if __CUDA_ARCH__ >= 800
+    asm volatile("ld.global.cg.L2::256B.s32 %0, [%1];" : "=r"(v) : "l"(p));
+#else
+    asm volatile("ld.global.cg.s32 %0, [%1];" : "=r"(v) : "l"(p));
+#endif
+    return v;
+}
+
+__device__ __forceinline__ std::uint32_t ld_global_cg_u32(const std::uint32_t* p) {
+    std::uint32_t v;
+    asm volatile("ld.global.cg.u32 %0, [%1];" : "=r"(v) : "l"(p));
     return v;
 }
 
@@ -47,6 +73,11 @@ __device__ __forceinline__ uint4 ld_global_nc_v4(const void* p) {
 
 __device__ __forceinline__ void st_global_cs_v4(void* p, uint4 v) {
     asm volatile("st.global.cs.v4.u32 [%0], {%1,%2,%3,%4};"
+                 :: "l"(p), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w));
+}
+
+__device__ __forceinline__ void st_global_wb_v4(void* p, uint4 v) {
+    asm volatile("st.global.wb.v4.u32 [%0], {%1,%2,%3,%4};"
                  :: "l"(p), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w));
 }
 
@@ -131,6 +162,7 @@ __device__ __forceinline__ float exp2_poly_fma(float x) {
 
 // Streamlined FlashAttention softmax-domain (x <= 0) degree-3 minimax polynomial exp2:
 // clamps at -126.0f (where 2^-126 ~ 1.17e-38 vanishes in softmax sums) with no branch/select.
+// Non-volatile asm lets ptxas freely interleave FMA/INT instructions with SFU MUFU.EX2 ops!
 __device__ __forceinline__ float exp2_poly_softmax_fma(float x) {
     constexpr float magic = 12582912.0f;
     constexpr float c0 = 9.999280735e-01f;
@@ -139,25 +171,51 @@ __device__ __forceinline__ float exp2_poly_softmax_fma(float x) {
     constexpr float c3 = 5.517166907e-02f;
 
     float xc, z, nf, f, p, out;
-    asm volatile("max.f32 %0, %1, -126.0;" : "=f"(xc) : "f"(x));
-    asm volatile("add.rn.f32 %0, %1, %2;" : "=f"(z) : "f"(xc), "f"(magic));
-    asm volatile("sub.rn.f32 %0, %1, %2;" : "=f"(nf) : "f"(z), "f"(magic));
-    asm volatile("sub.rn.f32 %0, %1, %2;" : "=f"(f) : "f"(xc), "f"(nf));
-    asm volatile("fma.rn.f32 %0, %1, %2, %3;" : "=f"(p) : "f"(c3), "f"(f), "f"(c2));
-    asm volatile("fma.rn.f32 %0, %0, %1, %2;" : "+f"(p) : "f"(f), "f"(c1));
-    asm volatile("fma.rn.f32 %0, %0, %1, %2;" : "+f"(p) : "f"(f), "f"(c0));
+    asm("max.f32 %0, %1, -126.0;" : "=f"(xc) : "f"(x));
+    asm("add.rn.f32 %0, %1, %2;" : "=f"(z) : "f"(xc), "f"(magic));
+    asm("sub.rn.f32 %0, %1, %2;" : "=f"(nf) : "f"(z), "f"(magic));
+    asm("sub.rn.f32 %0, %1, %2;" : "=f"(f) : "f"(xc), "f"(nf));
+    asm("fma.rn.f32 %0, %1, %2, %3;" : "=f"(p) : "f"(c3), "f"(f), "f"(c2));
+    asm("fma.rn.f32 %0, %0, %1, %2;" : "+f"(p) : "f"(f), "f"(c1));
+    asm("fma.rn.f32 %0, %0, %1, %2;" : "+f"(p) : "f"(f), "f"(c0));
 
     std::uint32_t scale_bits;
-    asm volatile("add.u32 %0, %1, 127;\n\tshl.b32 %0, %0, 23;"
-                 : "=r"(scale_bits)
-                 : "r"(__float_as_uint(z)));
-    asm volatile("mul.rn.f32 %0, %1, %2;" : "=f"(out) : "f"(p), "f"(__uint_as_float(scale_bits)));
+    asm("add.u32 %0, %1, 127;\n\tshl.b32 %0, %0, 23;"
+        : "=r"(scale_bits)
+        : "r"(__float_as_uint(z)));
+    asm("mul.rn.f32 %0, %1, %2;" : "=f"(out) : "f"(p), "f"(__uint_as_float(scale_bits)));
+    return out;
+}
+
+// Fused accumulate variant (acc += 2^x) for inputs pre-clamped to [-126, 126]:
+// Saves 2 FP32 instructions per call (eliminates FMNMX clamp and fuses FMUL + FADD into 1 FFMA),
+// matching Turing/Ampere's exact 4:1 FP32:SFU balance when paired with 4 SFU ex2 ops.
+__device__ __forceinline__ float exp2_poly_fma_acc(float x, float acc) {
+    constexpr float magic = 12582912.0f;
+    constexpr float c0 = 9.999280735e-01f;
+    constexpr float c1 = 6.932609855e-01f;
+    constexpr float c2 = 2.426111222e-01f;
+    constexpr float c3 = 5.517166907e-02f;
+
+    float z, nf, f, p, out;
+    asm("add.rn.f32 %0, %1, %2;" : "=f"(z) : "f"(x), "f"(magic));
+    asm("sub.rn.f32 %0, %1, %2;" : "=f"(nf) : "f"(z), "f"(magic));
+    asm("sub.rn.f32 %0, %1, %2;" : "=f"(f) : "f"(x), "f"(nf));
+    asm("fma.rn.f32 %0, %1, %2, %3;" : "=f"(p) : "f"(c3), "f"(f), "f"(c2));
+    asm("fma.rn.f32 %0, %0, %1, %2;" : "+f"(p) : "f"(f), "f"(c1));
+    asm("fma.rn.f32 %0, %0, %1, %2;" : "+f"(p) : "f"(f), "f"(c0));
+
+    std::uint32_t scale_bits;
+    asm("add.u32 %0, %1, 127;\n\tshl.b32 %0, %0, 23;"
+        : "=r"(scale_bits)
+        : "r"(__float_as_uint(z)));
+    asm("fma.rn.f32 %0, %1, %2, %3;" : "=f"(out) : "f"(p), "f"(__uint_as_float(scale_bits)), "f"(acc));
     return out;
 }
 
 __device__ __forceinline__ float exp2_sfu(float x) {
     float out;
-    asm volatile("ex2.approx.ftz.f32 %0, %1;" : "=f"(out) : "f"(x));
+    asm("ex2.approx.ftz.f32 %0, %1;" : "=f"(out) : "f"(x));
     return out;
 }
 
@@ -203,19 +261,31 @@ __device__ __forceinline__ std::uint32_t match_any_u32(std::uint32_t mask, std::
 }
 
 // ------------------------------------------------------------ Scoped GPU memory & nanosleep
+__device__ __forceinline__ std::uint32_t ld_relaxed_gpu_u32(const std::uint32_t* p) {
+    std::uint32_t v;
+    asm volatile("ld.relaxed.gpu.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory");
+    return v;
+}
+
 __device__ __forceinline__ std::uint32_t ld_acquire_gpu_u32(const std::uint32_t* p) {
     std::uint32_t v;
-    asm volatile("ld.acquire.gpu.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory");
+    asm volatile("ld.acquire.gpu.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory");
     return v;
 }
 
 __device__ __forceinline__ void st_release_gpu_u32(std::uint32_t* p, std::uint32_t v) {
-    asm volatile("st.release.gpu.u32 [%0], %1;" :: "l"(p), "r"(v) : "memory");
+    asm volatile("st.release.gpu.global.u32 [%0], %1;" :: "l"(p), "r"(v) : "memory");
+}
+
+__device__ __forceinline__ std::uint32_t atom_relaxed_add_gpu_u32(std::uint32_t* p, std::uint32_t v) {
+    std::uint32_t old;
+    asm volatile("atom.relaxed.gpu.global.add.u32 %0, [%1], %2;" : "=r"(old) : "l"(p), "r"(v) : "memory");
+    return old;
 }
 
 __device__ __forceinline__ std::uint32_t atom_acq_rel_add_gpu_u32(std::uint32_t* p, std::uint32_t v) {
     std::uint32_t old;
-    asm volatile("atom.acq_rel.gpu.add.u32 %0, [%1], %2;" : "=r"(old) : "l"(p), "r"(v) : "memory");
+    asm volatile("atom.acq_rel.gpu.global.add.u32 %0, [%1], %2;" : "=r"(old) : "l"(p), "r"(v) : "memory");
     return old;
 }
 

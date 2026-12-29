@@ -1,9 +1,8 @@
 // Task 6: Mirage MPK-style persistent mega-kernel.
 // A single resident grid polls a pinned host-mapped doorbell (cmd_seq / done_seq) via PTX
-// ld.acquire.sys + nanosleep.u32, while ALL SM-to-SM coordination (dev_cmd_seq and stage1..3
-// event counters) resides in device HBM/L2 using PTX atom.release.gpu / ld.acquire.gpu
-// (~40 ns L2 atomics instead of PCIe round-trips!), executing RMSNorm -> Gate/Up -> SwiGLU
-// with zero intermediate kernel launches.
+// ld.acquire.sys + nanosleep.u32, while ALL SM-to-SM coordination resides in device L2/HBM using
+// PTX atom.release.gpu / ld.relaxed.gpu polling + final ld.acquire.gpu (~40 ns L2 atomics instead
+// of PCIe round-trips!), executing RMSNorm -> Fused Gate/Up + SwiGLU with zero intermediate launches.
 #include <cuda_runtime.h>
 
 #include <algorithm>
@@ -30,17 +29,19 @@ struct alignas(64) HostDoorbell {
 struct alignas(64) DeviceSync {
     int dev_cmd_seq;  // CTA 0 -> peer CTAs broadcast slot
     int stage1_done;  // GPU-scope atomic counter: Stage 1 (RMSNorm)
-    int stage2_done;  // GPU-scope atomic counter: Stage 2 (Gate & Up linear)
-    int stage3_done;  // GPU-scope atomic counter: Stage 3 (SwiGLU)
+    int stage2_done;  // GPU-scope atomic counter: Stage 2 (Fused Gate/Up + SwiGLU)
 };
 
 __device__ __forceinline__ void grid_event_barrier(int* counter, int target) {
     __syncthreads();
     if (threadIdx.x == 0) {
         ptx::atom_add_release_gpu(counter, 1);
-        while (ptx::ld_acquire_gpu(counter) < target) {
-            ptx::nanosleep_ns(32u);
+        int spins = 0;
+        while (ptx::ld_relaxed_gpu(counter) < target) {
+            if (++spins > 4) ptx::nanosleep_ns(32u);
         }
+        // Single acquire load establishes GPU-scope happens-before with all arriving CTAs.
+        (void)ptx::ld_acquire_gpu(counter);
     }
     __syncthreads();
 }
@@ -55,7 +56,7 @@ __global__ void mpk_persistent_kernel(HostDoorbell* doorbell, DeviceSync* dev_sy
 
     __shared__ int s_cmd;
     __shared__ float s_red[4];
-    __shared__ float s_norm[512];  // caches RMSNorm output per CTA for Stage 2
+    __shared__ alignas(16) float s_norm[512];  // caches RMSNorm output per CTA for Stage 2
 
     int expected_seq = 1;
     while (true) {
@@ -70,10 +71,14 @@ __global__ void mpk_persistent_kernel(HostDoorbell* doorbell, DeviceSync* dev_sy
                 }
                 ptx::st_release_gpu(&dev_sync->dev_cmd_seq, cmd);
             } else {
+                int spins = 0;
                 for (int guard = 0; guard < 100000000; ++guard) {
-                    cmd = ptx::ld_acquire_gpu(&dev_sync->dev_cmd_seq);
-                    if (cmd == expected_seq || cmd < 0) break;
-                    ptx::nanosleep_ns(32u);
+                    cmd = ptx::ld_relaxed_gpu(&dev_sync->dev_cmd_seq);
+                    if (cmd == expected_seq || cmd < 0) {
+                        cmd = ptx::ld_acquire_gpu(&dev_sync->dev_cmd_seq);
+                        break;
+                    }
+                    if (++spins > 4) ptx::nanosleep_ns(32u);
                 }
             }
             s_cmd = cmd;
@@ -111,16 +116,29 @@ __global__ void mpk_persistent_kernel(HostDoorbell* doorbell, DeviceSync* dev_sy
         for (int i = tid; i < req.d; i += kThreads) s_norm[i] = req.norm_scratch[i];
         __syncthreads();
 
-        // 3. Stage 2: Gate & Up Linear Projections + Fused SwiGLU (1 warp per output row!).
+        // 3. Stage 2: Vectorized Gate & Up Linear Projections + Fused SwiGLU in ONE pass!
+        // Eliminates gate_scratch/up_scratch HBM traffic and an entire grid-wide atomic barrier.
+        const int d_v4 = req.d >> 2;
+        const bool vec4_ok = ((req.d & 3) == 0);
         for (int row = cta * kWarpsPerCta + warp; row < req.ffn_dim; row += num_ctas * kWarpsPerCta) {
             const float* wg = req.w_gate + static_cast<std::size_t>(row) * req.d;
             const float* wu = req.w_up + static_cast<std::size_t>(row) * req.d;
             float g = 0.0f;
             float u = 0.0f;
-            for (int k = lane; k < req.d; k += 32) {
-                const float h = s_norm[k];
-                g = fmaf(h, wg[k], g);
-                u = fmaf(h, wu[k], u);
+            if (vec4_ok) {
+                for (int kv = lane; kv < d_v4; kv += 32) {
+                    const float4 hv = *reinterpret_cast<const float4*>(&s_norm[kv * 4]);
+                    const float4 gv = ptx::ldg_nc_v4(wg + kv * 4);
+                    const float4 uv = ptx::ldg_nc_v4(wu + kv * 4);
+                    g = fmaf(hv.x, gv.x, fmaf(hv.y, gv.y, fmaf(hv.z, gv.z, fmaf(hv.w, gv.w, g))));
+                    u = fmaf(hv.x, uv.x, fmaf(hv.y, uv.y, fmaf(hv.z, uv.z, fmaf(hv.w, uv.w, u))));
+                }
+            } else {
+                for (int k = lane; k < req.d; k += 32) {
+                    const float h = s_norm[k];
+                    g = fmaf(h, wg[k], g);
+                    u = fmaf(h, wu[k], u);
+                }
             }
 #pragma unroll
             for (int off = 16; off > 0; off >>= 1) {
@@ -128,22 +146,13 @@ __global__ void mpk_persistent_kernel(HostDoorbell* doorbell, DeviceSync* dev_sy
                 u += __shfl_xor_sync(0xffffffffu, u, off);
             }
             if (lane == 0) {
-                req.gate_scratch[row] = g;
-                req.up_scratch[row] = u;
+                const float sig = 1.0f / (1.0f + ptx::ex2_approx(-g * kLog2E));
+                req.out[row] = g * sig * u;
             }
         }
         grid_event_barrier(&dev_sync->stage2_done, target);
 
-        // 4. Stage 3: SwiGLU striped across all resident CTAs.
-        for (int i = cta * kThreads + tid; i < req.ffn_dim; i += num_ctas * kThreads) {
-            const float g = req.gate_scratch[i];
-            const float u = req.up_scratch[i];
-            const float sig = 1.0f / (1.0f + ptx::ex2_approx(-g * kLog2E));
-            req.out[i] = g * sig * u;
-        }
-        grid_event_barrier(&dev_sync->stage3_done, target);
-
-        // 5. CTA 0 releases completion back to the host over PCIe/sys scope.
+        // 4. CTA 0 releases completion back to the host over PCIe/sys scope.
         if (cta == 0 && tid == 0) {
             ptx::st_release_sys(&doorbell->done_seq, expected_seq);
         }

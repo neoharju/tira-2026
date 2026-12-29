@@ -22,10 +22,19 @@ __global__ void streamk_swiglu_kernel(Shape s, const half* __restrict__ a, const
                                       const float* __restrict__ bias_up, float* __restrict__ c,
                                       float* __restrict__ part_gate, float* __restrict__ part_up,
                                       std::uint32_t* __restrict__ done_iters, int total_iters, int num_ctas) {
-    __shared__ alignas(16) half sa[BM][BK];
-    __shared__ alignas(16) half sbg[BK][BN];
-    __shared__ alignas(16) half sbu[BK][BN];
-    __shared__ alignas(16) float smem_out[BM][BN];
+    // Union staging tiles (12 KB) with epilogue staging (16 KB) so CTA uses only 16 KB smem total!
+    __shared__ union {
+        struct {
+            alignas(16) half sa[BM][BK];
+            alignas(16) half sbg[BK][BN];
+            alignas(16) half sbu[BK][BN];
+        } tile;
+        alignas(16) float out[BM][BN];
+    } smem;
+    auto& sa = smem.tile.sa;
+    auto& sbg = smem.tile.sbg;
+    auto& sbu = smem.tile.sbu;
+    auto& smem_out = smem.out;
     __shared__ int tile_is_last;
 
     const int tid = static_cast<int>(threadIdx.x);
@@ -169,8 +178,9 @@ __global__ void streamk_swiglu_kernel(Shape s, const half* __restrict__ a, const
                     const int idx = tid + p * 256;
                     const int r = idx >> 4;
                     const int col4 = (idx & 15) * 4;
-                    const float4 gv = *reinterpret_cast<const float4*>(&pg[r * BN + col4]);
-                    const float4 uv = *reinterpret_cast<const float4*>(&pu[r * BN + col4]);
+                    // Bypass L1 via .cg so all 256 threads observe L2-coherent partial sums written by peer CTAs.
+                    const float4 gv = ptx::ld_global_cg_v4_f32(&pg[r * BN + col4]);
+                    const float4 uv = ptx::ld_global_cg_v4_f32(&pu[r * BN + col4]);
                     const float4 bg = *reinterpret_cast<const float4*>(&bias_gate[bn + col4]);
                     const float4 bu = *reinterpret_cast<const float4*>(&bias_up[bn + col4]);
                     const float4 out4{
