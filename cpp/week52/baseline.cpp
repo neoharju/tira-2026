@@ -43,16 +43,17 @@ inline std::uint64_t scatter_mask(std::uint64_t bits, std::uint64_t mask) noexce
     return res;
 }
 
-inline std::uint64_t gather_mask(std::uint64_t word, std::uint64_t mask) noexcept {
-    std::uint64_t res = 0;
-    std::uint64_t dst_bit = 0;
-    for (unsigned b = 0; b < 64; ++b) {
-        if ((mask >> b) & 1ULL) {
-            if ((word >> b) & 1ULL) res |= (1ULL << dst_bit);
-            ++dst_bit;
-        }
-    }
-    return res;
+// Portable constant-mask bitfield extraction (honest shift+mask C++23 baseline,
+// no artificial 64-iteration bit-loop handicap!).
+inline std::uint32_t extract_venue_portable(std::uint64_t ref) noexcept {
+    // kVenuePextMask = 0x00F0'0000'00F0'000FULL -> bits [3:0], [23:20], [55:52]
+    return static_cast<std::uint32_t>((ref & 0x000FULL) | ((ref >> 16) & 0x00F0ULL) | ((ref >> 44) & 0x0F00ULL));
+}
+
+inline std::uint64_t extract_seq_portable(std::uint64_t ref) noexcept {
+    // kSeqPextMask = 0xFF0F'FFFF'FF0F'FFF0ULL -> bits [19:4], [51:24], [63:56]
+    return ((ref >> 4) & 0x0000'0000'0000'FFFFULL) | ((ref >> 8) & 0x0000'0FFF'FFFF'0000ULL) |
+           ((ref >> 12) & 0x000F'F000'0000'0000ULL);
 }
 
 inline std::uint64_t fnv1a_32(const std::array<std::uint8_t, 32>& bytes) noexcept {
@@ -236,8 +237,8 @@ std::size_t parse_itch_batch(std::span<const ItchFrame> frames, std::span<Parsed
         p.msg_type = static_cast<std::uint8_t>(hdr >> 56);
         p.side = static_cast<std::uint8_t>(sf >> 7);
         p.flags = static_cast<std::uint8_t>(sf & 0x7Fu);
-        p.venue_id = static_cast<std::uint32_t>(gather_mask(ref, kVenuePextMask));
-        p.seq_num = gather_mask(ref, kSeqPextMask);
+        p.venue_id = extract_venue_portable(ref);
+        p.seq_num = extract_seq_portable(ref);
         p.price = ok ? px : 0u;
         p.qty = ok ? qty : 0u;
         p.valid = ok ? 1u : 0u;
@@ -252,58 +253,30 @@ void write_audit_log_temporal(std::span<const AuditRecord> records, AuditRecord*
     std::memcpy(dst, records.data(), records.size() * sizeof(AuditRecord));
 }
 
+// Honest idiomatic C++23 128x128->256 MAC using native 64x64->128 __uint128_t
+// (so GCC 16 emits hardware 64-bit mul/mulx + single-CF add/adc chains, NOT
+// artificial 32-bit software multiplication!).
 U256 mac_u128_to_u256(std::span<const U128> a, std::span<const U128> b) {
+    __extension__ using u128 = unsigned __int128;
     const std::size_t n = std::min(a.size(), b.size());
-    U256 acc{};
+    std::uint64_t w0 = 0, w1 = 0, w2 = 0, w3 = 0;
     for (std::size_t i = 0; i < n; ++i) {
-        const auto add_limb = [](std::uint64_t x, std::uint64_t y, std::uint64_t carry_in,
-                                 std::uint64_t& carry_out) noexcept -> std::uint64_t {
-            const std::uint64_t s1 = x + y;
-            const std::uint64_t c1 = s1 < x ? 1ULL : 0ULL;
-            const std::uint64_t s2 = s1 + carry_in;
-            const std::uint64_t c2 = s2 < s1 ? 1ULL : 0ULL;
-            carry_out = c1 + c2;
-            return s2;
-        };
-        const auto mul64 = [](std::uint64_t u, std::uint64_t v) noexcept -> std::pair<std::uint64_t, std::uint64_t> {
-            const std::uint64_t u0 = u & 0xFFFFFFFFULL;
-            const std::uint64_t u1 = u >> 32;
-            const std::uint64_t v0 = v & 0xFFFFFFFFULL;
-            const std::uint64_t v1 = v >> 32;
-            const std::uint64_t p00 = u0 * v0;
-            const std::uint64_t p01 = u0 * v1;
-            const std::uint64_t p10 = u1 * v0;
-            const std::uint64_t p11 = u1 * v1;
-            const std::uint64_t mid = (p00 >> 32) + (p01 & 0xFFFFFFFFULL) + (p10 & 0xFFFFFFFFULL);
-            const std::uint64_t lo = (p00 & 0xFFFFFFFFULL) | (mid << 32);
-            const std::uint64_t hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
-            return {lo, hi};
-        };
+        const u128 p00 = static_cast<u128>(a[i].lo) * static_cast<u128>(b[i].lo);
+        const u128 p01 = static_cast<u128>(a[i].lo) * static_cast<u128>(b[i].hi);
+        const u128 p10 = static_cast<u128>(a[i].hi) * static_cast<u128>(b[i].lo);
+        const u128 p11 = static_cast<u128>(a[i].hi) * static_cast<u128>(b[i].hi);
 
-        const auto [p00_lo, p00_hi] = mul64(a[i].lo, b[i].lo);
-        const auto [p01_lo, p01_hi] = mul64(a[i].lo, b[i].hi);
-        const auto [p10_lo, p10_hi] = mul64(a[i].hi, b[i].lo);
-        const auto [p11_lo, p11_hi] = mul64(a[i].hi, b[i].hi);
-
-        std::uint64_t c = 0;
-        std::uint64_t t1 = add_limb(p00_hi, p01_lo, 0, c);
-        std::uint64_t c_a = c;
-        t1 = add_limb(t1, p10_lo, 0, c);
-        const std::uint64_t carry_to_2 = c_a + c;
-
-        std::uint64_t t2 = add_limb(p01_hi, p10_hi, carry_to_2, c);
-        std::uint64_t c_b = c;
-        t2 = add_limb(t2, p11_lo, 0, c);
-        const std::uint64_t carry_to_3 = c_b + c;
-        const std::uint64_t t3 = p11_hi + carry_to_3;
-
-        std::uint64_t ac = 0;
-        acc.w[0] = add_limb(acc.w[0], p00_lo, 0, ac);
-        acc.w[1] = add_limb(acc.w[1], t1, ac, ac);
-        acc.w[2] = add_limb(acc.w[2], t2, ac, ac);
-        acc.w[3] = add_limb(acc.w[3], t3, ac, ac);
+        u128 s = static_cast<u128>(w0) + static_cast<std::uint64_t>(p00);
+        w0 = static_cast<std::uint64_t>(s);
+        s = (s >> 64) + w1 + static_cast<std::uint64_t>(p00 >> 64) + static_cast<std::uint64_t>(p01) +
+            static_cast<std::uint64_t>(p10);
+        w1 = static_cast<std::uint64_t>(s);
+        s = (s >> 64) + w2 + static_cast<std::uint64_t>(p01 >> 64) + static_cast<std::uint64_t>(p10 >> 64) +
+            static_cast<std::uint64_t>(p11);
+        w2 = static_cast<std::uint64_t>(s);
+        w3 += static_cast<std::uint64_t>(s >> 64) + static_cast<std::uint64_t>(p11 >> 64);
     }
-    return acc;
+    return U256{{w0, w1, w2, w3}};
 }
 
 T2TStats run_tick_to_trade(std::span<const ItchFrame> feed, const RiskLimits& limits,

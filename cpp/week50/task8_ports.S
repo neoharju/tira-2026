@@ -4,7 +4,7 @@
 // Task 8: llvm-mca-informed port-balanced 8-chain FMA microkernel.
 // Computes sum(x[i]^2) and sum(x[i]*y[i]) simultaneously in 4x-unrolled
 // AVX2 loops (32 floats/iteration), saturating Skylake/Comet Lake:
-//   Port 0 & Port 1: 4.00 FMAs/iter each (100% FMA peak = 16 FLOPs/cycle)
+//   Port 0 & Port 1: 4.00 FMAs/iter each (100% FMA peak = 32 FLOPs/cycle)
 //   Port 2 & Port 3: 4.00 loads/iter each (100% L1d load bandwidth)
 //   Port 5 & Port 6: 2.00 ALU/branch uops/iter each (bookkeeping hidden)
 // Signature:

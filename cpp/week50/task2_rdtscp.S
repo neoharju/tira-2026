@@ -162,7 +162,8 @@ w50_lat_fma:
     .cfi_endproc
 .size w50_lat_fma, .-w50_lat_fma
 
-// 64 independent 256-bit AVX2 FMA instructions across 10 YMM chains (0.5 cyc/op).
+// 64 independent 256-bit AVX2 FMA instructions across 10 YMM chains (0.5 cyc/op
+// on both 4-cycle Skylake/Comet Lake and 5-cycle Haswell/Zen/Sapphire Rapids).
 .p2align 5
 .globl w50_tput_fma
 .type w50_tput_fma, @function
@@ -176,26 +177,34 @@ w50_tput_fma:
     vxorps ymm5, ymm5, ymm5
     vxorps ymm6, ymm6, ymm6
     vxorps ymm7, ymm7, ymm7
+    vxorps ymm8, ymm8, ymm8
+    vxorps ymm9, ymm9, ymm9
     mov    eax, 0x3F800000      // 1.0f
-    vmovd  xmm8, eax
-    vbroadcastss ymm8, xmm8
+    vmovd  xmm10, eax
+    vbroadcastss ymm10, xmm10
     mov    eax, 0x3A83126F      // 0.001f
-    vmovd  xmm9, eax
-    vbroadcastss ymm9, xmm9
+    vmovd  xmm11, eax
+    vbroadcastss ymm11, xmm11
     test   rdi, rdi
     jz     .Ltput_fma_done
 .p2align 5
 .Ltput_fma_loop:
-    .rept 8
-    vfmadd231ps ymm0, ymm8, ymm9
-    vfmadd231ps ymm1, ymm8, ymm9
-    vfmadd231ps ymm2, ymm8, ymm9
-    vfmadd231ps ymm3, ymm8, ymm9
-    vfmadd231ps ymm4, ymm8, ymm9
-    vfmadd231ps ymm5, ymm8, ymm9
-    vfmadd231ps ymm6, ymm8, ymm9
-    vfmadd231ps ymm7, ymm8, ymm9
+    .rept 6
+    vfmadd231ps ymm0, ymm10, ymm11
+    vfmadd231ps ymm1, ymm10, ymm11
+    vfmadd231ps ymm2, ymm10, ymm11
+    vfmadd231ps ymm3, ymm10, ymm11
+    vfmadd231ps ymm4, ymm10, ymm11
+    vfmadd231ps ymm5, ymm10, ymm11
+    vfmadd231ps ymm6, ymm10, ymm11
+    vfmadd231ps ymm7, ymm10, ymm11
+    vfmadd231ps ymm8, ymm10, ymm11
+    vfmadd231ps ymm9, ymm10, ymm11
     .endr
+    vfmadd231ps ymm0, ymm10, ymm11
+    vfmadd231ps ymm1, ymm10, ymm11
+    vfmadd231ps ymm2, ymm10, ymm11
+    vfmadd231ps ymm3, ymm10, ymm11
     dec  rdi
     jnz  .Ltput_fma_loop
 .Ltput_fma_done:
@@ -203,9 +212,11 @@ w50_tput_fma:
     vaddps ymm2, ymm2, ymm3
     vaddps ymm4, ymm4, ymm5
     vaddps ymm6, ymm6, ymm7
+    vaddps ymm8, ymm8, ymm9
     vaddps ymm0, ymm0, ymm2
     vaddps ymm4, ymm4, ymm6
     vaddps ymm0, ymm0, ymm4
+    vaddps ymm0, ymm0, ymm8
     vmovd  eax, xmm0
     vzeroupper
     ret

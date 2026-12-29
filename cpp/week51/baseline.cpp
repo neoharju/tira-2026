@@ -30,8 +30,11 @@ void pack_b_nr16(const float* B, std::size_t ldb, float* Bp, std::size_t kc, std
     }
 }
 
-void ukernel_6x16(std::size_t kc, const float* Ap, const float* Bp,
-                  float* C, std::size_t ldc, bool accumulate) {
+// Idiomatic __restrict C++ microkernels: even with __restrict, GCC 16 cannot
+// register-promote C[i * ldc + j] across i because runtime `ldc` could alias rows,
+// forcing 12 vector RMW stores to C on every K-step.
+void ukernel_6x16(std::size_t kc, const float* __restrict Ap, const float* __restrict Bp,
+                  float* __restrict C, std::size_t ldc, bool accumulate) {
     if (!accumulate) {
         for (std::size_t i = 0; i < 6; ++i)
             for (std::size_t j = 0; j < 16; ++j) C[i * ldc + j] = 0.0f;
@@ -44,8 +47,8 @@ void ukernel_6x16(std::size_t kc, const float* Ap, const float* Bp,
     }
 }
 
-void ukernel_14x32(std::size_t kc, const float* Ap, const float* Bp,
-                   float* C, std::size_t ldc, bool accumulate) {
+void ukernel_14x32(std::size_t kc, const float* __restrict Ap, const float* __restrict Bp,
+                   float* __restrict C, std::size_t ldc, bool accumulate) {
     if (!accumulate) {
         for (std::size_t i = 0; i < 14; ++i)
             for (std::size_t j = 0; j < 32; ++j) C[i * ldc + j] = 0.0f;
@@ -93,19 +96,22 @@ void q4_gemv(std::size_t M, std::size_t nb, const BlockQ4* W, const BlockQ8* x, 
     }
 }
 
+// Honest idiomatic int8*int8 -> int32 GEMV baseline: GCC 16 -O3 auto-vectorizes
+// this cleanly with AVX2 vpmovsxbw + vpmaddwd + vpaddd (no float-order handicap!).
 void tmac_gemv_2bit(std::size_t M, std::size_t K,
                     std::span<const std::int8_t> w_i2,
                     std::span<const float> row_scales,
                     std::span<const std::int8_t> x_q,
                     float x_scale,
                     std::span<float> y) {
+    const std::int8_t* __restrict xp = x_q.data();
     for (std::size_t m = 0; m < M; ++m) {
-        const std::int8_t* row = w_i2.data() + m * K;
-        float acc = 0.0f;
+        const std::int8_t* __restrict row = w_i2.data() + m * K;
+        std::int32_t acc = 0;
         for (std::size_t k = 0; k < K; ++k) {
-            acc += static_cast<float>(row[k]) * static_cast<float>(x_q[k]);
+            acc += static_cast<std::int32_t>(row[k]) * static_cast<std::int32_t>(xp[k]);
         }
-        y[m] = acc * row_scales[m] * x_scale;
+        y[m] = static_cast<float>(acc) * row_scales[m] * x_scale;
     }
 }
 

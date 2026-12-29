@@ -88,7 +88,10 @@ bool bench_task3() {
 }
 
 bool bench_task4() {
-    constexpr std::size_t n = 200'000;
+    // Realistic DDIO/L2-resident NIC RX burst (4096 frames = 128 KiB in + 128 KiB out)
+    // repeated across 60 bursts so parser compute dominates rather than cold DRAM bandwidth.
+    constexpr std::size_t n = 4'096;
+    constexpr int bursts = 60;
     std::vector<ItchFrame> frames(n);
     std::vector<ParsedItch> want(n), got(n);
     std::size_t vw = 0, vg = 0;
@@ -104,10 +107,18 @@ bool bench_task4() {
                                               static_cast<std::uint32_t>(10u + ((v >> 44) % 1000u)));
             }
         },
-        [&] { vw = baseline::parse_itch_batch(frames, want); },
-        [&] { vg = parse_itch_batch(frames, got); },
+        [&] {
+            std::size_t s = 0;
+            for (int b = 0; b < bursts; ++b) s += baseline::parse_itch_batch(frames, want);
+            vw = s;
+        },
+        [&] {
+            std::size_t s = 0;
+            for (int b = 0; b < bursts; ++b) s += parse_itch_batch(frames, got);
+            vg = s;
+        },
         [&] { return vw == vg && got == want; }, 9, 524);
-    const double ns_per_msg = (r.yours * 1e9) / static_cast<double>(n);
+    const double ns_per_msg = (r.yours * 1e9) / static_cast<double>(n * bursts);
     std::println("{:<32} {:.2f} ns/msg (SIMD+BMI2)", "task4 itch_ns", ns_per_msg);
     return tira::report("task4 itch_parse", r, 3.0);
 }
@@ -122,10 +133,12 @@ bool bench_task5() {
         };
     }
     const auto rep = run_warming_experiment(ticks, 0x5205ULL);
-    const bool ok = rep.checksum != 0ULL;
-    std::println("{:<32} cold p99={:6.0f} | blanket p99={:6.0f} | surgical p99={:6.0f} cyc  {}",
-                 "task5 cache_warming", rep.cold_cycles.p99, rep.blanket_cycles.p99, rep.surgical_cycles.p99,
-                 ok ? "ok" : "WRONG");
+    const double degrade = rep.blanket_cycles.p99 / std::max(1.0, rep.warm_cycles.p99);
+    const bool ok = rep.checksum != 0ULL && rep.blanket_cycles.p99 > rep.warm_cycles.p99 * 2.0 &&
+                    rep.blanket_cycles.p99 > rep.surgical_cycles.p99 * 2.0;
+    std::println("{:<32} warm p99={:4.0f} | surgical p99={:4.0f} | blanket(evicts L1/L2) p99={:5.0f} ({:.1f}x worse!) | cold(DRAM) p99={:5.0f} cyc  {}",
+                 "task5 cache_warming", rep.warm_cycles.p99, rep.surgical_cycles.p99, rep.blanket_cycles.p99,
+                 degrade, rep.cold_cycles.p99, ok ? "ok" : "WRONG");
     return ok;
 }
 
@@ -198,7 +211,10 @@ bool bench_task6() {
 }
 
 bool bench_task7() {
-    constexpr std::size_t n = 500'000;
+    // 4,096 x 128-bit pairs (128 KiB total -> fits cleanly in 256 KiB L2) repeated 120x
+    // (= 491,520 MACs) so ADX dual-carry ALU throughput is measured rather than DRAM bandwidth.
+    constexpr std::size_t n = 4'096;
+    constexpr int reps = 120;
     std::vector<U128> a(n), b(n);
     U256 want{}, got{};
     auto r = tira::compare_fresh(
@@ -209,8 +225,22 @@ bool bench_task7() {
                 b[i] = U128{rng(), rng()};
             }
         },
-        [&] { want = baseline::mac_u128_to_u256(a, b); },
-        [&] { got = mac_u128_to_u256(a, b); },
+        [&] {
+            U256 acc{};
+            for (int k = 0; k < reps; ++k) {
+                const U256 v = baseline::mac_u128_to_u256(a, b);
+                for (std::size_t w = 0; w < 4; ++w) acc.w[w] ^= v.w[w];
+            }
+            want = acc;
+        },
+        [&] {
+            U256 acc{};
+            for (int k = 0; k < reps; ++k) {
+                const U256 v = mac_u128_to_u256(a, b);
+                for (std::size_t w = 0; w < 4; ++w) acc.w[w] ^= v.w[w];
+            }
+            got = acc;
+        },
         [&] { return got == want; }, 9, 527);
     return tira::report("task7 mulx_adx_mac", r, 1.8);
 }

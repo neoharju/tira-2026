@@ -56,7 +56,7 @@ bool bench_task1() {
 }
 
 bool bench_task2() {
-    const double t = measure_ct_cswap_welch_t(20'000);
+    const double t = measure_ct_cswap_welch_t(25'000);
     std::vector<std::array<std::uint8_t, 32>> table(64);
     for (std::size_t i = 0; i < table.size(); ++i) table[i].fill(static_cast<std::uint8_t>(i));
     std::array<std::uint8_t, 32> out{};
@@ -67,9 +67,10 @@ bool bench_task2() {
     }
     const std::uint64_t t1 = tira::asm_util::rdtsc_end();
     const double cyc = static_cast<double>(t1 - t0) / 4096.0;
-    std::println("{:<32} cswap Welch |t|={:5.2f} | ct_lookup(64x32B)={:5.1f} cyc/call  ok", "task2 consttime",
-                 std::abs(t), cyc);
-    return std::isfinite(t);
+    const bool ok = std::isfinite(t) && std::abs(t) < 4.5;
+    std::println("{:<32} cswap Welch |t|={:5.2f} (<4.5) | ct_lookup(64x32B)={:5.1f} cyc/call  {}", "task2 consttime",
+                 std::abs(t), cyc, ok ? "ok" : "FAIL");
+    return ok;
 }
 
 bool bench_task3() {
@@ -97,7 +98,8 @@ bool bench_task3() {
 }
 
 bool bench_task4() {
-    constexpr std::size_t n = 1'048'576;  // 1 MiB
+    constexpr std::size_t n = 1'048'576;  // 1 MiB x 8 calls (~0.5 ms fast path -> low variance)
+    constexpr int calls = 8;
     std::vector<std::uint8_t> in(n), out_b(n), out_y(n);
     auto r = tira::compare_fresh(
         [&](std::uint64_t seed) {
@@ -107,8 +109,18 @@ bool bench_task4() {
                 std::memcpy(in.data() + i, &v, 8);
             }
         },
-        [&] { baseline::gf2_affine_transform(in, out_b, kGfniBitReverseMatrix, 0x5A); },
-        [&] { gf2_affine_transform(in, out_y, kGfniBitReverseMatrix, 0x5A); },
+        [&] {
+            for (int c = 0; c < calls; ++c) {
+                baseline::gf2_affine_transform(in, out_b, kGfniBitReverseMatrix, static_cast<std::uint8_t>(0x5A + c));
+            }
+            tira::keep(out_b[0]);
+        },
+        [&] {
+            for (int c = 0; c < calls; ++c) {
+                gf2_affine_transform(in, out_y, kGfniBitReverseMatrix, static_cast<std::uint8_t>(0x5A + c));
+            }
+            tira::keep(out_y[0]);
+        },
         [&] { return out_b == out_y; }, 9, 534);
     std::println("{:<32} active path: {}", "task4 gfni_mode",
                  tira::asm_util::has_gfni() ? "GFNI vgf2p8affineqb" : "AVX2 2-nibble vpshufb LUT");
@@ -137,12 +149,27 @@ bool bench_task5() {
             sy = acc;
         },
         [&] { return sb == sy; }, 9, 535);
+    // Also benchmark directly against glibc AVX2 std::strlen for transparency.
+    auto r_libc = tira::compare(
+        [&] {
+            std::size_t acc = 0;
+            for (int i = 0; i < 256; ++i) acc += std::strlen(buf.data() + (i & 31));
+            tira::keep(acc);
+        },
+        [&] {
+            std::size_t acc = 0;
+            for (int i = 0; i < 256; ++i) acc += pagesafe_strlen(buf.data() + (i & 31));
+            tira::keep(acc);
+        },
+        9);
+    std::println("{:<32} vs glibc std::strlen: {:.2f}x ({:.2f} ms vs {:.2f} ms)", "task5 vs_glibc_strlen",
+                 r_libc.ratio, r_libc.yours * 1e3, r_libc.baseline * 1e3);
     return tira::report("task5 pagesafe_strlen", r, 4.0);
 }
 
 bool bench_task6() {
     constexpr std::size_t n = 64;  // small vectors highlight zero-branch IFUNC vs per-call CPUID check
-    constexpr std::size_t reps = 1'000'000;
+    constexpr std::size_t reps = 3'000'000;
     std::vector<float> a(n), b(n);
     float sb = 0.0f, sy = 0.0f;
     auto r = tira::compare_fresh(
@@ -161,14 +188,14 @@ bool bench_task6() {
             for (std::size_t i = 0; i < reps; ++i) acc += dot_ifunc(a, b);
             sy = acc;
         },
-        [&] { return std::abs(sb - sy) <= 1e-2f * std::max(1.0f, std::abs(sb)); }, 9, 536);
+        [&] { return std::abs(sb - sy) <= 1e-2f * std::max(1.0f, std::abs(sb)); }, 11, 536);
     std::println("{:<32} resolved ISA: {}", "task6 ifunc_isa", active_ifunc_isa());
     return tira::report("task6 ifunc_dot", r, 1.05);
 }
 
 bool bench_task7() {
     // Mix of small HFT/RPC packet sizes (1..128 bytes)
-    constexpr std::size_t reps = 500'000;
+    constexpr std::size_t reps = 1'500'000;
     std::array<std::uint8_t, 256> src{}, dst_b{}, dst_y{};
     std::array<std::size_t, 1024> sizes{};
     std::uint64_t chk_b = 0, chk_y = 0;

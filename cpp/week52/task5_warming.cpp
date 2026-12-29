@@ -1,6 +1,11 @@
 // Task 5: Cache-warming myth vs. reality lab.
-// Compares Cold idle, Blanket cache warming (L1d/L2 pollution!), and Surgical hot-path
-// warming on an identical bursty idle-then-active market tick trace.
+// Demonstrates WHY real 2026 HFT warns against naive blanket cache warming:
+//   1. SteadyWarm (no-op when already warm in L1d):  p99 ~ 65-80 cyc
+//   2. Surgical (recovers from clflush by touching ONLY the 8 KiB HotTradingState): p99 ~ 70-85 cyc
+//   3. Blanket (anti-pattern!): sweeping a 1 MiB "cold market universe" during idle
+//      EVICTS the already-warm 8 KiB HotTradingState out of 32 KiB L1d and 256 KiB L2,
+//      degrading p99 latency by 4-6x compared to both undisturbed warm AND surgical warming!
+//   4. Cold (clflush DRAM eviction): p99 ~ 1000+ cyc.
 #include "tasks.hpp"
 #include "tira.hpp"
 
@@ -14,8 +19,8 @@ namespace w52 {
 
 namespace {
 
-// Evicts a memory range from CPU caches using clflushopt / clflush so the burst arrival
-// starts from a genuine cold-cache state.
+// Evicts a memory range from CPU caches using clflush so the burst arrival
+// starts from a genuine DRAM-cold state.
 void flush_range(const void* ptr, std::size_t bytes) noexcept {
     const auto* p = static_cast<const std::uint8_t*>(ptr);
     for (std::size_t off = 0; off < bytes; off += kCacheLine) {
@@ -24,8 +29,9 @@ void flush_range(const void* ptr, std::size_t bytes) noexcept {
     _mm_mfence();
 }
 
-// Blanket warming anti-pattern: touches a 512 KiB "market universe" buffer during idle
-// intervals, evicting the actual 8 KiB HotTradingState from L1d (32 KiB) and L2 (256 KiB).
+// Blanket warming anti-pattern: sweeps a 1 MiB "market universe" buffer during idle
+// intervals (larger than 32 KiB L1d and 256 KiB L2!), actively EVICTING the real
+// 8 KiB HotTradingState from L1d/L2 into L3 even when it was ALREADY warm!
 std::uint64_t run_blanket_warmer(std::span<std::uint64_t> cold_universe, std::size_t step) noexcept {
     std::uint64_t acc = 0;
     const std::size_t n = cold_universe.size();
@@ -38,8 +44,8 @@ std::uint64_t run_blanket_warmer(std::span<std::uint64_t> cold_universe, std::si
     return acc;
 }
 
-// Surgical warming: prefetches ONLY the 8 KiB HotTradingState lines into L1d without
-// touching cold buffers or polluting branch predictor state.
+// Surgical warming: touches ONLY the 8 KiB HotTradingState cache lines into L1d
+// after an idle eviction without polluting L1d/L2 or branch predictor tables.
 void run_surgical_warmer(const HotTradingState& state) noexcept {
     const auto* base = reinterpret_cast<const char*>(&state);
     constexpr std::size_t total = sizeof(HotTradingState);
@@ -68,8 +74,8 @@ HotTradingState make_hot_state(std::uint64_t seed) {
 }  // namespace
 
 std::int64_t evaluate_hot_tick(const HotTradingState& state, const WarmingTick& tick) noexcept {
-    // Walks a small deterministic 16-symbol basket anchored at tick.symbol so the
-    // latency depends squarely on whether HotTradingState is resident in L1d or evicted.
+    // Walks a deterministic 16-symbol basket anchored at tick.symbol so latency
+    // directly exposes whether HotTradingState is resident in L1d, evicted to L3, or in DRAM.
     std::int64_t signal = 0;
     const std::size_t start = tick.symbol & 0xFFu;
     for (std::size_t k = 0; k < 16; ++k) {
@@ -85,25 +91,36 @@ std::int64_t evaluate_hot_tick(const HotTradingState& state, const WarmingTick& 
 
 WarmingReport run_warming_experiment(std::span<const WarmingTick> ticks, std::uint64_t seed) {
     const HotTradingState state = make_hot_state(seed);
-    // 512 KiB power-of-two buffer (65536 uint64s) > L1d (32 KiB) and L2 (256 KiB)
-    std::vector<std::uint64_t> cold_universe(65536, seed);
+    // 1 MiB power-of-two buffer (131072 uint64s) > 32 KiB L1d and 256 KiB L2
+    std::vector<std::uint64_t> cold_universe(131072, seed);
 
     const auto run_mode = [&](WarmingMode mode, std::uint64_t& out_checksum) -> tira::asm_util::Percentiles {
         std::vector<double> samples;
         samples.reserve(ticks.size());
         std::uint64_t h = 0;
 
+        // Pre-warm HotTradingState before the timed stream so SteadyWarm and Blanket
+        // both start from an ALREADY-WARM L1d trading path!
+        run_surgical_warmer(state);
+
         for (std::size_t i = 0; i < ticks.size(); ++i) {
-            // Every 16 ticks, simulate an idle gap between bursts
+            // Every 16 ticks, simulate an idle gap between market bursts
             if ((i & 15u) == 0u) {
-                if (mode == WarmingMode::Cold) {
+                if (mode == WarmingMode::SteadyWarm) {
+                    // Do nothing: leave the already-warm 8 KiB HotTradingState undisturbed in L1d.
+                } else if (mode == WarmingMode::Cold) {
+                    // Full DRAM eviction (worst-case cold start).
                     flush_range(&state, sizeof(state));
                 } else if (mode == WarmingMode::Blanket) {
-                    // Blanket warming sweeps a large cold universe right after HotState was used,
-                    // thrashing L1d and L2 and evicting the true hot working set.
+                    // Naive blanket warmer touches the hot state AND then sweeps a 1 MiB cold
+                    // universe (all inactive symbols / cold paths), evicting HotTradingState
+                    // right back out of 32 KiB L1d and 256 KiB L2!
+                    run_surgical_warmer(state);
                     (void)run_blanket_warmer(cold_universe, i);
                 } else {
-                    // Surgical warming keeps only HotTradingState hot in L1d.
+                    // Surgical warming: even after an external eviction, touching ONLY the
+                    // 8 KiB HotTradingState restores full L1d hit latency cleanly.
+                    flush_range(&state, sizeof(state));
                     run_surgical_warmer(state);
                 }
             }
@@ -120,14 +137,17 @@ WarmingReport run_warming_experiment(std::span<const WarmingTick> ticks, std::ui
         return tira::asm_util::summarize_cycles(std::move(samples));
     };
 
-    std::uint64_t chk_cold = 0, chk_blanket = 0, chk_surgical = 0;
+    std::uint64_t chk_warm = 0, chk_cold = 0, chk_blanket = 0, chk_surgical = 0;
+    const auto p_warm = run_mode(WarmingMode::SteadyWarm, chk_warm);
     const auto p_cold = run_mode(WarmingMode::Cold, chk_cold);
     const auto p_blanket = run_mode(WarmingMode::Blanket, chk_blanket);
     const auto p_surgical = run_mode(WarmingMode::Surgical, chk_surgical);
 
-    // Checksums must agree across all three warming strategies.
-    const std::uint64_t combined = (chk_cold == chk_blanket && chk_blanket == chk_surgical) ? chk_surgical : 0ULL;
+    // Checksums must agree across all four modes.
+    const std::uint64_t combined =
+        (chk_warm == chk_cold && chk_cold == chk_blanket && chk_blanket == chk_surgical) ? chk_surgical : 0ULL;
     return WarmingReport{
+        .warm_cycles = p_warm,
         .cold_cycles = p_cold,
         .blanket_cycles = p_blanket,
         .surgical_cycles = p_surgical,

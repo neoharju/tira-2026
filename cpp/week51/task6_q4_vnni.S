@@ -77,6 +77,9 @@ w51_q4_dot_avx2:
 
 // Task 6 (AVX2 4-row GEMV): processes 4 rows of W simultaneously against one
 // activation vector x (4x register reuse of BlockQ8 x and 4 independent chains).
+// Folds `-8 * sum_q` directly into lane 0 of the int32 partial dot BEFORE
+// vcvtdq2ps, eliminating all 4 bias accumulators, scalar FP conversions, and
+// catastrophic cancellation across blocks!
 // Signature:
 //   void w51_q4_gemv4_avx2(const BlockQ4* w0, // rdi
 //                          const BlockQ4* w1, // rsi
@@ -85,29 +88,27 @@ w51_q4_dot_avx2:
 //                          const BlockQ8* x,  // r8
 //                          size_t nb,         // r9
 //                          float* out4);      // [rsp + 8]
-.macro Q4_ROW_ACC w_ptr, y_acc, x_bias
-    vmovdqu      xmm10, xmmword ptr [\w_ptr + 4]
-    vpsrlw       xmm11, xmm10, 4
-    vinserti128  ymm10, ymm10, xmm11, 1
-    vpand        ymm10, ymm10, ymm15
-    vpmaddubsw   ymm10, ymm10, ymm12            // reuse loaded x.qs in ymm12!
-    vpmaddwd     ymm10, ymm10, ymm14
-    vcvtdq2ps    ymm10, ymm10
-    vmovss       xmm11, dword ptr [\w_ptr]
-    vmulss       xmm11, xmm11, xmm13            // reuse loaded x.scale in xmm13!
-    vfmadd231ss  \x_bias, xmm11, xmm9           // reuse float(sum_q) in xmm9!
-    vbroadcastss ymm11, xmm11
-    vfmadd231ps  \y_acc, ymm10, ymm11
+.macro Q4_ROW_ACC w_ptr, w_off, y_acc, t0, t1
+    vmovdqu      xmm\t0, xmmword ptr [\w_ptr + \w_off + 4]
+    vpsrlw       xmm\t1, xmm\t0, 4
+    vinserti128  ymm\t0, ymm\t0, xmm\t1, 1
+    vpand        ymm\t0, ymm\t0, ymm15
+    vpmaddubsw   ymm\t0, ymm\t0, ymm12          // reuse loaded x.qs in ymm12!
+    vpmaddwd     ymm\t0, ymm\t0, ymm14          // 8 int32 partial sums
+    vpsubd       ymm\t0, ymm\t0, ymm9           // lane 0 -= 8 * sum_q (exact!)
+    vcvtdq2ps    ymm\t0, ymm\t0
+    vbroadcastss ymm\t1, dword ptr [\w_ptr + \w_off]
+    vmulps       ymm\t1, ymm\t1, ymm13          // d = d_w * d_x
+    vfmadd231ps  \y_acc, ymm\t0, ymm\t1
 .endm
 
-.macro Q4_HSUM_STORE y_acc, x_acc, x_bias, out_ptr, disp
+.macro Q4_HSUM_STORE y_acc, x_acc, out_ptr, disp
     vextractf128 xmm10, \y_acc, 1
     vaddps       xmm11, \x_acc, xmm10
     vmovshdup    xmm10, xmm11
     vaddps       xmm11, xmm11, xmm10
     vmovhlps     xmm10, xmm10, xmm11
     vaddss       xmm11, xmm11, xmm10
-    vfnmadd231ss xmm11, \x_bias, dword ptr [rip + .Lq4v_eight_f32]
     vmovss       dword ptr [\out_ptr + \disp], xmm11
 .endm
 
@@ -121,10 +122,6 @@ w51_q4_gemv4_avx2:
     vxorps ymm1, ymm1, ymm1
     vxorps ymm2, ymm2, ymm2
     vxorps ymm3, ymm3, ymm3
-    vxorps xmm4, xmm4, xmm4                     // row 0..3 bias accs
-    vxorps xmm5, xmm5, xmm5
-    vxorps xmm6, xmm6, xmm6
-    vxorps xmm7, xmm7, xmm7
 
     test r9, r9
     jz   .Lq4g_store
@@ -132,35 +129,56 @@ w51_q4_gemv4_avx2:
     vpbroadcastb ymm15, byte ptr [rip + .Lq4v_0f]
     vpbroadcastw ymm14, word ptr [rip + .Lq4v_one16]
 
+    // 2x-unrolled block loop with independent scratch pairs (ymm4/5, ymm6/7, ymm8/10, ymm11/5)
+    mov  r10, r9
+    shr  r10, 1
+    jz   .Lq4g_tail
+
 .p2align 5
-.Lq4g_loop:
-    prefetcht0 [rdi + 160]
-    prefetcht0 [rsi + 160]
-    prefetcht0 [rdx + 160]
-    prefetcht0 [rcx + 160]
+.Lq4g_loop2:
+    vmovdqu      ymm12, ymmword ptr [r8 + 8]    // block 0: x[b].qs loaded ONCE for 4 rows!
+    vbroadcastss ymm13, dword ptr [r8]          // block 0: x[b].scale broadcast on Port 2/3
+    vmovd        xmm9,  dword ptr [r8 + 4]      // lane 0 = sum_q, lanes 1..7 = 0!
+    vpslld       xmm9,  xmm9, 3                 // lane 0 = 8 * sum_q (zero-extends ymm9!)
+    Q4_ROW_ACC rdi, 0, ymm0, 4, 5
+    Q4_ROW_ACC rsi, 0, ymm1, 6, 7
+    Q4_ROW_ACC rdx, 0, ymm2, 8, 10
+    Q4_ROW_ACC rcx, 0, ymm3, 11, 5
 
-    vmovdqu   ymm12, ymmword ptr [r8 + 8]       // x[b].qs loaded ONCE for 4 rows!
-    vmovss    xmm13, dword ptr [r8]             // x[b].scale
-    vcvtsi2ss xmm9,  xmm9, dword ptr [r8 + 4]   // float(x[b].sum_q)
+    vmovdqu      ymm12, ymmword ptr [r8 + 56]   // block 1: x[b+1].qs loaded ONCE for 4 rows!
+    vbroadcastss ymm13, dword ptr [r8 + 48]
+    vmovd        xmm9,  dword ptr [r8 + 52]
+    vpslld       xmm9,  xmm9, 3
+    Q4_ROW_ACC rdi, 20, ymm0, 4, 5
+    Q4_ROW_ACC rsi, 20, ymm1, 6, 7
+    Q4_ROW_ACC rdx, 20, ymm2, 8, 10
+    Q4_ROW_ACC rcx, 20, ymm3, 11, 5
 
-    Q4_ROW_ACC rdi, ymm0, xmm4
-    Q4_ROW_ACC rsi, ymm1, xmm5
-    Q4_ROW_ACC rdx, ymm2, xmm6
-    Q4_ROW_ACC rcx, ymm3, xmm7
+    add  rdi, 40
+    add  rsi, 40
+    add  rdx, 40
+    add  rcx, 40
+    add  r8,  96
+    dec  r10
+    jnz  .Lq4g_loop2
 
-    add  rdi, 20
-    add  rsi, 20
-    add  rdx, 20
-    add  rcx, 20
-    add  r8,  48
-    dec  r9
-    jnz  .Lq4g_loop
+.Lq4g_tail:
+    test r9, 1
+    jz   .Lq4g_store
+    vmovdqu      ymm12, ymmword ptr [r8 + 8]
+    vbroadcastss ymm13, dword ptr [r8]
+    vmovd        xmm9,  dword ptr [r8 + 4]
+    vpslld       xmm9,  xmm9, 3
+    Q4_ROW_ACC rdi, 0, ymm0, 4, 5
+    Q4_ROW_ACC rsi, 0, ymm1, 6, 7
+    Q4_ROW_ACC rdx, 0, ymm2, 8, 10
+    Q4_ROW_ACC rcx, 0, ymm3, 11, 5
 
 .Lq4g_store:
-    Q4_HSUM_STORE ymm0, xmm0, xmm4, rax, 0
-    Q4_HSUM_STORE ymm1, xmm1, xmm5, rax, 4
-    Q4_HSUM_STORE ymm2, xmm2, xmm6, rax, 8
-    Q4_HSUM_STORE ymm3, xmm3, xmm7, rax, 12
+    Q4_HSUM_STORE ymm0, xmm0, rax, 0
+    Q4_HSUM_STORE ymm1, xmm1, rax, 4
+    Q4_HSUM_STORE ymm2, xmm2, rax, 8
+    Q4_HSUM_STORE ymm3, xmm3, rax, 12
     vzeroupper
     ret
     .cfi_endproc

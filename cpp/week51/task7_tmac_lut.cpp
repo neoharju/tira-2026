@@ -90,8 +90,9 @@ void tmac_gemv_2bit(const TmacWeights2Bit& W, std::span<const std::int8_t> x_q,
     const std::size_t n_groups = W.K / 4;
     const std::size_t n_tiles = round_up32(W.M) / 32;
 
-    std::vector<std::int8_t> lut(n_groups * 16);
-    build_tmac_lut(x_q.first(W.K), lut);
+    thread_local std::vector<std::int8_t> lut;
+    if (lut.size() < n_groups * 16) lut.resize(n_groups * 16);
+    build_tmac_lut(x_q.first(W.K), std::span<std::int8_t>(lut.data(), n_groups * 16));
 
     alignas(32) std::array<std::int32_t, 32> acc{};
     for (std::size_t t = 0; t < n_tiles; ++t) {

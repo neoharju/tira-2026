@@ -106,17 +106,27 @@ inline constexpr std::uint64_t kVenuePextMask = 0x00F0'0000'00F0'000FULL;
 inline constexpr std::uint64_t kSeqPextMask = 0xFF0F'FFFF'FF0F'FFF0ULL;
 
 struct ParsedItch {
-    std::uint64_t timestamp_ns = 0;
-    std::uint64_t seq_num = 0;
-    std::uint32_t venue_id = 0;
-    std::uint32_t price = 0;
-    std::uint32_t qty = 0;
-    std::uint8_t msg_type = 0;
-    std::uint8_t side = 0;
-    std::uint8_t flags = 0;
-    std::uint8_t valid = 0;
+    std::uint64_t timestamp_ns = 0;  // offset 0
+    std::uint64_t seq_num = 0;       // offset 8
+    std::uint32_t venue_id = 0;      // offset 16
+    std::uint32_t price = 0;         // offset 20
+    std::uint32_t qty = 0;           // offset 24
+    std::uint8_t msg_type = 0;       // offset 28
+    std::uint8_t side = 0;           // offset 29
+    std::uint8_t flags = 0;          // offset 30
+    std::uint8_t valid = 0;          // offset 31
     friend bool operator==(const ParsedItch&, const ParsedItch&) = default;
 };
+static_assert(sizeof(ParsedItch) == 32);
+static_assert(offsetof(ParsedItch, timestamp_ns) == 0);
+static_assert(offsetof(ParsedItch, seq_num) == 8);
+static_assert(offsetof(ParsedItch, venue_id) == 16);
+static_assert(offsetof(ParsedItch, price) == 20);
+static_assert(offsetof(ParsedItch, qty) == 24);
+static_assert(offsetof(ParsedItch, msg_type) == 28);
+static_assert(offsetof(ParsedItch, side) == 29);
+static_assert(offsetof(ParsedItch, flags) == 30);
+static_assert(offsetof(ParsedItch, valid) == 31);
 
 ItchFrame encode_itch_frame(std::uint8_t msg_type, std::uint8_t side, std::uint8_t flags,
                             std::uint64_t timestamp_ns, std::uint32_t venue_id, std::uint64_t seq_num,
@@ -128,9 +138,10 @@ std::size_t parse_itch_batch(std::span<const ItchFrame> frames, std::span<Parsed
 // ---------------------------------------------------------------- Task 5: Cache-warming myth vs reality
 
 enum class WarmingMode : std::uint8_t {
-    Cold = 0,
-    Blanket = 1,
-    Surgical = 2,
+    SteadyWarm = 0,
+    Cold = 1,
+    Blanket = 2,
+    Surgical = 3,
 };
 
 struct alignas(64) HotTradingState {
@@ -147,9 +158,10 @@ struct WarmingTick {
 };
 
 struct WarmingReport {
-    tira::asm_util::Percentiles cold_cycles{};
-    tira::asm_util::Percentiles blanket_cycles{};
-    tira::asm_util::Percentiles surgical_cycles{};
+    tira::asm_util::Percentiles warm_cycles{};      // undisturbed hot L1d (no warmer run)
+    tira::asm_util::Percentiles cold_cycles{};      // clflush DRAM eviction
+    tira::asm_util::Percentiles blanket_cycles{};   // naive blanket warmer (evicts L1d/L2!)
+    tira::asm_util::Percentiles surgical_cycles{};  // surgical 8 KiB hot-set warming
     std::uint64_t checksum = 0;
 };
 

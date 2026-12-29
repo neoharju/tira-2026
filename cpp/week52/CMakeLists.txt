@@ -6,6 +6,7 @@ add_library(w52 STATIC
   task2_waitpkg.cpp
   task3_match.S
   task3_match.cpp
+  task4_itch_parse.S
   task4_itch_parse.cpp
   task5_warming.cpp
   task6_ntlog.S

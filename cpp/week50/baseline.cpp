@@ -50,22 +50,16 @@ void fma_7x16_nospill(std::size_t K, const float* __restrict A, const float* __r
 }
 
 std::uint64_t dsb_checksum(std::span<const std::uint32_t> data) {
-    std::uint64_t s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+    std::uint64_t s0 = 0, s1 = 0;
     std::size_t i = 0;
     for (; i + 1 < data.size(); i += 2) {
-        const std::uint64_t x = data[i];
-        const std::uint64_t y = data[i + 1];
-        s0 += x + 1u;
-        s1 = (s1 ^ y) + 3u;
-        s2 += x + 5u;
-        s3 += y + 7u;
+        s0 += data[i];
+        s1 ^= data[i + 1];
     }
     if (i < data.size()) {
-        const std::uint64_t x = data[i];
-        s0 += x + 1u;
-        s2 += x + 5u;
+        s0 += data[i];
     }
-    return s0 + s1 + s2 + s3;
+    return s0 + s1;
 }
 
 // GCC 16.2 -O3 emits a conditional jump (jg) for this stateful loop, suffering

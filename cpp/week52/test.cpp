@@ -200,6 +200,7 @@ TEST_CASE("task5: cache-warming experiment yields bit-exact signal across all wa
     }
     const auto rep = run_warming_experiment(ticks, 0x5205ULL);
     CHECK(rep.checksum != 0ULL);
+    CHECK(rep.warm_cycles.p50 > 0.0);
     CHECK(rep.cold_cycles.p50 > 0.0);
     CHECK(rep.blanket_cycles.p50 > 0.0);
     CHECK(rep.surgical_cycles.p50 > 0.0);

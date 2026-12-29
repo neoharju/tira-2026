@@ -46,7 +46,7 @@ void pack_a_mr6(const float* __restrict A, std::size_t lda, float* __restrict Ap
             const __m256 q2 = _mm256_shuffle_ps(t1, t3, 0x44);  // col 2 | col 6 (rows 0..3)
             const __m256 q3 = _mm256_shuffle_ps(t1, t3, 0xEE);  // col 3 | col 7 (rows 0..3)
 
-            // Rows 4..5 paired with zeros -> extract 2 floats per column
+            // Rows 4..5 paired with zeros -> 2 floats per column in each 128-bit lane
             const __m256 t4 = _mm256_unpacklo_ps(r4, r5);
             const __m256 t5 = _mm256_unpackhi_ps(r4, r5);
             const __m256 q4 = _mm256_shuffle_ps(t4, z, 0x44);   // col 0 | col 4 (rows 4..5)
@@ -54,24 +54,19 @@ void pack_a_mr6(const float* __restrict A, std::size_t lda, float* __restrict Ap
             const __m256 q6 = _mm256_shuffle_ps(t5, z, 0x44);   // col 2 | col 6 (rows 4..5)
             const __m256 q7 = _mm256_shuffle_ps(t5, z, 0xEE);   // col 3 | col 7 (rows 4..5)
 
-            // Pack each pair of 6-float columns into 3 contiguous 128-bit vectors
-            // (12 full 128-bit stores instead of 16 split 128b/64b stores!).
-            auto store_pair = [](float* out, __m128 a03, __m128 a45, __m128 b03, __m128 b45) {
-                const __m128 mid = _mm_movelh_ps(a45, b03);               // [a4, a5, b0, b1]
-                const __m128 tail = _mm_shuffle_ps(b03, b45, 0x4E);       // [b2, b3, b4, b5]
-                _mm_storeu_ps(out + 0, a03);
-                _mm_storeu_ps(out + 4, mid);
-                _mm_storeu_ps(out + 8, tail);
-            };
+            // Pack all 48 floats into 6 full 256-bit YMM stores (192 bytes) using
+            // in-lane shuffles + 6 vperm2f128s (half the store uops of 128-bit stores!).
+            const __m256 p0_mid = _mm256_shuffle_ps(q4, q1, 0x44);  // [c0[4..5], c1[0..1] | c4[4..5], c5[0..1]]
+            const __m256 p0_hi  = _mm256_shuffle_ps(q1, q5, 0x4E);  // [c1[2..5]           | c5[2..5]          ]
+            const __m256 p2_mid = _mm256_shuffle_ps(q6, q3, 0x44);  // [c2[4..5], c3[0..1] | c6[4..5], c7[0..1]]
+            const __m256 p2_hi  = _mm256_shuffle_ps(q3, q7, 0x4E);  // [c3[2..5]           | c7[2..5]          ]
 
-            store_pair(dst + 0,  _mm256_castps256_ps128(q0), _mm256_castps256_ps128(q4),
-                                 _mm256_castps256_ps128(q1), _mm256_castps256_ps128(q5));
-            store_pair(dst + 12, _mm256_castps256_ps128(q2), _mm256_castps256_ps128(q6),
-                                 _mm256_castps256_ps128(q3), _mm256_castps256_ps128(q7));
-            store_pair(dst + 24, _mm256_extractf128_ps(q0, 1), _mm256_extractf128_ps(q4, 1),
-                                 _mm256_extractf128_ps(q1, 1), _mm256_extractf128_ps(q5, 1));
-            store_pair(dst + 36, _mm256_extractf128_ps(q2, 1), _mm256_extractf128_ps(q6, 1),
-                                 _mm256_extractf128_ps(q3, 1), _mm256_extractf128_ps(q7, 1));
+            _mm256_storeu_ps(dst + 0,  _mm256_permute2f128_ps(q0,     p0_mid, 0x20));
+            _mm256_storeu_ps(dst + 8,  _mm256_permute2f128_ps(p0_hi,  q2,     0x20));
+            _mm256_storeu_ps(dst + 16, _mm256_permute2f128_ps(p2_mid, p2_hi,  0x20));
+            _mm256_storeu_ps(dst + 24, _mm256_permute2f128_ps(q0,     p0_mid, 0x31));
+            _mm256_storeu_ps(dst + 32, _mm256_permute2f128_ps(p0_hi,  q2,     0x31));
+            _mm256_storeu_ps(dst + 40, _mm256_permute2f128_ps(p2_mid, p2_hi,  0x31));
 
             dst += 48;
         }
@@ -99,13 +94,15 @@ void pack_a_mr6(const float* __restrict A, std::size_t lda, float* __restrict Ap
 }
 
 // Packs a kc x nc row-major submatrix of B into strips of NR=16 columns.
-// Full 16-column strips stream 64 bytes (2 YMM vectors = 1 cache line) per k.
+// Full 16-column strips stream 64 bytes (2 YMM vectors = 1 cache line) per k
+// using a single sequential write stream to avoid 4K-aliasing across strips.
 void pack_b_nr16(const float* __restrict B, std::size_t ldb, float* __restrict Bp,
                  std::size_t kc, std::size_t nc) {
+    const std::size_t strip_stride = kc * 16;
     std::size_t j = 0;
     for (; j + 16 <= nc; j += 16) {
         const float* src = B + j;
-        float* dst = Bp + (j / 16) * (kc * 16);
+        float* dst = Bp + (j / 16) * strip_stride;
         std::size_t k = 0;
         for (; k + 4 <= kc; k += 4) {
             const __m256 b00 = _mm256_loadu_ps(src + 0 * ldb);
@@ -139,7 +136,7 @@ void pack_b_nr16(const float* __restrict B, std::size_t ldb, float* __restrict B
 
     if (j < nc) {
         const std::size_t nr = nc - j;
-        float* dst = Bp + (j / 16) * (kc * 16);
+        float* dst = Bp + (j / 16) * strip_stride;
         for (std::size_t k = 0; k < kc; ++k) {
             const float* src = B + k * ldb + j;
             std::memcpy(dst, src, nr * sizeof(float));

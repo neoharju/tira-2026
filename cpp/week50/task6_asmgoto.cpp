@@ -28,40 +28,46 @@ CheckedResult checked_accumulate(std::span<const std::int64_t> values, std::int6
 
     const std::int64_t neg_max = -max_abs;
     std::int64_t sum = 0;
-    const std::int64_t* ptr = values.data();
+    const std::int64_t* const ptr = values.data();
     const std::size_t n = values.size();
+    std::size_t i = 0;
 
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::int64_t v = ptr[i];
-        // Hot path stays contiguous in .subsection 0: two compares + hardware
-        // ADD + JO. Cold trampolines live in .subsection 1 at the tail of .text,
-        // keeping the hot loop free of cold-path L1i/DSB footprint.
-        asm goto(
-            "cmp %[v], %[hi]\n\t"
-            "jg  1f\n\t"
-            "cmp %[v], %[lo]\n\t"
-            "jl  1f\n\t"
-            "add %[acc], %[v]\n\t"
-            "jo  2f\n\t"
-            ".subsection 1\n\t"
-            "1:\n\t"
-            "jmp %l[cold_error]\n\t"
-            "2:\n\t"
-            "sub %[acc], %[v]\n\t"
-            "jmp %l[cold_error]\n\t"
-            ".subsection 0\n\t"
-            : [acc] "+r"(sum)
-            : [v] "r"(v), [hi] "r"(max_abs), [lo] "r"(neg_max)
-            : "cc"
-            : cold_error);
-        continue;
-
-    cold_error:
-        [[unlikely]] record_error(res, i);
+    while (i < n) {
+        {
+            const std::int64_t v = ptr[i];
+            // Hot path stays contiguous in .subsection 0: two compares + hardware
+            // ADD + JO. Cold trampolines live in .subsection 1 at the tail of .text,
+            // and the cold error handler sits after the loop return in .text.unlikely,
+            // keeping the hot loop free of cold-path L1i/DSB footprint.
+            asm goto(
+                "cmp %[v], %[hi]\n\t"
+                "jg  1f\n\t"
+                "cmp %[v], %[lo]\n\t"
+                "jl  1f\n\t"
+                "add %[acc], %[v]\n\t"
+                "jo  2f\n\t"
+                ".subsection 1\n\t"
+                "1:\n\t"
+                "jmp %l[cold_error]\n\t"
+                "2:\n\t"
+                "sub %[acc], %[v]\n\t"
+                "jmp %l[cold_error]\n\t"
+                ".subsection 0\n\t"
+                : [acc] "+r"(sum)
+                : [v] "r"(v), [hi] "r"(max_abs), [lo] "r"(neg_max)
+                : "cc"
+                : cold_error);
+        }
+    next_iter:
+        ++i;
     }
 
     res.sum = sum;
     return res;
+
+cold_error:
+    [[unlikely]] record_error(res, i);
+    goto next_iter;
 }
 
 }  // namespace w50

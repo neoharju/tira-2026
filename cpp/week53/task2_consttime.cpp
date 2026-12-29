@@ -25,18 +25,35 @@ void ct_lookup_32b(std::span<const std::array<std::uint8_t, 32>> table, std::siz
 
 double measure_ct_cswap_welch_t(std::size_t samples) {
     if (samples < 16) return 0.0;
-    std::array<std::uint64_t, 8> a{1, 2, 3, 4, 5, 6, 7, 8};
-    std::array<std::uint64_t, 8> b{9, 10, 11, 12, 13, 14, 15, 16};
+    alignas(64) std::array<std::uint64_t, 16> a{};
+    alignas(64) std::array<std::uint64_t, 16> b{};
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        a[i] = 0x1000ULL + i;
+        b[i] = 0x2000ULL + i;
+    }
+
+    auto next_u64 = [](std::uint64_t& s) noexcept -> std::uint64_t {
+        s += 0x9E3779B97F4A7C15ULL;
+        std::uint64_t z = s;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    };
+
+    std::uint64_t state = 0x53C70001ULL;
+    // Warm up L1d, branch predictor, and turbo state before recording samples so
+    // cold-start transients cannot skew class 0 vs class 1.
+    for (std::size_t w = 0; w < 2048; ++w) {
+        w53_ct_cswap_u64_asm(a.data(), b.data(), a.size(), next_u64(state) & 1ULL);
+    }
 
     std::vector<double> c0, c1;
-    c0.reserve(samples);
-    c1.reserve(samples);
+    c0.reserve(samples + samples / 4);
+    c1.reserve(samples + samples / 4);
 
-    // Interleave class 0 (swap=0) and class 1 (swap=1) to cancel drift
-    std::uint64_t state = 0x53C70001ULL;
+    // Random per-sample class assignment (Dudect protocol) cancels clock/thermal drift.
     for (std::size_t i = 0; i < 2 * samples; ++i) {
-        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
-        const std::uint64_t secret = (i & 1u) ^ ((state >> 63) & 1u);
+        const std::uint64_t secret = next_u64(state) & 1ULL;
         const std::uint64_t t0 = tira::asm_util::rdtsc_begin();
         w53_ct_cswap_u64_asm(a.data(), b.data(), a.size(), secret);
         const std::uint64_t t1 = tira::asm_util::rdtsc_end();
@@ -48,15 +65,17 @@ double measure_ct_cswap_welch_t(std::size_t samples) {
         }
     }
 
-    // Trim top 5% OS preemption outliers before computing Welch's t-statistic (standard Dudect)
+    // Standard Dudect percentile cropping: discard top 5% OS preemption/SMI outliers.
     const auto stats = [](std::vector<double>& v) -> std::tuple<double, double, std::size_t> {
         std::ranges::sort(v);
-        const std::size_t keep = std::max<std::size_t>(2, (v.size() * 95) / 100);
+        const std::size_t lo = v.size() / 100;
+        const std::size_t hi = std::max<std::size_t>(lo + 2, (v.size() * 95) / 100);
+        const std::size_t keep = hi - lo;
         double mean = 0.0;
-        for (std::size_t i = 0; i < keep; ++i) mean += v[i];
+        for (std::size_t i = lo; i < hi; ++i) mean += v[i];
         mean /= static_cast<double>(keep);
         double var = 0.0;
-        for (std::size_t i = 0; i < keep; ++i) {
+        for (std::size_t i = lo; i < hi; ++i) {
             const double d = v[i] - mean;
             var += d * d;
         }

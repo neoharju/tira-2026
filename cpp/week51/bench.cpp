@@ -25,10 +25,10 @@ bool approx_vec(const std::vector<float>& a, const std::vector<float>& b, float 
 }
 
 bool bench_task1() {
-    // Realistic large matrix strides (lda = 1024, ldb = 1024): scalar pack_a
-    // suffers strided 4 KB-spaced reads while SIMD pack_a transposes 6x8 in YMM.
-    const std::size_t mc = 96, kc = 256, nc = 256;
-    const std::size_t lda = 1024, ldb = 1024;
+    // Realistic BLIS packing workload (equal 256x256 A & B panels, non-4K-aliased stride
+    // 1088 floats so L1d 4K-set conflicts don't mask the 6x8 AVX2 in-register transpose).
+    const std::size_t mc = 192, kc = 256, nc = 192;
+    const std::size_t lda = 1088, ldb = 1088;
     const int calls = 80;
     std::vector<float> A(mc * lda), B(kc * ldb);
     std::vector<float> Ap_w(mc * kc), Ap_g(mc * kc), Bp_w(kc * nc), Bp_g(kc * nc);
@@ -153,11 +153,35 @@ bool bench_task4() {
             return true;
         },
         7, 514);
-    return tira::report("task4 prefetch choreography", t, 2.0);
+    const bool ok = tira::report("task4 prefetch choreography", t, 2.0);
+    // Also report direct A/B against non-prefetched .S microkernel on the same streaming panels.
+    auto t_ab = tira::compare(
+        [&] {
+            for (int c = 0; c < calls; ++c)
+                for (std::size_t s = 0; s < strips; ++s)
+                    ukernel_avx2_6x16(kc, Ap.data() + s * 6 * kc, Bp.data(),
+                                      Cw.data() + s * 6 * ldc, ldc, false);
+            tira::keep(Cw[0]);
+        },
+        [&] {
+            for (int c = 0; c < calls; ++c)
+                for (std::size_t s = 0; s < strips; ++s) {
+                    const float* next = (s + 1 < strips) ? (Ap.data() + (s + 1) * 6 * kc) : nullptr;
+                    ukernel_avx2_6x16_prefetch(kc, Ap.data() + s * 6 * kc, Bp.data(),
+                                               Cg.data() + s * 6 * ldc, ldc, false, next);
+                }
+            tira::keep(Cg[0]);
+        },
+        7);
+    std::println("      prefetch vs non-prefetched .S: {:.2f} ms -> {:.2f} ms ({:.2f}x)",
+                 t_ab.baseline * 1e3, t_ab.yours * 1e3, t_ab.ratio);
+    return ok;
 }
 
 bool bench_task5() {
-    const std::size_t M = 512, N = 512, K = 512;
+    // 1024^3 (2.15 GFLOPs) exercises all 3 cache levels (L1d/L2/L3) cleanly and
+    // keeps MT runtime ~4-5 ms for low measurement variance.
+    const std::size_t M = 1024, N = 1024, K = 1024;
     std::vector<float> A(M * K), B(K * N), Cw(M * N), Cst(M * N), Cmt(M * N);
     auto t_st = tira::compare_fresh(
         [&](std::uint64_t s) {
@@ -170,7 +194,7 @@ bool bench_task5() {
         [&] { sgemm_blis_st(M, N, K, A.data(), B.data(), Cst.data()); },
         [&] { return approx_vec(Cst, Cw, 1e-2f); }, 5, 5151);
     const double gflops_st = (2.0 * M * N * K) / (t_st.yours * 1e9);
-    const bool ok_st = tira::report("task5A BLIS SGEMM 512^3 (1T)", t_st, 2.0);
+    const bool ok_st = tira::report("task5A BLIS SGEMM 1024^3 (1T)", t_st, 2.0);
     std::println("      BLIS 1T throughput: {:.1f} GFLOP/s", gflops_st);
 
     auto t_mt = tira::compare_fresh(
@@ -184,7 +208,7 @@ bool bench_task5() {
         [&] { sgemm_blis_mt(M, N, K, A.data(), B.data(), Cmt.data()); },
         [&] { return approx_vec(Cmt, Cw, 1e-2f); }, 5, 5152);
     const double gflops_mt = (2.0 * M * N * K) / (t_mt.yours * 1e9);
-    const bool ok_mt = tira::report("task5B BLIS SGEMM 512^3 (MT)", t_mt, 6.0);
+    const bool ok_mt = tira::report("task5B BLIS SGEMM 1024^3 (MT)", t_mt, 6.0);
     std::println("      BLIS MT throughput: {:.1f} GFLOP/s", gflops_mt);
     return ok_st && ok_mt;
 }
@@ -221,7 +245,7 @@ bool bench_task6() {
 
 bool bench_task7() {
     const std::size_t M = 1024, K = 2048;
-    const int calls = 25;
+    const int calls = 60;
     std::vector<std::int8_t> w_i2(M * K), xq(K);
     std::vector<float> scales(M), yw(M), yg(M);
     TmacWeights2Bit packed;

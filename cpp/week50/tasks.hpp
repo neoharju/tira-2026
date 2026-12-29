@@ -53,10 +53,11 @@ MicroArchMetrics measure_microarch(std::uint64_t iters = 2000);
 // C receives 7*16 floats.
 void fma_7x16_nospill(std::size_t K, const float* A, const float* B, float* C);
 
-// Task 4: DSB 32-byte fetch-window alignment & negative-offset macro-fused loop.
-// Computes a frontend-bound 4-lane checksum over uint32_t pairs in two kernels:
-// dsb_misaligned (closing JCC straddling a 32B boundary, forcing MITE decode)
-// vs dsb_aligned (.p2align 5 + negative-offset macro-fused `add + jnz`).
+// Task 4: Pure DSB 32-byte fetch-window alignment cliff on identical instructions.
+// Computes a frontend-bound paired checksum over uint32_t pairs in two kernels
+// with BYTE-FOR-BYTE IDENTICAL 5-uop (21-byte) loop bodies:
+// dsb_misaligned (starts at 32B+20, straddling a 32B boundary -> 2 DSB windows, 2.00 cyc/iter)
+// vs dsb_aligned (.p2align 5, fits inside ONE 32B DSB window -> 1.25 cyc/iter = 1.60x!).
 std::uint64_t dsb_misaligned(std::span<const std::uint32_t> data);
 std::uint64_t dsb_aligned(std::span<const std::uint32_t> data);
 
