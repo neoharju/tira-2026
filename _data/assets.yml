@@ -61,6 +61,7 @@ hash:
   /assets/js/viz-scenes.js: 1db76c03e9
   /assets/js/viz-search.js: d8a7ec0bcc
   /assets/js/viz-service.js: 4e49d190bf
+  /assets/js/viz-silicon.js: 0126e33e65
   /assets/js/viz-simd.js: 88d0858cf7
   /assets/js/viz-sort.js: f263960fde
   /assets/js/viz-sorting.js: 0dc2fc0bbb
@@ -88,6 +89,7 @@ viz:
   astar-steps: speedups
   atomic-join: frontier
   avl: balance
+  b300-tmem: silicon
   backwards: union
   banks: scan
   batch-distances: nearest
@@ -104,6 +106,7 @@ viz:
   bitmask-dp: tables
   bitonic-network: sort
   blink-tree: mvcc
+  blis-loops: silicon
   block-barrier: lanes
   block-histograms: buckets
   block-scale: matrix
@@ -136,6 +139,8 @@ viz:
   ch-table: speedups
   ch-valleys: hierarchy
   chain-ports: perf
+  cldemote-ring: silicon
+  cmov-crossover: silicon
   coin-dag: directed
   coins: choices
   coins-dp: tables
@@ -169,6 +174,7 @@ viz:
   digraph: directed
   dijkstra: weights
   dijkstra-lazy: paths
+  dsb-align: silicon
   edge-owner: frontier
   edge-pieces: frontier
   eisel-lemire: parse
@@ -180,6 +186,8 @@ viz:
   exchange-edge: union
   exec-models: query
   expression-tree: recursion
+  fa4-exp2: silicon
+  fa4-pipeline: silicon
   false-sharing: hardware
   fast-scan: vector
   fewest-walls: weights
@@ -225,6 +233,7 @@ viz:
   heapify: queues
   hex-cells: indexes
   hex-decode: simd
+  hft-tail: silicon
   history-check: service
   history-search: atomic
   hnsw-layers: vector
@@ -234,6 +243,7 @@ viz:
   introsort: sorting
   inverted-index: web
   ivf-probe: vector
+  jit-pipeline: silicon
   join-batches: query
   join-passes: columns
   join-slots: columns
@@ -276,6 +286,7 @@ viz:
   mandelbrot-lanes: lanes
   manhattan-distance: speedups
   map-labels: directed
+  marlin-lop3: silicon
   mask-compress: simd
   masks: choices
   matching: flow
@@ -295,8 +306,10 @@ viz:
   middle-square: directed
   min-cut: flow
   model-parallel: devices
+  moe-grouped: silicon
   morsels: query
   morton-bits: indexes
+  mpk-megakernel: silicon
   mvcc-chains: mvcc
   mvcc-gc: mvcc
   natural-batches: service
@@ -321,6 +334,7 @@ viz:
   perfect-hash: query
   playlist: hashing
   pool-batch: heap
+  port-stitch: silicon
   power-iteration: web
   pq-adc: vector
   prefetch-lines: memory
@@ -435,6 +449,7 @@ viz:
   tile-cluster: matrix
   tile-loads: matrix
   tile-order: buckets
+  tmac-lut: silicon
   topdown-slots: perf
   topo: directed
   toposort: directed
@@ -470,6 +485,7 @@ viz:
   walkers: directed
   warp-loads: scan
   warp-scan: scan
+  warp-spec: silicon
   warp-switch: lanes
   warp-walk: nearest
   warp-word: columns
@@ -480,6 +496,7 @@ viz:
   write-skew: mvcc
   write-streams: sort
   wtinylfu: pages
+  xor-swizzle: silicon
 scene:
   beacons: fedf91f736
   beams: 9d6f2b6667
