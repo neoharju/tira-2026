@@ -46,6 +46,7 @@ int main() {
     std::println("start a kernel, don't wait   {:7.1f} us", 1e6 / launches * seconds(9, [&] {
         for (int i = 0; i < launches; ++i) cuda::launch(stream, one_block, nothing);
     }));
+    sync();
     std::println("start a kernel and wait      {:7.1f} us", 1e6 * seconds(999, [&] { cuda::launch(stream, one_block, nothing), sync(); }));
 
     std::vector<std::uint64_t> one(1, 1);
@@ -63,6 +64,7 @@ int main() {
 
     const int threads = 1024 * stream.device().attribute(cuda::device_attributes::multiprocessor_count);
     auto sums = tira::gpu_buffer<std::uint64_t>(stream, static_cast<std::size_t>(threads));
+    sync();
     std::println("a kernel reads its memory    {:7.1f} GB/s", gigabytes / seconds(9, [&] {
         cuda::launch(stream, cuda::distribute<256>(threads), read_all, gpu_values, sums), sync();
     }));

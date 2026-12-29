@@ -164,14 +164,14 @@ __global__ void graph_kernel(Vectors queries, Vectors vectors, span<const std::u
             }
             next = none;
             for (int j = size - 1; j >= 0; --j)
-                if (!expanded[j] && list[j] != no_result) next = static_cast<std::uint32_t>(j);
+                if (list[j] != no_result && !expanded[j]) next = static_cast<std::uint32_t>(j);
             if (next != none) expanded[next] = true, next = id_of(list[next]);
         }
         __syncthreads();
         return next;
     };
     if (lane == 0)
-        for (Result& r : list) r = no_result;
+        for (int i = 0; i < 64; ++i) list[i] = no_result, expanded[i] = false;
     __syncthreads();
     for (std::uint32_t node = visit(starts[query * 32 + static_cast<std::uint32_t>(lane)]); node != none;) node = visit(graph[node * degree + static_cast<std::uint32_t>(lane)]);
     if (lane == 0)

@@ -22,16 +22,31 @@ Communicators::Communicators(Gpus& gpus) : list_(static_cast<std::size_t>(gpus.s
 
     ncclUniqueId id;
     check(ncclGetUniqueId(&id));
+    struct Cleanup {
+        std::vector<ncclComm_t>& list;
+        bool in_group = false;
+        bool committed = false;
+        ~Cleanup() {
+            if (in_group) ncclGroupEnd();
+            if (!committed)
+                for (ncclComm_t communicator : list)
+                    if (communicator) ncclCommDestroy(communicator);
+        }
+    } cleanup{list_};
     check(ncclGroupStart());
+    cleanup.in_group = true;
     for (int g = 0; g < gpus.size(); ++g) {
         if (cudaSetDevice(gpus[g].stream.device().get()) != cudaSuccess) throw std::runtime_error("cudaSetDevice");
         check(ncclCommInitRankConfig(&list_[static_cast<std::size_t>(g)], gpus.size(), id, g, &config));
     }
+    cleanup.in_group = false;
     check(ncclGroupEnd());  // here, the ranks wait for each other
+    cleanup.committed = true;
 }
 
 Communicators::~Communicators() {
-    for (ncclComm_t communicator : list_) ncclCommDestroy(communicator);
+    for (ncclComm_t communicator : list_)
+        if (communicator) ncclCommDestroy(communicator);
 }
 
 #else

@@ -70,7 +70,7 @@ void bfs_all_cores(const HostGraph& graph, std::uint32_t source, std::vector<std
         if (pull) {  // each node without a distance looks for a neighbour in the level
 #pragma omp parallel for schedule(dynamic, 1024) reduction(+ : reached)
             for (std::uint32_t v = 0; v < graph.nodes(); ++v) {
-                if (dist[v] != unreached) continue;
+                if (std::atomic_ref{dist[v]}.load(std::memory_order_relaxed) != unreached) continue;
                 for (std::uint32_t e = graph.first[v]; e < graph.first[v + 1]; ++e) {
                     if (std::atomic_ref{dist[graph.target[e]]}.load(std::memory_order_relaxed) != level) continue;
                     std::atomic_ref{dist[v]}.store(level + 1, std::memory_order_relaxed);

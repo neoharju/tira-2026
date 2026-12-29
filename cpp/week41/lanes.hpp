@@ -14,6 +14,7 @@
 #include <cuda/algorithm>
 #include <cuda/stream>
 #include <cuda_runtime.h>
+#include <stdexcept>
 
 namespace w41 {
 
@@ -34,10 +35,13 @@ __device__ inline void count_lanes() {
 
 // The share of the lanes that were in the rounds since the last call. It waits for the stream.
 inline double busy_lanes_counted(cuda::stream_ref stream) {
+    const auto check_cuda = [](cudaError_t error) {
+        if (error != cudaSuccess) throw std::runtime_error(cudaGetErrorString(error));
+    };
     LaneCounts counts{}, zero{};
-    cudaMemcpyFromSymbolAsync(&counts, lane_counts, sizeof counts, 0, cudaMemcpyDeviceToHost, stream.get());
+    check_cuda(cudaMemcpyFromSymbolAsync(&counts, lane_counts, sizeof counts, 0, cudaMemcpyDeviceToHost, stream.get()));
     stream.sync();
-    cudaMemcpyToSymbolAsync(lane_counts, &zero, sizeof zero, 0, cudaMemcpyHostToDevice, stream.get());
+    check_cuda(cudaMemcpyToSymbolAsync(lane_counts, &zero, sizeof zero, 0, cudaMemcpyHostToDevice, stream.get()));
     stream.sync();
     return counts.rounds == 0 ? 0 : static_cast<double>(counts.lanes) / (32.0 * static_cast<double>(counts.rounds));
 }
