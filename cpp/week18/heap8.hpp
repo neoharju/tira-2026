@@ -103,4 +103,25 @@ private:
     std::size_t cap_ = 0;  // slots in a_
 };
 
+// Giving pop() the same target attribute lets LTO inline MinChildAvx512::min_child
+// into the sift-down loop without a per-level call or vzeroupper.
+template <>
+[[gnu::target("avx512f")]] inline std::uint64_t Heap8<MinChildAvx512>::pop() {
+    std::uint64_t top = a_[7];
+    --n_;
+    std::uint64_t key = a_[n_ + 7];  // the last key fills the hole at the root
+    a_[n_ + 7] = EMPTY;
+    if (n_ == 0) return top;
+    std::size_t h = 0;
+    while (8 * h + 1 < n_) {  // while h has at least one child
+        std::size_t c = MinChildAvx512::min_child(a_, h);
+        std::uint64_t ck = a_[c + 7];
+        if (ck >= key) break;
+        a_[h + 7] = ck;
+        h = c;
+    }
+    a_[h + 7] = key;
+    return top;
+}
+
 }  // namespace w18

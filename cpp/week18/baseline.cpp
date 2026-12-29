@@ -12,6 +12,8 @@ Graph build_csr(Node nodes, std::span<const Edge> edges) {
     g.offset.assign(nodes + 1, 0);
     for (const Edge& e : edges) ++g.offset[e.from + 1];
     for (Node v = 0; v < nodes; ++v) g.offset[v + 1] += g.offset[v];
+    g.target.reserve(edges.size());
+    g.weight.reserve(edges.size());
     for (std::uint32_t i : order) {
         g.target.push_back(edges[i].to);
         g.weight.push_back(edges[i].weight);
@@ -34,8 +36,9 @@ SimpleResult simple_dijkstra(const Graph& g, Node source, Node target) {
         if (u == target) break;
         for (std::uint32_t e = g.offset[u]; e < g.offset[u + 1]; ++e) {
             Node v = g.target[e];
-            if (r.dist[u] + g.weight[e] < r.dist[v]) {
-                r.dist[v] = r.dist[u] + g.weight[e];
+            std::uint64_t nd = std::uint64_t{r.dist[u]} + g.weight[e];
+            if (nd < r.dist[v]) {
+                r.dist[v] = static_cast<Dist>(nd);
                 r.parent[v] = u;
             }
         }

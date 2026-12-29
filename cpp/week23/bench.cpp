@@ -65,6 +65,7 @@ Dataset rounded(Dataset c) {
 // Brute force with a heap of the best k (and the scalar distance): the fair
 // comparison for the k-d tree, because the baseline knn sorts all distances.
 std::vector<Neighbor> scan(const Dataset& points, const float* query, std::size_t k) {
+    if (k == 0) return {};
     std::vector<Neighbor> heap;
     for (std::size_t i = 0; i < points.n; ++i) {
         const Neighbor c{baseline::l2_squared(points[i], query, points.dim), static_cast<Id>(i)};

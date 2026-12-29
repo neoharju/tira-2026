@@ -66,7 +66,8 @@ Dataset sift_like(std::size_t n, std::uint64_t seed, std::uint64_t structure) {
     Dataset x(n, dim);
     std::vector<double> v(dim);
     for (std::size_t i = 0; i < n; ++i) {
-        const auto c = static_cast<std::size_t>(std::ranges::upper_bound(cumulative, unit(r) * total) - cumulative.begin());
+        const auto c =
+            std::min(static_cast<std::size_t>(std::ranges::upper_bound(cumulative, unit(r) * total) - cumulative.begin()), clusters - 1);
         std::copy_n(center.data() + c * dim, dim, v.data());
         for (std::size_t k = 0; k < rank; ++k) {
             const double z = normal(r) * 44 * std::pow(0.9, static_cast<double>(k));
@@ -109,18 +110,20 @@ Dataset read_fvecs(const std::string& path, std::size_t max_count) {
 }
 
 Dataset benchmark_base() {
-    const std::string path = "data/sift/sift_base.fvecs";
-    if (std::filesystem::exists(path)) {
-        std::println("vectors: {} (SIFT1M, the first 200,000)", path);
-        return read_fvecs(path, 200000);
+    for (const char* path : {"data/sift/sift_base.fvecs", "../data/sift/sift_base.fvecs", "../../data/sift/sift_base.fvecs"}) {
+        if (std::filesystem::exists(path)) {
+            std::println("vectors: {} (SIFT1M, the first 200,000)", path);
+            return read_fvecs(path, 200000);
+        }
     }
     std::println("vectors: sift_like(200000, 1) (download SIFT1M with tools/download_sift.sh)");
     return sift_like(200000, 1);
 }
 
 Dataset benchmark_queries() {
-    const std::string path = "data/sift/sift_query.fvecs";
-    if (std::filesystem::exists(path)) return read_fvecs(path, 1000);
+    for (const char* path : {"data/sift/sift_query.fvecs", "../data/sift/sift_query.fvecs", "../../data/sift/sift_query.fvecs"}) {
+        if (std::filesystem::exists(path)) return read_fvecs(path, 1000);
+    }
     return sift_like(1000, 2);
 }
 

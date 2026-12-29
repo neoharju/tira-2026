@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <iterator>
 #include <map>
+#include <stdexcept>
 #include <unordered_map>
 
 #include "tasks.hpp"
@@ -81,11 +82,13 @@ std::vector<std::uint8_t> encode(std::span<const DocId> postings) {
 
 std::vector<DocId> decode(std::span<const std::uint8_t> bytes, std::size_t count) {
     std::vector<DocId> out;
+    out.reserve(std::min(count, bytes.size()));
     std::size_t i = 0;
     DocId previous = 0;
     for (std::size_t n = 0; n < count; ++n) {
         std::uint32_t x = 0;
         for (int shift = 0;; shift += 7) {
+            if (i >= bytes.size() || shift >= 35) throw std::runtime_error("truncated or malformed varint");
             const std::uint8_t byte = bytes[i++];
             x |= std::uint32_t{byte & 127u} << shift;
             if (byte < 128) break;

@@ -85,6 +85,7 @@ bool usable(std::string_view task) { return has_links(index()) || wrong(task, "t
 
 // Brute force with your distance and a heap of the best k.
 std::vector<Neighbor> scan(const Vectors& data, const std::uint8_t* query, std::size_t k) {
+    if (k == 0) return {};
     std::vector<Neighbor> heap;
     for (std::size_t i = 0; i < data.n; ++i) {
         const Neighbor c{l2_squared(data[i], query, data.dim), static_cast<Id>(i)};

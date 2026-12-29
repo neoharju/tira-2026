@@ -52,6 +52,7 @@ std::vector<Neighbor> search(const Hnsw& index, const std::uint8_t* query, std::
     if (index.top < 0 || k == 0) return {};
     const Vectors& data = *index.data;
     Neighbor ep{l2_squared(data[index.entry], query, data.dim), index.entry};
+    ++distances_computed();
     for (int layer = index.top; layer >= 1; --layer) ep = search_layer(index, query, std::span(&ep, 1), 1, layer).front();
     std::vector<Neighbor> found = search_layer(index, query, std::span(&ep, 1), std::max(ef, k), 0);
     if (found.size() > k) found.resize(k);

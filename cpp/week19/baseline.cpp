@@ -21,8 +21,9 @@ SimpleResult simple_search(const Graph& g, Node source, Node target, std::span<c
         if (u == target) break;
         for (std::uint32_t e = g.offset[u]; e < g.offset[u + 1]; ++e) {
             Node v = g.target[e];
-            if (r.dist[u] + g.weight[e] < r.dist[v]) {
-                r.dist[v] = r.dist[u] + g.weight[e];
+            std::uint64_t nd = std::uint64_t{r.dist[u]} + g.weight[e];
+            if (nd < r.dist[v]) {
+                r.dist[v] = static_cast<Dist>(nd);
                 r.parent[v] = u;
             }
         }
@@ -42,10 +43,10 @@ std::vector<Dist> distances_from(const Graph& g, Node source) {
         if (d != dist[u]) continue;
         for (std::uint32_t e = g.offset[u]; e < g.offset[u + 1]; ++e) {
             Node v = g.target[e];
-            Dist nd = d + g.weight[e];
+            std::uint64_t nd = std::uint64_t{d} + g.weight[e];
             if (nd < dist[v]) {
-                dist[v] = nd;
-                heap.push(make_key(nd, v));
+                dist[v] = static_cast<Dist>(nd);
+                heap.push(make_key(static_cast<Dist>(nd), v));
             }
         }
     }
@@ -71,11 +72,13 @@ std::vector<Dist> geo_potential(std::span<const Point> points, double scale, Poi
 }
 
 std::vector<Node> farthest_landmarks(const Graph& g, std::uint32_t k, Node start) {
+    if (k == 0) return {};
     std::vector<Dist> far = distances_from(g, start);
     std::vector<Node> landmarks;
     while (landmarks.size() < k) {
         Node next = static_cast<Node>(std::ranges::max_element(far) - far.begin());
         landmarks.push_back(next);
+        if (landmarks.size() == k) break;
         if (landmarks.size() == 1) far.assign(g.nodes(), INF);
         std::vector<Dist> d = distances_from(g, next);
         for (Node v = 0; v < g.nodes(); ++v) far[v] = std::min(far[v], d[v]);

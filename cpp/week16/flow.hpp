@@ -25,6 +25,9 @@ public:
 
     // Sends as much as possible from the source to the sink. Returns the size of the flow.
     long long max_flow(int source, int sink) {
+        if (source == sink) {
+            return 0;
+        }
         long long total = 0;
         while (find_levels(source, sink)) {
             tried_.assign(edges_of_.size(), 0);

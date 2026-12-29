@@ -142,17 +142,18 @@ Graph read_snap(const std::string& path) {
 }
 
 Graph benchmark_graph() {
-    const std::string path = "data/web-Google.txt";
-    if (std::filesystem::exists(path)) {
-        std::println("graph: {} (SNAP web-Google, pages in a random order)", path);
-        const Graph g = read_snap(path);
-        // Random numbers for the pages, as in web_graph: the SNAP numbers may
-        // already have some locality, and task 8 starts from a random order.
-        std::vector<Node> id(g.nodes());
-        std::iota(id.begin(), id.end(), Node{0});
-        std::mt19937_64 rng(42);
-        std::shuffle(id.begin(), id.end(), rng);
-        return relabel(g, id);
+    for (const char* path : {"data/web-Google.txt", "../data/web-Google.txt", "../../data/web-Google.txt"}) {
+        if (std::filesystem::exists(path)) {
+            std::println("graph: {} (SNAP web-Google, pages in a random order)", path);
+            const Graph g = read_snap(path);
+            // Random numbers for the pages, as in web_graph: the SNAP numbers may
+            // already have some locality, and task 8 starts from a random order.
+            std::vector<Node> id(g.nodes());
+            std::iota(id.begin(), id.end(), Node{0});
+            std::mt19937_64 rng(42);
+            std::shuffle(id.begin(), id.end(), rng);
+            return relabel(g, id);
+        }
     }
     std::println("graph: web_graph(875713, 42) (download web-Google with tools/download_snap.sh)");
     return web_graph(875713, 42);

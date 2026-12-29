@@ -159,7 +159,7 @@ bool bench_bidirectional() {
 }
 
 bool bench_bound16() {
-    // 4096 random rows (256 KB, they fit in the L2 cache) and random nodes.
+    // 4096 random rows (512 KB, they fit in the L2 cache) and random nodes.
     std::vector<LandmarkRow16> rows(4096);
     std::vector<std::uint32_t> nodes(1 << 20);
     LandmarkRow16 target{};
