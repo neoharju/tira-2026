@@ -16,11 +16,11 @@ public:
     }
 
     // The number of nodes.
-    int size() const {
-        return neighbours_.size();
+    [[nodiscard]] int size() const {
+        return static_cast<int>(neighbours_.size());
     }
 
-    const std::vector<int>& neighbours(int node) const {
+    [[nodiscard]] const std::vector<int>& neighbours(int node) const {
         return neighbours_[node];
     }
 

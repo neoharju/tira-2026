@@ -19,7 +19,7 @@ public:
     }
 
     // The number of votes of the name with the most votes. It is 0 if there are no votes.
-    int most_votes() const {
+    [[nodiscard]] int most_votes() const {
         // Write your code here.
         return 0;
     }

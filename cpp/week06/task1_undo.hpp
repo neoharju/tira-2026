@@ -27,7 +27,7 @@ public:
         // Write your code here.
     }
 
-    std::string text() const {
+    [[nodiscard]] std::string text() const {
         // Write your code here.
         return "";
     }

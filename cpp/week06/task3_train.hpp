@@ -17,13 +17,13 @@ public:
     }
 
     // The number of the wagon at the index i, counted from the front.
-    int wagon(int i) const {
+    [[nodiscard]] int wagon(int i) const {
         // Write your code here.
         return 0;
     }
 
     // How many wagons there are.
-    int size() const {
+    [[nodiscard]] int size() const {
         // Write your code here.
         return 0;
     }

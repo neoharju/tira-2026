@@ -19,7 +19,7 @@ public:
     }
 
     // The top element of the given version.
-    int top(int version) const {
+    [[nodiscard]] int top(int version) const {
         // Write your code here.
         return 0;
     }
