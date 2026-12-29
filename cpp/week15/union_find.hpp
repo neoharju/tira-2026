@@ -1,5 +1,7 @@
 // The union-find structure from the chapter. You can use it in your solutions.
 #pragma once
+#include <cstddef>
+#include <numeric>
 #include <utility>
 #include <vector>
 
@@ -8,17 +10,17 @@ namespace w15 {
 class UnionFind {
 public:
     // At first, each of the nodes 0, 1, ..., n - 1 is a component of its own.
-    explicit UnionFind(int n) : link_(n), size_(n, 1) {
-        for (int i = 0; i < n; i++) {
-            link_[i] = i;
-        }
+    explicit UnionFind(int n)
+        : link_(static_cast<std::size_t>(n)), size_(static_cast<std::size_t>(n), 1) {
+        std::ranges::iota(link_, 0);
     }
 
     // The representative of the component of x.
-    int find(int x) {
-        while (link_[x] != x) {
-            link_[x] = link_[link_[x]];
-            x = link_[x];
+    [[nodiscard]] int find(int x) {
+        while (link_[static_cast<std::size_t>(x)] != x) {
+            link_[static_cast<std::size_t>(x)] =
+                link_[static_cast<std::size_t>(link_[static_cast<std::size_t>(x)])];
+            x = link_[static_cast<std::size_t>(x)];
         }
         return x;
     }
@@ -30,17 +32,17 @@ public:
         if (small == large) {
             return false;
         }
-        if (size_[small] > size_[large]) {
+        if (size_[static_cast<std::size_t>(small)] > size_[static_cast<std::size_t>(large)]) {
             std::swap(small, large);
         }
-        link_[small] = large;
-        size_[large] += size_[small];
+        link_[static_cast<std::size_t>(small)] = large;
+        size_[static_cast<std::size_t>(large)] += size_[static_cast<std::size_t>(small)];
         return true;
     }
 
     // The number of nodes in the component of x.
-    int size(int x) {
-        return size_[find(x)];
+    [[nodiscard]] int size(int x) {
+        return size_[static_cast<std::size_t>(find(x))];
     }
 
 private:

@@ -21,10 +21,10 @@ struct Square {
     int y;  // the row, from 0 to height - 1
     int x;  // the column, from 0 to width - 1
 };
-int play_snake(int height, int width, const std::vector<Square>& apples, const std::string& moves);
+[[nodiscard]] int play_snake(int height, int width, const std::vector<Square>& apples, const std::string& moves);
 
 // Task 2. The area of the largest poster. The heights are between 1 and 1,000,000,000.
-long long largest_poster(const std::vector<int>& heights);
+[[nodiscard]] long long largest_poster(const std::vector<int>& heights);
 
 // Task 3. How many minutes all customers wait together. The customers are sorted by the
 // time when they come, and there's at least one checkout.
@@ -32,15 +32,15 @@ struct Customer {
     int comes;    // from 0 to 1,000,000
     int minutes;  // from 1 to 1000
 };
-long long total_waiting(const std::vector<Customer>& customers, int checkouts);
+[[nodiscard]] long long total_waiting(const std::vector<Customer>& customers, int checkouts);
 
 // Task 4. The lowest price to cut a board into pieces with these lengths. At the
 // beginning, the board is as long as all pieces together. There's at least one piece,
 // and the lengths are between 1 and 1,000,000.
-long long cheapest_cuts(const std::vector<int>& lengths);
+[[nodiscard]] long long cheapest_cuts(const std::vector<int>& lengths);
 
 // Task 7. The length of the longest sublist in which the largest and the smallest number
 // differ by at most d. The temperatures are between -1000 and 1000, and d >= 0.
-int longest_calm(const std::vector<int>& temperatures, int d);
+[[nodiscard]] int longest_calm(const std::vector<int>& temperatures, int d);
 
 }  // namespace w11

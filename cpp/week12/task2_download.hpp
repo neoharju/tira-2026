@@ -11,13 +11,13 @@ public:
     }
 
     // How many different bytes have arrived so far.
-    long long received() const {
+    [[nodiscard]] long long received() const {
         // Write your code here.
         return 0;
     }
 
     // The first byte that hasn't arrived yet, beginning at `position`.
-    long long first_missing(long long position) const {
+    [[nodiscard]] long long first_missing(long long position) const {
         // Write your code here.
         return -1;
     }

@@ -16,7 +16,7 @@ struct MeteredPipe {
     int capacity;
     int meter;
 };
-long long measured_flow(int n, const std::vector<MeteredPipe>& pipes, int source, int sink);
+[[nodiscard]] long long measured_flow(int n, const std::vector<MeteredPipe>& pipes, int source, int sink);
 
 // Task 2. The largest number of people who can get home. Each path goes from a to b, and at most
 // `people` people can use it. The list `stages` has pairs with a place and the number of people
@@ -27,7 +27,7 @@ struct Path {
     int b;
     int people;
 };
-long long people_home(int n, const std::vector<Path>& paths,
+[[nodiscard]] long long people_home(int n, const std::vector<Path>& paths,
                       const std::vector<std::pair<int, int>>& stages,
                       const std::vector<std::pair<int, int>>& stations);
 
@@ -39,7 +39,7 @@ struct Cable {
     int b;
     int price;
 };
-std::vector<int> cables_to_cut(int n, const std::vector<Cable>& cables,
+[[nodiscard]] std::vector<int> cables_to_cut(int n, const std::vector<Cable>& cables,
                                const std::vector<int>& infected, const std::vector<int>& servers);
 
 // Task 4. The positions of the pipes for which the maximum flow would be larger if the capacity of
@@ -50,21 +50,21 @@ struct Pipe {
     int b;
     int capacity;
 };
-std::vector<int> useful_pipes(int n, const std::vector<Pipe>& pipes, int source, int sink);
+[[nodiscard]] std::vector<int> useful_pipes(int n, const std::vector<Pipe>& pipes, int source, int sink);
 
 // Task 5. For each person, the person who gets the present, or an empty list if there's no
 // solution. The list ideas[i] has the people for whom the person i has an idea.
-std::vector<int> presents(const std::vector<std::vector<int>>& ideas);
+[[nodiscard]] std::vector<int> presents(const std::vector<std::vector<int>>& ideas);
 
 // Task 6. The largest number of lasers. All rows of the map have the same length.
-int most_lasers(const std::vector<std::string>& map);
+[[nodiscard]] int most_lasers(const std::vector<std::string>& map);
 
 // Task 7. The largest number of messengers from one town to another. The roads can be used in both
 // directions, but only by one messenger.
-int most_messengers(int n, const std::vector<std::pair<int, int>>& roads, int from, int to);
+[[nodiscard]] int most_messengers(int n, const std::vector<std::pair<int, int>>& roads, int from, int to);
 
 // Task 8. The largest sum of the values that the company can dig out, or 0 if it's better not to
 // dig. The value ground[z][y][x] belongs to the depth z, the row y and the column x.
-int best_mine(const std::vector<std::vector<std::vector<int>>>& ground);
+[[nodiscard]] int best_mine(const std::vector<std::vector<std::vector<int>>>& ground);
 
 }  // namespace w16

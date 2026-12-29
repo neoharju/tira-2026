@@ -13,7 +13,7 @@ namespace w14 {
 
 // Task 1. The lowest price for a trip with at most `most` flights, or -1 if there's no such
 // trip. The cities `from` and `to` are different. Prices are between 0 and 1,000,000,000.
-long long cheapest_trip(int n, const std::vector<Edge>& flights, int from, int to, int most);
+[[nodiscard]] long long cheapest_trip(int n, const std::vector<Edge>& flights, int from, int to, int most);
 
 // Task 2. The earliest time for each step, or an empty list if the rules contradict each other.
 // The step b begins at least `least` and at most `most` minutes after the step a. The numbers
@@ -25,7 +25,7 @@ struct Rule {
     int least;
     int most;
 };
-std::vector<long long> plan(int n, const std::vector<Rule>& rules);
+[[nodiscard]] std::vector<long long> plan(int n, const std::vector<Rule>& rules);
 
 // Task 3. The earliest time at which we can be on each island, or -1 if we can't get there. The
 // ferries of a line leave at the times first, first + period, first + 2 * period and so on.
@@ -38,23 +38,23 @@ struct Line {
     int period;
     int duration;
 };
-std::vector<long long> arrivals(int n, const std::vector<Line>& lines, int start);
+[[nodiscard]] std::vector<long long> arrivals(int n, const std::vector<Line>& lines, int start);
 
 // Task 4. The largest height of a mast with which a boat can go from `from` to `to`, or 0 if
 // there's no way. We can use each canal in both directions, and its weight is the height of its
 // lowest bridge, between 1 and 1,000,000,000.
-int highest_mast(int n, const std::vector<Edge>& canals, int from, int to);
+[[nodiscard]] int highest_mast(int n, const std::vector<Edge>& canals, int from, int to);
 
 // Task 5. The positions of all streets in the list `streets` that are part of a shortest way,
 // from the smallest to the largest. The weights are between 1 and 1,000,000,000. The crossings
 // `from` and `to` are different.
-std::vector<int> possible_streets(int n, const std::vector<Edge>& streets, int from, int to);
+[[nodiscard]] std::vector<int> possible_streets(int n, const std::vector<Edge>& streets, int from, int to);
 
 // Task 6. The smallest number of minutes for the trip, or -1 if it isn't possible. We can use
 // each road in both directions, and its weight is its length in kilometres, between 1 and
 // 1,000. At the place i, the scooter needs charge[i] minutes for one percent, between 1 and
 // 1,000. At the beginning, the battery is full.
-int fastest_trip(int n, const std::vector<Edge>& roads, const std::vector<int>& charge, int from, int to);
+[[nodiscard]] int fastest_trip(int n, const std::vector<Edge>& roads, const std::vector<int>& charge, int from, int to);
 
 // Task 7. The smallest number of turns on the way from one free square to another, or -1 if
 // there's no way. There's no wall around the map, but the robot can't leave it.
@@ -62,7 +62,7 @@ struct Square {
     int y;
     int x;
 };
-int fewest_turns(const std::vector<std::string>& map, Square start, Square end);
+[[nodiscard]] int fewest_turns(const std::vector<std::string>& map, Square start, Square end);
 
 // Task 8. The answers to all questions: how many minutes do we need from one station to another
 // on this day? If one of the two isn't open yet, or if there's no way, the answer is -1. On the
@@ -73,7 +73,7 @@ struct Question {
     int to;
     int day;
 };
-std::vector<int> travel_times(const std::vector<int>& opens, const std::vector<Edge>& tracks,
+[[nodiscard]] std::vector<int> travel_times(const std::vector<int>& opens, const std::vector<Edge>& tracks,
                               const std::vector<Question>& questions);
 
 }  // namespace w14
