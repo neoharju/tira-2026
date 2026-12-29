@@ -3,14 +3,27 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <bitset>
 #include <cassert>
+#include <cctype>
+#include <charconv>
+#include <chrono>
 #include <cmath>
 #include <compare>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
+#include <expected>
+#include <flat_map>
+#include <flat_set>
+#include <format>
+#include <forward_list>
 #include <functional>
+#include <generator>
 #include <initializer_list>
 #include <iostream>
 #include <iterator>
@@ -18,6 +31,7 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <numeric>
 #include <optional>
 #include <print>
@@ -31,7 +45,13 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
+
+#if __has_include(<mdspan>)
+#include <mdspan>
+#endif

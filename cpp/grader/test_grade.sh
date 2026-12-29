@@ -166,6 +166,14 @@ HOME="$work/fakehome" TIRA_GCC="$work/fakehome/bin/g++" "$here/grade.sh" --week 
 check "refuses to mount HOME as a toolchain prefix" [ "$home_status" = 2 ]
 check "names the refused prefix" grep -q 'refusing to mount ' "$logs/home-prefix.txt"
 
+# CLI validation must reject missing option values and invalid numeric arguments cleanly with exit 2.
+bad_arg_status=0
+"$here/grade.sh" --week > /dev/null 2>&1 || bad_arg_status=$?
+check "missing --week value exits 2" [ "$bad_arg_status" = 2 ]
+bad_threads_status=0
+"$here/grade.sh" --week 1 --submission "$work/broken" --out "$logs/bad-threads" --threads 0 > /dev/null 2>&1 || bad_threads_status=$?
+check "non-positive --threads exits 2" [ "$bad_threads_status" = 2 ]
+
 if [ "$errors" -gt 0 ]; then
     tail -n 40 "$logs"/hostile.txt "$logs"/broken.txt
     exit 1

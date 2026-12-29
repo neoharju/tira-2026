@@ -60,6 +60,51 @@ FENCE = re.compile(r"^(\s*)```(\S*)\s*$")
 NOTE = re.compile(r"{%-?\s*comment\s*-?%}\s*code:\s*([\w +./-]+?)\s*{%-?\s*endcomment\s*-?%}")
 CONTROL = {"for", "if", "while", "do", "switch", "return", "auto", "const", "try", "delete", "throw", "goto"}
 STRING = re.compile(r'"(\\.|[^"\\])*"|\'(\\.|[^\'\\])\'')
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def strip_attributes(s):
+    """Strip C++ [[...]] attributes, including scoped/parameterized forms like [[gnu::target("avx512f")]]."""
+    out, i, n = [], 0, len(s)
+    while i < n:
+        if s[i:i + 2] == "[[":
+            depth, j = 2, i + 2
+            in_str = None
+            while j < n and depth > 0:
+                ch = s[j]
+                if in_str:
+                    if ch == "\\" and j + 1 < n:
+                        j += 2
+                        continue
+                    if ch == in_str:
+                        in_str = None
+                elif ch in ('"', "'"):
+                    in_str = ch
+                elif ch == "[":
+                    depth += 1
+                elif ch == "]":
+                    depth -= 1
+                j += 1
+            if depth == 0:
+                i = j
+                while i < n and s[i].isspace():
+                    i += 1
+                continue
+        out.append(s[i])
+        i += 1
+    return "".join(out)
+
+
+def parse_marked_output(stdout):
+    """Parse \x01<line>\n<body> records without crashing on truncated output."""
+    got = {}
+    for part in stdout.split("\x01")[1:]:
+        if "\n" not in part:
+            continue
+        head, body = part.split("\n", 1)
+        if head.isdigit():
+            got[int(head)] = body
+    return got
 
 
 def blocks(text):
@@ -108,27 +153,31 @@ def chunks(code):
     result = []
     for c in out:
         code = "\n".join(x for x in c.split("\n") if not x.strip().startswith("//")).strip()
-        first = re.match(r"[\w:]+", code)
-        word = first.group(0) if first else ""
         if code.startswith("#"):
             result.append((c, True, code)); continue
-        m = re.match(r"(?:template\s*<[^{;]*?>\s*(?:requires[^{;]*?)?)?(?:struct|class|enum class|enum|union)\s+([\w:]+(?:<[^{;]*>)?)", code)
+        clean = strip_attributes(code).strip()
+        first = re.match(r"[\w:]+", clean)
+        word = first.group(0) if first else ""
+        m = re.match(r"(?:template\s*<[^{;]*?>\s*)?concept\s+(\w+)\s*=", clean, flags=re.S)
         if m:
             result.append((c, True, m.group(1))); continue
-        m = re.match(r"using\s+(\w+)\s*=", code) or re.match(r"using\s+[\w:]+::(\w+)\s*;", code) or re.match(r"namespace\s+(\w+)\s*=", code)
-        if m or code.startswith("using namespace"):
-            result.append((c, True, m.group(1) if m else code)); continue
-        if code.startswith(("constexpr ", "inline constexpr", "static_assert")):
-            m = re.match(r"(?:inline\s+)?constexpr\s+[\w:<>, ]+?\s+(\w+)\s*(=|\{|\()", code)
-            result.append((c, True, m.group(1) if m else code)); continue
-        code = "\n".join(STRING.sub('""', x).split("//")[0] for x in code.split("\n"))  # they can have braces too
-        body = code.find("{")
-        head = code[:body] if body >= 0 else code
-        sig = re.sub(r"\[\[\w+\]\]\s*", "", head)
-        sig = re.sub(r"^template\s*<.*?>\s*\n?(\s*requires[^\n]*\n)?", "", sig, flags=re.S)
+        m = re.match(r"(?:template\s*<[^{;]*?>\s*(?:requires[^{;]*?)?)?(?:struct|class|enum class|enum|union)\s+([\w:]+(?:<[^{;]*>)?)", clean)
+        if m:
+            result.append((c, True, m.group(1))); continue
+        m = re.match(r"using\s+(\w+)\s*=", clean) or re.match(r"using\s+[\w:]+::(\w+)\s*;", clean) or re.match(r"namespace\s+(\w+)\s*=", clean)
+        if m or clean.startswith("using namespace"):
+            result.append((c, True, m.group(1) if m else clean)); continue
+        if clean.startswith(("constexpr ", "inline constexpr", "static_assert")):
+            m = re.match(r"(?:inline\s+)?constexpr\s+[\w:<>, ]+?\s+(\w+)\s*(=|\{|\()", clean)
+            result.append((c, True, m.group(1) if m else clean)); continue
+        stripped = "\n".join(STRING.sub('""', x).split("//")[0] for x in clean.split("\n"))  # they can have braces too
+        body = stripped.find("{")
+        head = stripped[:body] if body >= 0 else stripped
+        sig = strip_attributes(head).strip()
+        sig = re.sub(r"^template\s*<.*?>\s*\n?(\s*requires[^\n]*\n)?", "", sig, flags=re.S).strip()
         m = re.match(r"^[\w:<>,&*\s]+?[\s&*]((?:\w+::)*(?:operator\s*\S+|~?\w+))\s*\(", sig) or re.match(r"^((?:\w+::)+~?\w+)\s*\(", sig)
-        is_function = bool(m) and body >= 0 and word not in CONTROL and code.rstrip().endswith("}") and "=" not in sig.split("(")[0]
-        if word == "const" and m and body >= 0 and code.rstrip().endswith("}") and "=" not in sig.split("(")[0] and "(" in sig:
+        is_function = bool(m) and body >= 0 and word not in CONTROL and stripped.rstrip().endswith("}") and "=" not in sig.split("(")[0]
+        if word == "const" and m and body >= 0 and stripped.rstrip().endswith("}") and "=" not in sig.split("(")[0] and "(" in sig:
             is_function = True
         if word == "auto" and m and body >= 0 and "=" not in sig.split("(")[0]:
             is_function = True
@@ -227,9 +276,10 @@ class Report:
         print(f"{self.name}:{line}: {lang}: {text}")
 
 
-HEADERS = """algorithm array bitset cassert charconv chrono cmath compare concepts cstdint cstdio cstdlib deque expected flat_map flat_set
-forward_list format functional generator initializer_list iostream iterator limits list map memory mdspan numbers numeric optional print queue random ranges
+HEADERS = """algorithm array bit bitset cassert cctype charconv chrono cmath compare concepts cstddef cstdint cstdio cstdlib deque expected flat_map flat_set
+forward_list format functional generator initializer_list iostream iterator limits list map memory numbers numeric optional print queue random ranges
 set span stack stdexcept string string_view tuple type_traits unordered_map unordered_set utility variant vector""".split()
+OPTIONAL_HEADERS = ["mdspan"]
 CUDA_HEADERS = """cub/device/device_reduce.cuh cub/device/device_scan.cuh cuda/algorithm cuda/atomic cuda/buffer cuda/devices cuda/execution
 cuda/iterator cuda/launch cuda/std/algorithm cuda/std/array cuda/std/bit cuda/std/cmath cuda/std/cstdint cuda/std/execution cuda/std/functional
 cuda/std/limits cuda/std/numeric cuda/std/span cuda/std/type_traits cuda/std/utility cuda/stream cuda/warp""".split()
@@ -308,7 +358,7 @@ def run_python(found, notes, report, folder):
     r = subprocess.run([sys.executable, "-I", str(folder / "all.py")], capture_output=True, text=True, timeout=300)
     if r.returncode:
         report.fail(0, "python", r.stderr[-2000:])
-    got = dict((int(p.split("\n", 1)[0]), p.split("\n", 1)[1]) for p in r.stdout.split("\x01")[1:])
+    got = parse_marked_output(r.stdout)
     for i, line, run in ask:
         want = expected_of(found, i, "python", True) if run and "any-output" not in notes[i] else None
         if line not in got:
@@ -319,20 +369,26 @@ def run_python(found, notes, report, folder):
             report.compare(line, "python", got[line], want)
 
 
-def build_cpp_target(cxx_cmd, flags, extra, src, exe, gpu, use_ccache):
+def build_cpp_target(cxx_cmd, flags, extra, src, exe, gpu, use_ccache, timeout=120):
     """Compile a C++ source into an executable, using -c + link on CPU so ccache can cache objects."""
-    if gpu:
-        return subprocess.run([*cxx_cmd, *flags, *extra, "-o", str(exe), str(src)], capture_output=True, text=True)
-    obj = exe.with_suffix(".o")
-    compile_prefix = ["ccache", *cxx_cmd] if use_ccache else cxx_cmd
-    c = subprocess.run([*compile_prefix, *flags, *extra, "-c", str(src), "-o", str(obj)], capture_output=True, text=True)
-    if c.returncode:
-        return c
-    link_flags = [f for f in [*flags, *extra] if f.startswith(("-g", "-fsanitize=", "-fno-sanitize-recover=", "-fcontracts"))]
-    l = subprocess.run([*cxx_cmd, *link_flags, str(obj), "-o", str(exe)], capture_output=True, text=True)
-    if c.stderr or l.stderr:
-        return subprocess.CompletedProcess(l.args, l.returncode, l.stdout, (c.stderr + l.stderr))
-    return l
+    try:
+        if gpu:
+            return subprocess.run([*cxx_cmd, *flags, *extra, "-o", str(exe), str(src)], capture_output=True, text=True, timeout=timeout)
+        obj = exe.with_suffix(".o")
+        compile_prefix = ["ccache", *cxx_cmd] if use_ccache else cxx_cmd
+        c = subprocess.run([*compile_prefix, *flags, *extra, "-c", str(src), "-o", str(obj)], capture_output=True, text=True, timeout=timeout)
+        if c.returncode:
+            return c
+        link_flags = [
+            f for f in [*flags, *extra]
+            if f.startswith(("-g", "-fsanitize=", "-fno-sanitize-recover=", "-fcontracts", "-fopenmp", "-pthread"))
+        ]
+        l = subprocess.run([*cxx_cmd, *link_flags, str(obj), "-o", str(exe)], capture_output=True, text=True, timeout=timeout)
+        if c.stderr or l.stderr:
+            return subprocess.CompletedProcess(l.args, l.returncode, l.stdout, (c.stderr + l.stderr))
+        return l
+    except subprocess.TimeoutExpired as exc:
+        return subprocess.CompletedProcess(exc.cmd, 124, exc.stdout or "", f"compilation timed out after {timeout}s\n")
 
 
 def run_cpp(found, notes, report, folder, jobs=1):
@@ -341,9 +397,22 @@ def run_cpp(found, notes, report, folder, jobs=1):
     cxx_cmd = shlex.split(cxx_raw)
     use_ccache = not gpu and shutil.which("ccache") is not None and Path(cxx_cmd[0]).name != "ccache"
     suffix, headers = (".cu", HEADERS + CUDA_HEADERS) if gpu else (".cpp", HEADERS)
-    flags = ["-std=c++23", "-ccbin", os.environ.get("CXX", "g++"), "-arch=native", "-O1", "-g", "-lineinfo"] if gpu else ["-std=c++23", "-O1", "-g", "-Wall", "-Wno-sign-compare", "-Wextra", "-Wpedantic", "-Wshadow", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
+    if gpu:
+        flags = [
+            "-std=c++23", "-ccbin", os.environ.get("CXX", "g++"), "-arch=native", "-O1", "-g", "-lineinfo",
+            "-Xcompiler=-Wall,-Wextra,-Wshadow", "-DCCCL_ENABLE_ASSERTIONS",
+        ]
+    else:
+        flags = [
+            "-std=c++23", "-O1", "-g", "-D_GLIBCXX_ASSERTIONS",
+            "-Wall", "-Wno-sign-compare", "-Wextra", "-Wpedantic", "-Wshadow",
+            "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined",
+        ]
     unused = [] if gpu else ["-Wno-unused-variable", "-Wno-unused-but-set-variable"]
-    include = "".join("#include <%s>\n" % h for h in headers)
+    include = "".join(f"#include <{h}>\n" for h in headers)
+    include += "".join(f"#if __has_include(<{h}>)\n#include <{h}>\n#endif\n" for h in OPTIONAL_HEADERS)
+    cpp_inc = f"-I{REPO_ROOT / 'cpp'}"
+    common_inc = f"-I{REPO_ROOT / 'cpp' / 'common'}"
     defs, runs, programs, counter, kept = {}, [], [], 0, ""
     for i in in_order(found, notes):
         line, lang, code, _, _ = found[i]
@@ -354,7 +423,8 @@ def run_cpp(found, notes, report, folder, jobs=1):
         for n in notes[i]:
             m = re.fullmatch(r"use (week(\d+)/[\w.]+)", n)
             if m:
-                flags += [] if "-Icpp" in flags else ["-Icpp", "-Icpp/common"]
+                if cpp_inc not in flags:
+                    flags += [cpp_inc, common_inc]
                 include += f'#include "{m.group(1)}"\nusing namespace w{m.group(2)};\n'
         if any(n in ("skip", "skip-cpp") for n in notes[i]) or re.search(r"^\s*(\.\.\.|// \.\.\.)\s*$", code, re.M):
             continue
@@ -454,7 +524,7 @@ def run_cpp(found, notes, report, folder, jobs=1):
         report.fail(0, "cpp", "the compiler says:\n" + textwrap.indent(r_all.stderr[:6000], "    "))
     if not r_all.returncode and ask:
         r = subprocess.run([str(all_exe)], capture_output=True, text=True, timeout=300, env=env)
-        got = dict((int(p.split("\n", 1)[0]), p.split("\n", 1)[1]) for p in r.stdout.split("\x01")[1:] if p)
+        got = parse_marked_output(r.stdout)
         if r.returncode:
             report.fail(0, "cpp", "the program stopped:\n" + textwrap.indent(r.stderr[:3000], "    "))
         for i, line in ask:

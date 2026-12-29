@@ -50,18 +50,22 @@ EOF
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --week) week=$2; shift 2 ;;
-        --submission) submission=$2; shift 2 ;;
-        --out) out=$2; shift 2 ;;
-        --template) template=$(cd "$2" && pwd); shift 2 ;;
-        --cpus) cpus=$2; shift 2 ;;
-        --threads) threads=$2; shift 2 ;;
-        --runs) runs=$2; shift 2 ;;
-        --timeout) step_timeout=$2; shift 2 ;;
+        --week) [ $# -ge 2 ] || usage; week=$2; shift 2 ;;
+        --submission) [ $# -ge 2 ] || usage; submission=$2; shift 2 ;;
+        --out) [ $# -ge 2 ] || usage; out=$2; shift 2 ;;
+        --template) [ $# -ge 2 ] || usage; [ -d "$2" ] || { echo "no template folder $2" >&2; exit 2; }; template=$(cd "$2" && pwd); shift 2 ;;
+        --cpus) [ $# -ge 2 ] || usage; cpus=$2; shift 2 ;;
+        --threads) [ $# -ge 2 ] || usage; threads=$2; shift 2 ;;
+        --runs) [ $# -ge 2 ] || usage; runs=$2; shift 2 ;;
+        --timeout) [ $# -ge 2 ] || usage; step_timeout=$2; shift 2 ;;
         *) usage ;;
     esac
 done
 [ -n "$week" ] && [ -n "$submission" ] && [ -n "$out" ] || usage
+[[ "$threads" =~ ^[1-9][0-9]*$ ]] || { echo "--threads must be a positive integer: $threads" >&2; exit 2; }
+[[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "--runs must be a positive integer: $runs" >&2; exit 2; }
+[[ "$step_timeout" =~ ^[1-9][0-9]*$ ]] || { echo "--timeout must be a positive integer: $step_timeout" >&2; exit 2; }
+[[ "$cpus" =~ ^[0-9]+([-,][0-9]+)*$ ]] || { echo "--cpus must be a valid CPU list (for example 0-3): $cpus" >&2; exit 2; }
 [[ "$week" =~ ^[0-9]+$ ]] && week=$(printf '%02d' "$((10#$week))")  # the folder of week 1 is week01
 [[ "$week" =~ ^[0-9]+$ ]] && [ -d "$template/week$week" ] || { echo "no week $week in $template" >&2; exit 2; }
 command -v bwrap > /dev/null || { echo "bubblewrap (bwrap) is needed" >&2; exit 2; }
@@ -124,7 +128,7 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 log="$out/grade.log"
 : > "$log"
-rm -f "$out"/{configure,build,list,tests,bench}-*.txt "$out"/{sandbox,results,bench-results,summary}.txt  # the files of an earlier run
+rm -f "$out"/{configure,build,train,list,tests,bench}-*.txt "$out"/{sandbox,results,bench-results,summary}.txt  # the files of an earlier run
 
 # ---------------------------------------------------------------- Files
 #
@@ -216,9 +220,14 @@ doctest_h="$cache/doctest-2.4.12.h"
 doctest_sha=94029a7d32da24a56249658147dbd2b33ff0b9ed665295cbbaf19aafff5b0ced
 if [ ! -f "$doctest_h" ] || ! echo "$doctest_sha  $doctest_h" | sha256sum -c --quiet - 2> /dev/null; then
     mkdir -p "$cache"
-    curl -fsSL -o "$doctest_h.part" https://raw.githubusercontent.com/doctest/doctest/v2.4.12/doctest/doctest.h
-    echo "$doctest_sha  $doctest_h.part" | sha256sum -c --quiet -
-    mv "$doctest_h.part" "$doctest_h"
+    doctest_tmp=$(mktemp "$cache/doctest.XXXXXX")
+    if ! curl -fsSL -o "$doctest_tmp" https://raw.githubusercontent.com/doctest/doctest/v2.4.12/doctest/doctest.h ||
+       ! echo "$doctest_sha  $doctest_tmp" | sha256sum -c --quiet -; then
+        rm -f "$doctest_tmp"
+        echo "failed to download or verify doctest.h" >&2
+        exit 2
+    fi
+    mv -f "$doctest_tmp" "$doctest_h"
 fi
 for preset in debug tsan release gpu gpu-debug; do  # CMake finds it there, thus it does not download it.
     mkdir -p "$work/build/$preset/_deps/doctest/doctest"
@@ -239,17 +248,27 @@ for d in bin sbin lib lib32 lib64; do
     if [ -L "/$d" ]; then sandbox_args+=(--symlink "$(readlink "/$d")" "/$d")
     elif [ -d "/$d" ]; then sandbox_args+=(--ro-bind "/$d" "/$d"); fi
 done
+
+tools=("$gcc" "$cmake")
+[ -n "$clang" ] && tools+=("$clang")
+[ -n "$nvcc" ] && tools+=("$nvcc")
 mounted=" "
-for tool in "$gcc" $clang $nvcc "$cmake"; do  # Mount a tool outside /usr (for example GCC 16 in /opt) read-only, one time.
-    prefix=$(dirname "$(dirname "$(readlink -f "$tool")")")
-    case "$prefix" in /usr | /usr/*) continue ;; esac
+mount_prefix() {
+    local path=$1 prefix
+    prefix=$(dirname "$(dirname "$path")")
+    case "$prefix" in /usr | /usr/*) return 0 ;; esac
     if [ "$prefix" = / ] || [ "$prefix" = /home ] || [ "$prefix" = /root ] || [ "$prefix" = /tmp ] || [ "$prefix" = "${HOME:-}" ]; then
-        echo "refusing to mount $prefix into the sandbox (from $tool): install the tool in its own folder, such as /opt/gcc16" >&2
+        echo "refusing to mount $prefix into the sandbox (from $path): install the tool in its own folder, such as /opt/gcc16" >&2
         exit 2
     fi
-    case "$mounted" in *" $prefix "*) continue ;; esac
+    case "$mounted" in *" $prefix "*) return 0 ;; esac
     sandbox_args+=(--ro-bind "$prefix" "$prefix")
     mounted+="$prefix "
+}
+for tool in "${tools[@]}"; do  # Mount both wrapper and resolved tool prefixes outside /usr read-only, once each.
+    mount_prefix "$tool"
+    resolved=$(readlink -f "$tool")
+    [ "$resolved" = "$tool" ] || mount_prefix "$resolved"
 done
 [ -n "$data" ] && [ -d "$data" ] && sandbox_args+=(--ro-bind "$(cd "$data" && pwd)" /grade/data)
 
@@ -266,8 +285,12 @@ sandbox_args+=(--remount-ro /dev)  # Without this, /dev is a second folder in me
 
 # Stops the process PID if FOLDER becomes too large.
 watch_disk() {
-    local size
-    while sleep 2; do
+    local size sleep_pid=""
+    trap '[ -z "$sleep_pid" ] || kill "$sleep_pid" 2> /dev/null || true; exit 0' TERM INT
+    while :; do
+        sleep 2 &
+        sleep_pid=$!
+        wait "$sleep_pid" 2> /dev/null || return
         size=$(du -s --block-size=1M "$2" 2> /dev/null | cut -f1) || true
         [ "${size:-0}" -le "$max_disk" ] || { kill -TERM "$1" 2> /dev/null; return; }
     done
@@ -275,13 +298,18 @@ watch_disk() {
 
 # run NAME PRESET COMMAND...: runs one step in the sandbox, on the cores of the job, with all limits.
 #
-# A step of the build has a PRESET, and it can write only to the build folder of this preset. All other steps ("") run
-# the code of the student, and for them each file is read-only. Thus this code cannot change a test, a benchmark or
-# a program that a later step uses. (Only CTest needs a folder for its logs. It is in memory, and it is new in each step.)
+# A step of the build has a PRESET, and it can write only to the build folder of this preset.
+# A "rw:<relpath>" PRESET mounts /grade read-only and binds only /grade/<relpath> read-write
+# (used to isolate Week 33 PGO training runs so student code cannot modify build/release).
+# All other steps ("") run the code of the student with every file read-only.
 run() {
-    local name=$1 preset=$2 folder=$scratch status=0 mounts=() p
+    local name=$1 preset=$2 folder=$scratch status=0 mounts=() p rel
     shift 2
-    if [ -n "$preset" ]; then
+    if [[ "$preset" == rw:* ]]; then
+        rel=${preset#rw:}
+        folder="$work/$rel"
+        mounts=(--bind "$folder" "/grade/$rel")
+    elif [ -n "$preset" ]; then
         folder="$work/build/$preset"
         mounts=(--bind "$folder" "/grade/build/$preset")
     else
@@ -332,13 +360,52 @@ for preset in "${presets[@]}"; do
     compiler=$gcc
     [ "$preset" = tsan ] && compiler=$clang
     mkdir -p "$work/build/$preset/Testing"
-    # The list has the names of the tests before a program of the student can print something.
-    if run "configure-$preset" "$preset" "$cmake" --preset "$preset" -DCMAKE_CXX_COMPILER="$compiler" &&
-        run "build-$preset" "$preset" "$cmake" --build --preset "$preset" -j "$threads" "${targets[@]}" &&
-        run "list-$preset" "$preset" "$ctest" --preset "$preset" -N -R "^w$week\."; then
-        built+=("$preset")
+    if [ "$week" = 33 ] && [ "$preset" = release ]; then
+        # Week 33 PGO isolation: (a) build the training binaries without running student code,
+        # (b) run each w33_train_* with /grade RO and only build/release/week33/profile/<v> RW,
+        # (c) disarm w33_train_* with a fail-closed stub, stamp profile/<v>.stamp newer than it,
+        #     and build w33_test/w33_bench (Unix Makefiles honors the stamp and never runs student code RW).
+        w33_ok=false
+        if run "configure-$preset" "$preset" "$cmake" --preset "$preset" -G "Unix Makefiles" -DCMAKE_CXX_COMPILER="$compiler" &&
+           run "build-$preset-train" "$preset" "$cmake" --build --preset "$preset" -j "$threads" --target w33_train_vm_pgo --target w33_train_vm_lto_pgo; then
+            w33_ok=true
+            for v in vm_pgo vm_lto_pgo; do
+                prof_rel="build/$preset/week33/profile/$v"
+                train_bin="$work/build/$preset/week33/w33_train_$v"
+                stamp="$work/build/$preset/week33/profile/$v.stamp"
+                rm -rf "$work/$prof_rel" "$stamp"
+                mkdir -p "$work/$prof_rel"
+                if ! run "train-$preset-$v" "rw:$prof_rel" "./build/$preset/week33/w33_train_$v"; then
+                    w33_ok=false
+                    break
+                fi
+                if [ -n "$(find "$work/$prof_rel" -type l -print -quit)" ]; then
+                    echo "week 33 training created symlinks in profile/$v" >> "$log"
+                    w33_ok=false
+                    break
+                fi
+                # Disarm the student training binary before Step C so build-release can never execute student code RW.
+                printf '#!/bin/sh\necho "error: unexpected w33_train_%s execution during build-release" >&2\nexit 1\n' "$v" > "$train_bin"
+                chmod 755 "$train_bin"
+                touch -d "@$(($(stat -c %Y "$train_bin") + 1))" "$stamp"
+            done
+        fi
+        if $w33_ok &&
+           run "build-$preset" "$preset" "$cmake" --build --preset "$preset" -j "$threads" "${targets[@]}" &&
+           run "list-$preset" "$preset" "$ctest" --preset "$preset" -N -R "^w$week\."; then
+            built+=("$preset")
+        else
+            broken+=("$preset")
+        fi
     else
-        broken+=("$preset")
+        # The list has the names of the tests before a program of the student can print something.
+        if run "configure-$preset" "$preset" "$cmake" --preset "$preset" -DCMAKE_CXX_COMPILER="$compiler" &&
+            run "build-$preset" "$preset" "$cmake" --build --preset "$preset" -j "$threads" "${targets[@]}" &&
+            run "list-$preset" "$preset" "$ctest" --preset "$preset" -N -R "^w$week\."; then
+            built+=("$preset")
+        else
+            broken+=("$preset")
+        fi
     fi
 done
 is_built() { [[ " ${built[*]:-} " == *" $1 "* ]]; }
@@ -452,12 +519,26 @@ def ctest(preset):
     if preset in broken:
         return dict.fromkeys(all_tasks, "no build")
     status = {}
-    for where, test, code in (line.split() for line in read("results").splitlines()):
+    for line in read("results").splitlines():
+        if not line.strip():
+            continue
+        where, test, code = line.split()
         if where != preset:
             continue
-        task, _, races = test.partition(".")  # weeks 41-49: a second run, which looks for data races
-        result = "pass" if code == "0" else "races" if races else "timeout" if "***Timeout" in read(f"tests-{preset}-{test}") else "failed"
-        if status.get(task, "pass") == "pass":  # both runs must pass
+        task, _, suffix = test.partition(".")  # weeks 41-49: extra compute-sanitizer runs (.races, .sync, .init)
+        if code == "0":
+            result = "pass"
+        elif suffix == "races":
+            result = "races"
+        elif suffix == "sync":
+            result = "sync"
+        elif suffix == "init":
+            result = "init"
+        elif "***Timeout" in read(f"tests-{preset}-{test}"):
+            result = "timeout"
+        else:
+            result = "failed"
+        if status.get(task, "pass") == "pass":  # all runs for a task must pass
             status[task] = result
     return status
 
@@ -491,6 +572,8 @@ if int(week) <= 16:  # Parts I and II: only tests. The time limits of the releas
 
 bench_exit = {}
 for line in read("bench-results").splitlines():
+    if not line.strip():
+        continue
     r_str, t, code = line.split()
     bench_exit[(int(r_str), t)] = int(code)
 
@@ -547,9 +630,11 @@ if week == "40":  # The capstone: one goal with 3 points, and 1 point if all tes
     sys.exit(PASSED if points == 4 else FAILED)
 
 tasks = sorted(set(debug) | set(tsan) | set(bench_tasks), key=lambda t: (len(t), t))
+graded_tasks = [t for t in tasks if t.startswith("task")]
 print(f"week {week}: {runs} benchmark runs with new inputs (TIRA_SEED=random)\n")
 print(f"{'task':<8}{first + ' tests':<17}{second + ' tests':<14}{'speed goal':<16}result")
 points = 0
+helpers_ok = True
 for t in tasks:
     d, s = debug.get(t, "-"), tsan.get(t, "-")
     goal = speed.get(t, [])
@@ -563,13 +648,16 @@ for t in tasks:
     else:
         n = sum(graded)
         g, g_ok = f"{n}/{len(graded)} runs", n * 2 > runs
-    ok = d == "pass" and s in ("pass", "-") and g_ok
-    points += ok and t.startswith("task")
+    ok = d == "pass" and s == "pass" and g_ok
+    if t.startswith("task"):
+        points += int(ok)
+    elif t != "bonus":
+        helpers_ok = helpers_ok and ok
     print(f"{t:<8}{d:<17}{s:<14}{g:<16}{'PASS' if ok else 'FAIL'}")
 print(f"\npoints: {points}")
 for t, n in silent.items():
     print(f"{t}: the benchmark stopped without a result in {n} of {runs} runs (a crash, or the time limit)")
-sys.exit(PASSED if points and points == len(tasks) else FAILED)
+sys.exit(PASSED if graded_tasks and points == len(graded_tasks) and helpers_ok else FAILED)
 EOF
 
 {

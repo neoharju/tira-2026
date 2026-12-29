@@ -5,10 +5,29 @@
 # is APNIC's daily list of the routes that its BGP router (AS131072) sees, a
 # view of the same global table as the Route Views collectors
 # (archive.routeviews.org, which publish their tables in the binary MRT format).
+#
+# Note: APNIC updates this file daily, so its SHA-256 changes every day. Pass
+# BGP_SHA256=<digest> (and optionally BGP_URL=<url>) to pin a specific snapshot.
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p data
+
+BGP_URL="${BGP_URL:-https://thyme.apnic.net/current/data-raw-table}"
+BGP_SHA256="${BGP_SHA256:-}"
+
 if [ ! -f data/bgp-table.txt ]; then
-  curl -fL -o data/bgp-table.txt https://thyme.apnic.net/current/data-raw-table
+  tmp_dir=$(mktemp -d data/.bgp.XXXXXX)
+  trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+
+  staged="$tmp_dir/bgp-table.txt"
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$staged" "$BGP_URL"
+  if [ -n "$BGP_SHA256" ]; then
+    printf '%s  %s\n' "$BGP_SHA256" "$staged" | sha256sum -c - >&2
+  fi
+  if [ ! -s "$staged" ] || ! grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+[[:space:]]+[0-9]+' "$staged"; then
+    echo "error: downloaded BGP table does not look valid" >&2
+    exit 1
+  fi
+  mv "$staged" data/bgp-table.txt
 fi
 wc -l data/bgp-table.txt
