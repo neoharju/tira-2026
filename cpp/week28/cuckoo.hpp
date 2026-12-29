@@ -1,7 +1,10 @@
 // Week 28: a cuckoo hash table (task 6), the design of DPDK's rte_hash and of
 // cuckoo filters. Every key has two buckets of 4 slots and is always in one
-// of them, so a lookup reads at most two cache lines, and it knows both
-// addresses before the first load. The given parts are in cuckoo.cpp.
+// of them, and a lookup knows both bucket addresses before the first load.
+// Because `used` sits in a separate byte array here, a lookup touches up to
+// four cache lines (two buckets plus two `used` bytes; embedding `used` or a
+// sentinel empty key inside each bucket drops that to two). The given parts
+// are in cuckoo.cpp.
 #pragma once
 #include <array>
 #include <cstddef>

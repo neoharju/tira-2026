@@ -45,12 +45,15 @@ public:
     std::size_t shard_of(PageId page) const { return mix(page) & (shards.size() - 1); }
 
     // The state of the pool, open for your code. A Shard is aligned to a cache
-    // line so that the mutexes of two shards never share one.
+    // line so that the mutexes of two shards never share one, and each frame
+    // latch is padded to its own cache line to prevent false sharing between
+    // adjacent frames.
+    struct alignas(64) FrameLatch : std::shared_mutex {};
     struct alignas(64) Shard {
         Shard(std::size_t frames, Disk& d) : pool(frames, d), latches(frames) {}
         std::mutex mutex;
         BufferPool pool;
-        std::vector<std::shared_mutex> latches;  // one per frame of the pool (task 8)
+        std::vector<FrameLatch> latches;  // one per frame of the pool (task 8)
     };
     Disk& disk;
     std::vector<std::unique_ptr<Shard>> shards;
@@ -84,8 +87,11 @@ public:
     WriteGuard(WriteGuard&& other) noexcept;
     WriteGuard& operator=(WriteGuard&& other) noexcept;
     ~WriteGuard() { release(); }
-    // Task 8. Unlocks the latch, unpins the page as dirty and empties the
-    // guard. Does nothing if the guard is empty.
+    // Task 8. Unpins the page as dirty BEFORE unlocking the latch, and empties
+    // the guard. Does nothing if the guard is empty. Keeping the lock order
+    // frame latch -> shard mutex matches flush_all() (deadlock-free) and closes
+    // the lost-flush window where a completed write is unlocked before its
+    // dirty bit is set.
     void release();
     explicit operator bool() const { return bytes != nullptr; }
 

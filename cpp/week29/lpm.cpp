@@ -80,8 +80,9 @@ std::vector<Route> read_table(const std::string& path) {
             unsigned v = 256;
             auto r = std::from_chars(p, end, v);
             ok = r.ec == std::errc{} && v < 256 && r.ptr < end && *r.ptr == (part < 3 ? '.' : '/');
+            if (!ok) break;
             address = address << 8 | v;
-            p = r.ptr + 1;
+            p = r.ptr + 1;  // safe: r.ptr < end, so r.ptr + 1 <= end
         }
         unsigned len = 33;
         if (ok) {
@@ -92,7 +93,8 @@ std::vector<Route> read_table(const std::string& path) {
         if (!ok) continue;
         while (p < end && (*p == ' ' || *p == '\t')) ++p;
         std::uint64_t as = 0;
-        std::from_chars(p, end, as);
+        const auto as_res = std::from_chars(p, end, as);
+        if (as_res.ec != std::errc{}) continue;
         const std::uint32_t prefix = len == 0 ? 0 : address & ~std::uint32_t{0} << (32 - len);
         if (seen.insert({prefix, len}).second)
             routes.push_back({prefix, static_cast<std::uint8_t>(len), static_cast<Hop>(as % no_route)});

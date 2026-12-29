@@ -135,6 +135,8 @@ Table Table::open(std::shared_ptr<const std::string> file) {
     if ((blocks == 0) != (t.versions == 0)) throw Corruption("the count of versions does not match the blocks");
     t.smallest = blocks ? get_u64(foot + 40) : 0;
     t.largest = blocks ? t.index.back().last_key : 0;
+    if (blocks > 0 && (t.smallest > t.largest || t.smallest > t.index.front().last_key))
+        throw Corruption("the smallest key in the footer is larger than the table's keys");
     t.file = std::move(file);
     return t;
 }

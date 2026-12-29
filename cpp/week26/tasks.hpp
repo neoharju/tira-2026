@@ -12,12 +12,15 @@
 namespace w26 {
 
 // Task 6. The place of x in a node with AVX2: the number of keys < x among
-// keys[0 ... count - 1], which are increasing; count is at most 64. AVX2
-// compares four 64-bit keys at once, but only as signed numbers, and our keys
-// are unsigned. Read nothing at or after keys[count].
+// keys[0 ... count - 1], which are increasing; count is at most 64. `keys` is
+// 64-byte aligned (as in Leaf::keys and Inner::keys, so aligned loads are safe
+// for full 4-key chunks). AVX2 compares four 64-bit keys at once, but only as
+// signed numbers, and our keys are unsigned. Read nothing at or after
+// keys[count] (handle the 0-3 trailing keys with a scalar tail).
 std::size_t node_lower_bound_avx2(const Key* keys, std::size_t count, Key x);
 
-// Task 7. The same with AVX-512: eight keys per compare, unsigned, into a mask.
+// Task 7. The same with AVX-512: eight keys per compare, unsigned, into a mask
+// (`keys` is 64-byte aligned; use masked loads for any trailing keys).
 [[gnu::target("avx512f")]] std::size_t node_lower_bound_avx512(const Key* keys, std::size_t count, Key x);
 
 // Task 8. bulk_load (bplus.hpp) with OpenMP threads: exactly the same tree,

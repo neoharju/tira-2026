@@ -216,18 +216,22 @@ bool bench_erase() {
     return tira::report(task, t, 2);
 }
 
-// 4096 nodes of 64 random sorted keys (2 MB) and one million searches in them.
+// 4096 nodes of 64 random sorted keys (2 MB, 64-byte aligned like Leaf/Inner)
+// and one million searches in them.
+struct alignas(64) KeyBlock {
+    Key keys[64];
+};
 struct Nodes {
-    std::vector<Key> keys;
+    std::vector<KeyBlock> keys;
     std::vector<std::pair<std::uint32_t, Key>> queries;
 };
 Nodes make_nodes(std::uint64_t seed) {
     Nodes s;
     std::mt19937_64 rng(seed);
-    s.keys.resize(4096 * 64);
+    s.keys.resize(4096);
     for (std::size_t i = 0; i < 4096; ++i) {
-        for (std::size_t j = 0; j < 64; ++j) s.keys[i * 64 + j] = rng();
-        std::sort(s.keys.begin() + static_cast<std::ptrdiff_t>(i * 64), s.keys.begin() + static_cast<std::ptrdiff_t>(i * 64 + 64));
+        for (std::size_t j = 0; j < 64; ++j) s.keys[i].keys[j] = rng();
+        std::sort(s.keys[i].keys, s.keys[i].keys + 64);
     }
     for (int q = 0; q < 1'000'000; ++q) s.queries.emplace_back(static_cast<std::uint32_t>(rng() % 4096), rng());
     return s;
@@ -240,7 +244,7 @@ const Nodes& nodes() {
 auto node_searches(NodeSearch f) {
     return [f] {
         std::size_t s = 0;
-        for (const auto& [node, x] : nodes().queries) s += f(nodes().keys.data() + node * 64, 64, x);
+        for (const auto& [node, x] : nodes().queries) s += f(nodes().keys[node].keys, 64, x);
         tira::keep(s);
     };
 }
@@ -253,7 +257,7 @@ tira::Timing compare_node_searches(NodeSearch f, std::uint64_t salt) {
     std::size_t want = 0, got = 0;
     auto run = [&](NodeSearch g, std::size_t& s) {
         s = 0;
-        for (const auto& [node, x] : n.queries) s = s * 31 + g(n.keys.data() + node * 64, 64, x);
+        for (const auto& [node, x] : n.queries) s = s * 31 + g(n.keys[node].keys, 64, x);
     };
     return tira::compare_fresh([&](std::uint64_t seed) { n = make_nodes(seed); }, [&] { run(baseline::node_lower_bound, want); },
                                [&] { run(f, got); }, [&] { return got == want; }, 9, salt);
@@ -263,7 +267,7 @@ bool kernel_correct(NodeSearch f) {
     for (std::size_t q = 0; q < 100000; ++q) {
         const auto& [node, x] = nodes().queries[q];
         const std::size_t count = q % 65;
-        if (f(nodes().keys.data() + node * 64, count, x) != baseline::node_lower_bound(nodes().keys.data() + node * 64, count, x)) return false;
+        if (f(nodes().keys[node].keys, count, x) != baseline::node_lower_bound(nodes().keys[node].keys, count, x)) return false;
     }
     return true;
 }

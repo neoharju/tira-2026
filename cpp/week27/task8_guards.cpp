@@ -1,6 +1,9 @@
 // Task 8: pages with latches. fetch_read and fetch_write pin the page under
 // the shard's mutex, unlock the mutex, and only then lock the frame's latch
-// (shared or exclusive). release() unlocks the latch first and then unpins.
+// (shared or exclusive). ReadGuard::release() unlocks the latch first and then
+// unpins; WriteGuard::release() calls unpin(page, true) BEFORE unlocking its
+// latch so a concurrent flush_all() (which also takes frame latch -> shard
+// mutex) can never miss a completed write or race with it.
 #include "sharded.hpp"
 
 namespace w27 {
@@ -23,7 +26,7 @@ void ReadGuard::release() {
 }
 
 void WriteGuard::release() {
-    // TODO: unlock and unpin as dirty
+    // TODO: unpin as dirty BEFORE unlocking the latch (frame latch -> shard mutex)
     pool = nullptr;
     bytes = nullptr;
     latch = nullptr;

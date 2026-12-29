@@ -83,7 +83,9 @@ public:
     // all while commit_latch is held exclusively. So a transaction that
     // begins later sees all of these versions, and one that began earlier
     // sees none of them. Returns the commit timestamp. A transaction without
-    // writes commits too, and gets a timestamp.
+    // writes commits too, and gets a timestamp. Release commit_latch BEFORE
+    // calling finish(t) (which locks active_mutex), or commit() will deadlock
+    // AB-BA with begin() (lock order: active_mutex -> commit_latch -> shard).
     Ts commit(Txn& t);
     // Task 5. Removes the pending versions of the transaction, and ends it.
     void abort(Txn& t);
@@ -116,7 +118,8 @@ public:
     TxnId next_txn = 0;
 
     // Given: ends a transaction (removes its snapshot from `active`). commit
-    // and abort call it last.
+    // and abort call it last, with commit_latch ALREADY released (finish locks
+    // active_mutex, which precedes commit_latch in the lock order).
     void finish(Txn& t);
 };
 

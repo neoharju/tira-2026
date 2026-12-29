@@ -2,12 +2,15 @@
 // page allocation, validate and the one-thread bulk load) and the node search
 // that the tree uses. You write find, insert, scan and erase (tasks 1-4).
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -31,6 +34,34 @@ struct alignas(64) Leaf {
     PageId prev, next;
     alignas(64) Key keys[leaf_capacity];
     Value values[leaf_capacity];
+
+    // Defaulted default constructor keeps NoInit::construct(p) a true no-op
+    // (preserving first-touch page faults during bulk load), while copy/move
+    // only touch the live slots 0 ... count - 1 so vector reallocation never
+    // reads indeterminate tail elements.
+    Leaf() noexcept = default;
+    Leaf(const Leaf& o) noexcept : count(o.count), prev(o.prev), next(o.next) {
+        const std::size_t n = std::min<std::size_t>(count, leaf_capacity);
+        if (n > 0) {
+            std::memcpy(keys, o.keys, n * sizeof(Key));
+            std::memcpy(values, o.values, n * sizeof(Value));
+        }
+    }
+    Leaf(Leaf&& o) noexcept : Leaf(o) {}
+    Leaf& operator=(const Leaf& o) noexcept {
+        if (this != &o) {
+            count = o.count;
+            prev = o.prev;
+            next = o.next;
+            const std::size_t n = std::min<std::size_t>(count, leaf_capacity);
+            if (n > 0) {
+                std::memcpy(keys, o.keys, n * sizeof(Key));
+                std::memcpy(values, o.values, n * sizeof(Value));
+            }
+        }
+        return *this;
+    }
+    Leaf& operator=(Leaf&& o) noexcept { return *this = o; }
 };
 
 // An inner node: `count` keys in increasing order and count + 1 children.
@@ -41,11 +72,35 @@ struct alignas(64) Inner {
     std::uint32_t count;
     alignas(64) Key keys[inner_capacity];
     PageId children[inner_capacity + 1];
+
+    Inner() noexcept = default;
+    Inner(const Inner& o) noexcept : count(o.count) {
+        const std::size_t n = std::min<std::size_t>(count, inner_capacity);
+        if (n > 0) std::memcpy(keys, o.keys, n * sizeof(Key));
+        std::memcpy(children, o.children, (n + 1) * sizeof(PageId));
+    }
+    Inner(Inner&& o) noexcept : Inner(o) {}
+    Inner& operator=(const Inner& o) noexcept {
+        if (this != &o) {
+            count = o.count;
+            const std::size_t n = std::min<std::size_t>(count, inner_capacity);
+            if (n > 0) std::memcpy(keys, o.keys, n * sizeof(Key));
+            std::memcpy(children, o.children, (n + 1) * sizeof(PageId));
+        }
+        return *this;
+    }
+    Inner& operator=(Inner&& o) noexcept { return *this = o; }
 };
 
+static_assert(std::is_trivially_default_constructible_v<Leaf>);
+static_assert(std::is_trivially_default_constructible_v<Inner>);
+static_assert(std::is_nothrow_move_constructible_v<Leaf>);
+static_assert(std::is_nothrow_move_constructible_v<Inner>);
+
 // The allocator of the pages: a new page is not filled with zeros (Leaf and
-// Inner have no constructors), so resize() only reserves memory, and every
-// page is first written ("first touch", week 25) by the code that fills it.
+// Inner have trivial defaulted default constructors), so resize() only reserves
+// memory, and every page is first written ("first touch", week 25) by the code
+// that fills it. On reallocation, Leaf/Inner copy only their live slots.
 template <class T>
 struct NoInit : std::allocator<T> {
     using std::allocator<T>::allocator;

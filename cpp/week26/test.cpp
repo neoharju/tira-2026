@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <map>
+#include <new>
 #include <random>
 #include <set>
 #include <string>
@@ -218,16 +219,29 @@ TEST_CASE("task5 the fuzz harness catches the bugs") {
 
 namespace {
 
+template <class T>
+struct Aligned64 {
+    using value_type = T;
+    Aligned64() = default;
+    template <class U>
+    Aligned64(const Aligned64<U>&) noexcept {}
+    T* allocate(std::size_t n) { return static_cast<T*>(::operator new(n * sizeof(T), std::align_val_t{64})); }
+    void deallocate(T* p, std::size_t n) noexcept { ::operator delete(p, n * sizeof(T), std::align_val_t{64}); }
+    bool operator==(const Aligned64&) const = default;
+};
+
 void check_kernel(std::size_t (*search)(const Key*, std::size_t, Key)) {
     std::mt19937_64 rng(6);
     const std::vector<Key> special{0, 1, 2, (Key{1} << 63) - 1, Key{1} << 63, (Key{1} << 63) + 1, ~Key{0} - 1, ~Key{0}};
     for (std::size_t count = 0; count <= 64; ++count) {
         for (int rep = 0; rep < 20; ++rep) {
-            std::vector<Key> keys;  // exactly count keys: AddressSanitizer reports reads past the end
-            for (std::size_t i = 0; i < count; ++i) keys.push_back(rep % 3 == 0 && i < special.size() ? special[i] : rng() >> (rep % 4 * 16));
-            std::ranges::sort(keys);
-            keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
-            keys = std::vector<Key>(keys.begin(), keys.end());  // capacity == size
+            std::vector<Key> raw;
+            for (std::size_t i = 0; i < count; ++i) raw.push_back(rep % 3 == 0 && i < special.size() ? special[i] : rng() >> (rep % 4 * 16));
+            std::ranges::sort(raw);
+            raw.erase(std::unique(raw.begin(), raw.end()), raw.end());
+            // 64-byte aligned (matching Leaf::keys / Inner::keys) and exact size
+            // so AddressSanitizer reports any read at or past keys[count].
+            const std::vector<Key, Aligned64<Key>> keys(raw.begin(), raw.end());
             std::vector<Key> xs = special;
             for (Key k : keys) xs.insert(xs.end(), {k, k - 1, k + 1});
             for (int i = 0; i < 10; ++i) xs.push_back(rng());

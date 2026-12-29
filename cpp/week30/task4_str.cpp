@@ -1,6 +1,7 @@
 // Task 4: an R-tree packed by Sort-Tile-Recursive, exactly as rtree.hpp says.
-// Make a level's nodes in order with all 8 slots set (unused slots: the
-// empty box), and give the next level the entries of these nodes.
+// Make a level's nodes in order with all 8 slots set (unused slots: empty_box,
+// whose coordinates are quiet NaN), and give the next level the entries of
+// these nodes.
 #include <algorithm>
 #include <cmath>
 

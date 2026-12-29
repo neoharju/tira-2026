@@ -1,7 +1,9 @@
 // The given parts of the disk and the buffer pool.
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <stdexcept>
+#include <type_traits>
 
 #include "buffer_pool.hpp"
 
@@ -10,9 +12,12 @@ namespace w27 {
 Disk::Disk(std::size_t capacity) : data_(capacity) {}
 
 PageId Disk::allocate() {
-    const PageId page = next_.fetch_add(1);
-    if (page >= data_.size()) throw std::length_error("Disk::allocate: the disk is full");
-    return page;
+    PageId page = next_.load(std::memory_order_acquire);
+    while (true) {
+        if (page >= data_.size()) throw std::length_error("Disk::allocate: the disk is full");
+        if (next_.compare_exchange_weak(page, page + 1, std::memory_order_acq_rel, std::memory_order_acquire))
+            return page;
+    }
 }
 
 void Disk::read(PageId page, std::byte* to) {
@@ -34,7 +39,9 @@ BufferPool::BufferPool(std::size_t frames, Disk& d)
 }
 
 FrameId BufferPool::frame_of(const std::byte* data) const {
-    return static_cast<FrameId>((data - buffers[0].bytes) / static_cast<std::ptrdiff_t>(sizeof(Buffer)));
+    static_assert(std::is_standard_layout_v<Buffer> && offsetof(Buffer, bytes) == 0);
+    if (buffers.empty() || !data) throw std::out_of_range("BufferPool::frame_of: no frame for pointer");
+    return static_cast<FrameId>(reinterpret_cast<const Buffer*>(data) - buffers.data());
 }
 
 std::uint32_t BufferPool::pin_count(PageId page) const {

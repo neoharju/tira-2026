@@ -17,8 +17,9 @@ inline constexpr unsigned fanout = 8;  // children per node: 8 floats are one AV
 // A node: the boxes of its children as a struct of arrays (one array per
 // coordinate, so one aligned load gets a coordinate of all 8 children), and the
 // children: points (their ids) in a leaf, nodes in an inner node. A slot that
-// is not in use has the empty box min = +infinity, max = -infinity, which
-// meets no box.
+// is not in use has the empty box (all four coordinates set to empty_coord, a
+// quiet NaN), so every ordered comparison against it is false and it meets no
+// query box (not even an unbounded +/-infinity query).
 struct alignas(64) Node {
     float min_x[fanout], min_y[fanout], max_x[fanout], max_y[fanout];
     std::uint32_t child[fanout];  // a point id (level 0) or a node (level > 0)
@@ -27,6 +28,8 @@ struct alignas(64) Node {
 };
 
 inline constexpr float inf = std::numeric_limits<float>::infinity();
+inline constexpr float empty_coord = std::numeric_limits<float>::quiet_NaN();
+inline constexpr Rect empty_box{empty_coord, empty_coord, empty_coord, empty_coord};
 
 // An R-tree. The nodes are stored level by level: first the leaves, then the
 // level above them, and so on; the root is the last node. A leaf holds the
@@ -65,7 +68,8 @@ RTree str_build(std::span<const Point> points);
 RTree str_build_parallel(std::span<const Point> points);
 
 // The node test of a range query: bit i is 1 when the box of slot i meets q
-// (edges included). The empty boxes of unused slots meet nothing.
+// (edges included). Unused slots hold quiet NaN, so every <= comparison is
+// false even when q has +/-infinity coordinates.
 struct ScalarTest {
     static unsigned mask(const Node& n, const Rect& q) {
         unsigned m = 0;
