@@ -142,12 +142,12 @@ TEST_CASE("task2: a short queue") {
 
 TEST_CASE("task2: an empty queue") {
     Queue<std::string> queue;
-    CHECK_THROWS_AS(queue.front(), std::out_of_range);
+    CHECK_THROWS_AS(static_cast<void>(queue.front()), std::out_of_range);
     CHECK_THROWS_AS(queue.pop(), std::out_of_range);
     queue.push("Ada");
     CHECK(queue.front() == "Ada");
     queue.pop();
-    CHECK_THROWS_AS(queue.front(), std::out_of_range);
+    CHECK_THROWS_AS(static_cast<void>(queue.front()), std::out_of_range);
     CHECK_THROWS_AS(queue.pop(), std::out_of_range);
     CHECK(queue.size() == 0);
 }
