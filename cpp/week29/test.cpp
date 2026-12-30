@@ -7,13 +7,18 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <random>
 #include <set>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w29;
@@ -350,6 +355,43 @@ TEST_CASE("task6 longest-prefix match") {
                 return;
             }
     };
+    SUBCASE("read_table parses valid lines and rejects malformed lines") {
+        struct TempDir {
+            std::filesystem::path path;
+            TempDir() {
+                std::string tmpl = (std::filesystem::temp_directory_path() / "tira-w29-XXXXXX").string();
+                char* created = ::mkdtemp(tmpl.data());
+                REQUIRE(created != nullptr);
+                path = created;
+            }
+            ~TempDir() {
+                if (!path.empty()) {
+                    std::error_code ec;
+                    std::filesystem::remove_all(path, ec);
+                }
+            }
+            TempDir(const TempDir&) = delete;
+            TempDir& operator=(const TempDir&) = delete;
+        } dir;
+        const auto tmp = dir.path / "table.txt";
+        {
+            std::ofstream out(tmp);
+            REQUIRE(out.is_open());
+            out << "10.0.0.0/8\t64512\n"
+                << "192.168.1.0/24 64513  \r\n"
+                << "10.1.0.0/1664514\n"       // missing whitespace before AS
+                << "10.2.0.0/16 64515foo\n"   // trailing garbage
+                << "10.3.0.0/16 64516 extra\n";  // trailing token
+        }
+        const auto routes = read_table(tmp.string());
+        REQUIRE(routes.size() == 2);
+        CHECK(routes[0].prefix == 0x0A00'0000);
+        CHECK(routes[0].length == 8);
+        CHECK(routes[0].hop == 64512);
+        CHECK(routes[1].prefix == 0xC0A8'0100);
+        CHECK(routes[1].length == 24);
+        CHECK(routes[1].hop == 64513);
+    }
     SUBCASE("an empty table") {
         const Lpm t(std::vector<Route>{});
         CHECK(t.lookup(0x0A00'0001) == no_route);
@@ -396,9 +438,8 @@ TEST_CASE("task6 longest-prefix match") {
 }
 
 TEST_CASE("task7 parallel build") {
-    for (int threads : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(threads);
-        CAPTURE(threads);
+    tira::test::with_thread_counts([&] {
+        const int threads = omp_get_max_threads();
         for (std::size_t n : {0, 1, 2, 1000, 100'000, 250'000}) {
             CAPTURE(n);
             const auto items = random_items(n, n + threads);
@@ -408,14 +449,12 @@ TEST_CASE("task7 parallel build") {
             check_valid(got);
             CHECK_MESSAGE(shape(got.root) == shape(want.root), "the tree is not the tree of baseline::build");
         }
-    }
-    omp_set_num_threads(static_cast<int>(tira::threads()));
+    });
 }
 
 TEST_CASE("task8 parallel build of skewed keys") {
-    for (int threads : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(threads);
-        CAPTURE(threads);
+    tira::test::with_thread_counts([&] {
+        const int threads = omp_get_max_threads();
         for (int kind = 0; kind < 3; ++kind) {
             CAPTURE(kind);
             const std::size_t n = 200'000;
@@ -426,6 +465,5 @@ TEST_CASE("task8 parallel build of skewed keys") {
             check_valid(got);
             CHECK_MESSAGE(shape(got.root) == shape(want.root), "the tree is not the tree of baseline::build");
         }
-    }
-    omp_set_num_threads(static_cast<int>(tira::threads()));
+    });
 }

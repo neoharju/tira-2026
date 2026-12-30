@@ -13,13 +13,13 @@ public:
     }
 
     // The place of a player who has a score. The best place is 1.
-    int place(const std::string& name) const {
+    [[nodiscard]] int place(const std::string& name) const {
         // Write your code here.
         return 0;
     }
 
     // The name of the player at this place, from 1 to the number of players.
-    std::string player(int place) const {
+    [[nodiscard]] std::string player(int place) const {
         // Write your code here.
         return "";
     }

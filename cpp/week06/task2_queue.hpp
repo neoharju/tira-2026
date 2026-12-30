@@ -14,7 +14,7 @@ public:
     }
 
     // Returns the element at the front. If there is none: std::out_of_range.
-    const T& front() {
+    [[nodiscard]] const T& front() {
         // Write your code here.
         throw std::logic_error("Queue::front has no code yet");
     }
@@ -24,7 +24,7 @@ public:
         // Write your code here.
     }
 
-    int size() const {
+    [[nodiscard]] int size() const {
         // Write your code here.
         return 0;
     }

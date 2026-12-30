@@ -28,10 +28,10 @@ public:
     // Decodes one string. `out` must have room for the text and for 8 bytes more.
     // Returns the length of the text, or std::nullopt if the code is wrong or if
     // `out` is too small.
-    std::optional<std::size_t> decode(std::span<const std::uint8_t> code, std::span<char> out) const;
+    [[nodiscard]] std::optional<std::size_t> decode(std::span<const std::uint8_t> code, std::span<char> out) const;
 
-    std::size_t size() const { return count_; }
-    std::string_view symbol(std::size_t c) const { return {reinterpret_cast<const char*>(&bytes_[c]), length_[c]}; }
+    [[nodiscard]] std::size_t size() const { return count_; }
+    [[nodiscard]] std::string_view symbol(std::size_t c) const { return {reinterpret_cast<const char*>(&bytes_[c]), length_[c]}; }
 
 private:
     struct Symbol {

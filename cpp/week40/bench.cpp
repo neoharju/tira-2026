@@ -42,7 +42,13 @@ void write_profile(Profiler& profiler, const std::string& system) {
     std::string file = system + ".folded";
     std::ranges::replace(file, ':', '-');
     std::ofstream out(file);
-    for (const auto& [stack, count] : stacks) out << stack << ' ' << count << '\n';
+    if (!out) {
+        std::println(stderr, "warning: could not open {} for writing profile", file);
+    } else {
+        for (const auto& [stack, count] : stacks) out << stack << ' ' << count << '\n';
+        out.flush();
+        if (!out) std::println(stderr, "warning: failed to write profile to {}", file);
+    }
     std::print("{}  all stacks are in {}: open it in https://speedscope.app\n", profile_table(stacks), file);
 }
 
@@ -114,8 +120,8 @@ int main(int argc, char** argv) {
         const std::string_view w = a.word();
         if (w == "--rate") s.rate = a.number();
         else if (w == "--seconds") s.seconds = a.number();
-        else if (w == "--threads") s.threads = static_cast<int>(a.number());
-        else if (w == "--closed") s.closed = static_cast<int>(a.number());
+        else if (w == "--threads") s.threads = a.positive_int();
+        else if (w == "--closed") s.closed = a.positive_int();
         else if (w == "--use") s.use = true;
         else if (w == "--profile") {
             s.profile = a.text();

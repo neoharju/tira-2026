@@ -224,7 +224,11 @@ TEST_CASE("task6 insert") {
     };
     const auto random_pairs = [&](std::size_t n, std::uint32_t keys) {
         std::vector<Slot> pairs(n);
-        for (auto& p : pairs) p = make_slot(keys == 0 ? table_key(rng) : static_cast<std::uint32_t>(rng() % keys), static_cast<std::uint32_t>(rng()));
+        for (auto& p : pairs) {
+            const std::uint32_t k = keys == 0 ? table_key(rng) : static_cast<std::uint32_t>(rng() % keys);
+            const std::uint32_t v = static_cast<std::uint32_t>(rng());
+            p = make_slot(k, v);
+        }
         return pairs;
     };
     check(4, {{}, {make_slot(7, 7)}, {make_slot(7, 5), make_slot(8, 5)}, {make_slot(7, 6), make_slot(0, 0)}});
@@ -259,7 +263,11 @@ TEST_CASE("task7 find") {
     };
     const auto random_pairs = [&](std::size_t n) {
         std::vector<Slot> pairs(n);
-        for (auto& p : pairs) p = make_slot(table_key(rng), static_cast<std::uint32_t>(rng() % 1'000'000));
+        for (auto& p : pairs) {
+            const std::uint32_t k = table_key(rng);
+            const std::uint32_t v = static_cast<std::uint32_t>(rng() % 1'000'000);
+            p = make_slot(k, v);
+        }
         return pairs;
     };
     find(stream, tira::to_gpu(stream, std::vector<Slot>(4, empty)), {}, {});
@@ -300,7 +308,11 @@ TEST_CASE("task8 count_groups") {
         check(keys, 10);
         for (auto& k : keys) k %= 1000;  // few groups
         check(keys, 0);
-        for (auto& k : keys) k = static_cast<std::uint32_t>(rng() % (1 + rng() % (1 + rng() % 20'000))) << 12;  // some groups are much larger than others
+        for (auto& k : keys) {  // some groups are much larger than others
+            const std::uint64_t a = 1 + rng() % 20'000;
+            const std::uint64_t b = 1 + rng() % a;
+            k = static_cast<std::uint32_t>(rng() % b) << 12;
+        }
         check(keys, 5);
         check(Keys(n, 42), 1);  // one group
     }

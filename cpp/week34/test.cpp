@@ -189,7 +189,7 @@ TEST_CASE("task2: hex_decode finds each wrong character") {
                 ok = false;
                 FAIL_CHECK("the character with the value " << c << " at position " << pos << ": the result must be " << valid);
             } else if (valid) {
-                baseline::hex_decode(hex, want);
+                REQUIRE(baseline::hex_decode(hex, want));
                 if (!std::ranges::equal(got, want)) {
                     ok = false;
                     FAIL_CHECK("the character with the value " << c << " at position " << pos << " is decoded wrong");

@@ -7,7 +7,7 @@
 
 namespace w18 {
 
-std::size_t MinChildAvx512::min_child(const std::uint64_t* a, std::size_t h) {
+[[gnu::target("avx512f")]] std::size_t MinChildAvx512::min_child(const std::uint64_t* a, std::size_t h) {
     (void)a;
     return 8 * h + 1;  // TODO: this always returns the first child
 }

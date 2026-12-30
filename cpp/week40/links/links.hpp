@@ -9,6 +9,7 @@
 // an afternoon) to v5. Each version changes one thing, and the chapter tells why:
 //   diff links/v0_start.cpp links/v1_log.cpp
 #pragma once
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -61,19 +62,19 @@ struct LinkOptions : Options {
 // Link number i has the code code_of(seed, i), and no two numbers below
 // 10,000,000 have the same code. The address of a link follows from its code,
 // so a test can check each answer.
-std::string code_of(std::uint64_t seed, std::uint64_t i);
-std::string address_of(std::string_view code);
+[[nodiscard]] std::string code_of(std::uint64_t seed, std::uint64_t i);
+[[nodiscard]] std::string address_of(std::string_view code);
 
 // The versions of the chapter.
-std::unique_ptr<LinkService> links_v0(const LinkOptions& options);  // one lock around everything
-std::unique_ptr<LinkService> links_v1(const LinkOptions& options);  // the log is written by its own thread
-std::unique_ptr<LinkService> links_v2(const LinkOptions& options);  // a worker takes its share of what waits, not one request
-std::unique_ptr<LinkService> links_v3(const LinkOptions& options);  // 64 small locks in place of one
-std::unique_ptr<LinkService> links_v4(const LinkOptions& options);  // the page with the top ten is made in the background
-std::unique_ptr<LinkService> links_v5(const LinkOptions& options);  // the queue has a limit
+[[nodiscard]] std::unique_ptr<LinkService> links_v0(const LinkOptions& options);  // one lock around everything
+[[nodiscard]] std::unique_ptr<LinkService> links_v1(const LinkOptions& options);  // the log is written by its own thread
+[[nodiscard]] std::unique_ptr<LinkService> links_v2(const LinkOptions& options);  // a worker takes its share of what waits, not one request
+[[nodiscard]] std::unique_ptr<LinkService> links_v3(const LinkOptions& options);  // 64 small locks in place of one
+[[nodiscard]] std::unique_ptr<LinkService> links_v4(const LinkOptions& options);  // the page with the top ten is made in the background
+[[nodiscard]] std::unique_ptr<LinkService> links_v5(const LinkOptions& options);  // the queue has a limit
 
 using MakeLinks = std::unique_ptr<LinkService> (*)(const LinkOptions&);
-inline constexpr MakeLinks link_versions[] = {links_v0, links_v1, links_v2, links_v3, links_v4, links_v5};
+inline constexpr std::array<MakeLinks, 6> link_versions = {links_v0, links_v1, links_v2, links_v3, links_v4, links_v5};
 
 // Fills the requests of one run: 98 % opens, where few links get most of the
 // clicks (Zipf), 1 % opens of links that do not exist, 1 % new links, and one
@@ -84,6 +85,6 @@ std::vector<bool> ask_links(std::span<LinkRequest> requests, std::span<const std
                             std::uint64_t seed, std::uint64_t& created);
 
 // An empty string if all answers are right, or what is wrong with the first bad one.
-std::string check_links(std::span<const LinkRequest> requests, const std::vector<bool>& known);
+[[nodiscard]] std::string check_links(std::span<const LinkRequest> requests, const std::vector<bool>& known);
 
 }  // namespace w40

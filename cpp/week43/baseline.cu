@@ -33,10 +33,10 @@ __global__ void zeros_kernel(span<const std::uint32_t> keys, int bit, span<std::
 }
 
 // The keys with a 0 go to the front, and the others behind them. places[i] is the number of keys with a 0 before key i.
-__global__ void split_kernel(span<const std::uint32_t> keys, int bit, span<const std::uint32_t> places, span<const std::uint32_t> zeros, span<std::uint32_t> out) {
+__global__ void split_kernel(span<const std::uint32_t> keys, span<const std::uint32_t> places, span<const std::uint32_t> zeros, span<std::uint32_t> out) {
     const auto i = cuda::gpu_thread.rank(cuda::grid);
     if (i >= keys.size()) return;
-    const std::size_t all_zeros = places.back() + zeros.back();
+    const std::size_t all_zeros = std::size_t{places.back()} + zeros.back();
     out[zeros[i] ? places[i] : all_zeros + i - places[i]] = keys[i];
 }
 
@@ -46,7 +46,7 @@ __global__ void tiles_kernel(span<const std::uint32_t> in, int shift, span<std::
     __shared__ std::uint32_t copy[2][tile_size];
     __shared__ int sums[2][threads];
     const int t = cuda::gpu_thread.rank(cuda::block);
-    const std::size_t first = cuda::block.rank(cuda::grid) * tile_size;
+    const std::size_t first = static_cast<std::size_t>(cuda::block.rank(cuda::grid)) * tile_size;
     const int n = static_cast<int>(cuda::std::min<std::size_t>(tile_size, in.size() - first));
     for (int i = t; i < n; i += threads) copy[0][i] = in[first + i];
     const int from = cuda::std::min(t * per_thread, n), to = cuda::std::min(from + per_thread, n);
@@ -131,14 +131,14 @@ void sort_by_digit(cuda::stream_ref stream, span<const std::uint32_t> in, int di
         const span<std::uint32_t> next = round % 2 == 0 ? span<std::uint32_t>(other) : out;
         cuda::launch(stream, config, zeros_kernel, now, bit, zeros);
         check(cub::DeviceScan::ExclusiveSum(zeros.data(), places.data(), in.size(), stream));
-        cuda::launch(stream, config, split_kernel, now, bit, places, zeros, next);
+        cuda::launch(stream, config, split_kernel, now, places, zeros, next);
         now = next;
     }
 }
 
 void sort_tiles(cuda::stream_ref stream, span<const std::uint32_t> in, int digit, span<std::uint32_t> out) {
     if (in.empty()) return;
-    const int blocks = static_cast<int>((in.size() + tile_size - 1) / tile_size);
+    const auto blocks = static_cast<unsigned int>((in.size() + tile_size - 1) / tile_size);
     cuda::launch(stream, cuda::make_config(cuda::block_dims<256>(), cuda::grid_dims(blocks)), tiles_kernel, in, 8 * digit, out);
 }
 
@@ -161,14 +161,17 @@ std::size_t count_groups(cuda::stream_ref stream, span<const std::uint32_t> keys
     if (keys.empty()) return 0;
     auto sorted = memory(stream, keys.size());
     check(cub::DeviceRadixSort::SortKeys(keys.data(), sorted.data(), keys.size(), 0, 32, stream.get()));
-    auto different = memory(stream, groups.size()), counts = memory(stream, groups.size());
+    const std::size_t cap = std::min(keys.size(), groups.size());
+    auto different = memory(stream, cap), counts = memory(stream, cap);
     auto size = cuda::make_device_buffer<std::int64_t>(stream, stream.device(), 1, cuda::no_init);
     check(cub::DeviceRunLengthEncode::Encode(sorted.data(), different.data(), counts.data(), size.data(), static_cast<std::int64_t>(keys.size()), stream));
     std::int64_t n = 0;
     cuda::copy_bytes(stream, size, span<std::int64_t>(&n, 1));
     stream.sync();
-    cuda::launch(stream, cuda::distribute<256>(static_cast<std::size_t>(n)), pair_kernel, different, counts, groups.first(static_cast<std::size_t>(n)));
-    stream.sync();
+    if (n > 0) {
+        cuda::launch(stream, cuda::distribute<256>(static_cast<std::size_t>(n)), pair_kernel, different, counts, groups.first(static_cast<std::size_t>(n)));
+        stream.sync();
+    }
     return static_cast<std::size_t>(n);
 }
 

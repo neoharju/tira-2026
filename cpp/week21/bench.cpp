@@ -5,12 +5,22 @@
 // The goals were calibrated with GCC 16 on a 4-core machine with AVX-512.
 #include <omp.h>
 
+#include <array>
+
 #include "tasks.hpp"
 #include "tira.hpp"
 
 using namespace w21;
 
 namespace {
+
+struct ScopedOmpThreads {
+    int saved;
+    explicit ScopedOmpThreads(int n) : saved(omp_get_max_threads()) { omp_set_num_threads(n); }
+    ~ScopedOmpThreads() { omp_set_num_threads(saved); }
+    ScopedOmpThreads(const ScopedOmpThreads&) = delete;
+    ScopedOmpThreads& operator=(const ScopedOmpThreads&) = delete;
+};
 
 // For building the index: 20,000 generated documents of 40-400 tokens
 // (4.4 million tokens).
@@ -159,7 +169,7 @@ bool bench_simd() {
     }
     // Each pair of lists has its own output. The check compares all outputs after the round.
     std::vector<std::vector<std::uint32_t>> w(2, std::vector<std::uint32_t>((1 << 20) + 8)), g = w;
-    std::size_t kw[2]{}, kg[2]{};
+    std::array<std::size_t, 2> kw{}, kg{};
     auto t = tira::compare_fresh(
         [&](std::uint64_t seed) { lists = make(seed); },
         [&] { for (std::size_t i = 0; i < 2; ++i) kw[i] = baseline::intersect_scalar(lists[i].first, lists[i].second, w[i].data()); },
@@ -195,15 +205,13 @@ bool bench_varint() {  // no goal: the size of the index, and the speed of decod
 bool bench_parallel() {
     const std::string_view task = "task8 parallel index";
     if (build_index_parallel(docs()) != index()) return wrong(task, "the index is not the baseline's");
-    const int all = omp_get_max_threads();
     std::vector<std::string> d;  // Each round has new documents.
     Index want, got;
     auto t = tira::compare_fresh(
         [&](std::uint64_t seed) { d = generate_documents(20000, seed); },
         [&] {  // your build_index_parallel on one thread
-            omp_set_num_threads(1);
+            ScopedOmpThreads one(1);
             want = build_index_parallel(d);
-            omp_set_num_threads(all);
         },
         [&] { got = build_index_parallel(d); }, [&] { return got == want; }, 5, 218);
     return tira::report(task, t, 2.2);

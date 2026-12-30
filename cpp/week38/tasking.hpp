@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <numeric>
 #include <utility>
 #include <vector>
@@ -22,10 +23,22 @@ public:
     // group, so a thread can be waiting for exactly this (Scheduler::wait). Do not
     // touch the task or its group after this call: both can be gone.
     bool run() {
-        work();
         std::atomic<std::uint32_t>& open = open_;
-        delete this;
-        return open.fetch_sub(1, std::memory_order_acq_rel) == 1;
+        bool is_last = false;
+        {
+            std::unique_ptr<Task> self(this);
+            struct Finish {
+                std::unique_ptr<Task>& task;
+                std::atomic<std::uint32_t>& open_count;
+                bool& last_done;
+                ~Finish() {
+                    task.reset();
+                    last_done = open_count.fetch_sub(1, std::memory_order_acq_rel) == 1;
+                }
+            } finish{self, open, is_last};
+            work();
+        }
+        return is_last;
     }
 
 protected:
@@ -91,14 +104,14 @@ struct RandomTree {
         std::uint64_t id;
         int children;
     };
-    Node root() const { return {hash(seed), top}; }
-    Node child(const Node& parent, int i) const {
+    [[nodiscard]] Node root() const { return {hash(seed), top}; }
+    [[nodiscard]] Node child(const Node& parent, int i) const {
         std::uint64_t id = parent.id ^ static_cast<std::uint64_t>(i + 1);
         for (int r = 0; r < work; ++r) id = hash(id);
         return {id, static_cast<double>(id >> 11) * 0x1p-53 < branching / 8 ? 8 : 0};
     }
 
-    static std::uint64_t hash(std::uint64_t x) {
+    [[nodiscard]] static std::uint64_t hash(std::uint64_t x) {
         x += 0x9E3779B97F4A7C15ULL;
         x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
         x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
@@ -107,7 +120,7 @@ struct RandomTree {
 };
 
 // The number of nodes in the subtree of `node`, on one thread.
-inline std::uint64_t count_nodes(const RandomTree& tree, RandomTree::Node node) {
+[[nodiscard]] inline std::uint64_t count_nodes(const RandomTree& tree, RandomTree::Node node) {
     std::uint64_t count = 0;
     std::vector<RandomTree::Node> open = {node};
     while (!open.empty()) {
@@ -121,7 +134,7 @@ inline std::uint64_t count_nodes(const RandomTree& tree, RandomTree::Node node) 
 
 // The same with a task for each node. Call it in scheduler.run().
 template <class S>
-std::uint64_t count_nodes(S& scheduler, const RandomTree& tree, RandomTree::Node node) {
+[[nodiscard]] std::uint64_t count_nodes(S& scheduler, const RandomTree& tree, RandomTree::Node node) {
     if (node.children == 0) return 1;
     const auto children = static_cast<std::size_t>(node.children);
     std::array<std::uint64_t, 8> few{};

@@ -15,8 +15,8 @@ std::vector<Dist> distances_from(const Graph& g, Node source) {
         Node u = key_node(key);
         if (key_dist(key) != dist[u]) continue;
         for (std::uint32_t e = g.offset[u]; e < g.offset[u + 1]; ++e) {
-            Dist d = dist[u] + g.weight[e];
-            if (d < dist[g.target[e]]) dist[g.target[e]] = d, heap.push(make_key(d, g.target[e]));
+            std::uint64_t d = std::uint64_t{dist[u]} + g.weight[e];
+            if (d < dist[g.target[e]]) dist[g.target[e]] = static_cast<Dist>(d), heap.push(make_key(static_cast<Dist>(d), g.target[e]));
         }
     }
     return dist;
@@ -33,8 +33,8 @@ Dist dijkstra(const Graph& g, Node source, Node target) {
         if (key_dist(key) != dist[u]) continue;
         if (u == target) break;
         for (std::uint32_t e = g.offset[u]; e < g.offset[u + 1]; ++e) {
-            Dist d = dist[u] + g.weight[e];
-            if (d < dist[g.target[e]]) dist[g.target[e]] = d, heap.push(make_key(d, g.target[e]));
+            std::uint64_t d = std::uint64_t{dist[u]} + g.weight[e];
+            if (d < dist[g.target[e]]) dist[g.target[e]] = static_cast<Dist>(d), heap.push(make_key(static_cast<Dist>(d), g.target[e]));
         }
     }
     return dist[target];
@@ -57,8 +57,8 @@ public:
             if (key_dist(key) != dist_[u]) continue;
             for (Arc a : g.out[u]) {
                 if (a.node == avoid || (!skip.empty() && skip[a.node])) continue;
-                Dist d = dist_[u] + a.weight;
-                if (d < dist_[a.node]) dist_[a.node] = d, heap.push(make_key(d, a.node));
+                std::uint64_t d = std::uint64_t{dist_[u]} + a.weight;
+                if (d < dist_[a.node]) dist_[a.node] = static_cast<Dist>(d), heap.push(make_key(static_cast<Dist>(d), a.node));
             }
         }
     }
@@ -70,15 +70,19 @@ private:
 }  // namespace
 
 std::vector<Shortcut> shortcuts_for(const DynGraph& g, Node v, std::span<const std::uint8_t> skip) {
-    SimpleWitness ws(static_cast<Node>(g.out.size()));
     std::vector<Shortcut> result;
+    if (g.out[v].empty() || g.in[v].empty()) return result;
+    SimpleWitness ws(static_cast<Node>(g.out.size()));
     Dist max_out = 0;
     for (Arc b : g.out[v]) max_out = std::max(max_out, b.weight);
     for (Arc a : g.in[v]) {
-        ws.run(g, a.node, v, skip, a.weight + max_out);
-        for (Arc b : g.out[v])
-            if (b.node != a.node && ws.dist(b.node) > a.weight + b.weight)
-                result.push_back({a.node, b.node, a.weight + b.weight, v});
+        const std::uint64_t limit = std::uint64_t{a.weight} + max_out;
+        ws.run(g, a.node, v, skip, static_cast<Dist>(std::min<std::uint64_t>(limit, INF - 1)));
+        for (Arc b : g.out[v]) {
+            const std::uint64_t through = std::uint64_t{a.weight} + b.weight;
+            if (b.node != a.node && ws.dist(b.node) > through)
+                result.push_back({a.node, b.node, static_cast<Dist>(through), v});
+        }
     }
     return result;
 }
@@ -143,6 +147,7 @@ std::vector<Node> node_order(const Graph& g) {
     // witness, which only makes the estimate a bit too high.
     auto shortcuts = [&](Node v) {
         std::vector<Shortcut> result;
+        if (d.out[v].empty() || d.in[v].empty()) return result;
         Dist max_out = 0;
         for (Arc b : d.out[v]) max_out = std::max(max_out, b.weight);
         for (Arc a : d.in[v]) {
@@ -151,20 +156,24 @@ std::vector<Node> node_order(const Graph& g) {
             dist[a.node] = 0;
             StdHeap heap;
             heap.push(make_key(0, a.node));
-            for (int settled = 0; !heap.empty() && settled < 50 && key_dist(heap.top()) <= a.weight + max_out;) {
+            const std::uint64_t limit = std::uint64_t{a.weight} + max_out;
+            for (int settled = 0; !heap.empty() && settled < 50 && key_dist(heap.top()) <= limit;) {
                 std::uint64_t key = heap.pop();
                 Node u = key_node(key);
                 if (key_dist(key) != dist[u]) continue;
                 ++settled;
                 for (Arc e : d.out[u]) {
-                    if (e.node == v || dist[u] + e.weight >= dist[e.node]) continue;
+                    const std::uint64_t nd = std::uint64_t{dist[u]} + e.weight;
+                    if (e.node == v || nd >= dist[e.node]) continue;
                     if (dist[e.node] == INF) touched.push_back(e.node);
-                    dist[e.node] = dist[u] + e.weight;
+                    dist[e.node] = static_cast<Dist>(nd);
                     heap.push(make_key(dist[e.node], e.node));
                 }
             }
-            for (Arc b : d.out[v])
-                if (b.node != a.node && dist[b.node] > a.weight + b.weight) result.push_back({a.node, b.node, a.weight + b.weight, v});
+            for (Arc b : d.out[v]) {
+                const std::uint64_t through = std::uint64_t{a.weight} + b.weight;
+                if (b.node != a.node && dist[b.node] > through) result.push_back({a.node, b.node, static_cast<Dist>(through), v});
+            }
         }
         return result;
     };

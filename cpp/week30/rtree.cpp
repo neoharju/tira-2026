@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
@@ -42,6 +43,7 @@ void validate(const RTree& t, std::span<const Point> points) {
     }
     if (t.height < 1 || t.nodes.empty() || t.root != t.nodes.size() - 1) broken("the root is not the last node, or the height is wrong");
     std::vector<int> seen(points.size(), 0);
+    std::vector<int> node_seen(t.nodes.size(), 0);
     std::size_t entries = points.size();  // the entries of the level being checked
     std::size_t first = 0;                // its first node
     for (int level = 0; level < t.height; ++level) {
@@ -56,7 +58,8 @@ void validate(const RTree& t, std::span<const Point> points) {
             if (n.count < 1 || n.count > fanout) broken(where + " has a wrong count");
             slots += n.count;
             for (unsigned i = n.count; i < fanout; ++i)
-                if (n.min_x[i] != inf || n.min_y[i] != inf || n.max_x[i] != -inf || n.max_y[i] != -inf) broken(where + ": an unused slot does not have the empty box");
+                if (!std::isnan(n.min_x[i]) || !std::isnan(n.min_y[i]) || !std::isnan(n.max_x[i]) || !std::isnan(n.max_y[i]))
+                    broken(where + ": an unused slot does not have the empty box (quiet NaN)");
             for (unsigned i = 0; i < n.count; ++i) {
                 const std::uint32_t c = n.child[i];
                 if (level == 0) {
@@ -65,6 +68,7 @@ void validate(const RTree& t, std::span<const Point> points) {
                     if (!same(slot_box(n, i), want)) broken(where + ": the box of point " + std::to_string(c) + " is not the point");
                 } else {
                     if (c < first - entries || c >= first || t.nodes[c].level != level - 1) broken(where + ": a child is not a node of the level below");
+                    if (node_seen[c]++) broken(where + ": child node " + std::to_string(c) + " is referenced more than once");
                     if (!same(slot_box(n, i), union_of(t.nodes[c]))) broken(where + ": the box of child " + std::to_string(c) + " is not the union of its slots");
                 }
             }
@@ -74,6 +78,30 @@ void validate(const RTree& t, std::span<const Point> points) {
         entries = count;
     }
     if (first != t.nodes.size()) broken("there are more nodes than the levels need");
+    // Verify DFS reachability and uniqueness of every node from the root.
+    std::vector<int> reached(t.nodes.size(), 0);
+    std::vector<std::uint32_t> stack{t.root};
+    std::size_t reached_points = 0;
+    while (!stack.empty()) {
+        const std::uint32_t idx = stack.back();
+        stack.pop_back();
+        if (idx >= t.nodes.size() || reached[idx]++)
+            broken("node " + std::to_string(idx) + " is out of range or reached more than once from the root");
+        const Node& n = t.nodes[idx];
+        if (n.level == 0) {
+            reached_points += n.count;
+        } else {
+            for (unsigned i = 0; i < n.count; ++i) {
+                const std::uint32_t c = n.child[i];
+                if (c >= t.nodes.size() || t.nodes[c].level != n.level - 1)
+                    broken("node " + std::to_string(idx) + ": child " + std::to_string(c) + " is not on the level below");
+                stack.push_back(c);
+            }
+        }
+    }
+    for (std::size_t j = 0; j < t.nodes.size(); ++j)
+        if (reached[j] != 1) broken("node " + std::to_string(j) + " is not reachable from the root");
+    if (reached_points != points.size()) broken("DFS from the root did not reach every point");
 }
 
 RTree pack(std::span<const Point> points, std::span<const std::uint32_t> order) {
@@ -87,7 +115,7 @@ RTree pack(std::span<const Point> points, std::span<const std::uint32_t> order) 
             Node n;
             for (unsigned i = 0; i < fanout; ++i) {
                 const bool used = run + i < entries.size();
-                const Rect b = used ? entries[run + i].box : Rect{inf, inf, -inf, -inf};
+                const Rect b = used ? entries[run + i].box : empty_box;
                 n.min_x[i] = b.min_x;
                 n.min_y[i] = b.min_y;
                 n.max_x[i] = b.max_x;
@@ -140,16 +168,19 @@ std::uint64_t tree_hash(const RTree& t) {
         h *= 1099511628211ULL;
         h ^= h >> 29;
     };
+    auto coord = [](float v) {
+        return std::isnan(v) ? std::bit_cast<std::uint32_t>(empty_coord) : std::bit_cast<std::uint32_t>(v);
+    };
     mix(t.root);
     mix(static_cast<std::uint64_t>(t.height));
     for (const Node& n : t.nodes) {
         mix(n.count);
         mix(n.level);
         for (unsigned i = 0; i < fanout; ++i) {
-            mix(std::bit_cast<std::uint32_t>(n.min_x[i]));
-            mix(std::bit_cast<std::uint32_t>(n.min_y[i]));
-            mix(std::bit_cast<std::uint32_t>(n.max_x[i]));
-            mix(std::bit_cast<std::uint32_t>(n.max_y[i]));
+            mix(coord(n.min_x[i]));
+            mix(coord(n.min_y[i]));
+            mix(coord(n.max_x[i]));
+            mix(coord(n.max_y[i]));
             mix(i < n.count ? n.child[i] : 0);
         }
     }

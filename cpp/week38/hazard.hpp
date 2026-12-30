@@ -37,6 +37,7 @@ public:
             T* p = source.load(std::memory_order_relaxed);
             for (;;) {
                 hazard_.store(p, std::memory_order_release);
+                if (p == nullptr) return nullptr;  // nothing to protect, so no fence or reload needed
                 Env::fence(std::memory_order_seq_cst);  // first the warning, then a second look
                 T* const now = source.load(std::memory_order_acquire);  // synchronize with the publisher's release store before reading *now
                 if (now == p) return p;  // the node was still in the structure when everybody could see our warning

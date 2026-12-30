@@ -1,5 +1,6 @@
 // Simple versions of the week 36 tasks.
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <utility>
 
@@ -38,13 +39,13 @@ bool add_checked(std::span<const std::int32_t> a, std::span<const std::uint8_t> 
 std::vector<Group2> group_by2(std::span<const std::int32_t> a, std::span<const std::int32_t> b, std::span<const std::int32_t> v) {
     GroupTable table;  // std::unordered_map
     std::vector<std::int64_t> count, sum;
-    std::uint64_t keys[batch_size];
-    std::uint32_t ids[batch_size];
+    std::array<std::uint64_t, batch_size> keys{};
+    std::array<std::uint32_t, batch_size> ids{};
     for (std::size_t start = 0; start < a.size(); start += batch_size) {
         const std::size_t len = std::min(batch_size, a.size() - start);
         for (std::size_t i = 0; i < len; ++i)
             keys[i] = std::uint64_t{static_cast<std::uint32_t>(a[start + i])} << 32 | static_cast<std::uint32_t>(b[start + i]);
-        table.find_or_insert(std::span(keys, len), std::span(ids, len));
+        table.find_or_insert(std::span(keys).first(len), std::span(ids).first(len));
         count.resize(table.size());
         sum.resize(table.size());
         for (std::size_t i = 0; i < len; ++i) {
@@ -104,9 +105,9 @@ std::vector<Group> group_by(std::span<const std::uint64_t> keys, std::span<const
                             std::int32_t lo, std::int32_t hi) {
     w36::GroupTable table;  // your table of task 4, not the one of baseline.hpp
     std::vector<std::int64_t> count, sum;
-    std::uint16_t sel[batch_size];
-    std::uint64_t batch_keys[batch_size];
-    std::uint32_t ids[batch_size];
+    std::array<std::uint16_t, batch_size> sel{};
+    std::array<std::uint64_t, batch_size> batch_keys{};
+    std::array<std::uint32_t, batch_size> ids{};
     for (std::size_t start = 0; start < keys.size(); start += batch_size) {
         const std::size_t len = std::min(batch_size, keys.size() - start);
         // The filter without a branch (task 1).
@@ -117,7 +118,7 @@ std::vector<Group> group_by(std::span<const std::uint64_t> keys, std::span<const
             n += (v >= lo) & (v < hi);
         }
         for (std::size_t j = 0; j < n; ++j) batch_keys[j] = keys[start + sel[j]];
-        table.find_or_insert(std::span(batch_keys, n), std::span(ids, n));
+        table.find_or_insert(std::span(batch_keys).first(n), std::span(ids).first(n));
         count.resize(table.size());
         sum.resize(table.size());
         for (std::size_t j = 0; j < n; ++j) {

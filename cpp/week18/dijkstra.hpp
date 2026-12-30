@@ -41,7 +41,7 @@ std::vector<Node> settle_order(const Graph& g, Node source, Heap& heap, std::vec
 // workspace.hpp) and `heap` the keys; both are reused between queries.
 // Returns the distance, or INF if target cannot be reached.
 template <class Workspace, class Heap>
-Dist query(const Graph& g, Node source, Node target, Workspace& ws, Heap& heap) {
+[[nodiscard]] Dist query(const Graph& g, Node source, Node target, Workspace& ws, Heap& heap) {
     ws.begin_query();
     heap.clear();
     (void)g;  // TODO

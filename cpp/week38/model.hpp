@@ -179,6 +179,21 @@ constexpr Order failure_order(Order order) {
     return order == Order::acq_rel ? Order::acquire : order == Order::release ? Order::relaxed : order;
 }
 
+constexpr int load_strength(Order order) {
+    switch (order) {
+        case Order::relaxed: return 0;
+        case Order::consume: return 1;
+        case Order::acquire: return 2;
+        case Order::seq_cst: return 3;
+        default: return 0;
+    }
+}
+
+constexpr Order weaken_failure(Order failure, Order success) {
+    const Order cap = failure_order(success);
+    return load_strength(cap) < load_strength(failure) ? cap : failure;
+}
+
 }  // namespace detail
 }  // namespace model
 

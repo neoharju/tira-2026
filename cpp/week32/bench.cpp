@@ -114,8 +114,8 @@ bool bench3() {
     }
     std::vector<double> a, b;
     for (int r = 0; r < 3; ++r) a.push_back(run(false)), b.push_back(run(true));
-    std::println("{:<34} {} threads, 1M new keys in a tree of 1M: one lock {:.0f} ms, insert_optimistic {:.0f} ms (no goal: the tests are the goal)", task, T,
-                 median(a) * 1e3, median(b) * 1e3);
+    std::println("{:<34} {} threads, {} new keys in a tree of 1M: one lock {:.0f} ms, insert_optimistic {:.0f} ms (no goal: the tests are the goal)", task, T,
+                 new_keys.size(), median(a) * 1e3, median(b) * 1e3);
     return true;
 }
 

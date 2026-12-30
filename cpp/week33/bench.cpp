@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <random>
 
 #include "machine.hpp"
@@ -224,23 +225,24 @@ bool bench_transpose8() {
     // 32 blocks: 8 KB of input and 8 KB of output, in the L1 cache.
     const std::size_t blocks = 32;
     const int passes = 8000;
-    std::vector<float> in, want(64 * blocks), got(64 * blocks);
+    std::vector<float> in_a, in_b, want(64 * blocks), got(64 * blocks);
     auto t = tira::compare_fresh(
         [&](std::uint64_t seed) {
             Random rng(seed);
-            in.resize(64 * blocks);
-            for (float& v : in) v = static_cast<float>(rng() % 65536);
+            in_a.resize(64 * blocks);
+            for (float& v : in_a) v = static_cast<float>(rng() % 65536);
+            in_b = in_a;
         },
         [&] {
             for (int p = 0; p < passes; ++p) {
-                in[static_cast<std::size_t>(p) * 29 % in.size()] = static_cast<float>(p);
-                for (std::size_t b = 0; b < blocks; ++b) baseline::transpose8(in.data() + 64 * b, 8, want.data() + 64 * b, 8);
+                in_a[static_cast<std::size_t>(p) * 29 % in_a.size()] = static_cast<float>(p);
+                for (std::size_t b = 0; b < blocks; ++b) baseline::transpose8(in_a.data() + 64 * b, 8, want.data() + 64 * b, 8);
             }
         },
         [&] {
             for (int p = 0; p < passes; ++p) {
-                in[static_cast<std::size_t>(p) * 29 % in.size()] = static_cast<float>(p);
-                for (std::size_t b = 0; b < blocks; ++b) transpose8(in.data() + 64 * b, 8, got.data() + 64 * b, 8);
+                in_b[static_cast<std::size_t>(p) * 29 % in_b.size()] = static_cast<float>(p);
+                for (std::size_t b = 0; b < blocks; ++b) transpose8(in_b.data() + 64 * b, 8, got.data() + 64 * b, 8);
             }
         },
         [&] { return got == want; }, 9, 334);
@@ -314,8 +316,10 @@ bool bench_builds() {
 // ---------------------------------------------------------------- Task 8
 
 // The fastest that this machine can compute: each thread does fused
-// multiply-adds on 8 registers that do not depend on each other. Returns the
-// floating-point operations in a second (an FMA of 8 floats counts as 16).
+// multiply-adds on 12 independent registers (enough to saturate dual-port
+// 4- or 5-cycle FMA pipelines without spilling YMM registers). Distinct seeds
+// and increments prevent the compiler's GVN from collapsing the chains into one.
+// Returns the floating-point operations in a second (an FMA of 8 floats counts as 16).
 double peak_flops() {
     const std::uint64_t rounds = 4'000'000;
     double best = 0;
@@ -323,18 +327,32 @@ double peak_flops() {
         const double seconds = tira::seconds([&] {
 #pragma omp parallel
             {
-                const __m256 a = _mm256_set1_ps(0.999999f), b = _mm256_set1_ps(1e-7f);
-                __m256 r0 = _mm256_set1_ps(1), r1 = r0, r2 = r0, r3 = r0, r4 = r0, r5 = r0, r6 = r0, r7 = r0;
+                const __m256 a = _mm256_set1_ps(0.999999f);
+                const __m256 b0 = _mm256_set1_ps(1e-7f), b1 = _mm256_set1_ps(2e-7f);
+                __m256 r0 = _mm256_set1_ps(1.0f), r1 = _mm256_set1_ps(2.0f), r2 = _mm256_set1_ps(3.0f), r3 = _mm256_set1_ps(4.0f);
+                __m256 r4 = _mm256_set1_ps(5.0f), r5 = _mm256_set1_ps(6.0f), r6 = _mm256_set1_ps(7.0f), r7 = _mm256_set1_ps(8.0f);
+                __m256 r8 = _mm256_set1_ps(9.0f), r9 = _mm256_set1_ps(10.0f), r10 = _mm256_set1_ps(11.0f), r11 = _mm256_set1_ps(12.0f);
                 for (std::uint64_t i = 0; i < rounds; ++i) {
-                    r0 = _mm256_fmadd_ps(r0, a, b), r1 = _mm256_fmadd_ps(r1, a, b), r2 = _mm256_fmadd_ps(r2, a, b);
-                    r3 = _mm256_fmadd_ps(r3, a, b), r4 = _mm256_fmadd_ps(r4, a, b), r5 = _mm256_fmadd_ps(r5, a, b);
-                    r6 = _mm256_fmadd_ps(r6, a, b), r7 = _mm256_fmadd_ps(r7, a, b);
+                    r0 = _mm256_fmadd_ps(r0, a, b0);
+                    r1 = _mm256_fmadd_ps(r1, a, b1);
+                    r2 = _mm256_fmadd_ps(r2, a, b0);
+                    r3 = _mm256_fmadd_ps(r3, a, b1);
+                    r4 = _mm256_fmadd_ps(r4, a, b0);
+                    r5 = _mm256_fmadd_ps(r5, a, b1);
+                    r6 = _mm256_fmadd_ps(r6, a, b0);
+                    r7 = _mm256_fmadd_ps(r7, a, b1);
+                    r8 = _mm256_fmadd_ps(r8, a, b0);
+                    r9 = _mm256_fmadd_ps(r9, a, b1);
+                    r10 = _mm256_fmadd_ps(r10, a, b0);
+                    r11 = _mm256_fmadd_ps(r11, a, b1);
                 }
-                tira::keep(_mm256_add_ps(_mm256_add_ps(_mm256_add_ps(r0, r1), _mm256_add_ps(r2, r3)),
-                                         _mm256_add_ps(_mm256_add_ps(r4, r5), _mm256_add_ps(r6, r7))));
+                const __m256 s0 = _mm256_add_ps(_mm256_add_ps(r0, r1), _mm256_add_ps(r2, r3));
+                const __m256 s1 = _mm256_add_ps(_mm256_add_ps(r4, r5), _mm256_add_ps(r6, r7));
+                const __m256 s2 = _mm256_add_ps(_mm256_add_ps(r8, r9), _mm256_add_ps(r10, r11));
+                tira::keep(_mm256_add_ps(_mm256_add_ps(s0, s1), s2));
             }
         });
-        best = std::max(best, static_cast<double>(rounds) * 8 * 16 * tira::threads() / seconds);
+        best = std::max(best, static_cast<double>(rounds) * 12 * 16 * tira::threads() / seconds);
     }
     return best;
 }
@@ -363,56 +381,69 @@ bool bench_poly() {
     // L2 cache of its core, so the computation is the limit, not the memory.
     const std::size_t n = std::size_t{1} << 18;
     const int passes = 24;
-    std::vector<float> x, coeff, want(n), got(n);
+    std::vector<float> x_a, x_b, coeff, want(n), got(n);
     auto t = tira::compare_fresh(
         [&](std::uint64_t seed) {
             Random rng(seed);
-            x.resize(n);
-            for (float& v : x) v = static_cast<float>(rng() % 20001) / 10000.0f - 1.0f;  // -1 ... 1
+            x_a.resize(n);
+            for (float& v : x_a) v = static_cast<float>(rng() % 20001) / 10000.0f - 1.0f;  // -1 ... 1
+            x_b = x_a;
             coeff.resize(65);
             for (float& c : coeff) c = static_cast<float>(rng() % 2001) / 1000.0f - 1.0f;
         },
         [&] {
             for (int p = 0; p < passes; ++p) {
-                x[static_cast<std::size_t>(p) * 4099 % n] = 0.5f;  // another input for each pass
-                baseline::poly_eval(x, coeff, want);
+                x_a[static_cast<std::size_t>(p) * 4099 % n] = static_cast<float>(p % 17) * 0.05f - 0.4f;  // another input for each pass
+                baseline::poly_eval(x_a, coeff, want);
             }
         },
         [&] {
             for (int p = 0; p < passes; ++p) {
-                x[static_cast<std::size_t>(p) * 4099 % n] = 0.5f;
-                poly_eval(x, coeff, got);
+                x_b[static_cast<std::size_t>(p) * 4099 % n] = static_cast<float>(p % 17) * 0.05f - 0.4f;
+                poly_eval(x_b, coeff, got);
             }
         },
         [&] { return std::memcmp(got.data(), want.data(), n * sizeof(float)) == 0; }, 9, 338);
     const bool ok = tira::report(task, t, 42);
 
     // The position on the roofline (no goal): 256 MB of input and of output, more than the caches.
+    // Parallel first-touch places each thread's static slice on its local NUMA node.
     const std::size_t big = std::size_t{1} << 26;
-    std::vector<float> bx(big), bo(big);
-    Random rng(tira::round_seed(339, 0));
-    for (float& v : bx) v = static_cast<float>(rng() % 20001) / 10000.0f - 1.0f;
+    auto bx_mem = std::make_unique_for_overwrite<float[]>(big);
+    auto bo_mem = std::make_unique_for_overwrite<float[]>(big);
+    std::span<float> bx(bx_mem.get(), big), bo(bo_mem.get(), big);
+    const std::uint64_t base_seed = tira::round_seed(339, 0);
+#pragma omp parallel
+    {
+        Random trng(base_seed + static_cast<std::uint64_t>(omp_get_thread_num()));
+#pragma omp for schedule(static)
+        for (std::size_t i = 0; i < big; ++i) {
+            bx[i] = static_cast<float>(trng() % 20001) / 10000.0f - 1.0f;
+            bo[i] = 0.0f;
+        }
+    }
     const double peak = peak_flops();
-    double memory = memory_bytes_per_second(bx, bo);
+    // Measure DRAM bandwidth directly from the write-allocate copy (12 B/value).
+    // Do not fold poly_eval's time into `memory` at 12 B/value: non-temporal stores
+    // (_mm256_stream_ps) bypass write-allocate and transfer only 8 B/value.
+    const double memory = memory_bytes_per_second(bx, bo);
     const std::array<std::size_t, 7> degrees = {1, 2, 4, 8, 16, 32, 64};
-    std::array<double, 7> seconds;
+    std::array<double, 7> seconds{};
     for (std::size_t d = 0; d < degrees.size(); ++d) {
         const std::vector<float> c(degrees[d] + 1, 0.5f);
         seconds[d] = 1e9;
         for (int rep = 0; rep < 5; ++rep) seconds[d] = std::min(seconds[d], tira::seconds([&] { poly_eval(bx, c, bo); }));
-        // The memory is at least as fast as this run shows (12 bytes move for each value).
-        memory = std::max(memory, 12.0 * static_cast<double>(big) / seconds[d]);
     }
-    std::println("      the roofline of this machine with {} threads: about {:.0f} GFLOP/s, and about {:.0f} GB/s of memory",
+    std::println("      the roofline of this machine with {} threads: about {:.0f} GFLOP/s, and about {:.0f} GB/s of memory (12 B/value write-allocate)",
                  tira::threads(), peak / 1e9, memory / 1e9);
     for (std::size_t d = 0; d < degrees.size(); ++d) {
-        const double intensity = 2.0 * static_cast<double>(degrees[d]) / 12;  // operations for each byte that moves
+        const double intensity = 2.0 * static_cast<double>(degrees[d]) / 12;  // operations for each byte that moves (write-allocate)
         const double flops = 2.0 * static_cast<double>(degrees[d]) * static_cast<double>(big) / seconds[d];
         const double roof = std::min(peak, intensity * memory);
         std::println("      degree {:>2}: {:5.2f} operations for each byte, {:6.1f} GFLOP/s, {:3.0f}% of the roof ({})", degrees[d],
                      intensity, flops / 1e9, 100 * flops / roof, peak < intensity * memory ? "the computation" : "the memory");
     }
-    std::println("      (the roofline has no goal)");
+    std::println("      (the roofline has no goal; non-temporal streaming stores move 8 B/value and can exceed the 12 B/value memory roof)");
     return ok;
 }
 

@@ -5,12 +5,12 @@
 
 namespace w39 {
 
-Frames::Frames(std::size_t count) : memory_(static_cast<std::byte*>(os::map(count * page_bytes))), entries_(count) {
+Frames::Frames(std::size_t count) : memory_(count * page_bytes), entries_(count) {
     table_.reserve(count);
     for (std::size_t f = count; f-- > 0;) empty_.push_back(static_cast<FrameId>(f));
 }
 
-Frames::~Frames() { os::unmap(memory_, count() * page_bytes); }
+Frames::~Frames() = default;
 
 std::optional<FrameId> Frames::find(PageId page) const {
     const auto it = table_.find(page);
@@ -24,6 +24,7 @@ void Frames::pin(FrameId f) {
 }
 
 Frames::Replaced Frames::replace(PageId page) {
+    if (table_.contains(page)) throw std::logic_error("Frames::replace: the page is already in the pool");
     Replaced r{.frame = none, .old_page = no_page, .dirty = false};
     if (!empty_.empty()) {
         r.frame = empty_.back();
@@ -35,7 +36,7 @@ Frames::Replaced Frames::replace(PageId page) {
         table_.erase(r.old_page);
         unlink(r.frame);
     }
-    if (!table_.emplace(page, r.frame).second) throw std::logic_error("Frames::replace: the page is already in the pool");
+    table_.emplace(page, r.frame);
     entries_[r.frame] = {.page = page, .pins = 1};
     ++pinned_;
     link_newest(r.frame);

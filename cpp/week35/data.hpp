@@ -1,6 +1,7 @@
 // Week 35: inputs for the tests and the benchmarks. This file is given (you do
 // not need to change it).
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -19,7 +20,7 @@ struct Random {
         return s * 0x2545F4914F6CDD1DULL;
     }
     // A number in [0, bound), for bound > 0.
-    std::uint64_t below(std::uint64_t bound) { return (*this)() % bound; }
+    [[nodiscard]] std::uint64_t below(std::uint64_t bound) { return (*this)() % bound; }
 };
 
 // The sequences of values that sort functions meet in practice, and some that
@@ -36,12 +37,12 @@ enum class Pattern {
     median_killer, // the input of Musser (1997) that makes a median-of-3 quicksort quadratic
 };
 
-inline constexpr Pattern all_patterns[] = {Pattern::random,     Pattern::sorted,   Pattern::reversed,      Pattern::equal,        Pattern::few,
-                                           Pattern::organ_pipe, Pattern::sawtooth, Pattern::almost_sorted, Pattern::median_killer};
+inline constexpr std::array<Pattern, 9> all_patterns = {Pattern::random,     Pattern::sorted,   Pattern::reversed,      Pattern::equal,        Pattern::few,
+                                                        Pattern::organ_pipe, Pattern::sawtooth, Pattern::almost_sorted, Pattern::median_killer};
 
-std::string_view name(Pattern p);
+[[nodiscard]] std::string_view name(Pattern p);
 
 // n values with the pattern p. Random values use all 32 bits.
-std::vector<std::int32_t> make_ints(std::size_t n, Pattern p, std::uint64_t seed);
+[[nodiscard]] std::vector<std::int32_t> make_ints(std::size_t n, Pattern p, std::uint64_t seed);
 
 }  // namespace w35

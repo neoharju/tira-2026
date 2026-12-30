@@ -24,9 +24,9 @@ struct Recovered {
     std::vector<std::string> records;  // the payloads
     std::size_t valid_bytes = 0;       // the bytes of these records
 };
-Recovered recover(std::string_view log);
+[[nodiscard]] Recovered recover(std::string_view log);
 
 // The bytes of a file from `offset` to its end, with File::pread.
-std::string read_file(File& file, std::uint64_t offset = 0);
+[[nodiscard]] std::string read_file(File& file, std::uint64_t offset = 0);
 
 }  // namespace w39

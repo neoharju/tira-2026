@@ -30,16 +30,16 @@ public:
             if (key_dist(key) != dist_[u]) continue;
             for (Arc a : g.out[u]) {
                 if (a.node == avoid || (!skip.empty() && skip[a.node])) continue;
-                Dist d = dist_[u] + a.weight;
+                std::uint64_t d = std::uint64_t{dist_[u]} + a.weight;
                 if (d < dist_[a.node]) {
-                    dist_[a.node] = d;
-                    heap.push(make_key(d, a.node));
+                    dist_[a.node] = static_cast<Dist>(d);
+                    heap.push(make_key(static_cast<Dist>(d), a.node));
                 }
             }
         }
     }
 
-    Dist dist(Node x) const { return dist_[x]; }
+    [[nodiscard]] Dist dist(Node x) const { return dist_[x]; }
 
 private:
     std::vector<Dist> dist_;

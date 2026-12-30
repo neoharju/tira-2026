@@ -40,17 +40,17 @@ public:
     void add(Key key, Seq seq, Kind kind, std::string_view value);
 
     // Task 2. The newest version of key with seq <= snapshot, or nothing.
-    std::optional<Lookup> get(Key key, Seq snapshot) const;
+    [[nodiscard]] std::optional<Lookup> get(Key key, Seq snapshot) const;
 
     // The height of the next node: 1, and one more with probability 1/4
     // each time, at most max_height (LevelDB's rule).
-    int random_height();
+    [[nodiscard]] int random_height();
 
-    std::size_t size() const { return nodes.size() - 1; }  // the number of versions
+    [[nodiscard]] std::size_t size() const { return nodes.size() - 1; }  // the number of versions
     // The memory that the list uses. A flush starts when it reaches a limit.
-    std::size_t bytes() const { return nodes.size() * sizeof(Node) + link.size() * sizeof(std::uint32_t) + values.size(); }
+    [[nodiscard]] std::size_t bytes() const { return nodes.size() * sizeof(Node) + link.size() * sizeof(std::uint32_t) + values.size(); }
     // All versions, in the internal order: the walk along level 0.
-    std::vector<Entry> entries() const;
+    [[nodiscard]] std::vector<Entry> entries() const;
     // Checks the rules: every level is sorted in the internal order, a node
     // is on exactly the levels below its height, every node is on level 0,
     // and `height` is the largest height of a node (at least 1). Throws
@@ -66,8 +66,8 @@ public:
         std::uint32_t value_at, value_size;  // its value is values.substr(value_at, value_size)
         std::uint32_t first_link;            // its next node on level i is link[first_link + i]
     };
-    std::uint32_t next(std::uint32_t node, int level) const { return link[nodes[node].first_link + static_cast<std::uint32_t>(level)]; }
-    std::string_view value(const Node& n) const { return std::string_view(values).substr(n.value_at, n.value_size); }
+    [[nodiscard]] std::uint32_t next(std::uint32_t node, int level) const { return link[nodes[node].first_link + static_cast<std::uint32_t>(level)]; }
+    [[nodiscard]] std::string_view value(const Node& n) const { return std::string_view(values).substr(n.value_at, n.value_size); }
 
     // The skip list, open for your code. Node 0 is the head: it has height
     // max_height, its links are link[0 ... 11], and it has no version. A link
@@ -86,12 +86,12 @@ namespace baseline {
 class MapMemTable {
 public:
     void add(Key key, Seq seq, Kind kind, std::string_view value) { map_.emplace(std::pair{key, seq}, Lookup{kind, std::string(value)}); }
-    std::optional<Lookup> get(Key key, Seq snapshot) const {
+    [[nodiscard]] std::optional<Lookup> get(Key key, Seq snapshot) const {
         const auto it = map_.lower_bound({key, snapshot});
         if (it == map_.end() || it->first.first != key) return std::nullopt;
         return it->second;
     }
-    std::size_t size() const { return map_.size(); }
+    [[nodiscard]] std::size_t size() const { return map_.size(); }
 
 private:
     struct Less {

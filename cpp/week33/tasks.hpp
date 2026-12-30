@@ -34,7 +34,7 @@ struct Summary {
     double min = 0, p25 = 0, median = 0, p75 = 0, max = 0;
     // The size of the interval that holds the middle half of the samples,
     // divided by the median. A quiet machine gives a spread near 0.
-    double spread() const { return median > 0 ? (p75 - p25) / median : 0; }
+    [[nodiscard]] double spread() const { return median > 0 ? (p75 - p25) / median : 0; }
     friend bool operator==(const Summary&, const Summary&) = default;
 };
 
@@ -79,7 +79,8 @@ struct Measurement {
 // double is not exact: 99.9 / 100 * 1000 gives 999.0000000000001, and its ceil
 // is 1000, not 999. This one computes with integers, with p rounded to a
 // thousandth of a per cent.
-inline std::uint64_t percentile_rank(double p, std::uint64_t count) {
+[[nodiscard]] inline std::uint64_t percentile_rank(double p, std::uint64_t count) {
+    if (std::isnan(p)) return 1;
     const auto milli = static_cast<std::uint64_t>(std::llround(std::clamp(p, 0.0, 100.0) * 1000));  // 0 ... 100,000
     const std::uint64_t rank = count / 100'000 * milli + (count % 100'000 * milli + 99'999) / 100'000;
     return std::max<std::uint64_t>(1, rank);
@@ -100,21 +101,21 @@ class LatencyHistogram {
 public:
     static constexpr std::size_t buckets = 128 + (40 - 7) * 64;  // 2240 counters: 18 KB
 
-    static std::size_t index_of(std::uint64_t value);
-    static std::uint64_t highest_value_of(std::size_t index);
+    [[nodiscard]] static std::size_t index_of(std::uint64_t value);
+    [[nodiscard]] static std::uint64_t highest_value_of(std::size_t index);
 
     // Adds one value.
     void record(std::uint64_t value);
 
-    std::uint64_t count() const { return count_; }
+    [[nodiscard]] std::uint64_t count() const { return count_; }
     // The largest recorded value, exactly (0 if there are no values).
-    std::uint64_t max() const { return max_; }
+    [[nodiscard]] std::uint64_t max() const { return max_; }
 
     // The value at the percentile p (0 <= p <= 100): find the bucket of the
     // value with the rank percentile_rank(p, count()), counted from the
     // smallest value. The result is highest_value_of(that bucket), but not more
     // than max(). For no values, the result is 0.
-    std::uint64_t percentile(double p) const;
+    [[nodiscard]] std::uint64_t percentile(double p) const;
 
 private:
     // [[maybe_unused]]: the starting code of task 2 does not use the counters yet.
@@ -146,7 +147,7 @@ void run_open_loop(Server& server, std::uint64_t requests, std::uint64_t interva
 // The sum of the values, with AVX2 and more than one accumulator. The additions
 // can be in any sequence. (The tests use values for which each sequence gives
 // the same result, and other values with a tolerance.)
-float sum(std::span<const float> x);
+[[nodiscard]] float sum(std::span<const float> x);
 
 // ---------------------------------------------------------------- Task 4
 
@@ -154,7 +155,7 @@ float sum(std::span<const float> x);
 // their number k: after the call, a[0] ... a[k - 1] are less than pivot and
 // a[k] ... are not. The values are the same values as before, in any sequence.
 // No branch of the loop depends on the values.
-std::size_t partition(std::span<std::int32_t> a, std::int32_t pivot);
+[[nodiscard]] std::size_t partition(std::span<std::int32_t> a, std::int32_t pivot);
 
 // ---------------------------------------------------------------- Task 5
 
@@ -194,9 +195,9 @@ void poly_eval(std::span<const float> x, std::span<const float> coeff, std::span
 // Simple versions for comparison (baseline.cpp and baseline_scalar.cpp).
 namespace baseline {
 // The AVX2 sum with one accumulator: one chain of additions.
-float sum_one_chain(std::span<const float> x);
+[[nodiscard]] float sum_one_chain(std::span<const float> x);
 // The partition with a branch for each value.
-std::size_t partition(std::span<std::int32_t> a, std::int32_t pivot);
+[[nodiscard]] std::size_t partition(std::span<std::int32_t> a, std::int32_t pivot);
 void transpose8(const float* in, std::size_t in_stride, float* out, std::size_t out_stride);
 // Row by row: the reads are in sequence, and each write is in a different cache line.
 void transpose(std::span<const float> in, std::span<float> out, std::size_t rows, std::size_t cols);
@@ -210,10 +211,10 @@ public:
         values_.push_back(value);
         sorted_ = false;
     }
-    std::uint64_t count() const { return values_.size(); }
-    std::uint64_t max() const;
+    [[nodiscard]] std::uint64_t count() const { return values_.size(); }
+    [[nodiscard]] std::uint64_t max() const;
     // The exact value with the rank percentile_rank(p, count()).
-    std::uint64_t percentile(double p);
+    [[nodiscard]] std::uint64_t percentile(double p);
 
 private:
     std::vector<std::uint64_t> values_;

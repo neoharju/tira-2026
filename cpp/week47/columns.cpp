@@ -54,6 +54,7 @@ GpuStrings to_gpu(cuda::stream_ref stream, const std::vector<std::string>& strin
 std::vector<std::string> to_host(cuda::stream_ref stream, const GpuStrings& strings) {
     const auto offsets = tira::to_host(stream, strings.offsets);
     const auto chars = tira::to_host(stream, strings.chars);
+    if (offsets.empty()) return {};
     std::vector<std::string> all(offsets.size() - 1);
     for (std::size_t i = 0; i < all.size(); ++i)
         if (offsets[i] <= offsets[i + 1] && offsets[i + 1] <= chars.size()) all[i].assign(chars.begin() + offsets[i], chars.begin() + offsets[i + 1]);
@@ -89,17 +90,19 @@ GpuPacked pack(cuda::stream_ref stream, const std::vector<std::int32_t>& values)
 #pragma omp parallel for schedule(static)
     for (std::size_t b = 0; b < count; ++b) {
         const Block block = blocks[b];
+        if (block.width == 0 && !block.differences) continue;
         for (std::uint32_t lane = 0; lane < 32; ++lane) {
             auto before = static_cast<std::uint32_t>(value(b * block_rows + lane)) - static_cast<std::uint32_t>(block.smallest);
-            std::uint32_t* word = &words[0] + block.first + lane;
-            if (block.differences) *word = before, word += 32;
+            std::uint32_t* base = words.data() + block.first + lane;
+            std::size_t offset = 0;
+            if (block.differences) base[offset] = before, offset += 32;
             std::uint64_t bits = 0;
             int have = 0;
             for (std::uint32_t i = 0; i < 32; ++i) {
                 const auto now = static_cast<std::uint32_t>(value(b * block_rows + 32 * i + lane));
                 bits |= std::uint64_t{now - (block.differences ? before : 0) - static_cast<std::uint32_t>(block.smallest)} << have;
                 before = now;
-                if ((have += block.width) >= 32) *word = static_cast<std::uint32_t>(bits), word += 32, bits >>= 32, have -= 32;
+                if ((have += block.width) >= 32) base[offset] = static_cast<std::uint32_t>(bits), offset += 32, bits >>= 32, have -= 32;
             }
         }
     }

@@ -20,7 +20,7 @@ struct Point {
 struct View {
     float left, top, step;
 };
-W41_BOTH inline Point point_of(View view, int x, int y) {
+[[nodiscard]] W41_BOTH inline Point point_of(View view, int x, int y) {
     return {cuda::std::fma(static_cast<float>(x), view.step, view.left), cuda::std::fma(static_cast<float>(y), view.step, view.top)};
 }
 
@@ -32,10 +32,10 @@ W41_BOTH inline void next(Point& z, Point c) {
 }
 
 // True if z is so far from 0 that it never comes back.
-W41_BOTH inline bool outside(Point z) { return cuda::std::fma(z.x, z.x, z.y * z.y) > 4.0f; }
+[[nodiscard]] W41_BOTH inline bool outside(Point z) { return cuda::std::fma(z.x, z.x, z.y * z.y) > 4.0f; }
 
 // The number of steps until z is outside, but at most `limit`.
-W41_BOTH inline std::uint32_t mandelbrot_steps(Point c, std::uint32_t limit) {
+[[nodiscard]] W41_BOTH inline std::uint32_t mandelbrot_steps(Point c, std::uint32_t limit) {
     Point z{0, 0};
     std::uint32_t steps = 0;
     while (steps < limit && !outside(z)) {

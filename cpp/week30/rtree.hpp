@@ -17,8 +17,9 @@ inline constexpr unsigned fanout = 8;  // children per node: 8 floats are one AV
 // A node: the boxes of its children as a struct of arrays (one array per
 // coordinate, so one aligned load gets a coordinate of all 8 children), and the
 // children: points (their ids) in a leaf, nodes in an inner node. A slot that
-// is not in use has the empty box min = +infinity, max = -infinity, which
-// meets no box.
+// is not in use has the empty box (all four coordinates set to empty_coord, a
+// quiet NaN), so every ordered comparison against it is false and it meets no
+// query box (not even an unbounded +/-infinity query).
 struct alignas(64) Node {
     float min_x[fanout], min_y[fanout], max_x[fanout], max_y[fanout];
     std::uint32_t child[fanout];  // a point id (level 0) or a node (level > 0)
@@ -27,6 +28,8 @@ struct alignas(64) Node {
 };
 
 inline constexpr float inf = std::numeric_limits<float>::infinity();
+inline constexpr float empty_coord = std::numeric_limits<float>::quiet_NaN();
+inline constexpr Rect empty_box{empty_coord, empty_coord, empty_coord, empty_coord};
 
 // An R-tree. The nodes are stored level by level: first the leaves, then the
 // level above them, and so on; the root is the last node. A leaf holds the
@@ -59,15 +62,16 @@ struct Entry {
 //        `nodes`, in this order, and their slots the entries in this order.
 //  (min + max is twice the centre: a sum of two whole numbers below 2^23 is
 //  exact in a float.)
-RTree str_build(std::span<const Point> points);
+[[nodiscard]] RTree str_build(std::span<const Point> points);
 
 // Task 7. The same tree, built with OpenMP threads.
-RTree str_build_parallel(std::span<const Point> points);
+[[nodiscard]] RTree str_build_parallel(std::span<const Point> points);
 
 // The node test of a range query: bit i is 1 when the box of slot i meets q
-// (edges included). The empty boxes of unused slots meet nothing.
+// (edges included). Unused slots hold quiet NaN, so every <= comparison is
+// false even when q has +/-infinity coordinates.
 struct ScalarTest {
-    static unsigned mask(const Node& n, const Rect& q) {
+    [[nodiscard]] static unsigned mask(const Node& n, const Rect& q) {
         unsigned m = 0;
         for (unsigned i = 0; i < fanout; ++i)
             if (n.min_x[i] <= q.max_x && q.min_x <= n.max_x[i] && n.min_y[i] <= q.max_y && q.min_y <= n.max_y[i]) m |= 1u << i;
@@ -82,7 +86,7 @@ void range_query(const RTree& t, const Rect& q, std::vector<std::uint32_t>& out)
 // Task 5. The k points nearest to p (fewer if the tree has fewer), sorted by
 // (squared distance, id). The squared distance is computed in double, so it
 // is exact for our whole-number coordinates.
-std::vector<std::uint32_t> knn(const RTree& t, Point p, std::size_t k);
+[[nodiscard]] std::vector<std::uint32_t> knn(const RTree& t, Point p, std::size_t k);
 
 // Task 8. out[i] = the ids of the points in queries[i] (any order), with OpenMP.
 void range_query_batch(const RTree& t, std::span<const Rect> queries, std::vector<std::vector<std::uint32_t>>& out);
@@ -94,24 +98,24 @@ void range_query_batch(const RTree& t, std::span<const Rect> queries, std::vecto
 void validate(const RTree& t, std::span<const Point> points);
 // A number that depends on every node, slot and box of the tree: two trees
 // with the same nodes in the same order have the same hash.
-std::uint64_t tree_hash(const RTree& t);
+[[nodiscard]] std::uint64_t tree_hash(const RTree& t);
 // The squared distance from p to the nearest point of the box (0 inside it).
-double min_dist2(const Rect& b, Point p);
+[[nodiscard]] double min_dist2(const Rect& b, Point p);
 // A packed R-tree: the points in the given order, 8 to a leaf, and the nodes
 // of each level in their order, 8 to a parent (Kamel and Faloutsos, 1993). With
 // the points in the order of their Hilbert keys, this is a packed Hilbert
 // R-tree. The tests and benchmarks of tasks 5, 6 and 8 use it, so that they do
 // not need your str_build.
-RTree pack(std::span<const Point> points, std::span<const std::uint32_t> order);
+[[nodiscard]] RTree pack(std::span<const Point> points, std::span<const std::uint32_t> order);
 // The ids of the points in the order of baseline::hilbert_encode of their coordinates.
-std::vector<std::uint32_t> hilbert_order(std::span<const Point> points);
+[[nodiscard]] std::vector<std::uint32_t> hilbert_order(std::span<const Point> points);
 // The number of nodes that a range query for q reads.
-std::size_t nodes_read(const RTree& t, const Rect& q);
+[[nodiscard]] std::size_t nodes_read(const RTree& t, const Rect& q);
 
 namespace baseline {
 // Range query and k nearest by checking every point.
 void range_query(std::span<const Point> points, const Rect& q, std::vector<std::uint32_t>& out);
-std::vector<std::uint32_t> knn(std::span<const Point> points, Point p, std::size_t k);
+[[nodiscard]] std::vector<std::uint32_t> knn(std::span<const Point> points, Point p, std::size_t k);
 }  // namespace baseline
 
 }  // namespace w30

@@ -29,6 +29,6 @@ struct Columns {
 };
 
 // `count` random orders.
-std::vector<Order> make_orders(std::size_t count, std::uint64_t seed);
+[[nodiscard]] std::vector<Order> make_orders(std::size_t count, std::uint64_t seed);
 
 }  // namespace w34

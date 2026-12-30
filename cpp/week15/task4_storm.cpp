@@ -1,5 +1,6 @@
 // Task 4: The storm
 #include "tasks.hpp"
+#include "union_find.hpp"
 
 namespace w15 {
 

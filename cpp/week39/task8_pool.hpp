@@ -77,13 +77,19 @@ public:
             data[i] = frames_.bytes(r.frame);
             std::int64_t result = 0;
             if (r.dirty) {
-                queue_.write(data[i], page_bytes, offset_of(r.old_page), 0);
-                result = wait();
+                if (!queue_.write(data[i], page_bytes, offset_of(r.old_page), 0)) {
+                    result = -EBUSY;
+                } else {
+                    result = wait();
+                }
                 if (result < 0) error_ = result;
             }
             if (result == 0) {
-                queue_.read(data[i], page_bytes, offset_of(pages[i]), 0);
-                result = wait();
+                if (!queue_.read(data[i], page_bytes, offset_of(pages[i]), 0)) {
+                    result = -EBUSY;
+                } else {
+                    result = wait();
+                }
             }
             if (result < 0) {  // take all pins of this call away again
                 frames_.drop(pages[i]);
@@ -101,7 +107,8 @@ public:
         if (error_ != 0) throw_error(error_, "UringPool: an earlier write failed");
         for (FrameId f = 0; f < frames_.count(); ++f) {
             if (!frames_.is_dirty(f)) continue;
-            queue_.write(frames_.bytes(f), page_bytes, offset_of(frames_.page_of(f)), 0);
+            if (!queue_.write(frames_.bytes(f), page_bytes, offset_of(frames_.page_of(f)), 0))
+                throw_error(error_ = -EBUSY, "UringPool: queue full");
             if (const std::int64_t r = wait(); r < 0) throw_error(error_ = r, "UringPool: a write");
             frames_.mark_clean(f);
         }

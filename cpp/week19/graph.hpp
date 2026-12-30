@@ -28,23 +28,23 @@ struct Graph {
     std::vector<std::uint32_t> offset;  // nodes() + 1 values, offset[0] == 0
     std::vector<Node> target;           // one value per arc
     std::vector<std::uint32_t> weight;  // one value per arc
-    Node nodes() const { return static_cast<Node>(offset.size() - 1); }
-    std::size_t arcs() const { return target.size(); }
+    [[nodiscard]] Node nodes() const { return static_cast<Node>(offset.size() - 1); }
+    [[nodiscard]] std::size_t arcs() const { return target.size(); }
     friend bool operator==(const Graph&, const Graph&) = default;
 };
 
 // The CSR form of an edge list. The arcs of a node keep their order.
-Graph build_csr(Node nodes, std::span<const Edge> edges);
+[[nodiscard]] Graph build_csr(Node nodes, std::span<const Edge> edges);
 
 // The reverse graph: the arc v -> u for every arc u -> v. A backward search
 // from t in the reverse graph finds the distances d(v, t).
-Graph reverse(const Graph& g);
+[[nodiscard]] Graph reverse(const Graph& g);
 
 // Heap keys: the distance in the high 32 bits and the node in the low 32 bits.
 // Comparing two keys compares the distances first and the nodes second.
-constexpr std::uint64_t make_key(Dist d, Node v) { return std::uint64_t{d} << 32 | v; }
-constexpr Dist key_dist(std::uint64_t key) { return static_cast<Dist>(key >> 32); }
-constexpr Node key_node(std::uint64_t key) { return static_cast<Node>(key); }
+[[nodiscard]] constexpr std::uint64_t make_key(Dist d, Node v) { return std::uint64_t{d} << 32 | v; }
+[[nodiscard]] constexpr Dist key_dist(std::uint64_t key) { return static_cast<Dist>(key >> 32); }
+[[nodiscard]] constexpr Node key_node(std::uint64_t key) { return static_cast<Node>(key); }
 
 // std::priority_queue with the interface of the heaps of week 18. You can use
 // your faster heap from week 18 instead.
@@ -79,19 +79,23 @@ struct RoadMap {
 // Every row and the first column are roads, and about 40 % of the other
 // vertical links exist. Every link is two arcs whose weight is its
 // straight-line length, rounded: lengths, as in the New York network.
-RoadMap road_map(Node width, Node height, std::uint64_t seed);
+[[nodiscard]] RoadMap road_map(Node width, Node height, std::uint64_t seed);
+
+// Reads a DIMACS road network (.gr arcs and .co coordinates), validates the
+// headers and bounds, and returns the largest strongly connected component.
+[[nodiscard]] RoadMap read_dimacs_map(const std::string& gr_path, const std::string& co_path);
 
 // The map used by the benchmarks: the DIMACS New York network
 // (data/USA-road-d.NY.gr and data/USA-road-d.NY.co, see
 // tools/download_dimacs.sh) if it exists, otherwise road_map(514, 514, 42).
 // For New York, x = longitude * cos(41°) and y = latitude, in millionths of a
 // degree, and only the largest strongly connected component is kept.
-RoadMap benchmark_map();
+[[nodiscard]] RoadMap benchmark_map();
 
 // Random (source, target) pairs.
 struct Query {
     Node source, target;
 };
-std::vector<Query> random_queries(Node nodes, std::size_t count, std::uint64_t seed);
+[[nodiscard]] std::vector<Query> random_queries(Node nodes, std::size_t count, std::uint64_t seed);
 
 }  // namespace w19

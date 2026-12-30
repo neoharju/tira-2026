@@ -80,7 +80,8 @@ std::string machine_report() {
 
     std::string text;
     text += std::format("  CPU: {}\n", cpu_model());
-    text += std::format("  this thread runs on CPU {}, and it can use {} CPU{}\n", cpu, count, count == 1 ? "" : "s");
+    const std::string cpu_text = cpu < 0 ? "unknown" : std::to_string(cpu);
+    text += std::format("  this thread runs on CPU {}, and it can use {} CPU{}\n", cpu_text, count, count == 1 ? "" : "s");
     text += std::format("  hardware threads of this core: {}\n", or_hidden(first_line(base + "topology/thread_siblings_list")));
     text += std::format("  frequency governor: {}\n", or_hidden(first_line(base + "cpufreq/scaling_governor")));
     text += std::format("  turbo: {}\n", or_hidden(turbo));

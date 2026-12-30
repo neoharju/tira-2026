@@ -41,6 +41,6 @@ inline constexpr std::array<std::uint8_t, max_small / 16 + 1> class_table = [] {
 }  // namespace detail
 
 // The number of the class for a request of `bytes` bytes, at most max_small.
-constexpr std::size_t class_of(std::size_t bytes) { return detail::class_table[(bytes + 15) / 16]; }
+[[nodiscard]] constexpr std::size_t class_of(std::size_t bytes) { return detail::class_table[(bytes + 15) / 16]; }
 
 }  // namespace w39

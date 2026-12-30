@@ -1,5 +1,6 @@
 // Task 6: The constellations
 #include "tasks.hpp"
+#include "union_find.hpp"
 
 namespace w15 {
 

@@ -17,10 +17,10 @@ std::vector<Node> random_nodes(std::size_t n, std::uint64_t seed) {
             const bool used = i < x.count;
             const auto cx = static_cast<float>(rng() % 10'000), cy = static_cast<float>(rng() % 10'000);
             const auto w = static_cast<float>(rng() % 3'000), hh = static_cast<float>(rng() % 3'000);
-            x.min_x[i] = used ? cx : inf;
-            x.min_y[i] = used ? cy : inf;
-            x.max_x[i] = used ? cx + w : -inf;
-            x.max_y[i] = used ? cy + hh : -inf;
+            x.min_x[i] = used ? cx : empty_coord;
+            x.min_y[i] = used ? cy : empty_coord;
+            x.max_x[i] = used ? cx + w : empty_coord;
+            x.max_y[i] = used ? cy + hh : empty_coord;
             x.child[i] = i;
         }
     }

@@ -12,7 +12,7 @@ struct Node {
 };
 
 // Makes a list with these values and returns its first node. If there are no values, this is nullptr.
-inline std::unique_ptr<Node> make_list(const std::vector<int>& values) {
+[[nodiscard]] inline std::unique_ptr<Node> make_list(const std::vector<int>& values) {
     std::unique_ptr<Node> first;
     int n = static_cast<int>(values.size());
     for (int i = n - 1; i >= 0; i--) {
@@ -22,7 +22,7 @@ inline std::unique_ptr<Node> make_list(const std::vector<int>& values) {
 }
 
 // The values of a list from the first node to the last one.
-inline std::vector<int> values_of(const std::unique_ptr<Node>& first) {
+[[nodiscard]] inline std::vector<int> values_of(const std::unique_ptr<Node>& first) {
     std::vector<int> values;
     for (const Node* node = first.get(); node != nullptr; node = node->next.get()) {
         values.push_back(node->value);
@@ -33,7 +33,8 @@ inline std::vector<int> values_of(const std::unique_ptr<Node>& first) {
 // Destroys the nodes one after the other. (Without this loop, a long list would need too many calls inside each other.)
 inline void destroy_list(std::unique_ptr<Node> first) {
     while (first != nullptr) {
-        first = std::move(first->next);
+        auto next = std::move(first->next);
+        first = std::move(next);
     }
 }
 

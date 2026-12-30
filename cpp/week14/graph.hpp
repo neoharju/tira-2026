@@ -1,5 +1,6 @@
 // The weighted graphs of week 14.
 #pragma once
+#include <cstddef>
 #include <vector>
 
 namespace w14 {
@@ -15,20 +16,27 @@ struct Edge {
 // create a Graph from it if you need the edges of a certain node.
 class Graph {
 public:
-    Graph(int n, const std::vector<Edge>& edges) : edges_(n) {
+    Graph(int n, const std::vector<Edge>& edges) : edges_(static_cast<std::size_t>(n)) {
+        std::vector<std::size_t> degree(static_cast<std::size_t>(n));
         for (Edge edge : edges) {
-            edges_[edge.from].push_back(edge);
+            degree[static_cast<std::size_t>(edge.from)]++;
+        }
+        for (std::size_t i = 0; i < edges_.size(); i++) {
+            edges_[i].reserve(degree[i]);
+        }
+        for (Edge edge : edges) {
+            edges_[static_cast<std::size_t>(edge.from)].push_back(edge);
         }
     }
 
     // The number of nodes.
-    int size() const {
-        return edges_.size();
+    [[nodiscard]] int size() const {
+        return static_cast<int>(edges_.size());
     }
 
     // The edges that begin at this node.
-    const std::vector<Edge>& edges(int node) const {
-        return edges_[node];
+    [[nodiscard]] const std::vector<Edge>& edges(int node) const {
+        return edges_[static_cast<std::size_t>(node)];
     }
 
 private:

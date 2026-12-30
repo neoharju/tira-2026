@@ -74,7 +74,7 @@ int main(int argc, char** argv) {
         else if (w == "--to") s.to = a.number();
         else if (w == "--factor") s.factor = std::max(1.01, a.number());
         else if (w == "--seconds") s.seconds = a.number();
-        else if (w == "--threads") s.threads = static_cast<int>(a.number());
+        else if (w == "--threads") s.threads = a.positive_int();
         else if (w == "--csv") s.csv = true;
         else if (w.starts_with("-")) a.fail();
         else systems.push_back(find_system(w));

@@ -33,17 +33,17 @@ struct Recovered {
 // its payload) or whose crc is wrong. Nothing after such a record is read: a
 // crash can leave any bytes there. A log cut to valid_bytes holds exactly the
 // records found, and new records can be appended after them.
-Recovered recover(std::string_view log);
+[[nodiscard]] Recovered recover(std::string_view log);
 
 // A write batch is the payload of one record: the puts and deletes of one
 // write, which get the sequence numbers first, first + 1, ... in order:
 //   [first: 8][count: 4], then for each operation [kind: 1][key: 8], and for
 //   a put also [value length: varint32][value].
 // encode_batch uses the kind, key and value of each operation (not its seq).
-std::string encode_batch(Seq first, std::span<const Entry> ops);
+[[nodiscard]] std::string encode_batch(Seq first, std::span<const Entry> ops);
 // Appends the operations of a batch to `ops`, with their sequence numbers.
 // Returns false (and appends nothing) if the payload is not a valid batch.
-bool decode_batch(std::string_view payload, std::vector<Entry>& ops);
+[[nodiscard]] bool decode_batch(std::string_view payload, std::vector<Entry>& ops);
 
 // A file on a simulated disk, for the tests. append() writes into the page
 // cache of the operating system, and sync() is fsync: it makes all bytes
@@ -57,10 +57,10 @@ public:
         synced_ = data_.size();
         ++syncs_;
     }
-    std::string crash(std::mt19937_64& rng) const;
-    const std::string& contents() const { return data_; }
-    std::size_t synced_bytes() const { return synced_; }
-    std::size_t syncs() const { return syncs_; }
+    [[nodiscard]] std::string crash(std::mt19937_64& rng) const;
+    [[nodiscard]] const std::string& contents() const { return data_; }
+    [[nodiscard]] std::size_t synced_bytes() const { return synced_; }
+    [[nodiscard]] std::size_t syncs() const { return syncs_; }
 
 private:
     std::string data_;

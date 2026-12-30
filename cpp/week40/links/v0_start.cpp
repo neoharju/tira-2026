@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <fstream>
 #include <mutex>
+#include <optional>
+#include <stdexcept>
 #include <unordered_map>
 
 #include "dispatcher.hpp"
@@ -13,14 +15,15 @@ namespace {
 
 class Links final : public LinkService {
 public:
-    explicit Links(const LinkOptions& o) : log_(o.log, std::ios::app), dispatcher_(o.threads, [this](LinkRequest& r, int) { handle(r); }) {
-        const std::lock_guard lock(mutex_);
+    explicit Links(const LinkOptions& o) : log_(o.log, std::ios::app) {
+        if (!log_.is_open()) throw std::runtime_error("cannot open log file: " + o.log);
         for (std::size_t i = 0; i < o.links; ++i) {
             const std::string code = code_of(o.seed, i);
             links_[code] = {address_of(code), 0};
         }
+        dispatcher_.emplace(std::max(1, o.threads), [this](LinkRequest& r, int) { handle(r); });
     }
-    void submit(LinkRequest& r) override { dispatcher_.push(r); }
+    void submit(LinkRequest& r) override { dispatcher_->push(r); }
 
 private:
     struct Link {
@@ -69,7 +72,7 @@ private:
     std::mutex mutex_;  // for everything below
     std::unordered_map<std::string, Link> links_;
     std::ofstream log_;
-    Dispatcher<LinkRequest> dispatcher_;  // the last member: its threads end before the rest goes away
+    std::optional<Dispatcher<LinkRequest>> dispatcher_;  // the last member: its threads end before the rest goes away
 };
 
 }  // namespace

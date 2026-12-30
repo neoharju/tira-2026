@@ -13,7 +13,7 @@ namespace w27 {
 
 // A good 64-bit mixer (the finalizer of MurmurHash3): every bit of the key
 // changes about half of the bits of the result.
-inline std::uint64_t mix(std::uint64_t x) {
+[[nodiscard]] inline std::uint64_t mix(std::uint64_t x) {
     x ^= x >> 33;
     x *= 0xff51afd7ed558ccdULL;
     x ^= x >> 33;
@@ -25,7 +25,7 @@ inline std::uint64_t mix(std::uint64_t x) {
 // The counter of a key in row r (0 ... 3) of a sketch with rows of `width`
 // counters (a power of two), from h = mix(key): double hashing with the two
 // 32-bit halves of h.
-inline std::size_t row_index(std::uint64_t h, unsigned r, std::size_t width) {
+[[nodiscard]] inline std::size_t row_index(std::uint64_t h, unsigned r, std::size_t width) {
     const auto lo = static_cast<std::uint32_t>(h), hi = static_cast<std::uint32_t>(h >> 32);
     return static_cast<std::uint32_t>(lo + r * hi) & (width - 1);
 }
@@ -44,7 +44,7 @@ class FrequencySketch {
 public:
     FrequencySketch(std::size_t width, std::size_t sample_size);
     void increment(std::uint64_t key);
-    unsigned estimate(std::uint64_t key) const;
+    [[nodiscard]] unsigned estimate(std::uint64_t key) const;
     void reset();
 
     std::size_t width, sample_size;
@@ -68,7 +68,7 @@ class BlockedSketch {
 public:
     BlockedSketch(std::size_t blocks, std::size_t sample_size);
     void increment(std::uint64_t key);
-    unsigned estimate(std::uint64_t key) const;
+    [[nodiscard]] unsigned estimate(std::uint64_t key) const;
     void reset();
 
     struct alignas(64) Block {
@@ -82,13 +82,13 @@ public:
 // The sketch that TinyLFU uses for a cache of `capacity` keys: 4 counters per
 // key of the cache, and aging after 10 * capacity increments.
 template <class Sketch>
-Sketch sketch_for_cache(std::size_t capacity);
+[[nodiscard]] Sketch sketch_for_cache(std::size_t capacity);
 template <>
-inline FrequencySketch sketch_for_cache<FrequencySketch>(std::size_t capacity) {
+[[nodiscard]] inline FrequencySketch sketch_for_cache<FrequencySketch>(std::size_t capacity) {
     return FrequencySketch(std::bit_ceil(std::max<std::size_t>(capacity, 16)), 10 * capacity);
 }
 template <>
-inline BlockedSketch sketch_for_cache<BlockedSketch>(std::size_t capacity) {
+[[nodiscard]] inline BlockedSketch sketch_for_cache<BlockedSketch>(std::size_t capacity) {
     return BlockedSketch(std::bit_ceil(std::max<std::size_t>(capacity / 16, 1)), 10 * capacity);
 }
 
@@ -102,7 +102,7 @@ class CountMinSketch {
 public:
     explicit CountMinSketch(std::size_t width);
     void increment(std::uint64_t key);
-    unsigned estimate(std::uint64_t key) const;
+    [[nodiscard]] unsigned estimate(std::uint64_t key) const;
 
     std::size_t width;
     std::vector<std::uint8_t> counters;  // row r is counters[r * width ... r * width + width - 1]

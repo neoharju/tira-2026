@@ -21,7 +21,7 @@ using cuda::std::span;
 struct Link {
     double latency = 10e-6;              // 10 microseconds
     double seconds_per_byte = 1 / 25e9;  // 25 GB/s
-    double seconds(std::size_t bytes) const { return latency + static_cast<double>(bytes) * seconds_per_byte; }
+    [[nodiscard]] double seconds(std::size_t bytes) const { return latency + static_cast<double>(bytes) * seconds_per_byte; }
 };
 
 // A message that went from one GPU to another. `start` and `end` are seconds in the model.
@@ -54,7 +54,7 @@ public:
     // The host waits until the stream is empty.
     void sync();
 
-    cuda::device_ref device() const { return stream_.device(); }
+    [[nodiscard]] cuda::device_ref device() const { return stream_.device(); }
 
 private:
     friend class Gpus;
@@ -78,7 +78,7 @@ public:
     Gpus(const Gpus&) = delete;
     Gpus& operator=(const Gpus&) = delete;
 
-    int size() const { return static_cast<int>(list_.size()); }
+    [[nodiscard]] int size() const { return static_cast<int>(list_.size()); }
     Gpu& operator[](int g) { return list_[static_cast<std::size_t>(g)]; }
 
     // Puts a copy from the memory of GPU `from` to the memory of GPU `to` into the stream list[from].link. It starts when the earlier
@@ -92,13 +92,13 @@ public:
     void sync();
 
     // How many different GPUs are in the list.
-    int different() const { return different_; }
+    [[nodiscard]] int different() const { return different_; }
 
     // For the tests and the benchmarks: all messages since the last call of start_model, and the time that they take in the model.
     // The model only knows the copies between two places of the list and the waits. Kernels take no time there.
     void start_model(Link link);
-    const std::vector<Copy>& messages() const { return messages_; }
-    double model_seconds() const;
+    [[nodiscard]] const std::vector<Copy>& messages() const { return messages_; }
+    [[nodiscard]] double model_seconds() const;
 
 private:
     void copy_bytes(int from, int to, const void* source, void* destination, std::size_t bytes, std::size_t room);

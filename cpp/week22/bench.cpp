@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <numeric>
 #include <random>
 
@@ -15,6 +16,14 @@
 using namespace w22;
 
 namespace {
+
+struct ScopedOmpThreads {
+    int saved;
+    explicit ScopedOmpThreads(int n) : saved(omp_get_max_threads()) { omp_set_num_threads(n); }
+    ~ScopedOmpThreads() { omp_set_num_threads(saved); }
+    ScopedOmpThreads(const ScopedOmpThreads&) = delete;
+    ScopedOmpThreads& operator=(const ScopedOmpThreads&) = delete;
+};
 
 const Graph& graph() {
     static const Graph g = benchmark_graph();
@@ -70,6 +79,27 @@ bool adds_up(const Graph& g, const LocalRank& r, double epsilon) {
     return near(sum, 1.0, 1e-9) && small && r.estimate.node.size() == r.estimate.value.size();
 }
 
+// Returns true if the forward push result keeps its invariants and agrees with
+// the baseline's personalized PageRank within the power-iteration tolerance.
+bool matches_local(const Graph& g, const LocalRank& r, std::span<const double> exact, double epsilon) {
+    if (!adds_up(g, r, epsilon)) return false;
+    for (const Sparse* s : {&r.estimate, &r.residual}) {
+        if (std::ranges::adjacent_find(s->node, std::greater_equal<>{}) != s->node.end()) return false;
+        if (!std::ranges::all_of(s->value, [](double v) { return v > 0; })) return false;
+        if (!std::ranges::all_of(s->node, [&](Node v) { return v < g.nodes(); })) return false;
+    }
+    double residual_sum = 0;
+    for (double v : r.residual.value) residual_sum += v;
+    double l1 = 0;
+    for (double v : exact) l1 += v;
+    for (std::size_t i = 0; i < r.estimate.node.size(); ++i) {
+        const double base = exact[r.estimate.node[i]], est = r.estimate.value[i];
+        if (est > base + 1e-4) return false;
+        l1 += std::abs(base - est) - base;
+    }
+    return std::abs(l1 - residual_sum) <= 1e-4;
+}
+
 bool bench_personalized() {
     const std::string_view task = "task4 personalized PageRank";
     const Graph& g = graph();
@@ -77,10 +107,14 @@ bool bench_personalized() {
     std::vector<Node> seeds;  // pages with links, spread over the graph
     for (Node u = g.nodes() / 7; seeds.size() < 2; u = (u + g.nodes() / 3) % g.nodes())
         if (g.degree(u) > 0) seeds.push_back(u);
-    for (Node seed : seeds)
-        if (!adds_up(g, personalized(g, seed, d, epsilon), epsilon)) return wrong(task, "the estimate and the residual do not add up");
+    for (Node seed : seeds) {
+        const auto want = baseline::personalized(g, seed, d, 1e-6);
+        if (!matches_local(g, personalized(g, seed, d, epsilon), want, epsilon))
+            return wrong(task, "the estimate and the residual do not match the baseline");
+    }
     // Power iteration until the change is below 1e-6, against forward push
     // with epsilon 1e-6. Each round starts from two new random pages with links.
+    std::vector<std::vector<double>> want;
     std::vector<LocalRank> got;
     auto t = tira::compare_fresh(
         [&](std::uint64_t seed) {
@@ -89,12 +123,21 @@ bool bench_personalized() {
             while (seeds.size() < 2)
                 if (Node u = static_cast<Node>(rng() % g.nodes()); g.degree(u) > 0) seeds.push_back(u);
         },
-        [&] { for (Node s : seeds) tira::keep(baseline::personalized(g, s, d, 1e-6)); },
+        [&] {
+            want.clear();
+            for (Node s : seeds) want.push_back(baseline::personalized(g, s, d, 1e-6));
+        },
         [&] {
             got.clear();
             for (Node s : seeds) got.push_back(personalized(g, s, d, epsilon));
         },
-        [&] { return std::ranges::all_of(got, [&](const LocalRank& r) { return adds_up(g, r, epsilon); }); }, 3, 224);
+        [&] {
+            if (got.size() != want.size()) return false;
+            for (std::size_t i = 0; i < got.size(); ++i)
+                if (!matches_local(g, got[i], want[i], epsilon)) return false;
+            return true;
+        },
+        3, 224);
     return tira::report(task, t, 30.0);
 }
 
@@ -142,7 +185,6 @@ bool bench_parallel() {
     const double change = baseline::pull_step(in, degree, x, want, 0.85);
     if (!near(pull_step_parallel(in, degree, x, y, 0.85), change, 1e-9) || !near(y, want, 1e-12))
         return wrong(task, "the result is not the baseline's");
-    const int all = omp_get_max_threads();
     // Each round has new random ranks. Their sum is 1.
     double c1 = 0, c2 = 0;
     auto t = tira::compare_fresh(
@@ -152,9 +194,8 @@ bool bench_parallel() {
             for (double& v : x) v = u(rng) / g.nodes();
         },
         [&] {  // your pull_step_parallel on one thread
-            omp_set_num_threads(1);
+            ScopedOmpThreads one(1);
             c1 = pull_step_parallel(in, degree, x, want, 0.85);
-            omp_set_num_threads(all);
         },
         [&] { c2 = pull_step_parallel(in, degree, x, y, 0.85); }, [&] { return near(c2, c1, 1e-9) && near(y, want, 1e-12); }, 15,
         227);
@@ -169,14 +210,14 @@ bool bench_order() {
     std::ranges::sort(sorted);
     for (Node i = 0; i < g.nodes(); ++i)
         if (sorted.size() != g.nodes() || sorted[i] != i) return wrong(task, "the order is not a permutation");
-    const Graph in = transpose(g), reordered = transpose(relabel(g, id));
+    const Graph in = transpose(g), relabeled = relabel(g, id), reordered = transpose(relabeled);
     const auto before = static_cast<double>(simulated_misses(in)), after = static_cast<double>(simulated_misses(reordered));
     const double goal = 1.4;
     const bool ok = before >= goal * after;
     std::println("{:<32} cache misses {:10.0f} before, {:10.0f} after: {:5.2f}x fewer  goal {:4.2f}x  {}", task, before, after,
                  before / after, goal, ok ? "ok" : "BELOW GOAL");
     // The time of a pull step before and after, for information.
-    const auto degree = out_degrees(g), new_degree = out_degrees(relabel(g, id));
+    const auto degree = out_degrees(g), new_degree = out_degrees(relabeled);
     const auto x = uniform(g.nodes());
     std::vector<double> y(g.nodes()), contrib(g.nodes());
     auto t = tira::compare([&] { tira::keep(pull_step_contrib(in, degree, x, y, contrib, 0.85)); },

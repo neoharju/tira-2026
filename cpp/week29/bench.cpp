@@ -201,7 +201,14 @@ bool bench5() {
         return t;
     };
     if (build(ScalarSearch{}).size() == million().size() && shape(build(SimdSearch{}).root) == shape(build(ScalarSearch{}).root)) {  // when your insert works
-        const auto w = tira::compare([&] { tira::keep(build(ScalarSearch{}).size()); }, [&] { tira::keep(build(SimdSearch{}).size()); }, 3);
+        Art<ScalarSearch> s_tree;
+        Art<SimdSearch> v_tree;
+        const auto w = tira::compare_fresh(
+            [&](std::uint64_t) { s_tree = {}, v_tree = {}; },
+            [&] { s_tree = build(ScalarSearch{}); },
+            [&] { v_tree = build(SimdSearch{}); },
+            [&] { return s_tree.size() == million().size() && v_tree.size() == million().size(); },
+            3, 2950);
         std::println("      insert of 1M keys, SimdSearch against ScalarSearch: {:.2f}x (no goal)", w.speedup());
     }
     return ok;

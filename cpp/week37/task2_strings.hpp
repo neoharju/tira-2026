@@ -22,7 +22,7 @@ class StringScanner {
 public:
     // Looks at the next 64 bytes of the text. The blocks of a text come one after
     // another, and a string or a row of backslashes can go over the border.
-    Strings next(const Block& block) {
+    [[nodiscard]] Strings next(const Block& block) {
         const std::uint64_t backslash = block.equal('\\'), quote = block.equal('"');
         Strings s{0, 0};
         for (int i = 0; i < 64; ++i) {
@@ -39,7 +39,7 @@ public:
     }
 
     // True if the text up to here ends inside a string.
-    bool inside() const { return inside_; }
+    [[nodiscard]] bool inside() const { return inside_; }
 
 private:
     bool inside_ = false;   // the last block ended inside a string

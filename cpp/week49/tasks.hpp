@@ -37,7 +37,7 @@ void qft(std::span<Amplitude> state);
 // before. Then each layer first multiplies the amplitude z by cos(gamma * c) - i * sin(gamma * c), where c = cut(graph, z), and then it
 // changes the state with rotate_x(2 * beta) for each qubit. The function returns the expected cut: the sum of |state[z]|^2 * cut(graph, z).
 // There's one gamma and one beta for each layer. The ends of an edge are different, and two vertices have at most one edge between them.
-double qaoa(std::span<Amplitude> state, const Graph& graph, std::span<const double> gammas, std::span<const double> betas);
+[[nodiscard]] double qaoa(std::span<Amplitude> state, const Graph& graph, std::span<const double> gammas, std::span<const double> betas);
 
 // Simple versions for comparison (baseline.cpp). The benchmarks compare your speed with them.
 namespace baseline {
@@ -51,7 +51,7 @@ void run(std::span<Amplitude> state, const Circuit& circuit);
 // The circuits of circuits.hpp, with the function `run` from above.
 void grover(std::span<Amplitude> state, std::span<const std::uint64_t> marked, int steps);
 void qft(std::span<Amplitude> state);
-double qaoa(std::span<Amplitude> state, const Graph& graph, std::span<const double> gammas, std::span<const double> betas);
+[[nodiscard]] double qaoa(std::span<Amplitude> state, const Graph& graph, std::span<const double> gammas, std::span<const double> betas);
 
 }  // namespace baseline
 

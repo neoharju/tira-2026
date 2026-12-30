@@ -2,8 +2,11 @@
 
 #include <nmmintrin.h>
 
+#include <array>
 #include <cerrno>
 #include <cstring>
+#include <limits>
+#include <stdexcept>
 
 namespace w39 {
 
@@ -23,21 +26,22 @@ std::uint32_t crc32c(std::uint32_t crc, std::string_view data) {
 }
 
 std::uint32_t record_crc(std::uint32_t length, std::string_view payload) {
-    char bytes[4];
-    std::memcpy(bytes, &length, 4);
-    return crc32c(crc32c(0, {bytes, 4}), payload);
+    std::array<char, 4> bytes{};
+    std::memcpy(bytes.data(), &length, 4);
+    return crc32c(crc32c(0, {bytes.data(), bytes.size()}), payload);
 }
 
 }  // namespace
 
 void append_record(std::string& log, std::string_view payload) {
+    if (payload.size() > std::numeric_limits<std::uint32_t>::max()) throw std::length_error("append_record: payload exceeds 4 GiB");
     const auto length = static_cast<std::uint32_t>(payload.size());
     const std::uint32_t crc = record_crc(length, payload);
-    char header[record_header];
-    std::memcpy(header, &crc, 4);
-    std::memcpy(header + 4, &length, 4);
+    std::array<char, record_header> header{};
+    std::memcpy(header.data(), &crc, 4);
+    std::memcpy(header.data() + 4, &length, 4);
     log.reserve(log.size() + record_header + payload.size());  // the only step that can fail
-    log.append(header, record_header);
+    log.append(header.data(), header.size());
     log.append(payload);
 }
 

@@ -19,12 +19,12 @@ public:
     explicit HashRing(std::uint64_t s = 0) : seed(s) {}
 
     // The token of virtual node i of node n.
-    std::uint64_t token(std::uint32_t node, std::uint32_t i) const {
+    [[nodiscard]] std::uint64_t token(std::uint32_t node, std::uint32_t i) const {
         return hash_key((std::uint64_t{node} << 32) | i, seed ^ 0x9e3779b97f4a7c15ULL);
     }
     void add_node(std::uint32_t node, std::uint32_t vnodes);  // the node is not in the ring yet
     void remove_node(std::uint32_t node);                     // removes all its tokens
-    std::uint32_t owner(Key key) const;                       // the ring is not empty
+    [[nodiscard]] std::uint32_t owner(Key key) const;         // the ring is not empty
 
     std::vector<std::pair<std::uint64_t, std::uint32_t>> tokens;  // (token, node)
     std::uint64_t seed;
@@ -34,6 +34,6 @@ public:
 // 0 ... buckets - 1 of a key, with their algorithm exactly, so that the tests
 // can compare results. When buckets grows by one, a key either stays or moves
 // to the new bucket.
-std::int32_t jump_hash(std::uint64_t key, std::int32_t buckets);
+[[nodiscard]] std::int32_t jump_hash(std::uint64_t key, std::int32_t buckets);
 
 }  // namespace w28

@@ -16,15 +16,15 @@ struct Query16 {
 };
 
 // n Node16s with 5 to 16 different random bytes each (the children are nullptr).
-std::vector<Node16> random_node16s(std::size_t n, std::uint64_t seed);
+[[nodiscard]] std::vector<Node16> random_node16s(std::size_t n, std::uint64_t seed);
 // n queries: half of them for a byte that the node has, half for a random byte.
-std::vector<Query16> random_queries16(std::span<const Node16> nodes, std::size_t n, std::uint64_t seed);
+[[nodiscard]] std::vector<Query16> random_queries16(std::span<const Node16> nodes, std::size_t n, std::uint64_t seed);
 
 // The sum of find16 + 1 over all queries.
 template <class Search>
-std::uint64_t sum_find16(std::span<const Node16> nodes, std::span<const Query16> queries);
+[[nodiscard]] std::uint64_t sum_find16(std::span<const Node16> nodes, std::span<const Query16> queries);
 // The sum of lower16 over all queries.
 template <class Search>
-std::uint64_t sum_lower16(std::span<const Node16> nodes, std::span<const Query16> queries);
+[[nodiscard]] std::uint64_t sum_lower16(std::span<const Node16> nodes, std::span<const Query16> queries);
 
 }  // namespace w29

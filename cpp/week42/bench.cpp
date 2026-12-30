@@ -1,6 +1,7 @@
 // Speed goals for week 42. Run them with the preset gpu: ./w42_bench [task]
 // The inputs and the results are in the memory of the GPU. The times have the launch of the kernels and the wait for
 // their end, but not the copies of the inputs. (For the tasks 4 and 8, the simple version runs on the host.)
+#include <algorithm>
 #include <random>
 
 #include "gpu.hpp"
@@ -10,6 +11,56 @@
 using namespace w42;
 
 namespace {
+
+// Flushes the GPU L2 cache between runners, uses two warm-up rounds, and keeps an even order split.
+template <class F, class B, class Y, class C>
+tira::Timing compare_gpu_fresh(cuda::stream_ref stream, F&& fresh, B&& baseline, Y&& yours, C&& check, int rounds, std::uint64_t salt) {
+    const auto l2 = static_cast<std::size_t>(stream.device().attribute(cuda::device_attributes::l2_cache_size));
+    const std::size_t flush_bytes = std::max<std::size_t>(std::size_t{2} * l2, std::size_t{1} << 20);
+    auto flush_buf = tira::gpu_buffer<std::uint8_t>(stream, flush_bytes);
+    const auto flush_l2 = [&] {
+        cuda::fill_bytes(stream, flush_buf, std::uint8_t{0});
+        stream.sync();
+    };
+    std::vector<double> tb, ty;
+    tira::Timing t;
+    for (int r = -2; r < rounds; ++r) {
+        fresh(tira::round_seed(salt, r));
+        double b = 0, y = 0;
+        if (r % 2 == 0) {
+            flush_l2();
+            b = tira::seconds(baseline);
+            flush_l2();
+            y = tira::seconds(yours);
+        } else {
+            flush_l2();
+            y = tira::seconds(yours);
+            flush_l2();
+            b = tira::seconds(baseline);
+        }
+        if (!check()) {
+            t.ok = false;
+            return t;
+        }
+        if (r >= 0) tb.push_back(b), ty.push_back(y);
+    }
+    const auto percentile = [](std::vector<double> v, double p) {
+        std::ranges::sort(v);
+        const double at = p * static_cast<double>(v.size() - 1);
+        const auto lo = static_cast<std::size_t>(at);
+        const std::size_t hi = std::min(lo + 1, v.size() - 1);
+        return v[lo] + (v[hi] - v[lo]) * (at - static_cast<double>(lo));
+    };
+    std::vector<double> ratios;
+    ratios.reserve(tb.size());
+    for (std::size_t i = 0; i < tb.size(); ++i) ratios.push_back(ty[i] > 0.0 ? tb[i] / ty[i] : 0.0);
+    t.baseline = percentile(tb, 0.5);
+    t.yours = percentile(ty, 0.5);
+    t.ratio = percentile(ratios, 0.5);
+    t.spread = t.ratio > 0.0 ? (percentile(ratios, 0.75) - percentile(ratios, 0.25)) / t.ratio : 0.0;
+    t.fresh = true;
+    return t;
+}
 
 // Makes random values and copies them into the memory of the GPU. Each value goes through `change` first.
 template <class T, class Change>
@@ -32,10 +83,10 @@ bool bench_transpose() {
     std::vector<std::uint32_t> values(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     auto in = tira::gpu_buffer<std::uint32_t>(stream, values.size());
     auto want = tira::gpu_buffer<std::uint32_t>(stream, values.size()), got = tira::gpu_buffer<std::uint32_t>(stream, values.size());
-    auto t = tira::compare_fresh([&](std::uint64_t seed) { fill(stream, seed, values, in, same); },
-                                 [&] { baseline::transpose(stream, in, width, height, want), stream.sync(); },
-                                 [&] { transpose(stream, in, width, height, got), stream.sync(); },
-                                 [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 9, 422);
+    auto t = compare_gpu_fresh(stream, [&](std::uint64_t seed) { fill(stream, seed, values, in, same); },
+                               [&] { baseline::transpose(stream, in, width, height, want), stream.sync(); },
+                               [&] { transpose(stream, in, width, height, got), stream.sync(); },
+                               [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 10, 422);
     return tira::report("task2 transpose", t, 1.5);  // provisional
 }
 
@@ -44,8 +95,8 @@ bool bench_sum() {
     std::vector<std::uint32_t> values(30'000'000);
     auto in = tira::gpu_buffer<std::uint32_t>(stream, values.size());
     std::uint64_t want = 0, got = 0;
-    auto t = tira::compare_fresh([&](std::uint64_t seed) { fill(stream, seed, values, in, same); },
-                                 [&] { want = baseline::sum(stream, in); }, [&] { got = sum(stream, in); }, [&] { return got == want; }, 9, 423);
+    auto t = compare_gpu_fresh(stream, [&](std::uint64_t seed) { fill(stream, seed, values, in, same); },
+                               [&] { want = baseline::sum(stream, in); }, [&] { got = sum(stream, in); }, [&] { return got == want; }, 10, 423);
     return tira::report("task3 sum", t, 10.0);  // provisional
 }
 
@@ -58,7 +109,7 @@ bool bench_best_sum() {
         [&](std::uint64_t seed) {
             fill(stream, seed, values, in, [](std::uint32_t x) { return static_cast<std::int32_t>(x % 2001) - 1000; });
         },
-        [&] { want = baseline::best_sum(values); }, [&] { got = best_sum(stream, in); }, [&] { return got == want; }, 9, 424);
+        [&] { want = baseline::best_sum(values); }, [&] { got = best_sum(stream, in); }, [&] { return got == want; }, 10, 424);
     return tira::report("task4 best_sum (GPU / all cores)", t, 3.0);  // provisional
 }
 
@@ -69,9 +120,9 @@ bool bench_scan(const char* name, Baseline baseline, Yours yours, std::uint64_t 
     std::vector<std::uint32_t> values(40'000'000);
     auto in = tira::gpu_buffer<std::uint32_t>(stream, values.size());
     auto want = tira::gpu_buffer<std::uint32_t>(stream, values.size()), got = tira::gpu_buffer<std::uint32_t>(stream, values.size());
-    auto t = tira::compare_fresh([&](std::uint64_t seed) { fill(stream, seed, values, in, same); },
-                                 [&] { baseline(stream, in, want), stream.sync(); }, [&] { yours(stream, in, got), stream.sync(); },
-                                 [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 9, salt);
+    auto t = compare_gpu_fresh(stream, [&](std::uint64_t seed) { fill(stream, seed, values, in, same); },
+                               [&] { baseline(stream, in, want), stream.sync(); }, [&] { yours(stream, in, got), stream.sync(); },
+                               [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 10, salt);
     return tira::report(name, t, goal);
 }
 
@@ -86,15 +137,15 @@ bool bench_filter() {
     auto in = tira::gpu_buffer<std::uint32_t>(stream, values.size());
     auto want = tira::gpu_buffer<std::uint32_t>(stream, values.size()), got = tira::gpu_buffer<std::uint32_t>(stream, values.size());
     std::size_t want_size = 0, got_size = 0;
-    auto t = tira::compare_fresh([&](std::uint64_t seed) { fill(stream, seed, values, in, same); },
-                                 [&] { want_size = baseline::filter(stream, in, 1u << 30, want); },  // one value of four stays
-                                 [&] { got_size = filter(stream, in, 1u << 30, got); },
-                                 [&] {
-                                     auto a = tira::to_host(stream, want), b = tira::to_host(stream, got);
-                                     a.resize(want_size), b.resize(got_size);
-                                     return a == b;
-                                 },
-                                 9, 427);
+    auto t = compare_gpu_fresh(stream, [&](std::uint64_t seed) { fill(stream, seed, values, in, same); },
+                               [&] { want_size = baseline::filter(stream, in, 1u << 30, want); },  // one value of four stays
+                               [&] { got_size = filter(stream, in, 1u << 30, got); },
+                               [&] {
+                                   auto a = tira::to_host(stream, want), b = tira::to_host(stream, got);
+                                   a.resize(want_size), b.resize(got_size);
+                                   return a == b;
+                               },
+                               10, 427);
     return tira::report("task7 filter", t, 2.0);  // provisional
 }
 
@@ -121,7 +172,7 @@ bool bench_depths() {
             stream.sync();
         },
         [&] { want_right = baseline::depths(text, want); }, [&] { got_right = depths(stream, in, got), stream.sync(); },
-        [&] { return want_right && got_right && tira::to_host(stream, got) == want; }, 9, 428);
+        [&] { return want_right && got_right && tira::to_host(stream, got) == want; }, 10, 428);
     return tira::report("task8 depths (GPU / one core)", t, 5.0);  // provisional
 }
 

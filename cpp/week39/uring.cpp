@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <cstdint>
 #include <cstring>
+#include <limits>
 #include <system_error>
 #include <thread>
 
@@ -39,30 +41,54 @@ bool Ring::available() {
 }
 
 Ring::Ring(int file, unsigned entries, unsigned flags) : flags_(flags) {
+    struct SetupGuard {
+        int fd = -1;
+        void* queues = MAP_FAILED;
+        std::size_t queues_bytes = 0;
+        void* requests = MAP_FAILED;
+        std::size_t requests_bytes = 0;
+        void release() noexcept {
+            fd = -1;
+            queues = MAP_FAILED;
+            requests = MAP_FAILED;
+        }
+        ~SetupGuard() {
+            if (requests != MAP_FAILED) ::munmap(requests, requests_bytes);
+            if (queues != MAP_FAILED) ::munmap(queues, queues_bytes);
+            if (fd >= 0) ::close(fd);
+        }
+    } guard;
+
     // 1. The kernel makes the queues and says where their parts are.
     io_uring_params p{};
     p.flags = flags;
     p.sq_thread_idle = 100;  // for IORING_SETUP_SQPOLL: its thread sleeps after 100 ms without a request
-    ring_ = static_cast<int>(::syscall(SYS_io_uring_setup, entries, &p));
-    if (ring_ < 0) throw std::system_error(errno, std::generic_category(), "io_uring_setup");
+    guard.fd = static_cast<int>(::syscall(SYS_io_uring_setup, entries, &p));
+    if (guard.fd < 0) throw std::system_error(errno, std::generic_category(), "io_uring_setup");
+    if ((p.features & IORING_FEAT_SINGLE_MMAP) == 0)
+        throw std::system_error(ENOTSUP, std::generic_category(), "io_uring: single mmap required");
     entries_ = p.sq_entries;
 
     // 2. The program maps them: one area with the two queues, one with the requests.
-    queues_bytes_ = std::max<std::size_t>(p.sq_off.array + p.sq_entries * sizeof(std::uint32_t), p.cq_off.cqes + p.cq_entries * sizeof(io_uring_cqe));
-    void* const queues = ::mmap(nullptr, queues_bytes_, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, ring_, IORING_OFF_SQ_RING);
-    void* const requests =
-        ::mmap(nullptr, entries_ * sizeof(io_uring_sqe), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, ring_, IORING_OFF_SQES);
+    // Check each syscall immediately so its errno is preserved and RAII cleans up prior resources.
+    guard.queues_bytes =
+        std::max<std::size_t>(p.sq_off.array + p.sq_entries * sizeof(std::uint32_t), p.cq_off.cqes + p.cq_entries * sizeof(io_uring_cqe));
+    guard.queues = ::mmap(nullptr, guard.queues_bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, guard.fd, IORING_OFF_SQ_RING);
+    if (guard.queues == MAP_FAILED) throw std::system_error(errno, std::generic_category(), "io_uring: mmap queues");
+
+    guard.requests_bytes = entries_ * sizeof(io_uring_sqe);
+    guard.requests = ::mmap(nullptr, guard.requests_bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, guard.fd, IORING_OFF_SQES);
+    if (guard.requests == MAP_FAILED) throw std::system_error(errno, std::generic_category(), "io_uring: mmap sqes");
+
     // The kernel keeps a table with the file: requests then name it by its number, 0.
-    const long registered = ::syscall(SYS_io_uring_register, ring_, IORING_REGISTER_FILES, &file, 1);
-    if (queues == MAP_FAILED || requests == MAP_FAILED || registered < 0) {
-        const int error = errno;
-        if (queues != MAP_FAILED) ::munmap(queues, queues_bytes_);
-        if (requests != MAP_FAILED) ::munmap(requests, entries_ * sizeof(io_uring_sqe));
-        ::close(ring_);
-        throw std::system_error(error, std::generic_category(), "io_uring: the queues");
-    }
-    queues_ = static_cast<std::byte*>(queues);
-    requests_ = static_cast<io_uring_sqe*>(requests);
+    if (::syscall(SYS_io_uring_register, guard.fd, IORING_REGISTER_FILES, &file, 1) < 0)
+        throw std::system_error(errno, std::generic_category(), "io_uring: register files");
+
+    ring_ = guard.fd;
+    queues_bytes_ = guard.queues_bytes;
+    queues_ = static_cast<std::byte*>(guard.queues);
+    requests_ = static_cast<io_uring_sqe*>(guard.requests);
+    guard.release();
 
     sq_head_ = at<std::uint32_t>(queues_, p.sq_off.head);
     sq_tail_ = at<std::uint32_t>(queues_, p.sq_off.tail);
@@ -96,13 +122,17 @@ io_uring_sqe* Ring::next_entry() {
 
 bool Ring::push(std::uint8_t operation, std::uint8_t fixed_operation, const std::byte* memory, std::size_t bytes, std::uint64_t offset,
                 std::uint64_t id) {
+    if (bytes > std::numeric_limits<std::uint32_t>::max())
+        throw std::system_error(EINVAL, std::generic_category(), "io_uring: transfer exceeds 4 GiB");
     io_uring_sqe* const e = next_entry();
     if (e == nullptr) return false;
-    const bool fixed = !registered_.empty() && memory >= registered_.data() && memory + bytes <= registered_.data() + registered_.size();
+    const auto addr = reinterpret_cast<std::uintptr_t>(memory);
+    const auto base = reinterpret_cast<std::uintptr_t>(registered_.data());
+    const bool fixed = !registered_.empty() && addr >= base && addr - base <= registered_.size() && bytes <= registered_.size() - (addr - base);
     e->opcode = fixed ? fixed_operation : operation;
     e->flags = IOSQE_FIXED_FILE;
     e->fd = 0;
-    e->addr = reinterpret_cast<std::uintptr_t>(memory);
+    e->addr = addr;
     e->len = static_cast<std::uint32_t>(bytes);
     e->off = offset;
     e->user_data = id;

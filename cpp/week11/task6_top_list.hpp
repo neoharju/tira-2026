@@ -18,7 +18,7 @@ public:
 
     // The k best results so far, from the highest to the lowest, or all of them if there
     // are fewer than k.
-    std::vector<int> best() const {
+    [[nodiscard]] std::vector<int> best() const {
         // Write your code here.
         return {};
     }

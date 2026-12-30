@@ -1,5 +1,6 @@
 // Task 3: The jigsaw puzzle
 #include "tasks.hpp"
+#include "union_find.hpp"
 
 namespace w15 {
 

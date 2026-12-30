@@ -48,14 +48,14 @@ struct NodeShape {
     std::uint32_t parent;
     std::uint16_t name_bytes, text_bytes;
 };
-std::vector<NodeShape> make_document(std::size_t nodes, std::uint64_t seed);
+[[nodiscard]] std::vector<NodeShape> make_document(std::size_t nodes, std::uint64_t seed);
 
 // Builds the tree, and returns its root.
-Node* build_document(std::span<const NodeShape> shape, std::pmr::memory_resource* memory);
+[[nodiscard]] Node* build_document(std::span<const NodeShape> shape, std::pmr::memory_resource* memory);
 // Destroys a tree and gives its memory back, node by node.
 void destroy_document(Node* root, std::pmr::memory_resource* memory);
 // Reads the whole tree: a number that depends on all names, texts and children.
-std::uint64_t read_document(const Node* root);
+[[nodiscard]] std::uint64_t read_document(const Node* root);
 
 // ---------------------------------------------------------------- Heaps (tasks 2, 3)
 
@@ -66,10 +66,10 @@ struct HeapStep {
 };
 
 // The size of one request: mostly small ones, and a few up to 8 KB.
-std::uint32_t request_bytes(Random& rng);
+[[nodiscard]] std::uint32_t request_bytes(Random& rng);
 
 // `steps` steps on random slots. All slots are empty at the end.
-std::vector<HeapStep> make_steps(std::size_t steps, std::size_t slots, std::uint64_t seed);
+[[nodiscard]] std::vector<HeapStep> make_steps(std::size_t steps, std::size_t slots, std::uint64_t seed);
 
 // Runs the steps on a heap. The program writes a number at the start of each block,
 // and reads it before the block goes back. Returns a sum of these numbers.
@@ -131,10 +131,10 @@ private:
 // The life of a service: it takes `blocks` blocks of random sizes. Then most of
 // them go back, in a random sequence, and only `survivors` of 1000 stay. This
 // happens `rounds` times, and in each round the sizes are a little larger.
-std::vector<Event> make_service(std::size_t blocks, std::size_t survivors, std::size_t rounds, std::uint64_t seed);
+[[nodiscard]] std::vector<Event> make_service(std::size_t blocks, std::size_t survivors, std::size_t rounds, std::uint64_t seed);
 
 // The sizes of many requests: `sizes` different sizes between 1 and `largest`, with
 // some popular ones.
-std::vector<SizeCount> make_histogram(std::size_t sizes, std::uint32_t largest, std::uint64_t seed);
+[[nodiscard]] std::vector<SizeCount> make_histogram(std::size_t sizes, std::uint32_t largest, std::uint64_t seed);
 
 }  // namespace w39

@@ -1,7 +1,10 @@
 // Week 28: a cuckoo hash table (task 6), the design of DPDK's rte_hash and of
 // cuckoo filters. Every key has two buckets of 4 slots and is always in one
-// of them, so a lookup reads at most two cache lines, and it knows both
-// addresses before the first load. The given parts are in cuckoo.cpp.
+// of them, and a lookup knows both bucket addresses before the first load.
+// Because `used` sits in a separate byte array here, a lookup touches up to
+// four cache lines (two buckets plus two `used` bytes; embedding `used` or a
+// sentinel empty key inside each bucket drops that to two). The given parts
+// are in cuckoo.cpp.
 #pragma once
 #include <array>
 #include <cstddef>
@@ -41,18 +44,18 @@ public:
     // buckets is a power of two, at least 2.
     explicit CuckooMap(std::size_t buckets = 4, std::uint64_t seed = 0);
 
-    std::optional<Value> find(Key key) const;  // task 6
-    bool insert(Key key, Value value);         // task 6
-    bool erase(Key key);                       // task 6
+    [[nodiscard]] std::optional<Value> find(Key key) const;  // task 6
+    bool insert(Key key, Value value);                       // task 6
+    bool erase(Key key);                                     // task 6
 
-    std::size_t size() const { return count; }
-    std::size_t bucket_count() const { return buckets.size(); }
-    std::size_t capacity() const { return buckets.size() * bucket_slots; }
-    std::size_t first(Key key) const { return hash_key(key, seed) & (buckets.size() - 1); }
-    std::size_t second(Key key) const { return (hash_key(key, seed) >> 32) & (buckets.size() - 1); }
+    [[nodiscard]] std::size_t size() const { return count; }
+    [[nodiscard]] std::size_t bucket_count() const { return buckets.size(); }
+    [[nodiscard]] std::size_t capacity() const { return buckets.size() * bucket_slots; }
+    [[nodiscard]] std::size_t first(Key key) const { return hash_key(key, seed) & (buckets.size() - 1); }
+    [[nodiscard]] std::size_t second(Key key) const { return (hash_key(key, seed) >> 32) & (buckets.size() - 1); }
 
     // The slot that a kick takes: one step of xorshift64 on rng.
-    std::size_t random_slot() {
+    [[nodiscard]] std::size_t random_slot() {
         rng ^= rng << 13;
         rng ^= rng >> 7;
         rng ^= rng << 17;

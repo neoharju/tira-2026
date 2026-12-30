@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w30;
@@ -171,10 +172,10 @@ TEST_CASE("task4 STR bulk load") {
     }
     SUBCASE("exactly the tree of the rules") {
         // tree_hash of the STR trees of these inputs, computed with the rules of rtree.hpp
-        CHECK(tree_hash(str_build(uniform_points(1000, 1'000'000, 1))) == 0xa0b279c5b31b2146ULL);
-        CHECK(tree_hash(str_build(uniform_points(100'000, 800'000, 2))) == 0x123fbee8abbc232ULL);
-        CHECK(tree_hash(str_build(grid_points(3000, 16, 3))) == 0x78385d56061cef14ULL);  // many equal points
-        CHECK(tree_hash(str_build(grid_points(30, 4, 4))) == 0x770aa01e6a277320ULL);
+        CHECK(tree_hash(str_build(uniform_points(1000, 1'000'000, 1))) == 0x3a17eaa3e29e978dULL);
+        CHECK(tree_hash(str_build(uniform_points(100'000, 800'000, 2))) == 0x14d73d6e53781922ULL);
+        CHECK(tree_hash(str_build(grid_points(3000, 16, 3))) == 0x453226ad027c2456ULL);  // many equal points
+        CHECK(tree_hash(str_build(grid_points(30, 4, 4))) == 0x646c97ced5fad55eULL);
     }
 }
 
@@ -220,8 +221,11 @@ TEST_CASE("task6 node test with AVX2") {
                 Rect q{n.max_x[s], n.max_y[s], n.max_x[s] + 1000, n.max_y[s] + 1000};
                 if (i % 3 == 1) q = {n.min_x[s] - 500, n.min_y[s] - 500, n.min_x[s], n.min_y[s]};
                 if (i % 3 == 2) q = {static_cast<float>(rng() % 12'000), static_cast<float>(rng() % 12'000), 0, 0}, q.max_x = q.min_x + 2000, q.max_y = q.min_y + 2000;
+                if (i == 0) q = {-inf, -inf, inf, inf};  // unbounded query must not match unused NaN slots
                 same = intersect_mask_avx2(n, q) == ScalarTest::mask(n, q);
                 if (!same) FAIL("intersect_mask_avx2 gives another mask than ScalarTest::mask");
+                if (i == 0 && ScalarTest::mask(n, q) != ((1u << n.count) - 1u))
+                    FAIL("unbounded +/-inf query matched an unused slot");
             }
         CHECK(same);
     }
@@ -234,9 +238,8 @@ TEST_CASE("task6 node test with AVX2") {
 }
 
 TEST_CASE("task7 parallel STR") {
-    for (int threads : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(threads);
-        CAPTURE(threads);
+    tira::test::with_thread_counts([&] {
+        const int threads = omp_get_max_threads();
         for (std::size_t n : {0, 1, 9, 1000, 100'000, 300'000}) {
             CAPTURE(n);
             const auto p = n % 2 ? finland_points(n, n + threads) : grid_points(n, 200, n + threads);
@@ -244,8 +247,7 @@ TEST_CASE("task7 parallel STR") {
             check_valid(got, p);
             CHECK_MESSAGE(tree_hash(got) == tree_hash(str_build(p)), "the tree is not the tree of your str_build");
         }
-    }
-    omp_set_num_threads(static_cast<int>(tira::threads()));
+    });
 }
 
 TEST_CASE("task8 batches of range queries") {
@@ -254,15 +256,12 @@ TEST_CASE("task8 batches of range queries") {
     const auto queries = test_boxes(p, 1000, 13);
     std::vector<std::vector<std::uint32_t>> want(queries.size());
     for (std::size_t i = 0; i < queries.size(); ++i) baseline::range_query(p, queries[i], want[i]);
-    for (int threads : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(threads);
-        CAPTURE(threads);
+    tira::test::with_thread_counts([&] {
         std::vector<std::vector<std::uint32_t>> out(5, {42});  // old contents must go
         range_query_batch(t, queries, out);
         REQUIRE(out.size() == queries.size());
         bool right = true;
         for (std::size_t i = 0; i < queries.size() && right; ++i) right = sorted_ids(out[i]) == want[i];
         CHECK_MESSAGE(right, "a result is not the result of the range query");
-    }
-    omp_set_num_threads(static_cast<int>(tira::threads()));
+    });
 }

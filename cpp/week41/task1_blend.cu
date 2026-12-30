@@ -15,7 +15,8 @@ __global__ void blend_kernel(span<const Rgba> top, span<const Rgba> bottom, span
 }  // namespace
 
 void blend(cuda::stream_ref stream, span<const Rgba> top, span<const Rgba> bottom, span<Rgba> out) {
-    cuda::launch(stream, cuda::distribute<256>(static_cast<int>(out.size())), blend_kernel, top, bottom, out);
+    if (out.empty()) return;
+    cuda::launch(stream, cuda::distribute<256>(out.size()), blend_kernel, top, bottom, out);
 }
 
 }  // namespace w41

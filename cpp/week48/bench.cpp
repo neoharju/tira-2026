@@ -13,6 +13,7 @@
 #include <memory>
 #include <numeric>
 #include <print>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -90,7 +91,7 @@ bool bench_process() {
         [&](std::uint64_t seed) {
             for (std::size_t i = 0; i < n; ++i) data.a.data()[i] = data.b.data()[i] = static_cast<float>((seed + i * 0x9e3779b9) % 1009);
         },
-        [&] { baseline::process(tira::gpu(), data.a, part, long_work); }, [&] { process(tira::gpu(), data.b, part, long_work); }, [&] { return std::ranges::equal(data.a, data.b); }, 5, 481);
+        [&] { baseline::process(tira::gpu(), data.a, part, long_work); }, [&] { process(tira::gpu(), data.b, part, long_work); }, [&] { return std::ranges::equal(data.a, data.b); }, 6, 481);
     return tira::report("task1 process", t, 2.0);  // provisional
 }
 
@@ -103,7 +104,7 @@ bool bench_sort_large() {
             std::ranges::copy(values, keys.a.data());
             std::ranges::copy(values, keys.b.data());
         },
-        [&] { baseline::sort_large(tira::gpu(), keys.a, sorted.a, memory); }, [&] { sort_large(tira::gpu(), keys.b, sorted.b, memory); }, [&] { return std::ranges::equal(sorted.a, sorted.b); }, 3, 482);
+        [&] { baseline::sort_large(tira::gpu(), keys.a, sorted.a, memory); }, [&] { sort_large(tira::gpu(), keys.b, sorted.b, memory); }, [&] { return std::ranges::equal(sorted.a, sorted.b); }, 4, 482);
     return tira::report("task2 sort_large", t, 10.0);  // provisional
 }
 
@@ -135,16 +136,22 @@ struct Plates {
 
 bool bench_heat() {
     const std::size_t side = Plates::side;
-    const auto random_plate = [&](std::uint64_t seed) { return tira::random_vector<float>((side + 2) * side, 0, 100, seed); };
+    const auto random_plate = [&](std::uint64_t seed) {
+        std::mt19937_64 rng(seed);
+        std::uniform_real_distribution<float> dist(0.0f, 100.0f);
+        std::vector<float> v((side + 2) * side);
+        for (float& x : v) x = dist(rng);
+        return v;
+    };
     Gpus gpus(2), alone(1);
     Plates two{gpus, {side / 2, side / 2}}, one{alone, {side}};
     Plate a, b;
     auto t = tira::compare_fresh([&](std::uint64_t seed) { a = two.make(random_plate(seed)), b = two.make(random_plate(seed)); },
-                                 [&] { baseline::heat(gpus, a, 500), gpus.sync(); }, [&] { heat(gpus, b, 500), gpus.sync(); }, [&] { return two.values(a) == two.values(b); }, 7, 483);
+                                 [&] { baseline::heat(gpus, a, 500), gpus.sync(); }, [&] { heat(gpus, b, 500), gpus.sync(); }, [&] { return two.values(a) == two.values(b); }, 8, 483);
     bool ok = tira::report("task3 heat", t, 1.5);  // provisional
     if (!two_gpus("task3 heat on two GPUs")) return ok;
     t = tira::compare_fresh([&](std::uint64_t seed) { a = one.make(random_plate(seed)), b = two.make(random_plate(seed)); },
-                            [&] { heat(alone, a, 500), alone.sync(); }, [&] { heat(gpus, b, 500), gpus.sync(); }, [&] { return one.values(a) == two.values(b); }, 7, 483);
+                            [&] { heat(alone, a, 500), alone.sync(); }, [&] { heat(gpus, b, 500), gpus.sync(); }, [&] { return one.values(a) == two.values(b); }, 8, 483);
     return ok & tira::report("task3 heat on two GPUs", t, 1.2);  // provisional, not measured
 }
 
@@ -220,7 +227,7 @@ bool bench_kmeans() {
             const Numbers a = one.values(), b = two.values();
             return std::ranges::equal(a, std::ranges::subrange(b.begin(), b.begin() + 64)) && std::ranges::equal(a, std::ranges::subrange(b.begin() + 64, b.end()));
         },
-        5, 486);
+        6, 486);
     return tira::report("task6 kmeans on two GPUs", t, 1.7);  // provisional, not measured
 }
 
@@ -251,7 +258,7 @@ bool bench_sort_keys() {
     const std::size_t all = 100 * million;
     Arrays halves(gpus, all / 2), whole(alone, all);
     auto t = tira::compare_fresh([&](std::uint64_t seed) { const Numbers keys = random_numbers(all, seed); halves.fill(keys), whole.fill(keys); },
-                                 [&] { sort_keys(alone, whole.parts), alone.sync(); }, [&] { sort_keys(gpus, halves.parts), gpus.sync(); }, [&] { return whole.values() == halves.values(); }, 5, 487);
+                                 [&] { sort_keys(alone, whole.parts), alone.sync(); }, [&] { sort_keys(gpus, halves.parts), gpus.sync(); }, [&] { return whole.values() == halves.values(); }, 6, 487);
     return ok & tira::report("task7 sort_keys on two GPUs", t, 1.1);  // provisional, not measured
 }
 

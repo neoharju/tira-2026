@@ -30,12 +30,12 @@ void bfs_all_nodes(cuda::stream_ref stream, Graph graph, std::uint32_t source, s
 // the distance `level`, each of them once. Their neighbours with the distance `unreached` get the distance level + 1. They
 // also come to the front of `next`, each of them once and in any order, and the function returns their number. next has
 // room for all nodes, and its other places can have any values at the end.
-std::uint32_t next_frontier(cuda::stream_ref stream, Graph graph, span<const std::uint32_t> frontier, std::uint32_t level,
-                            span<std::uint32_t> dist, span<std::uint32_t> next);
+[[nodiscard]] std::uint32_t next_frontier(cuda::stream_ref stream, Graph graph, span<const std::uint32_t> frontier, std::uint32_t level,
+                                          span<std::uint32_t> dist, span<std::uint32_t> next);
 
 // Task 4. The same as task 3, for a graph in which some nodes have very many neighbours.
-std::uint32_t next_frontier_by_edges(cuda::stream_ref stream, Graph graph, span<const std::uint32_t> frontier, std::uint32_t level,
-                                     span<std::uint32_t> dist, span<std::uint32_t> next);
+[[nodiscard]] std::uint32_t next_frontier_by_edges(cuda::stream_ref stream, Graph graph, span<const std::uint32_t> frontier, std::uint32_t level,
+                                                   span<std::uint32_t> dist, span<std::uint32_t> next);
 
 // Task 5. The same result as in task 2, as fast as you can.
 void bfs(cuda::stream_ref stream, Graph graph, std::uint32_t source, span<std::uint32_t> dist);
@@ -62,8 +62,8 @@ void pagerank_step(cuda::stream_ref stream, Graph graph, span<const float> share
 void bfs_all_nodes(cuda::stream_ref stream, Graph graph, std::uint32_t source, span<std::uint32_t> dist);
 
 // On the GPU: one thread for each node of the frontier. Then a filter over all nodes finds the next frontier.
-std::uint32_t next_frontier(cuda::stream_ref stream, Graph graph, span<const std::uint32_t> frontier, std::uint32_t level,
-                            span<std::uint32_t> dist, span<std::uint32_t> next);
+[[nodiscard]] std::uint32_t next_frontier(cuda::stream_ref stream, Graph graph, span<const std::uint32_t> frontier, std::uint32_t level,
+                                          span<std::uint32_t> dist, span<std::uint32_t> next);
 
 // On the GPU: the smallest number goes from neighbour to neighbour, one edge in each round.
 void components(cuda::stream_ref stream, Graph graph, span<std::uint32_t> component);

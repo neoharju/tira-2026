@@ -54,8 +54,10 @@ std::vector<IntRequest> numbered(std::size_t n) {
 
 double exact_percentile(std::vector<std::uint64_t> v, double p) {
     std::ranges::sort(v);
-    const auto rank = static_cast<std::size_t>(std::ceil(p / 100 * static_cast<double>(v.size())));
-    return static_cast<double>(v[std::max<std::size_t>(rank, 1) - 1]);
+    const auto milli = static_cast<std::uint64_t>(std::llround(std::clamp(p, 0.0, 100.0) * 1000));
+    const std::uint64_t n = v.size();
+    const std::uint64_t rank = std::max<std::uint64_t>(1, n / 100'000 * milli + (n % 100'000 * milli + 99'999) / 100'000);
+    return static_cast<double>(v[static_cast<std::size_t>(rank) - 1]);
 }
 
 }  // namespace
@@ -340,7 +342,7 @@ TEST_CASE("harness: the usage meter sees who works and who sleeps") {
     const std::jthread busy([&] {
         name_thread("busy one");
         ++ready;
-        while (!stop) now_ns();
+        while (!stop) (void)now_ns();
     });
     const std::jthread lazy([&] {
         name_thread("lazy one");

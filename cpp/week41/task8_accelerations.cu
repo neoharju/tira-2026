@@ -28,7 +28,8 @@ __global__ void accelerations_kernel(span<const Body> bodies, float softening, s
 }  // namespace
 
 void accelerations(cuda::stream_ref stream, span<const Body> bodies, float softening, span<Acceleration> out) {
-    cuda::launch(stream, cuda::distribute<256>(static_cast<int>(bodies.size())), accelerations_kernel, bodies, softening, out);
+    if (bodies.empty()) return;
+    cuda::launch(stream, cuda::distribute<256>(bodies.size()), accelerations_kernel, bodies, softening, out);
 }
 
 }  // namespace w41

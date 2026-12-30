@@ -30,8 +30,8 @@ public:
         }
     }
 
-    std::size_t size() const { return keys_.size(); }                   // the number of groups
-    std::uint64_t key(std::uint32_t id) const { return keys_[id]; }     // the key of a group
+    [[nodiscard]] std::size_t size() const { return keys_.size(); }                   // the number of groups
+    [[nodiscard]] std::uint64_t key(std::uint32_t id) const { return keys_[id]; }     // the key of a group
 
 private:
     std::unordered_map<std::uint64_t, std::uint32_t> ids_;

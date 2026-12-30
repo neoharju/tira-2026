@@ -21,7 +21,7 @@ namespace w24 {
 // them in this order and keep a candidate e if no candidate kept before it is
 // nearer to e than q is: keep e if l2(e, r) >= e.distance for every kept r.
 // Stop when `count` are kept. Returns the kept candidates, in order.
-std::vector<Neighbor> select_neighbors(const Vectors& data, std::span<const Neighbor> candidates, std::size_t count);
+[[nodiscard]] std::vector<Neighbor> select_neighbors(const Vectors& data, std::span<const Neighbor> candidates, std::size_t count);
 
 // Task 2. The search in one layer: a beam search that keeps the ef best nodes
 // found so far. Start from the entry points (with their distances to the
@@ -31,8 +31,8 @@ std::vector<Neighbor> select_neighbors(const Vectors& data, std::span<const Neig
 // seen before becomes a candidate and a result if fewer than ef results have
 // been found or it is better than the worst result (which then leaves the
 // results). Returns the results, best first.
-std::vector<Neighbor> search_layer(const Hnsw& index, const std::uint8_t* query, std::span<const Neighbor> entry, std::size_t ef,
-                                   int layer, Workspace& work);
+[[nodiscard]] std::vector<Neighbor> search_layer(const Hnsw& index, const std::uint8_t* query, std::span<const Neighbor> entry, std::size_t ef,
+                                                 int layer, Workspace& work);
 
 // Task 3. Inserts node `id` (always index.inserted) into the index:
 //  1. If the index is empty, the node becomes the entry point and the top.
@@ -52,19 +52,19 @@ void insert(Hnsw& index, Id id, std::size_t ef_construction, Workspace& work);
 // to layer 1 with search_layer and ef = 1, then search layer 0 with
 // max(ef, k) and return the first k results. Do not prefetch here: task 6
 // measures what prefetching adds to this search.
-std::vector<Neighbor> search(const Hnsw& index, const std::uint8_t* query, std::size_t k, std::size_t ef, Workspace& work);
+[[nodiscard]] std::vector<Neighbor> search(const Hnsw& index, const std::uint8_t* query, std::size_t k, std::size_t ef, Workspace& work);
 
 // Task 5. The squared Euclidean distance of two byte vectors with AVX2.
 // Automatic vectorization is off for this file.
-std::uint32_t l2_squared(const std::uint8_t* a, const std::uint8_t* b, std::size_t dim);
+[[nodiscard]] std::uint32_t l2_squared(const std::uint8_t* a, const std::uint8_t* b, std::size_t dim);
 
 // Task 6. The same results as search, but faster: prefetch the vectors (and
 // links) that the search needs next, so that their loads overlap.
-std::vector<Neighbor> search_fast(const Hnsw& index, const std::uint8_t* query, std::size_t k, std::size_t ef, Workspace& work);
+[[nodiscard]] std::vector<Neighbor> search_fast(const Hnsw& index, const std::uint8_t* query, std::size_t k, std::size_t ef, Workspace& work);
 
 // Task 7. results[i] = search_fast(index, queries[i], k, ef), with OpenMP
 // threads; every thread needs its own Workspace.
-Results search_batch(const Hnsw& index, const Vectors& queries, std::size_t k, std::size_t ef);
+[[nodiscard]] Results search_batch(const Hnsw& index, const Vectors& queries, std::size_t k, std::size_t ef);
 
 // Task 8. The parameters of the index and the ef of the search with which the
 // benchmark reaches its goal: recall@10 of at least 0.95 with few distance
@@ -73,20 +73,20 @@ struct Settings {
     Params params;
     std::size_t ef;
 };
-Settings tuned_settings();
+[[nodiscard]] Settings tuned_settings();
 
 // Simple versions for comparison (baseline.cpp and baseline_scalar.cpp).
 namespace baseline {
-std::uint32_t l2_squared(const std::uint8_t* a, const std::uint8_t* b, std::size_t dim);
+[[nodiscard]] std::uint32_t l2_squared(const std::uint8_t* a, const std::uint8_t* b, std::size_t dim);
 // With std::priority_queue and std::unordered_set, which allocate memory.
-std::vector<Neighbor> search_layer(const Hnsw& index, const std::uint8_t* query, std::span<const Neighbor> entry, std::size_t ef,
-                                   int layer);
-std::vector<Neighbor> search(const Hnsw& index, const std::uint8_t* query, std::size_t k, std::size_t ef);
+[[nodiscard]] std::vector<Neighbor> search_layer(const Hnsw& index, const std::uint8_t* query, std::span<const Neighbor> entry, std::size_t ef,
+                                                 int layer);
+[[nodiscard]] std::vector<Neighbor> search(const Hnsw& index, const std::uint8_t* query, std::size_t k, std::size_t ef);
 // The number of distances that baseline::search_layer has computed in this
 // thread (the benchmark of task 8 counts them).
-std::uint64_t& distances_computed();
+[[nodiscard]] std::uint64_t& distances_computed();
 // Brute force: all distances, then sorted.
-std::vector<Neighbor> knn(const Vectors& data, const std::uint8_t* query, std::size_t k);
+[[nodiscard]] std::vector<Neighbor> knn(const Vectors& data, const std::uint8_t* query, std::size_t k);
 }  // namespace baseline
 
 }  // namespace w24

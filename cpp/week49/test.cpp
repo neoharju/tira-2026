@@ -3,7 +3,6 @@
 // The tests calculate each result again with doubles (exact.hpp), and small states are multiplied with full matrices. The functions that use
 // threads run with 1 to 8 threads, and the preset tsan looks for races between them.
 #include <doctest/doctest.h>
-#include <omp.h>
 
 #include <bit>
 #include <cmath>
@@ -16,6 +15,7 @@
 #include "exact.hpp"
 #include "state.hpp"
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 
 using namespace w49;
 using exact::allowed;
@@ -26,16 +26,10 @@ namespace {
 
 using OneGate = void (*)(std::span<Amplitude>, const Gate&);
 
-// Calls f with 1, 2, 3, 5 and 8 threads.
+// Runs f with multiple OpenMP thread counts and restores the original limit via RAII.
 template <class F>
-void with_threads(F f) {
-    const int before = omp_get_max_threads();
-    for (const int threads : {1, 2, 3, 5, 8}) {
-        CAPTURE(threads);
-        omp_set_num_threads(threads);
-        f();
-    }
-    omp_set_num_threads(before);
+void with_threads(F&& f) {
+    tira::test::with_thread_counts(std::forward<F>(f));
 }
 // Each target and each set of controls for states with up to 6 qubits.
 void compare_with_full_matrices(OneGate f) {

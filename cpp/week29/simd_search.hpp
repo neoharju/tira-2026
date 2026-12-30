@@ -8,8 +8,8 @@
 namespace w29 {
 
 struct SimdSearch {
-    static int find16(const Node16& n, std::uint8_t b) { return find16_sse(n, b); }
-    static int lower16(const Node16& n, std::uint8_t b) { return lower16_sse(n, b); }
+    [[nodiscard]] static int find16(const Node16& n, std::uint8_t b) { return find16_sse(n, b); }
+    [[nodiscard]] static int lower16(const Node16& n, std::uint8_t b) { return lower16_sse(n, b); }
 };
 
 }  // namespace w29

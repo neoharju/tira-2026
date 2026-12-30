@@ -36,7 +36,9 @@ PageId BPlusTree::new_inner() {
         page = static_cast<PageId>(inners.size());
         inners.emplace_back();
     }
-    inners[page].count = 0;
+    Inner& node = inners[page];
+    node.count = 0;
+    node.children[0] = no_page;
     return page;
 }
 
@@ -76,7 +78,8 @@ struct Checker {
         if (node.count < (is_root ? 1 : min_keys)) broken("inner node " + std::to_string(page) + (is_root ? " (the root) has no keys" : " has fewer than 32 keys"));
         for (std::size_t i = 0; i < node.count; ++i) {
             if (i > 0 && node.keys[i - 1] >= node.keys[i]) broken("the keys of inner node " + std::to_string(page) + " are not increasing");
-            if (has_low && node.keys[i] <= low) broken("inner node " + std::to_string(page) + " has a key outside its range");
+            if ((has_low && node.keys[i] <= low) || (has_high && node.keys[i] >= high))
+                broken("inner node " + std::to_string(page) + " has a key outside its range");
         }
         for (std::size_t i = 0; i <= node.count; ++i) {
             const bool lo = i > 0 || has_low, hi = i < node.count || has_high;
@@ -97,10 +100,14 @@ void BPlusTree::validate() const {
         const PageId prev = i > 0 ? c.leaf_order[i - 1] : no_page, next = i + 1 < c.leaf_order.size() ? c.leaf_order[i + 1] : no_page;
         if (leaf.prev != prev || leaf.next != next) broken("the links of leaf " + std::to_string(c.leaf_order[i]) + " are wrong");
     }
-    for (PageId page : free_leaves)
-        if (page >= leaves.size() || c.leaf_seen[page]) broken("free leaf " + std::to_string(page) + " is in use or out of range");
-    for (PageId page : free_inners)
-        if (page >= inners.size() || c.inner_seen[page]) broken("free inner node " + std::to_string(page) + " is in use or out of range");
+    for (PageId page : free_leaves) {
+        if (page >= leaves.size()) broken("free leaf " + std::to_string(page) + " is out of range");
+        if (c.leaf_seen[page]++) broken("free leaf " + std::to_string(page) + " is in use or listed twice");
+    }
+    for (PageId page : free_inners) {
+        if (page >= inners.size()) broken("free inner node " + std::to_string(page) + " is out of range");
+        if (c.inner_seen[page]++) broken("free inner node " + std::to_string(page) + " is in use or listed twice");
+    }
 }
 
 namespace {
@@ -124,6 +131,7 @@ BPlusTree bulk_load(std::span<const std::pair<Key, Value>> sorted) {
     BPlusTree t;
     if (sorted.empty()) return t;
     const auto per_leaf = split_level(sorted.size(), leaf_capacity, min_keys);
+    t.leaves.clear();
     t.leaves.resize(per_leaf.size());  // nothing is written yet (NoInit)
     std::vector<Key> largest(per_leaf.size());  // the largest key under each node of the level
     std::size_t next = 0;
@@ -141,12 +149,17 @@ BPlusTree bulk_load(std::span<const std::pair<Key, Value>> sorted) {
     t.count = sorted.size();
     t.root = 0;
     t.height = 1;
-    PageId first = 0;  // the first page of the level below
-    std::size_t below = per_leaf.size();
-    while (below > 1) {
-        const auto per_node = split_level(below, inner_capacity + 1, min_keys + 1);
-        const auto start = static_cast<PageId>(t.inners.size());
-        t.inners.resize(t.inners.size() + per_node.size());
+    std::vector<std::vector<std::size_t>> inner_levels;
+    std::size_t total_inners = 0;
+    for (std::size_t below = per_leaf.size(); below > 1;) {
+        inner_levels.push_back(split_level(below, inner_capacity + 1, min_keys + 1));
+        below = inner_levels.back().size();
+        total_inners += below;
+    }
+    t.inners.resize(total_inners);  // sized once (NoInit): no reallocation between levels
+    PageId first = 0;               // the first page of the level below
+    PageId start = 0;               // the first page of this inner level
+    for (const auto& per_node : inner_levels) {
         std::vector<Key> upper(per_node.size());
         std::size_t child = 0;
         for (std::size_t u = 0; u < per_node.size(); ++u) {
@@ -160,8 +173,8 @@ BPlusTree bulk_load(std::span<const std::pair<Key, Value>> sorted) {
         }
         largest = std::move(upper);
         first = start;
-        below = per_node.size();
         t.root = start;
+        start += static_cast<PageId>(per_node.size());
         ++t.height;
     }
     return t;

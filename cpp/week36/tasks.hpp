@@ -15,7 +15,7 @@
 namespace w36 {
 
 // True if this CPU can run the AVX-512 code of task 2.
-inline bool has_avx512() {
+[[nodiscard]] inline bool has_avx512() {
     __builtin_cpu_init();
     return __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("avx512bw") &&
            __builtin_cpu_supports("avx512dq");
@@ -29,24 +29,24 @@ inline bool has_avx512() {
 // Task 1. The rows i of the batch with lo <= col[i] < hi. Writes their numbers
 // to sel and returns how many there are. col.size() <= batch_size, and sel has
 // room for col.size() numbers. No branch that depends on the values.
-std::size_t select_range(std::span<const std::int32_t> col, std::int32_t lo, std::int32_t hi, std::span<std::uint16_t> sel);
+[[nodiscard]] std::size_t select_range(std::span<const std::int32_t> col, std::int32_t lo, std::int32_t hi, std::span<std::uint16_t> sel);
 
 // Task 1. The rows of the selection vector `in` whose value is in the range:
 // lo <= col[row] < hi. Writes their numbers to `out` and returns how many there
 // are. `out` has room for in.size() numbers, and it can be the same array as
 // `in`. No branch that depends on the values.
-std::size_t refine_range(std::span<const std::int32_t> col, std::span<const std::uint16_t> in, std::int32_t lo, std::int32_t hi,
-                         std::span<std::uint16_t> out);
+[[nodiscard]] std::size_t refine_range(std::span<const std::int32_t> col, std::span<const std::uint16_t> in, std::int32_t lo, std::int32_t hi,
+                                       std::span<std::uint16_t> out);
 
 // Task 2. The same as select_range, with AVX-512: a compare into a mask, and a
 // compress of the row numbers. Call it only if has_avx512() is true. It does not
 // read or write memory outside `col` and `sel`.
-[[gnu::target("avx512f,avx512vl,avx512bw,avx512dq")]] std::size_t select_range_avx512(std::span<const std::int32_t> col, std::int32_t lo,
-                                                                                      std::int32_t hi, std::span<std::uint16_t> sel);
+[[nodiscard, gnu::target("avx512f,avx512vl,avx512bw,avx512dq")]] std::size_t select_range_avx512(std::span<const std::int32_t> col, std::int32_t lo,
+                                                                                                   std::int32_t hi, std::span<std::uint16_t> sel);
 
 // Task 2. The same as select_range, with AVX2: a table in place of compress, for
 // the CPUs without AVX-512.
-std::size_t select_range_avx2(std::span<const std::int32_t> col, std::int32_t lo, std::int32_t hi, std::span<std::uint16_t> sel);
+[[nodiscard]] std::size_t select_range_avx2(std::span<const std::int32_t> col, std::int32_t lo, std::int32_t hi, std::span<std::uint16_t> sel);
 
 // ---------------------------------------------------------------- Nulls
 
@@ -58,8 +58,8 @@ std::size_t select_range_avx2(std::span<const std::int32_t> col, std::int32_t lo
 // value (then `out` and `out_valid` can be anything). The values of a and b in
 // their null rows can be anything too, and an overflow there is not an error.
 // a, b and out have the same size, and each bitmap has bitmap_bytes(a.size()).
-bool add_checked(std::span<const std::int32_t> a, std::span<const std::uint8_t> a_valid, std::span<const std::int32_t> b,
-                 std::span<const std::uint8_t> b_valid, std::span<std::int32_t> out, std::span<std::uint8_t> out_valid);
+[[nodiscard]] bool add_checked(std::span<const std::int32_t> a, std::span<const std::uint8_t> a_valid, std::span<const std::int32_t> b,
+                               std::span<const std::uint8_t> b_valid, std::span<std::int32_t> out, std::span<std::uint8_t> out_valid);
 
 // ---------------------------------------------------------------- Aggregation
 //
@@ -86,8 +86,8 @@ struct Group2 {
 // Groups without rows are not in the result. The statistics can be wrong: if a
 // value is outside its range, the function returns std::nullopt, and it never
 // reads or writes outside its arrays. The three columns have the same size.
-std::optional<std::vector<Group2>> perfect_group_by(std::span<const std::int32_t> a, Stats sa, std::span<const std::int32_t> b, Stats sb,
-                                                    std::span<const std::int32_t> v);
+[[nodiscard]] std::optional<std::vector<Group2>> perfect_group_by(std::span<const std::int32_t> a, Stats sa, std::span<const std::int32_t> b, Stats sb,
+                                                                  std::span<const std::int32_t> v);
 
 // ---------------------------------------------------------------- Joins
 //
@@ -98,12 +98,12 @@ std::optional<std::vector<Group2>> perfect_group_by(std::span<const std::int32_t
 
 // Task 6. A hash join that probes its table in batches, with prefetch. The
 // matches are in the sequence of the probe rows.
-std::size_t hash_join(std::span<const std::uint64_t> build_keys, std::span<const std::uint64_t> probe_keys,
-                      std::span<std::uint32_t> probe_rows, std::span<std::uint32_t> build_rows);
+[[nodiscard]] std::size_t hash_join(std::span<const std::uint64_t> build_keys, std::span<const std::uint64_t> probe_keys,
+                                    std::span<std::uint32_t> probe_rows, std::span<std::uint32_t> build_rows);
 
 // Task 7. A radix-partitioned hash join. The matches can be in any sequence.
-std::size_t radix_join(std::span<const std::uint64_t> build_keys, std::span<const std::uint64_t> probe_keys,
-                       std::span<std::uint32_t> probe_rows, std::span<std::uint32_t> build_rows);
+[[nodiscard]] std::size_t radix_join(std::span<const std::uint64_t> build_keys, std::span<const std::uint64_t> probe_keys,
+                                     std::span<std::uint32_t> probe_rows, std::span<std::uint32_t> build_rows);
 
 // ---------------------------------------------------------------- Morsels
 
@@ -118,29 +118,29 @@ struct Group {
 // GROUP BY key, with OpenMP threads (omp_get_max_threads()) that take morsels
 // of rows. The three columns have the same size. Returns the groups in any
 // sequence.
-std::vector<Group> parallel_group_by(std::span<const std::uint64_t> keys, std::span<const std::int32_t> values,
-                                     std::span<const std::int32_t> f, std::int32_t lo, std::int32_t hi);
+[[nodiscard]] std::vector<Group> parallel_group_by(std::span<const std::uint64_t> keys, std::span<const std::int32_t> values,
+                                                   std::span<const std::int32_t> f, std::int32_t lo, std::int32_t hi);
 
 // ---------------------------------------------------------------- Baselines
 
 // Simple versions for comparison (baseline.cpp).
 namespace baseline {
 // With a branch for each row.
-std::size_t select_range(std::span<const std::int32_t> col, std::int32_t lo, std::int32_t hi, std::span<std::uint16_t> sel);
-std::size_t refine_range(std::span<const std::int32_t> col, std::span<const std::uint16_t> in, std::int32_t lo, std::int32_t hi,
-                         std::span<std::uint16_t> out);
+[[nodiscard]] std::size_t select_range(std::span<const std::int32_t> col, std::int32_t lo, std::int32_t hi, std::span<std::uint16_t> sel);
+[[nodiscard]] std::size_t refine_range(std::span<const std::int32_t> col, std::span<const std::uint16_t> in, std::int32_t lo, std::int32_t hi,
+                                       std::span<std::uint16_t> out);
 // One row at a time, with a branch on the bits.
-bool add_checked(std::span<const std::int32_t> a, std::span<const std::uint8_t> a_valid, std::span<const std::int32_t> b,
-                 std::span<const std::uint8_t> b_valid, std::span<std::int32_t> out, std::span<std::uint8_t> out_valid);
+[[nodiscard]] bool add_checked(std::span<const std::int32_t> a, std::span<const std::uint8_t> a_valid, std::span<const std::int32_t> b,
+                               std::span<const std::uint8_t> b_valid, std::span<std::int32_t> out, std::span<std::uint8_t> out_valid);
 // The query of task 5 with a hash table (std::unordered_map, baseline.hpp) on
 // the key (a, b), as an engine does it without statistics.
-std::vector<Group2> group_by2(std::span<const std::int32_t> a, std::span<const std::int32_t> b, std::span<const std::int32_t> v);
+[[nodiscard]] std::vector<Group2> group_by2(std::span<const std::int32_t> a, std::span<const std::int32_t> b, std::span<const std::int32_t> v);
 // The classic hash join: a linked list for each bucket, and one probe after the other.
-std::size_t hash_join(std::span<const std::uint64_t> build_keys, std::span<const std::uint64_t> probe_keys,
-                      std::span<std::uint32_t> probe_rows, std::span<std::uint32_t> build_rows);
+[[nodiscard]] std::size_t hash_join(std::span<const std::uint64_t> build_keys, std::span<const std::uint64_t> probe_keys,
+                                    std::span<std::uint32_t> probe_rows, std::span<std::uint32_t> build_rows);
 // The query of task 8 on one thread, with your GroupTable of task 4.
-std::vector<Group> group_by(std::span<const std::uint64_t> keys, std::span<const std::int32_t> values, std::span<const std::int32_t> f,
-                            std::int32_t lo, std::int32_t hi);
+[[nodiscard]] std::vector<Group> group_by(std::span<const std::uint64_t> keys, std::span<const std::int32_t> values, std::span<const std::int32_t> f,
+                                          std::int32_t lo, std::int32_t hi);
 }  // namespace baseline
 
 }  // namespace w36

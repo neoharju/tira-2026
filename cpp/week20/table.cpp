@@ -18,8 +18,11 @@ std::vector<std::pair<Node, Dist>> search_space(const Graph& up, Node s) {
         if (key_dist(key) != dist[u]) continue;
         space.push_back({u, dist[u]});
         for (std::uint32_t e = up.offset[u]; e < up.offset[u + 1]; ++e) {
-            Dist d = dist[u] + up.weight[e];
-            if (d < dist[up.target[e]]) dist[up.target[e]] = d, heap.push(make_key(d, up.target[e]));
+            const std::uint64_t d = std::uint64_t{dist[u]} + up.weight[e];
+            if (d < dist[up.target[e]]) {
+                dist[up.target[e]] = static_cast<Dist>(d);
+                heap.push(make_key(static_cast<Dist>(d), up.target[e]));
+            }
         }
     }
     return space;

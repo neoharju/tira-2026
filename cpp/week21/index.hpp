@@ -12,8 +12,10 @@ namespace w21 {
 using DocId = std::uint32_t;
 using TermId = std::uint32_t;
 
-constexpr bool is_word_char(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); }
-constexpr char to_lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
+[[nodiscard]] constexpr bool is_word_char(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+}
+[[nodiscard]] constexpr char to_lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
 
 // Calls f(token) for every token of the text: a longest run of ASCII letters
 // and digits, in lower case. All other bytes separate tokens. The token is a
@@ -44,10 +46,10 @@ struct Index {
     std::vector<std::uint32_t> freqs;       // one per posting, at least 1
     std::vector<std::uint32_t> doc_length;  // the number of tokens of every document
 
-    TermId num_terms() const { return static_cast<TermId>(terms.size()); }
-    DocId num_docs() const { return static_cast<DocId>(doc_length.size()); }
-    std::span<const DocId> postings(TermId t) const { return {docs.data() + offset[t], offset[t + 1] - offset[t]}; }
-    std::span<const std::uint32_t> frequencies(TermId t) const {
+    [[nodiscard]] TermId num_terms() const { return static_cast<TermId>(terms.size()); }
+    [[nodiscard]] DocId num_docs() const { return static_cast<DocId>(doc_length.size()); }
+    [[nodiscard]] std::span<const DocId> postings(TermId t) const { return {docs.data() + offset[t], offset[t + 1] - offset[t]}; }
+    [[nodiscard]] std::span<const std::uint32_t> frequencies(TermId t) const {
         return {freqs.data() + offset[t], offset[t + 1] - offset[t]};
     }
     friend bool operator==(const Index&, const Index&) = default;
@@ -63,7 +65,7 @@ struct Scores {
     std::vector<std::uint32_t> impact;      // one per posting, like Index::docs
     std::vector<std::uint32_t> max_impact;  // the largest impact of every term (0 if it has no postings)
 };
-Scores bm25_scores(const Index& index);
+[[nodiscard]] Scores bm25_scores(const Index& index);
 
 // The k documents with the highest scores, best first: a larger score is
 // better, and of two equal scores the smaller document.
@@ -72,30 +74,30 @@ struct Hit {
     std::uint32_t score;
     friend bool operator==(const Hit&, const Hit&) = default;
 };
-constexpr bool better(const Hit& a, const Hit& b) { return a.score > b.score || (a.score == b.score && a.doc < b.doc); }
+[[nodiscard]] constexpr bool better(const Hit& a, const Hit& b) { return a.score > b.score || (a.score == b.score && a.doc < b.doc); }
 
 // The word of rank r of the generated vocabulary: 1-3 syllables such as "ka",
 // "tomi" or "rusabe". Different ranks give different words.
-std::string word(std::uint32_t rank);
+[[nodiscard]] std::string word(std::uint32_t rank);
 
 // Generated documents with the word statistics of English text: the words of
 // a vocabulary of 50,000 words follow Zipf's law (the word of rank r has
 // frequency proportional to 1 / (r + 1)), about 2 % of the tokens are numbers,
 // and every document has min_tokens ... max_tokens tokens in sentences that
 // start with a capital letter and end with a punctuation mark.
-std::vector<std::string> generate_documents(std::size_t count, std::uint64_t seed, std::uint32_t min_tokens = 40,
-                                            std::uint32_t max_tokens = 400);
+[[nodiscard]] std::vector<std::string> generate_documents(std::size_t count, std::uint64_t seed, std::uint32_t min_tokens = 40,
+                                                          std::uint32_t max_tokens = 400);
 
 // Random queries of 2-4 different terms that each occur in at least 2
 // documents: every term is common (in at least 5 % of the documents), medium
 // or rare (in less than 0.1 %), with equal probability.
-std::vector<std::vector<TermId>> random_queries(const Index& index, std::size_t count, std::uint64_t seed);
+[[nodiscard]] std::vector<std::vector<TermId>> random_queries(const Index& index, std::size_t count, std::uint64_t seed);
 
 // `count` different random values below `universe`, in increasing order.
-std::vector<std::uint32_t> random_set(std::size_t count, std::uint32_t universe, std::uint64_t seed);
+[[nodiscard]] std::vector<std::uint32_t> random_set(std::size_t count, std::uint32_t universe, std::uint64_t seed);
 
 // Like random_set, but the values come in runs of about `run` consecutive
 // values, as the ids of related documents often do.
-std::vector<std::uint32_t> clustered_set(std::size_t count, std::uint32_t universe, std::uint32_t run, std::uint64_t seed);
+[[nodiscard]] std::vector<std::uint32_t> clustered_set(std::size_t count, std::uint32_t universe, std::uint32_t run, std::uint64_t seed);
 
 }  // namespace w21

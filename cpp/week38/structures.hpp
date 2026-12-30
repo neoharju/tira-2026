@@ -53,7 +53,7 @@ public:
         Env::name(sleepers_, "sleepers");
         Env::name(signal_, "signal");
     }
-    std::uint32_t prepare() {
+    [[nodiscard]] std::uint32_t prepare() {
         sleepers_.fetch_add(1, std::memory_order_relaxed);
         Env::fence(std::memory_order_seq_cst);  // first our name on the list, then the last look
         return signal_.load(std::memory_order_acquire);
@@ -101,14 +101,14 @@ template <class Env>
 class DeleteNow {
 public:
     explicit DeleteNow(unsigned, std::size_t = 0) {}
-    struct Guard {
+    struct [[nodiscard]] Guard {
         ~Guard() {}
         template <class T>
-        T* protect(const typename Env::template atomic<T*>& source) const {
+        [[nodiscard]] T* protect(const typename Env::template atomic<T*>& source) const {
             return source.load(std::memory_order_acquire);
         }
     };
-    Guard enter(unsigned) { return {}; }
+    [[nodiscard]] Guard enter(unsigned) { return {}; }
     template <class T>
     void retire(unsigned, T* p) {
         Env::destroy(p);
@@ -171,7 +171,7 @@ public:
     }
 
     // The last value. It stays in the stack.
-    std::optional<T> top(unsigned slot) {
+    [[nodiscard]] std::optional<T> top(unsigned slot) {
         const auto guard = reclaim_.enter(slot);
         Node* n = guard.protect(head_);
         if (n == nullptr) return std::nullopt;
@@ -207,7 +207,7 @@ class Table {
         Var<Value> value;
         Atomic<Node*> next;
     };
-    struct Bucket {
+    struct alignas(cache_line) Bucket {
         Atomic<Node*> head{nullptr};
         SpinLock<Env> lock;
     };
@@ -229,7 +229,7 @@ public:
     Table(const Table&) = delete;
     Table& operator=(const Table&) = delete;
 
-    std::optional<Value> find(unsigned slot, Key key) {
+    [[nodiscard]] std::optional<Value> find(unsigned slot, Key key) {
         const auto guard = reclaim_.enter(slot);
         for (Node* n = guard.protect(bucket(key).head); n != nullptr; n = guard.protect(n->next))
             if (n->key.read() == key) return n->value.read();

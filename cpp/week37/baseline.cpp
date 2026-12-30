@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "tasks.hpp"
@@ -77,9 +78,20 @@ bool parse_integers(std::string_view text, std::span<const Field> fields, std::s
 }
 
 bool parse_double(std::string_view text, double& value) {
+    if (text.empty()) return false;
+    char small[64];
+    std::string large;
+    const char* p = small;
+    if (text.size() < sizeof(small)) {
+        std::memcpy(small, text.data(), text.size());
+        small[text.size()] = '\0';
+    } else {
+        large.assign(text);
+        p = large.c_str();
+    }
     char* end = nullptr;
-    value = std::strtod(text.data(), &end);
-    return end == text.data() + text.size() && !text.empty();
+    value = std::strtod(p, &end);
+    return end == p + text.size();
 }
 
 bool unpack(std::span<const std::uint8_t> packed, unsigned bits, std::uint32_t reference, std::span<std::uint32_t> out) {

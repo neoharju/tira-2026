@@ -20,7 +20,7 @@ struct Params {
 // hash of the seed and the id (so the levels do not depend on the order of
 // the work). A node is in the layers 0 ... level. About 1 node in m reaches
 // level 1, 1 in m^2 level 2, and so on.
-int random_level(Id id, std::size_t m, std::uint64_t seed);
+[[nodiscard]] int random_level(Id id, std::size_t m, std::uint64_t seed);
 
 // All nodes are in layer 0, which allows m0 = 2m links per node; layer l >= 1
 // has the nodes with level >= l, with at most m links each. The links of a
@@ -36,9 +36,9 @@ struct Hnsw {
     std::vector<std::size_t> upper_slot;  // node i on layer l >= 1: slot at upper_slot[i] + (l - 1) * (m + 1)
     std::vector<Id> upper;
 
-    std::size_t capacity(int layer) const { return layer == 0 ? m0 : m; }
+    [[nodiscard]] std::size_t capacity(int layer) const { return layer == 0 ? m0 : m; }
 
-    std::span<const Id> links(Id node, int layer) const {
+    [[nodiscard]] std::span<const Id> links(Id node, int layer) const {
         const Id* slot = layer == 0 ? links0.data() + node * (m0 + 1) : upper.data() + upper_slot[node] + (layer - 1) * (m + 1);
         return {slot + 1, slot[0]};
     }
@@ -48,20 +48,29 @@ struct Hnsw {
 };
 
 // An index for the data with the levels of all nodes and no links yet.
-Hnsw empty_index(const Vectors& data, const Params& params);
+[[nodiscard]] Hnsw empty_index(const Vectors& data, const Params& params);
 
 // Memory that a search can reuse, so that it allocates nothing: a mark for
 // every node with a version number, as in week 18 (node i is visited if
-// visited[i] == version), and room for heaps and lists.
+// visited[i] == version; when ++version wraps to 0, clear visited and set
+// version = 1), and room for heaps and lists.
 struct Workspace {
     std::vector<std::uint32_t> visited;
     std::uint32_t version = 0;
     std::vector<Neighbor> candidates, results, list;
     std::vector<Id> ids;
+
+    void begin_visit(std::size_t n) {
+        if (visited.size() < n) visited.resize(n, 0);
+        if (++version == 0) {
+            std::ranges::fill(visited, std::uint32_t{0});
+            version = 1;
+        }
+    }
 };
 
 // Builds the index: empty_index, then your insert (task 3) for the nodes
 // 0, 1, 2, ... in this order.
-Hnsw build(const Vectors& data, const Params& params);
+[[nodiscard]] Hnsw build(const Vectors& data, const Params& params);
 
 }  // namespace w24

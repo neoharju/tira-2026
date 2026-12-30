@@ -32,16 +32,16 @@ struct Roaring {
     // The set of the given values (increasing, different). Every container
     // gets the smallest kind: an array takes 2 bytes per value, a bitmap 8192
     // bytes and a run container 4 bytes per run (ties: array, then bitmap).
-    static Roaring from_sorted(std::span<const std::uint32_t> values);
-    std::vector<std::uint32_t> to_vector() const;  // all values, increasing
-    std::uint64_t cardinality() const;
-    std::size_t bytes() const;  // the memory of the containers' values
+    [[nodiscard]] static Roaring from_sorted(std::span<const std::uint32_t> values);
+    [[nodiscard]] std::vector<std::uint32_t> to_vector() const;  // all values, increasing
+    [[nodiscard]] std::uint64_t cardinality() const;
+    [[nodiscard]] std::size_t bytes() const;  // the memory of the containers' values
     friend bool operator==(const Roaring&, const Roaring&) = default;
 };
 
 // Task 5. The intersection of two sets. In the result, a container with at
 // most ARRAY_MAX values is an array and a larger one a bitmap (no runs), and
 // there are no empty containers.
-Roaring intersect(const Roaring& a, const Roaring& b);
+[[nodiscard]] Roaring intersect(const Roaring& a, const Roaring& b);
 
 }  // namespace w21

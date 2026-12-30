@@ -47,15 +47,15 @@ struct RegisterSpec {
         bool operator==(const State&) const = default;
     };
 
-    bool step(State& s, const Operation& o) const {
+    [[nodiscard]] bool step(State& s, const Operation& o) const {
         if (o.kind == Kind::read) return s.value == o.value;
         if (o.kind == Kind::compare_exchange && (s.value == o.expected) != o.ok) return false;
         if (o.ok) s.value = o.value;
         return true;
     }
-    std::uint64_t hash(const State& s) const { return static_cast<std::uint64_t>(s.value); }
+    [[nodiscard]] std::uint64_t hash(const State& s) const { return static_cast<std::uint64_t>(s.value); }
 
-    Operation random(State& s, std::mt19937_64& r) const {
+    [[nodiscard]] Operation random(State& s, std::mt19937_64& r) const {
         Operation o;
         o.kind = static_cast<Kind>(r() % 3);
         o.value = o.kind == Kind::read ? s.value : static_cast<int>(r() % 4);
@@ -87,7 +87,7 @@ struct QueueSpec {
     std::uint32_t capacity = 8;
     bool strict = true;  // false: the answers "full" and "empty" are always allowed
 
-    bool step(State& s, const Operation& o) const {
+    [[nodiscard]] bool step(State& s, const Operation& o) const {
         if (!o.ok) return !strict || s.size == (o.kind == Kind::push ? capacity : 0);
         if (o.kind == Kind::push) {
             if (s.size == capacity) return false;
@@ -98,13 +98,13 @@ struct QueueSpec {
         take(s, o.kind);
         return true;
     }
-    std::uint64_t hash(const State& s) const {
+    [[nodiscard]] std::uint64_t hash(const State& s) const {
         std::uint64_t h = s.size;
         for (std::uint32_t i = 0; i < s.size; ++i) h = (h ^ static_cast<std::uint32_t>(s.values[i])) * 0x9E3779B97F4A7C15ULL;
         return h;
     }
 
-    Operation random(State& s, std::mt19937_64& r) const {
+    [[nodiscard]] Operation random(State& s, std::mt19937_64& r) const {
         Operation o;
         o.kind = r() % 2 == 0 ? Kind::push : Kind::pop;
         o.ok = o.kind == Kind::push ? s.size < capacity : s.size > 0;
@@ -126,7 +126,7 @@ private:
 // effect, and it is called a little earlier and returns a little later.
 // `overlap` is 0 ... 100: how often a thread begins although others are not done.
 template <class Spec>
-History<typename Spec::Operation> random_history(const Spec& spec, unsigned threads, std::size_t operations, unsigned overlap, std::uint64_t seed) {
+[[nodiscard]] History<typename Spec::Operation> random_history(const Spec& spec, unsigned threads, std::size_t operations, unsigned overlap, std::uint64_t seed) {
     std::mt19937_64 r(seed);
     History<typename Spec::Operation> history(threads);
     typename Spec::State state{};

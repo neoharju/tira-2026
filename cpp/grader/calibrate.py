@@ -9,6 +9,7 @@ their median, their 10th percentile, the spread in the runs, the goal from the
 procedure, and the goal that bench.cpp has now.
 """
 import argparse
+import math
 import os
 import re
 import statistics
@@ -25,30 +26,61 @@ parser.add_argument("--margin", type=float, default=0.85)
 parser.add_argument("--build", default="build/release")
 args = parser.parse_args()
 
+if args.runs <= 0:
+    sys.exit("--runs must be a positive integer")
+if args.threads <= 0:
+    sys.exit("--threads must be a positive integer")
+if not (0.0 < args.margin <= 1.0):
+    sys.exit("--margin must be in (0, 1]")
+
 bench = os.path.join(args.build, f"week{args.week:02d}", f"w{args.week:02d}_bench")
 if not os.access(bench, os.X_OK):
     sys.exit(f"{bench} does not exist: build the release preset first")
-env = dict(os.environ, TIRA_SEED="random", OMP_NUM_THREADS=str(args.threads), OMP_PROC_BIND="close", OMP_PLACES="cores")
-line = re.compile(r"^(task\d+ .*?)\s+baseline .* speedup\s+([\d.]+)x ±\s*(\d+)%\s+goal\s+([\d.]+)x")
+
+env = dict(os.environ, TIRA_SEED="random", OMP_NUM_THREADS=str(args.threads))
+if args.week == 40:
+    # Match grade.sh: do not pin service workers onto the starter thread's core.
+    env.pop("OMP_PROC_BIND", None)
+    env.pop("OMP_PLACES", None)
+else:
+    env["OMP_PROC_BIND"] = "close"
+    env["OMP_PLACES"] = "cores"
+
+line = re.compile(r"^(task\d+(?:\s+\S.*?)?)\s+baseline .* speedup\s+([\d.]+)x ±\s*(\d+)%\s+goal\s+([\d.]+)x")
 
 speedups, spreads, goals = {}, {}, {}
 for r in range(args.runs):
-    out = subprocess.run(["taskset", "-c", args.cpus, bench, *([args.task] if args.task else [])], env=env, capture_output=True, text=True).stdout
-    for text in out.splitlines():
+    proc = subprocess.run(
+        ["taskset", "-c", args.cpus, bench, *([args.task] if args.task else [])],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode < 0:
+        details = (proc.stderr or proc.stdout).strip()
+        sys.exit(f"run {r + 1}: benchmark terminated by signal {-proc.returncode}\n{details}")
+    matched = 0
+    for text in proc.stdout.splitlines():
         m = line.match(text)
         if m:
+            matched += 1
             name = m.group(1).strip()
             speedups.setdefault(name, []).append(float(m.group(2)))
             spreads.setdefault(name, []).append(float(m.group(3)))
             goals[name] = float(m.group(4))
         elif "WRONG" in text:
             sys.exit(f"run {r + 1}: {text.strip()}\nThe reference solutions must be right before you calibrate.")
+    # Note: exit code 1 is normal when a provisional goal is not yet reached (BELOW GOAL),
+    # whereas any other non-zero exit or zero matched benchmark lines indicates a real failure.
+    if proc.returncode not in (0, 1) or matched == 0:
+        details = (proc.stderr or proc.stdout).strip()
+        sys.exit(f"run {r + 1}: benchmark failed (exit {proc.returncode}, {matched} results)\n{details}")
     print(f"run {r + 1} of {args.runs} done", file=sys.stderr)
 
 
 def round_down(x):
     step = 0.05 if x < 2 else 0.1 if x < 10 else 1.0
-    return int(x / step) * step
+    return round(math.floor(x / step + 1e-9) * step, 6)
 
 
 print(f"week {args.week}, {args.runs} runs, cores {args.cpus}, {args.threads} threads, margin {args.margin}\n")

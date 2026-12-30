@@ -850,6 +850,6 @@ TEST_CASE("given: FSST") {
         std::vector<std::uint8_t> code(rng.below(20));
         for (auto& c : code) c = static_cast<std::uint8_t>(rng());
         Guarded<char> out(rng.below(60));
-        table.decode(code, std::span(out.data(), out.size()));
+        (void)table.decode(code, std::span(out.data(), out.size()));
     }
 }

@@ -6,13 +6,14 @@
 // made by brute force (every node linked to its nearest nodes on each layer),
 // so they do not depend on your insert.
 #include <doctest/doctest.h>
-#include <omp.h>
 
 #include <algorithm>
+#include <limits>
 #include <random>
 #include <string>
 
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w24;
@@ -161,6 +162,14 @@ TEST_CASE("task2 search_layer gives the results of the baseline") {
                     CHECK_RESULTS(search_layer(index, queries[q], entry, ef, layer, work), baseline::search_layer(index, queries[q], entry, ef, layer));
                 }
         }
+        // Version wraparound: advancing past UINT32_MAX -> 0 must not treat unvisited nodes as visited.
+        work.version = std::numeric_limits<std::uint32_t>::max() - 2;
+        for (int step = 0; step < 5; ++step) {
+            const Neighbor ep{baseline::l2_squared(data[0], queries[static_cast<std::size_t>(step)], data.dim), 0};
+            INFO("wraparound step = " << step);
+            CHECK_RESULTS(search_layer(index, queries[static_cast<std::size_t>(step)], std::span(&ep, 1), 20, 0, work),
+                          baseline::search_layer(index, queries[static_cast<std::size_t>(step)], std::span(&ep, 1), 20, 0));
+        }
     }
 }
 
@@ -215,14 +224,20 @@ TEST_CASE("task4 search gives the results of the baseline") {
 TEST_CASE("task5 l2_squared of bytes is exact") {
     std::mt19937_64 rng(50);
     for (std::size_t dim = 0; dim <= 300; dim += dim < 70 ? 1 : 23) {
-        std::vector<std::uint8_t> a(dim), b(dim);  // exactly dim bytes: AddressSanitizer sees reads past the end
+        std::vector<std::uint8_t> a(dim), b(dim);
         for (std::size_t i = 0; i < dim; ++i) {
             a[i] = static_cast<std::uint8_t>(rng() % 3 == 0 ? 255 * (rng() % 2) : rng() % 256);
             b[i] = static_cast<std::uint8_t>(rng() % 3 == 0 ? 255 * (rng() % 2) : rng() % 256);
         }
+        const std::uint32_t want = baseline::l2_squared(a.data(), b.data(), dim);
         INFO("dim = " << dim);
-        CHECK(l2_squared(a.data(), b.data(), dim) == baseline::l2_squared(a.data(), b.data(), dim));
-        CHECK(l2_squared(b.data(), a.data(), dim) == baseline::l2_squared(a.data(), b.data(), dim));
+        // Guard pages before and after tail-length buffers catch OOB SIMD loads in every build preset.
+        for (auto side : {tira::test::Side::end, tira::test::Side::begin}) {
+            auto ga = tira::test::Guarded<std::uint8_t>::copy(a, side);
+            auto gb = tira::test::Guarded<std::uint8_t>::copy(b, side);
+            CHECK(l2_squared(ga.data(), gb.data(), dim) == want);
+            CHECK(l2_squared(gb.data(), ga.data(), dim) == want);
+        }
     }
 }
 
@@ -243,14 +258,10 @@ TEST_CASE("task7 search_batch gives the results of the baseline") {
     const Hnsw index = knn_index(data, Params{4, 10, 72}, 6);
     Results want(queries.n);
     for (std::size_t q = 0; q < queries.n; ++q) want[q] = baseline::search(index, queries[q], 10, 32);
-    const int threads = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(t);
-        INFO("threads = " << t);
+    tira::test::with_thread_counts([&] {
         CHECK(search_batch(index, queries, 10, 32) == want);
         CHECK(search_batch(index, Vectors(0, 128), 10, 32).empty());
-    }
-    omp_set_num_threads(threads);
+    });
 }
 
 TEST_CASE("task8 the settings are possible") {

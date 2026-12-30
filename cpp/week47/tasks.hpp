@@ -26,16 +26,16 @@ struct Total {
     std::int64_t rows;
     friend bool operator==(const Total&, const Total&) = default;
 };
-Total sum_of_products(cuda::stream_ref stream, Column a, Column b, span<const std::uint32_t> selected);
+[[nodiscard]] Total sum_of_products(cuda::stream_ref stream, Column a, Column b, span<const std::uint32_t> selected);
 
 // Task 2. Copies the selected rows of some columns: results[c] gets the selected rows of columns[c], in the same order and without gaps. The
 // results have places for all rows. The function returns the number of selected rows. The bits after the last one of them are 0 up to the
 // end of the word. (The words and the values behind them don't matter.)
-std::uint32_t copy_rows(cuda::stream_ref stream, std::span<const Column> columns, span<const std::uint32_t> selected, std::span<const NewColumn> results);
+[[nodiscard]] std::uint32_t copy_rows(cuda::stream_ref stream, std::span<const Column> columns, span<const std::uint32_t> selected, std::span<const NewColumn> results);
 
 // Task 3. A new column with the strings of the rows rows[0], rows[1] and so on. A row can come several times, and the new column has fewer
 // than 2^32 characters.
-GpuStrings copy_strings(cuda::stream_ref stream, Strings strings, span<const std::uint32_t> rows);
+[[nodiscard]] GpuStrings copy_strings(cuda::stream_ref stream, Strings strings, span<const std::uint32_t> rows);
 
 // Task 4. The values of a packed column.
 void unpack(cuda::stream_ref stream, Packed column, span<std::int32_t> values);
@@ -49,7 +49,7 @@ struct Group {
     std::int32_t min, max;
     friend bool operator==(const Group&, const Group&) = default;
 };
-std::uint32_t group_by(cuda::stream_ref stream, span<const std::uint32_t> keys, span<const std::int32_t> values, span<Group> groups);
+[[nodiscard]] std::uint32_t group_by(cuda::stream_ref stream, span<const std::uint32_t> keys, span<const std::int32_t> values, span<Group> groups);
 
 // Task 6. An inner join: all pairs of a row of the small table and a row of the large table that have the same key, in any order. In both
 // tables, a key can come many times, and it's never 0xffffffff.
@@ -57,7 +57,7 @@ struct RowPair {
     std::uint32_t small, large;
     friend auto operator<=>(const RowPair&, const RowPair&) = default;
 };
-cuda::device_buffer<RowPair> join(cuda::stream_ref stream, span<const std::uint32_t> small, span<const std::uint32_t> large);
+[[nodiscard]] cuda::device_buffer<RowPair> join(cuda::stream_ref stream, span<const std::uint32_t> small, span<const std::uint32_t> large);
 
 // Task 7. LIKE '%word%': the bit of a row is 1 if its string has these characters somewhere. The word has 1 to 32 characters, and
 // `selected` has the words for all rows.
@@ -70,12 +70,12 @@ void revenue(cuda::stream_ref stream, PackedSales sales, Products products, cons
 namespace baseline {
 
 void filter(cuda::stream_ref stream, Column column, std::int32_t low, std::int32_t high, span<std::uint32_t> selected);
-Total sum_of_products(cuda::stream_ref stream, Column a, Column b, span<const std::uint32_t> selected);
-std::uint32_t copy_rows(cuda::stream_ref stream, std::span<const Column> columns, span<const std::uint32_t> selected, std::span<const NewColumn> results);
-GpuStrings copy_strings(cuda::stream_ref stream, Strings strings, span<const std::uint32_t> rows);  // one thread for each string
+[[nodiscard]] Total sum_of_products(cuda::stream_ref stream, Column a, Column b, span<const std::uint32_t> selected);
+[[nodiscard]] std::uint32_t copy_rows(cuda::stream_ref stream, std::span<const Column> columns, span<const std::uint32_t> selected, std::span<const NewColumn> results);
+[[nodiscard]] GpuStrings copy_strings(cuda::stream_ref stream, Strings strings, span<const std::uint32_t> rows);  // one thread for each string
 void unpack(cuda::stream_ref stream, Packed column, span<std::int32_t> values);                    // one thread for each block of 1,024 rows
-std::uint32_t group_by(cuda::stream_ref stream, span<const std::uint32_t> keys, span<const std::int32_t> values, span<Group> groups);
-cuda::device_buffer<RowPair> join(cuda::stream_ref stream, span<const std::uint32_t> small, span<const std::uint32_t> large);
+[[nodiscard]] std::uint32_t group_by(cuda::stream_ref stream, span<const std::uint32_t> keys, span<const std::int32_t> values, span<Group> groups);
+[[nodiscard]] cuda::device_buffer<RowPair> join(cuda::stream_ref stream, span<const std::uint32_t> small, span<const std::uint32_t> large);
 void find_word(cuda::stream_ref stream, Strings strings, std::string_view word, span<std::uint32_t> selected);  // one thread for each string
 
 // The query with the simple versions of the tasks 1 to 7, one after the other.

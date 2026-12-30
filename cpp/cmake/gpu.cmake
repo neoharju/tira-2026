@@ -22,10 +22,9 @@ enable_language(CUDA)
 if(CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 13.5)
   message(FATAL_ERROR "This is CUDA ${CMAKE_CUDA_COMPILER_VERSION}. Weeks 41-49 need CUDA 13.5 or newer: see cpp/README.md.")
 endif()
-set(CMAKE_CUDA_FLAGS_RELEASE "-O3 -g -DNDEBUG")
 
-# -lineinfo connects each instruction of a kernel with its line in the source file, for the profiler and the sanitizer.
-add_compile_options($<$<COMPILE_LANGUAGE:CUDA>:-std=c++23$<SEMICOLON>-lineinfo$<SEMICOLON>-Wall>)
+option(TIRA_GPU_SYNCCHECK "Run compute-sanitizer synccheck in gpu-debug" ON)
+option(TIRA_GPU_INITCHECK "Run compute-sanitizer initcheck in gpu-debug" OFF)
 
 find_package(CUDAToolkit REQUIRED)
 find_package(OpenMP REQUIRED)
@@ -33,27 +32,56 @@ find_package(Threads REQUIRED)
 
 add_library(gpu_common INTERFACE)
 target_include_directories(gpu_common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common)
-target_link_libraries(gpu_common INTERFACE CUDA::cudart_static OpenMP::OpenMP_CXX Threads::Threads)
-target_compile_options(gpu_common INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-march=x86-64-v3>)
+target_link_libraries(gpu_common INTERFACE tira_options CUDA::cudart_static OpenMP::OpenMP_CXX Threads::Threads)
 
-set(TIRA_SANITIZER "")
+# -lineinfo connects each instruction of a kernel with its line in the source file, for the profiler and the sanitizer.
+target_compile_options(gpu_common INTERFACE
+  $<$<COMPILE_LANGUAGE:CUDA>:-std=c++23;-lineinfo;-Xcompiler=-Wall,-Wextra,-Wshadow>
+  $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Release>>:-O3;-g>
+)
+if(TIRA_WERROR)
+  target_compile_options(gpu_common INTERFACE
+    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-Werror;-Werror=cross-execution-space-call>
+  )
+endif()
+
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+  include(CheckCXXCompilerFlag)
+  check_cxx_compiler_flag(-march=x86-64-v3 TIRA_GPU_HAS_X86_64_V3)
+  if(TIRA_GPU_HAS_X86_64_V3)
+    target_compile_options(gpu_common INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-march=x86-64-v3>)
+  endif()
+endif()
+
 if(TIRA_GPU_CHECK)
+  # Keep standard assert() active in host and device code during gpu-debug runs.
+  string(REPLACE "-DNDEBUG" "" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+  string(REPLACE "-DNDEBUG" "" CMAKE_CUDA_FLAGS_RELEASE "${CMAKE_CUDA_FLAGS_RELEASE}")
+
   get_filename_component(cuda_bin ${CMAKE_CUDA_COMPILER} DIRECTORY)
   find_program(TIRA_COMPUTE_SANITIZER compute-sanitizer HINTS ${cuda_bin} REQUIRED)
   # A wrong index of a cuda::std::span stops the program, on the host and on the GPU. The tests use smaller inputs,
   # because a kernel in compute-sanitizer is much slower.
-  add_compile_definitions(CCCL_ENABLE_ASSERTIONS TIRA_GPU_CHECK)
+  target_compile_definitions(gpu_common INTERFACE
+    CCCL_ENABLE_ASSERTIONS
+    TIRA_GPU_CHECK
+    $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>>:_GLIBCXX_ASSERTIONS>
+  )
 endif()
 
+# Compile GPU doctest main() once per preset instead of once per week executable.
+add_library(tira_gpu_test_main OBJECT common/gpu_test_main.cpp)
+target_link_libraries(tira_gpu_test_main PRIVATE gpu_common doctest::doctest)
+
 # A week: the files with the tasks and the baselines, and the tests in test.cpp. In the gpu-debug preset, each test
-# runs in compute-sanitizer two times. The first run (memcheck) finds wrong addresses. The second one (racecheck)
-# finds threads of a block that use the same place of the shared memory without a barrier between them.
+# runs in compute-sanitizer: memcheck (wrong addresses), racecheck (shared-memory races), synccheck (divergent
+# barriers), and optionally initcheck (uninitialized device memory reads).
 function(tira_gpu_week week)
   add_library(w${week} STATIC ${ARGN})
   target_link_libraries(w${week} PUBLIC gpu_common)
   target_include_directories(w${week} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-  add_executable(w${week}_test test.cpp ../common/gpu_test_main.cpp)
-  target_link_libraries(w${week}_test PRIVATE w${week} doctest::doctest)
+  add_executable(w${week}_test test.cpp)
+  target_link_libraries(w${week}_test PRIVATE w${week} tira_gpu_test_main doctest::doctest)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/bench.cpp)
     add_executable(w${week}_bench bench.cpp)
     target_link_libraries(w${week}_bench PRIVATE w${week})
@@ -66,6 +94,12 @@ function(tira_gpu_week week)
       # there's one about each pool of cuda::make_pinned_buffer, although the call works.
       add_test(NAME w${week}.task${task} COMMAND ${check} --tool memcheck --report-api-errors explicit ${test})
       add_test(NAME w${week}.task${task}.races COMMAND ${check} --tool racecheck ${test})
+      if(TIRA_GPU_SYNCCHECK)
+        add_test(NAME w${week}.task${task}.sync COMMAND ${check} --tool synccheck ${test})
+      endif()
+      if(TIRA_GPU_INITCHECK)
+        add_test(NAME w${week}.task${task}.init COMMAND ${check} --tool initcheck ${test})
+      endif()
     else()
       add_test(NAME w${week}.task${task} COMMAND ${test})
     endif()

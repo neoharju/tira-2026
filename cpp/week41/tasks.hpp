@@ -28,7 +28,7 @@ void blend(cuda::stream_ref stream, span<const Rgba> top, span<const Rgba> botto
 // Task 2. Which thread computes which pixel? An image has width * height pixels, and blocks of 16 x 16 threads
 // compute it, one thread for each pixel. Each thread writes its own place into out[y * width + x]. The width and
 // the height can be any numbers from 1 on: at the right and the lower border, some threads have no pixel.
-struct Place {
+struct alignas(16) Place {
     std::int32_t block_x, block_y;  // the block of the grid
     std::int32_t warp, lane;        // the warp in the block, and the lane in the warp
     friend bool operator==(const Place&, const Place&) = default;
@@ -40,7 +40,7 @@ void places(cuda::stream_ref stream, int width, int height, span<Place> out);
 // it stays in the loop until its last lane is done. The result is the share of the lanes that do useful work:
 // the sum of all steps, divided by 32 * (the sum over all warps of the largest number of steps in the warp).
 // The width is a multiple of warp_width, and the height a multiple of 32 / warp_width. If no pixel has a step: 1.
-double busy_lanes(std::span<const std::uint32_t> steps, int width, int height, int warp_width);
+[[nodiscard]] double busy_lanes(std::span<const std::uint32_t> steps, int width, int height, int warp_width);
 
 // Task 4. The Mandelbrot set: out[y * width + x] is mandelbrot_steps(point_of(view, x, y), limit). These functions
 // are in mandelbrot.hpp.
@@ -59,7 +59,7 @@ struct Kernel {
     int registers;         // for each thread
     int shared_bytes;      // for each block
 };
-int blocks_in_sm(const Kernel& kernel, const Sm& sm);
+[[nodiscard]] int blocks_in_sm(const Kernel& kernel, const Sm& sm);
 
 // Task 6. The average of each value and its two neighbours, out[i] = (in[i-1] + in[i] + in[i+1]) / 3. The first and
 // the last value have only one neighbour: out[0] = (in[0] + in[1]) / 2, and in the same way at the end. There are at

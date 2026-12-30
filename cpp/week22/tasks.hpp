@@ -19,11 +19,11 @@ namespace w22 {
 
 // Task 1. The step in the push direction: every node u sends x[u] / outdeg(u)
 // along its arcs. g has the arcs that leave every node.
-double push_step(const Graph& g, std::span<const double> x, std::span<double> y, double d);
+[[nodiscard]] double push_step(const Graph& g, std::span<const double> x, std::span<double> y, double d);
 
 // Task 2. The step in the pull direction: every node v adds up what comes in
 // along its arcs. in = transpose(g) and out_degree = out_degrees(g).
-double pull_step(const Graph& in, std::span<const std::uint32_t> out_degree, std::span<const double> x, std::span<double> y, double d);
+[[nodiscard]] double pull_step(const Graph& in, std::span<const std::uint32_t> out_degree, std::span<const double> x, std::span<double> y, double d);
 
 // Task 3. PageRank by power iteration: start from x[v] = 1 / n and take steps
 // until the change is below epsilon (or max_steps steps). `steps` is the
@@ -32,7 +32,7 @@ struct PageRank {
     std::vector<double> rank;
     int steps = 0;
 };
-PageRank pagerank(const Graph& g, double d = 0.85, double epsilon = 1e-9, int max_steps = 1000);
+[[nodiscard]] PageRank pagerank(const Graph& g, double d = 0.85, double epsilon = 1e-9, int max_steps = 1000);
 
 // Task 4. Personalized PageRank of one seed node with forward push: the
 // random surfer jumps back to the seed instead of to a random page, and also
@@ -49,7 +49,7 @@ struct Sparse {
 struct LocalRank {
     Sparse estimate, residual;
 };
-LocalRank personalized(const Graph& g, Node seed, double d, double epsilon);
+[[nodiscard]] LocalRank personalized(const Graph& g, Node seed, double d, double epsilon);
 
 // Task 5. The second half of a pull step, with AVX2: for every node v
 //   y[v] = base + d * sum[v]   and   contrib[v] = y[v] * inv_degree[v],
@@ -58,26 +58,26 @@ LocalRank personalized(const Graph& g, Node seed, double d, double epsilon);
 struct Update {
     double change, dangling;
 };
-Update update_ranks(std::span<const double> sum, std::span<const double> x, std::span<const double> inv_degree, double base,
-                    double d, std::span<double> y, std::span<double> contrib);
+[[nodiscard]] Update update_ranks(std::span<const double> sum, std::span<const double> x, std::span<const double> inv_degree, double base,
+                                  double d, std::span<double> y, std::span<double> contrib);
 
 // Tasks 6 and 7. pull_step with OpenMP threads, without atomic operations.
-double pull_step_parallel(const Graph& in, std::span<const std::uint32_t> out_degree, std::span<const double> x,
-                          std::span<double> y, double d);
+[[nodiscard]] double pull_step_parallel(const Graph& in, std::span<const std::uint32_t> out_degree, std::span<const double> x,
+                                        std::span<double> y, double d);
 
 // Task 8. A new numbering of the nodes in which linked nodes get close
 // numbers: new_id[u] is the new number of node u (a permutation of 0 ... n - 1).
-std::vector<Node> locality_order(const Graph& g);
+[[nodiscard]] std::vector<Node> locality_order(const Graph& g);
 
 // Simple versions for comparison (baseline.cpp and baseline_scalar.cpp).
 namespace baseline {
-double push_step(const Graph& g, std::span<const double> x, std::span<double> y, double d);
-double pull_step(const Graph& in, std::span<const std::uint32_t> out_degree, std::span<const double> x, std::span<double> y, double d);
-PageRank pagerank(const Graph& g, double d = 0.85, double epsilon = 1e-9, int max_steps = 1000);
+[[nodiscard]] double push_step(const Graph& g, std::span<const double> x, std::span<double> y, double d);
+[[nodiscard]] double pull_step(const Graph& in, std::span<const std::uint32_t> out_degree, std::span<const double> x, std::span<double> y, double d);
+[[nodiscard]] PageRank pagerank(const Graph& g, double d = 0.85, double epsilon = 1e-9, int max_steps = 1000);
 // Personalized PageRank of the seed by power iteration, until the change is below epsilon.
-std::vector<double> personalized(const Graph& g, Node seed, double d, double epsilon);
-Update update_ranks(std::span<const double> sum, std::span<const double> x, std::span<const double> inv_degree, double base,
-                    double d, std::span<double> y, std::span<double> contrib);
+[[nodiscard]] std::vector<double> personalized(const Graph& g, Node seed, double d, double epsilon);
+[[nodiscard]] Update update_ranks(std::span<const double> sum, std::span<const double> x, std::span<const double> inv_degree, double base,
+                                  double d, std::span<double> y, std::span<double> contrib);
 }  // namespace baseline
 
 }  // namespace w22

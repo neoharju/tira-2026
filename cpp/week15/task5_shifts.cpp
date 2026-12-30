@@ -1,5 +1,6 @@
 // Task 5: The three shifts
 #include "tasks.hpp"
+#include "union_find.hpp"
 
 namespace w15 {
 

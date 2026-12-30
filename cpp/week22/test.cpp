@@ -1,6 +1,5 @@
 // Tests for week 22. Run one task's tests with: ./w22_test -tc="task4*"
 #include <doctest/doctest.h>
-#include <omp.h>
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +7,7 @@
 #include <random>
 
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w22;
@@ -171,16 +171,12 @@ void check_parallel(const Graph& g) {
     const auto x = random_ranks(g.nodes(), rng);
     std::vector<double> want(g.nodes()), y(g.nodes());
     const double change = baseline::pull_step(in, degree, x, want, 0.85);
-    const int saved = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(t);
-        CAPTURE(t);
+    tira::test::with_thread_counts([&] {
         CAPTURE(g.nodes());
         std::ranges::fill(y, -1.0);
         CHECK(near(pull_step_parallel(in, degree, x, y, 0.85), change, 1e-10));
         CHECK(near(y, want));
-    }
-    omp_set_num_threads(saved);
+    });
 }
 }  // namespace
 

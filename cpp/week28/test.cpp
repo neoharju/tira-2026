@@ -67,6 +67,15 @@ void random_operations(Map& m, std::size_t ops, std::uint64_t range, unsigned er
 }  // namespace
 
 TEST_CASE("task1 Robin Hood hashing") {
+    SUBCASE("validate rejects duplicate keys") {
+        RobinHoodMap m(16, 0);
+        const Key k = 42;
+        const std::size_t h = m.home(k);
+        m.slots[h] = {k, 1, 1};
+        m.slots[(h + 1) & 15] = {k, 2, 2};
+        m.count = 2;
+        CHECK_THROWS_AS(m.validate(), std::logic_error);
+    }
     SUBCASE("simple cases and growth") {
         RobinHoodMap m;
         CHECK_FALSE(m.find(1).has_value());
@@ -116,6 +125,29 @@ TEST_CASE("task1 Robin Hood hashing") {
 }
 
 TEST_CASE("task2 Swiss table find and insert") {
+    SUBCASE("validate rejects corrupt control bytes, sizes and duplicate keys") {
+        SwissMap<ScalarGroup> bad_ctrl(16, 0);
+        bad_ctrl.ctrl[0] = -1;  // neither kEmpty (-128), kDeleted (-2), nor valid H2 (0..127)
+        CHECK_THROWS_AS(bad_ctrl.validate(), std::logic_error);
+
+        SwissMap<ScalarGroup> bad_size(16, 0);
+        bad_size.ctrl.pop_back();
+        CHECK_THROWS_AS(bad_size.validate(), std::logic_error);
+
+        SwissMap<ScalarGroup> bad_cap(12, 0);
+        CHECK_THROWS_AS(bad_cap.validate(), std::logic_error);
+
+        SwissMap<ScalarGroup> dup(16, 0);
+        const Key k = 7;
+        const auto h2 = static_cast<std::int8_t>(hash_key(k, dup.seed()) & 127);
+        dup.ctrl[0] = h2;
+        dup.slots[0] = {k, 1};
+        dup.ctrl[1] = h2;
+        dup.slots[1] = {k, 2};
+        dup.count = 2;
+        dup.growth_left = 12;
+        CHECK_THROWS_AS(dup.validate(), std::logic_error);
+    }
     SUBCASE("simple cases and growth") {
         SwissMap<ScalarGroup> m;
         CHECK(m.insert(1, 10));

@@ -86,6 +86,7 @@ struct Clusters {
 // Reads the first n vectors of an .fvecs file, or nothing if this isn't possible.
 std::vector<Vector> read_fvecs(const std::string& path, std::size_t n) {
     std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
     std::vector<Vector> vectors(n);
     for (Vector& v : vectors) {
         std::int32_t size = 0;

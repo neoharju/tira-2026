@@ -13,7 +13,8 @@ __global__ void first_edges_kernel(span<const std::uint32_t> near, span<std::uin
 }  // namespace
 
 void make_graph(cuda::stream_ref stream, span<const std::uint32_t> near, span<std::uint32_t> graph) {
-    cuda::launch(stream, cuda::distribute<256>(static_cast<int>(graph.size())), first_edges_kernel, near, graph);
+    if (graph.empty()) return;
+    cuda::launch(stream, cuda::distribute<256>(graph.size()), first_edges_kernel, near, graph);
 }
 
 }  // namespace w46

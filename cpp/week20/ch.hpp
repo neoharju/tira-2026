@@ -24,7 +24,7 @@ struct DynGraph {
 
 // The graph g with at most one arc per ordered pair of nodes (the shortest of
 // parallel arcs) and without loops.
-DynGraph make_dyn(const Graph& g);
+[[nodiscard]] DynGraph make_dyn(const Graph& g);
 
 // Removes v and all its arcs.
 void remove_node(DynGraph& g, Node v);
@@ -54,7 +54,7 @@ struct Hierarchy {
 
 // Builds the hierarchy from the arcs that every node had when it was
 // contracted: up_arcs[v] = out[v] and down_arcs[v] = in[v] at that moment.
-Hierarchy make_hierarchy(std::span<const std::vector<Arc>> up_arcs, std::span<const std::vector<Arc>> down_arcs,
-                         std::vector<std::uint32_t> rank, std::uint64_t shortcuts);
+[[nodiscard]] Hierarchy make_hierarchy(std::span<const std::vector<Arc>> up_arcs, std::span<const std::vector<Arc>> down_arcs,
+                                       std::vector<std::uint32_t> rank, std::uint64_t shortcuts);
 
 }  // namespace w20

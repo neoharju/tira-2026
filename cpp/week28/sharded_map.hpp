@@ -21,12 +21,12 @@ class ShardedMap {
 public:
     explicit ShardedMap(std::size_t shards, std::uint64_t seed = 0);
 
-    std::optional<Value> find(Key key);
+    [[nodiscard]] std::optional<Value> find(Key key);
     bool insert(Key key, Value value);
     bool erase(Key key);
-    std::size_t size();  // the number of keys in all shards
+    [[nodiscard]] std::size_t size();  // the number of keys in all shards
 
-    std::size_t shard_of(Key key) const {
+    [[nodiscard]] std::size_t shard_of(Key key) const {
         const auto bits = static_cast<unsigned>(std::countr_zero(shards.size()));
         return bits == 0 ? 0 : static_cast<std::size_t>(hash_key(key, seed) >> (64 - bits));
     }
@@ -35,7 +35,7 @@ public:
     // mutexes of two shards never share one.
     struct alignas(64) Shard {
         explicit Shard(std::uint64_t s) : map(16, s) {}
-        std::mutex mutex;
+        mutable std::mutex mutex;
         SwissMap<SseGroup> map;
     };
     std::vector<std::unique_ptr<Shard>> shards;
@@ -47,7 +47,7 @@ namespace baseline {
 class LockedMap {
 public:
     explicit LockedMap(std::uint64_t seed = 0) : map_(16, seed) {}
-    std::optional<Value> find(Key key) {
+    [[nodiscard]] std::optional<Value> find(Key key) const {
         std::scoped_lock lock(mutex_);
         return map_.find(key);
     }
@@ -61,7 +61,7 @@ public:
     }
 
 private:
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     SwissMap<SseGroup> map_;
 };
 }  // namespace baseline

@@ -15,6 +15,7 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <type_traits>
 
 #include "data.hpp"
 
@@ -23,15 +24,16 @@ namespace w37 {
 // An array whose values have no content at first. A std::vector writes a zero to
 // each value before we can use it, and it does this on one thread.
 template <class T>
+    requires std::is_trivially_default_constructible_v<T> && std::is_trivially_destructible_v<T>
 class Array {
 public:
     void resize(std::size_t n) {  // the old values are lost
         if (n > room_) data_ = std::make_unique_for_overwrite<T[]>(n), room_ = n;
         size_ = n;
     }
-    std::size_t size() const { return size_; }
-    T* data() { return data_.get(); }
-    const T* data() const { return data_.get(); }
+    [[nodiscard]] std::size_t size() const { return size_; }
+    [[nodiscard]] T* data() { return data_.get(); }
+    [[nodiscard]] const T* data() const { return data_.get(); }
     T& operator[](std::size_t i) { return data_[i]; }
     const T& operator[](std::size_t i) const { return data_[i]; }
 
@@ -45,7 +47,7 @@ struct Orders {
     Array<Field> note;  // the bytes between the quotes, as they are in the text
     Array<double> price;
 
-    std::size_t rows() const { return id.size(); }
+    [[nodiscard]] std::size_t rows() const { return id.size(); }
     void resize(std::size_t rows) {
         id.resize(rows);
         note.resize(rows);
@@ -64,7 +66,7 @@ struct Orders {
 //
 // Returns false if a field is not correct, or if a row has too many or too few
 // fields. Different threads can parse different fields of the same table.
-bool parse_fields(std::string_view text, std::size_t base, std::span<const std::uint32_t> ends, std::size_t begin, std::size_t first,
-                  Orders& out);
+[[nodiscard]] bool parse_fields(std::string_view text, std::size_t base, std::span<const std::uint32_t> ends, std::size_t begin, std::size_t first,
+                                Orders& out);
 
 }  // namespace w37

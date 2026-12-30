@@ -1,6 +1,7 @@
 // Week 31: the parts that every other file uses: keys, sequence numbers,
 // versions and their order, and the encoding of numbers in bytes.
 #pragma once
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
@@ -8,6 +9,8 @@
 #include <string_view>
 
 namespace w31 {
+
+static_assert(std::endian::native == std::endian::little, "week31 wire format assumes little-endian host byte order");
 
 using Key = std::uint64_t;  // keys are 64-bit numbers, as in weeks 26-30
 using Seq = std::uint64_t;  // sequence numbers: every write gets the next one
@@ -21,9 +24,9 @@ enum class Kind : std::uint8_t { del = 0, put = 1 };
 
 // The tag of a version, as in LevelDB: the sequence number and the kind in
 // one 64-bit number.
-constexpr std::uint64_t make_tag(Seq seq, Kind kind) { return seq << 8 | static_cast<std::uint64_t>(kind); }
-constexpr Seq tag_seq(std::uint64_t tag) { return tag >> 8; }
-constexpr Kind tag_kind(std::uint64_t tag) { return static_cast<Kind>(tag & 0xFF); }
+[[nodiscard]] constexpr std::uint64_t make_tag(Seq seq, Kind kind) { return seq << 8 | static_cast<std::uint64_t>(kind); }
+[[nodiscard]] constexpr Seq tag_seq(std::uint64_t tag) { return tag >> 8; }
+[[nodiscard]] constexpr Kind tag_kind(std::uint64_t tag) { return static_cast<Kind>(tag & 0xFF); }
 
 // One version of a key.
 struct Entry {
@@ -39,8 +42,8 @@ struct Entry {
 // one key by sequence number, newest (largest) first. The memtable, the tables
 // and the compactions all keep this order. No two versions of a key have the
 // same sequence number.
-constexpr bool internal_less(Key a, Seq a_seq, Key b, Seq b_seq) { return a < b || (a == b && a_seq > b_seq); }
-inline bool internal_less(const Entry& a, const Entry& b) { return internal_less(a.key, a.seq, b.key, b.seq); }
+[[nodiscard]] constexpr bool internal_less(Key a, Seq a_seq, Key b, Seq b_seq) { return a < b || (a == b && a_seq > b_seq); }
+[[nodiscard]] inline bool internal_less(const Entry& a, const Entry& b) { return internal_less(a.key, a.seq, b.key, b.seq); }
 
 // The answer of a lookup: the newest version that the reader may see. A
 // delete says that the key has no value, and that older data must not be
@@ -71,12 +74,12 @@ inline void put_u64(std::string& out, std::uint64_t v) {
     std::memcpy(b, &v, 8);
     out.append(b, 8);
 }
-inline std::uint32_t get_u32(const char* p) {
+[[nodiscard]] inline std::uint32_t get_u32(const char* p) {
     std::uint32_t v;
     std::memcpy(&v, p, 4);
     return v;
 }
-inline std::uint64_t get_u64(const char* p) {
+[[nodiscard]] inline std::uint64_t get_u64(const char* p) {
     std::uint64_t v;
     std::memcpy(&v, p, 8);
     return v;
@@ -96,7 +99,7 @@ inline void put_varint32(std::string& out, std::uint32_t v) {
 // Reads a varint from the start of `in` and removes its bytes from `in`.
 // Returns false, and leaves `in` as it was, if `in` ends before the varint
 // does or if the varint has more than 5 bytes.
-inline bool get_varint32(std::string_view& in, std::uint32_t& v) {
+[[nodiscard]] inline bool get_varint32(std::string_view& in, std::uint32_t& v) {
     std::uint32_t result = 0;
     for (std::size_t i = 0; i < 5 && i < in.size(); ++i) {
         const auto byte = static_cast<unsigned char>(in[i]);

@@ -15,6 +15,55 @@ namespace {
 using Keys = std::vector<std::uint32_t>;
 constexpr std::size_t many = 40'000'000;
 
+template <class F, class B, class Y, class C>
+tira::Timing compare_gpu_fresh(cuda::stream_ref stream, F&& fresh, B&& baseline, Y&& yours, C&& check, int rounds, std::uint64_t salt) {
+    const auto l2 = static_cast<std::size_t>(stream.device().attribute(cuda::device_attributes::l2_cache_size));
+    const std::size_t flush_bytes = std::max<std::size_t>(std::size_t{2} * l2, std::size_t{1} << 20);
+    auto flush_buf = tira::gpu_buffer<std::uint8_t>(stream, flush_bytes);
+    const auto flush_l2 = [&] {
+        cuda::fill_bytes(stream, flush_buf, std::uint8_t{0});
+        stream.sync();
+    };
+    std::vector<double> tb, ty;
+    tira::Timing t;
+    for (int r = -2; r < rounds; ++r) {
+        fresh(tira::round_seed(salt, r));
+        double b = 0, y = 0;
+        if (r % 2 == 0) {
+            flush_l2();
+            b = tira::seconds(baseline);
+            flush_l2();
+            y = tira::seconds(yours);
+        } else {
+            flush_l2();
+            y = tira::seconds(yours);
+            flush_l2();
+            b = tira::seconds(baseline);
+        }
+        if (!check()) {
+            t.ok = false;
+            return t;
+        }
+        if (r >= 0) tb.push_back(b), ty.push_back(y);
+    }
+    const auto percentile = [](std::vector<double> v, double p) {
+        std::ranges::sort(v);
+        const double at = p * static_cast<double>(v.size() - 1);
+        const auto lo = static_cast<std::size_t>(at);
+        const std::size_t hi = std::min(lo + 1, v.size() - 1);
+        return v[lo] + (v[hi] - v[lo]) * (at - static_cast<double>(lo));
+    };
+    std::vector<double> ratios;
+    ratios.reserve(tb.size());
+    for (std::size_t i = 0; i < tb.size(); ++i) ratios.push_back(ty[i] > 0.0 ? tb[i] / ty[i] : 0.0);
+    t.baseline = percentile(tb, 0.5);
+    t.yours = percentile(ty, 0.5);
+    t.ratio = percentile(ratios, 0.5);
+    t.spread = t.ratio > 0.0 ? (percentile(ratios, 0.75) - percentile(ratios, 0.25)) / t.ratio : 0.0;
+    t.fresh = true;
+    return t;
+}
+
 template <class T>
 void copy(cuda::stream_ref stream, const std::vector<T>& values, cuda::device_buffer<T>& gpu) {
     cuda::copy_bytes(stream, values, gpu);
@@ -23,9 +72,10 @@ void copy(cuda::stream_ref stream, const std::vector<T>& values, cuda::device_bu
 
 void random_keys(std::uint64_t seed, Keys& keys) {
     std::mt19937_64 rng(seed);
-    for (std::size_t i = 0; i + 1 < keys.size(); i += 2) {
+    for (std::size_t i = 0; i < keys.size(); i += 2) {
         const std::uint64_t x = rng();
-        keys[i] = static_cast<std::uint32_t>(x), keys[i + 1] = static_cast<std::uint32_t>(x >> 32);
+        keys[i] = static_cast<std::uint32_t>(x);
+        if (i + 1 < keys.size()) keys[i + 1] = static_cast<std::uint32_t>(x >> 32);
     }
 }
 
@@ -36,9 +86,9 @@ bool bench_keys(const char* name, std::size_t results, Baseline baseline, Yours 
     Keys keys(many);
     auto in = tira::gpu_buffer<std::uint32_t>(stream, many);
     auto want = tira::gpu_buffer<std::uint32_t>(stream, results), got = tira::gpu_buffer<std::uint32_t>(stream, results);
-    auto t = tira::compare_fresh([&](std::uint64_t seed) { random_keys(seed, keys), copy(stream, keys, in); },
-                                 [&] { baseline(stream, in, want), stream.sync(); }, [&] { yours(stream, in, got), stream.sync(); },
-                                 [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 7, salt);
+    auto t = compare_gpu_fresh(stream, [&](std::uint64_t seed) { random_keys(seed, keys), copy(stream, keys, in); },
+                               [&] { baseline(stream, in, want), stream.sync(); }, [&] { yours(stream, in, got), stream.sync(); },
+                               [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 8, salt);
     return tira::report(name, t, goal);
 }
 
@@ -60,10 +110,10 @@ bool bench_sort() {
     Keys keys(many);
     auto want = tira::gpu_buffer<std::uint32_t>(stream, many), got = tira::gpu_buffer<std::uint32_t>(stream, many);
     auto other = tira::gpu_buffer<std::uint32_t>(stream, many);
-    auto t = tira::compare_fresh([&](std::uint64_t seed) { random_keys(seed, keys), copy(stream, keys, want), copy(stream, keys, got); },
-                                 [&] { baseline::library_sort(stream, want, other), stream.sync(); },
-                                 [&] { radix_sort(stream, got, other), stream.sync(); },
-                                 [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 7, 434);
+    auto t = compare_gpu_fresh(stream, [&](std::uint64_t seed) { random_keys(seed, keys), copy(stream, keys, want), copy(stream, keys, got); },
+                               [&] { baseline::library_sort(stream, want, other), stream.sync(); },
+                               [&] { radix_sort(stream, got, other), stream.sync(); },
+                               [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 8, 434);
     return tira::report("task4 radix_sort (yours / CUB)", t, 0.7);  // provisional
 }
 
@@ -73,7 +123,8 @@ bool bench_merge() {
     std::vector<Item> a(half), b(half);
     auto gpu_a = tira::gpu_buffer<Item>(stream, half), gpu_b = tira::gpu_buffer<Item>(stream, half);
     auto want = tira::gpu_buffer<Item>(stream, many), got = tira::gpu_buffer<Item>(stream, many);
-    auto t = tira::compare_fresh(
+    auto t = compare_gpu_fresh(
+        stream,
         [&](std::uint64_t seed) {  // sorted keys with random distances from 0 to 200
             std::mt19937_64 rng(seed);
             for (auto* items : {&a, &b}) {
@@ -83,7 +134,7 @@ bool bench_merge() {
             copy(stream, a, gpu_a), copy(stream, b, gpu_b);
         },
         [&] { baseline::merge(stream, gpu_a, gpu_b, want), stream.sync(); }, [&] { merge(stream, gpu_a, gpu_b, got), stream.sync(); },
-        [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 7, 435);
+        [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 8, 435);
     return tira::report("task5 merge", t, 2.5);  // provisional
 }
 
@@ -110,12 +161,25 @@ bool bench_insert() {
             stream.sync();
         },
         [&] { baseline::insert(pairs, want); }, [&] { insert(stream, gpu_pairs, table), stream.sync(); },
-        [&] {  // the same pairs, but the places can be different
+        [&] {  // verify probe-chain reachability before sorting to compare multisets
             auto got = tira::to_host(stream, table);
+            const std::size_t buckets = got.size() / bucket_size;
+            bool reachable = true;
+#pragma omp parallel for reduction(&& : reachable) schedule(static)
+            for (std::size_t place = 0; place < got.size(); ++place) {
+                const Slot slot = got[place];
+                if (slot == empty) continue;
+                const std::uint32_t key = key_of(slot);
+                std::size_t walk = bucket_size * first_bucket(key, buckets);
+                while (walk != place && got[walk] != empty && key_of(got[walk]) != key)
+                    walk = (walk + 1) % bucket_size != 0 ? walk + 1 : bucket_size * next_bucket(walk / bucket_size, key, buckets);
+                if (walk != place) reachable = false;
+            }
+            if (!reachable) return false;
             std::ranges::sort(got), std::ranges::sort(want);
             return got == want;
         },
-        5, 436);
+        6, 436);
     return tira::report("task6 insert (GPU / all cores)", t, 3.5);  // provisional
 }
 
@@ -126,7 +190,8 @@ bool bench_find() {
     auto gpu_table = tira::gpu_buffer<Slot>(stream, slots), gpu_single = tira::gpu_buffer<Slot>(stream, slots);
     auto gpu_keys = tira::gpu_buffer<std::uint32_t>(stream, many);
     auto want = tira::gpu_buffer<std::uint32_t>(stream, many), got = tira::gpu_buffer<std::uint32_t>(stream, many);
-    auto t = tira::compare_fresh(
+    auto t = compare_gpu_fresh(
+        stream,
         [&](std::uint64_t seed) {  // half of the keys are in the table
             random_pairs(seed, pairs);
             std::ranges::fill(table, empty), std::ranges::fill(single, empty);
@@ -139,7 +204,7 @@ bool bench_find() {
             copy(stream, table, gpu_table), copy(stream, single, gpu_single), copy(stream, keys, gpu_keys);
         },
         [&] { baseline::find_without_buckets(stream, gpu_single, gpu_keys, want), stream.sync(); }, [&] { find(stream, gpu_table, gpu_keys, got), stream.sync(); },
-        [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 7, 437);
+        [&] { return tira::to_host(stream, got) == tira::to_host(stream, want); }, 8, 437);
     return tira::report("task7 find (buckets / single slots)", t, 1.8);  // provisional
 }
 
@@ -150,7 +215,8 @@ bool bench_groups(const char* name, std::size_t number, std::uint64_t salt, doub
     auto in = tira::gpu_buffer<std::uint32_t>(stream, many);
     auto want = tira::gpu_buffer<Slot>(stream, number), got = tira::gpu_buffer<Slot>(stream, number);
     std::size_t want_size = 0, got_size = 0;
-    auto t = tira::compare_fresh(
+    auto t = compare_gpu_fresh(
+        stream,
         [&](std::uint64_t seed) {
             std::mt19937_64 rng(seed);
             for (auto& x : names) x = static_cast<std::uint32_t>(rng() % 0xffffffff);
@@ -163,7 +229,7 @@ bool bench_groups(const char* name, std::size_t number, std::uint64_t salt, doub
             a.resize(want_size), b.resize(got_size);
             return a == b;
         },
-        5, salt);
+        6, salt);
     return tira::report(name, t, goal);
 }
 

@@ -22,7 +22,7 @@ public:
     }
 
     // The price of the product i.
-    int get(int i) const {
+    [[nodiscard]] int get(int i) const {
         // Write your code here.
         return 0;
     }

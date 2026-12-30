@@ -32,10 +32,10 @@ struct Sales {
     std::vector<std::int32_t> quantity;  // 1 ... 50
     std::vector<std::int32_t> price;     // the price of one item in cents: 100 ... 99,999
     std::vector<std::int32_t> discount;  // in per cent: 0 ... 10
-    std::size_t rows() const { return day.size(); }
+    [[nodiscard]] std::size_t rows() const { return day.size(); }
 };
 
-Sales make_sales(std::size_t rows, std::uint64_t seed);
+[[nodiscard]] Sales make_sales(std::size_t rows, std::uint64_t seed);
 
 // The query of tasks 1 and 2, in SQL:
 //
@@ -53,7 +53,7 @@ struct Query {
 // byte i / 8 is 1 if row i has a value, and 0 if the row is null. A bitmap of
 // n rows has (n + 7) / 8 bytes.
 
-inline std::size_t bitmap_bytes(std::size_t rows) { return (rows + 7) / 8; }
-inline bool is_valid(std::span<const std::uint8_t> bits, std::size_t row) { return (bits[row / 8] >> (row % 8) & 1) != 0; }
+[[nodiscard]] inline std::size_t bitmap_bytes(std::size_t rows) { return (rows + 7) / 8; }
+[[nodiscard]] inline bool is_valid(std::span<const std::uint8_t> bits, std::size_t row) { return (bits[row / 8] >> (row % 8) & 1) != 0; }
 
 }  // namespace w36

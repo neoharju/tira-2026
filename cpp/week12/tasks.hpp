@@ -16,11 +16,11 @@ namespace w12 {
 // Task 3. Is this a binary search tree in which all elements are different? The root is
 // nullptr if the tree is empty, and then it's a search tree. The values can be any int,
 // also the smallest and the largest one.
-bool is_search_tree(const Node* root);
+[[nodiscard]] bool is_search_tree(const Node* root);
 
 // Task 4. The elements of a search tree that are at least low and at most high, from the
 // smallest to the largest. The height of the tree is at most 1000.
-std::vector<int> between(const Node* root, int low, int high);
+[[nodiscard]] std::vector<int> between(const Node* root, int low, int high);
 
 // Task 5. Removes x from a search tree. Returns true if x was in the tree. The tree is
 // still a search tree afterwards, and it isn't higher than before.
@@ -28,7 +28,7 @@ bool erase(std::unique_ptr<Node>& root, int x);
 
 // Task 6. A search tree with these numbers that has the smallest possible height. The
 // numbers are sorted and all different. If there are none, the root is nullptr.
-std::unique_ptr<Node> balanced_tree(const std::vector<int>& numbers);
+[[nodiscard]] std::unique_ptr<Node> balanced_tree(const std::vector<int>& numbers);
 
 // Task 8. The square of the smallest distance between two ships. There are at least two
 // ships, and two of them can be at the same place. The coordinates are between
@@ -37,6 +37,6 @@ struct Ship {
     int x;
     int y;
 };
-long long closest(const std::vector<Ship>& ships);
+[[nodiscard]] long long closest(const std::vector<Ship>& ships);
 
 }  // namespace w12

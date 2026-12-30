@@ -36,15 +36,15 @@ constexpr std::size_t tile = 16'384;  // the pixels of a block
 // The nearest colour c for a pixel p has the smallest |c|^2 - 2pc, because |p - c|^2 = |p|^2 - 2pc + |c|^2.
 __global__ void add_pixels_kernel(span<const std::uint32_t> pixels, span<const std::uint32_t> colours, span<std::uint64_t> sums) {
     __shared__ int4 factors[256];  // -2 red, -2 green, -2 blue, |c|^2
-    __shared__ std::uint64_t red_green[256], blue_count[256];  // two sums in each number, one in each half
+    __shared__ std::uint32_t local_sums[4][256];  // red, green, blue, count (native 32-bit shared atomics)
     const std::uint32_t thread = cuda::gpu_thread.rank(cuda::block), k = static_cast<std::uint32_t>(colours.size());
     if (thread < k) {
         const int red = colours[thread] & 255, green = colours[thread] >> 8 & 255, blue = colours[thread] >> 16 & 255;
         factors[thread] = {-2 * red, -2 * green, -2 * blue, red * red + green * green + blue * blue};
-        red_green[thread] = blue_count[thread] = 0;
+        for (int i = 0; i < 4; ++i) local_sums[i][thread] = 0;
     }
     __syncthreads();
-    const std::size_t first = cuda::block.rank(cuda::grid) * tile, last = cuda::std::min(first + tile, pixels.size());
+    const std::size_t first = static_cast<std::size_t>(cuda::block.rank(cuda::grid)) * tile, last = cuda::std::min(first + tile, pixels.size());
     for (std::size_t i = first + thread; i < last; i += 256) {
         const int red = pixels[i] & 255, green = pixels[i] >> 8 & 255, blue = pixels[i] >> 16 & 255;
         int best = 1 << 30;
@@ -54,14 +54,16 @@ __global__ void add_pixels_kernel(span<const std::uint32_t> pixels, span<const s
             const int d = f.x * red + f.y * green + f.z * blue + f.w;
             if (d < best) best = d, nearest = c;
         }
-        using Atomic = cuda::atomic_ref<std::uint64_t, cuda::thread_scope_block>;
-        Atomic{red_green[nearest]}.fetch_add(static_cast<std::uint64_t>(green) << 32 | red, cuda::std::memory_order_relaxed);
-        Atomic{blue_count[nearest]}.fetch_add(std::uint64_t{1} << 32 | blue, cuda::std::memory_order_relaxed);
+        using Atomic = cuda::atomic_ref<std::uint32_t, cuda::thread_scope_block>;
+        Atomic{local_sums[0][nearest]}.fetch_add(static_cast<std::uint32_t>(red), cuda::std::memory_order_relaxed);
+        Atomic{local_sums[1][nearest]}.fetch_add(static_cast<std::uint32_t>(green), cuda::std::memory_order_relaxed);
+        Atomic{local_sums[2][nearest]}.fetch_add(static_cast<std::uint32_t>(blue), cuda::std::memory_order_relaxed);
+        Atomic{local_sums[3][nearest]}.fetch_add(1u, cuda::std::memory_order_relaxed);
     }
     __syncthreads();
     if (thread < k) {
-        const std::uint64_t values[] = {red_green[thread] & 0xffffffff, red_green[thread] >> 32, blue_count[thread] & 0xffffffff, blue_count[thread] >> 32};
-        for (int i = 0; i < 4; ++i) cuda::atomic_ref<std::uint64_t, cuda::thread_scope_device>{sums[4 * thread + i]}.fetch_add(values[i], cuda::std::memory_order_relaxed);
+        for (int i = 0; i < 4; ++i)
+            cuda::atomic_ref<std::uint64_t, cuda::thread_scope_device>{sums[4 * thread + i]}.fetch_add(local_sums[i][thread], cuda::std::memory_order_relaxed);
     }
 }
 
@@ -131,10 +133,12 @@ void heat_rows(cuda::stream_ref stream, std::size_t width, span<const float> now
 void add_pixels(cuda::stream_ref stream, span<const std::uint32_t> pixels, span<const std::uint32_t> colours, span<std::uint64_t> sums) {
     if (colours.empty() || colours.size() > 256 || sums.size() != 4 * colours.size()) throw std::length_error("add_pixels: there have to be 1 to 256 colours, and 4 sums for each");
     cuda::fill_bytes(stream, sums, 0);
-    if (!pixels.empty()) cuda::launch(stream, cuda::make_config(cuda::block_dims<256>(), cuda::grid_dims(static_cast<int>((pixels.size() + tile - 1) / tile))), add_pixels_kernel, pixels, colours, sums);
+    if (!pixels.empty())
+        cuda::launch(stream, cuda::make_config(cuda::block_dims<256>(), cuda::grid_dims(static_cast<unsigned int>((pixels.size() + tile - 1) / tile))), add_pixels_kernel, pixels, colours, sums);
 }
 
 void new_colours(cuda::stream_ref stream, span<const std::uint64_t> sums, span<std::uint32_t> colours) {
+    if (colours.empty()) return;
     cuda::launch(stream, cuda::distribute<256>(colours.size()), new_colours_kernel, sums, colours);
 }
 

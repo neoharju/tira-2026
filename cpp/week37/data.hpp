@@ -24,12 +24,12 @@ struct Random {
 
 // A CSV table of orders with `rows` rows, about 56 bytes each (table.hpp has the
 // format). Some notes contain commas, newlines and quotes.
-std::string make_orders(std::size_t rows, std::uint64_t seed);
+[[nodiscard]] std::string make_orders(std::size_t rows, std::uint64_t seed);
 
 // A JSON text: an array of `objects` objects with strings, numbers, true, false,
 // null and small arrays, about 144 bytes each. Some strings contain escapes and
 // letters that are not ASCII. The text is correct JSON and correct UTF-8.
-std::string make_json(std::size_t objects, std::uint64_t seed);
+[[nodiscard]] std::string make_json(std::size_t objects, std::uint64_t seed);
 
 // One field of a text: its bytes are text[begin] ... text[end - 1].
 struct Field {
@@ -44,14 +44,14 @@ struct Column {
 
 // Integers with 1 to 8 digits, all lengths equally often. Every 64th integer is
 // longer (9 to 16 digits).
-Column make_integers(std::size_t n, std::uint64_t seed);
+[[nodiscard]] Column make_integers(std::size_t n, std::uint64_t seed);
 
 // Doubles between 0 and 1000 with 17 significant digits: 417.02200470257400.
-Column make_doubles(std::size_t n, std::uint64_t seed);
+[[nodiscard]] Column make_doubles(std::size_t n, std::uint64_t seed);
 
 // Increasing numbers as in a posting list or a column of times. The gaps are
 // below 2^bits.
-std::vector<std::uint32_t> make_increasing(std::size_t n, unsigned bits, std::uint64_t seed);
+[[nodiscard]] std::vector<std::uint32_t> make_increasing(std::size_t n, unsigned bits, std::uint64_t seed);
 
 // ---------------------------------------------------------------- Encoders
 //
@@ -60,9 +60,9 @@ std::vector<std::uint32_t> make_increasing(std::size_t n, unsigned bits, std::ui
 
 // Bit packing (task 6): integer i in the bits i * bits ... (i + 1) * bits - 1.
 // All integers are smaller than 2^bits.
-std::vector<std::uint8_t> pack(std::span<const std::uint32_t> values, unsigned bits);
+[[nodiscard]] std::vector<std::uint8_t> pack(std::span<const std::uint32_t> values, unsigned bits);
 
 // Stream VByte (task 7): the control bytes, then the data bytes.
-std::vector<std::uint8_t> svb_encode(std::span<const std::uint32_t> values);
+[[nodiscard]] std::vector<std::uint8_t> svb_encode(std::span<const std::uint32_t> values);
 
 }  // namespace w37

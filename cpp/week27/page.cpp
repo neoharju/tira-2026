@@ -15,8 +15,11 @@ SlottedPage::SlottedPage() {
 }
 
 std::span<const std::byte> SlottedPage::get(SlotId slot) const {
-    if (slot >= slot_count() || slot_offset(slot) == 0) return {};
-    return {bytes + slot_offset(slot), slot_length(slot)};
+    const std::size_t n = slot_count();
+    if (slot >= n || header_size + slot_size * (std::size_t{slot} + 1) > page_size) return {};
+    const std::size_t off = slot_offset(slot), len = slot_length(slot);
+    if (off == 0 || off > page_size || len > page_size - off) return {};
+    return {bytes + off, len};
 }
 
 void SlottedPage::validate() const {

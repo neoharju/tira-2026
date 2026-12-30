@@ -38,20 +38,20 @@ Matrix inverse(const Matrix& m) { return {conjugate(m.a), conjugate(m.c), conjug
 Gate inverse(const Gate& gate) { return {inverse(gate.matrix), gate.target, gate.controls}; }
 
 State::State(int qubits) : size_(std::size_t{1} << qubits), memory_(make_memory(size_), Free{alignment_for(size_)}) {
-#pragma omp parallel for schedule(static) if (size_ >= large_page)
+#pragma omp parallel for schedule(static) if (size_ * sizeof(Amplitude) >= large_page)
     for (std::size_t i = 0; i < size_; ++i) memory_[i] = {i == 0 ? 1.0f : 0.0f, 0};
 }
 
 State::State(std::span<const Amplitude> values) : size_(values.size()), memory_(make_memory(size_), Free{alignment_for(size_)}) {
-#pragma omp parallel for schedule(static) if (size_ >= large_page)
+#pragma omp parallel for schedule(static) if (size_ * sizeof(Amplitude) >= large_page)
     for (std::size_t i = 0; i < size_; ++i) memory_[i] = values[i];
 }
 
-int qubits_of(std::span<const Amplitude> state) { return std::countr_zero(state.size()); }
+int qubits_of(std::span<const Amplitude> state) { return state.empty() ? 0 : std::countr_zero(state.size()); }
 
 double total_probability(std::span<const Amplitude> state) {
     double sum = 0;
-#pragma omp parallel for schedule(static) reduction(+ : sum) if (state.size() >= large_page)
+#pragma omp parallel for schedule(static) reduction(+ : sum) if (state.size() * sizeof(Amplitude) >= large_page)
     for (std::size_t i = 0; i < state.size(); ++i) sum += double{state[i].re} * state[i].re + double{state[i].im} * state[i].im;
     return sum;
 }

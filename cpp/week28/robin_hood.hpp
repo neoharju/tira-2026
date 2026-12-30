@@ -36,13 +36,13 @@ public:
     // capacity is a power of two, at least 16.
     explicit RobinHoodMap(std::size_t capacity = 16, std::uint64_t seed = 0);
 
-    std::optional<Value> find(Key key) const;  // task 1
-    bool insert(Key key, Value value);         // task 1
-    bool erase(Key key);                       // task 1
+    [[nodiscard]] std::optional<Value> find(Key key) const;  // task 1
+    bool insert(Key key, Value value);                       // task 1
+    bool erase(Key key);                                     // task 1
 
-    std::size_t size() const { return count; }
-    std::size_t capacity() const { return slots.size(); }
-    std::size_t home(Key key) const { return hash_key(key, seed) & (slots.size() - 1); }
+    [[nodiscard]] std::size_t size() const { return count; }
+    [[nodiscard]] std::size_t capacity() const { return slots.size(); }
+    [[nodiscard]] std::size_t home(Key key) const { return hash_key(key, seed) & (slots.size() - 1); }
 
     // Checks the rules: every dist is right, the pairs of a run are in Robin
     // Hood order, and count is right. Throws std::logic_error if not.

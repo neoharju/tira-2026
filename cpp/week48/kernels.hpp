@@ -12,8 +12,8 @@ using cuda::std::span;
 
 // Sorts `keys` with the radix sort of CUB. `other` is a second array of the same size, and `room` has at least sort_room(keys.size())
 // bytes. The result is the array with the sorted keys: this can be `keys` or `other`, and the values of the other one don't matter any more.
-span<std::uint32_t> sort(cuda::stream_ref stream, span<std::uint32_t> keys, span<std::uint32_t> other, span<std::byte> room);
-std::size_t sort_room(std::size_t n);
+[[nodiscard]] span<std::uint32_t> sort(cuda::stream_ref stream, span<std::uint32_t> keys, span<std::uint32_t> other, span<std::byte> room);
+[[nodiscard]] std::size_t sort_room(std::size_t n);
 
 // Merges two sorted arrays with the merge of CUB (week 43). `merged` has a.size() + b.size() places, and none of them is in a or b.
 void merge(cuda::stream_ref stream, span<const std::uint32_t> a, span<const std::uint32_t> b, span<std::uint32_t> merged);

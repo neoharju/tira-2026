@@ -5,22 +5,44 @@
 // be compared exactly, and equal distances happen often: they must be broken
 // by the smaller id.
 #include <doctest/doctest.h>
-#include <omp.h>
+#include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <numeric>
 #include <random>
+#include <stdexcept>
 #include <string>
 
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w23;
 
 namespace {
+
+struct TempDir {
+    std::filesystem::path dir;
+    TempDir() {
+        std::string tmpl = (std::filesystem::temp_directory_path() / "tira-w23-XXXXXX").string();
+        if (char* created = ::mkdtemp(tmpl.data()); created != nullptr) {
+            dir = created;
+        } else {
+            throw std::runtime_error("mkdtemp failed");
+        }
+    }
+    ~TempDir() {
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+};
 
 Dataset random_integers(std::size_t n, std::size_t dim, int lo, int hi, std::uint64_t seed) {
     std::mt19937_64 rng(seed);
@@ -107,16 +129,23 @@ void check_tree(const KdTree& t, const Dataset& input, std::size_t leaf_size) {
 }  // namespace
 
 TEST_CASE("task1 distances of whole numbers are exact") {
-    // Separate arrays of exactly dim values: AddressSanitizer reports a read
-    // past the end, for example a full 8-value load for the last values.
+    // Guard pages immediately before and after arrays of exactly dim values
+    // fault on out-of-bounds SIMD loads (including masked loads that ASan does
+    // not instrument) in every build preset.
     std::mt19937_64 rng(1);
     for (std::size_t dim = 0; dim <= 300; dim += dim < 70 ? 1 : 23) {
         const int hi = dim <= 128 ? 255 : 127;  // keeps the sums below 2^24
         std::vector<float> a(dim), b(dim);
         for (std::size_t i = 0; i < dim; ++i) a[i] = static_cast<float>(rng() % (hi + 1)), b[i] = static_cast<float>(rng() % (hi + 1));
+        const float want_l2 = baseline::l2_squared(a.data(), b.data(), dim);
+        const float want_ip = baseline::inner_product(a.data(), b.data(), dim);
         INFO("dim = " << dim);
-        CHECK(l2_squared(a.data(), b.data(), dim) == baseline::l2_squared(a.data(), b.data(), dim));
-        CHECK(inner_product(a.data(), b.data(), dim) == baseline::inner_product(a.data(), b.data(), dim));
+        for (auto side : {tira::test::Side::end, tira::test::Side::begin}) {
+            auto ga = tira::test::Guarded<float>::copy(a, side);
+            auto gb = tira::test::Guarded<float>::copy(b, side);
+            CHECK(l2_squared(ga.data(), gb.data(), dim) == want_l2);
+            CHECK(inner_product(ga.data(), gb.data(), dim) == want_ip);
+        }
     }
 }
 
@@ -331,22 +360,19 @@ TEST_CASE("task8 knn_batch gives the results of knn") {
     const Dataset data = sift_like(2000, 100), queries = sift_like(37, 101);
     Results want(queries.n);
     for (std::size_t q = 0; q < queries.n; ++q) want[q] = baseline::knn(data, queries[q], 10);
-    const int threads = omp_get_max_threads();
-    for (int t : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(t);
-        INFO("threads = " << t);
+    tira::test::with_thread_counts([&] {
         CHECK(knn_batch(data, queries, 10) == want);
         CHECK(knn_batch(data, Dataset(0, 128), 10).empty());
         CHECK(knn_batch(Dataset(0, 128), queries, 10) == Results(queries.n));
         CHECK(knn_batch(data, queries, 0) == Results(queries.n));
-    }
-    omp_set_num_threads(threads);
+    });
 }
 
 // The loader of the .fvecs files (given code). A bad file must give an
 // exception, not a very large allocation or undefined behaviour.
 TEST_CASE("loader: read_fvecs checks its input") {
-    const auto path = (std::filesystem::temp_directory_path() / "w23_loader_test.fvecs").string();
+    TempDir tmp;
+    const auto path = (tmp.dir / "w23_loader_test.fvecs").string();
     auto load = [&](std::int32_t dim, std::vector<float> values) {
         std::ofstream out(path, std::ios::binary);
         out.write(reinterpret_cast<const char*>(&dim), sizeof dim);
@@ -361,5 +387,18 @@ TEST_CASE("loader: read_fvecs checks its input") {
     CHECK_THROWS(load(2, {1}));                         // The file is too short.
     CHECK_THROWS(load(2, {1, std::nanf("")}));          // The value is not finite.
     CHECK_THROWS(load(2, {1, INFINITY}));
-    std::filesystem::remove(path);
+    // Truncated trailing 1-3 byte dimension header must throw, while stopping early at max_count succeeds.
+    {
+        std::ofstream out(path, std::ios::binary);
+        const std::int32_t dim = 2;
+        const std::array<float, 2> vals = {1.0f, 2.0f};
+        out.write(reinterpret_cast<const char*>(&dim), sizeof dim);
+        out.write(reinterpret_cast<const char*>(vals.data()), static_cast<std::streamsize>(vals.size() * sizeof(float)));
+        out.write("ab", 2);
+        out.close();
+        CHECK(read_fvecs(path, 1).n == 1);
+        CHECK_THROWS(static_cast<void>(read_fvecs(path, 10)));
+    }
+    CHECK(initial_centroids(Dataset(0, 4), 0, 1).n == 0);
+    CHECK_THROWS_AS(static_cast<void>(initial_centroids(Dataset(0, 4), 2, 1)), std::invalid_argument);
 }

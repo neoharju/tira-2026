@@ -151,6 +151,9 @@ TEST_CASE("task3 small_products") {
 TEST_CASE("task4 multiply_two_buffers") { check_products<half>(multiply_two_buffers, 4); }
 
 TEST_CASE("task5 from_e4m3") {
+    constexpr float one = from_e4m3(0x38), largest = from_e4m3(0x7e);  // in constant expressions
+    CHECK(one == 1.0f);
+    CHECK(largest == 448.0f);
     for (int code = 0; code < 256; ++code) {
         CAPTURE(code);
         const float value = from_e4m3(static_cast<std::uint8_t>(code));
@@ -163,6 +166,8 @@ TEST_CASE("task5 from_e4m3") {
         CHECK(std::abs(value) == static_cast<float>(size));
         CHECK(std::signbit(value) == (code >= 128));
     }
+    cuda::stream stream{tira::gpu()};
+    CHECK(check_from_e4m3_on_gpu(stream));
 }
 
 TEST_CASE("task5 to_e4m3") {
@@ -322,6 +327,11 @@ std::vector<Mode> factors(Rng& rng, int most, int& elements) {
 TEST_CASE("task7 place") {
     constexpr Layout example{{3, 10}, {2, 1}};
     static_assert(size(example) == 6);
+    static_assert([] {
+        Layout a{{8, 1}, {99, 7}};
+        a.count = 1;
+        return a == Layout{{8, 1}};
+    }());
     constexpr int fourth = place(example, 4);  // in a constant expression
     CHECK(fourth == 11);
     CHECK(place(Layout{}, 0) == 0);
@@ -335,7 +345,8 @@ TEST_CASE("task7 place") {
 }
 
 TEST_CASE("task7 simplify") {
-    CHECK(simplify({{2, 1}, {4, 2}}) == Layout{{8, 1}});           // the places 0, 1, 2, ..., 7
+    constexpr Layout simple = simplify({{2, 1}, {4, 2}});  // in a constant expression
+    CHECK(simple == Layout{{8, 1}});                       // the places 0, 1, 2, ..., 7
     CHECK(simplify({{2, 1}, {1, 77}, {6, 2}}) == Layout{{12, 1}});
     CHECK(simplify({{4, 16}, {2, 1}}) == Layout{{4, 16}, {2, 1}});
     CHECK(simplify({{1, 5}, {1, 3}}) == Layout{});
@@ -363,7 +374,8 @@ TEST_CASE("task7 simplify") {
 
 TEST_CASE("task7 compose") {
     // The example in the documentation of CuTe: (6,2):(8,2) after (4,3):(3,1) is ((2,2),3):((24,2),8).
-    CHECK(simplify(compose({{6, 8}, {2, 2}}, {{4, 3}, {3, 1}})) == Layout{{2, 24}, {2, 2}, {3, 8}});
+    constexpr Layout composed = compose({{6, 8}, {2, 2}}, {{4, 3}, {3, 1}});  // in a constant expression
+    CHECK(simplify(composed) == Layout{{2, 24}, {2, 2}, {3, 8}});
     Rng rng(777);
     for (int round = 0; round < 1000; ++round) {
         // The elements of `a` in groups, and b goes through some of these groups in another order.
@@ -397,7 +409,10 @@ TEST_CASE("task7 compose") {
 }
 
 TEST_CASE("task7 inverse") {
-    CHECK(simplify(inverse({{3, 2}, {2, 1}})) == Layout{{2, 3}, {3, 1}});  // the transpose of a matrix with 2 x 3 numbers
+    constexpr Layout inv = inverse({{3, 2}, {2, 1}});  // in a constant expression
+    CHECK(simplify(inv) == Layout{{2, 3}, {3, 1}});    // the transpose of a matrix with 2 x 3 numbers
+    cuda::stream stream{tira::gpu()};
+    CHECK(check_layout_on_gpu(stream));
     Rng rng(7777);
     for (int round = 0; round < 500; ++round) {
         int elements = 1;

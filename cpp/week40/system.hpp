@@ -51,7 +51,7 @@ struct System {
 
 // All systems of this build: the worked example, and the four systems of the
 // capstone if the folder `systems` is there.
-std::vector<System> all_systems();
+[[nodiscard]] std::vector<System> all_systems();
 
 // Makes a Bench from a workload W, which has:
 //   W::Service                                       the type of the service
@@ -69,6 +69,7 @@ public:
     void start(const Options& options) override {
         options_ = options;
         service_.reset();
+        late_ = false;
         requests_.clear();
         service_ = workload_.start(options);
     }

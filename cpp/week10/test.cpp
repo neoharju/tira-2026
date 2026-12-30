@@ -542,17 +542,23 @@ int fastest_round_slow(const Table& minutes) {
 // The fastest way from `first` through all places in `rest` and back to the place 0.
 int fastest_round_backwards(const Table& minutes) {
     int n = static_cast<int>(minutes.size());
-    std::vector<std::vector<int>> time(1 << n, std::vector<int>(n, 1'000'000'000));
-    for (int first = 0; first < n; first++) time[0][first] = minutes[first][0];
-    for (int rest = 2; rest < (1 << n); rest += 2) {
+    std::size_t masks = std::size_t{1} << n;
+    std::vector<int> time(masks * static_cast<std::size_t>(n), 1'000'000'000);
+    auto at = [&](std::size_t rest, int first) -> int& {
+        return time[rest * static_cast<std::size_t>(n) + static_cast<std::size_t>(first)];
+    };
+    for (int first = 0; first < n; first++) at(0, first) = minutes[first][0];
+    for (std::size_t rest = 2; rest < masks; rest += 2) {
         for (int first = 0; first < n; first++) {
             if ((rest >> first) & 1) continue;
             for (int next = 1; next < n; next++) {
-                if ((rest >> next) & 1) time[rest][first] = std::min(time[rest][first], minutes[first][next] + time[rest ^ (1 << next)][next]);
+                if ((rest >> next) & 1) {
+                    at(rest, first) = std::min(at(rest, first), minutes[first][next] + at(rest ^ (std::size_t{1} << next), next));
+                }
             }
         }
     }
-    return time[(1 << n) - 2][0];
+    return at(masks - 2, 0);
 }
 
 Table random_table(tira::Random& random, int n, int most) {

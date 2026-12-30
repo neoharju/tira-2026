@@ -19,13 +19,13 @@ public:
     }
 
     // The number of names in the hat.
-    int size() const {
+    [[nodiscard]] int size() const {
         // Write your code here.
         return 0;
     }
 
     // The name at the index i, from 0 to size() - 1.
-    std::string name(int i) const {
+    [[nodiscard]] std::string name(int i) const {
         // Write your code here.
         return "";
     }

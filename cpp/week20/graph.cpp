@@ -8,18 +8,17 @@
 namespace w20 {
 
 Graph build_csr(Node nodes, std::span<const Edge> edges) {
-    std::vector<std::uint32_t> order(edges.size());
-    std::iota(order.begin(), order.end(), 0);
-    std::ranges::stable_sort(order, {}, [&](std::uint32_t i) { return edges[i].from; });
     Graph g;
     g.offset.assign(nodes + 1, 0);
     for (const Edge& e : edges) ++g.offset[e.from + 1];
     for (Node v = 0; v < nodes; ++v) g.offset[v + 1] += g.offset[v];
-    g.target.reserve(edges.size());
-    g.weight.reserve(edges.size());
-    for (std::uint32_t i : order) {
-        g.target.push_back(edges[i].to);
-        g.weight.push_back(edges[i].weight);
+    std::vector<std::uint32_t> next(g.offset.begin(), g.offset.end() - 1);
+    g.target.resize(edges.size());
+    g.weight.resize(edges.size());
+    for (const Edge& e : edges) {
+        const std::uint32_t pos = next[e.from]++;
+        g.target[pos] = e.to;
+        g.weight[pos] = e.weight;
     }
     return g;
 }
@@ -43,11 +42,12 @@ Graph road_grid(Node width, Node height, std::uint64_t seed) {
         if (v % width + 1 < width) link(v, v + 1);
         if (v / width + 1 < height && (v % width == 0 || coin(rng) < 0.4)) link(v, v + width);
     }
-    std::shuffle(edges.begin(), edges.end(), rng);
+    std::ranges::shuffle(edges, rng);
     return build_csr(n, edges);
 }
 
 std::vector<Query> random_queries(Node nodes, std::size_t count, std::uint64_t seed) {
+    if (nodes == 0) return {};
     std::mt19937_64 rng(seed);
     std::uniform_int_distribution<Node> node(0, nodes - 1);
     std::vector<Query> q(count);

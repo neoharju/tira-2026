@@ -18,8 +18,8 @@ public:
         q_.pop();
         return key;
     }
-    bool empty() const { return q_.empty(); }
-    std::size_t size() const { return q_.size(); }
+    [[nodiscard]] bool empty() const { return q_.empty(); }
+    [[nodiscard]] std::size_t size() const { return q_.size(); }
     void clear() { q_ = {}; }
 
 private:

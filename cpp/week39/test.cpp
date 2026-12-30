@@ -31,7 +31,9 @@
 #include "tira.hpp"
 #include "workload.hpp"
 
-#if defined(__has_feature)
+#if defined(__SANITIZE_THREAD__)
+#define W39_TSAN 1
+#elif defined(__has_feature)
 #if __has_feature(thread_sanitizer)
 #define W39_TSAN 1
 #endif
@@ -862,8 +864,8 @@ TEST_CASE("task5: a disk that fails") {
     file.data.resize(3'000'000);
     file.bad_offset = 2'500'000;
     std::vector<std::byte> out(1'000'000);
-    CHECK(error_of([&] { read_direct(file, 2'000'000, out); }) == EIO);
-    CHECK(error_of([&] { read_direct(file, 1'000'000, out); }) == 0);
+    CHECK(error_of([&] { (void)read_direct(file, 2'000'000, out); }) == EIO);
+    CHECK(error_of([&] { (void)read_direct(file, 1'000'000, out); }) == 0);
 }
 
 TEST_CASE("task5: a real file") {
@@ -1381,10 +1383,10 @@ TEST_CASE("task8: reads and writes that fail") {
     REQUIRE(pool.fix_many(good.pages, good.data));
     queue.bad_reads = {5 * page_bytes};
     Pinned a({1, 4, 5, 6, 5, 4});
-    CHECK(error_of([&] { pool.fix_many(a.pages, a.data); }) == EIO);
+    CHECK(error_of([&] { static_cast<void>(pool.fix_many(a.pages, a.data)); }) == EIO);
     CHECK(queue.in_flight() == 0);
     Pinned beyond({1, 3, 40});
-    CHECK(error_of([&] { pool.fix_many(beyond.pages, beyond.data); }) == EIO);
+    CHECK(error_of([&] { static_cast<void>(pool.fix_many(beyond.pages, beyond.data)); }) == EIO);
     // No pin is left from the two calls: six frames are free.
     queue.bad_reads.clear();
     Pinned b({5, 20, 21, 22, 23, 24});
@@ -1403,7 +1405,7 @@ TEST_CASE("task8: reads and writes that fail") {
     CHECK((first == 0 || first == ENOSPC));
     CHECK(error_of([&] { pool.checkpoint(); }) == ENOSPC);
     CHECK(error_of([&] { pool.checkpoint(); }) == ENOSPC);
-    CHECK(error_of([&] { pool.fix_many(c.pages, c.data); }) == ENOSPC);
+    CHECK(error_of([&] { static_cast<void>(pool.fix_many(c.pages, c.data)); }) == ENOSPC);
 }
 
 TEST_CASE("task8: with io_uring") {

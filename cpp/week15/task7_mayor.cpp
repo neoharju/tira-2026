@@ -1,5 +1,6 @@
 // Task 7: The mayor's road
 #include "tasks.hpp"
+#include "union_find.hpp"
 
 namespace w15 {
 

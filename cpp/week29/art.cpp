@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -105,6 +106,10 @@ Kind kind_for(std::size_t children) {
     return children <= 4 ? Kind::node4 : children <= 16 ? Kind::node16 : children <= 48 ? Kind::node48 : Kind::node256;
 }
 
+struct TreeDeleter {
+    void operator()(Node* p) const noexcept { free_tree(p); }
+};
+
 Node* build(std::span<const Item> s) {
     if (s.size() == 1) return new_leaf(s[0].key, s[0].value);
     // The keys are increasing, so all of them have the bytes that the first
@@ -112,15 +117,15 @@ Node* build(std::span<const Item> s) {
     const auto depth = static_cast<unsigned>(std::countl_zero(s.front().key ^ s.back().key)) / 8;
     std::size_t runs = 1;  // the different values of the byte
     for (std::size_t i = 1; i < s.size(); ++i) runs += key_byte(s[i].key, depth) != key_byte(s[i - 1].key, depth);
-    Inner* n = new_inner(kind_for(runs), depth, s.front().key & prefix_mask(depth));
+    std::unique_ptr<Inner, TreeDeleter> n(new_inner(kind_for(runs), depth, s.front().key & prefix_mask(depth)));
     for (std::size_t begin = 0; begin < s.size();) {
         const std::uint8_t b = key_byte(s[begin].key, depth);
         std::size_t end = begin + 1;
         while (end < s.size() && key_byte(s[end].key, depth) == b) ++end;
-        append_child(n, b, build(s.subspan(begin, end - begin)));
+        append_child(n.get(), b, build(s.subspan(begin, end - begin)));
         begin = end;
     }
-    return n;
+    return n.release();
 }
 
 [[noreturn]] void broken(const std::string& what) { throw std::logic_error("validate: " + what); }

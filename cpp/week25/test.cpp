@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "tasks.hpp"
+#include "test_helpers.hpp"
 #include "tira.hpp"
 
 using namespace w25;
@@ -164,29 +165,22 @@ TEST_CASE("task7 many searches in parallel") {
     const auto queries = random_queries(sorted, 5001, 71);
     std::vector<Key> want(queries.size());
     for (std::size_t i = 0; i < queries.size(); ++i) want[i] = baseline::lower_bound(sorted, queries[i]);
-    const int threads = omp_get_max_threads();
-    for (int th : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(th);
+    tira::test::with_thread_counts([&] {
         std::vector<Key> got(queries.size(), 12345);
         search_batch(t, queries, got);
-        INFO("threads = " << th);
         CHECK(got == want);
         search_batch(t, {}, {});
-    }
-    omp_set_num_threads(threads);
+    });
 }
 
 TEST_CASE("task8 the parallel build gives the same tree") {
-    const int threads = omp_get_max_threads();
-    for (int th : {1, 2, 3, 4, 7}) {
-        omp_set_num_threads(th);
+    tira::test::with_thread_counts([&] {
         for (std::size_t n : {0, 1, 15, 16, 17, 300, 4353, 100000}) {
             const auto sorted = sorted_keys(n, n + 80);
             StaticBTree t = static_btree_shape(n);
             build_static_btree_parallel(t, sorted);
-            INFO("threads = " << th << ", n = " << n);
+            INFO("n = " << n);
             CHECK(t.keys == built(sorted).keys);
         }
-    }
-    omp_set_num_threads(threads);
+    });
 }
