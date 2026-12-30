@@ -9,6 +9,7 @@
 #include <print>
 #include <random>
 #include <stdexcept>
+#include <string_view>
 
 namespace w18 {
 
@@ -29,25 +30,35 @@ EdgeList read_dimacs(const std::string& path) {
         if (ec != std::errc{}) throw bad("bad number");
         p = next;
     };
+    auto check_eol = [&] {
+        while (p < end && (*p == ' ' || *p == '\t')) ++p;
+        if (p < end && *p != '\n' && *p != '\r') throw bad("unexpected trailing text");
+    };
     while (p < end) {
         char kind = *p++;
         if (kind == 'p') {  // p sp <nodes> <arcs>
             if (header) throw bad("two p lines");
+            if (p >= end || (*p != ' ' && *p != '\t')) throw bad("bad p line");
             while (p < end && (*p == ' ' || *p == '\t')) ++p;
-            while (p < end && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') ++p;  // the word "sp"
+            const char* tok = p;
+            while (p < end && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') ++p;
+            if (std::string_view(tok, static_cast<std::size_t>(p - tok)) != "sp") throw bad("expected 'p sp'");
             std::uint64_t n, m;
             number(n);
             number(m);
+            check_eol();
             if (n == 0 || n >= INF) throw bad("the number of nodes is 0 or too large");
             g.nodes = static_cast<Node>(n);
             g.edges.reserve(std::min<std::uint64_t>(m, text.size() / 8));  // An arc line has at least 8 bytes.
             header = true;
         } else if (kind == 'a') {  // a <from> <to> <weight>
             if (!header) throw bad("an arc before the p line");
+            if (p >= end || (*p != ' ' && *p != '\t')) throw bad("bad a line");
             std::uint64_t u, v, w;
             number(u);
             number(v);
             number(w);
+            check_eol();
             if (u == 0 || u > g.nodes || v == 0 || v > g.nodes) throw bad("a node number outside 1 ... n");
             if (w > std::numeric_limits<std::uint32_t>::max()) throw bad("a weight above 2^32 - 1");
             g.edges.push_back({static_cast<Node>(u - 1), static_cast<Node>(v - 1), static_cast<std::uint32_t>(w)});
@@ -56,6 +67,9 @@ EdgeList read_dimacs(const std::string& path) {
         if (p < end) ++p;                    // Do not go past the end. That pointer is undefined behaviour.
     }
     if (!header) throw bad("no p line");
+    // Bound n against file size / edge count so a tiny crafted file cannot trigger multi-GB allocations in build_csr.
+    const std::size_t max_nodes = std::max<std::size_t>({g.edges.size() * 2, text.size(), 1024});
+    if (g.nodes > max_nodes) throw bad("the number of nodes exceeds the file size");
     return g;
 }
 

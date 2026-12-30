@@ -53,18 +53,18 @@ std::size_t memory_of(F&& work) {
     const std::size_t before = pool.attribute(used_mem_current);
     const std::size_t reserved_before = pool.attribute(reserved_mem_current);
     std::size_t free_before = 0, total = 0;
-    cudaMemGetInfo(&free_before, &total);
+    tira::check_cuda(cudaMemGetInfo(&free_before, &total), "cudaMemGetInfo");
     pool.set_attribute(used_mem_high, 0);
     work();
     const std::size_t high = pool.attribute(used_mem_high);
     const std::size_t pool_peak = high > before ? high - before : 0;
-    if (pool_peak > 0) return pool_peak;
     const std::size_t reserved_after = pool.attribute(reserved_mem_current);
     const std::size_t reserved_delta = reserved_after > reserved_before ? reserved_after - reserved_before : 0;
     std::size_t free_after = 0;
-    cudaMemGetInfo(&free_after, &total);
+    tira::check_cuda(cudaMemGetInfo(&free_after, &total), "cudaMemGetInfo");
     const std::size_t live_delta = free_before > free_after ? free_before - free_after : 0;
-    return live_delta > reserved_delta ? live_delta - reserved_delta : 0;
+    const std::size_t non_pool_delta = live_delta > reserved_delta ? live_delta - reserved_delta : 0;
+    return pool_peak + non_pool_delta;
 }
 
 // Calls a function in the middle of a program. When it starts, the streams of the GPUs are still busy with the values of its arrays. Directly
@@ -429,9 +429,9 @@ TEST_CASE("task8: the messages of a plan really bring the data to all GPUs") {
                 for (std::size_t i = 0; i < plan.size(); ++i) {
                     const Message& m = plan[i];
                     cuda::stream_ref link = gpus[m.from].link;
-                    for (std::size_t j = 0; j < i; ++j) {  // sender data dependencies and receiver write serialization
+                    for (std::size_t j = 0; j < i; ++j) {  // RAW, WAW, and WAR byte-range dependencies
                         const bool overlap = plan[j].first < m.first + m.bytes && m.first < plan[j].first + plan[j].bytes;
-                        if ((plan[j].to == m.from || plan[j].to == m.to) && overlap) link.wait(arrived[j]);
+                        if ((plan[j].to == m.from || plan[j].to == m.to || plan[j].from == m.to) && overlap) link.wait(arrived[j]);
                     }
                     const auto memory = [&](int g) { return span<std::byte>(reinterpret_cast<std::byte*>(parts[g].data()) + m.first, m.bytes); };
                     gpus.copy(m.from, m.to, memory(m.from), memory(m.to));

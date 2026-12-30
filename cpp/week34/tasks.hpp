@@ -70,8 +70,8 @@ struct MinMax {
 // Task 8. The query of task 6 with std::simd: no intrinsics.
 [[nodiscard]] std::int64_t query_simd(const Columns& columns, std::int32_t first_day, std::int32_t last_day, std::int32_t max_quantity);
 
-// False if the build has no <simd> (it needs GCC 16). Then min_max and
-// query_simd are the functions of the baseline, and their tests do nothing.
+// False if the build's standard library has no <simd> (probed by CMake).
+// Then min_max and query_simd fall back to the baseline, and CTest marks their tests SKIPPED.
 [[nodiscard]] bool has_std_simd();
 
 // Simple versions for comparison (baseline.cpp): one value at a time.

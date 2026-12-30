@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstdio>
 #include <cstdlib>
@@ -654,14 +655,20 @@ private:
             // structures. A broken structure can make them crash or run forever.
             for (int t = 1; t <= thread_count_; ++t) threads_[0].clock.join(threads_[index(t)].clock);
             ending_ = true;
-            crash_caught_ = 0;
+            crash_caught_.store(0, std::memory_order_relaxed);
             if (sigsetjmp(escape_[0], 0) == 0) finish(run);
             else record_crash();
-            crash_caught_ = 0;
             destroying_ = true;
-            if (sigsetjmp(escape_[0], 0) == 0)
-                while (!run.shared_.empty()) run.shared_.pop_back();
-            else record_crash();
+            while (!run.shared_.empty()) {
+                // Pop ownership out of run.shared_ before invoking the destructor so a
+                // SIGSEGV inside one destructor never leaves remaining entries torn down
+                // outside sigsetjmp (or double-destroyed by ~Run()).
+                auto item = std::move(run.shared_.back());
+                run.shared_.pop_back();
+                crash_caught_.store(0, std::memory_order_relaxed);
+                if (sigsetjmp(escape_[0], 0) == 0) item.reset();
+                else record_crash();
+            }
             destroying_ = false;
             ending_ = false;
             if (!draining_) {
@@ -690,10 +697,10 @@ private:
     }
 
     void record_crash() {
-        if (crash_caught_ == 0) return;
-        const int crashed = static_cast<int>(crash_thread_);
-        const auto* addr = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(crash_address_));
-        crash_caught_ = 0;
+        if (crash_caught_.load(std::memory_order_relaxed) == 0) return;
+        const int crashed = crash_thread_.load(std::memory_order_relaxed);
+        const auto* addr = reinterpret_cast<const void*>(crash_address_.load(std::memory_order_relaxed));
+        crash_caught_.store(0, std::memory_order_relaxed);
         fail(std::format("{} uses memory at the address {}: does it follow a null pointer?", thread_name(crashed), addr), Where::current());
     }
 
@@ -705,7 +712,7 @@ private:
         for (;;) {
             const int me = running_;
             try {
-                crash_caught_ = 0;
+                crash_caught_.store(0, std::memory_order_relaxed);
                 if (sigsetjmp(escape_[index(me)], 0) == 0) {
                     run_->threads_[index(me - 1)].second();
                 } else {
@@ -749,9 +756,9 @@ private:
                 sigaction(SIGSEGV, &dfl, nullptr);
                 return;
             }
-            current->crash_thread_ = current->running_;
-            current->crash_address_ = info != nullptr ? reinterpret_cast<std::uintptr_t>(info->si_addr) : 0;
-            current->crash_caught_ = 1;
+            current->crash_thread_.store(current->running_, std::memory_order_relaxed);
+            current->crash_address_.store(info != nullptr ? reinterpret_cast<std::uintptr_t>(info->si_addr) : 0, std::memory_order_relaxed);
+            current->crash_caught_.store(1, std::memory_order_relaxed);
             siglongjmp(current->escape_[static_cast<std::size_t>(current->running_)], 1);
         };
         sigaction(SIGSEGV, &action, &old_action_);
@@ -1153,9 +1160,10 @@ private:
     bool starting_ = false;            // the threads go to their first step
     bool ending_ = false;              // all threads are done
     bool destroying_ = false;          // shared destructors are running (cannot throw Stop)
-    volatile sig_atomic_t crash_caught_ = 0;
-    volatile sig_atomic_t crash_thread_ = 0;
-    volatile std::uintptr_t crash_address_ = 0;
+    static_assert(std::atomic<int>::is_always_lock_free && std::atomic<std::uintptr_t>::is_always_lock_free);
+    std::atomic<int> crash_caught_{0};
+    std::atomic<int> crash_thread_{0};
+    std::atomic<std::uintptr_t> crash_address_{0};
 
     std::vector<Variable> variables_;
     std::size_t used_variables_ = 0;

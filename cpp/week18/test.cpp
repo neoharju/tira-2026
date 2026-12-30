@@ -253,6 +253,9 @@ TEST_CASE("loader: read_dimacs checks its input") {
     CHECK_THROWS(load("c no p line\n"));
     CHECK_THROWS(load("p sp 0 0\n"));
     CHECK_THROWS(load("p sp 4294967295 1\n"));                 // INF is not a node.
+    CHECK_THROWS(load("p sp 4294967294 1\na 1 2 1\n"));        // Tiny file cannot demand billions of nodes.
+    CHECK_THROWS(load("p sp 3 1\na 1 2 7garbage\n"));          // Trailing garbage on arc line.
+    CHECK_THROWS(load("p xx 3 1\na 1 2 7\n"));                 // Wrong problem token.
     CHECK_THROWS(load("p sp 3 1\na 1 x 7\n"));
     CHECK(load("p sp 3 99999999999999\na 1 2 7\n").edges.size() == 1);  // A very large count does not cause a large allocation.
     CHECK(random_queries(0, 5, 1).empty());

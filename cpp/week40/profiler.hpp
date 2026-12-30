@@ -36,6 +36,9 @@ public:
     std::vector<std::pair<std::string, std::size_t>> stop();
 
 private:
+    void stop_timers() noexcept;
+    void disarm() noexcept;
+
     std::vector<std::pair<int, std::string>> threads_;  // the number and the name of each thread
     std::vector<timer_t> timers_;
     bool running_ = false;

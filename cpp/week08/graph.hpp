@@ -1,5 +1,6 @@
 // The graphs and maps of week 8.
 #pragma once
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -20,7 +21,7 @@ public:
         return static_cast<int>(neighbours_.size());
     }
 
-    [[nodiscard]] const std::vector<int>& neighbours(int node) const {
+    [[nodiscard]] std::span<const int> neighbours(int node) const {
         return neighbours_[node];
     }
 

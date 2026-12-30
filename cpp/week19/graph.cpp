@@ -12,12 +12,13 @@
 #include <print>
 #include <random>
 #include <stdexcept>
+#include <string_view>
 
 namespace w19 {
 
 Graph build_csr(Node nodes, std::span<const Edge> edges) {
     Graph g;
-    g.offset.assign(nodes + 1, 0);
+    g.offset.assign(std::size_t{nodes} + 1, 0);
     for (const Edge& e : edges) ++g.offset[e.from + 1];
     for (Node v = 0; v < nodes; ++v) g.offset[v + 1] += g.offset[v];
     std::vector<std::uint32_t> next(g.offset.begin(), g.offset.end() - 1);
@@ -34,7 +35,7 @@ Graph build_csr(Node nodes, std::span<const Edge> edges) {
 Graph reverse(const Graph& g) {
     const Node n = g.nodes();
     Graph r;
-    r.offset.assign(n + 1, 0);
+    r.offset.assign(std::size_t{n} + 1, 0);
     for (Node v : g.target) ++r.offset[v + 1];
     for (Node v = 0; v < n; ++v) r.offset[v + 1] += r.offset[v];
     std::vector<std::uint32_t> next(r.offset.begin(), r.offset.end() - 1);
@@ -163,25 +164,35 @@ RoadMap read_dimacs_map(const std::string& gr_path, const std::string& co_path) 
         if (ec != std::errc{}) throw bad_gr("bad number");
         p = next;
     };
+    auto check_gr_eol = [&] {
+        while (p < end && (*p == ' ' || *p == '\t')) ++p;
+        if (p < end && *p != '\n' && *p != '\r') throw bad_gr("unexpected trailing text");
+    };
     while (p < end) {
         const char kind = *p++;
         if (kind == 'p') {  // p sp <nodes> <arcs>
             if (header) throw bad_gr("two p lines");
+            if (p >= end || (*p != ' ' && *p != '\t')) throw bad_gr("bad p line");
             while (p < end && (*p == ' ' || *p == '\t')) ++p;
-            while (p < end && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') ++p;  // the word "sp"
+            const char* tok = p;
+            while (p < end && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') ++p;
+            if (std::string_view(tok, static_cast<std::size_t>(p - tok)) != "sp") throw bad_gr("expected 'p sp'");
             std::uint64_t n = 0, m = 0;
             parse_u64(n);
             parse_u64(m);
+            check_gr_eol();
             if (n == 0 || n > limit) throw bad_gr("the number of nodes is 0 or too large");
             nodes = static_cast<Node>(n);
             edges.reserve(std::min<std::uint64_t>(m, gr_text.size() / 8));  // An arc line has at least 8 bytes.
             header = true;
         } else if (kind == 'a') {  // a <from> <to> <weight>, nodes from 1
             if (!header) throw bad_gr("an arc before the p line");
+            if (p >= end || (*p != ' ' && *p != '\t')) throw bad_gr("bad a line");
             std::uint64_t u = 0, v = 0, w = 0;
             parse_u64(u);
             parse_u64(v);
             parse_u64(w);
+            check_gr_eol();
             if (u == 0 || u > nodes || v == 0 || v > nodes) throw bad_gr("a node number outside 1 ... n");
             if (w > limit) throw bad_gr("a weight above 2^31 - 1");
             edges.push_back({static_cast<Node>(u - 1), static_cast<Node>(v - 1), static_cast<std::uint32_t>(w)});
@@ -206,6 +217,7 @@ RoadMap read_dimacs_map(const std::string& gr_path, const std::string& co_path) 
     while (cp < cend) {
         const char kind = *cp++;
         if (kind == 'v') {  // v <node> <longitude> <latitude>
+            if (cp >= cend || (*cp != ' ' && *cp != '\t')) throw bad_co("bad v line");
             std::array<long long, 3> x{};
             for (long long& value : x) {
                 while (cp < cend && (*cp == ' ' || *cp == '\t')) ++cp;
@@ -213,6 +225,8 @@ RoadMap read_dimacs_map(const std::string& gr_path, const std::string& co_path) 
                 if (ec != std::errc{}) throw bad_co("bad number");
                 cp = next;
             }
+            while (cp < cend && (*cp == ' ' || *cp == '\t')) ++cp;
+            if (cp < cend && *cp != '\n' && *cp != '\r') throw bad_co("unexpected trailing text");
             if (x[0] < 1 || x[0] > static_cast<long long>(nodes)) throw bad_co("a node number outside 1 ... n");
             points[static_cast<Node>(x[0] - 1)] = {static_cast<double>(x[1]) * c, static_cast<double>(x[2])};
         }

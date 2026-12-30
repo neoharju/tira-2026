@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <numeric>
 #include <random>
 
@@ -159,6 +160,25 @@ TEST_CASE("task5: rank update with AVX2") {
         CHECK(near(got.dangling, want.dangling));
         CHECK(near(y, want_y, 1e-14));
         CHECK(near(c, want_c, 1e-14));
+        if (n <= 31) {
+            for (auto side : {tira::test::Side::end, tira::test::Side::begin}) {
+                auto gsum = tira::test::Guarded<double>::copy(sum, side);
+                auto gx = tira::test::Guarded<double>::copy(x, side);
+                auto ginv = tira::test::Guarded<double>::copy(inv, side);
+                tira::test::Guarded<double> gy(n, side), gc(n, side);
+                const Update gg = update_ranks(
+                    std::span<const double>(gsum.data(), gsum.size()),
+                    std::span<const double>(gx.data(), gx.size()),
+                    std::span<const double>(ginv.data(), ginv.size()),
+                    2e-7, 0.85,
+                    std::span<double>(gy.data(), gy.size()),
+                    std::span<double>(gc.data(), gc.size()));
+                CHECK(near(gg.change, want.change));
+                CHECK(near(gg.dangling, want.dangling));
+                CHECK(near(std::span<const double>(gy.data(), gy.size()), want_y, 1e-14));
+                CHECK(near(std::span<const double>(gc.data(), gc.size()), want_c, 1e-14));
+            }
+        }
     }
 }
 
@@ -204,4 +224,20 @@ TEST_CASE("task8: locality order") {
         std::iota(all.begin(), all.end(), Node{0});
         CHECK(sorted == all);  // a permutation
     }
+}
+
+TEST_CASE("loader: read_snap checks its input") {
+    tira::test::TempDir tmp("w22-snap-");
+    const auto path = tmp.file("snap.txt").string();
+    auto load = [&](std::string_view text) {
+        std::ofstream(path, std::ios::binary) << text;
+        return read_snap(path);
+    };
+    const Graph g = load("# comment\r\n  10\t20  \r\n20 30\n");
+    CHECK(g.nodes() == 3);
+    CHECK(g.arcs() == 2);
+    CHECK_THROWS(load("# empty file\n   \n"));
+    CHECK_THROWS(load("10 20garbage\n"));
+    CHECK_THROWS(load("10\n"));
+    CHECK_THROWS(load("abc 20\n"));
 }

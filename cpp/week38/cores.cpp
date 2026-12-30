@@ -5,6 +5,7 @@
 #include <sched.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
@@ -43,17 +44,24 @@ const std::vector<int>& cores() {
 void on_cores(unsigned threads, const std::function<void(unsigned)>& f) {
     const std::vector<int>& cpus = cores();
     std::latch ready(static_cast<std::ptrdiff_t>(threads));
+    std::atomic<bool> aborted{false};
     std::vector<std::jthread> team;
     team.reserve(threads);
-    for (unsigned i = 0; i < threads; ++i) {
-        team.emplace_back([&, i] {
-            cpu_set_t one;
-            CPU_ZERO(&one);
-            CPU_SET(static_cast<std::size_t>(cpus[i % cpus.size()]), &one);
-            pthread_setaffinity_np(pthread_self(), sizeof one, &one);  // if it fails, the thread runs anywhere
-            ready.arrive_and_wait();
-            f(i);
-        });
+    try {
+        for (unsigned i = 0; i < threads; ++i) {
+            team.emplace_back([&, i] {
+                cpu_set_t one;
+                CPU_ZERO(&one);
+                CPU_SET(static_cast<std::size_t>(cpus[i % cpus.size()]), &one);
+                pthread_setaffinity_np(pthread_self(), sizeof one, &one);  // if it fails, the thread runs anywhere
+                ready.arrive_and_wait();
+                if (!aborted.load(std::memory_order_acquire)) f(i);
+            });
+        }
+    } catch (...) {
+        aborted.store(true, std::memory_order_release);
+        ready.count_down(static_cast<std::ptrdiff_t>(threads - team.size()));
+        throw;
     }
 }
 

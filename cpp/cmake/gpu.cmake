@@ -36,12 +36,12 @@ target_link_libraries(gpu_common INTERFACE tira_options CUDA::cudart_static Open
 
 # -lineinfo connects each instruction of a kernel with its line in the source file, for the profiler and the sanitizer.
 target_compile_options(gpu_common INTERFACE
-  $<$<COMPILE_LANGUAGE:CUDA>:-std=c++23;-lineinfo;-Xcompiler=-Wall,-Wextra,-Wshadow>
-  $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Release>>:-O3;-g>
+  $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CUDA_COMPILER_ID:NVIDIA>>:-std=c++23;-lineinfo;-Xcompiler=-Wall,-Wextra,-Wshadow>
+  $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CUDA_COMPILER_ID:NVIDIA>,$<CONFIG:Release>>:-g>
 )
 if(TIRA_WERROR)
   target_compile_options(gpu_common INTERFACE
-    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-Werror;-Werror=cross-execution-space-call>
+    $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CUDA_COMPILER_ID:NVIDIA>>:-Xcompiler=-Werror;-Werror=cross-execution-space-call>
   )
 endif()
 

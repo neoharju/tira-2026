@@ -1,6 +1,7 @@
 // Task 1: blend two images on the GPU. The launch is ready. Write the kernel.
 #include <cuda/launch>
 
+#include "gpu.hpp"
 #include "tasks.hpp"
 
 namespace w41 {
@@ -16,7 +17,7 @@ __global__ void blend_kernel(span<const Rgba> top, span<const Rgba> bottom, span
 
 void blend(cuda::stream_ref stream, span<const Rgba> top, span<const Rgba> bottom, span<Rgba> out) {
     if (out.empty()) return;
-    cuda::launch(stream, cuda::distribute<256>(out.size()), blend_kernel, top, bottom, out);
+    cuda::launch(stream, tira::distribute<256>(out.size()), blend_kernel, top, bottom, out);
 }
 
 }  // namespace w41

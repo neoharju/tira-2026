@@ -156,6 +156,7 @@ bool bench_unpack() {
             Values values = random_values(rows, 0, 1000, seed);
             // Every second block is sorted, so it has the form with differences.
             for (std::size_t b = 0; b + 2 * block_rows <= rows; b += 2 * block_rows) std::sort(values.begin() + static_cast<std::ptrdiff_t>(b), values.begin() + static_cast<std::ptrdiff_t>(b + block_rows));
+            column.reset();
             column = std::make_unique<GpuPacked>(pack(stream, values));
         },
         [&] { baseline::unpack(stream, column->view(), want), stream.sync(); }, [&] { unpack(stream, column->view(), got), stream.sync(); }, [&] { return tira::to_host(stream, want) == tira::to_host(stream, got); }, 8, 474);
@@ -214,7 +215,10 @@ bool bench_find_word() {
     const std::size_t rows = 4 * million;
     std::unique_ptr<GpuStrings> comments;
     auto want = tira::gpu_buffer<std::uint32_t>(stream, words_for(rows)), got = tira::gpu_buffer<std::uint32_t>(stream, words_for(rows));
-    auto t = compare_gpu_fresh(stream, [&](std::uint64_t seed) { comments = std::make_unique<GpuStrings>(to_gpu(stream, random_comments(rows, seed))); },
+    auto t = compare_gpu_fresh(stream, [&](std::uint64_t seed) {
+        comments.reset();
+        comments = std::make_unique<GpuStrings>(to_gpu(stream, random_comments(rows, seed)));
+    },
                                [&] { baseline::find_word(stream, comments->view(), "never return", want), stream.sync(); }, [&] { find_word(stream, comments->view(), "never return", got), stream.sync(); },
                                [&] { return tira::to_host(stream, want) == tira::to_host(stream, got); }, 8, 478);
     return tira::report("task7 find_word, 4 million comments", t, 9.0);  // provisional

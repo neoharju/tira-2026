@@ -33,24 +33,37 @@ verify_sha256() {
 
 if [ ! -f data/sift/sift_base.fvecs ] || [ ! -f data/sift/sift_query.fvecs ] || [ ! -f data/sift/sift_groundtruth.ivecs ]; then
   tmp_dir=$(mktemp -d data/.sift.XXXXXX)
-  trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+  cleanup() { rm -rf "$tmp_dir"; }
+  trap cleanup EXIT
+  trap 'cleanup; trap - INT; kill -INT $$' INT
+  trap 'cleanup; trap - TERM; kill -TERM $$' TERM
 
   archive="$tmp_dir/sift.tar.gz"
   if [ -n "$SIFT_URL" ]; then
     curl -fsSL --proto '=https' --tlsv1.2 -o "$archive" "$SIFT_URL"
   elif curl -fsSL --proto '=https' --tlsv1.2 -o "$archive" "$SIFT_HTTPS_DEFAULT" 2>/dev/null; then
     :
-  else
-    echo "warning: HTTPS unavailable; falling back to cleartext FTP ($SIFT_FTP_FALLBACK). Set SIFT_SHA256 or SIFT_URL to authenticate." >&2
+  elif [ -n "$SIFT_SHA256" ] || [ "${SIFT_ALLOW_INSECURE_FTP:-0}" = 1 ]; then
+    echo "warning: HTTPS unavailable; falling back to cleartext FTP ($SIFT_FTP_FALLBACK)." >&2
     curl -fsSL --proto '=ftp' -o "$archive" "$SIFT_FTP_FALLBACK"
+  else
+    echo "error: HTTPS download failed; refusing unauthenticated cleartext FTP fallback. Set SIFT_SHA256, SIFT_URL, or SIFT_ALLOW_INSECURE_FTP=1." >&2
+    exit 1
   fi
 
   verify_sha256 "$archive" "$SIFT_SHA256"
 
-  # Reject tar-slip / path traversal or entries outside sift/ before extracting.
-  bad_entries=$(tar -tzf "$archive" | awk '
-    /^\// || /(^|\/)\.\.(\/|$)/ || !(/^sift(\/|$)/) { print; exit 1 }
-  ') || {
+  # Inspect archive metadata before extracting: allow only regular files and directories under sift/ without traversal.
+  listing="$tmp_dir/tar_listing.txt"
+  tar -tvzf "$archive" > "$listing"
+  bad_entries=$(awk '
+    {
+      mode = $1
+      path = $NF
+      if (substr(mode, 1, 1) != "-" && substr(mode, 1, 1) != "d") { print; exit 1 }
+      if (path ~ /^\// || path ~ /(^|\/)\.\.(\/|$)/ || path !~ /^sift(\/|$)/) { print; exit 1 }
+    }
+  ' "$listing") || {
     echo "error: refusing to extract unsafe archive entry: $bad_entries" >&2
     exit 1
   }
@@ -58,8 +71,8 @@ if [ ! -f data/sift/sift_base.fvecs ] || [ ! -f data/sift/sift_query.fvecs ] || 
   mkdir -p "$tmp_dir/extract"
   tar --no-same-owner --no-same-permissions -xzf "$archive" -C "$tmp_dir/extract"
 
-  if [ -n "$(find "$tmp_dir/extract/sift" -type l -print 2>/dev/null)" ]; then
-    echo "error: archive contains unexpected symlinks" >&2
+  if [ -n "$(find "$tmp_dir/extract/sift" ! -type f ! -type d -print 2>/dev/null)" ]; then
+    echo "error: archive contains unexpected non-regular entries" >&2
     exit 1
   fi
   for req in sift_base.fvecs sift_query.fvecs sift_groundtruth.ivecs; do

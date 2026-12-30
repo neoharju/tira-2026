@@ -56,9 +56,10 @@ struct Process {
 
     ThreadCachedHeap heap;
     pthread_key_t key{};
-    std::atomic<bool> atfork_registered{false};
-    std::mutex aligned_lock;
-    std::atomic<std::size_t> aligned_count{0};
+    // 0 = unregistered, 1 = registering, 2 = registered.
+    std::atomic<int> atfork_state{0};
+    alignas(64) std::atomic<std::size_t> aligned_count{0};
+    alignas(64) std::mutex aligned_lock;
     AlignedBlock* aligned_blocks = nullptr;
     std::size_t aligned_size = 0;
     std::size_t aligned_cap = 0;
@@ -77,14 +78,17 @@ struct Process {
         // the Meyers singleton guard; ensure_atfork() retries once the cache is ready if needed.
         const bool was_inside = std::exchange(me.inside, true);
         if (::pthread_atfork(lock_for_fork, unlock_for_fork, unlock_for_fork) == 0) {
-            atfork_registered.store(true, std::memory_order_release);
+            atfork_state.store(2, std::memory_order_release);
         }
         me.inside = was_inside;
     }
 
     void ensure_atfork() {
-        if (!atfork_registered.load(std::memory_order_acquire) && !atfork_registered.exchange(true, std::memory_order_acq_rel)) {
-            ::pthread_atfork(lock_for_fork, unlock_for_fork, unlock_for_fork);
+        if (atfork_state.load(std::memory_order_acquire) == 2) return;
+        int expected = 0;
+        if (atfork_state.compare_exchange_strong(expected, 1, std::memory_order_acq_rel)) {
+            const int rc = ::pthread_atfork(lock_for_fork, unlock_for_fork, unlock_for_fork);
+            atfork_state.store(rc == 0 ? 2 : 0, std::memory_order_release);
         }
     }
 
@@ -226,6 +230,7 @@ void* allocate_aligned(std::size_t alignment, std::size_t bytes) noexcept {
         errno = ENOMEM;
     }
     me.inside = false;
+    if (p != nullptr) process().ensure_atfork();
     return p;
 }
 

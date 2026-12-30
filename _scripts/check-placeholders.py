@@ -27,6 +27,7 @@ def default_targets(root: Path) -> list[Path]:
     if report.is_file():
         targets.append(report)
     targets.extend(sorted(root.glob("cpp/week*/bench*.cpp")))
+    targets.extend(sorted(root.glob("cpp/week40/*/workload.cpp")))
     return targets
 
 

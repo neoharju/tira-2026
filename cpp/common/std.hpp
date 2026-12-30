@@ -18,12 +18,9 @@
 #include <cstdlib>
 #include <deque>
 #include <expected>
-#include <flat_map>
-#include <flat_set>
 #include <format>
 #include <forward_list>
 #include <functional>
-#include <generator>
 #include <initializer_list>
 #include <iostream>
 #include <iterator>
@@ -52,6 +49,15 @@
 #include <variant>
 #include <vector>
 
+#if __has_include(<flat_map>)
+#include <flat_map>
+#endif
+#if __has_include(<flat_set>)
+#include <flat_set>
+#endif
+#if __has_include(<generator>)
+#include <generator>
+#endif
 #if __has_include(<mdspan>)
 #include <mdspan>
 #endif

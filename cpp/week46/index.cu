@@ -23,7 +23,7 @@ void check(cudaError_t error) {
 template <class Kernel, class... Args>
 void for_each(cuda::stream_ref stream, std::size_t threads, Kernel kernel, Args&&... args) {
     if (threads == 0) return;
-    cuda::launch(stream, cuda::distribute<256>(threads), kernel, args...);
+    cuda::launch(stream, tira::distribute<256>(threads), kernel, args...);
 }
 
 // Takes every step-th vector.

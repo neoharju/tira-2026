@@ -17,7 +17,10 @@ DIMACS_GR_SHA256="${DIMACS_GR_SHA256:-}"
 DIMACS_CO_SHA256="${DIMACS_CO_SHA256:-}"
 
 tmp_dir=$(mktemp -d data/.dimacs.XXXXXX)
-trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+cleanup() { rm -rf "$tmp_dir"; }
+trap cleanup EXIT
+trap 'cleanup; trap - INT; kill -INT $$' INT
+trap 'cleanup; trap - TERM; kill -TERM $$' TERM
 
 verify_sha256() {
   file=$1

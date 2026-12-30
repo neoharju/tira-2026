@@ -17,7 +17,10 @@ BGP_SHA256="${BGP_SHA256:-}"
 
 if [ ! -f data/bgp-table.txt ]; then
   tmp_dir=$(mktemp -d data/.bgp.XXXXXX)
-  trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+  cleanup() { rm -rf "$tmp_dir"; }
+  trap cleanup EXIT
+  trap 'cleanup; trap - INT; kill -INT $$' INT
+  trap 'cleanup; trap - TERM; kill -TERM $$' TERM
 
   staged="$tmp_dir/bgp-table.txt"
   curl -fsSL --proto '=https' --tlsv1.2 -o "$staged" "$BGP_URL"
