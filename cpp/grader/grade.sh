@@ -162,7 +162,7 @@ if [ "$week" = 39 ]; then  # The /tmp of the sandbox is in memory, but this week
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/tira-grade.XXXXXX") scratch=""
-trap 'rm -rf "$work" ${scratch:+"$scratch"}' EXIT
+trap 'chmod -R u+rwX "$work" ${scratch:+"$scratch"} 2>/dev/null || true; rm -rf "$work" ${scratch:+"$scratch"}' EXIT
 [ "$week" = 39 ] && scratch=$(mktemp -d "$TIRA_SCRATCH/tira-grade.XXXXXX")
 tar -C "$template" --exclude=./build --exclude=./data --exclude=./grader -cf - . | tar -C "$work" -xf -
 
@@ -221,7 +221,7 @@ doctest_sha=94029a7d32da24a56249658147dbd2b33ff0b9ed665295cbbaf19aafff5b0ced
 if [ ! -f "$doctest_h" ] || ! echo "$doctest_sha  $doctest_h" | sha256sum -c --quiet - 2> /dev/null; then
     mkdir -p "$cache"
     doctest_tmp=$(mktemp "$cache/doctest.XXXXXX")
-    if ! curl -fsSL -o "$doctest_tmp" https://raw.githubusercontent.com/doctest/doctest/v2.4.12/doctest/doctest.h ||
+    if ! curl -fsSL --proto '=https' --tlsv1.2 -o "$doctest_tmp" https://raw.githubusercontent.com/doctest/doctest/v2.4.12/doctest/doctest.h ||
        ! echo "$doctest_sha  $doctest_tmp" | sha256sum -c --quiet -; then
         rm -f "$doctest_tmp"
         echo "failed to download or verify doctest.h" >&2
@@ -379,15 +379,25 @@ for preset in "${presets[@]}"; do
                     w33_ok=false
                     break
                 fi
-                if [ -n "$(find "$work/$prof_rel" -type l -print -quit)" ]; then
-                    echo "week 33 training created symlinks in profile/$v" >> "$log"
+                chmod -R u+rwX "$work/$prof_rel" 2>/dev/null || true
+                if ! bad_prof=$(find "$work/$prof_rel" -mindepth 1 ! \( -maxdepth 1 -type f -name '*.gcda' \) -print -quit); then
+                    echo "week 33 training profile inspection failed in profile/$v" >> "$log"
+                    w33_ok=false
+                    break
+                fi
+                if [ -n "$bad_prof" ]; then
+                    echo "week 33 training created unexpected profile entry in profile/$v: $bad_prof" >> "$log"
                     w33_ok=false
                     break
                 fi
                 # Disarm the student training binary before Step C so build-release can never execute student code RW.
                 printf '#!/bin/sh\necho "error: unexpected w33_train_%s execution during build-release" >&2\nexit 1\n' "$v" > "$train_bin"
                 chmod 755 "$train_bin"
-                touch -d "@$(($(stat -c %Y "$train_bin") + 1))" "$stamp"
+                touch "$stamp"
+                if [ ! "$stamp" -nt "$train_bin" ]; then
+                    sleep 0.05
+                    touch "$stamp"
+                fi
             done
         fi
         if $w33_ok &&
@@ -528,14 +538,14 @@ def ctest(preset):
         task, _, suffix = test.partition(".")  # weeks 41-49: extra compute-sanitizer runs (.races, .sync, .init)
         if code == "0":
             result = "pass"
+        elif "***Timeout" in read(f"tests-{preset}-{test}"):
+            result = "timeout"
         elif suffix == "races":
             result = "races"
         elif suffix == "sync":
             result = "sync"
         elif suffix == "init":
             result = "init"
-        elif "***Timeout" in read(f"tests-{preset}-{test}"):
-            result = "timeout"
         else:
             result = "failed"
         if status.get(task, "pass") == "pass":  # all runs for a task must pass

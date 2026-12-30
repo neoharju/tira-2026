@@ -20,7 +20,7 @@ option(TIRA_FUZZ "Build the libFuzzer targets (with Clang; the fuzz preset)" OFF
 add_library(tira_options INTERFACE)
 target_compile_options(tira_options INTERFACE
   $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>>:-Wall;-Wextra;-Wpedantic;-Wshadow>
-  $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:-O3;-g>
+  $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>,$<CONFIG:Release>>:-g>
 )
 if(TIRA_WERROR)
   target_compile_options(tira_options INTERFACE
@@ -91,6 +91,8 @@ if(NOT doctest_FOUND)
     file(DOWNLOAD https://raw.githubusercontent.com/doctest/doctest/v2.4.12/doctest/doctest.h
          "${doctest_tmp}"
          EXPECTED_HASH SHA256=${doctest_sha256}
+         TLS_VERIFY ON
+         TIMEOUT 60
          STATUS status)
     list(GET status 0 code)
     if(NOT code EQUAL 0)
@@ -102,10 +104,10 @@ if(NOT doctest_FOUND)
   add_library(doctest INTERFACE)
   target_include_directories(doctest SYSTEM INTERFACE ${doctest_dir})
   # doctest 2.4.12 includes <ciso646> under Clang, which emits a C++20 #warning in libstdc++ 15+.
-  target_compile_options(doctest INTERFACE "$<$<CXX_COMPILER_ID:Clang>:-Wno-#warnings>")
+  target_compile_options(doctest INTERFACE "$<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:Clang>>:-Wno-#warnings>")
   add_library(doctest::doctest ALIAS doctest)
 else()
-  set_property(TARGET doctest::doctest APPEND PROPERTY INTERFACE_COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang>:-Wno-#warnings>")
+  set_property(TARGET doctest::doctest APPEND PROPERTY INTERFACE_COMPILE_OPTIONS "$<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:Clang>>:-Wno-#warnings>")
 endif()
 
 enable_testing()

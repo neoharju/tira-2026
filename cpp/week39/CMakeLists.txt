@@ -21,6 +21,7 @@ endforeach()
 # have their own malloc.
 if(NOT TIRA_SANITIZE)
   add_library(w39_malloc MODULE malloc.cpp os.cpp)
-  target_compile_options(w39_malloc PRIVATE -fvisibility=hidden -fno-builtin)
+  target_link_libraries(w39_malloc PRIVATE tira_options)
+  target_compile_options(w39_malloc PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-march=x86-64-v3> -fvisibility=hidden -fno-builtin)
   target_link_options(w39_malloc PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL)
 endif()

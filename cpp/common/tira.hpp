@@ -39,11 +39,24 @@ inline void clobber_memory() { asm volatile("" : : : "memory"); }
 // computation that produced it. The non-const overload also marks trivially
 // copyable lvalues as read-write so the compiler cannot constant-fold or break
 // loop-carried dependencies across iterations.
+namespace detail {
+#ifdef __SIZEOF_INT128__
+__extension__ using int128_t = __int128;
+__extension__ using uint128_t = unsigned __int128;
+template <class T>
+inline constexpr bool is_int128_v =
+    std::is_same_v<std::remove_cv_t<T>, int128_t> || std::is_same_v<std::remove_cv_t<T>, uint128_t>;
+#else
+template <class T>
+inline constexpr bool is_int128_v = false;
+#endif
+}  // namespace detail
+
 template <class T>
 void keep(const T& value) {
 #if defined(__x86_64__) || defined(__i386__)
     constexpr bool is_simd_vector =
-        std::is_trivially_copyable_v<T> && !std::is_scalar_v<T> && !std::is_class_v<T> &&
+        std::is_trivially_copyable_v<T> && !std::is_scalar_v<T> && !detail::is_int128_v<T> && !std::is_class_v<T> &&
         !std::is_union_v<T> && !std::is_array_v<T> && !std::is_void_v<T> && !std::is_function_v<T>;
 #if defined(__SSE2__)
     if constexpr ((std::is_floating_point_v<T> && sizeof(T) <= 8) || (is_simd_vector && sizeof(T) == 16)) {
@@ -73,28 +86,29 @@ void keep(T& value) {
     // Use single-alternative register constraints (+r / +x / +v) rather than +r,m / +x,m:
     // GCC 15 with -O1 -fsanitize=address,undefined can fail to store back the register
     // alternative into an ASan-instrumented stack slot when a multi-alternative "+" is used.
+    // Keep the "memory" clobber so stores through pointers/aliases cannot be dead-store eliminated.
     if constexpr ((std::is_integral_v<T> || std::is_pointer_v<T> || std::is_enum_v<T>) && sizeof(T) <= sizeof(void*)) {
-        asm volatile("" : "+r"(value));
+        asm volatile("" : "+r"(value) : : "memory");
     } else {
 #if defined(__x86_64__) || defined(__i386__)
         constexpr bool is_simd_vector =
-            !std::is_scalar_v<T> && !std::is_class_v<T> && !std::is_union_v<T> &&
+            !std::is_scalar_v<T> && !detail::is_int128_v<T> && !std::is_class_v<T> && !std::is_union_v<T> &&
             !std::is_array_v<T> && !std::is_void_v<T> && !std::is_function_v<T>;
 #if defined(__SSE2__)
         if constexpr ((std::is_floating_point_v<T> && sizeof(T) <= 8) || (is_simd_vector && sizeof(T) == 16)) {
-            asm volatile("" : "+x"(value));
+            asm volatile("" : "+x"(value) : : "memory");
             return;
         }
 #endif
 #if defined(__AVX__)
         if constexpr (is_simd_vector && sizeof(T) == 32) {
-            asm volatile("" : "+x"(value));
+            asm volatile("" : "+x"(value) : : "memory");
             return;
         }
 #endif
 #if defined(__AVX512F__)
         if constexpr (is_simd_vector && sizeof(T) == 64) {
-            asm volatile("" : "+v"(value));
+            asm volatile("" : "+v"(value) : : "memory");
             return;
         }
 #endif

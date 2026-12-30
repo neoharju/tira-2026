@@ -4,10 +4,14 @@
 #include <cuda/algorithm>
 #include <cuda/buffer>
 #include <cuda/devices>
+#ifdef __CUDACC__
+#include <cuda/launch>
+#endif
 #include <cuda/std/span>
 #include <cuda/stream>
 
 #include <cstddef>
+#include <cstdint>
 #include <ranges>
 #include <stdexcept>
 #include <string>
@@ -25,11 +29,23 @@ inline void check_cuda(cudaError_t err, const char* what = "CUDA call") {
 
 // The GPU that the tests and the benchmarks use.
 [[nodiscard]] inline cuda::device_ref gpu() {
-    if (cuda::devices.empty()) {
+    if (cuda::devices.size() == 0) {
         throw std::runtime_error("No CUDA device available. Run nvidia-smi.");
     }
     return cuda::devices[0];
 }
+
+#ifdef __CUDACC__
+// 64-bit equivalent of cuda::distribute<Block>, whose CCCL 13.5 overload only accepts signed int
+// and therefore truncates or overflows past INT_MAX - Block + 1.
+template <int Block>
+[[nodiscard]] constexpr auto distribute(std::uint64_t n) noexcept {
+    static_assert(Block > 0);
+    const auto blocks =
+        static_cast<unsigned int>((n + static_cast<std::uint64_t>(Block - 1)) / static_cast<std::uint64_t>(Block));
+    return cuda::make_config(cuda::block_dims<Block>(), cuda::grid_dims(blocks));
+}
+#endif
 
 // In the preset gpu-debug, the kernels run in compute-sanitizer and are much slower. The tests use smaller inputs then.
 #ifdef TIRA_GPU_CHECK

@@ -47,6 +47,7 @@ a GPU to run the examples.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -66,23 +67,40 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 def strip_attributes(s):
     """Strip C++ [[...]] attributes, including scoped/parameterized forms like [[gnu::target("avx512f")]]."""
     out, i, n = [], 0, len(s)
+    outer_str = None
     while i < n:
+        ch = s[i]
+        if outer_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(s[i + 1])
+                i += 2
+                continue
+            if ch == outer_str:
+                outer_str = None
+            i += 1
+            continue
+        if ch == '"' or (ch == "'" and not (i > 0 and s[i - 1].isalnum() and i + 1 < n and s[i + 1].isalnum())):
+            outer_str = ch
+            out.append(ch)
+            i += 1
+            continue
         if s[i:i + 2] == "[[":
             depth, j = 2, i + 2
             in_str = None
             while j < n and depth > 0:
-                ch = s[j]
+                c = s[j]
                 if in_str:
-                    if ch == "\\" and j + 1 < n:
+                    if c == "\\" and j + 1 < n:
                         j += 2
                         continue
-                    if ch == in_str:
+                    if c == in_str:
                         in_str = None
-                elif ch in ('"', "'"):
-                    in_str = ch
-                elif ch == "[":
+                elif c == '"' or (c == "'" and not (j > 0 and s[j - 1].isalnum() and j + 1 < n and s[j + 1].isalnum())):
+                    in_str = c
+                elif c == "[":
                     depth += 1
-                elif ch == "]":
+                elif c == "]":
                     depth -= 1
                 j += 1
             if depth == 0:
@@ -90,7 +108,7 @@ def strip_attributes(s):
                 while i < n and s[i].isspace():
                     i += 1
                 continue
-        out.append(s[i])
+        out.append(ch)
         i += 1
     return "".join(out)
 
@@ -355,7 +373,11 @@ def run_python(found, notes, report, folder):
     if not ask:
         return
     (folder / "all.py").write_text("".join(parts))
-    r = subprocess.run([sys.executable, "-I", str(folder / "all.py")], capture_output=True, text=True, timeout=300)
+    try:
+        r = subprocess.run([sys.executable, "-I", str(folder / "all.py")], capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        report.fail(0, "python", "execution timed out after 300s")
+        return
     if r.returncode:
         report.fail(0, "python", r.stderr[-2000:])
     got = parse_marked_output(r.stdout)
@@ -388,7 +410,8 @@ def build_cpp_target(cxx_cmd, flags, extra, src, exe, gpu, use_ccache, timeout=1
             return subprocess.CompletedProcess(l.args, l.returncode, l.stdout, (c.stderr + l.stderr))
         return l
     except subprocess.TimeoutExpired as exc:
-        return subprocess.CompletedProcess(exc.cmd, 124, exc.stdout or "", f"compilation timed out after {timeout}s\n")
+        out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        return subprocess.CompletedProcess(exc.cmd, 124, out, f"compilation timed out after {timeout}s\n")
 
 
 def run_cpp(found, notes, report, folder, jobs=1):
@@ -398,9 +421,12 @@ def run_cpp(found, notes, report, folder, jobs=1):
     use_ccache = not gpu and shutil.which("ccache") is not None and Path(cxx_cmd[0]).name != "ccache"
     suffix, headers = (".cu", HEADERS + CUDA_HEADERS) if gpu else (".cpp", HEADERS)
     if gpu:
+        host_flags = ["-Wall", "-Wextra", "-Wshadow", "-fopenmp"]
+        if platform.machine().lower() in {"x86_64", "amd64"}:
+            host_flags.append("-march=x86-64-v3")
         flags = [
             "-std=c++23", "-ccbin", os.environ.get("CXX", "g++"), "-arch=native", "-O1", "-g", "-lineinfo",
-            "-Xcompiler=-Wall,-Wextra,-Wshadow", "-DCCCL_ENABLE_ASSERTIONS",
+            "-Xcompiler=" + ",".join(host_flags), "-DCCCL_ENABLE_ASSERTIONS",
         ]
     else:
         flags = [
@@ -408,7 +434,11 @@ def run_cpp(found, notes, report, folder, jobs=1):
             "-Wall", "-Wno-sign-compare", "-Wextra", "-Wpedantic", "-Wshadow",
             "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined",
         ]
-    unused = [] if gpu else ["-Wno-unused-variable", "-Wno-unused-but-set-variable"]
+    unused = (
+        ["-Xcompiler=-Wno-unused-variable,-Wno-unused-but-set-variable,-Wno-sign-compare"]
+        if gpu
+        else ["-Wno-unused-variable", "-Wno-unused-but-set-variable"]
+    )
     include = "".join(f"#include <{h}>\n" for h in headers)
     include += "".join(f"#if __has_include(<{h}>)\n#include <{h}>\n#endif\n" for h in OPTIONAL_HEADERS)
     cpp_inc = f"-I{REPO_ROOT / 'cpp'}"
@@ -523,23 +553,32 @@ def run_cpp(found, notes, report, folder, jobs=1):
     if r_all.returncode or r_all.stderr.strip():
         report.fail(0, "cpp", "the compiler says:\n" + textwrap.indent(r_all.stderr[:6000], "    "))
     if not r_all.returncode and ask:
-        r = subprocess.run([str(all_exe)], capture_output=True, text=True, timeout=300, env=env)
-        got = parse_marked_output(r.stdout)
-        if r.returncode:
-            report.fail(0, "cpp", "the program stopped:\n" + textwrap.indent(r.stderr[:3000], "    "))
-        for i, line in ask:
-            want = expected_of(found, i, "cpp", False) if "any-output" not in notes[i] else None
-            if line not in got:
-                report.fail(line, "cpp", "did not run")
-            else:
-                report.compare(line, "cpp", got[line].split("\x02")[-1], want)
+        try:
+            r = subprocess.run([str(all_exe)], capture_output=True, text=True, timeout=300, env=env)
+        except subprocess.TimeoutExpired:
+            report.fail(0, "cpp", "execution timed out after 300s")
+            r = None
+        if r is not None:
+            got = parse_marked_output(r.stdout)
+            if r.returncode:
+                report.fail(0, "cpp", "the program stopped:\n" + textwrap.indent(r.stderr[:3000], "    "))
+            for i, line in ask:
+                want = expected_of(found, i, "cpp", False) if "any-output" not in notes[i] else None
+                if line not in got:
+                    report.fail(line, "cpp", "did not run")
+                else:
+                    report.compare(line, "cpp", got[line].split("\x02")[-1], want)
 
     for (i, line, exe), r_build in zip(prog_specs, built[1:]):
         if r_build.returncode or r_build.stderr.strip():
             report.fail(line, "cpp", "the compiler says:\n" + textwrap.indent(r_build.stderr[:3000], "    "))
         if r_build.returncode or "compile" in notes[i]:
             continue
-        r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120, env=env)
+        try:
+            r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120, env=env)
+        except subprocess.TimeoutExpired:
+            report.fail(line, "cpp", "execution timed out after 120s")
+            continue
         want = expected_of(found, i, "cpp", False) if "any-output" not in notes[i] else None
         if "stops" in notes[i] and not r.returncode:
             report.fail(line, "cpp", "this should stop with an error, but it does not")

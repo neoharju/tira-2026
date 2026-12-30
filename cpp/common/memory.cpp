@@ -46,10 +46,12 @@ constexpr std::size_t kHeader = sizeof(Header) >= __STDCPP_DEFAULT_NEW_ALIGNMENT
                                     : __STDCPP_DEFAULT_NEW_ALIGNMENT__;
 constexpr std::ptrdiff_t kHeaderSize = static_cast<std::ptrdiff_t>(sizeof(Header));
 static_assert(kHeader >= __STDCPP_DEFAULT_NEW_ALIGNMENT__ && kHeader >= sizeof(Header));
+static_assert(kHeader <= alignof(std::max_align_t));
 static_assert(std::has_single_bit(kHeader));
 
 constexpr std::uint64_t kMagicMask = 0xFFFFFFFFFFFF0000ULL;
 constexpr std::uint64_t kMagic = 0x746972614D450000ULL;
+constexpr std::uint64_t kFreedMagic = 0x7469726146520000ULL;
 constexpr std::uint64_t kArrayBit = 0x1ULL;
 constexpr std::uint64_t kAlignedBit = 0x2ULL;
 constexpr unsigned kAlignShift = 8;
@@ -62,11 +64,12 @@ constexpr std::uint64_t make_tag(bool is_array, bool is_aligned, std::size_t raw
 
 void record_alloc(std::size_t size) noexcept {
     if (!counting.load(std::memory_order_acquire)) return;
-    const std::size_t cur = now.fetch_add(size, std::memory_order_relaxed) + size;
-    total_bytes.fetch_add(size, std::memory_order_relaxed);
-    total_allocations.fetch_add(1, std::memory_order_relaxed);
+    const std::size_t cur = now.fetch_add(size, std::memory_order_acq_rel) + size;
+    total_bytes.fetch_add(size, std::memory_order_release);
+    total_allocations.fetch_add(1, std::memory_order_release);
     std::size_t prev_peak = peak_bytes.load(std::memory_order_relaxed);
-    while (cur > prev_peak && !peak_bytes.compare_exchange_weak(prev_peak, cur, std::memory_order_relaxed)) {
+    while (cur > prev_peak &&
+           !peak_bytes.compare_exchange_weak(prev_peak, cur, std::memory_order_release, std::memory_order_relaxed)) {
     }
 }
 
@@ -76,7 +79,7 @@ void record_free(std::size_t size) noexcept {
     std::size_t cur = now.load(std::memory_order_relaxed);
     while (cur > 0) {
         const std::size_t next = size < cur ? cur - size : 0;
-        if (now.compare_exchange_weak(cur, next, std::memory_order_relaxed)) break;
+        if (now.compare_exchange_weak(cur, next, std::memory_order_release, std::memory_order_relaxed)) break;
     }
 }
 
@@ -122,6 +125,14 @@ void* take(std::size_t size, bool is_array, bool has_align, std::size_t raw_alig
     }
 }
 
+void* take_nothrow(std::size_t size, bool is_array, bool has_align, std::size_t raw_align) noexcept {
+    try {
+        return take(size, is_array, has_align, raw_align);
+    } catch (const std::bad_alloc&) {
+        return nullptr;
+    }
+}
+
 void give_back(void* pointer, bool is_array, bool has_size, std::size_t expected_size, bool has_align,
                std::size_t expected_align) noexcept {
     if (pointer == nullptr) return;
@@ -131,6 +142,18 @@ void give_back(void* pointer, bool is_array, bool has_size, std::size_t expected
     ASAN_UNPOISON_MEMORY_REGION(hdr_ptr, sizeof(Header));
     Header hdr{};
     std::memcpy(&hdr, hdr_ptr, sizeof(hdr));
+
+    if ((hdr.tag & kMagicMask) == kFreedMagic) {
+#if defined(__SANITIZE_ADDRESS__) || TIRA_HAS_ASAN
+        // Reconstruct base and forward to free() so ASan prints the full alloc / 1st-free / 2nd-free trace.
+        const auto freed_align_log2 = static_cast<unsigned>((hdr.tag >> kAlignShift) & kAlignLogMask);
+        const std::size_t freed_align = std::size_t{1} << freed_align_log2;
+        const std::size_t freed_eff = freed_align > kHeader ? freed_align : kHeader;
+        std::free(user - static_cast<std::ptrdiff_t>(freed_eff));
+#endif
+        std::fprintf(stderr, "tira/memory: double delete detected\n");
+        std::abort();
+    }
 
     if ((hdr.tag & kMagicMask) != kMagic) {
         ASAN_POISON_MEMORY_REGION(hdr_ptr, sizeof(Header));
@@ -159,9 +182,9 @@ void give_back(void* pointer, bool is_array, bool has_size, std::size_t expected
         std::abort();
     }
 
-    std::byte* base = user - eff_align;
-    // Poison/clear tag before free to help catch double-delete.
-    const Header cleared{0, 0};
+    std::byte* base = user - static_cast<std::ptrdiff_t>(eff_align);
+    // Mark header as freed (preserving align_log2) to distinguish double-delete from wild pointers.
+    const Header cleared{0, kFreedMagic | (hdr.tag & (kAlignLogMask << kAlignShift))};
     std::memcpy(hdr_ptr, &cleared, sizeof(cleared));
     ASAN_UNPOISON_MEMORY_REGION(base, eff_align);
 
@@ -174,8 +197,8 @@ void give_back(void* pointer, bool is_array, bool has_size, std::size_t expected
 void* operator new(std::size_t size) { return take(size, false, false, kHeader); }
 void* operator new[](std::size_t size) { return take(size, true, false, kHeader); }
 // These return a null pointer if there is no memory. std::stable_sort uses them.
-void* operator new(std::size_t size, const std::nothrow_t&) noexcept { return take_or_null(size, false, false, kHeader); }
-void* operator new[](std::size_t size, const std::nothrow_t&) noexcept { return take_or_null(size, true, false, kHeader); }
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept { return take_nothrow(size, false, false, kHeader); }
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept { return take_nothrow(size, true, false, kHeader); }
 
 void* operator new(std::size_t size, std::align_val_t al) {
     return take(size, false, true, static_cast<std::size_t>(al));
@@ -184,10 +207,10 @@ void* operator new[](std::size_t size, std::align_val_t al) {
     return take(size, true, true, static_cast<std::size_t>(al));
 }
 void* operator new(std::size_t size, std::align_val_t al, const std::nothrow_t&) noexcept {
-    return take_or_null(size, false, true, static_cast<std::size_t>(al));
+    return take_nothrow(size, false, true, static_cast<std::size_t>(al));
 }
 void* operator new[](std::size_t size, std::align_val_t al, const std::nothrow_t&) noexcept {
-    return take_or_null(size, true, true, static_cast<std::size_t>(al));
+    return take_nothrow(size, true, true, static_cast<std::size_t>(al));
 }
 
 void operator delete(void* pointer) noexcept { give_back(pointer, false, false, 0, false, 0); }
