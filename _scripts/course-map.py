@@ -40,7 +40,7 @@ def named(text, week):
 
 def main():
     needs, bad = read_map(), 0
-    for path in sorted(ROOT.glob("_material_[1-6]/*.md")):
+    for path in sorted(ROOT.glob("_material_[1-7]/*.md")):
         week = int(path.stem)
         count = named(path.read_text(encoding="utf-8"), week)
         for w in sorted(needs[week]):
