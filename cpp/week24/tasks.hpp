@@ -24,7 +24,9 @@ namespace w24 {
 [[nodiscard]] std::vector<Neighbor> select_neighbors(const Vectors& data, std::span<const Neighbor> candidates, std::size_t count);
 
 // Task 2. The search in one layer: a beam search that keeps the ef best nodes
-// found so far. Start from the entry points (with their distances to the
+// found so far. Call work.begin_visit(index.data->n) at the start of each
+// search (which bumps work.version and clears work.visited if uint32_t wraps
+// back to 0). Start from the entry points (with their distances to the
 // query). Repeat: take the best candidate c that is not yet expanded; stop if
 // ef results have been found and c is worse than the worst of them.
 // Otherwise look at the links of c on this layer: a node that has not been

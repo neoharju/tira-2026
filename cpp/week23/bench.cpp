@@ -90,11 +90,11 @@ bool bench_distance() {
         if (l2_squared(data[i], q[0], data.dim) != baseline::l2_squared(data[i], q[0], data.dim) ||
             inner_product(data[i], q[0], data.dim) != baseline::inner_product(data[i], q[0], data.dim))
             return wrong(task, "a distance is not the baseline's");
-    float want_l2 = 0, want_ip = 0, got_l2 = 0, got_ip = 0;
-    auto run = [&](auto distance, float& s) {
+    double want_l2 = 0, want_ip = 0, got_l2 = 0, got_ip = 0;
+    auto run = [&](auto distance, double& s) {
         s = 0;
         for (std::size_t j = 0; j < q.n; ++j)
-            for (std::size_t i = 0; i < data.n; ++i) s += distance(data[i], q[j], data.dim);
+            for (std::size_t i = 0; i < data.n; ++i) s += static_cast<double>(distance(data[i], q[j], data.dim));
     };
     auto t = tira::compare_fresh(
         [&](std::uint64_t seed) { q = fresh_queries(16, seed); },

@@ -41,13 +41,28 @@ TEST_CASE("task2: blend a plane, every combination of s, a and d") {
     baseline::blend_plane(s, a, d, want);
     blend_plane(s, a, d, got);
     CHECK(got == want);
-    // Lengths that are not a multiple of the vector width.
+    // Lengths that are not a multiple of the vector width, with guard pages to catch OOB SIMD loads/stores.
     for (std::size_t len : {0, 1, 31, 33, 100}) {
+        CAPTURE(len);
         std::span<std::uint8_t> out(got.data() + 1, len);
-        blend_plane(std::span(s).subspan(3, len), std::span(a).subspan(5, len), std::span(d).subspan(7, len), out);
-        baseline::blend_plane(std::span(s).subspan(3, len), std::span(a).subspan(5, len), std::span(d).subspan(7, len),
-                              std::span(want.data() + 1, len));
-        CHECK(std::equal(out.begin(), out.end(), want.begin() + 1));
+        const auto s_slice = std::span(s).subspan(3, len);
+        const auto a_slice = std::span(a).subspan(5, len);
+        const auto d_slice = std::span(d).subspan(7, len);
+        const auto want_slice = std::span(want.data() + 1, len);
+        blend_plane(s_slice, a_slice, d_slice, out);
+        baseline::blend_plane(s_slice, a_slice, d_slice, want_slice);
+        CHECK(std::equal(out.begin(), out.end(), want_slice.begin()));
+        for (auto side : {tira::test::Side::end, tira::test::Side::begin}) {
+            auto gs = tira::test::Guarded<std::uint8_t>::copy(s_slice, side);
+            auto ga = tira::test::Guarded<std::uint8_t>::copy(a_slice, side);
+            auto gd = tira::test::Guarded<std::uint8_t>::copy(d_slice, side);
+            tira::test::Guarded<std::uint8_t> gout(len, side);
+            blend_plane(std::span<const std::uint8_t>(gs.data(), gs.size()),
+                        std::span<const std::uint8_t>(ga.data(), ga.size()),
+                        std::span<const std::uint8_t>(gd.data(), gd.size()),
+                        std::span<std::uint8_t>(gout.data(), gout.size()));
+            CHECK(std::ranges::equal(gout, want_slice));
+        }
     }
 }
 

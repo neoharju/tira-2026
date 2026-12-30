@@ -1,6 +1,7 @@
-// Task 2: the beam search in one layer. Use the visited marks of the
-// Workspace (with its version number) and keep the two heaps in its vectors,
-// so that a search allocates no memory except the result.
+// Task 2: the beam search in one layer. Call work.begin_visit(index.data->n)
+// to advance the visited marks safely (handling uint32_t version wraparound)
+// and keep the two heaps in the Workspace's vectors, so that a search allocates
+// no memory except the result.
 #include <algorithm>
 
 #include "tasks.hpp"

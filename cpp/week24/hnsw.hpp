@@ -1,6 +1,7 @@
 // Week 24: the layers of an HNSW index. This file is given (you do not need
 // to change it): it stores the links, and you choose them (tasks.hpp).
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <span>

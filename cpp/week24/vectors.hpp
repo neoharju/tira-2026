@@ -30,7 +30,10 @@ struct CacheAligned {
         return static_cast<T*>(::operator new(n * sizeof(T), std::align_val_t{alignment}));
     }
     void deallocate(T* p, std::size_t n) const noexcept { ::operator delete(p, n * sizeof(T), std::align_val_t{alignment}); }
-    friend constexpr bool operator==(CacheAligned, CacheAligned) noexcept = default;
+    template <class U>
+    [[nodiscard]] constexpr bool operator==(const CacheAligned<U>&) const noexcept {
+        return true;
+    }
 };
 
 // n vectors of dim bytes, one after another: data[i] points to vector i.

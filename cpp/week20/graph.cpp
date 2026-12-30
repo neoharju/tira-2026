@@ -9,7 +9,7 @@ namespace w20 {
 
 Graph build_csr(Node nodes, std::span<const Edge> edges) {
     Graph g;
-    g.offset.assign(nodes + 1, 0);
+    g.offset.assign(std::size_t{nodes} + 1, 0);
     for (const Edge& e : edges) ++g.offset[e.from + 1];
     for (Node v = 0; v < nodes; ++v) g.offset[v + 1] += g.offset[v];
     std::vector<std::uint32_t> next(g.offset.begin(), g.offset.end() - 1);
