@@ -138,8 +138,8 @@ bool bench_filter() {
     auto want = tira::gpu_buffer<std::uint32_t>(stream, values.size()), got = tira::gpu_buffer<std::uint32_t>(stream, values.size());
     std::size_t want_size = 0, got_size = 0;
     auto t = compare_gpu_fresh(stream, [&](std::uint64_t seed) { fill(stream, seed, values, in, same); },
-                               [&] { want_size = baseline::filter(stream, in, 1u << 30, want); },  // one value of four stays
-                               [&] { got_size = filter(stream, in, 1u << 30, got); },
+                               [&] { want_size = baseline::filter(stream, in, 1u << 30, want), stream.sync(); },  // one value of four stays
+                               [&] { got_size = filter(stream, in, 1u << 30, got), stream.sync(); },
                                [&] {
                                    auto a = tira::to_host(stream, want), b = tira::to_host(stream, got);
                                    a.resize(want_size), b.resize(got_size);

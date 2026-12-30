@@ -223,7 +223,8 @@ bool bench_groups(const char* name, std::size_t number, std::uint64_t salt, doub
             for (auto& k : keys) k = names[rng() % names.size()];
             copy(stream, keys, in);
         },
-        [&] { want_size = baseline::count_groups(stream, in, want); }, [&] { got_size = count_groups(stream, in, got); },
+        [&] { want_size = baseline::count_groups(stream, in, want), stream.sync(); },
+        [&] { got_size = count_groups(stream, in, got), stream.sync(); },
         [&] {
             auto a = tira::to_host(stream, want), b = tira::to_host(stream, got);
             a.resize(want_size), b.resize(got_size);

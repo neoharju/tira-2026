@@ -242,7 +242,7 @@ struct SimpleIndex : Index {
         auto near = tira::gpu_buffer<Result>(stream, std::size_t{queries.size()} * each);
         auto probes = tira::gpu_buffer<std::uint32_t>(stream, near.size());
         baseline::search(stream, queries, view.centroids, each, near);
-        if (!near.empty()) cuda::launch(stream, cuda::distribute<256>(near.size()), ids_kernel, near, probes);
+        if (!near.empty()) cuda::launch(stream, tira::distribute<256>(near.size()), ids_kernel, near, probes);
         baseline::search_lists(stream, queries, view, probes, 10, best);
     }
 };
@@ -254,6 +254,7 @@ void nearest(cuda::stream_ref stream, Vectors queries, Vectors vectors, span<Res
 void search(cuda::stream_ref stream, Vectors queries, Vectors vectors, int k, span<Result> best) { for_each_query(stream, queries.size(), AllVectors{queries, vectors}, k, best); }
 
 void search_lists(cuda::stream_ref stream, Vectors queries, Lists lists, span<const std::uint32_t> probes, int k, span<Result> best) {
+    if (queries.size() == 0) return;
     for_each_query(stream, queries.size(), SomeLists{queries, lists, probes, static_cast<std::uint32_t>(probes.size() / queries.size())}, k, best);
 }
 
@@ -263,8 +264,8 @@ void move_centroids(cuda::stream_ref stream, Vectors vectors, span<const std::ui
     auto sums = tira::gpu_buffer<std::uint32_t>(stream, centroids.size() * dimensions);
     cuda::fill_bytes(stream, sums, 0);
     cuda::fill_bytes(stream, sizes, 0);
-    if (vectors.size() > 0) cuda::launch(stream, cuda::distribute<256>(vectors.size()), add_kernel, vectors, nearest, sums, sizes);
-    if (!centroids.empty()) cuda::launch(stream, cuda::distribute<256>(centroids.size() * 32), mean_kernel, sums, sizes, centroids);
+    if (vectors.size() > 0) cuda::launch(stream, tira::distribute<256>(vectors.size()), add_kernel, vectors, nearest, sums, sizes);
+    if (!centroids.empty()) cuda::launch(stream, tira::distribute<256>(centroids.size() * 32), mean_kernel, sums, sizes, centroids);
 }
 
 void search_graph(cuda::stream_ref stream, Vectors queries, Vectors vectors, span<const std::uint32_t> graph, span<const std::uint32_t> starts, int size, int k, span<Result> best) {
@@ -279,13 +280,13 @@ void make_graph(cuda::stream_ref stream, span<const std::uint32_t> near, span<st
     cuda::launch(stream, cuda::make_config(cuda::block_dims<near_degree>(), cuda::grid_dims(static_cast<unsigned int>(n))), detour_kernel, near, best);
     auto to = tira::gpu_buffer<std::uint32_t>(stream, graph.size()), from = tira::gpu_buffer<std::uint32_t>(stream, graph.size());
     auto sorted_to = tira::gpu_buffer<std::uint32_t>(stream, graph.size()), sorted_from = tira::gpu_buffer<std::uint32_t>(stream, graph.size());
-    cuda::launch(stream, cuda::distribute<256>(graph.size()), edges_kernel, best, to, from);
+    cuda::launch(stream, tira::distribute<256>(graph.size()), edges_kernel, best, to, from);
     // The sort is stable, so the edges to the same vector keep their order.
     check(cub::DeviceRadixSort::SortPairs(to.data(), sorted_to.data(), from.data(), sorted_from.data(), graph.size(), 0, std::bit_width(n - 1), stream.get()));
     auto first = tira::gpu_buffer<std::uint32_t>(stream, n);
     cuda::fill_bytes(stream, first, 0xff);
-    cuda::launch(stream, cuda::distribute<256>(graph.size()), first_kernel, sorted_to, first);
-    cuda::launch(stream, cuda::distribute<256>(n), both_directions_kernel, best, sorted_to, sorted_from, first, graph);
+    cuda::launch(stream, tira::distribute<256>(graph.size()), first_kernel, sorted_to, first);
+    cuda::launch(stream, tira::distribute<256>(n), both_directions_kernel, best, sorted_to, sorted_from, first, graph);
 }
 
 std::unique_ptr<Index> make_index(cuda::stream_ref stream, Vectors vectors) {

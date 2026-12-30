@@ -2,6 +2,7 @@
 // the types of the numbers first.
 #include <cuda/launch>
 
+#include "gpu.hpp"
 #include "tasks.hpp"
 
 namespace w41 {
@@ -29,7 +30,7 @@ __global__ void accelerations_kernel(span<const Body> bodies, float softening, s
 
 void accelerations(cuda::stream_ref stream, span<const Body> bodies, float softening, span<Acceleration> out) {
     if (bodies.empty()) return;
-    cuda::launch(stream, cuda::distribute<256>(bodies.size()), accelerations_kernel, bodies, softening, out);
+    cuda::launch(stream, tira::distribute<256>(bodies.size()), accelerations_kernel, bodies, softening, out);
 }
 
 }  // namespace w41

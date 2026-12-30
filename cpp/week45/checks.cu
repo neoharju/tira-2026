@@ -12,6 +12,7 @@
 #include <cuda/std/span>
 #include <vector>
 
+#include "gpu.hpp"
 #include "task5_fp8.hpp"
 #include "task7_layout.hpp"
 
@@ -21,9 +22,9 @@ namespace {
 
 constexpr int floats_per_thread = 4096;
 
-__global__ void compare_kernel(std::uint32_t first, std::uint64_t many, std::uint32_t* count, std::uint32_t* example) {
+__global__ void compare_kernel(std::uint32_t first, std::uint64_t many, std::uint64_t* count, std::uint32_t* example) {
     const std::uint64_t base = static_cast<std::uint64_t>(cuda::gpu_thread.rank(cuda::grid)) * floats_per_thread;
-    std::uint32_t different = 0;
+    std::uint64_t different = 0;
     for (int i = 0; i < floats_per_thread; ++i) {
         const std::uint64_t offset = base + static_cast<std::uint64_t>(i);
         if (offset >= many) break;
@@ -34,7 +35,7 @@ __global__ void compare_kernel(std::uint32_t first, std::uint64_t many, std::uin
         ++different;
         cuda::atomic_ref<std::uint32_t, cuda::thread_scope_device>{*example}.store(bits, cuda::std::memory_order_relaxed);
     }
-    if (different != 0) cuda::atomic_ref<std::uint32_t, cuda::thread_scope_device>{*count}.fetch_add(different, cuda::std::memory_order_relaxed);
+    if (different != 0) cuda::atomic_ref<std::uint64_t, cuda::thread_scope_device>{*count}.fetch_add(different, cuda::std::memory_order_relaxed);
 }
 
 __global__ void from_e4m3_kernel(cuda::std::span<float> out) {
@@ -56,13 +57,16 @@ __global__ void layout_kernel(int* ok) {
 
 Differences compare_e4m3(cuda::stream_ref stream, std::uint32_t first, std::uint64_t many) {
     if (many == 0) return {};
-    auto numbers = cuda::make_device_buffer<std::uint32_t>(stream, stream.device(), 2, 0u);
-    std::vector<std::uint32_t> on_host(2);
+    auto count_buf = cuda::make_device_buffer<std::uint64_t>(stream, stream.device(), 1, std::uint64_t{0});
+    auto example_buf = cuda::make_device_buffer<std::uint32_t>(stream, stream.device(), 1, std::uint32_t{0});
+    std::uint64_t host_count = 0;
+    std::uint32_t host_example = 0;
     const std::uint64_t threads = (many + floats_per_thread - 1) / floats_per_thread;
-    cuda::launch(stream, cuda::distribute<256>(threads), compare_kernel, first, many, numbers.data(), numbers.data() + 1);
-    cuda::copy_bytes(stream, numbers, on_host);
+    cuda::launch(stream, tira::distribute<256>(threads), compare_kernel, first, many, count_buf.data(), example_buf.data());
+    cuda::copy_bytes(stream, count_buf, cuda::std::span<std::uint64_t>(&host_count, 1));
+    cuda::copy_bytes(stream, example_buf, cuda::std::span<std::uint32_t>(&host_example, 1));
     stream.sync();
-    return {on_host[0], cuda::std::bit_cast<float>(on_host[1])};
+    return {host_count, cuda::std::bit_cast<float>(host_example)};
 }
 
 bool check_from_e4m3_on_gpu(cuda::stream_ref stream) {

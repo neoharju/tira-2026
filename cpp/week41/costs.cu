@@ -111,7 +111,7 @@ int main() {
     const std::size_t threads = static_cast<std::size_t>(stream.device().attribute(cuda::device_attributes::max_threads_per_multiprocessor)) *
                                 static_cast<std::size_t>(stream.device().attribute(cuda::device_attributes::multiprocessor_count));
     auto sums = tira::gpu_buffer<std::uint64_t>(stream, threads);
-    const auto read_config = cuda::distribute<256>(threads);
+    const auto read_config = tira::distribute<256>(threads);
     cuda::launch(stream, read_config, read_all, gpu_values, sums);  // warm-up before timing
     sync();
     std::println("a kernel reads its memory    {:7.1f} GB/s",

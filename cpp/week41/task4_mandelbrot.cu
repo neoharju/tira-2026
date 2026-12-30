@@ -2,6 +2,7 @@
 // next pixel as soon as it's done with its own.
 #include <cuda/launch>
 
+#include "gpu.hpp"
 #include "tasks.hpp"
 
 namespace w41 {
@@ -20,7 +21,7 @@ __global__ void mandelbrot_kernel(View view, int width, std::uint32_t limit, spa
 
 void mandelbrot(cuda::stream_ref stream, View view, int width, int height, std::uint32_t limit, span<std::uint32_t> out) {
     if (width <= 0 || height <= 0 || out.empty()) return;
-    cuda::launch(stream, cuda::distribute<256>(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)), mandelbrot_kernel, view, width, limit, out);
+    cuda::launch(stream, tira::distribute<256>(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)), mandelbrot_kernel, view, width, limit, out);
 }
 
 }  // namespace w41

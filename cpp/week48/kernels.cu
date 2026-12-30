@@ -1,4 +1,5 @@
 #include "kernels.hpp"
+#include "gpu.hpp"
 
 #include <algorithm>
 #include <cub/device/device_merge.cuh>
@@ -87,7 +88,7 @@ __global__ void work_kernel(span<float> values, std::size_t first, int rounds) {
 }
 
 void work(cuda::stream_ref stream, span<float> values, std::size_t first, int rounds) {
-    if (!values.empty()) cuda::launch(stream, cuda::distribute<256>(values.size()), work_kernel, values, first, rounds);
+    if (!values.empty()) cuda::launch(stream, tira::distribute<256>(values.size()), work_kernel, values, first, rounds);
 }
 
 }  // namespace
@@ -121,7 +122,7 @@ void merge(cuda::stream_ref stream, span<const std::uint32_t> a, span<const std:
 
 void add(cuda::stream_ref stream, span<const std::uint32_t> numbers, span<std::uint32_t> sums) {
     if (sums.size() != numbers.size()) throw std::length_error("add: two arrays with different sizes");
-    if (!numbers.empty()) cuda::launch(stream, cuda::distribute<256>(numbers.size()), add_kernel, numbers, sums);
+    if (!numbers.empty()) cuda::launch(stream, tira::distribute<256>(numbers.size()), add_kernel, numbers, sums);
 }
 
 void heat_rows(cuda::stream_ref stream, std::size_t width, span<const float> now, span<float> next, std::size_t first, std::size_t last) {
@@ -139,7 +140,7 @@ void add_pixels(cuda::stream_ref stream, span<const std::uint32_t> pixels, span<
 
 void new_colours(cuda::stream_ref stream, span<const std::uint64_t> sums, span<std::uint32_t> colours) {
     if (colours.empty()) return;
-    cuda::launch(stream, cuda::distribute<256>(colours.size()), new_colours_kernel, sums, colours);
+    cuda::launch(stream, tira::distribute<256>(colours.size()), new_colours_kernel, sums, colours);
 }
 
 }  // namespace w48
