@@ -95,11 +95,9 @@ void load_readable_vmas() {
         if (lo >= hi) continue;
         const bool is_stack = line.ends_with("[stack]");
         if (is_stack) main_stack = {lo, hi, true};
-        if (vma_count > 0 && vmas[vma_count - 1].hi == lo && !vmas[vma_count - 1].is_main_stack && !is_stack) {
-            vmas[vma_count - 1].hi = hi;
-        } else {
-            vmas[vma_count++] = {lo, hi, is_stack};
-        }
+        // Keep distinct /proc/self/maps VMAs separate (Linux already merges identical
+        // adjacent anonymous VMAs, so adjacent lines are separate mappings that may be unmapped independently).
+        vmas[vma_count++] = {lo, hi, is_stack};
     }
 }
 
@@ -143,10 +141,9 @@ int walk_frame_pointers(const ucontext_t* uc, std::array<void*, max_depth>& fram
     const std::uintptr_t hi = stack_ceiling(rsp);
     constexpr std::uintptr_t max_frame_jump = 1u << 20;
     while (depth < max_depth && fp != 0 && (fp & 7u) == 0 && fp >= rsp && hi >= 16 && fp <= hi - 16) {
-        std::uintptr_t next_fp = 0;
-        std::uintptr_t ret_ip = 0;
-        std::memcpy(&next_fp, reinterpret_cast<const void*>(fp), sizeof(next_fp));
-        std::memcpy(&ret_ip, reinterpret_cast<const void*>(fp + sizeof(std::uintptr_t)), sizeof(ret_ip));
+        // Direct aligned volatile loads avoid calling ASan/TSan memcpy interceptors at -O0 inside SIGPROF.
+        const std::uintptr_t next_fp = *reinterpret_cast<const volatile std::uintptr_t*>(fp);
+        const std::uintptr_t ret_ip = *reinterpret_cast<const volatile std::uintptr_t*>(fp + sizeof(std::uintptr_t));
         if (ret_ip == 0) break;
         frames[static_cast<std::size_t>(depth++)] = reinterpret_cast<void*>(ret_ip);
         if (next_fp <= fp || next_fp - fp > max_frame_jump) break;
@@ -329,7 +326,16 @@ std::map<void*, Place> places_of(const std::set<void*>& addresses) {
     const pid_t pid = fork();
     if (pid < 0) return places;
     if (pid == 0) {
-        if (dup2(in_fd.get(), STDIN_FILENO) < 0 || dup2(pipe_write.get(), STDOUT_FILENO) < 0) _exit(127);
+        if (in_fd.get() == STDIN_FILENO) {
+            if (fcntl(STDIN_FILENO, F_SETFD, 0) < 0) _exit(127);
+        } else if (dup2(in_fd.get(), STDIN_FILENO) < 0) {
+            _exit(127);
+        }
+        if (pipe_write.get() == STDOUT_FILENO) {
+            if (fcntl(STDOUT_FILENO, F_SETFD, 0) < 0) _exit(127);
+        } else if (dup2(pipe_write.get(), STDOUT_FILENO) < 0) {
+            _exit(127);
+        }
         const int devnull = open("/dev/null", O_WRONLY);
         if (devnull >= 0) {
             dup2(devnull, STDERR_FILENO);
@@ -370,20 +376,18 @@ Profiler::Profiler(Clock clock, int samples_per_second) {
     if (active.exchange(true, std::memory_order_acq_rel)) throw std::logic_error("only one Profiler may run at a time");
     try {
         samples = std::make_unique<Sample[]>(capacity);
-        load_readable_vmas();
     } catch (...) {
         samples.reset();
         active.store(false, std::memory_order_release);
         throw;
     }
     used.store(0, std::memory_order_relaxed);
-    stopping.store(false, std::memory_order_release);
+    stopping.store(true, std::memory_order_release);
 
     struct sigaction action {};
     action.sa_sigaction = take_sample;
     action.sa_flags = SA_SIGINFO | SA_RESTART;  // a system call that the signal interrupts starts again
     if (sigaction(SIGPROF, &action, &previous_action) != 0) {
-        stopping.store(true, std::memory_order_relaxed);
         samples.reset();
         active.store(false, std::memory_order_release);
         throw std::runtime_error("the profiler cannot use SIGPROF");
@@ -410,32 +414,37 @@ Profiler::Profiler(Clock clock, int samples_per_second) {
             event._sigev_un._tid = tid;
 #endif
             event.sigev_value.sival_int = static_cast<int>(threads_.size());
+            // Reserve storage before creating the timer so OOM can never leak or orphan a timer.
+            threads_.reserve(threads_.size() + 1);
+            timers_.reserve(timers_.size() + 1);
             timer_t timer{};
             if (timer_create(clock == Clock::cpu ? cpu_clock_of(tid) : CLOCK_MONOTONIC, &event, &timer) != 0) continue;  // the thread has just ended
-            threads_.emplace_back(tid, name);
-            constexpr std::int64_t billion = 1'000'000'000;
-            const std::int64_t gap = std::max<std::int64_t>(1, billion / samples_per_second);
-            const std::int64_t first = 1 + gap * static_cast<std::int64_t>((timers_.size() + 1) % 16) / 16;  // not all threads at the same moment
-            itimerspec when{};
-            when.it_interval.tv_sec = static_cast<time_t>(gap / billion);
-            when.it_interval.tv_nsec = static_cast<long>(gap % billion);
-            when.it_value.tv_sec = static_cast<time_t>(first / billion);
-            when.it_value.tv_nsec = static_cast<long>(first % billion);
-            if (timer_settime(timer, 0, &when, nullptr) != 0) {
-                timer_delete(timer);
-                threads_.pop_back();
-                continue;
-            }
             timers_.push_back(timer);
+            threads_.emplace_back(tid, std::move(name));
         }
+        // Snapshot /proc/self/maps after thread discovery so every timed thread's stack VMA is included.
+        load_readable_vmas();
     } catch (...) {
-        stop();
+        disarm();
         throw;
+    }
+
+    // Arm timers in a non-throwing loop after all allocations and VMA snapshots succeed.
+    stopping.store(false, std::memory_order_release);
+    constexpr std::int64_t billion = 1'000'000'000;
+    const std::int64_t gap = std::max<std::int64_t>(1, billion / samples_per_second);
+    for (std::size_t idx = 0; idx < timers_.size(); ++idx) {
+        const std::int64_t first = 1 + gap * static_cast<std::int64_t>((idx + 1) % 16) / 16;  // not all threads at the same moment
+        itimerspec when{};
+        when.it_interval.tv_sec = static_cast<time_t>(gap / billion);
+        when.it_interval.tv_nsec = static_cast<long>(gap % billion);
+        when.it_value.tv_sec = static_cast<time_t>(first / billion);
+        when.it_value.tv_nsec = static_cast<long>(first % billion);
+        (void)timer_settime(timers_[idx], 0, &when, nullptr);
     }
 }
 
-std::vector<std::pair<std::string, std::size_t>> Profiler::stop() {
-    if (!running_) return {};
+void Profiler::stop_timers() noexcept {
     running_ = false;
     stopping.store(true, std::memory_order_seq_cst);
     for (timer_t timer : timers_) timer_delete(timer);
@@ -447,6 +456,18 @@ std::vector<std::pair<std::string, std::size_t>> Profiler::stop() {
     sigaction(SIGPROF, &ignore, nullptr);
     while (in_flight.load(std::memory_order_seq_cst) != 0) std::this_thread::yield();
     sigaction(SIGPROF, &previous_action, nullptr);
+}
+
+void Profiler::disarm() noexcept {
+    if (!running_) return;
+    stop_timers();
+    samples.reset();
+    active.store(false, std::memory_order_release);
+}
+
+std::vector<std::pair<std::string, std::size_t>> Profiler::stop() {
+    if (!running_) return {};
+    stop_timers();
 
     struct ReleaseGuard {
         ~ReleaseGuard() {
@@ -491,7 +512,7 @@ std::vector<std::pair<std::string, std::size_t>> Profiler::stop() {
     return list;
 }
 
-Profiler::~Profiler() { stop(); }
+Profiler::~Profiler() { disarm(); }
 
 std::string profile_table(const std::vector<std::pair<std::string, std::size_t>>& stacks, std::size_t lines) {
     std::map<std::string, std::pair<std::size_t, std::size_t>> functions;  // self, total
