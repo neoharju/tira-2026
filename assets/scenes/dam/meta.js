@@ -1,14 +1,14 @@
 (window.TiraScenes ||= []).push({
   id: "dam", opens: true,
   title: "The queue as a lake behind a dam",
-  alt: "A dam at night, cut open so that we look into the lake from the side. A river falls into the lake on the left, and at the bottom of the dam, an outlet lets 1,000 requests per second out into the valley. The water is the queue: it lies in layers in the order in which it came, and the lowest layer leaves first. With 900 requests per second, the lake is almost empty. Then 1,200 come in every second, and the lake rises. A dashed red line shows the height from which the water needs one second to get out. All water that arrives above the line is red, because its users have given up by then. After ten seconds, the lake is twice as high as the line, and only red water leaves the dam. The river goes back to 900 requests per second, but the lake sinks very slowly, and the water that comes out stays red for a long time. In the next step, the dam has a second opening at half the height of the line. During the same flood, the rest of the water runs off through it at once, the lake stays low and all other water comes out turquoise. At the end, a click puts this opening at another height, and the flood comes again.",
+  alt: "A nocturnal cross-section of a dam and its reservoir. A river pours in on the left, while a sluice at the base discharges 1,000 requests per second into the valley. The water represents the queue, layered in arrival order so that the lowest layer drains first. At 900 requests per second the reservoir stays nearly empty, then swells as inflow surges to 1,200 per second. A dashed red line marks the level from which drainage takes one second; water arriving above that line turns red, as those callers will have timed out before being served. After ten seconds the reservoir rises to twice the threshold and only red water emerges. Even after inflow drops back to 900 per second, the level falls sluggishly and expired red water continues draining for a long time. Next, a spillway is cut at half the threshold height: during the exact same surge, excess water spills straight out, keeping the reservoir shallow so that every admitted request exits turquoise. Finally, clicking repositions the spillway and replays the flood.",
   steps: [
-    { say: "Let's picture the queue of a service as a lake. A river of requests flows in, and the outlet can let 1,000 of them through per second.", hold: 6.5 },
-    { say: "Then a flood comes. The river brings more water than the outlet can take, and the lake starts to fill up.", hold: 5.5 },
-    { say: "New water must wait until everything below it has left. Above the line, this takes longer than a second, and by then the users have given up.", hold: 8 },
-    { say: "Although the flood is over, the lake sinks very slowly. For a long time, the only thing that comes out are answers that nobody is waiting for any more.", hold: 13 },
-    { say: "With a limit for the queue, the rest of the flood runs off through an overflow at once. This is known as **load shedding**, and all other requests are answered in time.", hold: 13 },
-    { say: "How long should the queue be? Click at any height to move the overflow there, and see what the same flood does now.", hold: 40 },
+    { say: "Picture a service queue as a reservoir behind a dam. Requests pour in from the left, while the outlet drains 1,000 per second.", hold: 6.5 },
+    { say: "Then a traffic surge arrives. Inflow outpaces the outlet, and the reservoir starts to climb.", hold: 5.5 },
+    { say: "Arriving water must wait for every layer beneath it to drain. Above the red line that wait exceeds a second, by which point users have already given up.", hold: 8 },
+    { say: "Even once the surge subsides, the lake drains painfully slowly. For a long stretch, the service spends all its capacity producing answers that nobody is waiting for.", hold: 13 },
+    { say: "Cap the queue, and the surplus spills straight over an overflow instead. This is **load shedding**: a few excess requests are dropped immediately so every admitted one finishes in time.", hold: 13 },
+    { say: "How deep should the queue be? Click at any height to move the spillway, and watch how the same surge behaves.", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.5, 640),
 });

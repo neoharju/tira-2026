@@ -22,7 +22,7 @@
     const W = 872, H = 420, X0 = 100, YW = 54, YD = 124, YP = [190, 218, 246], YO = 296, YA = [328, 366], YN = 402;
     const TONE = ["is-c5", "is-c0", "is-c1", "is-c3", "is-c6", "is-c2", "is-c7"];   // the colour of a term
     const texts = ["Red shoes, red socks.", "Running shoes!", "Red running shoes"];
-    const ui = frame(fig, { title: "An index for three documents" });
+    const ui = frame(fig, { title: "Building an inverted index" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     let ix, query = "shoes", soft = false;
 
@@ -71,7 +71,7 @@
       terms.forEach((term, t) => {
         const from = words.find((w) => w.t === t), known = words.indexOf(from) < f.read, on = (now && now.t === t) || t === hit;
         list.push({ k: `ts${t}`, t: "cell", x: tx(t), y: YD, w: tw, h: 34, r: 8, c: "is-slot bd-flat" });
-        if (known) list.push({ k: `t${t}`, t: "cell", x: tx(t), y: YD, w: tw, h: 34, r: 8, s: `${term} → ${t}`, f: Math.min(13, 1.5 * tw / (term.length + 4)), c: `is-mono is-pick ${TONE[t]} ${on && find ? "is-f" : ""}`, o: find && hit >= 0 && !on ? 0.5 : 1, start: [from.x, YW, from.w, 32], g: on ? 0.3 : 0, z: on ? 0.5 : 0, say: `${term}, id ${t}. Enter shows its documents.` });
+        if (known) list.push({ k: `t${t}`, t: "cell", x: tx(t), y: YD, w: tw, h: 34, r: 8, s: `${term} → ${t}`, f: Math.min(13, 1.5 * tw / (term.length + 4)), c: `is-mono is-pick ${TONE[t]} ${on && find ? "is-f" : ""}`, o: find && hit >= 0 && !on ? 0.5 : 1, start: [from.x, YW, from.w, 32], g: on ? 0.3 : 0, z: on ? 0.5 : 0, say: `${term}, ID ${t}. Press Enter to inspect its postings.` });
         if (f.step === "count") list.push({ k: `n${t}`, t: "text", x: tx(t), y: YD + 28, s: plural(count[t], "posting"), c: TONE[t], delay: wait(0.5), start: [tx(t), YP[0]] });
       });
       if (now && !now.fresh) list.push({ k: `fly${f.read}`, t: "cell", x: tx(now.t), y: YD, w: tw, h: 34, r: 8, s: `${now.term} → ${now.t}`, f: Math.min(13, 1.5 * tw / (now.term.length + 4)), c: `is-mono is-pick ${TONE[now.t]}`, start: [now.x, YW, now.w, 32], g: 0.3, z: 0.8 });
@@ -117,16 +117,16 @@
     // Only the first word of its kind gets a long caption.
     function say(f) {
       const { words, terms, posts, offset } = ix, now = !f.step && f.read ? words[f.read - 1] : null, first = (kind) => words.findIndex(kind) === f.read - 1, hit = terms.indexOf(query);
-      if (!f.step && !now) return "We want to know which documents contain a given word. To this end, we read the three documents once, from the first word to the last.";
-      if (now && now.fresh) return first((w) => w.fresh) ? `“${now.term}” is a new term. The dictionary gives it the next free id, **${now.t}**, and its first posting says that it occurs once in document ${now.d}.` : `“${now.term}” is new as well and gets the id **${now.t}**.`;
-      if (now && now.more) return first((w) => w.more) ? `“${now.term}” occurs in this document once more. Rather than adding a new posting, we increase the count of the last one to **${now.f}**.` : `“${now.term}” occurs once more in this document, which only changes the count.`;
-      if (now) return first((w) => !w.fresh && !w.more) ? `“${now.term}” already has an id. But document ${now.d} is new for this term, which means that we need another posting.` : `“${now.term}” gets a posting for document ${now.d}.`;
-      if (f.step === "count") return "All of the words have been read. Since the postings are in the order of the documents, the terms are mixed. We count how many postings belong to every term.";
-      if (f.step === "offset") return "These counts are the lengths of the lists. A prefix sum turns them into the array `offset`, which tells us where the list of every term begins.";
-      if (f.step === "place" && f.placed < posts.length) { const p = posts[f.placed - 1]; return `${f.placed === 1 ? "Now every posting moves to the next free place in the list of its term. The first" : f.placed === 2 ? "The second" : "The third"} one belongs to **${terms[p.t]}** and goes to place ${p.at}.`; }
-      if (f.step === "place") return "The others follow in the same order. For this reason, the documents in every list are sorted, although we never sorted them.";
-      if (hit >= 0) { const docs = posts.filter((q) => q.t === hit).map((q) => q.d); return `**${query}** has the id ${hit}, and its list goes from \`offset[${hit}]\` = ${offset[hit]} up to \`offset[${hit + 1}]\` = ${offset[hit + 1]}. We've found ${docs.length > 1 ? "documents" : "document"} ${andList(docs)} without reading any text.`; }
-      return query ? `**${query}** isn't in the dictionary. A single search in the hash map is enough to know that no document contains it.` : "You can type a word or click on one in the dictionary.";
+      if (!f.step && !now) return "To answer word queries without scanning every document, we make a single pass through all three documents from start to finish.";
+      if (now && now.fresh) return first((w) => w.fresh) ? `“${now.term}” is a new term. The dictionary assigns it ID **${now.t}**, and its first posting records one occurrence in document ${now.d}.` : `“${now.term}” is also new and receives ID **${now.t}**.`;
+      if (now && now.more) return first((w) => w.more) ? `“${now.term}” appears again in this document; instead of appending a new posting, we increment its frequency to **${now.f}**.` : `“${now.term}” repeats in this document, incrementing its frequency.`;
+      if (now) return first((w) => !w.fresh && !w.more) ? `“${now.term}” is already in the dictionary, but document ${now.d} is new for it, so we emit another posting.` : `“${now.term}” gets a new posting for document ${now.d}.`;
+      if (f.step === "count") return "All documents have been tokenised, leaving postings interleaved by document order. We count how many postings belong to each term.";
+      if (f.step === "offset") return "A prefix sum over those counts produces the `offset` array, marking where each term's posting list starts.";
+      if (f.step === "place" && f.placed < posts.length) { const p = posts[f.placed - 1]; return `${f.placed === 1 ? "Each posting now moves to the next free slot in its term's slice. The first" : f.placed === 2 ? "The second" : "The third"} belongs to **${terms[p.t]}** and lands at index ${p.at}.`; }
+      if (f.step === "place") return "The remaining postings scatter in document order, so every posting list ends up sorted by document ID without explicitly sorting.";
+      if (hit >= 0) { const docs = posts.filter((q) => q.t === hit).map((q) => q.d); return `**${query}** has ID ${hit}, with postings from \`offset[${hit}]\` = ${offset[hit]} to \`offset[${hit + 1}]\` = ${offset[hit + 1]}: we find ${docs.length > 1 ? "documents" : "document"} ${andList(docs)} without reading any text.`; }
+      return query ? `**${query}** is absent from the dictionary; one hash-table lookup confirms no document contains it.` : "Type a query term or click one in the dictionary.";
     }
 
     const player = new Player(fig, { frames: build(), interval: 1000, say: (f) => say(f), apply: (f, i, instant) => {
@@ -136,7 +136,7 @@
     } });
     const T = tools(ui);
     const look = (word) => { query = word; player.pause(); if (player.i < player.frames.length - 1) player.go(player.frames.length - 1); else draw(player.frames[player.i], player.i, false); };
-    const box = T.text("Find the word", { value: query, max: 12, width: 8, clean: (v) => v.toLowerCase().replace(/[^a-z0-9]/g, "") }, look);
+    const box = T.text("Query term", { value: query, max: 12, width: 8, clean: (v) => v.toLowerCase().replace(/[^a-z0-9]/g, "") }, look);
     let count = 0;                                          // the dictionary has places for three new words
     T.text("Document 1 (3 words)", { value: texts[1], max: 26, width: 15, clean: (v) => { count = 0; return v.replace(/[A-Za-z0-9]+[^A-Za-z0-9]*/g, (m) => (++count > 3 ? "" : m)); } }, (v) => {
       texts[1] = v.trim();
@@ -153,7 +153,7 @@
   /* ------------------------------------------- a merge and galloping, side by side */
   register("intersect-gallop", (fig) => {
     const W = 872, H = 402, N = 128, X0 = 82, Y0 = 356, YT = 66, P = (W - X0 - 8) / N;
-    const ui = frame(fig, { title: "A merge and galloping" });
+    const ui = frame(fig, { title: "Linear merge vs. galloping search" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
 
     // b is a staircase: the height of a step is the value. Like in a real posting list, the gaps are small here and large there.
@@ -246,7 +246,7 @@
       }
       if (cur && cur.kind === "search") { const x1 = X(cur.lo) - P / 2, x2 = X(cur.hi - 1) + P / 2; list.push(...bracket("rg", x1, x2, Y0 + 14, "", { up: false, c: "is-c0" }), { k: "rgt", t: "text", x: x1 - 10, y: Y0 + 15, s: "binary search", a: "end", c: "is-c0" }); }
       if (cur) list.push({ k: "probe", t: "cell", x: X(cur.at), y: (Y(b[cur.at]) + Y0) / 2, w: P + 1, h: Y0 - Y(b[cur.at]) + 2, r: 2, c: "is-c0 is-f", g: 0.3, z: 0.4 });
-      a.forEach((v, k) => { const j = Math.min(N - 1, low(v)), res = found(k); list.push({ k: `h${k}`, t: "dot", x: X(j), y: Y(v), r: few ? 7 : 3.5, c: `is-f is-grab ${res || "is-c7"}`, g: res && few ? 0.2 : 0, z: 0.5, say: `the value ${v} of a. Enter takes it.` }); });
+      a.forEach((v, k) => { const j = Math.min(N - 1, low(v)), res = found(k); list.push({ k: `h${k}`, t: "dot", x: X(j), y: Y(v), r: few ? 7 : 3.5, c: `is-f is-grab ${res || "is-c7"}`, g: res && few ? 0.2 : 0, z: 0.5, say: `value ${v} in a` }); });
       if (f.m && f.m < M) list.push({ k: "walk", t: "dot", x: X(walk.j), y: Y(b[walk.j]) - 9, r: 6, c: "is-f is-c5", g: 0.3, z: 0.8, time: instant ? 0 : 0.4, ease: "lin" });
       board.draw(list, instant);
 
@@ -255,16 +255,16 @@
     // The first search gets a caption for every part of it, the others get one.
     function say(f) {
       const M = run.m.length, G = run.g.length, q = f.g && f.g < G ? run.g[f.g - 1] : null, x = q && a[q.i], here = q && b[q.at], same = (hit) => run.g.findIndex((r) => r.kind === "check" && r.hit === hit) === f.g - 1;
-      if (!f.m && !f.g) return "We look for the values of `a` in the long list `b`, drawn as a flight of stairs. The merge (blue) climbs one step at a time, whereas galloping (orange) jumps.";
-      if (f.m === M && f.g === G) return M > G ? `The merge looks at every value on its way and needs **${M} comparisons**. Galloping gets by with **${G}** and never reads the grey steps. You can drag the values of \`a\` along the stairs.` : `With ${a.length} values in \`a\`, the jumps are short, and every value requires a binary search as well. Galloping needs **${G} comparisons**, compared to only **${M}** for the merge.`;
-      if (!q) return "Galloping is finished, while the merge still climbs one step after another.";
-      if (f.m === M && f.g > M) return "The merge is finished, while galloping still works on its many short jumps.";
-      if (a.length > 5) return "For every value of `a`, galloping needs a few jumps and a binary search. The merge climbs the stairs only once.";
-      if (q.kind === "check") return q.hit ? `**${x}** is in both lists.${same(true) ? " The next search starts right here, since the next value of `a` is larger." : ""}` : `**${x}** isn't in \`b\`${same(false) ? `: the search ends at ${here}, which is already larger` : " either"}.`;
-      if (q.over >= 0) return "This time, the last jump goes past the end of `b`. The binary search takes place in the rest of the list.";
-      if (q.i) return `The search for **${x}** works in the same way. It begins with short jumps again.`;
-      if (q.kind === "search") return "A binary search in the last jump finds the right step.";
-      return here < x ? `Galloping looks for **${x}** and jumps twice as far every time, until the value is no longer too small.` : `This value isn't smaller than **${x}** any more. The step that we're looking for must be somewhere in the last jump.`;
+      if (!f.m && !f.g) return "We intersect short list `a` with long list `b` (shown as a staircase). Linear merge (blue) steps through `b` one entry at a time; galloping (orange) leaps exponentially.";
+      if (f.m === M && f.g === G) return M > G ? `Linear merge inspects every intermediate entry (**${M} comparisons**), whereas galloping takes **${G}** and skips the grey region entirely. Drag values of \`a\` along the staircase.` : `With ${a.length} values in \`a\`, the jumps are short and each requires a binary search: galloping takes **${G} comparisons** against **${M}** for linear merge.`;
+      if (!q) return "Galloping has finished while the linear merge is still stepping through `b`.";
+      if (f.m === M && f.g > M) return "Linear merge has finished while galloping is still working through short jumps.";
+      if (a.length > 5) return "Each element of `a` costs galloping several exponential steps plus a binary search; linear merge traverses the staircase once.";
+      if (q.kind === "check") return q.hit ? `**${x}** matches in both lists.${same(true) ? " Since `a` is sorted, the next search resumes right here." : ""}` : `**${x}** is absent from \`b\`${same(false) ? `: search lands at ${here}, which already exceeds it` : " as well"}.`;
+      if (q.over >= 0) return "The final exponential step overshoots the end of `b`, so binary search narrows down the remaining suffix.";
+      if (q.i) return `The search for **${x}** repeats the same pattern, starting with short exponential steps.`;
+      if (q.kind === "search") return "Binary search within the bracketed interval pinpoints the target position.";
+      return here < x ? `Galloping searches for **${x}**, doubling the step size until it reaches or passes the target.` : `This entry is at least **${x}**, bracketing the target inside the last jump.`;
     }
 
     let player = null;
@@ -272,7 +272,7 @@
     // After a change, the figure shows the result at once.
     const change = () => { const frames = build(); soft = true; player.i = frames.length - 1; player.setFrames(frames, true); soft = false; };
     const T = tools(ui);
-    T.button("Start again", () => { player.pause(); player.go(0); player.play(); }, "is-primary");
+    T.button("Replay", () => { player.pause(); player.go(0); player.play(); }, "is-primary");
     T.slider("Values in a", { min: 1, max: 40, value: 3 }, (n) => {
       const d = rng(n);
       a = n === FIRST.length ? FIRST.slice() : range(n, (k) => { const j = Math.min(N - 2, Math.floor((k + 0.2 + 0.6 * d()) * N / n)); return b[j] + (d() < 0.4 ? 1 : 0); });
@@ -291,7 +291,7 @@
   register("simd-intersect", (fig) => {
     const W = 872, H = 420, LX = 84, YA = 46, YB = 94;
     const FIRST = [[3, 8, 11, 15, 21, 24, 30, 37, 41, 44, 48, 52, 58, 60, 63, 70, 72, 75, 79, 84, 88, 90, 93, 97], [2, 5, 6, 8, 21, 30, 33, 35, 37, 40, 41, 46, 52, 55, 57, 60, 63, 66, 69, 72, 77, 79, 85, 88]];
-    const ui = frame(fig, { title: "Comparing all pairs of two registers" });
+    const ui = frame(fig, { title: "SIMD intersection by rotating vector lanes" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     let [a, b] = FIRST, L = 8, LW = 60, CW = 52, seed = 1, passes, soft = false;
     const laneX = (i) => LX + i * LW + CW / 2;
@@ -354,20 +354,20 @@
     }
     function say(f) {
       const p = passes[f.at], eq = p.lanes.filter((i) => p.turn[i] === f.r).map((i) => p.va[i]);
-      if (f.at) return "The next blocks go through exactly the same steps, no matter how many of the values match. There's no branch that the CPU must guess.";
-      if (f.r < 0) return `Both lists are sorted, and we load ${L} values of each of them. But a SIMD instruction can only compare a lane of \`a\` with the same lane of \`b\`.`;
-      if (!f.step && !f.r) return eq.length ? `The first comparison finds **${andList(eq)}**, which ${eq.length > 1 ? "happen to be in the same lanes" : "happens to be in the same lane"} of both registers.` : "The first comparison finds nothing, since the values in the same lane are always different.";
-      if (!f.step) return `We rotate \`b\` by one lane and compare again. After ${L - 1} rotations, every value of \`b\` has been in every lane.`;
-      if (f.step === "mask") return "The OR of all comparisons gives us the **mask**. It has a 1 in every lane whose value of `a` is also somewhere in `b`.";
-      if (f.step === "pack") return p.lanes.length ? `The mask selects one of ${2 ** L} shuffles from a table, which moves the matching values to the front.` : "The mask is 0, which means that there's nothing to move to the front.";
-      if (f.step === "store") return `A single store writes all ${L} lanes. But the output only grows by the number of matches, and the next store writes over the rest.`;
-      return p.move === "both" ? "Both blocks end with the same value, which means that both of them are finished." : `The block of \`${p.move}\` ends with the smaller value and can't have any more matches. We load the next ${L} values of \`${p.move}\`.`;
+      if (f.at) return "Subsequent blocks execute the exact same branchless instruction sequence regardless of match count — no branch mispredictions.";
+      if (f.r < 0) return `We load ${L} sorted elements from each list. Because a SIMD comparison only compares matching lanes, we need to align every pair.`;
+      if (!f.step && !f.r) return eq.length ? `The initial comparison matches **${andList(eq)}**, which already ${eq.length > 1 ? "occupy matching lanes" : "occupies the same lane"} in both registers.` : "The initial comparison finds no matches in aligned lanes.";
+      if (!f.step) return `We rotate \`b\` by one lane and compare again; after ${L - 1} rotations, every element of \`b\` has met every lane of \`a\`.`;
+      if (f.step === "mask") return "Bitwise OR across all comparisons yields the **match mask**, with a 1 in every lane of `a` that appeared in `b`.";
+      if (f.step === "pack") return p.lanes.length ? `The mask indexes a ${2 ** L}-entry shuffle table to pack all matching values into the leading lanes.` : "The mask is zero, so no matches need to be compacted.";
+      if (f.step === "store") return `A single unaligned store writes all ${L} lanes, advancing the output pointer only by the match count so the next store overwrites trailing garbage.`;
+      return p.move === "both" ? "Both blocks end on the same maximum value, so we advance both pointers." : `Block \`${p.move}\` has the smaller maximum and cannot match anything further; we advance \`${p.move}\` by ${L} elements.`;
     }
 
     const player = new Player(fig, { frames: build(), interval: 1000, say: (f) => say(f), apply: (f, i, instant) => { draw(f, i, instant && !soft); board.follow(f.step === "store" ? W : 0, instant); } });
     const again = () => { soft = true; player.setFrames(build()); soft = false; if (!reduced.matches) player.play(); };
     const T = tools(ui);
-    T.button("Other values", () => {
+    T.button("New inputs", () => {
       const d = rng(seed++), some = () => { const v = []; let x = 1 + Math.floor(d() * 4); while (v.length < 24) { v.push(x); x += 1 + Math.floor(d() * 5); } return v; };
       a = some(); b = some();
       again();
@@ -379,15 +379,15 @@
   /* ------------------------------------------------ the term factor of BM25 */
   register("bm25-curve", (fig) => {
     const W = 872, H = 404, CX = 46, CW = 470, YT = 34, YB = 330, F = 12, SX = [614, 706, 798], SW = 66;
-    const DOCS = [[0.5, "short", "is-c5", "half of the average"], [1, "average", "is-c1", ""], [2, "long", "is-c0", "double"]];
-    const ui = frame(fig, { title: "The value of another occurrence" });
+    const DOCS = [[0.5, "short", "is-c5", "0.5× average"], [1, "average", "is-c1", ""], [2, "long", "is-c0", "2× average"]];
+    const ui = frame(fig, { title: "BM25 term-frequency saturation" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     let k1 = 1.2, b = 0.75, moved = "", held = false;
     const factor = (f, len) => (f ? (f * (k1 + 1)) / (f + k1 * (1 - b + b * len)) : 0);
 
     function draw(f, _, instant) {
       const top = Math.max(3, k1 + 1.35), list = [], limit = k1 + 1;
-      const ax = chart({ x: CX, y: YT, w: CW, h: YB - YT, xs: [0, F + 0.4], ys: [0, top], xt: range(F / 2, (i) => 2 * i + 2), yt: range(Math.floor(top) + 1), xname: "f, how often the word is in the document" });
+      const ax = chart({ x: CX, y: YT, w: CW, h: YB - YT, xs: [0, F + 0.4], ys: [0, top], xt: range(F / 2, (i) => 2 * i + 2), yt: range(Math.floor(top) + 1), xname: "term frequency f" });
       list.push(...ax.shapes, { k: "sb", t: "line", x: SX[0] - 44, y: YB, x2: SX[2] + 44, y2: YB, c: "is-axis" });
       // No curve and no pile reaches the limit.
       list.push({ k: "lim", t: "line", x: CX, y: ax.Y(limit), x2: SX[2] + 44, y2: ax.Y(limit), c: "is-dash is-c7" }, { k: "limt", t: "text", x: CX + 8, y: ax.Y(limit) - 17, s: `k₁ + 1 = ${limit.toFixed(1)}`, a: "start", c: "is-strong" });
@@ -414,13 +414,13 @@
     }
     function say(f) {
       const limit = (k1 + 1).toFixed(1);
-      if (moved === "b" && b === 0) return "With b = 0, the length of a document doesn't matter at all, and the three curves coincide.";
-      if (moved === "b" && b === 1) return "With b = 1, only the ratio of f and the length counts. Four occurrences in the long document are worth as much as a single one in the short document.";
-      if (moved === "k" && k1 === 0) return "With k₁ = 0, only the first occurrence counts, whatever the length of the document.";
-      if (moved === "k") return k1 < 1.2 ? `With a smaller k₁, the curves flatten earlier and further occurrences are worth almost nothing. The limit is now ${limit}.` : `With a larger k₁, it takes longer until the curves flatten. The limit is now ${limit}.`;
-      if (moved === "b") return `With b = ${b.toFixed(2)}, the length matters ${b < 0.75 ? "less and the curves move closer together" : "more and the curves move apart"}.`;
-      if (f === 1) return `The word occurs only once. In a document of average length, this is worth **${factor(1, 1).toFixed(2)}**. In a long document it's worth less, since such a document has more of every word.`;
-      return `Every further occurrence adds less than the one before. The curves approach ${limit} but never get there, no matter how often the word occurs.`;
+      if (moved === "b" && b === 0) return "At b = 0, document length normalisation is disabled and all three curves coincide.";
+      if (moved === "b" && b === 1) return "At b = 1, only the ratio of f to document length matters: four occurrences in a long document score identically to one in a short document.";
+      if (moved === "k" && k1 === 0) return "At k₁ = 0, term frequency saturates immediately — only presence vs. absence matters, regardless of document length.";
+      if (moved === "k") return k1 < 1.2 ? `A smaller k₁ causes earlier saturation, discounting repeated occurrences faster; the asymptote drops to ${limit}.` : `A larger k₁ slows saturation so extra occurrences retain more weight; the asymptote rises to ${limit}.`;
+      if (moved === "b") return `At b = ${b.toFixed(2)}, length normalisation is ${b < 0.75 ? "weaker, pulling the curves closer together" : "stronger, separating the curves further"}.`;
+      if (f === 1) return `A single occurrence in an average-length document scores **${factor(1, 1).toFixed(2)}**; in a longer document it scores less, because longer texts naturally contain more occurrences.`;
+      return `Each additional occurrence yields diminishing returns, approaching the asymptote ${limit} without ever reaching it.`;
     }
 
     const player = new Player(fig, { frames: range(F, (i) => ({ f: i + 1, hold: i ? (i < 4 ? 1.6 : 1) : 3 })), interval: 800, say: ({ f }) => say(f), apply: ({ f }, i, instant) => { if (!instant) moved = ""; draw(f, i, instant); if (!held) board.follow(f < 3 ? 0 : W, instant); } });
@@ -443,7 +443,7 @@
     ];
     const max = TERMS.map((t) => Math.max(...t.post.map((p) => p[1]))), bound = [0], all = TERMS.reduce((a, t) => a + t.post.length, 0);
     max.forEach((m, t) => bound.push(bound[t] + m));
-    const ui = frame(fig, { title: "MaxScore with three query words" });
+    const ui = frame(fig, { title: "MaxScore dynamic pruning" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     let K = 2, look = -1, soft = false;
     const X = (d) => X0 + (d + 0.5) * P, Y = (v) => Y0 - v * U, best = () => (K === 1 ? "the best document" : `the best ${["", "", "two", "three"][K]}`), top = () => (K === 1 ? best() : `one of ${best()}`);
@@ -455,7 +455,7 @@
       const snap = (o) => frames.push({ heap: heap.slice(), theta, first, used: new Set(used), d: at ? at.d : -1, parts: at ? at.parts.slice() : [], ...o });
       const doc = (t) => (cur[t] < TERMS[t].post.length ? TERMS[t].post[cur[t]] : null);
       const seen = new Set(), once = (what) => !seen.has(what) && seen.add(what), many = ["", "document", "two documents", "three documents"][K];
-      snap({ hold: 2, cap: `We look for the best ${many} for three words. The height of a bar is the impact of a posting, and the list with the smallest impacts lies at the bottom.` });
+      snap({ hold: 2, cap: `We seek the top ${many} for three query terms. Bar height shows each posting's impact; lists are ordered from lowest to highest maximum impact.` });
       for (;;) {
         const d = Math.min(...range(3 - first, (i) => (doc(first + i) ? doc(first + i)[0] : Infinity)));
         if (d === Infinity) break;
@@ -463,28 +463,28 @@
         let score = 0, stop = false;
         for (let t = first; t < 3; t++) if (doc(t) && doc(t)[0] === d) { score += doc(t)[1]; at.parts.push([t, doc(t)[1]]); used.add(`${t}-${d}`); cur[t]++; }
         const start = score, names = andList(at.parts.map(([t]) => `**${TERMS[t].name}**`)), full = heap.length === K;
-        if (!first) snap({ sum: score, cap: full && score <= theta ? `Document **${d}** only has ${plural(score, "point")}, which isn't more than θ. We go on.` : `The ${d ? "next" : "first"} candidate is document **${d}**. It has ${plural(score, "point")} from ${names}.` });
+        if (!first) snap({ sum: score, cap: full && score <= theta ? `Document **${d}** scores only ${plural(score, "point")} ≤ θ, so we move on.` : `The ${d ? "next" : "first"} candidate is document **${d}**, scoring ${plural(score, "point")} from ${names}.` });
         for (let t = first - 1; t >= 0; t--) {
           const rest = bound[t + 1], can = score + rest > theta;
-          if (t === first - 1) snap({ sum: score, rest, stop: !can, cap: !can ? `Document **${d}** only has ${plural(start, "point")}. Even with ${rest} more, it wouldn't beat θ, and we skip it without a search.` : once("look") ? `Document **${d}** has ${plural(start, "point")} from the upper lists. With up to ${rest} more from below, it could still beat θ, and we must look there as well.` : `Document **${d}** has ${plural(start, "point")} and could still beat θ with the ${first > 1 ? "lists" : "list"} below.` });
-          if (!can) { stop = true; if (t < first - 1) snap({ sum: score, rest, stop: true, cap: `Even with ${rest} more points, the document wouldn't beat θ. We can stop here.` }); break; }
+          if (t === first - 1) snap({ sum: score, rest, stop: !can, cap: !can ? `Document **${d}** has ${plural(start, "point")}; even adding the full upper bound of ${rest} cannot beat θ, so we skip it without probing lower lists.` : once("look") ? `Document **${d}** scores ${plural(start, "point")} from essential lists; with up to ${rest} available below, it could still beat θ, so we probe lower lists.` : `Document **${d}** has ${plural(start, "point")} and could still exceed θ using the non-essential ${first > 1 ? "lists" : "list"} below.` });
+          if (!can) { stop = true; if (t < first - 1) snap({ sum: score, rest, stop: true, cap: `Even with up to ${rest} remaining points, this document cannot beat θ — we abandon it early.` }); break; }
           const from = doc(t) ? doc(t)[0] : N - 1;
           while (doc(t) && doc(t)[0] < d) cur[t]++;
           const hit = doc(t) && doc(t)[0] === d;
           if (hit) { score += doc(t)[1]; at.parts.push([t, doc(t)[1]]); used.add(`${t}-${d}`); }
-          snap({ sum: score, rest: bound[t], seek: [t, from], cap: hit ? `Galloping finds the document in the list of **${TERMS[t].name}**. Now it has ${plural(score, "point")}${score > theta ? "" : ", which isn't enough"}.` : `The list of **${TERMS[t].name}** doesn't contain this document.` });
+          snap({ sum: score, rest: bound[t], seek: [t, from], cap: hit ? `Galloping locates document ${d} in **${TERMS[t].name}**, bringing its score to ${plural(score, "point")}${score > theta ? "" : " (still ≤ θ)"}.` : `Document ${d} does not appear in **${TERMS[t].name}**.` });
         }
         if (stop || (full && score <= theta)) continue;
         const out = full ? heap[K - 1] : null, was = theta, old = first;
         heap = [...(full ? heap.slice(0, K - 1) : heap), { d, s: score, parts: at.parts.slice() }].sort((a, b) => b.s - a.s || a.d - b.d);
         if (heap.length === K) { theta = heap[K - 1].s; while (first < 3 && bound[first + 1] <= theta) first++; }
         at = null;
-        const less = first === old ? "" : first < 2 ? ` A document that only contains **${TERMS[0].name}** can't get in any more, and we stop reading this list.` : ` Now even ${andList(range(first, (t) => `**${TERMS[t].name}**`))} together aren't enough, and we stop reading ${first - old > 1 ? "both of these lists" : `the list of **${TERMS[first - 1].name}** as well`}.`;
-        snap({ rise: theta > was, cap: (out ? `Document ${d} takes the place of document ${out.d}${theta > was ? `, which raises θ to **${theta}**` : ", but θ doesn't change"}.` : theta === was ? `So far, this is ${top()}.` : K === 1 ? "This is the best document so far. Its score is the threshold **θ**, and a new document needs more points to get in." : `We now have ${many}. The lowest score among them is the threshold **θ**, and a new document needs more points to get in.`) + less });
+        const less = first === old ? "" : first < 2 ? ` Documents matching only **${TERMS[0].name}** can no longer enter the top ${K}, so that list becomes non-essential.` : ` Now even ${andList(range(first, (t) => `**${TERMS[t].name}**`))} combined cannot beat θ, making ${first - old > 1 ? "both lists" : `**${TERMS[first - 1].name}**`} non-essential.`;
+        snap({ rise: theta > was, cap: (out ? `Document ${d} displaces document ${out.d}${theta > was ? `, raising threshold θ to **${theta}**` : ", leaving θ unchanged"}.` : theta === was ? `So far, this is ${top()}.` : K === 1 ? "This is the best document so far; its score sets threshold **θ** that future candidates must exceed." : `We now have ${many}; the lowest score sets threshold **θ** that new candidates must beat.`) + less });
         if (first === 3) break;
       }
       at = null;
-      snap({ end: true, cap: `The upper lists are finished, and ${K === 1 ? "the best document is" : `${best()} are documents`} ${andList(heap.map((h) => h.d))}. We only used **${used.size} of the ${all} postings**. You can click on a document to see why it was skipped.` });
+      snap({ end: true, cap: `All essential lists are exhausted; ${K === 1 ? "the top document is" : `${best()} are documents`} ${andList(heap.map((h) => h.d))}. Only **${used.size} of ${all} postings** were evaluated. Click any document to inspect its full score.` });
       return frames;
     }
 
@@ -500,7 +500,7 @@
       TERMS.forEach((term, t) => {
         const under = t < f.first, mid = Y((bound[t] + bound[t + 1]) / 2);
         list.push({ k: `e${t}`, t: "line", x: X0 - 4, y: Y(bound[t + 1]), x2: X(N - 1) + 14, y2: Y(bound[t + 1]), c: "is-hair is-axis" });
-        list.push({ k: `n${t}`, t: "text", x: X0 - 14, y: mid - 9, s: term.name, a: "end", c: `is-strong ${term.tone}`, f: 14 }, { k: `m${t}`, t: "text", x: X0 - 14, y: mid + 8, s: under ? "only searched" : `at most ${max[t]}`, a: "end", f: 11.5 });
+        list.push({ k: `n${t}`, t: "text", x: X0 - 14, y: mid - 9, s: term.name, a: "end", c: `is-strong ${term.tone}`, f: 14 }, { k: `m${t}`, t: "text", x: X0 - 14, y: mid + 8, s: under ? "non-essential" : `max ${max[t]}`, a: "end", f: 11.5 });
         term.post.forEach(([n, v]) => {
           const used = f.used.has(`${t}-${n}`), now = n === f.d && parts.some((p) => p[0] === t);
           list.push({ k: `p${t}-${n}`, t: "cell", x: X(n), y: Y(bound[t] + v / 2), w: P - 5, h: v * U - 1.5, r: 4, s: v, f: 11, c: `is-mono ${term.tone} ${used ? "is-f" : ""}`, o: used || (!under && !f.end) ? 1 : 0.45, g: now ? 0.3 : 0, z: now ? 0.5 : 0 });
@@ -530,12 +530,12 @@
       if (f.end) range(N).forEach((n) => list.push({ k: `c${n}`, t: "area", x: X(n) - P / 2, y: Y(bound[3]) - 6, w: P, h: bound[3] * U + 28, r: 5, c: "is-line is-soft is-pick", say: `document ${n}` }));
       board.draw(list, instant);
       const skipped = chosen >= 0 && TERMS.some((t, i) => t.post.some((p) => p[0] === chosen) && !f.used.has(`${i}-${chosen}`)), mine = f.heap.some((q) => q.d === chosen);
-      ui.setCaption(chosen < 0 ? f.cap : mine ? `Document **${chosen}** has ${plural(sum, "point")} and is ${top()}.` : !sum ? `Document **${chosen}** contains none of the three words.` : `Document **${chosen}** has ${plural(sum, "point")}, which isn't more than θ = ${f.theta}. ${skipped ? "We skipped it without knowing its full score, and rightly so." : "We read all of its postings."}`);
+      ui.setCaption(chosen < 0 ? f.cap : mine ? `Document **${chosen}** scores ${plural(sum, "point")} and ranks in ${top()}.` : !sum ? `Document **${chosen}** matches none of the three query terms.` : `Document **${chosen}** scores ${plural(sum, "point")} ≤ θ = ${f.theta}. ${skipped ? "MaxScore safely pruned it without reading all of its postings." : "All of its postings were evaluated."}`);
     }
 
     const player = new Player(fig, { frames: build(), interval: 1500, apply: (f, i, instant) => { look = -1; draw(f, i, instant && !soft); board.follow(f.end ? W : X(Math.max(0, f.d)), instant); } });
     const T = tools(ui);
-    T.toggle("Find the best", [["1", "1"], ["2", "2"], ["3", "3"]], "2", (k) => { K = +k; soft = true; player.setFrames(build()); soft = false; if (!reduced.matches) player.play(); });
+    T.toggle("Top k", [["1", "1"], ["2", "2"], ["3", "3"]], "2", (k) => { K = +k; soft = true; player.setFrames(build()); soft = false; if (!reduced.matches) player.play(); });
     board.pick((k) => { const f = player.frames[player.i]; if (f.end && k[0] === "c") { look = +k.slice(1); draw(f, player.i, false); } });
     player.playWhenVisible();
   });
@@ -543,7 +543,7 @@
   /* ------------------------------------------------- varint and Stream VByte */
   register("varint", (fig) => {
     const W = 872, H = 398, X0 = 92, YI = 28, YG = 74, YB = 146, YC = 222, YM = 320, BP = 22, MP = 38.6, TONE = ["is-c5", "is-c2", "is-c3", "is-c6", "is-c1"];
-    const ui = frame(fig, { title: "A posting list in fewer bytes" });
+    const ui = frame(fig, { title: "Gap encoding: Varint vs. Stream VByte" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const hex = (x) => x.toString(16).toUpperCase().padStart(2, "0"), raw = (v) => range(4, (b) => Math.floor(v / 256 ** b) % 256);
     let ids = [3, 130, 134, 600, 17000], format = "varint", gaps, coded, svb, soft = false;
@@ -573,7 +573,7 @@
         list.push({ k: `i${k}`, t: "cell", x: idX(k), y: YI, w: 110, h: 30, r: 8, s: comma(x), f: 14, c: `is-mono ${step === "ids" || (back && !off) ? TONE[k] : "is-c7"} ${back && !off ? "is-f" : ""}`, o: off ? 0.35 : step === "ids" || back ? 1 : 0.6, g: back && !off ? 0.3 : 0, delay: back ? wait(0.18 * k) : 0 });
         if (step === "ids") return;
         if (k && !off) list.push({ k: `a${k}`, t: "line", x: idX(k - 1) + 16, y: YI + 18, x2: gapX(k) - 30, y2: YG - 17, c: "is-c7", o: 0.7 }, { k: `o${k}`, t: "line", x: gapX(k) + 30, y: YG - 17, x2: idX(k) - 16, y2: YI + 19, head: 6, c: "is-c7", o: 0.7 });
-        list.push({ k: `g${k}`, t: "cell", x: gapX(k), y: YG, w: 106, h: 30, r: 8, s: `${k ? "+" : ""}${comma(gaps[k])}`, f: gaps[k] > 1e7 ? 12.5 : 14, c: `is-mono ${TONE[k]} ${now ? "is-f" : ""} ${sv ? "" : "is-pick"}`, o: off ? 0.35 : !sv && n >= 0 && k !== n && !back ? 0.65 : 1, start: [idX(k), YI, 110, 30], g: now ? 0.3 : 0, z: now ? 0.5 : 0, delay: step === "gaps" ? wait(0.1 * k) : 0, say: `gap ${gaps[k]}. Enter shows its bytes.` });
+        list.push({ k: `g${k}`, t: "cell", x: gapX(k), y: YG, w: 106, h: 30, r: 8, s: `${k ? "+" : ""}${comma(gaps[k])}`, f: gaps[k] > 1e7 ? 12.5 : 14, c: `is-mono ${TONE[k]} ${now ? "is-f" : ""} ${sv ? "" : "is-pick"}`, o: off ? 0.35 : !sv && n >= 0 && k !== n && !back ? 0.65 : 1, start: [idX(k), YI, 110, 30], g: now ? 0.3 : 0, z: now ? 0.5 : 0, delay: step === "gaps" ? wait(0.1 * k) : 0, say: `gap ${gaps[k]}. Press Enter to inspect its encoding.` });
       });
       // The memory. As 32-bit integers, five numbers take 20 bytes.
       name("nm", YM, "memory");
@@ -593,7 +593,7 @@
         if (split) bytes.forEach((x, j) => {
           const more = x >= 128;
           range(7).forEach((b) => list.push({ k: `c${at}-${j}-${b}`, t: "cell", x: codeX(j, b), y: YC, w: 19, h: 32, r: 5, s: bit(7 * j + b), f: 12.5, c: `is-mono ${TONE[at]} ${bit(7 * j + b) ? "is-f" : ""}`, start: [bitX(7 * j + b, true), YB], delay: wait(0.25 + 0.2 * j), g: 0 }));
-          list.push({ k: `f${at}-${j}`, t: "cell", x: codeX(j, 7), y: YC, w: 21, h: 32, r: 5, s: more ? 1 : 0, f: 13, c: `is-mono ${more ? "is-c0 is-f" : "is-c7"}`, start: [codeX(j, 7), YC - 34], delay: wait(0.55 + 0.2 * j), g: more && !last ? 0.3 : 0, z: 0.5 }, { k: `ft${at}-${j}`, t: "text", x: codeX(j, 7) - 9, y: YC + 32, s: more ? "1: more follows" : "0: the last byte", a: "start", c: more ? "is-c0" : "", f: 11.5, delay: wait(0.55 + 0.2 * j) });
+          list.push({ k: `f${at}-${j}`, t: "cell", x: codeX(j, 7), y: YC, w: 21, h: 32, r: 5, s: more ? 1 : 0, f: 13, c: `is-mono ${more ? "is-c0 is-f" : "is-c7"}`, start: [codeX(j, 7), YC - 34], delay: wait(0.55 + 0.2 * j), g: more && !last ? 0.3 : 0, z: 0.5 }, { k: `ft${at}-${j}`, t: "text", x: codeX(j, 7) - 9, y: YC + 32, s: more ? "1: continues" : "0: final byte", a: "start", c: more ? "is-c0" : "", f: 11.5, delay: wait(0.55 + 0.2 * j) });
         });
         // The finished bytes.
         let used = 0;
@@ -601,7 +601,7 @@
           if (k < n || (k === n && split) || last) { q.forEach((x, j) => list.push({ k: `v${k}-${j}`, t: "cell", x: memX(used + j), y: YM, w: 34, h: 32, r: 6, s: hex(x), f: 13, c: `is-mono ${TONE[k]} ${k === n ? "is-f" : ""}`, start: [codeX(j, 3), YC, 150, 32], delay: wait(k === n ? 0.95 + 0.2 * j : 0), g: k === n ? 0.3 : 0 })); label(`vl${k}`, used, used + q.length - 1, comma(gaps[k]), TONE[k]); }
           used += q.length;
         });
-        if (last) list.push({ k: "end", t: "text", x: memX(19) + 17, y: YM + 28, s: `${used} bytes rather than 20`, a: "end", c: "is-ok", f: 14 });
+        if (last) list.push({ k: "end", t: "text", x: memX(19) + 17, y: YM + 28, s: `${used} bytes vs. 20`, a: "end", c: "is-ok", f: 14 });
       } else {
         const L = { gaps: 0, length: 1, data: 2, mask: 3, lanes: 4, sum: 5 }[step], q = svb;
         name("nb", YB, "register"); name("nc", YC, L < 3 ? "lengths" : "shuffle", L > 0);
@@ -618,7 +618,7 @@
         if (L > 0) { list.push({ k: "ctl", t: "cell", x: memX(0), y: YM, w: 34, h: 32, r: 6, s: hex(q.control), f: 13, c: "is-mono is-c0 is-f", start: [laneX(1, 3.5), YC, 60, 30], delay: wait(L === 1 ? 0.55 : 0), g: L === 1 || L === 3 ? 0.3 : 0, z: L === 3 ? 0.6 : 0 }); label("cl", 0, 0, "control", "is-c0"); }
         if (L > 1) q.data.forEach((d, j) => list.push({ k: `d${d.k}-${d.b}`, t: "cell", x: memX(1 + j), y: YM, w: 34, h: 32, r: 6, s: hex(d.x), f: 13, c: `is-mono ${TONE[d.k]}`, start: [laneX(d.k, d.b), YB, 42, 34], hop: 10, delay: wait(L === 2 ? 0.07 * j : 0), g: 0 }));
         if (L > 2) q.data.forEach((_, j) => list.push({ k: `dj${j}`, t: "text", x: memX(1 + j), y: YM + 27, s: j, c: "is-code", f: 11.5 }));
-        if (L > 1) list.push({ k: "end", t: "text", x: memX(19) + 17, y: YM + 28, s: `${q.data.length + 1} bytes for four numbers`, a: "end", c: "is-ok", f: 14, delay: wait(L === 2 ? 0.5 : 0) });
+        if (L > 1) list.push({ k: "end", t: "text", x: memX(19) + 17, y: YM + 28, s: `${q.data.length + 1} bytes for 4 integers`, a: "end", c: "is-ok", f: 14, delay: wait(L === 2 ? 0.5 : 0) });
       }
       board.draw(list, instant);
 
@@ -627,25 +627,25 @@
     function say(f) {
       const { step, n = -1 } = f, v = gaps[n] || 0, q = coded[n] || [], digits = Math.floor(Math.log2(Math.max(1, v))) + 1, total = coded.reduce((a, c) => a + c.length, 0), first = coded.findIndex((c) => (c.length > 1) === (q.length > 1)) === n;
       if (format === "svb") return {
-        gaps: "Stream VByte codes four numbers at a time. These are the first four gaps as 32-bit integers, with the lowest byte first.",
-        length: "A number needs 1 to 4 bytes, which means that 2 bits are enough for its length. All four lengths fit into a single **control byte**.",
-        data: "Of the numbers themselves, only the necessary bytes are stored, without any flags. In the real format, all of the control bytes come first.",
-        mask: "To decode them, we load all of these bytes at once. The control byte selects a shuffle from a table, which says where every byte goes. A dash (–) stands for a zero.",
-        lanes: "A single `pshufb` moves all of the bytes to their places, without a loop and without a branch.",
-        sum: "A prefix sum in the register turns the gaps back into ids.",
+        gaps: "Stream VByte encodes four integers at a time. Here are the first four gaps as little-endian 32-bit integers.",
+        length: "Each gap needs 1–4 bytes, which fits in 2 bits; all four lengths pack into a single **control byte**.",
+        data: "Only the non-zero payload bytes are written, with no continuation bits. In practice, all control bytes live in a separate stream.",
+        mask: "Decoding loads the payload bytes together; the control byte indexes a 256-entry shuffle table mapping each output lane (– writes zero).",
+        lanes: "A single `pshufb` unpacks all four integers in parallel — completely loop- and branch-free.",
+        sum: "A SIMD prefix sum reconstructs the original document IDs from the decoded gaps.",
       }[step];
-      if (step === "ids") return "This word occurs in five documents. As 32-bit integers, their ids take up 20 bytes, many of which are zeros.";
-      if (step === "gaps") return "Since the ids are increasing, we can store the first one and then only the **gaps**. These numbers are smaller, although as 32-bit integers they still take up 20 bytes.";
-      if (step === "bits") return n ? `**${comma(v)}** has ${plural(digits, "binary digit")}, which is too many for a single byte.` : `**${comma(v)}** only has ${plural(digits, "binary digit")}. The other ${32 - digits} bits are zeros that we don't want to store.`;
-      if (step === "code" && q.length === 1) return first ? `Since **${comma(v)}** fits into 7 bits, a single byte is enough. Its highest bit, the flag, is 0.` : `**${comma(v)}** fits into a single byte as well.`;
-      if (step === "code") return first ? `We cut the bits into groups of 7 and begin with the lowest group. A flag of 1 says that another byte follows, which gives us ${q.length} bytes for **${comma(v)}**.` : `**${comma(v)}** takes up ${q.length} bytes. All of them have the flag 1 except for the last one.`;
-      return `The list now takes up ${total < 20 ? "only " : ""}**${plural(total, "byte")}** rather than 20. But since the length of a number is hidden in its flags, the decoder must look at one byte after another.`;
+      if (step === "ids") return "This term matches five documents. Stored as raw 32-bit integers, the IDs occupy 20 bytes, mostly leading zeros.";
+      if (step === "gaps") return "Because document IDs are strictly increasing, we store the first ID followed by **gaps** — smaller integers, though still 20 bytes as 32-bit words.";
+      if (step === "bits") return n ? `**${comma(v)}** requires ${plural(digits, "bit")}, more than a single 7-bit payload can hold.` : `**${comma(v)}** needs only ${plural(digits, "bit")}; the remaining ${32 - digits} leading zeros are wasted.`;
+      if (step === "code" && q.length === 1) return first ? `Because **${comma(v)}** fits in 7 bits, one byte suffices with continuation bit 0.` : `**${comma(v)}** also fits in a single byte.`;
+      if (step === "code") return first ? `We split the bits into 7-bit groups from least significant upwards; continuation bit 1 signals another byte, encoding **${comma(v)}** in ${q.length} bytes.` : `**${comma(v)}** encodes into ${q.length} bytes, with continuation bit 1 on all but the last.`;
+      return `The posting list now occupies ${total < 20 ? "just " : ""}**${plural(total, "byte")}** instead of 20. Because lengths are embedded in continuation bits, however, decoding must proceed byte by byte.`;
     }
 
     const player = new Player(fig, { frames: build(), interval: 2100, say: (f) => say(f), apply: (f, i, instant) => { draw(f, i, instant && !soft); board.follow(f.step === "bits" ? W : 0, instant); } });
     const T = tools(ui);
     T.toggle("Format", [["varint", "Varint"], ["svb", "Stream VByte"]], format, (k) => { format = k; soft = true; player.setFrames(build()); soft = false; if (!reduced.matches) player.play(); });
-    T.text("Document ids", { value: ids.join(" "), max: 46, width: 17, clean: (v) => v.replace(/[^0-9 ]/g, "") }, (v) => {
+    T.text("Document IDs", { value: ids.join(" "), max: 46, width: 17, clean: (v) => v.replace(/[^0-9 ]/g, "") }, (v) => {
       const list = [...new Set((v.match(/\d+/g) || []).slice(0, 5).map((x) => Math.min(2 ** 28 - 1, +x)))].sort((p, q) => p - q);
       while (list.length < 5) list.push((list.length ? list[list.length - 1] : 0) + 5);
       ids = list;
@@ -662,7 +662,7 @@
     const KIND = [["array", "is-c5"], ["bitmap", "is-c1"], ["run", "is-c3"]];
     // The chunks of a set: the root of the share of values, and the length of a run as a power of 10. The sliders use the same two numbers.
     const CHUNKS = [[0.1, 0], [0.25, 0], [0.63, 0], [0.63, 3.3], [0.175, 1], [0.995, 0], [0, 0], [0.41, 0]].map(([share, long]) => ({ share, long }));
-    const ui = frame(fig, { title: "The smallest container for every chunk" });
+    const ui = frame(fig, { title: "Roaring bitmap containers per 16-bit chunk" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const cloud = new Points(board, [FX, FY, FW, FH], { palette: ["var(--vz-c5)", "var(--vz-c1)", "var(--vz-c3)", "transparent"], size: 1.9, arc: 0.05 });
     const show = facts(ui.stage);
@@ -704,31 +704,31 @@
     function draw(k, instant, time) {
       const q = CHUNKS[k], list = [{ k: "field", t: "area", x: FX - 3, y: FY - 3, w: FW + 6, h: FH + 6, r: 6 }];
       CHUNKS.forEach((p, i) => list.push({ k: `c${i}`, t: "cell", x: 57 + i * 108.3, y: 24, w: 100, h: 32, r: 8, s: `chunk ${i}`, f: 13, c: `is-pick ${p.best < 0 ? (i === k ? "is-c7" : "is-ghost") : KIND[p.best][1]} ${i === k ? "is-f" : ""}`, g: i === k ? 0.3 : 0, z: i === k ? 0.5 : 0, say: `chunk ${i}, ${p.best < 0 ? "empty" : KIND[p.best][0]}, ${size(p.size)}` }, { k: `cu${i}`, t: "text", x: 57 + i * 108.3, y: 52, s: p.best < 0 ? "no container" : `${KIND[p.best][0]}, ${size(p.size)}`, f: 11.5, c: i === k ? "is-strong" : "" }));
-      list.push({ k: "line", t: "text", x: FX + FW, y: FY + FH + 14, s: `each line is ${COLS} of the 65,536 values`, a: "end", c: "is-tick" });
+      list.push({ k: "line", t: "text", x: FX + FW, y: FY + FH + 14, s: `each row shows ${COLS} of 65,536 values`, a: "end", c: "is-tick" });
       list.push({ k: "kb", t: "line", x: BX + KB8, y: YB[0] - 16, x2: BX + KB8, y2: YB[2] + 14, c: "is-dash is-c1" }, { k: "kbt", t: "text", x: BX + KB8, y: YB[0] - 24, s: "8 KB", c: "is-tick is-c1" });
       KIND.forEach(([name, tone], j) => {
         const bytes = q.bytes[j], over = bytes > 16384, w = Math.max(2, Math.min(2 * KB8, bytes / 8192 * KB8)), win = j === q.best, end = BX + (over ? w + 26 : Math.max(w, 0));
         list.push({ k: `n${j}`, t: "text", x: BX - 12, y: YB[j], s: name, a: "end", c: win ? "is-strong" : "" });
         list.push({ k: `b${j}`, t: "cell", x: BX + w / 2, y: YB[j], w, h: 19, r: Math.min(5, w / 2), c: `${tone} ${win ? "is-f" : ""}`, o: q.best < 0 ? 0.25 : win ? 1 : 0.7, g: win ? 0.3 : 0, z: win ? 0.4 : 0 });
         if (over) [0, 1].forEach((p) => list.push({ k: `o${j}-${p}`, t: "cell", x: BX + w + 8 + 11 * p, y: YB[j], w: 8 - 3 * p, h: 19, r: 2, c: tone, o: 0.6 - 0.25 * p, g: 0 }));
-        const why = [q.count > 4096 ? "2 bytes each, but at most 4096 values" : "2 bytes for each value", "1024 words of 64 bits", `4 bytes for each of ${plural(q.runs, "run")}`][j], at = Math.max(end + 12, bytes < 8192 && bytes > 8192 - 3600 ? BX + KB8 + 12 : 0, bytes < 8192 && end + 12 > BX + KB8 - 210 ? BX + KB8 + 12 : 0);
+        const why = [q.count > 4096 ? "2 B/value (capped at 4096)" : "2 bytes per value", "1024 × 64-bit words", `4 bytes × ${plural(q.runs, "run")}`][j], at = Math.max(end + 12, bytes < 8192 && bytes > 8192 - 3600 ? BX + KB8 + 12 : 0, bytes < 8192 && end + 12 > BX + KB8 - 210 ? BX + KB8 + 12 : 0);
         list.push({ k: `s${j}`, t: "text", x: at, y: YB[j], s: size(bytes), a: "start", c: `is-num ${win ? "is-ok" : ""}`, f: 13 }, { k: `w${j}`, t: "text", x: at + letters(size(bytes), 13) + 12, y: YB[j], s: why, a: "start" });
       });
       board.draw(list, instant);
       points(q, instant ? 0 : time);
 
       const n = CHUNKS.reduce((a, p) => a + p.count, 0), sum = CHUNKS.reduce((a, p) => a + p.size, 0);
-      show([["values in the whole set", comma(n)], ["as 32-bit integers", size(4 * n)], ["in containers", size(sum), "is-ok"]]);
+      show([["total values", comma(n)], ["32-bit array", size(4 * n)], ["Roaring containers", size(sum), "is-ok"]]);
       ui.setCaption(say(k));
     }
     function say(k) {
       const q = CHUNKS[k], holes = U - q.count;
-      return (k ? "" : "A set is divided into chunks of 65,536 values, and every chunk gets a container of its own. ") + (q.best < 0 ? "This chunk contains no values at all and doesn't get a container."
-        : q.count === 4096 && q.best < 2 && q.runs > 2048 ? "With 4096 values, an array takes up 8 KB, which is as much as a bitmap. An array therefore never contains more values than this."
-        : q.best === 0 ? `This one only contains **${plural(q.count, "value")}**, for which an array with 2 bytes per value is the smallest.`
-        : q.best === 1 ? `The **${comma(q.count)} values** are spread all over the chunk. A bitmap has a bit for every possible value and always takes up 8 KB.`
-        : holes < 4000 && q.runs > 20 ? `Almost all of the values are here. The ${comma(holes)} missing ones divide them into **${plural(q.runs, "run")}**, for which we only store the start and the length.`
-        : `The **${plural(q.count, "value")}** form ${q.runs > 1 ? `only **${comma(q.runs)} runs**` : "a **single run**"}. No matter how long a run is, we only store its start and its length.`);
+      return (k ? "" : "A 32-bit set is partitioned into chunks of 65,536 values, each choosing its most compact container. ") + (q.best < 0 ? "This chunk is empty and allocates no container."
+        : q.count === 4096 && q.best < 2 && q.runs > 2048 ? "At 4,096 values, a sorted 16-bit array reaches 8 KB — the exact size of a bitmap — so arrays never exceed 4,096 elements."
+        : q.best === 0 ? `With only **${plural(q.count, "value")}**, a sorted array at 2 bytes per entry is most compact.`
+        : q.best === 1 ? `The **${comma(q.count)} values** are scattered across the chunk; a 65,536-bit bitmap always occupies a fixed 8 KB.`
+        : holes < 4000 && q.runs > 20 ? `Nearly all values are present: the ${comma(holes)} gaps split them into **${plural(q.runs, "run")}**, each stored as a (start, length) pair.`
+        : `The **${plural(q.count, "value")}** coalesce into ${q.runs > 1 ? `just **${comma(q.runs)} runs**` : "a **single run**"}; each run costs only 4 bytes regardless of length.`);
     }
 
     let last = 0, count = null, length = null;
@@ -741,7 +741,7 @@
       if (!last) last = requestAnimationFrame(() => { last = 0; measure(CHUNKS[k], k); draw(k, false, 0.7); });
     };
     count = T.slider("Values", { min: 0, max: 1, step: 0.005, value: CHUNKS[0].share, format: (v) => comma(Math.round(v * v * U)) }, change((q, v) => { q.share = +v; }));
-    length = T.slider("Length of a run", { min: 0, max: 3.6, step: 0.05, value: 0, format: (v) => (v < 0.05 ? "random" : `≈ ${comma(Math.round(10 ** v))}`) }, change((q, v) => { q.long = +v; }));
+    length = T.slider("Run length", { min: 0, max: 3.6, step: 0.05, value: 0, format: (v) => (v < 0.05 ? "random" : `≈ ${comma(Math.round(10 ** v))}`) }, change((q, v) => { q.long = +v; }));
     board.pick((k) => { player.pause(); player.go(+k.slice(1)); });
     player.playWhenVisible();
   });
@@ -772,7 +772,7 @@
   register("random-surfer", (fig) => {
     const W = 872, H = 408, N = WEB.name.length, M = 10000, CORE = 14, R = 104, BX = 676, BW = 124, turn = 2.399963;
     const STEPS = { one: [...range(11), 20, 50, 100, 200, 500, 1000, 2000, 5000, M], many: [...range(9), 10, 14, 20, 35, 60, 100] };
-    const ui = frame(fig, { title: "A random surfer on ten pages" });
+    const ui = frame(fig, { title: "PageRank as a random surfer" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const cloud = new Points(board, [0, 0, W, H], { palette: ["var(--vz-c0)", "var(--vz-c5)", "transparent", "var(--fg)", "var(--vz-c7)"], size: 1.9, arc: 0.16 });
     const show = facts(ui.stage);
@@ -847,42 +847,42 @@
         list.push({ k: `t${v}`, t: "path", d: circle(px, py, ring(exact[v]) + 2), c: "is-dash", o: 0.8 });
       });
       list.push(...webLinks(radius, (u, v) => (`${u}-${v}` === last ? { c: "is-c5 is-bold is-flow", o: 1 } : null)));
-      WEB.at.forEach(([px, py], v) => list.push({ k: `p${v}`, t: "cell", x: px, y: py, w: 25, h: 25, r: 12.5, s: WEB.name[v], f: 13, c: `is-pick ${one && v === at ? "is-cur is-f" : "is-c7"}`, g: one && v === at ? 0.3 : 0, say: `page ${WEB.name[v]}. Enter starts here.` }));
+      WEB.at.forEach(([px, py], v) => list.push({ k: `p${v}`, t: "cell", x: px, y: py, w: 25, h: 25, r: 12.5, s: WEB.name[v], f: 13, c: `is-pick ${one && v === at ? "is-cur is-f" : "is-c7"}`, g: one && v === at ? 0.3 : 0, say: `page ${WEB.name[v]}. Press Enter to start here.` }));
 
       // The same shares as bars, and a mark for the PageRank.
-      list.push({ k: "bt", t: "text", x: BX - 24, y: 16, s: one ? "time on the page" : "surfers on the page", a: "start" }, { k: "bl", t: "cell", x: 800, y: 16, w: 3, h: 15, r: 1.5, c: "is-c7 is-f", g: 0 }, { k: "bm", t: "text", x: W - 4, y: 16, s: "PageRank", a: "end" });
+      list.push({ k: "bt", t: "text", x: BX - 24, y: 16, s: one ? "visit share" : "surfer share", a: "start" }, { k: "bl", t: "cell", x: 800, y: 16, w: 3, h: 15, r: 1.5, c: "is-c7 is-f", g: 0 }, { k: "bm", t: "text", x: W - 4, y: 16, s: "PageRank", a: "end" });
       WEB.name.forEach((name, v) => {
         const by = 44 + 32 * v, w = Math.max(1.5, Math.min(1, share[v] / top) * BW), m = BX + (exact[v] / top) * BW;
         list.push({ k: `bn${v}`, t: "text", x: BX - 24, y: by, s: name, a: "start", c: "is-strong" }, { k: `bg${v}`, t: "cell", x: BX + BW / 2, y: by, w: BW, h: 18, r: 5, c: "is-slot bd-flat" });
         list.push({ k: `b${v}`, t: "cell", x: BX + w / 2, y: by, w, h: 18, r: Math.min(5, w / 2), c: "is-c5 is-f", o: share[v] ? 1 : 0, g: one && v === at ? 0.3 : 0 }, { k: `m${v}`, t: "cell", x: m, y: by, w: 3, h: 24, r: 1.5, c: "is-c7 is-f", g: 0 });
         list.push({ k: `v${v}`, t: "text", x: W - 4, y: by, s: whole ? `${(100 * share[v]).toFixed(1)} %` : "–", a: "end", c: "is-num", f: 12.5 });
       });
-      [["is-c5", "came along a link"], ["is-c0", "came by a jump"], ["", "size by the PageRank"]].forEach(([tone, s], j) => list.push(tone ? { k: `k${j}`, t: "dot", x: BX + 6, y: 364 + 17 * j, r: 4.5, c: `${tone} is-f`, g: 0 } : { k: `k${j}`, t: "path", d: circle(BX + 6, 364 + 17 * j, 6), c: "is-dash", o: 0.9 }, { k: `kt${j}`, t: "text", x: BX + 20, y: 364 + 17 * j, s, a: "start" }));
+      [["is-c5", "followed a link"], ["is-c0", "random teleport"], ["", "exact PageRank area"]].forEach(([tone, s], j) => list.push(tone ? { k: `k${j}`, t: "dot", x: BX + 6, y: 364 + 17 * j, r: 4.5, c: `${tone} is-f`, g: 0 } : { k: `k${j}`, t: "path", d: circle(BX + 6, 364 + 17 * j, 6), c: "is-dash", o: 0.9 }, { k: `kt${j}`, t: "text", x: BX + 20, y: 364 + 17 * j, s, a: "start" }));
       board.draw(list, instant);
 
       const off = share.reduce((a, v, i) => a + Math.abs(v - exact[i]), 0);
-      show([["steps", comma(n), "is-cur"], ["total difference to the PageRank", whole ? `${(100 * off).toFixed(1)} %` : "–"]]);
+      show([["steps", comma(n), "is-cur"], ["L1 error vs. PageRank", whole ? `${(100 * off).toFixed(1)}%` : "–"]]);
       ui.setCaption(say(f));
     }
     // One surfer: the jumps are told one by one, the links only once.
     function say({ n, i }) {
       if (mode === "one") {
-        if (!n) return `We follow a surfer who starts on page **${WEB.name[from]}**. With probability **${d.toFixed(2)}**, the next step takes a random link of the page. Otherwise, the surfer jumps to a random page.`;
+        if (!n) return `A random surfer starts at page **${WEB.name[from]}**. With probability **${d.toFixed(2)}**, the surfer follows a uniform outgoing link; otherwise, it teleports to a uniform random page.`;
         const last = walk.page[n - 1], here = WEB.name[walk.page[n]];
-        if (n <= 10 && walk.link[n]) return walk.link.slice(1, n).includes(1) ? "The surfer follows one link after another." : `The surfer follows a link to **${here}** and leaves a point on this page.`;
-        if (n <= 10) return WEB.out[last].length ? `The surfer gets bored on ${WEB.name[last]} and **jumps** to a random page, which is ${here} this time.` : `Since ${WEB.name[last]} has no links, the surfer must **jump** to a random page.`;
-        if (n === 20) return "The size of a page now shows how much time the surfer has spent on it. The dashed circles are the sizes that follow from the PageRank.";
-        if (d === 1 && n >= 500) return "G and H only link to each other. Without any jumps, the surfer never gets out again.";
-        if (n < M) return d === 0 ? "The surfer never follows a link, and the shares of all pages become more and more similar." : "With more steps, the shares get closer to the PageRank. But this doesn't happen steadily: since the steps are random, the difference sometimes grows again.";
-        return `After **${comma(n)} steps**, the shares are still ${(100 * gap(n)).toFixed(1)} % away from the PageRank. For a difference ten times smaller, we'd need about a hundred times as many steps.`;
+        if (n <= 10 && walk.link[n]) return walk.link.slice(1, n).includes(1) ? "The surfer follows another outgoing link." : `The surfer follows a link to **${here}**, marking a visit there.`;
+        if (n <= 10) return WEB.out[last].length ? `At ${WEB.name[last]}, the surfer **teleports** to a random page — landing on ${here}.` : `Page ${WEB.name[last]} is a dangling node (no outgoing links), forcing a random **teleport**.`;
+        if (n === 20) return "Each page's area now reflects its empirical visit share; dashed circles mark exact PageRank.";
+        if (d === 1 && n >= 500) return "Pages G and H form a spider trap linking only to each other; without teleportation, the surfer never escapes.";
+        if (n < M) return d === 0 ? "With d = 0, links are ignored and all pages converge towards uniform share." : "Empirical visit shares gradually approach PageRank, though random fluctuations cause the error to wander up and down.";
+        return `After **${comma(n)} steps**, total L1 error is still ${(100 * gap(n)).toFixed(1)}%. Reducing Monte Carlo error by 10× requires roughly 100× more steps.`;
       }
       const links = walk[i].link.reduce((a, v) => a + v, 0);
-      if (!n) return all ? `All of the **10,000 surfers** start on page ${WEB.name[from]}.` : "Now **10,000 surfers** walk at the same time. At the start, there are 1000 of them on every page.";
-      if (n === 1) return !links ? `${all && from === 5 ? "F has no links, which means that all" : "All"} of the surfers **jump** to a random page.` : links === M ? "All of the surfers follow a link." : `In the first step, **${comma(links)}** of the surfers follow a link, while the others jump to a random page.`;
-      if (d === 0) return "Nobody follows a link. The links therefore don't matter, and every page gets the same share.";
-      if (n < 10) return "A page grows if more surfers arrive than leave. Only two links lead to A, but one of them is the only link of C, where many of the surfers are.";
-      if (d === 1) return "Nobody gets bored any more. Since G and H only link to each other, the surfers who get there never leave, and in the end almost all of them are there.";
-      return "All of the surfers are still moving, but on every page as many arrive as leave. The shares hardly change any more: they are the **PageRank**.";
+      if (!n) return all ? `All **10,000 surfers** begin on page ${WEB.name[from]}.` : "Now **10,000 surfers** walk concurrently, starting with 1,000 on each page.";
+      if (n === 1) return !links ? `${all && from === 5 ? "F is a dangling node, so all" : "All"} surfers **teleport** to a random page.` : links === M ? "All surfers follow outgoing links." : `In step 1, **${comma(links)}** surfers follow links while the rest teleport uniformly.`;
+      if (d === 0) return "With d = 0, links are ignored and the distribution stays uniform.";
+      if (n < 10) return "A page's share grows whenever inflow exceeds outflow. A receives only two links, but one is the sole outgoing link from heavily visited C.";
+      if (d === 1) return "Without teleportation, surfers entering the G–H trap never escape, draining rank from the rest of the graph.";
+      return "Surfers keep moving, yet inflow matches outflow at every page. This stationary distribution is **PageRank**.";
     }
 
     let wait = 0;
@@ -890,7 +890,7 @@
     const again = (keep) => { const at = keep ? player.i : 0; frames = build(); soft = true; player.i = Math.min(at, frames.length - 1); player.setFrames(frames, keep); soft = false; if (!keep && !reduced.matches) player.play(); };
     const T = tools(ui);
     T.toggle("Surfers", [["one", "1"], ["many", "10,000"]], mode, (k) => { mode = k; all = false; from = 0; again(); });
-    T.slider("Follow a link with probability", { min: 0, max: 1, step: 0.01, value: d, format: (v) => (+v).toFixed(2) }, (v) => { d = +v; if (!wait) wait = requestAnimationFrame(() => { wait = 0; again(true); }); });
+    T.slider("Damping factor d", { min: 0, max: 1, step: 0.01, value: d, format: (v) => (+v).toFixed(2) }, (v) => { d = +v; if (!wait) wait = requestAnimationFrame(() => { wait = 0; again(true); }); });
     board.pick((k) => { from = +k.slice(1); all = true; again(); });
     player.playWhenVisible();
   });
@@ -901,7 +901,7 @@
     const at = WEB.at.map(([x, y]) => [8 + 0.94 * x, y - 10]), area = (p) => R * Math.sqrt(Math.max(0, p));
     // The rank of a page stands beside it, where no link is in the way: above, below or at the right. The jumps have a place of their own.
     const SIDE = [[0, -1], [0, -1], [0, 1], [1, 0], [0, 1], [0, 1], [0, 1], [0, -1], [0, 1], [0, 1]], POOL = [452, 354];
-    const ui = frame(fig, { title: "The ranks after every step" });
+    const ui = frame(fig, { title: "PageRank via power iteration" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let d = 0.85, run, sel = -1, soft = false;
@@ -955,7 +955,7 @@
         const r = area(N * base), h = 2 * Math.min(50, r), w = h + Math.max(0, (Math.PI * (r * r - 2500)) / h), x = POOL[0] + (w - h) / 50, y = POOL[1], big = r > 44, word = (k, dy, s, f) => list.push({ k, t: "cell", x, y: y + dy, w: 74, h: 18, r: 4, s, f, c: "is-bare is-f", delay: wait(0.55), g: 0 });
         list.push({ k: "pool", t: "cell", x, y, w, h, r: h / 2, c: "is-c0 is-f", start: [...POOL, 4, 4], delay: wait(0.4), g: 0.3 });
         word("poolv", big ? -9 : 0, (N * base).toFixed(3), 14);
-        if (big) word("poolt", 10, "for all pages", 11.5); else list.push({ k: "pools", t: "text", x: x + w / 2 + 9, y, s: "for all pages", a: "start", delay: wait(0.4) });
+        if (big) word("poolt", 10, "teleport pool", 11.5); else list.push({ k: "pools", t: "text", x: x + w / 2 + 9, y, s: "teleport pool", a: "start", delay: wait(0.4) });
       }
       at.forEach(([px, py], v) => {
         if (send) { list.push({ k: `e${v}`, t: "cell", x: px, y: py, w: 24, h: 24, r: 12, s: WEB.name[v], f: 13, c: "is-slot bd-flat" }); return; }
@@ -963,7 +963,7 @@
         const r = radius[v], inner = k ? r * Math.sqrt(Math.max(0, 1 - base / x[v])) : r, o = pale(v) ? 0.35 : 1, plain = inner < 3, w = 2 * (plain || pale(v) ? r : inner), late = k ? wait(0.45) : 0, far = Math.max(r, k ? area(old[v]) + 3 : 0);
         if (k) list.push({ k: `o${v}`, t: "path", d: circle(px, py, Math.max(12, area(old[v])) + 2.5), c: "is-dash", o: 0.9 });
         if (k && !pale(v)) list.push({ k: `j${v}-${k}`, t: "cell", x: px, y: py, w: 2 * r, h: 2 * r, r, c: "is-c0 is-f bd-flat", o, start: [px, py, 24, 24], delay: late, g: 0 });
-        list.push({ k: `d${v}-${k}`, t: "cell", x: px, y: py, w, h: w, r: w / 2, s: WEB.name[v], f: 14, c: `is-pick is-f ${!k ? "is-c7" : plain ? "is-c0" : "is-c5"}`, o, start: k ? [px, py, 20, 20] : null, delay: late, g: v === sel ? 0.3 : 0, say: `page ${WEB.name[v]}, rank ${x[v].toFixed(3)}. Enter shows where it comes from.` });
+        list.push({ k: `d${v}-${k}`, t: "cell", x: px, y: py, w, h: w, r: w / 2, s: WEB.name[v], f: 14, c: `is-pick is-f ${!k ? "is-c7" : plain ? "is-c0" : "is-c5"}`, o, start: k ? [px, py, 20, 20] : null, delay: late, g: v === sel ? 0.3 : 0, say: `page ${WEB.name[v]}, rank ${x[v].toFixed(3)}. Press Enter to inspect inflows.` });
         list.push({ k: `v${v}`, t: "text", x: px + SIDE[v][0] * (far + 8), y: py + SIDE[v][1] * (far + 11), s: x[v].toFixed(3), a: SIDE[v][0] ? "start" : "middle", c: "is-num", f: 12, o, ...(k && !instant ? { from: +old[v].toFixed(3), time: 0.7, ease: "out" } : {}) });
       });
 
@@ -988,20 +988,20 @@
       board.draw(list, instant);
 
       const factor = k > 1 ? run.change[k] / run.change[k - 1] : 0;
-      show([["step", send ? 1 : k, "is-cur"], ["change", k && !send ? code(run.change[k]) : "–"], ["compared with the step before", factor ? `× ${factor.toFixed(2)}` : "–"]]);
+      show([["iteration", send ? 1 : k, "is-cur"], ["L1 change", k && !send ? code(run.change[k]) : "–"], ["ratio to previous", factor ? `× ${factor.toFixed(2)}` : "–"]]);
       if (sel >= 0 && !send) {
         const from = range(N).filter((u) => WEB.out[u].includes(sel)), names = from.map((u) => `${((d * old[u]) / WEB.out[u].length).toFixed(3)} from ${WEB.name[u]}`);
-        ui.setCaption(k ? `Page **${WEB.name[sel]}** has received ${andList([...names, `${base.toFixed(3)} from the jumps`])}. This adds up to about **${x[sel].toFixed(3)}**.` : `Page **${WEB.name[sel]}** starts with the rank 0.1, like all of the other pages.`);
+        ui.setCaption(k ? `Page **${WEB.name[sel]}** receives ${andList([...names, `${base.toFixed(3)} from teleportation`])}, summing to **${x[sel].toFixed(3)}**.` : `Page **${WEB.name[sel]}** starts at uniform rank 0.1.`);
         return;
       }
       ui.setCaption(say(f));
     }
     function say({ k, send, end }) {
-      if (!k) return "We start with the same rank for every page, **0.1**. The area of a page shows its rank.";
-      if (send) return `Every page sends **${Math.round(100 * d)} %** of its rank along its links, in equal parts. The rest is spread over all of the pages, and so is the rank of F, which has no links.`;
-      if (k === 1) return "What arrives is the new rank, with the part from the jumps as an orange rim. The differences to the old ranks (dashed) add up to the **change**.";
-      if (end) return run.steps > LAST ? `After ${LAST} steps, the change is still ${small(run.change[k])}. With d = ${d.toFixed(2)}, it takes **${comma(run.steps)} steps** to get below 10⁻⁹.` : `After **${k} steps**, the change is below 10⁻⁹, and we stop. According to the bound log ε / log d, it could have taken ${Math.ceil(Math.log(EPS) / Math.log(d))} steps.`;
-      return k < 9 ? "Every further step does the same with the new ranks. The pages soon stop growing and shrinking." : `The pages look the same after every step. In the chart, however, the change is still getting smaller, by a factor of about ${d.toFixed(2)} per step.`;
+      if (!k) return "Power iteration starts with uniform rank **0.1** on every page; circle area represents rank.";
+      if (send) return `Each page splits **${Math.round(100 * d)}%** of its rank equally across its outgoing links; the rest — plus all rank from dangling node F — enters the shared teleport pool.`;
+      if (k === 1) return "Incoming rank forms the new vector, with teleportation shown as the orange rim. Summing absolute differences from the old ranks (dashed) gives the L1 **change**.";
+      if (end) return run.steps > LAST ? `After ${LAST} iterations, the L1 change is still ${small(run.change[k])}; at d = ${d.toFixed(2)}, reaching 10⁻⁹ requires **${comma(run.steps)} iterations**.` : `After **${k} iterations**, the L1 change drops below 10⁻⁹ and we converge (against the worst-case bound log ε / log d = ${Math.ceil(Math.log(EPS) / Math.log(d))}).`;
+      return k < 9 ? "Each subsequent iteration applies the same update; page ranks quickly stabilise visually." : `Although the circles appear stationary, the log plot shows L1 error decaying steadily by a factor of roughly ${d.toFixed(2)} per iteration.`;
     }
 
     let wait = 0;
@@ -1019,7 +1019,7 @@
   register("push-pull", (fig) => {
     const W = 872, H = 420, N = 12, PITCH = 33, LEFT = [28, 468], XT = 72, YT = 300, GLASS = 60, TONE = ["is-c5", "is-c0", "is-c2", "is-c1"], NAME = [..."ABCDEFGHIJKL"];
     const OUT = [[6, 11], [3, 5, 7], [3, 5, 8], [5, 8], [2, 8, 11], [3, 9, 10], [7, 8], [3, 6], [0, 1, 4], [0, 3, 8], [0, 3], [3, 6]], INTO = range(N, (v) => range(N).filter((u) => OUT[u].includes(v)));
-    const ui = frame(fig, { title: "Push and pull with several threads" });
+    const ui = frame(fig, { title: "Parallel PageRank: push vs. pull" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let threads = 2, sel = -1, soft = false;
@@ -1079,7 +1079,7 @@
             level -= tall;
           });
           text(`ny${side}-${i}`, X(i), YT + GLASS + 13, name, race || here ? "is-strong" : "", { f: 12.5 });
-          top.push({ k: `h${side}-${i}`, t: "area", x: X(i) - 16, y: YT - 2, w: 32, h: GLASS + 24, r: 5, c: "is-line is-soft is-pick", say: `page ${name}, ${plural(INTO[i].length, "link")} lead to it. Enter shows them.` });
+          top.push({ k: `h${side}-${i}`, t: "area", x: X(i) - 16, y: YT - 2, w: 32, h: GLASS + 24, r: 5, c: "is-line is-soft is-pick", say: `page ${name}, ${plural(INTO[i].length, "in-link")}. Press Enter to highlight.` });
         });
         list.push(...pieces);
       });
@@ -1087,10 +1087,10 @@
       if (hits.length) text("zl", LEFT[0] - 6, YT + GLASS + 34, "lost", "is-bad", { a: "end", f: 11.5 });
       board.draw([...list, ...top], instant);
 
-      show([["steps", `${Math.max(0, Math.min(n, f.s + 1))} of ${n}`, "is-cur"], ["additions lost with push", hits.length, hits.length ? "is-bad" : ""], ["sum of y with push", f.end ? (1 - gone).toFixed(3) : "–", f.end ? (gone ? "is-bad" : "is-ok") : ""], ["with pull", f.end ? "1.000" : "–", f.end ? "is-ok" : ""]]);
+      show([["steps", `${Math.max(0, Math.min(n, f.s + 1))} of ${n}`, "is-cur"], ["lost push updates", hits.length, hits.length ? "is-bad" : ""], ["push rank sum", f.end ? (1 - gone).toFixed(3) : "–", f.end ? (gone ? "is-bad" : "is-ok") : ""], ["pull rank sum", f.end ? "1.000" : "–", f.end ? "is-ok" : ""]]);
       if (focus) {
         const by = range(threads, (t) => INTO[sel].filter((u) => who(u) === t).length), writers = by.filter((c) => c).length;
-        ui.setCaption(`${INTO[sel].length === 1 ? "One link leads" : `${INTO[sel].length} links lead`} to **${NAME[sel]}**. ${threads === 1 ? "With a single thread, it hardly matters which direction we take." : `With push, ${writers > 1 ? `**${writers} threads** write to this page` : `only thread ${by.findIndex((c) => c) + 1} writes to this page, which is mere luck`}. With pull, it's always thread ${who(sel) + 1}, no matter where the links come from.`}`);
+        ui.setCaption(`${INTO[sel].length === 1 ? "One in-link reaches" : `${INTO[sel].length} in-links reach`} **${NAME[sel]}**. ${threads === 1 ? "With one thread, push and pull produce identical sums." : `Under push, ${writers > 1 ? `**${writers} threads** write concurrently to this entry` : `only thread ${by.findIndex((c) => c) + 1} happens to write here`}; under pull, only owning thread ${who(sel) + 1} ever writes to it.`}`);
         return;
       }
       ui.setCaption(say(f));
@@ -1098,12 +1098,12 @@
     // The first race gets a longer caption than the others.
     function say(f) {
       const at = (key) => step(+key.split("-")[0]), hits = [...lost].filter((key) => at(key) <= f.s), now = hits.filter((key) => at(key) === f.s), pages = andList([...new Set(now.map((key) => +key.split("-")[1]))].map((v) => `**${NAME[v]}**`));
-      if (f.s < 0) return "The old ranks x are at the top and the new ranks y at the bottom. With **push**, a thread sends the rank of a page along its links. With **pull**, it collects what arrives at a page.";
-      if (threads === 1) return f.end ? "A single thread never loses anything. Push reads x in order and writes all over y, while pull reads all over x and writes y in order." : "With push, the thread spreads the rank of one page over other pages. With pull, it adds up what one page receives.";
-      if (f.end) return `In this run, push has lost ${plural(hits.length, "addition")}, and the ranks only add up to **${(1 - hits.reduce((a, key) => a + part(+key.split("-")[0]), 0)).toFixed(2)}**. With pull, every page is written by a single thread. We can't lose anything, even without atomics.`;
-      if (!now.length) return "With push, the threads happen to write to different pages this time. With pull, they always do.";
-      const more = now.length > 1 ? "additions are" : "addition is", who = threads === 2 ? "both threads" : "several threads";
-      return hits.length === now.length ? `With push, ${who} add to ${pages} at the same moment. This is a **data race**, and ${now.length > 1 ? "some of the additions are" : "one of the additions is"} lost. With pull, a thread only writes to its own pages.` : `Again, ${who} add to ${pages} at the same moment, and ${now.length > 1 ? "some" : "one"} ${more} lost.`;
+      if (f.s < 0) return "Old ranks x sit at the top and new ranks y at the bottom. **Push** scatters each page's rank along outgoing links; **pull** gathers incoming contributions for each target page.";
+      if (threads === 1) return f.end ? "With one thread, no updates are lost. Push reads x sequentially and scatters writes across y; pull gathers from x and writes y sequentially." : "Push scatters one page's rank to its out-neighbours; pull sums all incoming contributions to one page.";
+      if (f.end) return `Push lost ${plural(hits.length, "update")} to races, leaving total rank at **${(1 - hits.reduce((a, key) => a + part(+key.split("-")[0]), 0)).toFixed(2)}**. Under pull, each entry of y has a single writer, guaranteeing race-free results without atomics.`;
+      if (!now.length) return "In this step, push threads happen to target distinct entries of y; pull guarantees disjoint writes on every step.";
+      const more = now.length > 1 ? "updates are" : "update is", who = threads === 2 ? "both threads" : "several threads";
+      return hits.length === now.length ? `Under push, ${who} update ${pages} concurrently — a **data race** in which ${now.length > 1 ? "some updates are" : "an update is"} lost. Under pull, each thread writes exclusively to its own slice.` : `Again, ${who} update ${pages} concurrently, so ${now.length > 1 ? "some" : "one"} ${more} lost.`;
     }
 
     const player = new Player(fig, { frames: build(), interval: 1900, say: (f) => say(f), apply: (f, _, instant) => {
@@ -1122,7 +1122,7 @@
   register("spy-reorder", (fig) => {
     const W = 872, H = 400, N = 4096, MX = 28, MY = 50, MW = 552, MH = 336, BX = 626, BW = 240, WAYS = 8, SETS = 2;
     const ORDER = [["random", "Random"], ["bfs", "Breadth-first"], ["deg", "By in-degree"]], KEYS = ORDER.map(([k]) => k), STEPS = 28;
-    const ui = frame(fig, { title: "The cache misses of a pull step" });
+    const ui = frame(fig, { title: "Vertex ordering and cache locality in pull" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const cloud = new Points(board, [MX, MY, MW, MH], { palette: ["color-mix(in srgb, var(--vz-c7) 55%, transparent)", "var(--vz-bad)", "var(--vz-ok)"], size: 1.7, arc: 0.06 });
     const show = facts(ui.stage);
@@ -1200,22 +1200,22 @@
         board.clock(row / N, seconds);
       }
       list.push({ k: "field", t: "area", x: MX - 3, y: MY - 3, w: MW + 6, h: MH + 6, r: 6 }, { k: "strip", t: "area", x: MX - 3, y: 22, w: MW + 6, h: 16, r: 4 });
-      list.push({ k: "xn", t: "text", x: MX - 14, y: 30, s: "x", c: "is-strong" }, { k: "xt", t: "text", x: MX, y: 10, s: "the ranks that the step reads, blue where they are in the cache", a: "start", f: 12 });
+      list.push({ k: "xn", t: "text", x: MX - 14, y: 30, s: "x", c: "is-strong" }, { k: "xt", t: "text", x: MX, y: 10, s: "x[u] read by pull (blue: currently resident in cache)", a: "start", f: 12 });
       // The lines in the cache, and what they mean for the rows below.
       const open = row > 0 && row < N;
       range(SETS * WAYS, (w) => { const line = r.held[row * SETS * WAYS + w]; if (line < 0 || !row) return; const px = MX + ((line + 0.5) * 8 * MW) / N; if (open) list.push({ k: `g${w}`, t: "line", x: px, y: 38, x2: px, y2: y, c: "is-c5 is-hair", o: 0.32, ...move }); list.push({ k: `h${w}`, t: "cell", x: px, y: 30, w: 4, h: 14, r: 1.5, c: "is-c5 is-f", g: 0, ...move }); });
       list.push({ k: "sweep", t: "cell", x: MX + MW / 2, y, w: MW + 6, h: 2.6, r: 1.3, c: "is-c7 is-f", g: 0, ...move });
       if (open) list.push({ k: "vt", t: "text", x: MX + MW + 8, y: Math.max(MY + 6, Math.min(MY + MH - 6, y)), s: "page v", a: "start", f: 12, ...move });
 
-      list.push({ k: "bt", t: "text", x: BX + 22, y: 30, s: "reads that miss the cache", a: "start", c: "is-strong" });
+      list.push({ k: "bt", t: "text", x: BX + 22, y: 30, s: "cache miss rate", a: "start", c: "is-strong" });
       ORDER.forEach(([k, name], i) => {
         const by = 84 + 62 * i, now = i === j, known = i < j || all || (now && row > 0), v = !known ? 0 : now && !all ? r.misses[row] / Math.max(1, r.reads[row]) : run(k).rate, w = Math.max(2, v * (BW - 24));
         list.push({ k: `n${k}`, t: "text", x: BX + 22, y: by - 18, s: name, a: "start", c: now ? "is-strong" : "" }, { k: `u${k}`, t: "area", x: BX + 22, y: by - 7, w: BW - 24, h: 17, r: 4 });
         if (known) list.push({ k: `b${k}`, t: "cell", x: BX + 22 + w / 2, y: by + 1.5, w, h: 17, r: 4, c: `is-bad ${now ? "is-f" : ""}`, g: now ? 0.3 : 0, ...move });
         list.push({ k: `v${k}`, t: "text", x: BX + BW - 2, y: by - 18, s: known ? pc(v) : "–", a: "end", c: `is-num ${now && known ? "is-strong" : ""}`, f: 13 });
       });
-      [["is-bad", "a miss"], ["is-ok", "a hit"], ["is-c7", "not read yet"]].forEach(([tone, s], i) => list.push({ k: `k${i}`, t: "dot", x: BX + 27, y: 282 + 20 * i, r: 4.5, c: `${tone} is-f`, g: 0 }, { k: `kt${i}`, t: "text", x: BX + 40, y: 282 + 20 * i, s, a: "start" }));
-      list.push({ k: "hand", t: "area", x: MX - 3, y: Math.max(MY - 3, y - 12), w: MW + 6, h: 24, r: 4, c: "is-line is-soft is-grab", say: "the row that the pull step has reached", ...move });
+      [["is-bad", "cache miss"], ["is-ok", "cache hit"], ["is-c7", "unread"]].forEach(([tone, s], i) => list.push({ k: `k${i}`, t: "dot", x: BX + 27, y: 282 + 20 * i, r: 4.5, c: `${tone} is-f`, g: 0 }, { k: `kt${i}`, t: "text", x: BX + 40, y: 282 + 20 * i, s, a: "start" }));
+      list.push({ k: "hand", t: "area", x: MX - 3, y: Math.max(MY - 3, y - 12), w: MW + 6, h: 24, r: 4, c: "is-line is-soft is-grab", say: "current row in pull sweep", ...move });
       board.draw(list, instant);
       show([["pages", comma(N)], ["links", comma(M)], ["x", "512 cache lines"], ["cache", "16 lines"], ["links read", comma(r.reads[row]), "is-cur"]]);
     }
@@ -1224,20 +1224,20 @@
     const frames = [...KEYS.flatMap((key) => range(STEPS + 1, (q) => ({ key, q, hold: q === 0 ? 17 : q === STEPS ? 26 : 1 }))), { key: "bfs", q: STEPS, all: true }];
     function say({ key, q, all }) {
       const rate = pc(run(key).rate);
-      if (all) return "The breadth-first order avoids many of the misses, while the order by in-degree hardly helps. A much larger graph gives us nearly the same numbers. You can drag the line.";
-      if (key === "random") return q === 0 ? "Every point is a link. Its row is the page v that we compute, and its column is the page whose rank we read. Since the pages have **random numbers**, the points are everywhere."
-        : q < STEPS ? "A pull step computes one row after another. The blue marks are the parts of x in the cache, and every read that goes somewhere else is a miss."
-        : `With random numbers, **${rate}** of the reads miss the cache.`;
-      if (key === "bfs") return q === 0 ? "Now the pages are numbered by a **breadth-first search** over the links. The numbers of linked pages are closer together, and so are the points."
-        : q < STEPS ? "Rows that follow each other often read the same part of x, which is then still in the cache."
-        : `Now only **${rate}** of the reads miss the cache. Most of the hits are at the edges of the shape, where the search found new pages and gave them consecutive numbers.`;
-      return q === 0 ? "This order begins with the pages that have the most incoming links. The first rows therefore contain most of the points."
-        : q < STEPS ? "The reads of a page still go to all parts of x, since its number says nothing about the pages that link to it."
-        : `With this order, **${rate}** of the reads miss the cache, hardly fewer than with random numbers.`;
+      if (all) return "BFS ordering cuts cache misses dramatically, whereas sorting by in-degree barely helps. Much larger web graphs show the same pattern. Drag the sweep line to inspect.";
+      if (key === "random") return q === 0 ? "Each dot is an edge (row v pulls from column u). With **random vertex IDs**, edges scatter uniformly across the adjacency matrix."
+        : q < STEPS ? "Pull sweeps row by row. Blue ticks mark lines of x currently in cache; any read outside those columns suffers a cache miss."
+        : `Under random ordering, **${rate}** of reads miss the cache.`;
+      if (key === "bfs") return q === 0 ? "Reordering vertices by **breadth-first search** places linked pages at nearby IDs, clustering non-zeros near the diagonal."
+        : q < STEPS ? "Consecutive rows now repeatedly read the same cache lines of x while they remain resident."
+        : `Miss rate drops to **${rate}**, with dense green clusters of hits where BFS assigned consecutive IDs to local neighbourhoods.`;
+      return q === 0 ? "Ordering by **in-degree** packs high-degree pages into the top rows."
+        : q < STEPS ? "Each row's reads still scatter across x, because high in-degree alone does not cluster a page with its link sources."
+        : `Miss rate is **${rate}** — barely better than random ordering.`;
     }
     let T = null;
     const player = new Player(fig, { frames, interval: 100, say: (f) => say(f), apply: (f, _, instant) => { if (T) T.set(f.key); ui.setCaption(say(f)); paint(f.key, Math.round((N * f.q) / STEPS), { seconds: instant ? 0 : 0.1, instant, all: f.all }); if (f.q < 2 || f.q === STEPS) board.follow(f.q === STEPS ? W : 0, instant); } });
-    T = tools(ui).toggle("Numbering", ORDER, "random", (key) => { player.pause(); player.touched = true; player.go(frames.findIndex((f) => f.key === key && f.q === STEPS)); });
+    T = tools(ui).toggle("Vertex order", ORDER, "random", (key) => { player.pause(); player.touched = true; player.go(frames.findIndex((f) => f.key === key && f.q === STEPS)); });
     board.drag((_, x, y) => { player.pause(); player.touched = true; const row = Math.max(1, Math.min(N, Math.round(((y - MY) / MH) * N))); ui.setCaption(say({ key: shown, q: row < N ? 1 : STEPS })); paint(shown, row, { seconds: 0.05 }); });
     // Without motion, the figure shows the three results at once.
     if (reduced.matches) player.go(frames.length - 1, true);
@@ -1296,7 +1296,7 @@
 
   register("forward-push", (fig) => {
     const W = 872, H = 420, COLS = 12, ROWS = 5, N = COLS * ROWS, D = 0.85, CORE = 9.5, R = 62, QY = 345, BY = 404;
-    const ui = frame(fig, { title: "The rank that starts at one page", tabs: [["small", "Small web"], ["large", "Large web"]], tab: "small", onTab: (q) => open(q) });
+    const ui = frame(fig, { title: "Localised PageRank via forward push", tabs: [["small", "Small web"], ["large", "Large web"]], tab: "small", onTab: (q) => open(q) });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let tab = "small", seed = 27, eps = 0.02, frames, exact, soft = false;
@@ -1373,7 +1373,7 @@
       const left = f.r.reduce((a, v) => a + v, 0), sure = 1 - left, x0 = 8, len = W - 16, cut = x0 + len * sure;
       list.push({ k: "bp", t: "cell", x: (x0 + cut) / 2, y: BY, w: Math.max(1, cut - x0), h: 18, r: 4, c: "is-ok is-f", o: sure > 0.001 ? 1 : 0, g: 0, delay: wait(0.1) }, { k: "br", t: "cell", x: (cut + x0 + len) / 2 + 1, y: BY, w: x0 + len - cut - 2, h: 18, r: 4, c: "is-c5 is-f", g: 0, delay: wait(0.1) });
       list.push({ k: "bpt", t: "text", x: x0, y: BY - 23, s: `estimates p: ${sure.toFixed(2)}`, a: "start", c: "is-ok" }, { k: "brt", t: "text", x: x0 + len, y: BY - 23, s: `residuals r: ${left.toFixed(2)}`, a: "end", c: "is-c5" });
-      pos.forEach(([px, py], v) => { const r = Math.max(13, wide[v]); list.push({ k: `h${v}`, t: "area", x: px - r, y: py - r, w: 2 * r, h: 2 * r, r: r, c: "is-line is-soft is-pick", say: `page ${v}${has[v] ? `, estimate ${f.p[v].toFixed(3)}, residual ${f.r[v].toFixed(3)}` : ""}. Enter makes it the seed.` }); });
+      pos.forEach(([px, py], v) => { const r = Math.max(13, wide[v]); list.push({ k: `h${v}`, t: "area", x: px - r, y: py - r, w: 2 * r, h: 2 * r, r: r, c: "is-line is-soft is-pick", say: `page ${v}${has[v] ? `, estimate ${f.p[v].toFixed(3)}, residual ${f.r[v].toFixed(3)}` : ""}. Press Enter to set as seed.` }); });
       board.draw(list, instant);
 
       show([["pushes", f.k, "is-cur"], ["link updates", f.updates], ["pages touched", `${f.touched} of ${N}`]]);
@@ -1381,16 +1381,16 @@
     }
     function say(f) {
       const u = f.u, n = u >= 0 ? out[u].length : 0, top = (l) => range(N).filter((v) => l[v] > 1e-12).sort((a, b) => l[b] - l[a]).slice(0, 5);
-      if (!f.k) return `All of the rank starts as the **residual** (blue) of page ${seed}, which is the seed. You can click on another page to make it the seed.`;
-      if (f.last && !out[seed].length) return `The queue is empty after **${plural(f.k, "push", "pushes")}**. Since page ${seed} has no links, its rank always comes back and never reaches another page.`;
+      if (!f.k) return `All mass starts as **residual** (blue) at seed page ${seed}. Click any other page to move the seed.`;
+      if (f.last && !out[seed].length) return `Queue empties after **${plural(f.k, "push", "pushes")}**. Because seed ${seed} has no outgoing links, all mass reflects back to itself.`;
       if (f.last) {
         const best = top(exact), right = top(f.p).filter((v) => best.includes(v)).length;
-        return `The queue is empty after **${plural(f.k, "push", "pushes")}**, since every residual is below its limit. We've ${f.touched <= N / 2 ? "only " : ""}touched **${f.touched} of the ${N} pages**. ${best.length < 5 ? `The rank of page ${seed} can't get any further.` : right === 5 ? "The five largest estimates belong to the five pages with the highest ranks." : `Of the five highest ranks, ${["none", "only one", "two", "three", "four"][right]} ${right === 1 ? "is" : "are"} among the five largest estimates.`}`;
+        return `Queue empties after **${plural(f.k, "push", "pushes")}** once every residual falls below threshold, touching ${f.touched <= N / 2 ? "only " : ""}**${f.touched} of ${N} pages**. ${best.length < 5 ? `Mass from page ${seed} cannot reach further.` : right === 5 ? "All five top estimates match the five highest exact ranks." : `Of the top five exact ranks, ${["none", "only one", "two", "three", "four"][right]} ${right === 1 ? "appears" : "appear"} among the top five estimates.`}`;
       }
-      if (f.k === 1) return `Page ${seed} is pushed. It keeps 15 % of its residual as its **estimate** (green)${n ? ` and sends the other 85 % along its ${n === 1 ? "link" : "links"}` : ", and the other 85 % comes back, since it has no links"}.`;
-      if (f.done.length === 1 && !n) return `Page ${u} has no links. It keeps 15 % of its residual, and the rest goes back to the seed.`;
-      if (f.k === 2) return `The next page in the queue is page ${u}. A page gets into the queue when its residual reaches the limit, which is ε times the number of its links.`;
-      return f.done.length === 1 ? "All of the pages in the queue are pushed in the same way." : "With every push, the estimates grow and less of the rank is still on its way.";
+      if (f.k === 1) return `Pushing page ${seed} commits 15% of its residual to its **estimate** (green)${n ? ` and distributes 85% across its outgoing ${n === 1 ? "link" : "links"}` : " and returns 85% to itself as a dangling node"}.`;
+      if (f.done.length === 1 && !n) return `Page ${u} is a dangling node: it commits 15% to its estimate and sends the remaining 85% back to the seed.`;
+      if (f.k === 2) return `Next in the queue is page ${u}. A page enters the queue whenever its residual reaches ε times its out-degree.`;
+      return f.done.length === 1 ? "Each queued page is pushed in turn." : "With each push, probability mass shifts from residuals into final estimates.";
     }
 
     /* The large web. The clock of the board runs through all pushes. A page turns blue at the moment of its first rank and
@@ -1424,21 +1424,21 @@
       for (; upTo < k; upTo++) est[run.queue[upTo]] += run.gain[upTo];
       tops.forEach((v) => { const r = RL * Math.sqrt(est[v]); if (r > 1.4) list.push({ k: `e${v}`, t: "cell", x: BOX[0] + web.x[v], y: BOX[1] + web.y[v], w: 2 * r, h: 2 * r, r, c: "is-ok", g: 0, ...quick }); });
       const px = BOX[0] + web.x[home], py = BOX[1] + web.y[home], r = RL * Math.sqrt(est[home]) + 6, one = x0 + (len * web.M) / most, bar = Math.max(1, (len * updates) / most), cut = x0 + len * sure;
-      list.push({ k: "seed-large", t: "dot", x: px, y: py, r, c: "is-c0 is-ring is-grab", g: i ? 0 : 0.3, say: `the seed, page ${home}`, ...quick });
-      list.push({ k: "ut", t: "text", x: x0, y: 336, s: `link updates: ${comma(updates)}`, a: "start", c: "is-strong" }, { k: "um", t: "text", x: one - 6, y: 336, s: `one step of power iteration: ${comma(web.M)}`, a: "end" });
+      list.push({ k: "seed-large", t: "dot", x: px, y: py, r, c: "is-c0 is-ring is-grab", g: i ? 0 : 0.3, say: `seed page ${home}`, ...quick });
+      list.push({ k: "ut", t: "text", x: x0, y: 336, s: `link updates: ${comma(updates)}`, a: "start", c: "is-strong" }, { k: "um", t: "text", x: one - 6, y: 336, s: `1 power-iteration step: ${comma(web.M)}`, a: "end" });
       list.push({ k: "ub", t: "area", x: x0, y: 347, w: len, h: 12, r: 4 }, { k: "ud", t: "cell", x: x0 + bar / 2, y: 353, w: bar, h: 12, r: 4, c: "is-c7 is-f", g: 0, ...quick }, { k: "ul", t: "line", x: one, y: 330, x2: one, y2: 363, c: "is-c7 is-bold" });
       list.push({ k: "bp", t: "cell", x: (x0 + cut) / 2, y: BY, w: Math.max(1, cut - x0), h: 18, r: 4, c: "is-ok is-f", o: sure > 0.001 ? 1 : 0, g: 0, ...quick }, { k: "br", t: "cell", x: (cut + x0 + len) / 2 + 1, y: BY, w: Math.max(1, x0 + len - cut - 2), h: 18, r: 4, c: "is-c5 is-f", g: 0, ...quick });
       list.push({ k: "bpt", t: "text", x: x0, y: BY - 23, s: `estimates p: ${sure.toFixed(2)}`, a: "start", c: "is-ok" }, { k: "brt", t: "text", x: x0 + len, y: BY - 23, s: `residuals r: ${(1 - sure).toFixed(2)}`, a: "end", c: "is-c5" });
       board.draw(list, instant);
-      show([["pushes", comma(k), "is-cur"], ["pages touched", `${comma(seen)} of ${comma(web.N)}`], ["most link updates for this ε", comma(Math.round(1 / ((1 - D) * tiny)))]]);
+      show([["pushes", comma(k), "is-cur"], ["pages touched", `${comma(seen)} of ${comma(web.N)}`], ["upper bound on updates", comma(Math.round(1 / ((1 - D) * tiny)))]]);
       ui.setCaption(sayLarge(i));
     }
     function sayLarge(i) {
       const k = i < FRAMES - 1 ? 0 : run.K, [updates, , seen] = run.log[run.K];
-      if (!i) return `This web has ${comma(web.N)} pages in ${web.sites} sites. All of the rank starts at the page with the ring, which is the seed. You can drag it to another page.`;
-      if (!k) return "A page turns blue when the first rank arrives and green when it's pushed. The area of a green circle is its estimate.";
-      return seen === 1 ? "This page has no links. All of its rank stays there, and we don't touch any other page."
-        : `**${plural(k, "push", "pushes")}** have ${seen < web.N / 2 ? "only " : ""}touched **${comma(seen)} of the ${comma(web.N)} pages**, with ${updates < web.M ? "fewer link updates than a single step" : `as many link updates as ${(updates / web.M).toFixed(1)} steps`} of power iteration. The limit for this work depends on ε but not on the size of the web.`;
+      if (!i) return `This web has ${comma(web.N)} pages across ${web.sites} sites. All mass starts at the ringed seed page; drag or click to relocate it.`;
+      if (!k) return "Pages turn blue when first reached and green once pushed; green circle area reflects estimated PageRank.";
+      return seen === 1 ? "This seed has no outgoing links, so all mass stays local and no other pages are touched."
+        : `**${plural(k, "push", "pushes")}** touch ${seen < web.N / 2 ? "only " : ""}**${comma(seen)} of ${comma(web.N)} pages**, performing ${updates < web.M ? "fewer edge updates than a single step" : `as many edge updates as ${(updates / web.M).toFixed(1)} steps`} of power iteration. Total work is bounded by ε alone, independent of graph size.`;
     }
 
     function open(q) {

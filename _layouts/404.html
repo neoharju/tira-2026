@@ -4,11 +4,11 @@ layout: base
 {%- comment -%} GitHub Pages shows this page for each address that does not exist, thus it is in both languages. {%- endcomment -%}
 <section class="not-found">
   <p class="not-found-code" aria-hidden="true">404</p>
-  <h1>There’s no page here</h1>
-  <p>Maybe there’s a typing mistake in the address, or the page has moved. You can search for it, or start again from the front page.</p>
+  <h1>Page not found</h1>
+  <p>This address may contain a typo, or the page may have moved. You can search the course material below, or return to the front page.</p>
   <div class="hero-actions">
     <a class="btn btn-primary" href="{{ '/' | relative_url }}">Front page <svg class="icon"><use href="#i-arrow-right"/></svg></a>
-    <button class="btn btn-ghost" type="button" data-open-search><svg class="icon"><use href="#i-search"/></svg> Search the material</button>
+    <button class="btn btn-ghost" type="button" data-open-search><svg class="icon"><use href="#i-search"/></svg> Search material</button>
   </div>
   <p class="not-found-other" lang="fi">Sivua ei löytynyt. Se on ehkä siirretty, tai osoitteessa on kirjoitusvirhe. <a href="{{ '/fi/' | relative_url }}">Suomenkielinen etusivu</a></p>
   {{ content }}

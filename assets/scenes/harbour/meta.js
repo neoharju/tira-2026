@@ -1,13 +1,13 @@
 (window.TiraScenes ||= []).push({
   id: "harbour", opens: true,
   title: "How far away is the data?",
-  alt: "A bay at night from above, with a harbour on the left. Two small islands lie right in front of it, the L1 cache with 1.8 nanoseconds and the L2 cache with 5. A larger island, the L3 cache, is a little further out with 28 nanoseconds, and on the other side of the bay is the coast of the main memory with 246. All distances are to scale. A value is fetched by a boat with a lamp, which comes back with its cargo. The boats to the near islands return at once, while the one to the main memory draws a long wake through the whole bay. When four boats leave together, the first one has made 137 trips, the second one 50 and the third one 9 before the boat from the main memory is back. This boat brings 16 values, and the other 15 of them are then fetched from the L1 cache. In the last step, a click on an island sends a boat there.",
+  alt: "An overhead view of a moonlit bay with a harbour on the left. Two small islets sit right off the quay (the L1 cache at 1.8 nanoseconds and the L2 cache at 5 nanoseconds), followed further out by the larger L3 cache island at 28 nanoseconds, with the distant coastline of main memory across the bay at 246 nanoseconds, all distances drawn to scale. Lantern-lit boats sail out to fetch values and return with cargo: boats to the near islets come straight back, while the boat to main memory carves a long wake across the bay. When all four depart together, the L1 boat completes 137 round trips, L2 makes 50 and L3 makes 9 before main memory's boat returns. That slow boat carries 16 values aboard, allowing the remaining 15 to be fetched straight from L1. Finally, clicking any island dispatches a boat there.",
   steps: [
-    { say: "Reading a value is like sending a boat to fetch it. The **caches** are small memories right in front of our harbour, and a trip there is over at once.", hold: 7.5 },
-    { say: "The main memory is on the other side of the bay, with all distances to scale. Until this boat is back, the core in the harbour can only wait.", hold: 12 },
-    { say: "How often can the other boats go back and forth in the meantime? The numbers count their trips until the memory has delivered a single value.", hold: 11.5 },
-    { say: "At least a boat never returns with just one value. It brings a whole **cache line**, and the other 15 numbers then wait for us in the L1 cache.", hold: 16 },
-    { say: "Click on an island to send a boat there. There's no need to wait until it's back: you can send several boats, one right after the other.", hold: 40 },
+    { say: "Reading a value is like sending a boat to fetch it. The **caches** sit right outside our harbour, so a round trip finishes almost instantly.", hold: 7.5 },
+    { say: "Main memory lies across the far side of the bay, drawn strictly to scale. Until that boat returns, the core in the harbour has little to do but wait.", hold: 12 },
+    { say: "How many voyages can the closer boats complete in the meantime? The counters tick up while we wait for main memory to return a single value.", hold: 11.5 },
+    { say: "Happily, a boat never crosses the bay for a lone number. It hauls back a full **cache line**, leaving the other 15 values waiting for us right in L1.", hold: 16 },
+    { say: "Click any island to dispatch a boat. You needn't wait for one to return: try launching several in quick succession.", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.5, 640),
 });

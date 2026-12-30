@@ -1,13 +1,13 @@
 (window.TiraScenes ||= []).push({
   id: "grains", opens: true,
-  title: "Counters as the necks of hourglasses",
-  alt: "1,200 keys as grains of sand in eight colours, one for each value of a digit. They lie in eight tall glasses with a narrow neck at the bottom. In the second step, the necks open, and every neck lets one grain through in each step. The grains fall down and form a histogram with eight columns. The glass of digit 3 is the last one that runs empty, after 273 steps. In the third step, the grains are divided between four blocks, each with eight thin glasses, and four small histograms stand on four shelves after 77 steps. In the fourth step, the blocks pour their columns into the histogram on the floor, one block after the other, with 32 additions in total. In the last step, a click on a glass gives its digit to a third of all keys, and the counting begins again.",
+  title: "Counters as hourglass necks",
+  alt: "A set of 1,200 keys, rendered as coloured sand grains in eight hues, one per digit value, sits in eight tall hourglasses with narrow necks. When the necks open, each lets only one grain pass per step, building an eight-column histogram below until the fullest glass (digit 3) finally empties after 273 steps. Next, the grains are partitioned across four blocks, each with its own eight slender glasses, producing four local histograms on shelves in just 77 steps. The blocks then merge their columns into the global histogram on the floor in turn, requiring just 32 additions in total. Finally, clicking any glass skews a third of all keys to that digit and restarts the count.",
   steps: [
-    { say: "The keys wait in front of their counters. Although there are plenty of threads, an atomic counter is like the neck of an hourglass: only one key gets through at a time.", hold: 8.5 },
-    { say: "All necks work in parallel. Most of the glasses are soon empty, however, and in the end we're merely waiting for the most frequent digit.", hold: 11.5 },
-    { say: "Now every block has its own counters in the shared memory. A block only counts its own keys, and there are far fewer of them in front of any neck.", hold: 8 },
-    { say: "Finally, the blocks add their counters to the ones in the memory of the GPU. However tall a column is, it's just one number and takes a single addition.", hold: 8.5 },
-    { say: "Click on a glass to give its digit to a third of all keys. How much do the blocks help in this case?", hold: 40 },
+    { say: "The keys queue above their counters. No matter how many threads we throw at it, an atomic counter acts like an hourglass neck: only one grain passes at a time.", hold: 8.5 },
+    { say: "All eight necks drain in parallel. Most empty quickly, leaving the whole GPU waiting on whichever digit occurs most often.", hold: 11.5 },
+    { say: "Now each block keeps private counters in shared memory. Because it tallies only its own slice of keys, every queue behind a neck shrinks dramatically.", hold: 8 },
+    { say: "At the end, each block folds its local counts into global GPU memory. No matter how tall a column grew, it's just a single integer requiring one addition.", hold: 8.5 },
+    { say: "Click a glass to skew a third of all keys to its digit. How much do per-block histograms help under heavy skew?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.54, 690),
 });

@@ -63,7 +63,7 @@ fi:
 en:
   site_title: Data Structures and Algorithms (unofficial)
   site_subtitle: in modern C++
-  site_description: A course in seven parts, from lists and sorting to databases, GPUs, x86-64 assembly and PTX, in modern C++.
+  site_description: A seven-part course in modern C++, from core algorithms and data structures to storage engines, GPUs, x86-64 assembly and PTX.
   home: /
   other: fi
   other_home: /fi/
@@ -71,21 +71,21 @@ en:
   other_title: Suomeksi
   other_aria: Lue tämä sivu suomeksi
   other_home_aria: Siirry suomenkieliselle etusivulle
-  chapters_title: The chapters
-  chapters_lead: "%c chapters in %p parts, with one chapter for each week."
+  chapters_title: Chapters
+  chapters_lead: "%c chapters across %p parts—one chapter per week."
   open_part: Open
-  tour_label: The parts of the course
-  tour_pause: Pause the animation
+  tour_label: Course parts
+  tour_pause: Pause animation
   home_aria: front page
   skip_link: Skip to content
   nav_label: Navigation
   course_nav_label: Course contents
   toc_title: On this page
   menu_open: Open menu
-  search_button: Search the material
-  search_button_aria: Search the material (Ctrl+K)
-  search_dialog: Search the material
-  search_placeholder: Search the material, e.g. heap insertion
+  search_button: Search material
+  search_button_aria: Search material (Ctrl+K)
+  search_dialog: Search material
+  search_placeholder: Search material, e.g. heap insertion
   search_input: Search term
   search_close: Close search
   search_results: Search results
@@ -95,20 +95,20 @@ en:
   zen_title: Zen mode (Z)
   zen_exit: Exit
   zen_exit_aria: Exit zen mode
-  theme_title: Change theme
-  theme_aria: Switch between the light and dark theme
-  theme_aria_short: Change theme
+  theme_title: Switch theme
+  theme_aria: Switch between light and dark themes
+  theme_aria_short: Switch theme
   text_size: Text size
   text_size_normal: Normal
   text_size_large: Large
   text_size_xlarge: Extra large
-  source_title: Source of the material on GitHub
+  source_title: Course source on GitHub
   source_aria: Source on GitHub
   chapter: Chapter
-  reading_time: about %d min
-  code_switch: Language of the code
+  reading_time: "%d min read"
+  code_switch: Code language
   scenes: 3D scenes
-  scenes_title: Show or hide the 3D scenes of all chapters
+  scenes_title: Show or hide 3D scenes across all chapters
   chapters_label: Chapters
   prev_chapter: Previous chapter
   next_chapter: Next chapter
@@ -116,4 +116,4 @@ en:
   university: University of Helsinki
   license: >-
     © 2026 <a href="https://github.com/neoharju">neoharju</a>, based on the course by <a href="https://github.com/pllk">pllk</a>. Text and figures: <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.
-    Source code: <a rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL 3.0</a>. <a href="https://github.com/neoharju/tira-2026/blob/main/LICENSE.md">Licenses</a>
+    Source code: <a rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL 3.0</a>. <a href="https://github.com/neoharju/tira-2026/blob/main/LICENSE.md">Licences</a>

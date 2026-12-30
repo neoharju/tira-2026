@@ -1,12 +1,12 @@
 (window.TiraScenes ||= []).push({
   id: "lilies", opens: true,
   title: "A wave among water lilies",
-  alt: "A pond at night with 192 water lilies, whose flowers are closed. A stone falls into the water at the point q, and a round wave spreads. Every flower that it reaches opens and shines, until 10 of them are open and the wave fades away. In the second step, fine lines on the water show 24 boxes, each with 8 lilies. In the third step, the stone falls again. A box that the wave touches lights up in turquoise together with the edges of its leaves, and the flowers open one after the other. When the tenth flower opens, the wave has touched 3 of the 24 boxes. In the last step, a click drops a stone at another place.",
+  alt: "A dark pond at night dotted with 192 closed water lilies. A stone drops into the water at point q and sends out a circular ripple. Each flower the ripple reaches opens and glows until 10 have bloomed, at which point the wave fades. In the second step, faint lines on the surface outline 24 bounding boxes of 8 lilies each. In the third step, the stone drops again: whenever the ripple touches a box, its outline and leaf edges light up turquoise and its flowers open in distance order. By the tenth bloom, the wave has touched only 3 of the 24 boxes. In the final step, clicking anywhere on the pond drops a stone at a new query point.",
   steps: [
-    { say: "Which 10 lilies are nearest to q? We drop a stone there and watch the wave, which reaches the lilies in the order of their distance. After the tenth flower, we can stop.", hold: 9.5 },
-    { say: "Our program can't see a wave, but it knows the boxes of the tree. A lily is never nearer to q than the box that contains it.", hold: 7 },
-    { say: "The queue of the search takes the place of the wave. Whenever it gets to a box, the lilies of this box join the queue. The boxes farther away are never opened.", hold: 11 },
-    { say: "Click on the water to drop another stone. Can you find a place where the wave has to touch six boxes?", hold: 40 },
+    { say: "Which 10 lilies lie nearest to q? Drop a stone there and watch the ripple: it meets the flowers strictly in order of distance, so we can stop at the tenth.", hold: 9.5 },
+    { say: "Our program has no water to watch, only the tree's bounding boxes. Crucially, no lily can sit closer to q than the box that encloses it.", hold: 7 },
+    { say: "A priority queue stands in for the ripple. When the queue reaches a box, we unpack its lilies into the queue; boxes beyond the tenth flower are never opened.", hold: 11 },
+    { say: "Click the water to drop a stone elsewhere. Can you spot a query point where the ripple must touch six boxes?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.49, 630),
 });

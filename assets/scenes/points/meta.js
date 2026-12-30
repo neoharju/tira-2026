@@ -1,13 +1,13 @@
 (window.TiraScenes ||= []).push({
   id: "points", opens: true,
   title: "A train that must guess its track",
-  alt: "A railway line in a clearing at night. It runs from left to right, turns, and comes back. On its way, the line divides twenty times into two tracks that join again, with a blue or yellow lamp between them. At a blue lamp, the upper track is the right one, and at a yellow lamp, the lower one. In the second step, the train guesses the track before it can see the lamp. With random colours, it's wrong nine times. Each time, it stops, goes back to the points and takes the other track, and the wrong piece stays red. The trip takes 247 cycles. In the third step, ten blue lamps come first and then ten yellow ones. There are two wrong guesses and 72 cycles. In the fourth step, there's only one straight track, and the trip takes 40 cycles. In the last step, you can click on a lamp to change its colour.",
+  alt: "A railway line winding through a night clearing, running left to right before looping back. Along the route, the line splits twenty times into twin tracks that soon rejoin, each junction marked by a blue or yellow signal lamp: blue calls for the upper track, yellow for the lower. In the second step, the train must commit to a track before seeing the lamp. Facing random colours, it guesses wrong nine times; each misprediction forces it to brake, reverse to the points and take the other branch, staining the wrong stretch red for a total of 247 cycles. In the third step, ten blue lamps precede ten yellow ones, leaving just two mispredictions and 72 cycles. In the fourth step, a single straight branchless track replaces the junctions, finishing in 40 cycles. In the final step, clicking any lamp flips its colour.",
   steps: [
-    { say: "The lamps show if a condition is true (blue) or false (yellow), and each colour has its own track. But the train only sees a lamp when it has already passed the points.", hold: 8 },
-    { say: "The core therefore guesses, based on the last few lamps. With random colours, this often fails. Going back takes longer than passing twenty lamps without a mistake.", hold: 22 },
-    { say: "The same lamps in sorted order are far easier. Only the change of the colour comes as a surprise, and after two mistakes, the core expects yellow.", hold: 9 },
-    { say: "Without a branch, there's just one track. The train does a little more work at every lamp, but the colours no longer matter.", hold: 7 },
-    { say: "Click on a lamp to change its colour. Can you find an order in which almost every guess is wrong?", hold: 40 },
+    { say: "Blue lamps mean true and yellow mean false, each with its own branch track. The snag: the train only sees a lamp after it has already passed the points.", hold: 8 },
+    { say: "So the CPU core guesses from recent lamps. On random data it guesses wrong nearly half the time, and reversing a mispredicted branch costs more than flying cleanly past all twenty lamps.", hold: 22 },
+    { say: "Sort the exact same lamps and life gets much easier. Only the switch from blue to yellow catches the predictor out, and two misses later it expects yellow.", hold: 9 },
+    { say: "Remove the branch and one straight track remains. The train works slightly harder at each lamp, yet colours can never trip it up.", hold: 7 },
+    { say: "Click any lamp to flip its colour. Can you craft a pattern that fools the predictor almost every time?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.48, 620),
 });

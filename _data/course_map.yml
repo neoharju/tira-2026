@@ -4,348 +4,348 @@
 # the dots in "Week 19 uses … of week 18". Almost all chapters from week 18 on use
 # week 17, so it is not in the lists. `python3 _scripts/course-map.py` compares the
 # lists with the texts of the chapters.
-week1: { short: first steps }
+week1: { short: introduction }
 week2:
   short: lists
   needs:
-    1: the time complexity
+    1: the time-complexity analysis
 week3:
-  short: one loop
+  short: linear scans
   needs:
-    1: the time complexity
+    1: the time-complexity analysis
 week4:
   short: hashing
   needs:
-    2: the list that grows
+    2: the dynamic array
     3: the prefix sums
 week5:
   short: sorting
   needs:
-    2: the positions in a list
+    2: the list indexing
 week6:
   short: classes
   needs:
     2: the linked list
-    4: the maps
+    4: the hash maps
 week7:
   short: trees
   needs:
-    5: the recursion of merge sort
+    5: the merge-sort recursion
     6: the stack
 week8:
   short: graphs
   needs:
-    4: the maps
-    7: the recursion and the call stack
+    4: the hash maps
+    7: the recursion and call stack
 week9:
-  short: choices
+  short: backtracking
   needs:
-    3: the tests with random inputs
-    7: the search through a tree of decisions
+    3: the randomised stress tests
+    7: the decision-tree traversal
 week10:
   short: subproblems
   needs:
-    7: the recursion and the call stack
-    8: the way back along a shortest path
-    9: the coins and the masks
+    7: the recursion and call stack
+    8: the shortest-path reconstruction
+    9: the coin problem and bitmasks
 week11:
   short: "deque, heap"
   needs:
     3: the sliding window
-    5: the idea of heapsort
-    6: the stack and the classes
+    5: the heapsort structure
+    6: the stack and custom classes
 week12:
   short: search trees
   needs:
-    4: the sets
+    4: the hash sets
     5: the binary search
-    6: the objects with addresses
+    6: the pointer-linked objects
 week13:
-  short: directions
+  short: digraphs
   needs:
-    8: the class for graphs and the searches
-    10: the counting of coin sequences
+    8: the graph class and traversals
+    10: the coin-counting DP
 week14:
-  short: distances
+  short: shortest paths
   needs:
-    8: breadth-first search
-    11: the heap
+    8: the breadth-first search
+    11: the binary heap
     13: the directed graphs
 week15:
   short: components
   needs:
-    7: the trees
-    8: the components of a graph
+    7: the tree structure
+    8: the connected components
     9: the exchange argument
-    14: the class for graphs with weights
+    14: the weighted-graph class
 week16:
   short: flows
   needs:
-    8: the two searches
+    8: the BFS and DFS traversals
 week17:
   short: CPU
   needs:
-    2: undefined behaviour
+    2: the undefined-behaviour rules
     3: the prefix sums
 week18:
-  short: heaps
+  short: fast Dijkstra
   needs:
-    11: the heap
+    11: the binary heap
     14: Dijkstra's algorithm
 week19:
-  short: A*
+  short: A*, ALT
   needs:
-    14: the condition of Dijkstra's algorithm
-    18: the graphs and the heaps
+    14: the non-negative weight condition for Dijkstra's algorithm
+    18: the CSR graphs and d-ary heaps
 week20:
   short: hierarchies
   needs:
-    14: the loop of Floyd and Warshall
-    18: the graphs, the heaps and the version numbers
-    19: the search from both ends
+    14: the Floyd–Warshall relaxation
+    18: the CSR graphs, d-ary heaps and versioned workspaces
+    19: the bidirectional search
 week21:
   short: text search
   needs:
-    18: the layout of the graphs
+    18: the CSR array layout
 week22:
   short: PageRank
   needs:
-    18: the version numbers
+    18: the version-numbered visited array
     19: the reverse graph
 week23:
   short: vectors
   needs:
-    21: the heap with the best results
+    21: the top-k min-heap
 week24:
   short: HNSW
   needs:
-    18: the version numbers
-    21: the ranking of texts
-    23: the distances between vectors
+    18: the version-numbered visited array
+    21: the BM25 text ranking
+    23: the SIMD vector-distance kernels
 week25:
   short: memory
   needs:
-    5: the binary search
+    5: the binary-search baseline
 week26:
   short: B+ trees
   needs:
     12: the balanced search trees
-    25: the static tree
+    25: the Eytzinger static tree
 week27:
   short: buffer pool
   needs:
-    6: the cache with LRU
+    6: the LRU cache design
 week28:
   short: hash tables
   needs:
-    4: the hash functions and the collisions
-    25: the loads that overlap
-    27: the shards
+    4: the hash functions and collision analysis
+    25: the memory-level parallelism
+    27: the sharded locking
 week29:
   short: tries
   needs:
     26: the B+ tree
-    28: the comparison of 16 bytes at once
+    28: the 16-byte SIMD tag comparison
 week30:
-  short: places
+  short: spatial
   needs:
-    26: the bulk load
-    28: the bit masks
+    26: the sorted bulk-loading pass
+    28: the SIMD bitmask extraction
 week31:
   short: LSM trees
   needs:
-    25: the loads that overlap
+    25: the overlapping memory loads
     26: the B+ tree
 week32:
   short: MVCC
   needs:
-    26: the B+ tree and its tests
+    26: the B+ tree and its fuzz harness
     27: the buffer pool
-    31: the snapshots
+    31: the snapshot isolation model
 week33:
-  short: measuring
+  short: profiling
   needs:
-    23: the chains of additions
-    25: the caches and the TLB
+    23: the independent accumulator chains
+    25: the cache hierarchy and TLB model
 week34:
   short: SIMD
   needs:
-    33: the costs of instructions and branches
+    33: the instruction-cost and branch-penalty model
 week35:
-  short: sorting
+  short: fast sorting
   needs:
-    5: quicksort and its worst case
-    25: the search without branches
-    33: the wrong guesses of the CPU
-    34: the compress instruction
+    5: quicksort and its worst-case analysis
+    25: the branchless search
+    33: the branch-misprediction model
+    34: the SIMD compress instruction
 week36:
   short: queries
   needs:
     28: the Swiss table
-    34: the columns and the compress instruction
-    35: the bins of the radix sort
+    34: the columnar layout and SIMD compress
+    35: the radix-sort partitioning
 week37:
   short: parsers
   needs:
-    21: the varints and Stream VByte
-    31: the multiplication without carries
-    34: the tables in registers
-    36: the morsels
+    21: the varint and Stream VByte encodings
+    31: the carryless multiplication
+    34: the in-register shuffle tables
+    36: the morsel-driven parallelism
 week38:
   short: lock-free
   needs:
-    32: the latches and the check of histories
-    36: the morsels
+    32: the latching and history checks
+    36: the morsel-driven scheduler
 week39:
   short: allocators
   needs:
-    25: the pages and the TLB
+    25: the virtual-memory pages and TLB
     27: the buffer pool
-    31: the log and its group commit
-    38: the ring buffers
+    31: the write-ahead log and group commit
+    38: the lock-free ring buffers
 week40:
   short: capstone
   needs:
-    20: the route planner
-    24: the vector search
-    31: the LSM store
-    33: the open loop
-    36: the query engine
-    39: the batches
+    20: the contraction-hierarchy router
+    24: the HNSW vector index
+    31: the LSM key-value store
+    33: the open-loop load generator
+    36: the vectorised query engine
+    39: the group-commit batching
 week41:
   short: GPUs
   needs:
-    25: Little's law and the caches
-    34: the masks for lanes
-    36: the morsels
-    38: the locks
+    25: Little's law and the cache model
+    34: the SIMD lane masks
+    36: the morsel-driven work distribution
+    38: the lock primitives
 week42:
   short: scans
   needs:
-    3: the prefix sums and the largest sum
-    4: the hash value of a text
-    33: the transpose in blocks
-    34: the filter with compress
-    37: the strings of JSON
-    38: acquire and release
-    41: warps, blocks and shared memory
+    3: the prefix sums and maximum-subarray scan
+    4: the polynomial rolling hash
+    33: the cache-blocked transpose
+    34: the stream-compaction filter
+    37: the JSON string-masking scan
+    38: the acquire–release memory ordering
+    41: the warp, block and shared-memory model
 week43:
-  short: sorts, tables
+  short: sorts, hashes
   needs:
-    5: the merge
-    17: a histogram for each thread
-    28: open addressing and cuckoo hashing
+    5: the sorted merge
+    17: the per-thread private histograms
+    28: the open-addressing and cuckoo hash tables
     35: the radix sort
-    36: the groups
-    38: compare-and-swap
-    41: more work for lanes that are done
-    42: the scan with look-back
+    36: the hash aggregation
+    38: the atomic compare-and-swap
+    41: the warp-level work redistribution
+    42: the decoupled look-back scan
 week44:
-  short: large graphs
+  short: GPU graphs
   needs:
     8: the breadth-first search
-    14: the shortest paths
-    15: union-find
-    18: a graph in rows
-    20: the hierarchy of a road network
-    22: push and pull
-    38: compare-and-swap
-    41: the time of a warp
-    42: the scan and the filter
-    43: random loads
+    14: the shortest-path algorithms
+    15: the union-find structure
+    18: the CSR graph layout
+    20: the contraction hierarchy
+    22: the push–pull traversal
+    38: the atomic compare-and-swap
+    41: the warp execution model
+    42: the parallel scan and compaction
+    43: the scattered-access analysis
 week45:
-  short: products of matrices
+  short: matrix units
   needs:
-    23: half precision
-    24: numbers with 8 bits
-    33: the roofline
-    41: registers and blocks
-    42: tiles in the shared memory
+    23: the FP16 representation
+    24: the 8-bit quantisation
+    33: the roofline model
+    41: the register-file and occupancy model
+    42: the shared-memory tiling
 week46:
-  short: near vectors
+  short: GPU vectors
   needs:
-    23: lists and product codes
-    24: the search in a graph
-    41: a counter for the work
-    43: the radix sort
-    45: the matrix units
+    23: the inverted lists and product quantisation
+    24: the graph-based ANN search
+    41: the dynamic work counter
+    43: the GPU radix sort
+    45: the Tensor Core GEMM
 week47:
-  short: tables
+  short: GPU queries
   needs:
-    36: the operators of a query
-    37: columns with fewer bits
-    41: the memory and the link
-    42: the scan and the filter
-    43: hash tables and sorts
-    44: the search for the owner
-    46: the vote of a warp
+    36: the relational query operators
+    37: the bit-packed columnar encodings
+    41: the memory hierarchy and PCIe bandwidth
+    42: the prefix scan and stream compaction
+    43: the GPU hash tables and radix sort
+    44: the binary-search owner lookup
+    46: the warp-level ballot
 week48:
-  short: several GPUs
+  short: multi-GPU
   needs:
-    35: the runs of an external sort
-    41: pinned memory and streams
-    43: the radix sort and the merge
-    44: the breadth-first search
-    46: k-means
+    35: the external-sort runs
+    41: the pinned-memory transfers and CUDA streams
+    43: the GPU radix sort and merge
+    44: the GPU breadth-first search
+    46: the GPU k-means clustering
 week49:
-  short: quantum circuits
+  short: quantum sim
   needs:
-    25: memory bandwidth and NUMA
-    27: furthest-in-the-future eviction
-    30: bit deposit with pdep
-    33: intensity, blocking and cache sets
-    34: array and struct layouts
-    42: tiles in the shared memory
-    48: splitting state across GPUs
+    25: the memory-bandwidth and NUMA model
+    27: the furthest-in-the-future eviction
+    30: the BMI2 pdep bit-deposit instruction
+    33: the arithmetic intensity, blocking and cache-set analysis
+    34: the SoA and AoS vector layouts
+    42: the shared-memory tiling
+    48: the multi-GPU state partitioning
 week50:
   short: x86-64 asm
   needs:
-    33: ports, dependency chains and measurements
-    34: AVX2 and AVX-512 registers
+    33: the execution-port, dependency-chain and measurement tools
+    34: the AVX2 and AVX-512 vector registers
 week51:
   short: BLIS, T-MAC
   needs:
-    33: the roofline and cache blocking
-    34: shuffles and VNNI dot products
-    50: Intel-syntax assembly and zero-spill loops
+    33: the roofline model and cache blocking
+    34: the register shuffles and VNNI dot products
+    50: the Intel-syntax assembly and zero-spill loops
 week52:
   short: HFT asm
   needs:
-    33: tail latency and branch prediction
-    38: atomics and memory ordering
-    39: ring buffers and non-temporal writes
-    50: inline assembly and code alignment
+    33: the tail-latency and branch-prediction analysis
+    38: the atomic operations and memory ordering
+    39: the ring buffers and non-temporal stores
+    50: the inline assembly and code-alignment rules
 week53:
   short: JIT, GFNI
   needs:
-    31: carryless CRC-32C
-    34: register lookup tables
-    37: fast parsing and compression
-    50: System V ABI and instruction encoding
+    31: the carryless CRC-32C checksum
+    34: the in-register lookup tables
+    37: the SIMD parsing and bit-unpacking
+    50: the System V ABI and instruction encodings
 week54:
   short: PTX, SASS
   needs:
-    38: acquire and release memory orders
-    41: warps, registers and occupancy
-    42: warp reductions
-    45: matrix units
+    38: the acquire–release memory ordering
+    41: the warp, register-file and occupancy model
+    42: the warp-level reductions
+    45: the Tensor Core model
 week55:
   short: PTX GEMM
   needs:
-    45: tiles, layouts and FP8
-    51: register-blocked GEMM microkernels
-    54: inline PTX, lop3 and cache modifiers
+    45: the matrix tiling, layouts and FP8 formats
+    51: the register-blocked GEMM microkernels
+    54: the inline PTX, lop3 and cache modifiers
 week56:
   short: B300 PTX
   needs:
-    45: tensor cores and block scales
-    54: PTX memory scopes and barriers
-    55: asynchronous copy and swizzled layouts
+    45: the Tensor Core and block-scaling model
+    54: the PTX memory scopes and barriers
+    55: the asynchronous copies and XOR-swizzled layouts
 week57:
   short: FA4, megakernel
   needs:
-    45: tiled matrix products
-    46: batched nearest-neighbour search
-    54: fast exponentials and PTX atomics
-    55: PTX mma.sync pipelines
-    56: warp specialization and mbarrier
+    45: the tiled matrix multiplication
+    46: the batched nearest-neighbour kernels
+    54: the fast PTX exponentials and atomics
+    55: the PTX mma.sync pipelines
+    56: the warp specialisation and mbarrier rings

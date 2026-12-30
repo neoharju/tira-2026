@@ -1,14 +1,14 @@
 (window.TiraScenes ||= []).push({
   id: "cuckoos", opens: true,
   title: "Eggs with two nests",
-  alt: "Ten woven nests stand in two rows between the reeds of a dark lake. Six of them contain an egg, and a thread of light leads from every egg to its other nest. In the second step, a new egg comes down and lies in the free one of its two nests. In the third step, both nests of the new egg are taken. It throws out a green egg, which flies along its thread to its other nest and throws out the next one, and after 3 kicks, the last egg finds a free nest. In the fourth step, the eggs throw each other out in a circle. After 14 kicks, an egg is still in the air, although two nests are free. In the fifth step, every nest has room for two eggs, and 17 eggs lie in the ten nests. In the last step, a click on two nests lays a new egg for them.",
+  alt: "Ten woven nests sit in two rows among the reeds of a dark lake. Six hold an egg, each linked by a filament of light to its alternative nest. First, a new egg descends straight into the vacant one of its two nests. Next, an incoming egg finds both of its nests occupied: it evicts a green egg, which arcs along its filament to its alternative nest and evicts the occupant there, until after 3 evictions the final displaced egg lands in an empty nest. In the fourth step, eggs evict one another around a closed cycle; after 14 evictions an egg still hangs in mid-air even though two nests stand empty. Next, each nest is widened to hold two eggs, comfortably accommodating 17 eggs across the ten nests. Finally, clicking any two nests lays a new egg assigned to that pair.",
   steps: [
-    { say: "Every egg belongs to two nests and always lies in one of them, with a thread leading to the other one. To find an egg, we never need to look into more than two nests.", hold: 9 },
-    { say: "The nests of a new egg are determined by its key. One of the two is still free, and this is all that the egg needs.", hold: 7 },
-    { say: "This time, both nests are taken. The new egg throws out the old one, which flies to its other nest and may do the same there, until an egg finds a free nest.", hold: 9.5 },
-    { say: "Four eggs now share the same three nests. All they can do is throw each other out in a circle, even though two other nests are free. The table must grow.", hold: 14 },
-    { say: "With room for two eggs in every nest, the same eggs fit easily, and so do many more. A search still ends after two nests.", hold: 13 },
-    { say: "Click on two nests to lay an egg that belongs to them. How many of the ten nests can you fill?", hold: 40 },
+    { say: "Each egg belongs to two nests and always sits in one of them, tethered by a thread to the other. A lookup therefore checks at most two nests.", hold: 9 },
+    { say: "Two hash functions pick the pair of nests for a new key. Here one nest is vacant, so the egg settles straight in.", hold: 7 },
+    { say: "Now both nests are occupied. The newcomer evicts the resident, which flies to its alternative nest and repeats the trick until someone finds an empty spot.", hold: 9.5 },
+    { say: "Four eggs now compete for just three nests. They evict one another in an endless cycle even with empty nests nearby, leaving the table no choice but to rehash and grow.", hold: 14 },
+    { say: "Give each nest room for two eggs, and the very same keys fit with ease, along with plenty more. Every lookup still touches at most two nests.", hold: 13 },
+    { say: "Click any two nests to lay an egg belonging to that pair. How many of the ten nests can you fill before a cycle strikes?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.5, 640),
 });

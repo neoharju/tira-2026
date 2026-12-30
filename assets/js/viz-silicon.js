@@ -264,7 +264,7 @@
       text("zl-t", (BOX.x + xLo) / 2, BOX.y + 14, "jcc", { f: 10.5, c: gccMode === "cmov" ? "is-bad is-strong" : "is-c5" });
       text("zm-t", A.X(0.5), BOX.y + 14, gccMode === "jcc" ? "GCC 16 wrong (emits jcc; cmov wins)" : "cmov wins (branch cliff)", { f: small ? 10.5 : 11.5, c: gccMode === "jcc" ? "is-bad is-strong" : "is-c2 is-strong" });
       text("zr-t", (xHi + BOX.x + BOX.w) / 2, BOX.y + 14, "jcc", { f: 10.5, c: gccMode === "cmov" ? "is-bad is-strong" : "is-c5" });
-      if (gccMode === "cmov") text("zerr-t", A.X(0.5), BOX.y + 30, "GCC 16 emits cmov at tails — misses 3× branch win!", { f: small ? 10 : 11, c: "is-bad" });
+      if (gccMode === "cmov") text("zerr-t", A.X(0.5), BOX.y + 30, "GCC 16 emits cmov at tails — misses 3× branch win", { f: small ? 10 : 11, c: "is-bad" });
 
       // Curves: predicted branch & flat cmov.
       const N = 64, brPts = range(N + 1, (i) => { const u = i / N; return [A.X(u), A.Y(branchLat(u))]; });
@@ -572,7 +572,7 @@
       L.push({
         k: "res", t: "cell", x: sumX, y: sumY, w: small ? 360 : 216, h: 52, r: 8,
         s: st >= 3 ? `${num(slo)} + 2·${num(shi)} = ${num(exact)}` : "shift-add result",
-        sub: st >= 3 ? `exact Σ wᵢ·aᵢ = ${num(exact)} (0 muls!)` : "pending vpshufb",
+        sub: st >= 3 ? `exact Σ wᵢ·aᵢ = ${num(exact)} (0 muls)` : "pending vpshufb",
         f: small ? 13 : 13.5, c: `${st >= 3 ? "is-ok is-f" : "is-slot"} is-mono`, g: st >= 3 ? 0.3 : 0, ...move,
       });
 
@@ -654,7 +654,7 @@
     };
     const ORDER = ["surgical", "cold", "naive"];
     let active = "all", tailZoom = false;
-    const ui = frame(fig, { title: "HFT tick-to-trade tail latency: cache warming myth vs. reality" });
+    const ui = frame(fig, { title: "HFT tick-to-trade tail latency: surgical vs. blanket warming" });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 520 : 396;
     const board = new Board(ui, W, H), show = facts(ui.stage);
 
@@ -950,7 +950,7 @@
       const seqCyc = OPS * 2 * (unroll === 1 ? 2 : 1);
       const speedup = seqCyc / totalCyc;
       return sched === "sequential"
-        ? `**Sequential execution** runs AES-NI on **Port 0** while **Port 5** sits completely idle, then runs \`vpclmulqdq\` on **Port 5** while **Port 0** idles — **50% combined port utilization** (${totalCyc} cycles).`
+        ? `**Sequential execution** runs AES-NI on **Port 0** while **Port 5** sits completely idle, then runs \`vpclmulqdq\` on **Port 5** while **Port 0** idles — **50% combined port utilisation** (${totalCyc} cycles).`
         : unroll === 4
           ? `**Port-disjoint function stitching** (4× unrolled) issues \`vaesenc\` on **Port 0**, \`vpclmulqdq\` on **Port 5**, and \`vpxor\` on **Port 1** in the same clock cycle — finishing in **${totalCyc} cycles** (**${fixed(speedup, 2)}×** faster).`
           : `Stitched at **1× unroll**, Port 0 and Port 5 fire together, but loop-carried dependency latency still leaves every second cycle empty. Switching to **4× unroll** saturates both ports to ~100%.`;
@@ -1049,10 +1049,10 @@
       if (m === "static") {
         add("vxorps ymm0, ymm0, ymm0", [0xC5, 0xFC, 0x57, 0xC0], ["vex", "vex", "op", "mod"], "zero acc");
         add("xor eax, eax", [0x31, 0xC0], ["op", "mod"], "i = 0");
-        add("cmp rdx, 8; jl .tail", [0x48, 0x83, 0xFA, 0x08, 0x7C, 0x19], ["br", "br", "br", "br", "br", "br"], "dispatch branch!");
+        add("cmp rdx, 8; jl .tail", [0x48, 0x83, 0xFA, 0x08, 0x7C, 0x19], ["br", "br", "br", "br", "br", "br"], "dispatch branch");
         add("vmovups ymm1, [rdi+rax*4]", [0xC5, 0xFC, 0x10, 0x0C, 0x87], ["vex", "vex", "op", "mod", "mod"], "indexed load");
         add("vfmadd231ps ymm0, ymm1, [rsi+rax*4]", [0xC4, 0xE2, 0x75, 0xB8, 0x04, 0x86], ["vex", "vex", "vex", "op", "mod", "mod"], "generic FMA");
-        add("add rax, 8; cmp; jl .loop", [0x48, 0x83, 0xC0, 0x08, 0x48, 0x39, 0xD0, 0x7C, 0xEC], ["op", "op", "mod", "mod", "br", "br", "br", "br", "br"], "loop branch!");
+        add("add rax, 8; cmp; jl .loop", [0x48, 0x83, 0xC0, 0x08, 0x48, 0x39, 0xD0, 0x7C, 0xEC], ["op", "op", "mod", "mod", "br", "br", "br", "br", "br"], "loop branch");
         add("vbroadcastss ymm2, [rcx]", [0xC4, 0xE2, 0x7D, 0x18, 0x11], ["vex", "vex", "vex", "op", "mod"], "mem load scale");
         add("vmulps ymm0, ymm0, ymm2", [0xC5, 0xFC, 0x59, 0xC2], ["vex", "vex", "op", "mod"], "always multiplies");
         add("vzeroupper; ret", [0xC5, 0xF8, 0x77, 0xC3], ["vex", "vex", "op", "op"], "epilogue");
@@ -1075,11 +1075,11 @@
           }
         }
         if (Math.abs(sc - 1.0) > 1e-6) {
-          add(`mov eax, 0x${hex(bits, 8)} ; ${fixed(sc, 2)}f`, [0xB8, ...immB], ["op", "imm", "imm", "imm", "imm"], "baked imm32!");
+          add(`mov eax, 0x${hex(bits, 8)} ; ${fixed(sc, 2)}f`, [0xB8, ...immB], ["op", "imm", "imm", "imm", "imm"], "baked imm32");
           add("vmovd xmm2, eax; vbroadcastss ymm2", [0xC5, 0xF9, 0x6E, 0xD0, 0xC4, 0xE2, 0x7D, 0x18, 0xD2], ["vex", "vex", "op", "mod", "vex", "vex", "vex", "op", "mod"], "reg broadcast");
           add("vmulps ymm0, ymm0, ymm2", [0xC5, 0xFC, 0x59, 0xC2], ["vex", "vex", "op", "mod"], "scale output");
         }
-        add("vzeroupper; ret", [0xC5, 0xF8, 0x77, 0xC3], ["vex", "vex", "op", "op"], "0 branches!");
+        add("vzeroupper; ret", [0xC5, 0xF8, 0x77, 0xC3], ["vex", "vex", "op", "op"], "0 branches");
       }
       const flat = [];
       ins.forEach((item, ii) => item.bytes.forEach((b, bi) => flat.push({ b, role: item.roles[bi], ii })));
@@ -1134,7 +1134,7 @@
 
       // Right / Bottom: Intel-syntax disassembly lines (clickable).
       const DX = small ? 16 : 454, DY = small ? LY + 28 : 68, DW = small ? 398 : 386;
-      text("dh", DX, DY - 8, mode === "jit" ? "Specialized Intel-syntax stream (0 branches)" : "Generic static binary (runtime branches)", { a: "start", f: small ? 10.5 : 11.5, c: mode === "jit" ? "is-ok is-strong" : "is-bad is-strong" });
+      text("dh", DX, DY - 8, mode === "jit" ? "Specialised Intel-syntax stream (0 branches)" : "Generic static binary (runtime branches)", { a: "start", f: small ? 10.5 : 11.5, c: mode === "jit" ? "is-ok is-strong" : "is-bad is-strong" });
       ins.forEach((item, i) => {
         const y = DY + 18 + i * (small ? 27 : 31), on = sel === i;
         const hasBr = item.roles.includes("br"), hasImm = item.roles.includes("imm");
@@ -1143,7 +1143,7 @@
       });
       if (elided) {
         const ey = DY + 18 + ins.length * (small ? 27 : 31) + 4;
-        L.push({ k: "elide", t: "cell", x: DX + DW / 2, y: ey, w: DW, h: 26, r: 5, s: "scale == 1.0 → vmulps + imm32 ELIDED (0 B!)", f: 11, c: "is-ok is-f is-mono" });
+        L.push({ k: "elide", t: "cell", x: DX + DW / 2, y: ey, w: DW, h: 26, r: 5, s: "scale == 1.0 → vmulps + imm32 elided (0 B)", f: 11, c: "is-ok is-f is-mono" });
       }
 
       board.draw(L, instant);
@@ -1264,7 +1264,7 @@
 
       // Stage 3: sub.f16x2 bias removal -> final exact half2.
       const Y3 = Y2 + 96;
-      text("s3t", XHI, Y3 - 22, `3. sub.f16x2 (subtract 0x${hex(d.biasHex, 8)} = ${d.bias}.0) — ZERO I2F!`, { a: "start", f: small ? 10 : 11.5, c: st >= 3 ? "is-ok is-strong" : "is-strong" });
+      text("s3t", XHI, Y3 - 22, `3. sub.f16x2 (subtract 0x${hex(d.biasHex, 8)} = ${d.bias}.0) — zero I2F`, { a: "start", f: small ? 10 : 11.5, c: st >= 3 ? "is-ok is-strong" : "is-strong" });
       L.push(
         { k: "out-hi", t: "cell", x: XHI + halfW / 2, y: Y3 + 12, w: halfW - 6, h: 40, r: 7, s: st >= 3 ? `hi16 = ${num(d.fHi)}.0 (FP16)` : "pending sub.f16x2", sub: st >= 3 ? `${1024 + d.wHi}.0 − ${d.bias}.0` : "", f: small ? 11.5 : 13, c: `${st >= 3 ? "is-ok is-f" : "is-slot"} is-mono`, g: st >= 3 ? 0.3 : 0, ...move },
         { k: "out-lo", t: "cell", x: XLO + halfW / 2, y: Y3 + 12, w: halfW - 6, h: 40, r: 7, s: st >= 3 ? `lo16 = ${num(d.fLo)}.0 (FP16)` : "pending sub.f16x2", sub: st >= 3 ? `${1024 + d.wLo}.0 − ${d.bias}.0` : "", f: small ? 11.5 : 13, c: `${st >= 3 ? "is-ok is-f" : "is-slot"} is-mono`, g: st >= 3 ? 0.3 : 0, ...move }
@@ -1338,7 +1338,7 @@
         { k: "mma", lbl: "Tensor Core MMA", sub: "QKᵀ + PV", v: a.mmaCyc, c: "is-c5" },
         { k: "sfu", lbl: `SFU ex2.approx (${100 - fmaShare}%)`, sub: "16 ops/cyc", v: sfuTime, c: sfuTime > a.mmaCyc ? "is-bad" : "is-c0" },
         { k: "fma", lbl: `FMA Horner poly (${fmaShare}%)`, sub: "128 ops/cyc", v: fmaTime, c: fmaTime > a.mmaCyc ? "is-c3" : "is-c2" },
-        { k: "tot", lbl: "Critical path (max pipe)", sub: sfuBound ? "exp2 throttled!" : "MMA bound", v: tileTime, c: sfuBound ? "is-bad" : "is-ok" },
+        { k: "tot", lbl: "Critical path (max pipe)", sub: sfuBound ? "exp2 throttled" : "MMA bound", v: tileTime, c: sfuBound ? "is-bad" : "is-ok" },
       ];
       const stepY = small ? 50 : 62;
       pipes.forEach((p, i) => {
@@ -1465,7 +1465,7 @@
 
       // Right / Bottom: 32 Shared-Memory Banks hit histogram + address formula card.
       const BX = small ? 18 : 448, BY = small ? 326 : 46, BW = small ? 394 : 392;
-      text("bh", BX, BY - 16, `32 shared-memory banks (0–31) — ${maxWay === 1 ? "0 bank conflicts!" : `${maxWay}-way bank conflict!`}`, { a: "start", f: small ? 11 : 12, c: maxWay === 1 ? "is-ok is-strong" : "is-bad is-strong" });
+      text("bh", BX, BY - 16, `32 shared-memory banks (0–31) — ${maxWay === 1 ? "0 bank conflicts" : `${maxWay}-way bank conflict`}`, { a: "start", f: small ? 11 : 12, c: maxWay === 1 ? "is-ok is-strong" : "is-bad is-strong" });
       const histH = small ? 124 : 186;
       L.push({ k: "hbg", t: "area", x: BX, y: BY, w: BW, h: histH, r: 8, c: maxWay === 1 ? "is-ok" : "is-bad" });
       const bw = (BW - 24) / 32, baseY = BY + histH - 24, maxBarH = histH - 46;
@@ -1482,7 +1482,7 @@
       L.push({ k: "fcard", t: "area", x: BX, y: FY, w: BW, h: small ? 72 : 86, r: 8, c: "is-soft" });
       text("f1", BX + 14, FY + 20, `Selected (row=${selR}, col=${selC}):`, { a: "start", f: 11.5, c: "is-strong" });
       text("f2", BX + 14, FY + 42, swizzle ? `phys_col = ${selC} ^ ${selR} = ${pSel}  →  banks ${pSel * 4}..${pSel * 4 + 3}` : `phys_col = ${selC} (unswizzled)  →  banks ${selC * 4}..${selC * 4 + 3}`, { a: "start", f: small ? 10.5 : 11.5, c: "is-code" });
-      if (!small) text("f3", BX + 14, FY + 66, swizzle ? "Both row (c^r) and column (c^r) sweep all 8 bank groups → 32/32 banks active." : "Column read hits the SAME 4 banks 8 times → 8× serialized SMEM stall!", { a: "start", f: 11, c: swizzle ? "is-ok" : "is-bad" });
+      if (!small) text("f3", BX + 14, FY + 66, swizzle ? "Both row (c^r) and column (c^r) sweep all 8 bank groups → 32/32 banks active." : "Column read hits the same 4 banks 8 times → 8× serialised SMEM stall.", { a: "start", f: 11, c: swizzle ? "is-ok" : "is-bad" });
 
       board.draw(L, instant);
       show([
@@ -1599,7 +1599,7 @@
       // Main 8-SM execution timeline.
       const LY = 96, ROW = small ? 34 : 30, SMs = 8;
       const X = (t) => BX + (t / sim.naiveVisMax) * BW;
-      text("smh", BX, LY - 14, grouped ? "Persistent tile queue across SMs (zero inter-expert gaps)" : "SM timeline: red host launch gaps + idle wave-quantization tails", { a: "start", f: small ? 10.5 : 11.5, c: grouped ? "is-ok is-strong" : "is-bad is-strong" });
+      text("smh", BX, LY - 14, grouped ? "Persistent tile queue across SMs (zero inter-expert gaps)" : "SM timeline: red host launch gaps + idle wave-quantisation tails", { a: "start", f: small ? 10.5 : 11.5, c: grouped ? "is-ok is-strong" : "is-bad is-strong" });
       for (let s = 0; s < SMs; s++) {
         const y = LY + s * ROW + ROW / 2;
         L.push({ k: `smbg${s}`, t: "area", x: BX, y: y - ROW / 2 + 2, w: BW, h: ROW - 4, r: 4, c: "is-soft" });
@@ -1618,7 +1618,7 @@
       // Completion cursor line.
       const endX = X(sim.visMaxT);
       L.push({ k: "done-l", t: "line", x: endX, y: LY - 4, x2: endX, y2: LY + SMs * ROW + 6, c: grouped ? "is-ok is-bold" : "is-bad is-bold", ...move });
-      text("done-t", Math.min(endX, BX + BW - 42), LY + SMs * ROW + 18, grouped ? `Done (${fixed(sim.naiveTime / sim.grpTime, 1)}× faster!)` : "End of naive chain", { f: 11, c: grouped ? "is-ok is-strong" : "is-bad is-strong", ...move });
+      text("done-t", Math.min(endX, BX + BW - 42), LY + SMs * ROW + 18, grouped ? `Done (${fixed(sim.naiveTime / sim.grpTime, 1)}× faster)` : "End of naive chain", { f: 11, c: grouped ? "is-ok is-strong" : "is-bad is-strong", ...move });
 
       // Bottom time axis label.
       text("ax0", BX, LY + SMs * ROW + 18, "0 µs", { a: "start", f: 10.5, c: "is-tick" });
@@ -1636,8 +1636,8 @@
         ["time", `${Math.round(grouped ? sim.grpTime : sim.naiveTime)} µs (${fixed(speedup, 1)}×)`, grouped ? "is-ok" : ""],
       ]);
       ui.setCaption(grouped
-        ? `Packing all **${experts} experts** contiguously along **M** lets a **single persistent kernel** feed tiles back-to-back across all SMs — cutting launch tax to **${bubbleTax}%**, raising SM utilization to **${util}%**, and speeding up the layer by **${fixed(speedup, 1)}×**.`
-        : `Launching **${experts} separate kernels**${skewed ? " under skewed Zipf routing" : ""} injects **${experts} host launch bubbles** plus severe wave-quantization tails on tiny experts, dropping SM utilization to **${util}%**.`);
+        ? `Packing all **${experts} experts** contiguously along **M** lets a **single persistent kernel** feed tiles back-to-back across all SMs — cutting launch tax to **${bubbleTax}%**, raising SM utilisation to **${util}%**, and speeding up the layer by **${fixed(speedup, 1)}×**.`
+        : `Launching **${experts} separate kernels**${skewed ? " under skewed Zipf routing" : ""} injects **${experts} host launch bubbles** plus severe wave-quantisation tails on tiny experts, dropping SM utilisation to **${util}%**.`);
     }
 
     const T = tools(ui);
@@ -1692,12 +1692,12 @@
 
         // Register File (256 KB) pressure bar.
         const ry = y + (small ? 70 : 82), barW = CW - 24;
-        text(`rfl${id}`, x + 12, ry - 10, `Register File (256 KB): ${rfRegs} regs/thd (${bw ? "accumulators offloaded!" : "accumulators pinned here!"})`, { a: "start", f: small ? 9.5 : 10.5, c: bw ? "is-c5" : "is-bad is-strong" });
+        text(`rfl${id}`, x + 12, ry - 10, `Register File (256 KB): ${rfRegs} regs/thd (${bw ? "accumulators offloaded" : "accumulators pinned here"})`, { a: "start", f: small ? 9.5 : 10.5, c: bw ? "is-c5" : "is-bad is-strong" });
         L.push(
           { k: `rft${id}`, t: "area", x: x + 12, y: ry, w: barW, h: small ? 22 : 30, r: 5, c: "is-soft" },
           { k: `rfv${id}`, t: "area", x: x + 12, y: ry, w: (barW * rfPct) / 100, h: small ? 22 : 30, r: 5, c: `${bw ? "is-c5" : "is-bad"} bd-solid`, ...move }
         );
-        text(`rfm${id}`, bw ? x + 12 + (barW * rfPct) / 100 + 8 : x + 18, ry + (small ? 11 : 15), bw ? "36 regs: scalar + epilogue (78% free)" : "168 regs: MMA acc (spill risk!)", { a: "start", f: small ? 9.5 : 10.5, c: bw ? "is-strong" : "is-on-fill" });
+        text(`rfm${id}`, bw ? x + 12 + (barW * rfPct) / 100 + 8 : x + 18, ry + (small ? 11 : 15), bw ? "36 regs: scalar + epilogue (78% free)" : "168 regs: MMA acc (spill risk)", { a: "start", f: small ? 9.5 : 10.5, c: bw ? "is-strong" : "is-on-fill" });
 
         // Dedicated 256 KB TMEM block.
         const tmy = y + (small ? 112 : 144);
@@ -1713,7 +1713,7 @@
         const aW = barW * 0.46, bW = coop ? barW * 0.25 : barW * 0.50;
         L.push(
           { k: `sa${id}`, t: "cell", x: x + 12 + aW / 2, y: sy + sh / 2, w: aW - 3, h: sh, r: 5, s: `SMEM A${id}`, sub: small ? "" : "128×K", f: 10.5, c: "is-c5 is-f is-mono", ...move },
-          { k: `sb${id}`, t: "cell", x: x + 16 + aW + bW / 2, y: sy + sh / 2, w: bW - 3, h: sh, r: 5, s: coop ? `B half ${id}` : "Full B", sub: small ? "" : coop ? "½ B load!" : "100% B", f: 10.5, c: `${coop ? "is-ok" : "is-c0"} is-f is-mono`, ...move }
+          { k: `sb${id}`, t: "cell", x: x + 16 + aW + bW / 2, y: sy + sh / 2, w: bW - 3, h: sh, r: 5, s: coop ? `B half ${id}` : "Full B", sub: small ? "" : coop ? "½ B load" : "100% B", f: 10.5, c: `${coop ? "is-ok" : "is-c0"} is-f is-mono`, ...move }
         );
         if (coop) {
           const fw = barW - aW - bW - 8;
@@ -1773,14 +1773,14 @@
   register("warp-spec", (fig) => {
     let design = "spec", stages = 3, player = null;
     const STEPS = range(10, (t) => ({ t, paper: t === 6 }));
-    const ui = frame(fig, { title: "Warp specialization & mbarrier parity-phase pipeline" });
+    const ui = frame(fig, { title: "Warp specialisation & mbarrier parity-phase pipeline" });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 506 : 412;
     const board = new Board(ui, W, H), show = facts(ui.stage);
     const say = (f) => {
       const spec = design === "spec", wrapParity = Math.floor(f.t / stages) & 1;
       return spec
-        ? `In **Warp-Specialized** mode (${stages} stages), the Producer warp issues TMA + \`mbarrier.arrive.expect_tx\` ahead while Consumer warps run \`mma\` continuously, flipping the 1-bit **parity phase (${wrapParity})** each wrap with **zero \`__syncthreads()\`** stalls.`
-        : `In **Monolithic** mode, every tile requires block-wide **\`__syncthreads()\`** barriers that serialize loads and Tensor Core math, leaving MMA units idle **~50%** of the time.`;
+        ? `In **Warp-Specialised** mode (${stages} stages), the Producer warp issues TMA + \`mbarrier.arrive.expect_tx\` ahead while Consumer warps run \`mma\` continuously, flipping the 1-bit **parity phase (${wrapParity})** each wrap with **zero \`__syncthreads()\`** stalls.`
+        : `In **Monolithic** mode, every tile requires block-wide **\`__syncthreads()\`** barriers that serialise loads and Tensor Core math, leaving MMA units idle **~50%** of the time.`;
     };
 
     function draw(f, instant) {
@@ -1830,7 +1830,7 @@
       // Bottom: Producer / Consumer swimlane timeline across 10 ticks.
       const LX = small ? 68 : 164, GW = W - LX - 20, TICKS = 10, tw = GW / TICKS;
       const TY = small ? 210 : 200, ROW = 62;
-      text("tlh", LX, TY - 18, spec ? "Overlapped Producer (TMA) + Consumer (MMA) — 0 __syncthreads() stalls" : "Serialized Load → __syncthreads() → MMA — 50% Tensor Core bubbles", { a: "start", f: small ? 10 : 11.5, c: spec ? "is-ok is-strong" : "is-bad is-strong" });
+      text("tlh", LX, TY - 18, spec ? "Overlapped Producer (TMA) + Consumer (MMA) — 0 __syncthreads() stalls" : "Serialised Load → __syncthreads() → MMA — 50% Tensor Core bubbles", { a: "start", f: small ? 10 : 11.5, c: spec ? "is-ok is-strong" : "is-bad is-strong" });
 
       const lanes = [
         { k: "p", name: small ? "Producer" : "Producer (TMA)", sub: spec ? "expect_tx" : "cp.async", y: TY + ROW / 2 },
@@ -1892,7 +1892,7 @@
 
     player = film(fig, STEPS, 1100, draw, say);
     const T = tools(ui);
-    T.toggle("Design", [["spec", "Warp-Specialized (mbarrier)"], ["mono", "Monolithic (__syncthreads)"]], design, (v) => { design = v; replay(player, STEPS); });
+    T.toggle("Design", [["spec", "Warp-Specialised (mbarrier)"], ["mono", "Monolithic (__syncthreads)"]], design, (v) => { design = v; replay(player, STEPS); });
     T.toggle("Stages", [[2, "2"], [3, "3"], [4, "4"]], stages, (v) => { stages = v; draw(STEPS[player.i], false); });
     if (reduced.matches) player.go(STEPS.length - 1, true); else player.playWhenVisible();
   });
@@ -1947,7 +1947,7 @@
           ? `Tile **KV${cur.j}** has max **${fixed(cur.sj, 1)} ≤ m + τ (${fixed(cur.m + tau, 1)})**, so FA4 **skips the O FMA rescale** entirely, leaving the FMA pipe free for polynomial \`exp2\` while TMEM ping-pongs **QKᵀ** and **PV**.`
           : cur.action === "rescale"
             ? `Tile **KV${cur.j}** jumps to **${fixed(cur.sj, 1)} > m + τ**, triggering a rare **O rescale** by α = 2^(m_old − m_new) = **${fixed(cur.alpha, 3)}** to keep FP32 exponent headroom safe.`
-            : `Tile **KV0** initializes the running max **m₀ = ${fixed(cur.m, 1)}** and denominator **ℓ₀ = ${fixed(cur.l, 1)}** inside TMEM.`;
+            : `Tile **KV0** initialises the running max **m₀ = ${fixed(cur.m, 1)}** and denominator **ℓ₀ = ${fixed(cur.l, 1)}** inside TMEM.`;
     };
 
     function draw(f, instant) {
@@ -1985,14 +1985,14 @@
       // Top-right / middle: Online softmax state readout card.
       const RX = small ? 18 : 572, RY = small ? 236 : 38, RW = small ? 394 : 268, RH = small ? 114 : 196;
       L.push({ k: "scard", t: "area", x: RX, y: RY, w: RW, h: RH, r: 8, c: isFinal ? "is-ok" : cur.action === "skip" ? "is-ok" : cur.action === "rescale" ? "is-c0" : "is-c5" });
-      text("sch", RX + 14, RY + 18, isFinal ? "Final exact normalize: O ← O / ℓ" : `Tile KV${cur.j}: s = ${fixed(cur.sj, 1)}`, { a: "start", f: 12, c: "is-strong" });
-      const decision = isFinal ? "Exact softmax output (0 drift!)" : cur.action === "init" ? "Initialize m₀, ℓ₀" : cur.action === "skip" ? "SKIP O rescale (s − m ≤ τ)!" : `RESCALE O by α = ${fixed(cur.alpha, 3)}`;
+      text("sch", RX + 14, RY + 18, isFinal ? "Final exact normalisation: O ← O / ℓ" : `Tile KV${cur.j}: s = ${fixed(cur.sj, 1)}`, { a: "start", f: 12, c: "is-strong" });
+      const decision = isFinal ? "Exact softmax output (0 drift)" : cur.action === "init" ? "Initialise m₀, ℓ₀" : cur.action === "skip" ? "SKIP O rescale (s − m ≤ τ)" : `RESCALE O by α = ${fixed(cur.alpha, 3)}`;
       L.push({ k: "sdec", t: "cell", x: RX + RW / 2, y: RY + (small ? 52 : 60), w: RW - 24, h: 32, r: 6, s: decision, f: small ? 10.5 : 11, c: `${isFinal || cur.action === "skip" ? "is-ok" : cur.action === "rescale" ? "is-c0" : "is-c5"} is-f is-mono`, ...move });
       if (!small) {
         text("sm", RX + 14, RY + 104, `Running max mᵢ = ${fixed(cur.m, 2)}`, { a: "start", f: 11.5, c: "is-code" });
         text("sl", RX + 14, RY + 128, `Running sum ℓᵢ = ${fixed(cur.l, 2)}`, { a: "start", f: 11.5, c: "is-code" });
         text("ss", RX + 14, RY + 154, `O-rescales skipped: ${cur.skipped} / ${Math.max(1, cur.skipped + cur.rescaled)}`, { a: "start", f: 11.5, c: "is-ok is-strong" });
-        text("sr", RX + 14, RY + 176, `FMA pipe freed for poly exp2!`, { a: "start", f: 10.5 });
+        text("sr", RX + 14, RY + 176, `FMA pipe freed for poly exp2`, { a: "start", f: 10.5 });
       } else {
         text("sms", RX + 14, RY + 92, `m=${fixed(cur.m, 1)} · ℓ=${fixed(cur.l, 1)} · skipped ${cur.skipped}/${Math.max(1, cur.skipped + cur.rescaled)} rescales`, { a: "start", f: 11, c: "is-code" });
       }
@@ -2104,8 +2104,8 @@
       const gapPct = Math.round((100 * OPS.length * LAUNCH_US) / sim.chainTotal);
       const speedup = sim.chainTotal / sim.mpkTotal;
       return batch === 1
-        ? `At **B = 1** realtime decode, individual operators run for only **2–6 µs**, so **${gapPct}%** of the 512-kernel launch chain is wasted in host launch gaps. **Mirage MPK** stays resident across all SMs, pipelining operators via GPU atomic event counters for a **${fixed(speedup, 2)}×** speedup.`
-        : `At **B = 16**, larger GEMMs amortize host launches down to **${gapPct}%** of runtime; MPK still removes all 512 kernel barriers and overlaps tile dependencies (**${fixed(speedup, 2)}×** faster), illustrating why persistent mega-kernels shine brightest at low-batch decode.`;
+        ? `At **B = 1** real-time decode, individual operators run for only **2–6 µs**, so **${gapPct}%** of the 512-kernel launch chain is wasted in host launch gaps. **Mirage MPK** stays resident across all SMs, pipelining operators via GPU atomic event counters for a **${fixed(speedup, 2)}×** speedup.`
+        : `At **B = 16**, larger GEMMs amortise host launches down to **${gapPct}%** of runtime; MPK still removes all 512 kernel barriers and overlaps tile dependencies (**${fixed(speedup, 2)}×** faster), illustrating why persistent mega-kernels shine brightest at low-batch decode.`;
     };
 
     function draw(f, instant) {
@@ -2172,7 +2172,7 @@
       if (now >= sim.mpkTotal) {
         const mx = X(sim.mpkTotal);
         L.push({ k: "mpk-done", t: "line", x: mx, y: MY - 4, x2: mx, y2: MY + SMs * ROW + 18, c: "is-ok is-bold", g: 0.2 });
-        text("mpk-dt1", mx + 8, MY + SMs * ROW / 2 - 8, "MPK done!", { a: "start", f: small ? 10 : 11.5, c: "is-ok is-strong" });
+        text("mpk-dt1", mx + 8, MY + SMs * ROW / 2 - 8, "MPK done", { a: "start", f: small ? 10 : 11.5, c: "is-ok is-strong" });
         text("mpk-dt2", mx + 8, MY + SMs * ROW / 2 + 8, `${fixed(sim.chainTotal / sim.mpkTotal, 1)}× faster`, { a: "start", f: small ? 10 : 11.5, c: "is-ok is-strong" });
       }
 
@@ -2206,7 +2206,7 @@
 
     player = film(fig, FRAMES, 700, draw, say);
     const T = tools(ui);
-    T.toggle("Batch size", [[1, "B = 1 (realtime decode)"], [16, "B = 16 (batched)"]], batch, (v) => { batch = v; replay(player, FRAMES); });
+    T.toggle("Batch size", [[1, "B = 1 (real-time decode)"], [16, "B = 16 (batched)"]], batch, (v) => { batch = v; replay(player, FRAMES); });
     board.pick((k) => {
       if (k.startsWith("ck")) { const i = +k.slice(2); selOp = selOp === i ? -1 : i; draw(FRAMES[player.i], false); }
       else if (k.startsWith("mb")) { const idx = +k.slice(2); const b = schedule(batch).mpkBlocks[idx]; if (b) { selOp = selOp === b.i ? -1 : b.i; draw(FRAMES[player.i], false); } }

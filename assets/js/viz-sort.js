@@ -24,14 +24,14 @@
       organ: ["Up, then down", [48.63, 8.34, 10.25, 23.44], (n) => range(n, (i) => (i < n / 2 ? 2 * i : 2 * (n - 1 - i)))],
       runs: ["Sorted runs", [17.6, 10.11, 4.7, 3.54], (n) => range(n, (i) => (i % (n / 6)) * 6)],
       almost: ["Almost sorted", [8.48, 10.7, 10.78, 6.28], (n, r) => { const a = range(n); for (let k = 0; k < 4; k++) { const i = Math.floor(r() * n), j = Math.floor(r() * n); [a[i], a[j]] = [a[j], a[i]]; } return a; }],
-      killer: ["Against quicksort", [51.77, 8.61, 9.91, 24.34], (n) => range(n, (i) => (i < n / 2 ? (i % 2 ? n / 2 + i : i) : 2 * (i - n / 2) + 1))],
+      killer: ["Quicksort killer", [51.77, 8.61, 9.91, 24.34], (n) => range(n, (i) => (i < n / 2 ? (i % 2 ? n / 2 + i : i) : 2 * (i - n / 2) + 1))],
     };
     const SLOW = 100, N = 120, W = 700, X0 = 8, BW = (W - 2 * X0) / N, LANE = 74, TOP = 14, BAR = 40;
     let kind = "random", timer = 0;
     const ui = frame(fig, { title: "Four ways to sort a million integers" });
     const board = new Board(ui, W, TOP + 4 * LANE, { min: 560 });
     const T = tools(ui);
-    T.button("Start the race", () => race(), "is-primary");
+    T.button("Start race", () => race(), "is-primary");
     T.toggle("Input", Object.entries(INPUT).map(([k, v]) => [k, v[0]]), kind, (k) => { kind = k; lineUp(); });
 
     const data = () => { const a = INPUT[kind][2](N, rng(35)); return { a, sorted: [...a].sort((x, y) => x - y) }; };
@@ -47,7 +47,7 @@
       clearTimeout(timer);
       const { a } = data();
       board.draw([...names((i) => ({ k: `t${i}`, t: "text", x: W - X0, y: TOP + i * LANE + 9, s: "ready", a: "end", c: "is-tick" })), ...SORTS.flatMap((_, lane) => a.map((v, i) => bar(lane, i, v)))]);
-      ui.setCaption("Every lane stands for a million numbers, of which we only draw 120. The height and the colour of a bar show the size of a value. The race runs 100 times slower than it did on our laptop.");
+      ui.setCaption("Each lane represents one million 32-bit integers (120 bars sampled here), encoded by both height and colour. Playback is slowed 100× relative to the measured laptop timings.");
     }
     function race() {
       clearTimeout(timer);
@@ -60,20 +60,20 @@
         ...SORTS.flatMap((_, lane) => sorted.map((v, i) => bar(lane, i, v, { delay: (T1(lane) * (i + 0.5)) / N }))),
         ...SORTS.map((_, lane) => track(lane, W - X0, { time: T1(lane) })),
       ]);
-      ui.setCaption("The line under a lane shows how far this sort has come.");
+      ui.setCaption("Each progress bar tracks its algorithm's measured runtime.");
       const end = reduced.matches ? 0 : Math.max(...ms.map((_, i) => T1(i))) * 1000 + 300;
       timer = setTimeout(() => ui.setCaption(WHY[kind]), end);
     }
     const WHY = {
-      random: "Nobody can predict how two random numbers compare. The first two sorts therefore lose most of their time to wrong guesses, while the other two don't have to guess at all.",
-      sorted: "On sorted input, every guess is right. The two standard sorts almost catch up with the radix sort, while our quicksort doesn't even notice that there's nothing to do.",
-      reversed: "On reversed input, the comparisons give the same answer again and again, which is easy to guess. This time, `std::sort` is the fastest of the four.",
-      equal: "No value is smaller than the pivot. Our quicksort notices this and is finished after a second partition. The radix sort does well too: since all keys have the same digits, it can skip its passes.",
-      few: "With only four different values, our quicksort is finished after a few partitions: equal values don't require any more sorting.",
-      organ: "A merge sort only has to merge two runs here, while `std::sort` finds bad pivots at the start, the middle and the end. The radix sort is slow as well, for a reason that we'll see later.",
-      runs: "This input consists of sorted runs with only 1000 different values. Two of the four digits are always zero, which allows the radix sort to skip half of its passes.",
-      almost: "Only a few values are in the wrong position. Since most of the guesses are right, all four sorts are fast.",
-      killer: "This input gives bad pivots to `std::sort`, which falls back to heapsort when its recursion gets too deep. Our quicksort takes the median of 16 values, and its pivots are still good.",
+      random: "Comparisons between random keys are unpredictable: the first two sorts lose most of their time to branch mispredictions, whereas our branchless quicksort and radix sort never speculate on key order.",
+      sorted: "On sorted data, every branch predicts cleanly. The two standard sorts nearly match radix sort, whereas our branchless quicksort still partitions every block unconditionally.",
+      reversed: "On reversed input, branch outcomes remain highly predictable, letting `std::sort` finish ahead of all three rivals.",
+      equal: "With no element strictly smaller than the pivot, our quicksort detects all-equal keys and stops after a second partition. Radix sort likewise skips every pass once histograms show a single active digit.",
+      few: "With only four distinct keys, our quicksort isolates equal partitions and terminates in just a few levels.",
+      organ: "A merge sort only combines two runs here, whereas `std::sort`'s median-of-three pivot choice hits worst-case splits. Radix sort also stalls, for a cache-associativity reason we examine below.",
+      runs: "These sorted runs span only 1,000 distinct values, leaving the upper two bytes zero so radix sort skips half its passes.",
+      almost: "With only a handful of elements out of place, branches predict reliably and all four sorts run fast.",
+      killer: "This adversarial input feeds degenerate pivots to `std::sort`, forcing a heapsort fallback once recursion deepens; our quicksort's median-of-16 sample stays well balanced.",
     };
     lineUp();
     onView(fig, () => { if (!reduced.matches) timer = setTimeout(race, 700); }, 0.6);
@@ -88,13 +88,13 @@
     for (let size = 2; size <= N; size *= 2) {
       const first = STEPS.length;
       for (let half = size / 2; half >= 1; half /= 2) STEPS.push(range(N).filter((i) => !(i & half)).map((i) => [i, i + half, Math.floor(i / size) % 2 === 0]));
-      AREA.push([first, STEPS.length, size === N ? "merge the two groups of 8" : size === 2 ? "pairs" : `groups of ${size}`, size]);
+      AREA.push([first, STEPS.length, size === N ? "merge 8 + 8" : size === 2 ? "pairs" : `groups of ${size}`, size]);
     }
     const W = 700, X0 = 40, SX = 58, Y0 = 44, SY = 23.5, H = Y0 + N * SY + 22;
     const X = (st) => X0 + 16 + st * SX, Y = (w) => Y0 + w * SY + 6;
     const rand = rng(68);
     let view = "wires", bits = false, input, states;
-    const ui = frame(fig, { title: "A bitonic network for 16 values" });
+    const ui = frame(fig, { title: "Bitonic sorting network for 16 values" });
     const board = new Board(ui, W, H, { min: 600 });
     const deal = (only) => {
       bits = only;
@@ -144,24 +144,24 @@
     }
     function say(f, at) {
       const half = at ? STEPS[at - 1][0][1] - STEPS[at - 1][0][0] : 0;
-      if (at === STEPS.length) return bits ? "The zeros and ones are sorted. There are 65,536 inputs of this kind, and if the network can sort all of them, it can sort **any** 16 values." : "The values are sorted after 10 steps with 80 comparisons. Since the bridges are the same for every input, the CPU never has to guess.";
+      if (at === STEPS.length) return bits ? "All zeros and ones are now sorted. By the 0–1 principle, any network that sorts all 65,536 binary inputs sorts **every** 16-element sequence." : "All 16 values are sorted in 10 stages (80 comparators). Because the wiring is completely data-oblivious, the CPU executes zero conditional branches.";
       if (view === "lanes") {
-        if (!at) return "Wires 0 to 7 are the lanes of one register, and wires 8 to 15 those of another. The eight bridges of a step never share a wire, which allows a few instructions to do all of them at once.";
-        if (half === 8) return "Here, the partner is the same lane of the other register. A single `min` and a single `max` are enough, **without any shuffle**.";
-        if (half === 4) return "These partners are in different halves of a register. A shuffle that crosses the middle takes 3 cycles rather than 1.";
-        return at < 4 ? "The partner of a lane is in the same register. **One shuffle** brings the two together, followed by `min`, `max` and a blend." : "The partners are now close together again, and their shuffles only take 1 cycle.";
+        if (!at) return "Wires 0–7 map to register `a` and wires 8–15 to register `b`. Because the eight comparators in each stage act on disjoint wires, a handful of vector instructions execute the entire stage in parallel.";
+        if (half === 8) return "Every lane pairs with the same lane in the other register, requiring just one `min` and one `max` — **no shuffle at all**.";
+        if (half === 4) return "Here partners sit across the 128-bit lane boundary, so the cross-lane permute costs 3 cycles instead of 1.";
+        return at < 4 ? "Each lane pairs within its own register: **one shuffle** aligns the pairs, followed by `min`, `max`, and a blend." : "Partners are back within each 128-bit half, so the shuffles drop back to 1 cycle.";
       }
-      if (!at) return "16 values enter the network on the left. Two of them meet at every bridge, where the larger one leaves at the end with the big dot. The blue areas sort upwards, the orange ones downwards.";
-      if (at === 1) return "We start with pairs, which are sorted upwards and downwards in turn. Where a bridge turns orange, two values have changed places.";
-      return at < 7 ? "Two sorted groups now form a sequence that goes up and then down. Comparing its two halves brings all of the smaller values to one side. The same then happens within the halves."
-        : "Finally, all 16 values go up and then down. After the first of these steps, no value ever leaves its half again, and three smaller steps complete the merge.";
+      if (!at) return "Sixteen values enter from the left. At each comparator, the larger value exits at the larger dot; blue stages sort ascending, orange stages descending.";
+      if (at === 1) return "Stage 1 sorts adjacent pairs alternately ascending and descending. Orange comparators indicate an actual swap.";
+      return at < 7 ? "Adjacent ascending and descending runs form a bitonic sequence. Comparing their two halves separates smaller values from larger ones, and the remaining stages recurse inside each half."
+        : "Finally, all 16 values form one bitonic sequence. The first pass partitions smaller values into the top half and larger values into the bottom half; three recursive stages complete the merge.";
     }
     deal(false);
     const player = new Player(fig, { frames: range(STEPS.length + 1), interval: 1250, say, apply: (f, i, instant) => draw(i, instant) });
     const T = tools(ui);
     T.toggle("Show", [["wires", "Wires"], ["lanes", "Two registers"]], view, (k) => { view = k; draw(player.i, false); });
     T.button("New values", () => { deal(false); player.setFrames(range(STEPS.length + 1)); player.play(); });
-    T.button("Only zeros and ones", () => { deal(true); player.setFrames(range(STEPS.length + 1)); player.play(); });
+    T.button("0–1 input", () => { deal(true); player.setFrames(range(STEPS.length + 1)); player.play(); });
     player.playWhenVisible();
   });
 
@@ -169,7 +169,7 @@
   register("sort-cloud", (fig, { mode }) => {
     const quick = mode === "quick", N = 1 << 15, TOP = 65536;
     const W = 700, H = quick ? 356 : 372, BOX = [20, quick ? 26 : 42, 660, 304];
-    const ui = frame(fig, { title: quick ? "A quicksort with 32,768 points" : "A radix sort with 32,768 points" });
+    const ui = frame(fig, { title: quick ? "Quicksort on 32,768 keys" : "Radix sort on 32,768 keys" });
     const board = new Board(ui, W, H);
     const PAL = quick ? ["var(--vz-c5)", "var(--vz-c0)", "var(--vz-ok)", "var(--vz-c1)", "var(--vz-c7)"] : range(16, (d) => V.kit.ramp(d / 15));
     const cloud = new Points(board, BOX, { palette: PAL, size: 2.1, arc: quick ? 0.12 : 0.3 });
@@ -179,7 +179,7 @@
     const X = (i) => BOX[0] + (BOX[2] * i) / N, Y = (v) => BOX[1] + BOX[3] * (1 - v / TOP);
     const y = Float32Array.from(key, (v) => 1 - (v + 0.5) / TOP);
     const axes = [
-      { k: "ax", t: "text", x: W / 2, y: H - 10, s: "place in the array", c: "is-tick" },
+      { k: "ax", t: "text", x: W / 2, y: H - 10, s: "array index", c: "is-tick" },
       { k: "ay", t: "text", x: BOX[0], y: 11, s: "value", c: "is-tick", a: "start" },
     ];
 
@@ -188,10 +188,10 @@
       let order = Uint32Array.from({ length: N }, (_, i) => i);
       const at = (o) => { const x = new Float32Array(N); o.forEach((id, i) => { x[id] = (i + 0.5) / N; }); return x; };
       const look = [
-        "Every point is a key, whose height is its value and whose horizontal position is its place in the array. A key consists of 4 digits of 4 bits, and the colour shows the **lowest** one.",
-        "We continue with the **second digit**, whose colours are still mixed.",
-        "The same happens with the **third digit**.",
-        "The **highest digit** comes last. All points of a line have the same colour.",
+        "Each dot plots one key: its vertical height is its value and its horizontal position is its array index. Keys are split into four 4-bit digits, coloured here by the **least significant** digit.",
+        "We now colour keys by their **second digit**, which is still randomly distributed.",
+        "Next we examine the **third digit**.",
+        "Finally, we colour by the **most significant digit**: every faint diagonal line already shares a single colour.",
       ];
       for (let p = 0; p < 4; p++) {
         const c = Uint8Array.from(key, (v) => digit(v, p)), x = at(order);
@@ -205,10 +205,10 @@
         order.forEach((id, i) => { delay[id] = i / N; });
         order = next;
         frames.push({ x: at(order), c, delay, bins, pass: p + 1, cap: [
-          "**Pass 1** sorts the points by their lowest digit, with the colours now in order. The heights still look like noise, since this digit says almost nothing about the value.",
-          "After **pass 2**, the points are in the order of their two lowest digits, although the picture doesn't show it yet.",
-          "After **pass 3**, sixteen faint lines appear. The points of a line share their highest digit and are already in the right order.",
-          "**Pass 4** puts the sixteen lines one behind the other. The array is sorted, although we've never compared two keys.",
+          "**Pass 1** groups keys stably by their lowest digit. The colour bands align cleanly, while the heights still look random because the low 4 bits barely constrain a key's magnitude.",
+          "After **pass 2**, keys are ordered by their lowest 8 bits, though the global scatter still hides that local order.",
+          "After **pass 3**, sixteen crisp diagonals emerge: within each top-digit value, the keys are already completely sorted.",
+          "**Pass 4** concatenates the sixteen diagonals in order, finishing the sort without a single key-to-key comparison.",
         ][p] });
       }
       return frames;
@@ -218,7 +218,7 @@
       let order = Uint32Array.from({ length: N }, (_, i) => i), blocks = [[0, N]], c = new Uint8Array(N).fill(4), sorted = 0;
       const at = (o) => { const x = new Float32Array(N); o.forEach((id, i) => { x[id] = (i + 0.5) / N; }); return x; };
       const boxes = () => blocks.filter(([a, b]) => b - a > N / 90).map(([a, b]) => { let lo = Infinity, hi = -Infinity; for (let i = a; i < b; i++) { const v = key[order[i]]; if (v < lo) lo = v; if (v > hi) hi = v; } return [a, b, lo, hi]; });
-      frames.push({ x: at(order), c: c.slice(), boxes: boxes(), depth: 0, sorted: 0, open: 1, cap: "As before, a point is a value, and its horizontal position is its place in the array. At first, the array is a single block of random values." });
+      frames.push({ x: at(order), c: c.slice(), boxes: boxes(), depth: 0, sorted: 0, open: 1, cap: "Each dot plots one key by value and array index. Initially, all 32,768 keys form a single unsorted block." });
       for (let depth = 1; blocks.length; depth++) {
         const next = order.slice(), rest = [];
         const heap = depth > LIMIT;
@@ -237,12 +237,12 @@
         order = next;
         blocks = rest;
         const now = Math.round((100 * sorted) / N);
-        const cap = heap ? `The recursion has more than 2 log₂ n = ${LIMIT} levels, a clear sign of bad pivots. **Introsort** gives up here and sorts the rest with heapsort (turquoise), which is slower but never quadratic.`
-          : bad ? (depth === 1 ? "This is a bad pivot: only 6 % of the values are smaller. The partition has read the whole array, but the block on the right is almost as large as before." : "Every partition reads its whole block, only to cut off another thin slice. At this rate, the recursion becomes far too deep.")
-          : depth === 1 ? "After **one partition**, the values below the pivot are on the left (blue) and all the others on the right (orange). From now on, no value will ever cross this border."
-          : !blocks.length ? "All points are on the diagonal, which means that the array is sorted. The partitions did most of the work, and the **network** sorted the last blocks of at most 16 values."
-          : now ? "The network now sorts the blocks that contain at most 16 values (green). These don't have to be split any further."
-          : "All of the blocks are split again on the next level. The steps of this staircase become smaller and smaller, and the values come closer to their final places.";
+        const cap = heap ? `Recursion exceeds 2 log₂ n = ${LIMIT} levels — a sure sign of degenerate pivots. **Introsort** cuts off here and finishes the remaining subarrays with heapsort (turquoise), guaranteeing O(n log n) worst-case time.`
+          : bad ? (depth === 1 ? "A poor pivot peels off only 6% of the keys: partitioning scans the entire array, yet leaves the right subarray nearly unchanged." : "Each pass scans its whole subarray only to shave off another thin sliver, driving recursion depth sharply upward.")
+          : depth === 1 ? "After **one partition**, keys below the pivot sit on the left (blue) and the rest on the right (orange); no key will ever cross this boundary again."
+          : !blocks.length ? "All keys lie along the diagonal: partitioning did the coarse separation, and the **sorting network** finished every leaf block of at most 16 elements."
+          : now ? "Subarrays of at most 16 elements now drop straight into the branchless sorting network (green) with no further recursion."
+          : "Each level splits every active block once more, tightening the staircase of subarrays towards the sorted diagonal.";
         frames.push({ x: at(order), c: c.slice(), boxes: boxes(), depth, sorted: now, open: blocks.length, cap });
       }
       return frames;
@@ -256,11 +256,11 @@
       if (f.boxes) f.boxes.forEach(([a, b, lo, hi]) => list.push({ k: `b${a}`, t: "area", x: X(a), y: Y(hi) - 1, w: X(b) - X(a), h: Y(lo) - Y(hi) + 2, r: 3, c: "is-line" }));
       board.draw(list, instant);
       cloud.set({ x: f.x, y, c: f.c, delay: f.delay }, { time: quick ? 1.15 : f.delay ? 1.9 : 0.5, instant: instant || !i });
-      show(quick ? [["depth of the recursion", f.depth], ["blocks that are not sorted", comma(f.open)], ["sorted", `${f.sorted} %`, f.sorted === 100 ? "is-ok" : ""]] : [["passes", `${f.pass} of 4`], ["comparisons between keys", 0, "is-ok"]]);
+      show(quick ? [["recursion depth", f.depth], ["unsorted blocks", comma(f.open)], ["sorted", `${f.sorted}%`, f.sorted === 100 ? "is-ok" : ""]] : [["passes", `${f.pass} of 4`], ["key comparisons", 0, "is-ok"]]);
       ui.setCaption(f.cap);
     }
     const player = new Player(fig, { frames: quick ? quickFrames(false) : radixFrames(), interval: quick ? 1700 : 2300, apply: draw });
-    if (quick) tools(ui).toggle("Pivot", [["good", "The median of 16"], ["bad", "A bad pivot"]], "good", (k) => { player.setFrames(quickFrames(k === "bad")); player.play(); });
+    if (quick) tools(ui).toggle("Pivot", [["good", "Median of 16"], ["bad", "Bad pivot"]], "good", (k) => { player.setFrames(quickFrames(k === "bad")); player.play(); });
     player.playWhenVisible(800, 0.6);
   });
 
@@ -272,7 +272,7 @@
     };
     const W = 700, C = 10.2, X0 = (W - SETS * C) / 2, Y0 = 236, H = Y0 + WAYS * C + 30;
     let kind = "equal";
-    const ui = frame(fig, { title: "256 write positions and the 64 sets of an L1 cache" });
+    const ui = frame(fig, { title: "256 write streams colliding in a 64-set L1 cache" });
     const board = new Board(ui, W, H, { min: 560 });
     const show = facts(ui.stage);
     const rand = rng(256);
@@ -298,7 +298,7 @@
       const hot = kind === "equal" ? 26 : -1;
       if (hot >= 0) list.push({ k: "hot", t: "area", x: X0 + hot * C, y: Y0, w: C, h: WAYS * C, r: 2, c: "is-bad" });
       list.push({ k: "grid", t: "path", d: lines, c: "is-hair is-axis" });
-      list.push({ k: "tn", t: "text", x: X0, y: H - 12, s: "set 0", c: "is-tick", a: "start" }, { k: "te", t: "text", x: X0 + SETS * C, y: H - 12, s: "set 63", c: "is-tick", a: "end" }, { k: "tm", t: "text", x: W / 2, y: H - 12, s: "each set has room for 8 lines", c: "is-tick" });
+      list.push({ k: "tn", t: "text", x: X0, y: H - 12, s: "set 0", c: "is-tick", a: "start" }, { k: "te", t: "text", x: X0 + SETS * C, y: H - 12, s: "set 63", c: "is-tick", a: "end" }, { k: "tm", t: "text", x: W / 2, y: H - 12, s: "8-way set-associative (8 lines / set)", c: "is-tick" });
       const place = range(BINS, (i) => { const set = kind === "equal" ? hot : starts[kind][i] % SETS; return [set, load[set]++]; });
       let out = 0;
       const heap = [];   // the places of the pile above the full column: each row has one ball less
@@ -310,14 +310,14 @@
         list.push({ k: `p${i}`, t: "dot", x: X0 + gx * C, y: Y0 + gy * C, r: 4.3, v: i / (BINS - 1), delay: instant ? 0 : rand() * 0.45, g: inside ? 0.12 : 0.05, z: inside ? 0.2 : 0.5 });
       });
       const waits = Object.values(over).reduce((a, b) => a + b, 0);
-      if (kind === "equal") list.push({ k: "say", t: "text", x: X0 + (hot + 15) * C, y: Y0 - 110, s: `${BINS - WAYS} lines have no place`, c: "is-bad is-strong", a: "start", f: 14 });
+      if (kind === "equal") list.push({ k: "say", t: "text", x: X0 + (hot + 15) * C, y: Y0 - 110, s: `${BINS - WAYS} lines evicted`, c: "is-bad is-strong", a: "start", f: 14 });
       board.draw(list, instant);
       const [, ms, cls] = MODE[kind];
-      show([["write positions that fit", BINS - waits, waits ? "is-bad" : "is-ok"], ["lines loaded for 1000 items, in this model", missed[kind], missed[kind] > 400 ? "is-bad" : "is-ok"], ["measured, 4 million items", `${ms} ms`, cls]]);
+      show([["streams resident", BINS - waits, waits ? "is-bad" : "is-ok"], ["cache fills / 1,000 items (model)", missed[kind], missed[kind] > 400 ? "is-bad" : "is-ok"], ["measured (4M items)", `${ms} ms`, cls]]);
       ui.setCaption({
-        equal: "With bins of equal size, the write positions are exactly 128 KB apart, and their addresses have the same middle bits. All 256 lines therefore compete for a **single set** with room for 8.",
-        random: "The bins of random keys differ slightly in size, which spreads the positions over all of the sets. The sort executes the same instructions as before, but runs more than three times as fast.",
-        buffer: "Every bin now has a small buffer of one cache line. The 256 buffers are neighbours in memory, with exactly 4 of them in every set. We only write to a bin when its buffer is full.",
+        equal: "Equal-sized bins place all 256 write pointers exactly 128 KB apart — sharing the exact same set-index bits, so all 256 streams thrash a **single 8-way set**.",
+        random: "Random keys yield slightly uneven bin sizes, scattering the write pointers across all 64 sets. The exact same instruction stream runs more than 3× faster.",
+        buffer: "Giving each bin a one-cache-line write buffer packs all 256 buffers contiguously (4 per set), flushing to main memory only when a buffer fills.",
       }[kind]);
     }
     tools(ui).toggle("Bins", Object.entries(MODE).map(([k, v]) => [k, v[0]]), kind, (k) => { kind = k; draw(false); });
@@ -330,7 +330,7 @@
     const W = 700, H = 372, CW = 34, X0 = (W - N * CW) / 2 + CW / 2, YI = 48, YO = 318, TX = 268, TY = 116, TW = 62, TH = 40;
     const rand = rng(17);
     let digits, frames;
-    const ui = frame(fig, { title: "Three threads sort by one digit" });
+    const ui = frame(fig, { title: "Parallel single-pass radix sort across three threads" });
     const board = new Board(ui, W, H, { min: 600 });
     const inX = (i) => X0 + i * CW + (Math.floor(i / EACH) - 1) * 10;
     function make() {
@@ -343,21 +343,21 @@
       first.push(N);
       const run = range(P, () => new Array(D).fill(0)), next = start.map((r) => [...r]), place = new Array(N).fill(-1);
       const snap = (o) => ({ counts: run.map((r) => [...r]), next: next.map((r) => [...r]), place: [...place], first, ...o });
-      frames = [snap({ phase: "in", cap: "The array is divided among three threads. A number is the digit of an item, and its colour shows the thread to which this item belongs." })];
+      frames = [snap({ phase: "in", cap: "We split the array across three threads. Each cell shows an element's digit, coloured by its owning thread." })];
       for (let k = 0; k < EACH; k++) {
         for (let u = 0; u < P; u++) run[u][digits[u * EACH + k]]++;
-        frames.push(snap({ phase: "count", at: k, cap: "First, the threads **count** how often every digit occurs. Since a thread has a row of its own in the table, nobody has to wait." }));
+        frames.push(snap({ phase: "count", at: k, cap: "First, each thread **histograms** its slice in parallel. Because each thread writes to its own row, no synchronisation is required." }));
       }
-      for (let b = 0; b < D; b++) frames.push(snap({ phase: "sum", at: b, cap: "Next comes a **prefix sum** over the whole table, one column after another and from top to bottom. A cell then contains the position at which its thread starts to write." }));
+      for (let b = 0; b < D; b++) frames.push(snap({ phase: "sum", at: b, cap: "Next, a **prefix sum** sweeps the table column by column from top to bottom, turning each count into that thread's exact output start offset." }));
       for (let k = 0; k < EACH; k++) {
         for (let u = 0; u < P; u++) { const i = u * EACH + k, d = digits[i]; place[i] = next[u][d]++; }
-        frames.push(snap({ phase: "move", at: k, cap: k === EACH - 1 ? "All items are in the output. Within a bin, the items of thread 0 come first, followed by those of threads 1 and 2. Their order hasn't changed: the sort is **stable**." : "Now the threads **move** their items, all at the same time. The next position is always in their own cell of the table, and no two threads ever write to the same place." }));
+        frames.push(snap({ phase: "move", at: k, cap: k === EACH - 1 ? "All elements are now in place. Within every bin, thread 0's items precede thread 1's and thread 2's, preserving relative order — the pass is **stable**." : "Finally, all threads **scatter** their elements concurrently. Each thread increments its own cursor, guaranteeing disjoint output ranges." }));
       }
     }
     function draw(f, _, instant) {
       const list = [], sums = f.phase === "sum" || f.phase === "move";
       const col = f.phase === "sum" ? f.at : f.phase === "move" ? D : -1;
-      list.push({ k: "t1", t: "text", x: W / 2, y: 14, s: "the array", c: "" }, { k: "t2", t: "text", x: W / 2, y: H - 10, s: "the output", c: "" });
+      list.push({ k: "t1", t: "text", x: W / 2, y: 14, s: "input array", c: "" }, { k: "t2", t: "text", x: W / 2, y: H - 10, s: "output array", c: "" });
       for (let u = 0; u < P; u++) {
         list.push({ k: `part${u}`, t: "area", x: inX(u * EACH) - CW / 2 - 3, y: YI - 21, w: EACH * CW + 5, h: 42, r: 9, c: `is-${TONE[u]}` });
         list.push({ k: `th${u}`, t: "text", x: TX - 48, y: TY + 26 + u * TH, s: `thread ${u}`, a: "end", c: `is-${TONE[u]} is-strong` });
@@ -369,7 +369,7 @@
         if (b && b <= col) list.push({ k: `cut${b}`, t: "line", x: X0 + (a - 0.5) * CW, y: YO - 22, x2: X0 + (a - 0.5) * CW, y2: YO + 22, c: "is-dash" });
       });
       range(D).forEach((b) => list.push({ k: `h${b}`, t: "text", x: TX + b * TW, y: TY - 2, s: `digit ${b}`, c: b === col ? "is-cur" : "is-tick" }));
-      list.push({ k: "what", t: "text", x: TX + D * TW - 14, y: TY + 26 + TH, s: f.phase === "in" || f.phase === "count" ? "how many?" : f.phase === "sum" && col < D - 1 ? "where do they start?" : "the next place", a: "start", c: "" });
+      list.push({ k: "what", t: "text", x: TX + D * TW - 14, y: TY + 26 + TH, s: f.phase === "in" || f.phase === "count" ? "counts" : f.phase === "sum" && col < D - 1 ? "start offsets" : "write cursors", a: "start", c: "" });
       if (f.phase === "sum") {   // the walk through the table
         const x = TX + col * TW;
         list.push({ k: "walk", t: "line", x: x - TW / 2 + 4, y: TY + 12, x2: x - TW / 2 + 4, y2: TY + 26 + 2 * TH + 14, c: "is-cur is-bold is-on" });
@@ -406,7 +406,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
     const W = 700, H = 330, CW = 50, X0 = 176, OW = 27, OX = (W - OUT * OW) / 2 + OW / 2, YV = 30, YB = 70, YT = 116, YW = 164, YO = 246;
     const rand = rng(8);
     let v, frames, old;
-    const ui = frame(fig, { title: "A partition of 8 values with a table", split: true });
+    const ui = frame(fig, { title: "Branchless 8-lane partition using a permute table", split: true });
     const board = new Board(ui, W, H, { min: 600 });
     const code = new CodePanel(ui.side, CODE, "c++");
     function make() {
@@ -416,20 +416,20 @@ right -= 8 - std::popcount(unsigned(mask));`;
       const order = [...range(8).filter((i) => bit[i]), ...range(8).filter((i) => !bit[i])];
       const L = DONE_L, R = OUT - DONE_R, base = { bit, mask, small, order, L, R };
       frames = [
-        { ...base, at: 0, line: [1], cap: `The 8 values in this register are either **small** (blue), which means below the pivot of ${PIVOT}, or large (orange). The output already contains some values, with ${R - L} free places in the middle.` },
-        { ...base, at: 1, line: [2], cap: "A single comparison with the pivot gives us the answers for all 8 lanes." },
-        { ...base, at: 2, line: [3], cap: `\`movemask\` turns these answers into one number, with lane 0 as the lowest bit. Here, we get **${mask}**, one of only 256 possible numbers.` },
-        { ...base, at: 3, line: [4], cap: `The table contains a row for every one of these numbers, computed in advance. Row ${mask} begins with the lanes of the small values, which are ${order.slice(0, small - 1).join(", ")} and ${order[small - 1]}.` },
-        { ...base, at: 4, line: [4], cap: "One permute then moves all 8 lanes, with the small values now on the left and the large ones on the right." },
-        { ...base, at: 5, line: [5], cap: "We store the whole register at the left end of the free places. The small values are exactly where they belong. The others (faint) are rubbish that a later store will overwrite." },
-        { ...base, at: 6, line: [6], cap: "A second store writes the same register at the right end. Here, the large values are in their final places, and the small ones are the rubbish." },
-        { ...base, at: 7, line: [7, 8], L: L + small, R: R - (8 - small), cap: "Both ends have moved, leaving only 8 free places. The stores of another round would overlap and destroy **good values**. With fewer than 16 values left, we do the rest one by one." },
+        { ...base, at: 0, line: [1], cap: `These 8 lanes hold keys either **below** the pivot ${PIVOT} (blue) or **at least** ${PIVOT} (orange). The output buffer currently has ${R - L} free slots in the middle.` },
+        { ...base, at: 1, line: [2], cap: "One vector comparison tests all 8 lanes against the pivot simultaneously." },
+        { ...base, at: 2, line: [3], cap: `\`movemask\` collapses the 8 comparison results into an 8-bit integer (lane 0 in bit 0): here **${mask}**, one of just 256 possibilities.` },
+        { ...base, at: 3, line: [4], cap: `A precomputed 256-row table maps each mask to a permute vector. Row ${mask} lists the small lanes first — ${order.slice(0, small - 1).join(", ")} and ${order[small - 1]} — followed by the large ones.` },
+        { ...base, at: 4, line: [4], cap: "One `permutevar8x32` packs all small keys to the left and all large keys to the right." },
+        { ...base, at: 5, line: [5], cap: "We store the whole register at `out + left`: the small keys land in place, while the trailing large keys (faint) are harmlessly overwritten later." },
+        { ...base, at: 6, line: [6], cap: "A second store writes the same register at `out + right - 8`, placing the large keys at the right end and leaving the small ones as disposable padding." },
+        { ...base, at: 7, line: [7, 8], L: L + small, R: R - (8 - small), cap: "Advancing both cursors leaves only 8 free slots; another vector round's overlapping stores would clobber **valid elements**, so the final tail (< 16 values) falls back to scalar." },
       ];
     }
     function draw(f, _, instant) {
       const list = [], X = (l) => X0 + l * CW, O = (i) => OX + i * OW, tone = (i) => (f.bit[i] ? "c5" : "c0");
       const row = (k, y, s, on) => list.push({ k, t: "text", x: X0 - 44, y, s, a: "end", c: on ? "is-strong" : "", o: on ? 1 : 0.5 });
-      row("n1", YV, "v", true); row("n2", YB, "v < pivot", f.at >= 1); row("n3", YT, f.at >= 3 ? `patterns[${f.mask}]` : "the table", f.at >= 3); row("n4", YW, "w", f.at >= 4);
+      row("n1", YV, "v", true); row("n2", YB, "v < pivot", f.at >= 1); row("n3", YT, f.at >= 3 ? `patterns[${f.mask}]` : "lookup table", f.at >= 3); row("n4", YW, "w", f.at >= 4);
       list.push({ k: "reg", t: "area", x: X(0) - CW / 2 - 2, y: YV - 20, w: 8 * CW + 3, h: 40, r: 10, c: "is-line" });
       if (f.at >= 4) list.push({ k: "reg2", t: "area", x: X(0) - CW / 2 - 2, y: YW - 20, w: 8 * CW + 3, h: 40, r: 10, c: "is-line" });
       for (let i = 0; i < 8; i++) {
@@ -463,7 +463,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
     const N = 48, PIVOT = 50, W = 700, BW = 12.7, X0 = (W - N * BW) / 2, BASE = 306, TOP = 132, MAX = 92, H = 352;
     const rand = rng(2017);
     let v, frames;
-    const ui = frame(fig, { title: "A partition without a second array" });
+    const ui = frame(fig, { title: "In-place SIMD partitioning with two saved buffers" });
     const board = new Board(ui, W, H, { min: 560 });
     const X = (i) => X0 + (i + 0.5) * BW, REG = { first: X0 + 4, last: W - X0 - 4 - 8 * BW, work: W / 2 - 4 * BW };
     const size = (x) => 8 + (MAX - 8) * (x / 100);
@@ -473,35 +473,35 @@ right -= 8 - std::popcount(unsigned(mask));`;
       let rl = 0, rr = N, wl = 0, wr = N;
       const snap = (o) => frames.push({ at: at.map((q) => ({ ...q })), rl, rr, wl, wr, ...o });
       frames = [];
-      snap({ cap: "The small values (blue) must go to the left of the large ones (orange). However, every place in this array is taken, and a store would overwrite values that we still need." });
+      snap({ cap: "We want small keys (blue) left of large keys (orange) in place, but every slot is currently occupied — storing directly would clobber unread elements." });
       for (let k = 0; k < 8; k++) { at[k] = { in: "first", i: k }; at[N - 8 + k] = { in: "last", i: k }; }
       rl = 8; rr = N - 8;
-      snap({ cap: "We therefore take the first 8 and the last 8 values out of the array and keep them in two registers. This leaves 8 free places at both ends." });
+      snap({ cap: "First we hoist the outermost 8 elements from each end into two vector registers, opening 8 free slots on both the left and the right." });
       let round = 0;
-      const NEXT = "The next rounds follow the same rule. Whatever the values are, a load frees 8 places on the side that has less space, which makes both stores safe.";
+      const NEXT = "Each subsequent iteration obeys the same invariant: loading 8 values from the tighter side guarantees at least 8 free slots at both ends before storing.";
       while (rr - rl >= 8) {
         round++;
         const fl = rl - wl, fr = wr - rr, left = fl <= fr, from = left ? rl : rr - 8;
         const who = range(8, (k) => at.findIndex((q) => q.in === "array" && q.i === from + k));
         if (left) rl += 8; else rr -= 8;
         who.forEach((id, k) => { at[id] = { in: "work", i: k }; });
-        snap({ side: left ? "left" : "right", from, cap: round > 1 ? NEXT : "In every round, we load 8 values **from the side with less free space** (at the moment, both are equal). This leaves at least 8 free places at either end." });
+        snap({ side: left ? "left" : "right", from, cap: round > 1 ? NEXT : "In each round we load 8 elements **from whichever side has fewer free slots** (here tied), guaranteeing at least 8 free slots at both ends." });
         const order = [...who.filter((id) => v[id] < PIVOT), ...who.filter((id) => v[id] >= PIVOT)], small = order.filter((id) => v[id] < PIVOT).length, all = small ? "small" : "large";
         order.forEach((id, k) => { at[id] = { in: "work", i: k }; });
-        snap({ cap: round > 1 ? NEXT : small % 8 ? "The table puts the small values on the left of the register and the large ones on the right." : `All 8 values are ${all} and can stay in their lanes.` });
+        snap({ cap: round > 1 ? NEXT : small % 8 ? "The permute table groups small keys on the left of the register and large keys on the right." : `All 8 elements are ${all}, so their lanes stay unchanged.` });
         order.forEach((id, k) => { at[id] = { in: "array", i: k < small ? wl + k : wr - 8 + k }; });
         wl += small; wr -= 8 - small;
-        snap({ cap: round > 1 ? NEXT : "Storing the register at both ends fills 8 places in total. We're back at 16 free places, and the next round starts in the same situation." });
+        snap({ cap: round > 1 ? NEXT : "Double-storing the register commits 8 elements in total, restoring the 16-slot free budget for the next iteration." });
       }
       const rest = range(N).filter((id) => at[id].in !== "array"), order = [...rest.filter((id) => v[id] < PIVOT), ...rest.filter((id) => v[id] >= PIVOT)];
       order.forEach((id, k) => { at[id] = { in: "array", i: wl + k }; });
       const cut = wl + order.filter((id) => v[id] < PIVOT).length;
       wl = rl = cut; wr = rr = cut;
-      snap({ end: cut, cap: "The 16 values from the beginning fill the last free places. The partition is complete, and we didn't need a second array." });
+      snap({ end: cut, cap: "Finally, the 16 saved boundary elements partition into the last 16 slots, completing the partition strictly in place." });
     }
     function draw(f, i, instant) {
       const list = [];
-      for (const [k, name] of [["first", "the first 8"], ["work", "the register of this round"], ["last", "the last 8"]]) {
+      for (const [k, name] of [["first", "saved left 8"], ["work", "active register"], ["last", "saved right 8"]]) {
         const busy = f.at.some((q) => q.in === k);
         list.push({ k: `r${k}`, t: "area", x: REG[k] - 4, y: TOP - MAX - 8, w: 8 * BW + 8, h: MAX + 14, r: 9, c: busy ? (k === "work" ? "is-cur" : "is-c1") : "is-line is-dash" });
         list.push({ k: `n${k}`, t: "text", x: REG[k] + 4 * BW, y: TOP - MAX - 20, s: name, c: busy ? (k === "work" ? "is-cur" : "is-c1") : "is-tick" });
@@ -515,9 +515,9 @@ right -= 8 - std::popcount(unsigned(mask));`;
         list.push({ k: `b${id}`, t: "cell", x: held ? REG[q.in] + (q.i + 0.5) * BW : X(q.i), y: (held ? TOP : BASE) - hh / 2, w: BW - 2.6, h: hh, r: 3, c: `is-${small ? "c5" : "c0"} is-f`, delay: instant ? 0 : (q.i % 8) * 0.025, z: held ? 0.6 : 0.2, g: held ? 0.3 : 0.12 });
       });
       const done = f.end != null;
-      list.push({ k: "fl", t: "text", x: X0, y: BASE + 24, s: done ? "small values" : `free on the left: ${f.rl - f.wl}`, a: "start", c: done ? "is-c5 is-strong" : "is-ok is-strong" });
-      list.push({ k: "fr", t: "text", x: X0 + N * BW, y: BASE + 24, s: done ? "large values" : `free on the right: ${f.wr - f.rr}`, a: "end", c: done ? "is-c0 is-strong" : "is-ok is-strong" });
-      if (!done) list.push({ k: "fu", t: "text", x: W / 2, y: BASE + 24, s: `not read yet: ${f.rr - f.rl}`, c: "is-tick" });
+      list.push({ k: "fl", t: "text", x: X0, y: BASE + 24, s: done ? "small values" : `left free: ${f.rl - f.wl}`, a: "start", c: done ? "is-c5 is-strong" : "is-ok is-strong" });
+      list.push({ k: "fr", t: "text", x: X0 + N * BW, y: BASE + 24, s: done ? "large values" : `right free: ${f.wr - f.rr}`, a: "end", c: done ? "is-c0 is-strong" : "is-ok is-strong" });
+      if (!done) list.push({ k: "fu", t: "text", x: W / 2, y: BASE + 24, s: `unread: ${f.rr - f.rl}`, c: "is-tick" });
       board.draw(list, instant);
       ui.setCaption(f.cap);
     }
@@ -532,7 +532,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
     const N = 1 << 14, BINS = 16;
     const W = 700, BOX = [20, 16, 660, 236], CY = 286;
     let threads = 4, per = 16;
-    const ui = frame(fig, { title: "A parallel samplesort with 16 bins" });
+    const ui = frame(fig, { title: "Parallel samplesort across 16 buckets" });
     const board = new Board(ui, W, 420, { min: 520 });
     const cloud = new Points(board, BOX, { palette: [...range(BINS, (b) => V.kit.ramp(b / (BINS - 1))), "var(--vz-c7)", "var(--fg)"], size: 2.4, arc: 0.2 });
     const show = facts(ui.stage);
@@ -568,7 +568,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
       if (at >= 4) for (let b = 0; b < BINS; b++) list.push({ k: `b${b}`, t: "area", x: X(M.first[b]), y: Y(b === BINS - 1 ? 1 : M.split[b]), w: X(M.first[b + 1]) - X(M.first[b]), h: Y(b ? M.split[b - 1] : 0) - Y(b === BINS - 1 ? 1 : M.split[b]), r: 2, c: "is-line" });
       for (let t = 1; t < threads; t++) if (at === 3) list.push({ k: `p${t}`, t: "line", x: X((N * t) / threads), y: BOX[1] - 6, x2: X((N * t) / threads), y2: BOX[1] + BOX[3] + 6, c: "is-cur" });
       const RH = Math.min(24, 112 / threads), LX = 86, LW = W - LX - 20, T = (u) => LX + (LW * u) / M.end;
-      list.push({ k: "tc", t: "text", x: LX, y: CY - 14, s: "time (a model)", a: "start", c: "is-tick" }, { k: "axis", t: "line", x: LX, y: CY - 4, x2: LX, y2: CY + threads * RH, c: "is-axis" });
+      list.push({ k: "tc", t: "text", x: LX, y: CY - 14, s: "modelled timeline", a: "start", c: "is-tick" }, { k: "axis", t: "line", x: LX, y: CY - 4, x2: LX, y2: CY + threads * RH, c: "is-axis" });
       for (let t = 0; t < threads; t++) {
         const yy = CY + (t + 0.5) * RH;
         list.push({ k: `n${t}`, t: "text", x: LX - 10, y: yy, s: `thread ${t}`, a: "end", c: "", f: Math.min(12, RH - 2) });
@@ -586,25 +586,25 @@ right -= 8 - std::popcount(unsigned(mask));`;
       const x = at >= 5 ? M.x2 : at >= 4 ? M.x1 : M.x0;
       cloud.set({ x, y, c, size, delay: at === 5 ? M.when : at === 4 ? M.sweep : null }, { time: at === 5 ? 2.6 : at === 4 ? 1.9 : 0.5, instant });
       const ratio = big / (N / BINS);
-      show([["values in the sample", comma(per * BINS)], ["the largest bin", `${ratio.toFixed(2)} × the mean`, ratio > 1.6 ? "is-bad" : "is-ok"], ["threads wait", `${Math.round(100 * M.idle)} % of the time`, M.idle > 0.12 ? "is-bad" : ""]]);
+      show([["sample size", comma(per * BINS)], ["largest bin", `${ratio.toFixed(2)}× mean`, ratio > 1.6 ? "is-bad" : "is-ok"], ["thread idle time", `${Math.round(100 * M.idle)}%`, M.idle > 0.12 ? "is-bad" : ""]]);
       ui.setCaption(say(null, at));
     }
     function say(f, at) {
       const ratio = Math.max(...M.size) / (N / BINS), one = threads === 1;
       return [
-        "This array contains more small values than large ones. We want to divide it into 16 bins of roughly the same size, but we don't know where the borders between them should be.",
-        "To find out, we take a **sample** from all over the array (white), which is small enough to be sorted quickly.",
-        `Every ${per === 1 ? "" : `${per}${per === 2 || per === 32 ? "nd" : "th"} `}value of the sorted sample becomes a border, known as a **splitter**. The splitters are close together where the array has many values.`,
-        `${one ? "The thread now searches" : `The ${threads} threads now search`} for the bin of every value, which is shown by the colour. The splitters form a tree, and the search in this tree has no branches.`,
-        `With counters and a prefix sum, ${one ? "the thread moves" : "the threads move"} all values into their bins, as in the parallel radix sort. From now on, no value ever leaves its bin.`,
-        `Finally, ${one ? "the thread sorts the bins one by one" : "the threads sort the bins, and whoever is free takes the next one"}. ${ratio > 1.6 ? `One bin is ${ratio.toFixed(1)} times as large as the mean, since the sample was too small.` : M.idle > 0.12 ? `With only ${BINS} bins, some of the threads have nothing to do at the end.` : one ? "The bins differ slightly in size." : "The bins differ slightly in size, but all threads finish at almost the same time."}`,
+        "This skewed distribution clusters around two peaks. We want 16 roughly balanced buckets, but we do not know their boundaries in advance.",
+        "To estimate the quantiles, we draw a random **sample** (white) small enough to sort cheaply.",
+        `Taking every ${per === 1 ? "" : `${per}${per === 2 || per === 32 ? "nd" : "th"} `}element of the sorted sample yields 15 **splitters**, naturally packing closer together where keys are dense.`,
+        `${one ? "The thread classifies" : `All ${threads} threads classify`} every key into its bucket (shown by colour) via a branchless search over the implicit splitter tree.`,
+        `Using per-thread histograms and a prefix sum (just as in parallel radix sort), ${one ? "the thread scatters" : "the threads scatter"} all keys into their buckets. No key crosses a bucket boundary thereafter.`,
+        `Finally, ${one ? "the thread sorts each bucket independently" : "threads claim and sort buckets dynamically as they become free"}. ${ratio > 1.6 ? `Because the sample was small, the largest bucket is ${ratio.toFixed(1)}× the mean.` : M.idle > 0.12 ? `With only ${BINS} buckets, tail imbalance leaves some threads idle near the end.` : one ? "Bucket sizes vary only slightly." : "Bucket sizes stay well balanced, so all threads finish almost simultaneously."}`,
       ][at];
     }
     make();
     const player = new Player(fig, { frames: FRAMES, interval: 2600, say, apply: draw });
     const T = tools(ui);
     T.slider("Threads", { min: 1, max: 8, value: threads }, (n) => { threads = n; make(); player.setFrames(FRAMES, true); });
-    T.slider("Sample for each bin", { min: 0, max: 7, value: 4, format: (e) => String(2 ** e) }, (e) => { per = 2 ** e; make(); player.setFrames(FRAMES, true); });
+    T.slider("Samples per bin", { min: 0, max: 7, value: 4, format: (e) => String(2 ** e) }, (e) => { per = 2 ** e; make(); player.setFrames(FRAMES, true); });
     player.playWhenVisible(800, 0.5);
   });
 
@@ -613,7 +613,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
     const K = 8, LEN = 5, W = 700, H = 424, LY = 278;
     const rand = rng(256);
     let runs, frames;
-    const ui = frame(fig, { title: "A loser tree with 8 runs" });
+    const ui = frame(fig, { title: "8-way merge with a loser tree" });
     const board = new Board(ui, W, H, { min: 560 });
     const show = facts(ui.stage);
     const LX = (r) => 62 + r * 82.3;
@@ -627,13 +627,13 @@ right -= 8 - std::popcount(unsigned(mask));`;
       let champion = play(1), mine = 0, heap = 0;
       frames = [];
       const snap = (o) => frames.push({ tree: [...tree], pos: [...pos], champion, out: [...out], mine, heap, ...o });
-      snap({ cap: "The first values of 8 sorted runs have played a tournament. Every node contains the **loser** of its match, while the overall winner, which is the smallest value, is at the top." });
+      snap({ cap: "An initial tournament ranks the heads of all 8 sorted runs: each internal node stores its match's **loser**, while the overall winner (the smallest key) emerges at the top." });
       for (let n = 0; n < 17; n++) {
         const r = champion, slow = n < 3;
         out.push([r, pos[r]]);
         pos[r]++;
         const path = []; for (let q = (K + r) >> 1; q >= 1; q >>= 1) path.push(q);
-        if (slow) snap({ champion: -1, moving: [r, K + r], path, cap: n ? "Another winner leaves, and the next value of its run comes in. Again, only one path can change." : "The winner goes to the output, and the next value of its run enters the tournament. Only the matches on **one path** can change, and their opponents are already waiting there." });
+        if (slow) snap({ champion: -1, moving: [r, K + r], path, cap: n ? "The next winner exits to the output and its run supplies a replacement, updating only that single root-to-leaf path." : "We emit the winner and pull the next element from its run. Only matches along **one path** to the root need replaying, against the losers already waiting there." });
         let cur = r;
         path.forEach((q, i) => {
           const other = tree[q];
@@ -641,10 +641,10 @@ right -= 8 - std::popcount(unsigned(mask));`;
           const lost = val(other) < val(cur);
           if (lost) { tree[q] = cur; cur = other; }
           const show1 = (x) => (val(x) === Infinity ? "∞" : val(x));
-          if (slow && i < path.length - 1) snap({ champion: -1, moving: [cur, q], path, on: q, cap: lost ? `${show1(tree[q])} loses against ${show1(cur)} and stays in this node. ${show1(cur)} goes on.` : `${show1(cur)} wins against ${show1(other)} and goes on. ${show1(other)} stays in this node.` });
+          if (slow && i < path.length - 1) snap({ champion: -1, moving: [cur, q], path, on: q, cap: lost ? `${show1(tree[q])} loses to ${show1(cur)} and remains in this node; ${show1(cur)} advances.` : `${show1(cur)} beats ${show1(other)} and advances; ${show1(other)} remains in this node.` });
         });
         champion = cur;
-        snap({ path, cap: !slow ? "The other values follow in the same way. A heap would require about 6 comparisons for a value rather than 3, since it also compares the two children on every level." : n ? "Again, 3 comparisons were enough." : "With only 3 comparisons, one per level, we've found the next winner. All of the other nodes remain unchanged." });
+        snap({ path, cap: !slow ? "Remaining elements follow the same ascent. A binary heap would need roughly 6 comparisons per element instead of 3, because sifting down compares both children at every level." : n ? "Once again, 3 comparisons suffice." : "Just 3 comparisons — one per level — determine the next winner, leaving every other node untouched." });
       }
     }
     function draw(f, _, instant) {
@@ -656,7 +656,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
       }
       { const [x, y] = node(1); list.push({ k: "etop", t: "line", x, y: y - 18, x2: x, y2: 68, c: path.size ? "is-cur is-bold is-on" : "" }); }
       void leafOn;
-      list.push({ k: "wt", t: "text", x: W / 2 + 32, y: 52, s: "the winner", a: "start", c: "" }, { k: "ot", t: "text", x: 10, y: 20, s: "output", a: "start", c: "" }, { k: "rt", t: "text", x: W / 2, y: H - 8, s: "the runs: the next value of each is at the top", c: "is-tick" });
+      list.push({ k: "wt", t: "text", x: W / 2 + 32, y: 52, s: "winner", a: "start", c: "" }, { k: "ot", t: "text", x: 10, y: 20, s: "output", a: "start", c: "" }, { k: "rt", t: "text", x: W / 2, y: H - 8, s: "sorted runs (current head at top)", c: "is-tick" });
       for (let i = 0; i < 17; i++) list.push({ k: `os${i}`, t: "cell", x: 78 + i * 36.4, y: 20, w: 32, h: 24, r: 6, c: "is-slot bd-flat" });
       list.push({ k: "top", t: "cell", x: W / 2, y: 52, w: 46, h: 32, r: 16, c: "is-slot bd-flat" });
       for (let n = 1; n < K; n++) { const [x, y] = node(n); list.push({ k: `n${n}`, t: "cell", x, y, w: 50, h: 34, r: 9, c: `is-slot bd-flat ${path.has(n) ? "is-cur" : ""}` }); }
@@ -676,7 +676,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
         if (f.pos[r] >= LEN && where.get(r)) list.push({ k: `inf${r}`, t: "cell", x: where.get(r)[0], y: where.get(r)[1], w: 42, h: 27, r: 6, s: "∞", f: 15, c: `is-c${r} is-ghost` });
       }
       board.draw(list, instant);
-      show([["values in the output", f.out.length], ["comparisons of this tree", f.mine, "is-ok"], ["comparisons of a heap", f.heap, "is-bad"], ["for each value", "3 against 6"]]);
+      show([["output elements", f.out.length], ["loser-tree comparisons", f.mine, "is-ok"], ["binary-heap comparisons", f.heap, "is-bad"], ["per element", "3 vs. 6"]]);
       ui.setCaption(f.cap);
     }
     make();

@@ -1,13 +1,13 @@
 (window.TiraScenes ||= []).push({
   id: "braid", opens: true,
-  title: "Sixteen ribbons in a sort network",
-  alt: "Sixteen lanes run from left to right over dark ground, with 80 thin lines on the ground that join pairs of lanes, in ten steps with eight pairs each. Sixteen values enter on the left as glowing ribbons, with colours from blue for the smallest to yellow for the largest value. At each line, the two ribbons cross if the larger value is in the upper lane, and otherwise they stay in their lanes. On the right, all colours are in order. In the third step, other values take other ways through the same lines. In the fourth step, there are only blue ribbons for zeros and yellow ones for ones, and all zeros end up above all ones. In the last step, each click sends new values through the network.",
+  title: "Sixteen ribbons in a sorting network",
+  alt: "Sixteen parallel lanes run from left to right across dark ground, linked by 80 thin comparator lines arranged in ten stages of eight pairs each. Sixteen values enter on the left as glowing ribbons, coloured from blue for the smallest to yellow for the largest. At every comparator, the two ribbons swap lanes if the larger value sits above the smaller, and otherwise stay put; by the right-hand edge, every colour emerges in sorted order. Next, a fresh set of values follows different crossings through the exact same wiring. After that, the input consists solely of blue ribbons for zeros and yellow ones for ones, and every zero finishes above every one. Finally, each click sends a new batch of values through the network.",
   steps: [
-    { say: "Sixteen values wait on the left, with a colour for their size. The lines on the ground join the lanes that we'll compare, and all of them were chosen in advance.", hold: 7 },
-    { say: "At a line, the two values change places if they're in the wrong order. There's no branch, since the result never decides which values are compared next.", hold: 11 },
-    { say: "With other values, other ribbons cross, but the lines remain the same. This is precisely what SIMD needs: the eight pairs of a step can be compared at once.", hold: 11 },
-    { say: "Does this work for every input? It turns out that we only need to test zeros and ones. If these always end up in order, all other values do as well.", hold: 11 },
-    { say: "Click to send 16 new values through the network. How many of the 80 pairs change places this time?", hold: 40 },
+    { say: "Sixteen values line up on the left, coloured by size. Every comparator on the ground is fixed in advance, regardless of the input.", hold: 7 },
+    { say: "At each comparator, the two ribbons swap if they're out of order. Not a single branch is needed, because no outcome ever alters what gets compared next.", hold: 11 },
+    { say: "Fresh inputs take different crossings, yet the wiring never changes. That's heaven for SIMD: all eight pairs in a stage can be compared in a single vector step.", hold: 11 },
+    { say: "Does this work for every input? Remarkably, it suffices to test zeros and ones: if they always emerge in order, arbitrary values must too.", hold: 11 },
+    { say: "Click to send 16 new values through the network. How many of the 80 comparators swap this time?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.50, 640),
 });

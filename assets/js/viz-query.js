@@ -14,7 +14,7 @@
   /* ======================================= the same plan in three engines */
   register("exec-models", (fig) => {
     const N = 24, V4 = 4, W = 720, H = 456, CX = [122, 362, 602], LEVEL = [352, 296, 232, 168, 104], OPS = ["", "scan", "filter: day", "filter: quantity", "SUM"];
-    const ui = frame(fig, { title: "Three ways to run the same query plan" });
+    const ui = frame(fig, { title: "Query execution models: tuple, column, and vectorised" });
     const board = new Board(ui, W, H, { min: 640 });
     const rand = rng(2005);
     // Half of the rows pass the first filter, and half of those pass the second one.
@@ -27,7 +27,7 @@
     { let t = 1; for (let i = 0; i < N; i++) for (let l = 1; l <= last(i); l++) { plans[0].push([t, [i], l, "tower"]); t += 2; } end[0] = t; }
     { let t = 1; for (let l = 1; l <= 4; l++) { const rows = range(N).filter((i) => last(i) >= l); plans[1].push([t, rows, l, "tower"]); t += 6; if (l < 4) { plans[1].push([t, range(N).filter((i) => last(i) >= l + 1), l, "memory"]); t += 4; } } end[1] = t; }
     { let t = 1; for (let b = 0; b < N; b += V4) for (let l = 1; l <= 4; l++) { plans[2].push([t, range(V4, (j) => b + j).filter((i) => last(i) >= l), l, "tower"]); t += 1; } end[2] = t; }
-    const CALLS = [64.4e6, 4, 8192], MS = [99, 9, 5.5], NAME = ["one row at a time", "one column at a time", "one vector at a time"];
+    const CALLS = [64.4e6, 4, 8192], MS = [99, 9, 5.5], NAME = ["tuple-at-a-time", "column-at-a-time", "vectorised"];
     const FRAMES = range(end[0] + 2);
 
     function draw(t, _, instant) {
@@ -53,10 +53,10 @@
           else if (w) { if (w[0] === 4) c = "is-ok is-f"; else { c = "is-c7 is-f"; o = 0.35; } }
           list.push({ k: `r${p}-${i}`, t: "cell", x, y, w: big ? 9 : 3.3, h: big ? 15 : 13, r: big ? 3 : 1.2, c, o, g: big ? 1 : 0.15, z: live.has(i) && running ? 0.6 : 0.1, delay: 0 });
         }
-        list.push({ k: `tb${p}`, t: "text", x: cx + 10, y: LEVEL[0], s: "the table", c: "is-tick", a: "start" });
+        list.push({ k: `tb${p}`, t: "text", x: cx + 10, y: LEVEL[0], s: "table", c: "is-tick", a: "start" });
         // The numbers of the real run: 4 million rows, vectors of 2048 rows.
         const d = done[p], calls = p === 0 ? (d < 1 ? `${(64.4 * d).toFixed(1)} million` : "64.4 million") : comma(Math.max(d > 0 ? 1 : 0, Math.round(CALLS[p] * d)));
-        [["calls", calls, p === 0 ? "is-bad" : "is-ok"], ["written to memory", p === 1 ? `${Math.round(18 * d)} MB` : "0 MB", p === 1 ? "is-bad" : "is-ok"]].forEach(([a, b, c], j) => {
+        [["calls", calls, p === 0 ? "is-bad" : "is-ok"], ["written to DRAM", p === 1 ? `${Math.round(18 * d)} MB` : "0 MB", p === 1 ? "is-bad" : "is-ok"]].forEach(([a, b, c], j) => {
           list.push({ k: `f${p}-${j}`, t: "text", x: cx - 104, y: 388 + j * 17, s: a, a: "start", c: "", f: 11 }, { k: `g${p}-${j}`, t: "text", x: cx + 106, y: 388 + j * 17, s: b, a: "end", c: `is-num ${d >= 1 ? c : ""}`, f: 12 });
         });
         const full = 210;
@@ -67,12 +67,12 @@
       ui.setCaption(say(null, t));
     }
     function say(f, t) {
-      return t === 0 ? "Three engines run the same query. Our table only has 24 rows, with 4 of them in a vector. The numbers at the bottom come from the real run with 4 million rows and vectors of 2048."
-        : t < 8 ? "On the left, the rows climb through all operators **one by one**. In the middle, an operator handles the **whole column** first. On the right, a **vector** of 4 rows is already on its way to the sum."
-        : t < end[2] ? "The engine in the middle writes all of its results to **memory**, where the next operator has to fetch them again. A vector is much smaller and never leaves the **cache**."
-        : t < end[1] ? "The engine with vectors is finished, while the one in the middle is still loading its last results from memory."
-        : t < end[0] ? "The engine on the left is still working. It makes the same comparisons as the others, but spends most of its time on the calls."
-        : "All three engines agree on the result. The first one made 64 million calls, and the second one wrote 18 MB to memory. With vectors, we avoid both.";
+      return t === 0 ? "Three engines evaluate the same query on a 24-row toy table (4 rows per vector). The metrics below come from a 4-million-row benchmark with 2,048-row vectors."
+        : t < 8 ? "On the left, rows pass through the operators **one tuple at a time**. In the middle, each operator materialises an **entire column**. On the right, a 4-row **vector** already flows into the aggregate."
+        : t < end[2] ? "Column-at-a-time execution writes full intermediate columns to **DRAM**, forcing the next operator to stream them back. Vectors are tiny enough to stay resident in **cache**."
+        : t < end[1] ? "The vectorised engine has already finished while column-at-a-time execution is still streaming its final intermediate results from memory."
+        : t < end[0] ? "Tuple-at-a-time execution is still grinding through the table: it evaluates the exact same predicates, but spends most of its time on virtual function calls."
+        : "All three engines produce the same sum. Tuple-at-a-time makes 64 million calls; column-at-a-time writes 18 MB to DRAM. Vectorisation avoids both.";
     }
     const player = new Player(fig, { frames: FRAMES, interval: 170, say, apply: draw });
     player.playWhenVisible(900, 0.6);
@@ -85,7 +85,7 @@
     const ROW = 18, ZONE = [["L1", 32 * 1024], ["L2", 256 * 1024], ["L3", 16 * 1024 * 1024], ["memory", Infinity]];
     const W = 720, H = 372, X0 = 52, X1 = 704, Y0 = 316, Y1 = 34, MAXY = 18, TONE = ["is-ok", "is-c5", "is-c1", "is-c0"];
     const X = (e) => X0 + ((X1 - X0) * e) / 22, Y = (v) => Y0 - ((Y0 - Y1) * v) / MAXY;
-    const ui = frame(fig, { title: "The time per row for different vector sizes" });
+    const ui = frame(fig, { title: "Choosing vector size: call overhead vs cache footprint" });
     const board = new Board(ui, W, H, { min: 540 });
     const show = facts(ui.stage);
     const P = DATA.map(([n, v]) => [Math.log2(n), v]);
@@ -96,7 +96,7 @@
     const edges = ZONE.map(([, bytes]) => Math.min(22, Math.log2(bytes / ROW)));
     let e = 0, touched = false, timer = 0;
     const T = tools(ui);
-    const slider = T.slider("Rows in a vector", { min: 0, max: 22, value: 0, format: (x) => comma(2 ** x) }, (x) => { stop(); e = x; draw(); });
+    const slider = T.slider("Vector size (rows)", { min: 0, max: 22, value: 0, format: (x) => comma(2 ** x) }, (x) => { stop(); e = x; draw(); });
     const stop = () => { touched = true; clearInterval(timer); };
     const size = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${Math.round(b / 1048576)} MB`);
     function draw(instant, roll) {
@@ -111,12 +111,12 @@
       list.push({ k: "gx", t: "line", x: X(e), y: Y0, x2: X(e), y2: Y(v) + 9, c: "is-cur", ...move }, { k: "ball", t: "dot", x: X(e), y: Y(v) - 9, r: 9, c: "is-c0 is-f", g: 1, z: 0.8, ...move });
       board.draw(list, instant);
       const n = 2 ** e;
-      show([["rows", comma(n)], ["bytes of the vectors", size(n * ROW), TONE[zone] === "is-c0" ? "is-bad" : ""], ["calls for 4 million rows, 4 operators", comma((4 * 4194304) / n), n < 64 ? "is-bad" : "is-ok"], ["time per row", `${v.toFixed(2)} ns`, v < 1.6 ? "is-ok" : v > 2.4 ? "is-bad" : ""]]);
-      ui.setCaption(n < 16 ? "With such small vectors, the engine does little more than one row at a time. The loops are too short, and most of the time is spent on the **calls**."
-        : n < 1024 ? "Many rows now share a call. The calls become cheap compared with the actual work, and the curve flattens out."
-        : n <= 4096 ? "This is the best size. The calls hardly matter any more, and all vectors of the query still fit into the L1 or L2 cache."
-        : n < 1e6 ? "These vectors are too long for the L2 cache. By the time the next operator reads a result, it must be fetched from farther away."
-        : "With vectors of this size, we're back at one column at a time: all of the results go through **memory**.");
+      show([["rows per vector", comma(n)], ["working set", size(n * ROW), TONE[zone] === "is-c0" ? "is-bad" : ""], ["operator calls (4M rows, 4 ops)", comma((4 * 4194304) / n), n < 64 ? "is-bad" : "is-ok"], ["time per row", `${v.toFixed(2)} ns`, v < 1.6 ? "is-ok" : v > 2.4 ? "is-bad" : ""]]);
+      ui.setCaption(n < 16 ? "At tiny vector sizes, execution degenerates towards tuple-at-a-time: short loops are dominated by **operator-call overhead**."
+        : n < 1024 ? "Amortising each call across dozens or hundreds of rows makes dispatch negligible, and latency drops steeply."
+        : n <= 4096 ? "The sweet spot: call overhead is amortised away while all active vectors stay resident in L1 or L2 cache."
+        : n < 1e6 ? "Vectors now spill out of L2 cache, so the next operator must fetch intermediate results from L3 or DRAM."
+        : "At full-column scale, we are back to column-at-a-time execution: every intermediate result streams through **DRAM**.");
     }
     board.svg.addEventListener("pointermove", (ev) => { const [x, y] = board.at(ev); if (y < Y1 - 12 || y > Y0 + 24 || x < X0 - 8 || x > X1 + 8) return; const next = Math.round(Math.min(22, Math.max(0, ((x - X0) / (X1 - X0)) * 22))); if (next !== e || !touched) { stop(); e = next; slider.set(e); draw(); } });
     draw(true);
@@ -137,7 +137,7 @@ for (std::size_t i = 0; i < 16; ++i) {
 }`;
     const rand = rng(1577);
     let mode = "query", data, lists;
-    const ui = frame(fig, { title: "Three filters and one list of row numbers", split: true });
+    const ui = frame(fig, { title: "Late materialisation with a selection vector", split: true });
     const board = new Board(ui, W, H, { min: 620 });
     const query = new CodePanel(ui.side, QUERY, "c++"), loop = new CodePanel(ui.side, LOOP, "c++");
     const X = (i) => X0 + i * CW, pass = (c, i) => data[c][i] >= RANGE[c][0] && data[c][i] <= RANGE[c][1];
@@ -168,14 +168,14 @@ for (std::size_t i = 0; i < 16; ++i) {
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (f.loop) return f.i < 0 ? "This is the loop of the first filter. `k` is the next free place in the selection vector, which is still empty."
-        : f.i === N - 1 ? "After the last row, `k` is the number of rows that have passed the filter. Whatever stands behind this place doesn't count."
-        : f.i > 1 ? "All rows are treated alike: we always write the number, but only move `k` if the row passes. There's no branch that the CPU could guess wrong."
-        : pass(0, f.i) ? `We write the number of row ${f.i} to place \`k\`. Since its day is in the range, \`k\` moves on, and the number **stays** in the list.`
-        : `We write the number of row ${f.i} as well, although its day isn't in the range. \`k\` doesn't move, and the next row will **overwrite** this number.`;
-      return f.sum ? "The **sum** only reads the price and the quantity of these rows. The query is finished, and we've never moved a single value of the four columns."
-        : f.read ? ["The first filter reads the day of **every** row. The green ones are in the range.", "The second filter only reads the quantity of the rows **in the list**. The others are already out.", "The third filter does the same with the discount."][f.step]
-        : ["This is a batch of 16 rows with four columns. The query contains three conditions, which we check one after another.", "The numbers of the green rows become the selection vector. The other rows stay in the table: nothing is copied or deleted.", "The list now becomes shorter, with only those rows that also pass the second filter.", "Only the rows that meet all three conditions are left in the list."][f.step];
+      if (f.loop) return f.i < 0 ? "Inside the first filter loop: `k` marks the next write slot in the currently empty selection vector."
+        : f.i === N - 1 ? "At loop end, `k` holds the count of surviving rows; any stale index written past `k` is ignored."
+        : f.i > 1 ? "Every row executes the exact same branchless sequence: store `i` at `sel[k]`, then increment `k` by the boolean predicate — zero mispredicted branches."
+        : pass(0, f.i) ? `We store row index ${f.i} at \`sel[k]\`. Because its day passes, \`k\` advances and the index **survives**.`
+        : `We still store row index ${f.i} at \`sel[k]\` even though its day fails; \`k\` stays put, so the next iteration **overwrites** it.`;
+      return f.sum ? "The **aggregate** reads only `price` and `quantity` at the surviving indices. The query finishes without copying a single column value."
+        : f.read ? ["The first filter scans `day` across **every** row; green cells satisfy the predicate.", "The second filter probes `quantity` only at indices **in the selection vector**, skipping eliminated rows.", "The third filter narrows the selection vector further using `discount`."][f.step]
+        : ["A 16-row batch with four columns. We evaluate three conjunctive predicates in sequence.", "Matching row indices populate the selection vector; rejected rows remain untouched in the base columns.", "The selection vector compacts in place to keep only rows passing the second predicate.", "Only rows satisfying all three predicates remain in the selection vector."][f.step];
     }
     function base(list, look) {
       list.push({ k: "li", t: "text", x: X0 - 30, y: YI, s: "row", a: "end", c: "is-tick" }, { k: "ls", t: "text", x: X0 - 30, y: YS, s: "selection", a: "end", c: "is-strong" }, { k: "lq", t: "text", x: X0 - 30, y: YS + 14, s: "vector", a: "end", c: "is-strong" });
@@ -201,7 +201,7 @@ for (std::size_t i = 0; i < 16; ++i) {
         else if (was && !f.read && !f.sum) list.push({ k: `s${i}`, t: "cell", x: X(i), y: YI, w: 20, h: 16, r: 5, s: i, f: 10, c: "is-mono is-c7", o: 0 });
       }
       const n = lists[f.step].length, sum = lists[3].reduce((a, i) => a + data[1][i] * data[3][i], 0);
-      list.push({ k: "count", t: "text", x: X0 - CW / 2, y: YS + 38, s: f.step ? `${n} of 16 rows are left` : "still empty", a: "start", c: f.step ? "is-c5" : "" });
+      list.push({ k: "count", t: "text", x: X0 - CW / 2, y: YS + 38, s: f.step ? `${n} of 16 rows survive` : "empty", a: "start", c: f.step ? "is-c5" : "" });
       if (f.sum) list.push({ k: "sum", t: "text", x: W / 2 + 40, y: YS + 82, s: `${lists[3].map((i) => `${data[3][i]} · ${data[1][i]}`).join("  +  ")}  =  ${comma(sum)}`, c: "is-num is-c0", f: 16 });
       else list.push({ k: "where", t: "text", x: W / 2 + 40, y: YS + 82, s: "WHERE day BETWEEN 300 AND 1577 AND quantity BETWEEN 1 AND 25 AND discount BETWEEN 0 AND 4", c: "is-code", f: 10.5 });
       board.draw(list, instant);
@@ -212,8 +212,8 @@ for (std::size_t i = 0; i < 16; ++i) {
     const player = new Player(fig, { frames: frames(), interval: 1700, say, apply: draw });
     const swap = () => { query.el.hidden = mode !== "query"; loop.el.hidden = mode === "query"; player.interval = mode === "query" ? 1700 : 1150; };
     const T = tools(ui);
-    T.toggle("Show", [["query", "The query"], ["loop", "Inside the first filter"]], mode, (m) => { mode = m; swap(); player.setFrames(frames()); player.play(); });
-    T.button("New values", () => { make(); player.setFrames(frames()); player.play(); });
+    T.toggle("View", [["query", "Query pipeline"], ["loop", "Branchless filter loop"]], mode, (m) => { mode = m; swap(); player.setFrames(frames()); player.play(); });
+    T.button("Randomise values", () => { make(); player.setFrames(frames()); player.play(); });
     swap();
     player.playWhenVisible();
   });
@@ -235,7 +235,7 @@ k += std::popcount(pass);`,
     };
     const rand = rng(512);
     let isa = "512", v, bit;
-    const ui = frame(fig, { title: "A filter for 16 rows without a branch", split: true });
+    const ui = frame(fig, { title: "Branchless SIMD filtering (AVX-512 vs AVX2)", split: true });
     const board = new Board(ui, W, H, { min: 620 });
     const panel = { 512: new CodePanel(ui.side, CODE[512], "c++"), 2: new CodePanel(ui.side, CODE[2], "c++") };
     const X = (i) => X0 + i * CW, S = (i) => M0 + i * MW;
@@ -275,28 +275,28 @@ k += std::popcount(pass);`,
     }
     function say(f) {
       if (isa === "512") return [
-        `The register contains the days of 16 rows, and we're looking for the ones from ${LO} to ${HI}. The two dots in \`sel\` are results of earlier rounds.`,
-        "With the trick of the unsigned numbers, one subtraction and one comparison are enough for all 16 rows. The result is a mask of 16 bits.",
-        "The register `rows` contains the numbers of these 16 rows. They are what we want to keep, rather than the days.",
-        "`compress` moves the numbers whose bit is 1 to the front and fills the rest with zeros.",
-        "A single store writes all 16 numbers. The zeros at the end do no harm.",
-        "`k` then moves on by the number of 1 bits in the mask, and the next round overwrites the zeros.",
+        `A 512-bit register holds 16 \`day\` values; we select those in [${LO}, ${HI}]. The leading dots in \`sel\` mark indices from prior batches.`,
+        "An unsigned range trick reduces two bounds checks to one subtraction and one comparison, yielding a 16-bit predicate mask.",
+        "Register `rows` holds the 16 row indices — these are what we compact into `sel`, not the days themselves.",
+        "`compress` packs the lane indices whose mask bit is 1 to the front and zero-fills the remaining lanes.",
+        "A single unaligned vector store writes all 16 indices; the trailing zeros are harmless.",
+        "`k` advances by the mask's popcount, so the next iteration overwrites the trailing zeros.",
       ][f.at];
-      if (f.r) return f.at < 4 ? "The second round does the same with the other 8 rows." : "After two rounds, the list is the same as with AVX-512. We've never moved a value of the column.";
+      if (f.r) return f.at < 4 ? "The second 8-lane iteration repeats the same steps on rows 8–15." : "After two iterations, `sel` matches the AVX-512 result — without ever copying column values.";
       return [
-        `AVX2 has no \`compress\`, and its registers only have room for 8 rows. We're looking for the days from ${LO} to ${HI}.`,
-        "The comparison gives us 8 bits, one per row.",
-        "These 8 bits are the index of a row in a table with 256 rows. It contains the **positions** of all bits that are 1, which were computed in advance.",
-        `We add the number of the first row to all 8 positions and store the result. Only the first ${bit.slice(0, 8).filter(Boolean).length} of these numbers count.`,
-        "`k` moves on by the number of 1 bits, and the next store begins right behind the last valid number.",
+        `AVX2 lacks \`compress\` and processes 8 32-bit rows per vector. Again we select days in [${LO}, ${HI}].`,
+        "The vector comparison produces an 8-bit predicate mask, one bit per row.",
+        "Those 8 bits index a precomputed 256-entry lookup table holding the packed **lane offsets** of every set bit.",
+        `Adding the base row index produces actual row numbers, written in one store; only the first ${bit.slice(0, 8).filter(Boolean).length} entries are valid.`,
+        "`k` advances by the popcount so the next store starts immediately after the last valid index.",
       ][f.at];
     }
     make();
     const player = new Player(fig, { frames: frames(), interval: 2100, say, apply: draw });
     const swap = () => { panel[512].el.hidden = isa !== "512"; panel[2].el.hidden = isa === "512"; };
     const T = tools(ui);
-    T.toggle("Instructions", [["512", "AVX-512"], ["2", "AVX2"]], isa, (k) => { isa = k; swap(); player.setFrames(frames()); player.play(); });
-    T.button("New values", () => { make(); player.setFrames(frames()); player.play(); });
+    T.toggle("ISA", [["512", "AVX-512"], ["2", "AVX2"]], isa, (k) => { isa = k; swap(); player.setFrames(frames()); player.play(); });
+    T.button("Randomise values", () => { make(); player.setFrames(frames()); player.play(); });
     swap();
     player.playWhenVisible();
   });
@@ -308,7 +308,7 @@ k += std::popcount(pass);`,
     const bytes = (word) => { const out = []; for (const ch of word) out.push([ch, new TextEncoder().encode(ch).length]); return out; };
     const len = (word) => new TextEncoder().encode(word).length, hex = (n) => [0, 8, 16, 24].map((sh) => ((n >>> sh) & 255).toString(16).padStart(2, "0").toUpperCase());
     let col = "age";
-    const ui = frame(fig, { title: "A small table and its columns in memory" });
+    const ui = frame(fig, { title: "Apache Arrow columnar memory layout" });
     const board = new Board(ui, W, H, { min: 640 });
     const show = facts(ui.stage);
     function table(list, r) {
@@ -329,21 +329,21 @@ k += std::popcount(pass);`,
       if (col === "age") {
         const byte = PEOPLE.reduce((m, p, i) => m | ((p[2] != null) << i), 0);
         if (r >= 0) wire(list, "w1", r, 274, 117, MX + 14 + r * 30, 107), wire(list, "w2", r, 288, 184 + Math.floor(r / 3) * 66 - 24, MX + (r % 3) * 138 + 61, 184 + Math.floor(r / 3) * 66 - 16);
-        label(list, "a1", 44, "validity bitmap, bit 0 to bit 7", "1 byte");
+        label(list, "a1", 44, "validity bitmap (bits 0–7)", "1 byte");
         range(8).forEach((b) => list.push({ k: `bit${b}`, t: "cell", x: MX + 14 + b * 30, y: 76, w: 26, h: 26, r: 13, s: b < 6 && PEOPLE[b][2] != null ? 1 : 0, c: `is-mono ${b < 6 ? C(b) : "is-slot"}`, o: b < 6 ? dim(b) : 0.6, sub: b }));
         list.push({ k: "bytev", t: "text", x: MX + 262, y: 76, s: `= 0x${byte.toString(16).toUpperCase()}`, a: "start", c: "is-code" });
-        label(list, "a2", 145, "values, 4 bytes each", "24 bytes");
+        label(list, "a2", 145, "values (4 bytes each)", "24 bytes");
         PEOPLE.forEach((p, i) => {
           const row = Math.floor(i / 3), x = MX + (i % 3) * 138, y = 184 + row * 66, num = p[2] == null ? JUNK[i] : p[2];
           hex(num).forEach((s, j) => list.push({ k: `v${i}-${j}`, t: "cell", x: x + 15 + j * 31, y, w: 28, h: 28, r: 5, s, c: `is-mono ${C(i)}`, o: dim(i) * (p[2] == null ? 0.6 : 1) }));
-          list.push({ k: `vn${i}`, t: "text", x: x + 61, y: y + 25, s: p[2] == null ? "anything" : num, c: hot(i) ? "is-strong" : "is-tick" });
+          list.push({ k: `vn${i}`, t: "text", x: x + 61, y: y + 25, s: p[2] == null ? "uninitialised" : num, c: hot(i) ? "is-strong" : "is-tick" });
         });
         total = 25;
       } else if (col === "name") {
         const off = [0]; PEOPLE.forEach((p) => off.push(off[off.length - 1] + len(p[0])));
-        label(list, "n1", 44, "offsets, 4 bytes each", "28 bytes");
+        label(list, "n1", 44, "offsets (4 bytes each)", "28 bytes");
         off.forEach((o, i) => { const on = i === r || i === r + 1; list.push({ k: `o${i}`, t: "cell", x: MX + 27 + i * 58, y: 76, w: 52, h: 30, s: o, c: `is-mono ${r >= 0 && on ? `${TONE(r)} is-f is-on` : ""}`, o: r < 0 || on ? 1 : 0.5, sub: `[${i}]` }); });
-        label(list, "n2", 158, "all the letters, one after another", `${off[6]} bytes`);
+        label(list, "n2", 158, "UTF-8 string buffer", `${off[6]} bytes`);
         const bw = 13.9, at = (b) => MX + 1 + b * bw;
         let b = 0;
         PEOPLE.forEach((p, i) => bytes(p[0]).forEach(([ch, n], j) => { list.push({ k: `c${i}-${j}`, t: "cell", x: at(b + n / 2), y: 200, w: n * bw - 1.6, h: 32, r: 4, s: ch, f: 13, c: `is-mono ${C(i)}`, o: dim(i) }); b += n; }));
@@ -351,41 +351,41 @@ k += std::popcount(pass);`,
           list.push({ k: "cut", t: "area", x: at(off[r]) - 3, y: 178, w: (off[r + 1] - off[r]) * bw + 5, h: 44, r: 8, c: `${TONE(r)} is-line` });
           [r, r + 1].forEach((i, j) => list.push({ k: `ow${j}`, t: "line", x: MX + 27 + i * 58, y: 106, x2: at(off[i]) - 1, y2: 176, q: [at(off[i]), 130], c: `${TONE(r)} is-bold` }, { k: `on${j}`, t: "text", x: at(off[i]) - 1, y: 236, s: off[i], c: `${TONE(r)} is-code` }));
         }
-        list.push({ k: "ntip", t: "text", x: MX, y: 276, s: r < 0 ? "no pointer, and no allocation for a name" : `${PEOPLE[r][0]}: from byte ${off[r]} to byte ${off[r + 1]}, so ${off[r + 1] - off[r]} bytes`, a: "start", c: r < 0 ? "is-tick" : `${TONE(r)} is-strong`, f: r < 0 ? 11 : 13 });
+        list.push({ k: "ntip", t: "text", x: MX, y: 276, s: r < 0 ? "no pointers, no per-string heap allocations" : `${PEOPLE[r][0]}: bytes ${off[r]}..${off[r + 1]} (${off[r + 1] - off[r]} bytes)`, a: "start", c: r < 0 ? "is-tick" : `${TONE(r)} is-strong`, f: r < 0 ? 11 : 13 });
         total = 28 + off[6];
       } else {
         const codes = PEOPLE.map((p) => CITIES.indexOf(p[1])), off = [0]; CITIES.forEach((c) => off.push(off[off.length - 1] + len(c)));
         const used = r >= 0 ? codes[r] : -1, tone = ["is-c5", "is-c0", "is-c2"];
-        label(list, "d1", 44, "codes, 1 byte each", "6 bytes");
+        label(list, "d1", 44, "dictionary codes (1 byte each)", "6 bytes");
         codes.forEach((c, i) => list.push({ k: `k${i}`, t: "cell", x: MX + 18 + i * 42, y: 76, w: 36, h: 30, s: c, c: `is-mono ${tone[c]} ${hot(i) ? "is-f is-on" : ""}`, o: dim(i), sub: `row ${i}` }));
-        label(list, "d2", 158, "dictionary: every city only once", "20 letters and 4 offsets: 36 bytes");
+        label(list, "d2", 158, "dictionary (unique cities)", "20 bytes + 4 offsets = 36 bytes");
         CITIES.forEach((name, c) => {
           const x = MX + [0, 152, 262][c], w = name.length * 16.4 + 8, on = c === used;
           [...name].forEach((ch, j) => list.push({ k: `l${c}-${j}`, t: "cell", x: x + 12 + j * 16.4, y: 200, w: 14.6, h: 30, r: 4, s: ch, f: 12, c: `is-mono ${tone[c]} ${on ? "is-f is-on" : ""}`, o: used < 0 || on ? 1 : 0.4 }));
           list.push({ k: `dn${c}`, t: "text", x: x + w / 2, y: 230, s: `code ${c}`, c: on ? `${tone[c]} is-strong` : "is-tick" });
           if (on) list.push({ k: "dw", t: "line", x: MX + 18 + r * 42, y: 92, x2: x + w / 2, y2: 183, q: [x + w / 2, 128], c: `${tone[c]} is-bold` });
         });
-        list.push({ k: "dtip", t: "text", x: MX, y: 276, s: "with a million rows, a city costs 1 byte", a: "start", c: "is-tick", f: 11 });
+        list.push({ k: "dtip", t: "text", x: MX, y: 276, s: "at 1M rows, each city takes just 1 byte", a: "start", c: "is-tick", f: 11 });
         total = 42;
       }
       board.draw(list, instant);
-      show([["this column", `${total} bytes`, "is-ok"], col === "age" ? ["the price of the nulls", "1 bit per row"] : ["as an array of std::string", "192 bytes", "is-bad"]]);
+      show([["column size", `${total} bytes`, "is-ok"], col === "age" ? ["null overhead", "1 bit per row"] : ["array of std::string", "192 bytes", "is-bad"]]);
       ui.setCaption(say(r));
     }
     function say(r) {
       if (r < 0) return {
-        age: "The column `age` is an array with one place per row. An additional bit per row tells us whether the number in this place counts. You can point at a row of the table.",
-        name: "The column `name` consists of two arrays: one contains all of the letters, and the other the offsets at which the names begin. You can point at a row of the table.",
-        city: "The column `city` only has three different values. A small code per row is therefore enough, together with a dictionary. You can point at a row of the table.",
+        age: "Column `age` pairs a contiguous 32-bit array with a 1-bit-per-row validity bitmap indicating non-null entries. Hover or click any row.",
+        name: "Column `name` uses two contiguous buffers: a flat UTF-8 byte buffer and an offsets array marking each string's boundaries. Hover or click any row.",
+        city: "Column `city` has low cardinality (three distinct values), so dictionary encoding stores compact 1-byte codes alongside a small dictionary. Hover or click any row.",
       }[col];
       const p = PEOPLE[r];
-      if (col === "name") return r < 2 ? "Two neighbouring offsets belong to every name: the first one tells us where the name begins, and the second one where it ends."
-        : r === 2 ? "**Väinö** has 5 letters but takes up 7 bytes, since ä and ö require two bytes each in UTF-8. The offsets count bytes rather than letters."
-        : "The other names are found in the same way. None of them requires a pointer or a block of memory of its own.";
-      if (col === "city") return r === 0 ? `Row 0 contains the code ${CITIES.indexOf(p[1])}, which stands for ${p[1]} in the dictionary. To find everyone in this city, we merely have to compare small numbers.`
-        : "The same city always has the same code, and its name is only stored once.";
-      return p[2] != null ? (r === 0 ? `Bit 0 is 1, which means that the number counts. The 4 bytes \`${hex(p[2]).join(" ")}\` are ${p[2]}, with the lowest byte in front.` : "The other ages look the same: a 1 in the bitmap, and 4 bytes in the array. The number of the row tells us where to find both.")
-        : `${p[0]} has no age, and the bit is **0**. The 4 bytes in the array can be anything. Here, they ${JUNK[r] === 0x7fffffff ? "happen to be the largest `int`" : "are left over from something else"}.`;
+      if (col === "name") return r < 2 ? "Consecutive offsets `off[i]` and `off[i + 1]` define the byte slice of each string."
+        : r === 2 ? "**Väinö** has 5 characters but occupies 7 bytes in UTF-8 (ä and ö take 2 bytes each); Arrow offsets always count bytes."
+        : "Every other name slices out of the same flat buffer — zero pointers and zero per-string heap allocations.";
+      if (col === "city") return r === 0 ? `Row 0 stores code ${CITIES.indexOf(p[1])}, mapping to ${p[1]} in the dictionary. Filtering by city becomes a fast 1-byte integer comparison.`
+        : "Repeated cities share the same 1-byte code, storing each distinct string only once.";
+      return p[2] != null ? (r === 0 ? `Validity bit 0 is 1 (non-null). The 4 little-endian bytes \`${hex(p[2]).join(" ")}\` encode ${p[2]}.` : "Each valid age pairs a 1 in the validity bitmap with its 4-byte integer at the same row index.")
+        : `${p[0]}'s age is NULL (validity bit **0**). The 4 payload bytes are undefined — here they ${JUNK[r] === 0x7fffffff ? "happen to hold `INT_MAX`" : "contain stale memory"}.`;
     }
     const player = new Player(fig, { frames: range(7, (i) => i - 1), interval: 2000, say, apply: draw });
     const pick = (ev) => { const [x, y] = board.at(ev), r = Math.floor((y - RY(0) + 19) / 38); if (x < TX[0] || x > TX[3] || r < 0 || r > 5) return; if (player.i !== r + 1) { player.touched = true; player.pause(); player.go(r + 1); } };
@@ -405,7 +405,7 @@ const unsigned overflow = _mm256_movemask_ps(_mm256_castsi256_ps(sign));
 bad |= overflow & valid;`;
     const A = [1200, -350, 2000000000, 77, 900000, 41, -8000, 640], B = [34, 950, 1500000000, -77, 100000, 1000, 250, 5], VA = [1, 1, 1, 0, 1, 1, 1, 1], VB = [1, 1, 0, 1, 1, 1, 1, 1];
     let real = false, last = true;
-    const ui = frame(fig, { title: "Adding two columns with nulls", split: true });
+    const ui = frame(fig, { title: "Branchless SIMD addition with nulls and overflow detection", split: true });
     const board = new Board(ui, W, H, { min: 640 });
     const code = new CodePanel(ui.side, CODE, "c++");
     const X = (i) => X0 + i * CW;
@@ -423,25 +423,25 @@ bad |= overflow & valid;`;
       if (at >= 3) bits("o", YO, over, "is-bad is-f");
       if (at >= 2) bits("v", YV, valid, "is-ok is-f");
       if (at >= 4) bits("r", YR, bad, "is-bad is-f is-on");
-      if (at >= 5) list.push({ k: "res", t: "cell", x: W / 2 + 30, y: YR + 48, w: 330, h: 32, r: 16, s: any ? "return false: a row with a value has an overflow" : "return true: every sum that counts is right", f: 12.5, c: any ? "is-bad is-on" : "is-ok is-on" });
+      if (at >= 5) list.push({ k: "res", t: "cell", x: W / 2 + 30, y: YR + 48, w: 330, h: 32, r: 16, s: any ? "return false: overflow in a valid row" : "return true: all valid sums exact", f: 12.5, c: any ? "is-bad is-on" : "is-ok is-on" });
       board.draw(list, instant);
       code.set([[], [1], [2], [3, 4, 5], [6], [6]][at]);
       ui.setCaption(say(null, at));
     }
     function say(f, at) {
       return [
-        `Row 3 has no \`a\`, and row 2 has no \`b\`. The place of a null can contain any number, which happens to be very large in row 2.${real ? " Row 5 isn't null: here, we add 1 to the largest `int`." : ""}`,
-        "We simply add **all** 8 rows. The sums in rows 2 and 3 are meaningless, but nobody will ever read them.",
-        "The validity bitmap of the result is the AND of both bitmaps, a single byte for these 8 rows.",
-        `There was an overflow if the sign of a sum differs from the signs of both inputs. We find one in row 2, although its sum is meaningless${real ? ", and another one in row 5" : ""}.`,
-        last ? `One more AND is necessary, this time with the validity bits of the result. The overflow in row 2 **disappears**, since this row is null${real ? ", while the one in row 5 remains" : ""}.` : "Without this last AND, the overflow in row 2 counts, although the row is null.",
-        !(real || !last) ? "No row with a value has an overflow, and all of the sums that count are right. We didn't need a single branch." : real ? "The sum of a real row is wrong. The function returns false, and the query stops with an error, just as SQL demands." : "The function returns false. A correct query now stops with an **error** because of a number that doesn't even exist.",
+        `Row 3 has a null \`a\` and row 2 has a null \`b\`. Null payload slots can hold arbitrary bit patterns — here a huge value in row 2.${real ? " Row 5 is valid and adds 1 to `INT_MAX`." : ""}`,
+        "We add **all** 8 lanes unconditionally with one SIMD instruction; rows 2 and 3 produce garbage sums that will never be read.",
+        "The output validity bitmap is simply the bitwise AND of both input bitmaps — one byte for all 8 rows.",
+        `Signed overflow occurs when the sum's sign differs from both inputs' signs. This flags row 2's meaningless sum${real ? " as well as row 5" : ""}.`,
+        last ? `Masking the overflow bits with the output validity bitmap **suppresses** the spurious overflow in null row 2${real ? ", while preserving the genuine overflow in row 5" : ""}.` : "Without masking by validity, the spurious overflow in null row 2 remains set.",
+        !(real || !last) ? "No valid row overflowed, so every meaningful sum is exact — computed without a single branch." : real ? "A valid row overflowed, so the function returns false and aborts the query as required by SQL semantics." : "The function returns false, spuriously aborting a valid query over garbage bytes inside a NULL slot.",
       ][at];
     }
     const player = new Player(fig, { frames: range(6), interval: 2300, say, apply: draw });
     const T = tools(ui), again = () => { player.setFrames(range(6), true); if (player.i < 5) player.play(); };
-    T.toggle("An overflow", [["null", "only in a null row"], ["real", "also in a real row"]], "null", (k) => { real = k === "real"; again(); });
-    T.toggle("The last AND", [["on", "with"], ["off", "without"]], "on", (k) => { last = k === "on"; again(); });
+    T.toggle("Overflow", [["null", "null row only"], ["real", "also valid row"]], "null", (k) => { real = k === "real"; again(); });
+    T.toggle("Validity mask", [["on", "applied"], ["off", "omitted"]], "on", (k) => { last = k === "on"; again(); });
     player.playWhenVisible();
   });
 
@@ -454,7 +454,7 @@ bad |= overflow & valid;`;
     // 26 store numbers, at most 13 for each group of slots.
     const universe = []; { const per = [0, 0]; while (universe.length < 26) { const k = 100 + Math.floor(rand() * 900); if (!universe.includes(k) && per[group(k)] < 13) { per[group(k)]++; universe.push(k); } } }
     let slots, ids, count, sum, frames;
-    const ui = frame(fig, { title: "From keys to group numbers" });
+    const ui = frame(fig, { title: "Vectorised hash aggregation with a Swiss table" });
     const board = new Board(ui, W, H, { min: 640 });
     const X = (i) => SX + i * CW, K = (j) => KX + j * KW;
     const state = () => ({ slots: slots.map((g) => [...g]), count: [...count], sum: [...sum] });
@@ -467,27 +467,27 @@ bad |= overflow & valid;`;
       if (fresh) V.kit.shuffle(keys, rand);
       const price = keys.map(() => 10 + Math.floor(rand() * 90)), out = [];
       const seen = new Set(), first = (what) => !seen.has(what) && !!seen.add(what);
-      frames = [{ ...state(), keys, price, out: [], at: "keys", cap: `The 8 keys of this vector are the numbers of stores. Our small table already knows ${ids.length} stores. It consists of two groups of 16 slots, of which at most 7/8 may be full.` }];
-      frames.push({ ...state(), keys, price, out: [], at: "hash", cap: "We compute **all** of the hashes first. One bit of a hash selects the group, and 7 other bits form the control byte. We can now prefetch all of the control bytes that we'll need." });
+      frames = [{ ...state(), keys, price, out: [], at: "keys", cap: `This 8-key vector holds store IDs. Our table already tracks ${ids.length} stores across two 16-slot Swiss-table groups (capped at 7/8 load factor).` }];
+      frames.push({ ...state(), keys, price, out: [], at: "hash", cap: "First we hash **all** 8 keys as a batch. One bit picks the group and 7 bits form the H2 control byte, allowing us to prefetch all required groups." });
       keys.forEach((k, j) => {
         const g = group(k), known = slots[g].findIndex((s) => s && s.k === k), same = slots[g].map((s, i) => (s && h2(s.k) === h2(k) ? i : -1)).filter((i) => i >= 0), full = slots[g].filter(Boolean).length;
         let id, slot = known;
         if (known >= 0) id = slots[g][known].id; else { slot = slots[g].indexOf(null); id = put(k); }
         out.push(id);
-        const cap = known < 0 && first("new") ? `Key ${k}: no control byte in its group matches, and the group still has free slots. This store is therefore **new** and receives the next number, which is ${id}.`
-          : known >= 0 && same.length > 1 && first("two") ? `Key ${k}: this time, ${same.length} slots have the same control byte, and we need to compare the keys themselves. The right slot gives us the number **${id}**.`
-          : known >= 0 && same.length === 1 && first("known") ? `Key ${k}: a single instruction compares its control byte with all 16 of the group. Only one slot matches, and its store already has the number **${id}**.`
-          : "The other keys follow in the same way. A store that we know has its number, and a new one receives the next.";
+        const cap = known < 0 && first("new") ? `Key ${k}: no control byte matches in its group and free slots remain, so this store is **new** and gets the next group ID, ${id}.`
+          : known >= 0 && same.length > 1 && first("two") ? `Key ${k}: ${same.length} slots share the same H2 byte, so we verify the full keys; the matching slot returns group ID **${id}**.`
+          : known >= 0 && same.length === 1 && first("known") ? `Key ${k}: a single SIMD comparison checks its H2 byte against all 16 slots at once. One slot matches, returning existing group ID **${id}**.`
+          : "Remaining keys follow the same path: existing stores return their group ID, and new stores allocate the next one.";
         frames.push({ ...state(), keys, price, out: [...out], at: "probe", j, g, slot, same, cap });
       });
       keys.forEach((_, j) => { count[out[j]] += 1; });
-      frames.push({ ...state(), sum: [...sum], keys, price, out: [...out], at: "count", cap: "For `COUNT(*)`, a small loop goes over the group numbers and adds 1 to the counters of these groups. The keys and the hashes are no longer needed." });
+      frames.push({ ...state(), sum: [...sum], keys, price, out: [...out], at: "count", cap: "For `COUNT(*)`, a tight loop iterates over the dense group IDs and increments each counter — keys and hashes are no longer touched." });
       keys.forEach((_, j) => { sum[out[j]] += price[j]; });
-      frames.push({ ...state(), keys, price, out: [...out], at: "sum", cap: "For `SUM(price)`, another small loop goes over the same group numbers. Even with ten more aggregates, we would look up every key only **once**." });
+      frames.push({ ...state(), keys, price, out: [...out], at: "sum", cap: "For `SUM(price)`, a second tight loop accumulates into the same dense array. Even with ten more aggregates, we probe the hash table only **once**." });
     }
     function draw(f, _, instant) {
       const list = [], hot = f.at === "probe" ? f.j : -1, probe = f.at === "probe";
-      list.push({ k: "lk", t: "text", x: KX - 46, y: 24, s: "keys", a: "end", c: "is-strong" }, { k: "li", t: "text", x: KX - 46, y: YI, s: "group numbers", a: "end", c: "is-strong" });
+      list.push({ k: "lk", t: "text", x: KX - 46, y: 24, s: "keys", a: "end", c: "is-strong" }, { k: "li", t: "text", x: KX - 46, y: YI, s: "group IDs", a: "end", c: "is-strong" });
       f.keys.forEach((k, j) => {
         const g = group(k), on = j === hot;
         list.push({ k: `k${j}`, t: "cell", x: K(j), y: 24, w: KW - 8, h: 28, s: k, f: 13, c: `is-mono ${on ? "is-cur is-f is-on" : f.at === "keys" ? "" : `is-c${g ? 0 : 5}`}`, z: on ? 0.7 : 0.2 });
@@ -495,7 +495,7 @@ bad |= overflow & valid;`;
         if (f.at === "hash") list.push({ k: `a${j}`, t: "line", x: K(j), y: 60, x2: X(7.5) + (j - 3.5) * 14, y2: GY[g] - 14, q: [K(j), GY[g] - 40], c: `is-c${g ? 0 : 5}`, o: 0.7 });
         list.push({ k: `is${j}`, t: "cell", x: K(j), y: YI, w: KW - 8, h: 28, c: "is-slot bd-flat" });
       });
-      if (f.at !== "keys") list.push({ k: "lh", t: "text", x: KX - 46, y: 50, s: "group · control byte", a: "end", c: "is-tick" });
+      if (f.at !== "keys") list.push({ k: "lh", t: "text", x: KX - 46, y: 50, s: "group · H2 byte", a: "end", c: "is-tick" });
       [0, 1].forEach((g) => {
         const on = probe && f.g === g;
         list.push({ k: `ga${g}`, t: "area", x: X(0) - CW / 2 - 3, y: GY[g] - 13, w: 16 * CW + 5, h: 60, r: 10, c: `is-c${g ? 0 : 5} ${on ? "" : "is-soft"}` }, { k: `gn${g}`, t: "text", x: X(0) - 30, y: GY[g] + 16, s: `group ${g}`, a: "end", c: `is-c${g ? 0 : 5} is-strong` });
@@ -524,7 +524,7 @@ bad |= overflow & valid;`;
     const player = new Player(fig, { frames, interval: 1700, apply: draw });
     const T = tools(ui), next = (fresh) => { vector(fresh); player.setFrames(frames); player.play(); };
     T.button("Next vector", () => next(false));
-    T.button("A vector with many new keys", () => next(true));
+    T.button("Vector with many new keys", () => next(true));
     player.playWhenVisible();
   });
 
@@ -533,7 +533,7 @@ bad |= overflow & valid;`;
     const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], ROWS = 7, COLS = 10, MIN = 100, W = 720, H = 398, GX = 52, GY = 34, CW = 40, CH = 38, PX = 482, MY = 352, MW = 6.7, SLOTS = 100, MAX = 11;
     const rand = rng(700);
     let wrong = false, check = true, count, bad, row, status, timer = 0;
-    const ui = frame(fig, { title: "One place for every possible group" });
+    const ui = frame(fig, { title: "Direct-addressed perfect hashing from column bounds" });
     const board = new Board(ui, W, H, { min: 640 });
     const CX = (c) => GX + (c + 0.5) * CW, CY = (r) => GY + (r + 0.5) * CH, MXX = (id) => 25 + id * MW;
     const reset = () => { count = new Array(ROWS * COLS).fill(0); bad = []; row = null; status = "start"; };
@@ -558,32 +558,32 @@ bad |= overflow & valid;`;
       // The panel: statistics, formula and the current row.
       const T = (k, y, s, c, f, x = PX) => list.push({ k, t: "text", x, y, s, a: "start", c, f });
       list.push({ k: "p1", t: "area", x: PX - 12, y: 20, w: 248, h: 92, r: 11, c: wrong ? "is-bad" : "is-line" });
-      T("ps0", 38, "statistics from the file", "is-strong", 12.5);
+      T("ps0", 38, "file min/max statistics", "is-strong", 12.5);
       T("ps1", 62, "weekday  min 0    max 6    → 7", "is-code", 11); T("ps2", 84, "store    min 100  max 109  → 10", "is-code", 11);
-      if (wrong) T("ps3", 102, "but the file also has a row with weekday 9", "is-bad", 10.5);
+      if (wrong) T("ps3", 102, "but the file contains a row with weekday 9", "is-bad", 10.5);
       T("f0", 138, "id = (day − 0) · 10 + (store − 100)", "is-code", 10.8, PX - 12);
       if (row) {
         list.push({ k: "p2", t: "area", x: PX - 12, y: 158, w: 248, h: 92, r: 11, c: row.outside ? "is-bad" : "is-cur" });
         T("r1", 178, `day ${row.d}${row.d < 7 ? ` (${DAYS[row.d]})` : ""}, store ${row.st}`, "is-strong", 13);
         T("r2", 204, `id = ${row.d} · 10 + ${row.st - MIN} = ${row.id}`, `is-num ${row.outside ? "is-bad" : "is-cur"}`, 15);
-        T("r3", 230, row.outside ? (check ? "day ≥ 7: outside → std::nullopt" : `count[${row.id}] += 1, past the end`) : `count[${row.id}] += 1`, `is-code ${row.outside ? "is-bad" : ""}`, 11);
-      } else T("r1", 178, "no row yet", "is-tick", 11);
+        T("r3", 230, row.outside ? (check ? "day ≥ 7: out of bounds → std::nullopt" : `count[${row.id}] += 1 (out of bounds!)`) : `count[${row.id}] += 1`, `is-code ${row.outside ? "is-bad" : ""}`, 11);
+      } else T("r1", 178, "no row processed yet", "is-tick", 11);
       // The same array in memory, and what comes after it.
-      list.push({ k: "mt", t: "text", x: 25 - MW / 2, y: MY - 22, s: "count[0 … 69] in memory", a: "start", c: "is-strong", f: 11.5 }, { k: "mo", t: "text", x: MXX(SLOTS - 1) + MW / 2, y: MY - 22, s: "somebody else's memory", a: "end", c: bad.length ? "is-bad is-strong" : "is-tick", f: 11.5 });
+      list.push({ k: "mt", t: "text", x: 25 - MW / 2, y: MY - 22, s: "count[0 … 69] in memory", a: "start", c: "is-strong", f: 11.5 }, { k: "mo", t: "text", x: MXX(SLOTS - 1) + MW / 2, y: MY - 22, s: "adjacent memory (out of bounds)", a: "end", c: bad.length ? "is-bad is-strong" : "is-tick", f: 11.5 });
       for (let id = 0; id < SLOTS; id++) { const own = id < 70, hit = bad.includes(id), on = row && row.id === id && status !== "refused"; list.push({ k: `m${id}`, t: "cell", x: MXX(id), y: MY, w: MW - 1.2, h: 22, r: 1.5, ...(own && count[id] ? { v: Math.min(1, count[id] / 10) } : {}), c: `is-thin ${hit ? "is-bad is-f is-on" : own ? (count[id] ? "" : "is-slot") : "is-c7"} ${on ? "is-on" : ""}`, o: own || hit ? 1 : 0.35 }); }
       if (row) list.push({ k: "mp", t: "line", x: MXX(row.id), y: MY + 30, x2: MXX(row.id), y2: MY + 15, c: `${row.outside ? "is-bad" : "is-cur"} is-bold` }, { k: "mq", t: "text", x: MXX(row.id), y: MY + 39, s: row.id, c: row.outside ? "is-bad is-code" : "is-cur is-code", f: 11 });
       board.draw(list, instant);
-      ui.setCaption(status === "start" ? "With seven weekdays and ten stores, there can be at most 70 groups, and an array with 70 places is enough. You can add some rows."
-        : status === "refused" ? "This row has weekday 9, although 6 is the largest one in the statistics. Since the function checks the whole batch **before** it writes anything, no counter has changed."
-        : status === "overwritten" ? "**Without the check**, we've just changed memory outside of the array, and nobody has noticed. It could be another table or the address of a function. Whoever made the file has chosen the place."
-        : "Two subtractions, a multiplication and an addition give us the position of a row in the array, which is the small number in its cell. We don't need a hash or a comparison of keys.");
+      ui.setCaption(status === "start" ? "With 7 weekdays and 10 stores, at most 70 groups can exist, so a flat 70-element array replaces the hash table. Add rows to populate it."
+        : status === "refused" ? "This row has weekday 9, violating the file's max statistic of 6. Because the batch bounds check runs **before** any write, the counters stay untouched."
+        : status === "overwritten" ? "**Without bounds checking**, the write corrupts memory past the end of the array — potentially adjacent tables or control data controlled by whoever crafted the file."
+        : "Two subtractions, a multiply, and an add map each key directly to its dense array slot — no hashing and no key comparisons.");
     }
     const T = tools(ui), stop = () => { clearInterval(timer); timer = 0; };
     const one = () => { if (wrong && rand() < 0.5) add(9, MIN + Math.floor(rand() * 10)); else add(...deal()); };
-    T.button("Add a row", () => { stop(); if (wrong) add(9, MIN + Math.floor(rand() * 10)); else one(); draw(); }, "is-primary");
-    T.button("Run a batch", () => { stop(); if (wrong && check) { add(9, 105); draw(); return; } let n = 0; timer = setInterval(() => { if (++n > (reduced.matches ? 1 : 60)) { stop(); return; } if (reduced.matches) for (let i = 0; i < 59; i++) one(); one(); draw(); }, 110); });
-    T.toggle("Statistics", [["ok", "right"], ["bad", "wrong"]], "ok", (k) => { stop(); wrong = k === "bad"; reset(); draw(); });
-    T.toggle("Check", [["on", "on"], ["off", "off"]], "on", (k) => { stop(); check = k === "on"; bad = []; row = null; status = "start"; draw(); });
+    T.button("Add row", () => { stop(); if (wrong) add(9, MIN + Math.floor(rand() * 10)); else one(); draw(); }, "is-primary");
+    T.button("Run batch", () => { stop(); if (wrong && check) { add(9, 105); draw(); return; } let n = 0; timer = setInterval(() => { if (++n > (reduced.matches ? 1 : 60)) { stop(); return; } if (reduced.matches) for (let i = 0; i < 59; i++) one(); one(); draw(); }, 110); });
+    T.toggle("File statistics", [["ok", "valid"], ["bad", "corrupted"]], "ok", (k) => { stop(); wrong = k === "bad"; reset(); draw(); });
+    T.toggle("Bounds check", [["on", "enabled"], ["off", "disabled"]], "on", (k) => { stop(); check = k === "on"; bad = []; row = null; status = "start"; draw(); });
     reset(); draw(true);
     onView(fig, () => { if (reduced.matches) return; let n = 0; timer = setInterval(() => { if (++n > 26) { stop(); return; } one(); draw(); }, 170); }, 0.6);
   });
@@ -595,7 +595,7 @@ bad |= overflow & valid;`;
     const CURVE = null, SIZES = range(13, (x) => 2 ** x), ALONE = 59, BATCHED = 26;
     const P = 8, W = 720, H = 430, X0 = 84, X1 = 706, YA = 52, YB = 250, LH = 17, HASH = 5, M1 = 60, M2 = 80, CMP = 5;
     let e = 3;
-    const ui = frame(fig, { title: "The probes of a hash join, alone and in batches" });
+    const ui = frame(fig, { title: "Hash-join probing: one at a time vs batched" });
     const board = new Board(ui, W, H, { min: 600 });
     const show = facts(ui.stage);
     /* A model of the core. A probe is a hash, a miss for the bucket, a miss for the row, and a compare.
@@ -635,7 +635,7 @@ bad |= overflow & valid;`;
       // The model for a long batch: every stage has to wait only if the batch is shorter than a miss.
       const full = (B * (HASH + 3 + CMP) + Math.max(0, M1 - (B - 1) * HASH) + Math.max(0, M2 - (B - 1) * 3)) / B, gone = B >= 512;
       const ns = CURVE ? CURVE[e] : B <= P ? low.end / P : full, slow = CURVE ? CURVE[e] >= 35 : gone || ns >= 35;
-      const says = CURVE || !gone ? `${Math.round(ns)} ns per probe` : "the first lines have left the cache";
+      const says = CURVE || !gone ? `${Math.round(ns)} ns/probe` : "early lines evicted from cache";
       const chart = (key, y0, probes, name) => {
         list.push({ k: `${key}n`, t: "text", x: X0, y: y0 - 22, s: name, a: "start", c: "is-strong", f: 13.5 });
         list.push({ k: `${key}a`, t: "area", x: X0 - 4, y: y0 - 8, w: X1 - X0 + 8, h: P * LH + 14, r: 9, c: "is-soft" });
@@ -645,20 +645,20 @@ bad |= overflow & valid;`;
         });
       };
       chart("u", YA, up, "one probe at a time");
-      chart("d", YB, low.out, B === 1 ? "batches of 1" : B <= 8 ? `batches of ${B}` : `batches of ${comma(B)}: the first 8 probes of one batch`);
+      chart("d", YB, low.out, B === 1 ? "batch size 1" : B <= 8 ? `batch size ${B}` : `batch size ${comma(B)} (first 8 probes shown)`);
       low.breaks.forEach(([a, b], i) => list.push({ k: `br${i}`, t: "text", x: (X(a) + X(b)) / 2, y: YB + P * LH + 14, s: `${comma(B - P)} more`, c: "is-tick" }));
-      [["h", "hash"], ["b", "miss: the bucket"], ["r", "miss: the row"], ["c", "compare"], ["x", "wrong guess"]].concat(low.out[0].some((q) => q[0] === "l") ? [["l", "loaded again"]] : []).forEach(([k, name], i) => list.push({ k: `lg${k}`, t: "cell", x: 34 + i * 116, y: H - 12, w: 11, h: 11, r: 3, c: TONE[k] }, { k: `lt${k}`, t: "text", x: 45 + i * 116, y: H - 12, s: name, a: "start", c: "", f: 11 }));
-      list.push({ k: "vs1", t: "text", x: X1, y: YA - 22, s: `${CURVE ? ALONE : Math.round(one / P)} ns per probe`, a: "end", c: "is-num is-bad", f: 14 }, { k: "vs2", t: "text", x: X1, y: YB - 22, s: says, a: "end", c: `is-num ${slow ? "is-bad" : "is-ok"}`, f: 14 });
+      [["h", "hash"], ["b", "bucket miss"], ["r", "row miss"], ["c", "compare"], ["x", "mispredict"]].concat(low.out[0].some((q) => q[0] === "l") ? [["l", "reloaded"]] : []).forEach(([k, name], i) => list.push({ k: `lg${k}`, t: "cell", x: 34 + i * 116, y: H - 12, w: 11, h: 11, r: 3, c: TONE[k] }, { k: `lt${k}`, t: "text", x: 45 + i * 116, y: H - 12, s: name, a: "start", c: "", f: 11 }));
+      list.push({ k: "vs1", t: "text", x: X1, y: YA - 22, s: `${CURVE ? ALONE : Math.round(one / P)} ns/probe`, a: "end", c: "is-num is-bad", f: 14 }, { k: "vs2", t: "text", x: X1, y: YB - 22, s: says, a: "end", c: `is-num ${slow ? "is-bad" : "is-ok"}`, f: 14 });
       board.draw(list, instant);
-      show(CURVE ? [["measured, one at a time", `${ALONE} ns`, "is-bad"], [`measured, batches of ${comma(B)}`, `${Math.round(ns)} ns`, slow ? "is-bad" : "is-ok"], ["that is", `${(ALONE / ns).toFixed(1)} times faster`]]
-        : [["measured in the chapter: one at a time", `${ALONE} ns`, "is-bad"], ["our best join in batches", `${BATCHED} ns`, "is-ok"]]);
-      ui.setCaption(B === 1 ? `With only one probe in a batch, nothing happens in parallel. ${CURVE ? "The bars are a model, while the times on the right were measured." : "The bars and the times above them come from a model of the core."}`
-        : B < 8 ? `The ${B} probes of a batch wait at the same time. Since the core has nothing else to do while the memory delivers their lines, a larger batch costs nothing.`
-        : B === 8 ? "The 8 probes of a batch request their buckets at almost the same time, and the lines arrive one after another. No wrong guess can interrupt this. You can also make the batch larger."
-        : B < 512 ? "The core works on the other probes while the first lines are on their way. When it returns to a probe, the line is already in the cache."
-        : "This batch is **too large**. By the time the core returns to the first probe, its line has already left the cache and must be loaded a second time.");
+      show(CURVE ? [["measured (one at a time)", `${ALONE} ns`, "is-bad"], [`measured (batch ${comma(B)})`, `${Math.round(ns)} ns`, slow ? "is-bad" : "is-ok"], ["speedup", `${(ALONE / ns).toFixed(1)}×`]]
+        : [["measured (one at a time)", `${ALONE} ns`, "is-bad"], ["best batched join", `${BATCHED} ns`, "is-ok"]]);
+      ui.setCaption(B === 1 ? `At batch size 1, probes execute strictly serially with no memory-level parallelism. ${CURVE ? "The timeline is a latency model; the right-hand figures are measured." : "Both the timeline and the per-probe estimates come from a core latency model."}`
+        : B < 8 ? `All ${B} probes in a batch overlap their cache misses in flight; because the core would otherwise stall on DRAM, widening the batch adds virtually no wall time.`
+        : B === 8 ? "Eight batched probes issue their bucket fetches back to back, overlapping DRAM latency without branch mispredictions stalling the pipeline. Try larger batch sizes."
+        : B < 512 ? "While early prefetches travel from DRAM, the core advances later probes; by the time it loops back to stage 2, the cache lines have arrived."
+        : "This batch is **too large**: by the time the core returns to the first probe, its prefetched line has already been evicted from L1/L2 and must be fetched a second time.");
     }
-    tools(ui).slider("Probes in a batch", { min: 0, max: SIZES.length - 1, value: e, format: (x) => comma(SIZES[x]) }, (x) => { e = x; draw(); });
+    tools(ui).slider("Batch size (probes)", { min: 0, max: SIZES.length - 1, value: e, format: (x) => comma(SIZES[x]) }, (x) => { e = x; draw(); });
     draw(true);
     onView(fig, () => { if (!reduced.matches) { board.draw([], true); draw(); } }, 0.5);
   });
@@ -673,7 +673,7 @@ bad |= overflow & valid;`;
     const bytes = (n) => (8388608 / n) * 32, size = (b) => (b >= 1048576 ? `${comma(Math.round(b / 1048576))} MB` : b >= 1024 ? `${comma(Math.round(b / 1024))} KB` : `${b} bytes`);
     const NB = 3072, NP = 9216, N = NB + NP, W = 720, H = 488, AB = [24, 34, 672, 62], AP = [24, 128, 672, 96], L2 = [250, 262, 220, 62], OUT = [24, 344, 672, 14], CY = 392, CH = 74;
     let sel = 8, second = 0;
-    const ui = frame(fig, { title: "A radix join with two tables" });
+    const ui = frame(fig, { title: "Cache-aware radix hash join" });
     const board = new Board(ui, W, H, { min: 600 });
     const BOX = [0, 0, W, H], cloud = new Points(board, BOX, { palette: range(16, (d) => V.kit.ramp(d / 15)).concat("var(--vz-c7)"), size: 2.2, arc: 0.18 });
     const rand = rng(1999);
@@ -719,15 +719,15 @@ bad |= overflow & valid;`;
       };
       side("b", AB, first[0], NB, "build side"); side("p", AP, first[1], NP, "probe side");
       list.push({ k: "l2", t: "area", x: L2[0], y: L2[1], w: L2[2], h: L2[3], r: 9, c: "is-ok" }, { k: "l2t", t: "text", x: L2[0] + L2[2] / 2, y: L2[1] - 10, s: "L2 cache, 256 KB", c: "is-ok is-strong" });
-      if (over) list.push({ k: "tab", t: "area", x: table.box[0] - 3, y: table.box[1] - 3, w: table.box[2] + 6, h: table.box[3] + 6, r: 9, c: "is-bad is-line is-dash" }, { k: "tabt", t: "text", x: W - 26, y: L2[1] - 10, s: `the table is ${table.factor >= 10 ? Math.round(table.factor) : table.factor.toFixed(0)} times as large`, a: "end", c: "is-bad is-strong" });
+      if (over) list.push({ k: "tab", t: "area", x: table.box[0] - 3, y: table.box[1] - 3, w: table.box[2] + 6, h: table.box[3] + 6, r: 9, c: "is-bad is-line is-dash" }, { k: "tabt", t: "text", x: W - 26, y: L2[1] - 10, s: `table is ${table.factor >= 10 ? Math.round(table.factor) : table.factor.toFixed(0)}× larger than L2`, a: "end", c: "is-bad is-strong" });
       list.push({ k: "o", t: "text", x: OUT[0], y: OUT[1] - 13, s: "matches", a: "start", c: "is-strong" }, { k: "oa", t: "area", x: OUT[0] - 5, y: OUT[1] - 2, w: OUT[2] + 10, h: OUT[3] + 4, r: 5, c: "is-line" });
       const bw = 672 / PARTS.length;
       if (!TIMES) {
         // How far each setting is from two limits, in powers of two. Above the line is too much.
         const y0 = CY + 37, U = 3.4;
-        list.push({ k: "lim", t: "line", x: 24, y: y0, x2: 696, y2: y0, c: "is-axis" }, { k: "limt", t: "text", x: 26, y: CY - 14, s: "above the line: too much", a: "start", c: "is-tick" },
-          { k: "lga", t: "cell", x: 262, y: CY - 14, w: 9, h: 9, r: 2, c: "is-c0 is-f bd-flat" }, { k: "lgat", t: "text", x: 272, y: CY - 14, s: "table of a pair ÷ L2 cache", a: "start", c: "is-tick" },
-          { k: "lgb", t: "cell", x: 486, y: CY - 14, w: 9, h: 9, r: 2, c: "is-c5 is-f bd-flat" }, { k: "lgbt", t: "text", x: 496, y: CY - 14, s: "places to write ÷ TLB entries", a: "start", c: "is-tick" });
+        list.push({ k: "lim", t: "line", x: 24, y: y0, x2: 696, y2: y0, c: "is-axis" }, { k: "limt", t: "text", x: 26, y: CY - 14, s: "above line = exceeds capacity", a: "start", c: "is-tick" },
+          { k: "lga", t: "cell", x: 262, y: CY - 14, w: 9, h: 9, r: 2, c: "is-c0 is-f bd-flat" }, { k: "lgat", t: "text", x: 272, y: CY - 14, s: "partition table ÷ L2 cache", a: "start", c: "is-tick" },
+          { k: "lgb", t: "cell", x: 486, y: CY - 14, w: 9, h: 9, r: 2, c: "is-c5 is-f bd-flat" }, { k: "lgbt", t: "text", x: 496, y: CY - 14, s: "write streams ÷ TLB entries", a: "start", c: "is-tick" });
         PARTS.forEach((n, i) => {
           const bx = 24 + i * bw, on = i === sel;
           [[Math.log2(bytes(n) / CACHE), "is-c0", 0], [Math.log2(n / PAGES), "is-c5", 1]].forEach(([v, c, q]) => { const hh = Math.max(1.5, Math.abs(v) * U); list.push({ k: `l${q}${i}`, t: "area", x: bx + 7 + q * (bw / 2 - 5), y: v > 0 ? y0 - hh : y0, w: bw / 2 - 9, h: hh, r: 2, c: `bd-solid ${c}`, o: on ? 1 : v > 0 ? 0.55 : 0.3 }); });
@@ -745,12 +745,12 @@ bad |= overflow & valid;`;
     }
     function say(f, at) {
       const real = PARTS[sel], [move, join] = TIMES ? TIMES[sel] : [0, 0], over = table.factor > 1.01;
-      if (at === 0) return `Both tables have 8 million rows. Their colour is the partition, which depends on the hash: rows with different colours can never match.${real > 16 ? ` We only draw 16 of the ${comma(real)} partitions.` : ""}`;
-      if (at === 1) return real === 1 ? "With a single partition, there's nothing to move." : `One pass of a radix sort **partitions** both tables, and every colour is now in one piece. ${TIMES ? `This takes **${Math.round(move)} ms**.` : `The loop writes to **${comma(real)} places** in turn${real > 4096 ? `, although the core only remembers the addresses of ${comma(PAGES)} pages` : ""}.`}`;
-      if (at < parts + 1) return over ? `We then **join** the partitions one after another. However, the table of this pair doesn't fit into the cache, and most of the probes still have to wait for the memory.${TIMES ? ` This takes **${Math.round(join)} ms** for all pairs.` : ""}`
-        : `We then **join** the partitions one after another. The build rows of a colour form a small table in the cache, where the probe rows of the same colour look for their partners.${TIMES ? ` This takes **${Math.round(join)} ms** for all pairs.` : ""}`;
-      if (TIMES) return `Together, this takes **${Math.round(move + join)} ms**: ${Math.round(move)} ms for the first step (blue) and ${Math.round(join)} ms for the join (orange). ${real < 1024 ? "With more partitions, the tables would be smaller." : real > 4096 ? "There are too many places to write to, which makes the first step slower." : "The other bars show different numbers of partitions."}`;
-      return over ? `These are **too few partitions**: the table of a pair is ${comma(Math.round(table.factor))} times as large as the L2 cache.` : real > 4096 ? `These are **too many partitions**. The tables are tiny now, but the first step must write to ${comma(real)} places in turn.` : "This is **a good number** of partitions: the tables fit into the cache, and there aren't too many places to write to. We measured 333 ms for this join, compared with 645 ms without partitions.";
+      if (at === 0) return `Both tables have 8 million rows, coloured by hash partition — rows of different colours can never match.${real > 16 ? ` Only 16 of the ${comma(real)} partitions are drawn.` : ""}`;
+      if (at === 1) return real === 1 ? "With a single partition, no data is redistributed." : `One radix pass **partitions** both tables into contiguous colour runs. ${TIMES ? `This takes **${Math.round(move)} ms**.` : `The pass scatters into **${comma(real)} write streams**${real > 4096 ? `, far exceeding the core's ${comma(PAGES)} TLB entries` : ""}.`}`;
+      if (at < parts + 1) return over ? `We **join** matching partitions one pair at a time — but each build table still spills out of L2 cache, leaving probes stalled on DRAM.${TIMES ? ` Total join time: **${Math.round(join)} ms**.` : ""}`
+        : `We **join** matching partitions one pair at a time: each colour's build rows form a cache-resident hash table probed by the matching colour.${TIMES ? ` Total join time: **${Math.round(join)} ms**.` : ""}`;
+      if (TIMES) return `Total time is **${Math.round(move + join)} ms**: ${Math.round(move)} ms partitioning (blue) plus ${Math.round(join)} ms probing (orange). ${real < 1024 ? "More partitions would shrink the per-partition tables into L2." : real > 4096 ? "Too many active write streams cause TLB thrashing during partitioning." : "Compare other partition counts using the slider."}`;
+      return over ? `**Too few partitions**: each partition's hash table is ${comma(Math.round(table.factor))}× larger than the L2 cache.` : real > 4096 ? `**Too many partitions**: hash tables are tiny, but scattering across ${comma(real)} streams thrashes the TLB.` : "**Well-balanced partition count**: each hash table fits cleanly in L2 without overflowing the TLB — cutting our measured join time from 645 ms to 333 ms.";
     }
     const frames = () => range(parts + 2);
     layout();
@@ -768,7 +768,7 @@ bad |= overflow & valid;`;
     // With morsels, all threads finished after 18.4 ms: the shared work is a little cheaper than the sum of the four parts.
     const SHARED = 18.4 / 20.5;
     let load = [...START], mode = "fixed", threads = 4, size = 1, drawing = false, plan, timer = 0;
-    const ui = frame(fig, { title: "A table in equal parts, or in morsels" });
+    const ui = frame(fig, { title: "Morsel-driven parallelism vs static partitioning" });
     const board = new Board(ui, W, H, { min: 560 });
     const show = facts(ui.stage);
     const cost = (i) => LOW + RANGE * load[i];
@@ -781,7 +781,7 @@ bad |= overflow & valid;`;
     const scale = () => Math.max(plan.end, 36);
     const tableY = (v) => TY + TH - 5 - (TH - 8) * v;
     function table(list) {
-      list.push({ k: "tt", t: "text", x: X0 - 10, y: TY + TH / 2 - 7, s: "table", a: "end", c: "is-strong" }, { k: "tu", t: "text", x: X0 - 10, y: TY + TH / 2 + 8, s: "rows that pass", a: "end", c: "is-tick", f: 10.5 });
+      list.push({ k: "tt", t: "text", x: X0 - 10, y: TY + TH / 2 - 7, s: "table", a: "end", c: "is-strong" }, { k: "tu", t: "text", x: X0 - 10, y: TY + TH / 2 + 8, s: "selectivity", a: "end", c: "is-tick", f: 10.5 });
       list.push({ k: "ta", t: "area", x: X0 - 3, y: TY - 4, w: X1 - X0 + 6, h: TH + 6, r: 8, c: "is-line" });
       const step = mode === "fixed" ? N / threads : size;
       for (let a = step; a < N - 0.5; a += step) if (SW * step > 5) list.push({ k: `c${a}`, t: "line", x: X0 + Math.round(a) * SW, y: TY - 4, x2: X0 + Math.round(a) * SW, y2: TY + TH + 2, c: mode === "fixed" ? "is-cur" : "is-hair is-axis" });
@@ -794,7 +794,7 @@ bad |= overflow & valid;`;
         const y = CY + (t + 0.5) * LH;
         list.push({ k: `l${t}`, t: "text", x: X0 - 10, y, s: `thread ${t}`, a: "end", c: "", f: 12 }, { k: `r${t}`, t: "area", x: X0, y: y - LH / 2 + 2, w: X1 - X0, h: LH - 4, r: 5, c: "is-soft" });
         const wait = plan.end - plan.free[t];
-        if (run && wait > 0.02 * plan.end) list.push({ k: `w${t}`, t: "area", x: X(plan.free[t]) + 2, y: y - LH / 2 + 5, w: X(plan.end) - X(plan.free[t]) - 3, h: LH - 10, r: 5, c: "is-bad is-line is-dash", delay: instant ? 0 : plan.end * SLOW }, { k: `wt${t}`, t: "text", x: (X(plan.free[t]) + X(plan.end)) / 2, y, s: X(plan.end) - X(plan.free[t]) > 70 ? `waits ${wait.toFixed(1)} ms` : "", c: "is-bad", f: 11, delay: instant ? 0 : plan.end * SLOW });
+        if (run && wait > 0.02 * plan.end) list.push({ k: `w${t}`, t: "area", x: X(plan.free[t]) + 2, y: y - LH / 2 + 5, w: X(plan.end) - X(plan.free[t]) - 3, h: LH - 10, r: 5, c: "is-bad is-line is-dash", delay: instant ? 0 : plan.end * SLOW }, { k: `wt${t}`, t: "text", x: (X(plan.free[t]) + X(plan.end)) / 2, y, s: X(plan.end) - X(plan.free[t]) > 70 ? `idle ${wait.toFixed(1)} ms` : "", c: "is-bad", f: 11, delay: instant ? 0 : plan.end * SLOW });
       });
       if (run) plan.jobs.forEach((j) => {
         const y = CY + (j.t + 0.5) * LH, edge = mode === "fixed" ? 0 : 0.8;
@@ -805,18 +805,18 @@ bad |= overflow & valid;`;
       if (run) list.push({ k: "now", t: "line", x: X(plan.end), y: CY - 10, x2: X(plan.end), y2: CY + LANES + 4, c: "is-cur is-bold is-on", ...(instant ? {} : { time: plan.end * SLOW, ease: "lin" }) }, { k: "end", t: "text", x: Math.min(X1 - 22, X(plan.end)), y: CY - 20, s: `${plan.end.toFixed(1)} ms`, c: "is-num is-cur", f: 15, ...(instant ? {} : { time: plan.end * SLOW, from: 0 }) });
       board.draw(list, instant);
       const work = plan.free.reduce((a, b) => a + b, 0), idle = plan.end * threads - work, pieces = mode === "fixed" ? threads : Math.ceil(N / size), mine = load.every((v, i) => v === START[i]) && threads === 4;
-      show([["pieces", pieces], ["finished after", `${plan.end.toFixed(1)} ms`, mode === "fixed" && idle / (plan.end * threads) > 0.15 ? "is-bad" : "is-ok"], ["the threads wait", `${Math.round((100 * idle) / (plan.end * threads))} % of the time`, idle / (plan.end * threads) > 0.15 ? "is-bad" : "is-ok"], [mine ? "measured" : "a model", mine ? (mode === "fixed" ? "35 ms" : size <= 4 ? "18 ms" : "–") : "fitted to 4 threads"]]);
+      show([["work units", pieces], ["makespan", `${plan.end.toFixed(1)} ms`, mode === "fixed" && idle / (plan.end * threads) > 0.15 ? "is-bad" : "is-ok"], ["thread idle time", `${Math.round((100 * idle) / (plan.end * threads))} %`, idle / (plan.end * threads) > 0.15 ? "is-bad" : "is-ok"], [mine ? "measured" : "model", mine ? (mode === "fixed" ? "35 ms" : size <= 4 ? "18 ms" : "–") : "fitted to 4 threads"]]);
       const first = plan.free.indexOf(Math.min(...plan.free)), slow = plan.free.indexOf(plan.end);
-      ui.setCaption(threads === 1 ? "A single thread must do all of the work, no matter how the table is cut." : mode === "fixed" ? `All of the threads get the same number of rows, but not the same amount of work. In the part of thread ${slow}, many more rows pass the filter, and thread ${first} ends up waiting for it.`
-        : idle / (plan.end * threads) < 0.08 ? "A free thread takes the next piece from the front of the table, known as a **morsel**. Whoever gets the expensive ones takes fewer of them, and all threads finish at almost the same time."
-        : "These **morsels** are too large: at the end, one thread is still busy with its last piece, while the others have nothing left to take.");
+      ui.setCaption(threads === 1 ? "A single thread performs all the work regardless of how the table is partitioned." : mode === "fixed" ? `Static partitioning gives every thread equal row counts, not equal work: thread ${slow}'s slice has far higher selectivity, leaving thread ${first} sitting idle at the barrier.`
+        : idle / (plan.end * threads) < 0.08 ? "Each idle thread pulls the next small chunk — a **morsel** — from a shared work queue. Threads hitting dense regions pull fewer morsels, so all threads finish together."
+        : "These **morsels** are too coarse: one straggler thread stays busy on its final chunk while the rest sit idle.");
     }
     function play() { clearTimeout(timer); schedule(); draw(false, true); if (reduced.matches) { draw(true, true); return; } draw(true, false); }
     const T = tools(ui);
-    T.toggle("The table is cut into", [["fixed", "equal parts"], ["morsels", "morsels"]], mode, (k) => { mode = k; play(); });
+    T.toggle("Scheduling", [["fixed", "static ranges"], ["morsels", "morsels"]], mode, (k) => { mode = k; play(); });
     T.slider("Threads", { min: 1, max: 8, value: threads }, (n) => { threads = n; play(); });
-    T.slider("Size of a morsel", { min: 0, max: 4, value: 0, format: (k) => `1/${N >> k} of the table` }, (k) => { size = 2 ** k; if (mode === "morsels") play(); });
-    T.button("Reset the table", () => { load = [...START]; play(); });
+    T.slider("Morsel size", { min: 0, max: 4, value: 0, format: (k) => `1/${N >> k} of the table` }, (k) => { size = 2 ** k; if (mode === "morsels") play(); });
+    T.button("Reset skew", () => { load = [...START]; play(); });
     // The reader paints the table: the height is the share of the rows that pass.
     let lastAt = -1;
     const paint = (ev) => {

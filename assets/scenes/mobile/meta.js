@@ -1,6 +1,6 @@
 (window.TiraScenes ||= []).push({
   id: "mobile", title: "A balanced tree hangs level",
-  alt: "A search tree as a mobile that hangs in front of a wall. Each node is a thin metal plate with its number and carries a rod, and its two subtrees hang from the two ends of this rod. The colour of a plate goes with its number, from blue for 2 to yellow for 9. A rod tilts towards the side with the higher subtree, and small numbers below its middle show both heights. At first, 3 hangs on top, with 2 on its left and 7 with 5 and 8 on its right. A new plate 9 comes down past 3, 7 and 8 and is hung up at 8. Now the rod of 3 tilts strongly and turns red. The main wire moves from 3 to 7, 7 rises, 3 sinks to its left side, the 5 changes over to the rod of 3, and the mobile is level again. Then the 9 is taken away and a plate 6 is hung up at 5, so the rod of 3 is red again. This time 5 first moves up over 7, and then the whole mobile is hung up at 5, and it is level with 3 on the left and 7 on the right.",
+  alt: "A binary search tree suspended as a mobile in front of a dark wall. Each node is a thin, numbered metal plate carrying a horizontal rod, with its two subtrees hanging from the ends. Plate colours run from blue for 2 to yellow for 9. Each rod tilts towards the taller subtree, with small numbers beneath its centre showing both subtree heights. Initially, 3 hangs at the top, with 2 on its left and 7 (carrying 5 and 8) on its right. A new plate 9 descends past 3, 7 and 8 and hooks onto 8, tipping node 3's rod sharply red. The main wire shifts from 3 to 7: 7 rises, 3 drops to its left, 5 swings across onto 3's rod, and the mobile levels out. Next, 9 is removed and plate 6 hooks onto 5, tipping 3's rod red again. This time 5 first rotates up above 7, and then the whole mobile suspends from 5, hanging level with 3 on the left and 7 on the right.",
   fi: {
     title: "Tasapainoinen puu roikkuu suorassa",
     alt: "Binäärihakupuu on mobile, joka roikkuu seinän edessä. Jokainen solmu on ohut metallilevy, jossa on sen luku, ja levy kantaa tankoa, jonka päissä roikkuvat solmun kaksi alipuuta. Väri kertoo luvun: 2 on sininen ja 9 keltainen. Tanko kallistuu korkeamman alipuun puolelle, ja pienet luvut sen keskikohdan alla näyttävät molemmat korkeudet. Aluksi 3 on ylimpänä, sen vasemmalla puolella on 2 ja oikealla 7, jonka lapset ovat 5 ja 8. Uusi levy 9 laskeutuu levyjen 3, 7 ja 8 ohi ja ripustetaan levyyn 8. Nyt levyn 3 tanko kallistuu voimakkaasti ja muuttuu punaiseksi. Kannatinlanka siirtyy levystä 3 levyyn 7, 7 nousee, 3 laskeutuu sen vasemmalle puolelle ja 5 siirtyy levyn 3 tankoon, ja mobile on taas suorassa. Sitten 9 otetaan pois ja levyyn 5 ripustetaan 6, joten levyn 3 tanko on taas punainen. Tällä kertaa 5 nousee ensin levyn 7 yläpuolelle, ja sitten koko mobile ripustetaan levystä 5. Se on suorassa, ja 3 on vasemmalla ja 7 oikealla.",
@@ -16,14 +16,14 @@
     ],
   },
   steps: [
-    { say: "This is a search tree, hung up on a wire. Every node carries its two subtrees on a rod, and the higher subtree pulls its side down.", hold: 6 },
-    { say: "We add a 9. It's larger than 3, 7 and 8, which takes it to the far right.", hold: 7 },
-    { say: "That's one level too many. The right side of 3 is now **two levels higher** than the left one, and the whole tree hangs crooked.", hold: 6 },
-    { say: "We hang it up at 7 instead. The 5 changes over to the rod of 3, and the order from left to right stays the same.", hold: 7 },
-    { say: "After a single rotation, the tree is balanced again.", hold: 5 },
-    { say: "Let's go back and add a 6 this time. It lands between 5 and 7, in the middle of the tree.", hold: 7 },
-    { say: "The 3 is out of balance again, but hanging the tree up at 7 wouldn't help. The part that's too high sits in the middle, and it would merely change sides.", hold: 7 },
-    { say: "We therefore move the 5 up first, and then we hang everything up there. This takes two rotations.", hold: 7 },
+    { say: "Here is a search tree hung on a wire. Each node balances its two subtrees on a rod, tilting towards the taller side.", hold: 6 },
+    { say: "We insert 9. Because it's larger than 3, 7 and 8, it lands on the far right.", hold: 7 },
+    { say: "One level too many: node 3's right side is now **two levels higher** than its left, leaving the tree lopsided.", hold: 6 },
+    { say: "So we suspend the tree from 7 instead. Node 5 swings across onto 3's rod, keeping the left-to-right order completely intact.", hold: 7 },
+    { say: "One rotation later, the mobile hangs level again.", hold: 5 },
+    { say: "Let's rewind and insert 6 instead. It settles between 5 and 7, right in the middle of the tree.", hold: 7 },
+    { say: "Node 3 is lopsided again, yet hanging the tree from 7 won't save us: the heavy branch sits in the middle and would simply swap sides.", hold: 7 },
+    { say: "Instead, we lift 5 up first and then suspend the whole tree from it. Fixing this zig-zag takes two rotations.", hold: 7 },
   ],
   tall: (w) => (w < 560 ? w * 1.22 : Math.min(640, Math.max(w * 0.52, 540))),
 });

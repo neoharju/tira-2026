@@ -12,45 +12,45 @@ nav: 8
 
 ## Where to ask
 
-The original course has a [Discord server](https://study.cs.helsinki.fi/discord/join/tira), where you can talk to other students and to the teachers. There are no channels for the C++ version and for the later parts yet, but you can already ask about the algorithms of Parts I and II.
+The original course runs a [Discord server](https://study.cs.helsinki.fi/discord/join/tira) where you can talk with fellow students and course staff. Dedicated channels for the C++ edition and the later parts do not exist yet, though you can already ask algorithmic questions covering Parts I and II there.
 
 ## How to ask
 
-If you want a good answer, we need to know what you did and what you saw. So tell us
+A sharp answer depends on knowing exactly what you ran and what happened. Include:
 
-* the week and the task,
-* the command that you ran,
-* what it printed (if there are many errors, the first one is usually the important one),
-* what you expected instead, and what you've tried so far.
+* the week and task number,
+* the exact command you executed,
+* the output it produced (if there is a wall of compiler errors, the first one is almost always the real cause),
+* what you expected instead, and what you have already tried.
 
-Please don't show your solution in a public channel. If you can't ask your question without code, write a small example that has the same problem. (While you do this, you'll often find the answer yourself.)
+Please don't paste your solution into a public channel. If your question genuinely needs code, trim it down to a minimal example that reproduces the same failure—more often than not, distilling the example exposes the bug before you even hit send.
 
 ## Common problems
 
-**The compiler doesn't find `<print>` or `<simd>`, or it can't print a vector.** You're using the compiler of your system, and it's too old. Install GCC 16 as described in the [README]({{ repo }}/cpp#toolchain--hardware-requirements), and tell CMake about it. If the build folder already exists, CMake remembers the old compiler, so you have to add `--fresh`:
+**The compiler can't find `<print>` or `<simd>`, or fails to print a `std::vector`.** CMake picked up your system compiler, which is too old. Install GCC 16 following the [README]({{ repo }}/cpp#toolchain--hardware-requirements) and point CMake at it. Because CMake caches the compiler inside an existing build directory, pass `--fresh` when switching:
 
 ```console
 $ cmake --preset release --fresh -DCMAKE_CXX_COMPILER=$HOME/gcc16/bin/g++
 ```
 
-**A test stops after 10 seconds.** This happens in weeks 1 to 16 if your algorithm is too slow for the largest input. The last line of the output tells you which input this was. If the small tests pass, your idea is probably right, and you should count the steps that your code takes for a list of this size. It can also be a loop that never ends.
+**A test times out after 10 seconds.** In weeks 1 to 16, this usually means your algorithm is asymptotically too slow for the largest stress input. The last line of output names the test case that stalled. If all smaller tests pass, your logic is likely sound—count the operations your code performs for an input of that size (or check for an infinite loop).
 
-**The test says `Assertion '__n < this->size()' failed`.** Your code has used an index that isn't in the list. The compiler only looks for this in the `debug` build. In the `release` build, the program would go on with a wrong value, or it would crash somewhere else.
+**A test fails with `Assertion '__n < this->size()' failed`.** Your code indexed past the bounds of a container. That check is enabled only in the `debug` build; under `release`, the same bug would silently read garbage or crash elsewhere.
 
-**The program stops with "Illegal instruction".** Your processor doesn't have one of the instructions in the program. Most of the time this is AVX-512, and then you can test your code with Intel's [emulator]({{ '/course-machine/#avx-512' | relative_url }}). If it happens in all tasks, your processor doesn't have AVX2.
+**The program crashes with "Illegal instruction".** Your CPU lacks an instruction present in the binary. Usually that instruction is AVX-512, in which case you can test your solution under Intel's [emulator]({{ '/course-machine/#avx-512' | relative_url }}). If every task crashes the same way, your processor does not support AVX2.
 
-**`perf` isn't allowed to measure.** Many Linux systems don't let normal users read the counters of the processor. If the computer is yours, you can change this until the next restart:
+**`perf` is denied permission to measure.** Most Linux distributions restrict unprivileged access to hardware performance counters. On your own machine, you can lift that restriction until the next reboot with:
 
 ```console
 $ sudo sysctl kernel.perf_event_paranoid=2
 ```
 
-**`perf stat` prints `<not supported>`.** You're in a virtual machine, or in WSL 2, and it hides the counters. [Week 33]({{ '/week33/' | relative_url }}) explains what you can do without them.
+**`perf stat` prints `<not supported>`.** You are running inside a virtual machine or WSL 2, which does not expose hardware PMU counters. [Week 33]({{ '/week33/' | relative_url }}) explains what you can still measure without them.
 
-**The speedup is different each time.** Something else is running on your computer, or it's saving energy. Close the browser, plug in your laptop, and look at the number after the `±`: if it's large, the speedup doesn't mean much.
+**Measured speedups fluctuate wildly from run to run.** Background load or power-saving frequency scaling is adding noise. Close browser tabs, plug in your laptop, and watch the interquartile spread after `±`—when that spread is wide, the median ratio isn't telling you much.
 
-**My tests pass, but the grader doesn't accept my code.** The grader uses only your task files, so your code may need a change that you made somewhere else. You can [run the grader yourself]({{ '/submissions/#checking-your-code-yourself' | relative_url }}) to find out.
+**Local tests pass, but the grader rejects my submission.** The grader copies only your task files into a clean checkout, so your solution may depend on an edit you made to another file. You can [run the grader yourself]({{ '/submissions/#checking-your-code-yourself' | relative_url }}) to catch this immediately.
 
 ## Mistakes in the material
 
-If you find a mistake on a page, use the link "Suggest a fix on GitHub" at its end. GitHub then opens the text of the page in an editor, and sends us your change when you're done. You need a GitHub account for this, but nothing else.
+If you spot an error, typo or unclear explanation on any page, click "Suggest a fix on GitHub" at the bottom. GitHub opens the page source directly in its editor and submits your proposed edit as a pull request—all you need is a GitHub account.

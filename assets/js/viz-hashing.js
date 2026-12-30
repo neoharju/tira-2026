@@ -10,7 +10,7 @@
      Each song has its colour. An arc goes back to the last position of the present song, which stands in the map, and
      the left side of the frame jumps to the place after it. */
   V.register("playlist", (fig) => {
-    const ui = V.frame(fig, { title: t("The longest part without a repeated song", "Mistä osan pitää alkaa?"), split: true });
+    const ui = V.frame(fig, { title: t("Longest run without repeated songs", "Mistä osan pitää alkaa?"), split: true });
     const board = new Board(ui, 860, 352, { min: 640 });
     const program = new Program(ui, {
       cpp: `
@@ -43,14 +43,14 @@ for i, song in enumerate(songs):
       let start = 0, best = 0, part = null;
       const new_ = (key) => (done[key] ? false : (done[key] = true));
       const step = (i, lines, cap, hold, more = {}) => F.push({ i, start, last: -1, counts: counts.slice(), best, part, map: [...map], lines, cap, hold, ...more });
-      step(-1, [], t("Each number is a song, with arcs connecting the same songs. We're looking for the longest part in which no song occurs twice.", "Jokainen luku on laulu, ja kaaret yhdistävät samat laulut. Etsimme pisimmän osan, jossa mikään laulu ei toistu."), 4.4);
+      step(-1, [], t("Each number represents a song, with arcs linking consecutive occurrences of the same song. We want the longest contiguous window with no repeats.", "Jokainen luku on laulu, ja kaaret yhdistävät samat laulut. Etsimme pisimmän osan, jossa mikään laulu ei toistu."), 4.4);
       list.forEach((song, i) => {
         const last = map.has(song) ? map.get(song) : -1, inside = last >= start, k = () => i - start + 1;
         let hold = 2;
         // All steps of a song share their text.
-        const cap = last < 0 ? t("This song isn't in the map yet, so the part simply gets longer. The map stores its position.", "Laulua ei ole vielä sanakirjassa, joten osa vain pitenee. Laulun kohta tallennetaan sanakirjaan.")
-          : inside ? t("We've already had this song, and the map tells us where. Since the part can't contain both of them, `start` **jumps** to the place behind the first one.", "Laulu on tullut vastaan jo aiemmin, ja sanakirja kertoo, missä. Osassa ei saa olla molempia, joten `start` **hyppää** ensimmäisen jälkeiseen kohtaan.")
-            : t("This song is in the map too, but its last position is **before `start`**. The part no longer contains it, which means that `start` can stay where it is.", "Myös tämä laulu on sanakirjassa, mutta se on ollut viimeksi **ennen kohtaa `start`**. Se ei ole enää osassa, joten `start` pysyy paikallaan.");
+        const cap = last < 0 ? t("This song isn't in the map yet, so the window simply extends. We record its position in the map.", "Laulua ei ole vielä sanakirjassa, joten osa vain pitenee. Laulun kohta tallennetaan sanakirjaan.")
+          : inside ? t("We've seen this song inside the current window, and the map tells us where. Since the window can't hold both copies, `start` **jumps** just past the earlier one.", "Laulu on tullut vastaan jo aiemmin, ja sanakirja kertoo, missä. Osassa ei saa olla molempia, joten `start` **hyppää** ensimmäisen jälkeiseen kohtaan.")
+            : t("This song is in the map, but its previous occurrence lies **before `start`**. It's already outside the window, so `start` stays put.", "Myös tämä laulu on sanakirjassa, mutta se on ollut viimeksi **ennen kohtaa `start`**. Se ei ole enää osassa, joten `start` pysyy paikallaan.");
         if (last < 0 && !i) {
           step(i, ["if"], cap, 2.4);
           hold = 2.4;
@@ -69,7 +69,7 @@ for i, song in enumerate(songs):
         if (k() > best) { best = k(); part = [start, i]; }
         step(i, ["put"], cap, hold, { last: last >= 0 ? last : -1, put: true });
       });
-      step(n, [], t(`The longest part has **${songs(best)}**. For every song, a single look into the map was enough.`, `Pisimmässä osassa on **${songs(best)}**${best > 1 ? `: ${list.slice(part[0], part[1] + 1).join(", ")}` : ""}. Jokaisen laulun kohdalla silmukka katsoo sanakirjaan vain kerran.`), 1);
+      step(n, [], t(`The longest window contains **${songs(best)}**. Each song required only a single map lookup.`, `Pisimmässä osassa on **${songs(best)}**${best > 1 ? `: ${list.slice(part[0], part[1] + 1).join(", ")}` : ""}. Jokaisen laulun kohdalla silmukka katsoo sanakirjaan vain kerran.`), 1);
       return F;
     }
 
@@ -122,7 +122,7 @@ for i, song in enumerate(songs):
      The path goes through the prefix sums. A sublist has the sum x if the path is x higher at its end, so from the
      present height we go down by x and look along this line to the left. */
   V.register("prefix-map", (fig) => {
-    const ui = V.frame(fig, { title: t("Sublists with the sum x", "Missä summa oli x:n verran pienempi?"), split: true });
+    const ui = V.frame(fig, { title: t("Sublists with sum x", "Missä summa oli x:n verran pienempi?"), split: true });
     const board = new Board(ui, 860, 394, { min: 640 });
     const program = new Program(ui, {
       cpp: `
@@ -153,23 +153,23 @@ for number in numbers:
       let result = 0;
       const new_ = (key) => (done[key] ? false : (done[key] = true));
       const step = (i, lines, cap, hold, more = {}) => F.push({ i, H, map: [...map], found: found.slice(), result, was: result, lines, cap, hold, ...more });
-      step(-1, [], x > 0 ? t(`The points of the path are the prefix sums. A sublist has the sum ${x} whenever the path climbs by exactly ${x} from its beginning to its end.`, `Polun pisteet ovat alkusummia. Osalistan summa on ${x}, jos polku on sen lopussa tasan ${x} korkeammalla kuin alussa.`)
-        : x < 0 ? t(`The points of the path are the prefix sums. A sublist has the sum ${num(x)} whenever the path falls by exactly ${-x} from its beginning to its end.`, `Polun pisteet ovat alkusummia. Osalistan summa on ${num(x)}, jos polku on sen lopussa tasan ${-x} matalammalla kuin alussa.`)
-          : t("The points of the path are the prefix sums. A sublist has the sum 0 whenever the path ends at the height at which it began.", "Polun pisteet ovat alkusummia. Osalistan summa on 0, jos polku on sen alussa ja lopussa samalla korkeudella."), 5);
-      step(0, ["zero"], t("The map counts how often each height has occurred so far. We start with the height 0, at which the path begins.", "Sanakirja laskee, montako kertaa kukin korkeus on tullut vastaan. Alussa siinä on vain polun alkukorkeus 0."), 3.6);
+      step(-1, [], x > 0 ? t(`The curve plots the prefix sums. A sublist has sum ${x} whenever the curve rises by exactly ${x} from start to end.`, `Polun pisteet ovat alkusummia. Osalistan summa on ${x}, jos polku on sen lopussa tasan ${x} korkeammalla kuin alussa.`)
+        : x < 0 ? t(`The curve plots the prefix sums. A sublist has sum ${num(x)} whenever the curve drops by exactly ${-x} from start to end.`, `Polun pisteet ovat alkusummia. Osalistan summa on ${num(x)}, jos polku on sen lopussa tasan ${-x} matalammalla kuin alussa.`)
+          : t("The curve plots the prefix sums. A sublist has sum 0 whenever the curve returns to its starting height.", "Polun pisteet ovat alkusummia. Osalistan summa on 0, jos polku on sen alussa ja lopussa samalla korkeudella."), 5);
+      step(0, ["zero"], t("The map counts how many times each prefix sum has appeared so far. We initialise it with height 0, where the curve starts.", "Sanakirja laskee, montako kertaa kukin korkeus on tullut vastaan. Alussa siinä on vain polun alkukorkeus 0."), 3.6);
       for (let i = 1; i <= n; i++) {
         const p = H[i], v = p - x, c = map.get(v) || 0, was = result;
         result += c;
         if (c) for (let j = 0; j < i; j++) if (H[j] === v) found.push([j, i]);
         // Both steps of a point share their text.
-        const cap = c ? t("The path has been at the height of the dashed line before, and the map tells us how often. Every time, a sublist began there which ends here.", "Polku on ollut katkoviivan korkeudella jo aiemmin, ja sanakirja kertoo, montako kertaa. Joka kerta siitä alkoi osalista, joka päättyy tähän.")
-          : t("A sublist that ends here would have to begin at the height of the dashed line. According to the map, the path has never been there.", "Tähän päättyvän osalistan pitäisi alkaa katkoviivan korkeudelta. Sanakirjan mukaan polku ei ole ollut siellä kertaakaan.");
+        const cap = c ? t("The curve has visited the dashed height before, and the map tells us how often. Each earlier visit marks the start of a matching sublist ending here.", "Polku on ollut katkoviivan korkeudella jo aiemmin, ja sanakirja kertoo, montako kertaa. Joka kerta siitä alkoi osalista, joka päättyy tähän.")
+          : t("A matching sublist ending here would have to start at the dashed height. According to the map, the curve hasn't reached that height.", "Tähän päättyvän osalistan pitäisi alkaa katkoviivan korkeudelta. Sanakirjan mukaan polku ei ole ollut siellä kertaakaan.");
         step(i, c ? ["sum", "if", "add"] : ["sum", "if"], cap, new_(c ? "hit" : "miss") ? 3.4 : c ? 2.4 : 1.8, { look: v, hits: c, was });
         map.set(p, (map.get(p) || 0) + 1);
         step(i, ["put"], cap, 1.3, { put: p });
       }
-      step(n + 1, [], result ? t(`Out of all ${all} sublists, **${result}** ${result === 1 ? "has" : "have"} the sum ${num(x)}. The loop needed only ${n} looks into the map to find ${result === 1 ? "it" : "them"}.`, `Osalistoja on kaikkiaan ${all}, ja niistä **${result}** antaa summan ${num(x)}. Silmukka katsoi sanakirjaan vain ${n} kertaa.`)
-        : t(`None of the ${all} sublists has the sum ${num(x)}. The loop needed only ${n} looks into the map to find this out.`, `Osalistoja on kaikkiaan ${all}, eikä mikään niistä anna summaa ${num(x)}. Silmukka katsoi sanakirjaan vain ${n} kertaa.`), 1);
+      step(n + 1, [], result ? t(`Among all ${all} sublists, **${result}** ${result === 1 ? "sums" : "sum"} to ${num(x)}. The loop needed only ${n} map lookups to count ${result === 1 ? "it" : "them"}.`, `Osalistoja on kaikkiaan ${all}, ja niistä **${result}** antaa summan ${num(x)}. Silmukka katsoi sanakirjaan vain ${n} kertaa.`)
+        : t(`None of the ${all} sublists sums to ${num(x)}. The loop needed only ${n} map lookups to verify this.`, `Osalistoja on kaikkiaan ${all}, eikä mikään niistä anna summaa ${num(x)}. Silmukka katsoi sanakirjaan vain ${n} kertaa.`), 1);
       return F;
     }
 
@@ -248,7 +248,7 @@ for number in numbers:
      The number stands above the table. Its place is the last digit of 7x: this digit flies to the index of the place, and
      the number follows it. Each button adds a few steps to the film. An element with the value GONE is only a mark. */
   V.register("hash-table", (fig) => {
-    const ui = V.frame(fig, { title: t("A hash table with ten places", "Mihin kohtaan luku kuuluu?") });
+    const ui = V.frame(fig, { title: t("A ten-slot hash table", "Mihin kohtaan luku kuuluu?") });
     const N = 10, GONE = -1, FULL = 9, board = new Board(ui, 860, 314, { min: 640 }), X = (p) => 75 + 79 * p;
     const FIRST = [2, 4, 5, 9, 18, 30], place = (x) => (7 * x) % N;
     // With chaining, a place is the top of a list. With open addressing, there is only one row, and the way goes below it.
@@ -262,9 +262,9 @@ for number in numbers:
       const { open } = from, F = [], T = from.T.map((q) => q.slice()), home = place(v), adds = name === "add", seen = [], route = [], known = T.some((q) => q.includes(v));
       let calc = 0, at = -1, count = 0, order = from.order.slice();
       const step = (cap, ms, more = {}) => F.push({ open, T: T.map((q) => q.slice()), v, calc, at, count, seen: seen.slice(), route: route.slice(), hand: true, known, cap, ms, ...more });
-      const where = adds ? t(`Let's add ${v}. The last digit of ${nb(`7 · ${v}`)} tells us where it belongs.`, `Lisätään luku ${v}. Tulon ${nb(`7 · ${v}`)} viimeinen numero kertoo, mihin kohtaan se kuuluu.`)
-        : open ? t(`${name === "find" ? `Let's look for ${v}.` : `To remove ${v}, we first have to find it.`} The last digit of ${nb(`7 · ${v}`)} tells us where to begin.`, `${name === "find" ? `Haetaan lukua ${v}.` : `Jotta luku ${v} voidaan poistaa, se pitää ensin löytää.`} Tulon ${nb(`7 · ${v}`)} viimeinen numero kertoo, mistä haku alkaa.`)
-          : t(`${name === "find" ? `Let's look for ${v}.` : `To remove ${v}, we first have to find it.`} It can only be at the place given by the last digit of ${nb(`7 · ${v}`)}.`, `${name === "find" ? `Haetaan lukua ${v}.` : `Jotta luku ${v} voidaan poistaa, se pitää ensin löytää.`} Se voi olla vain kohdassa, jonka tulon ${nb(`7 · ${v}`)} viimeinen numero kertoo.`);
+      const where = adds ? t(`Let's insert ${v}. The last digit of ${nb(`7 · ${v}`)} gives its hash slot.`, `Lisätään luku ${v}. Tulon ${nb(`7 · ${v}`)} viimeinen numero kertoo, mihin kohtaan se kuuluu.`)
+        : open ? t(`${name === "find" ? `Let's search for ${v}.` : `To remove ${v}, we first need to locate it.`} The last digit of ${nb(`7 · ${v}`)} gives the starting slot.`, `${name === "find" ? `Haetaan lukua ${v}.` : `Jotta luku ${v} voidaan poistaa, se pitää ensin löytää.`} Tulon ${nb(`7 · ${v}`)} viimeinen numero kertoo, mistä haku alkaa.`)
+          : t(`${name === "find" ? `Let's search for ${v}.` : `To remove ${v}, we first need to locate it.`} It can only lie in the slot given by the last digit of ${nb(`7 · ${v}`)}.`, `${name === "find" ? `Haetaan lukua ${v}.` : `Jotta luku ${v} voidaan poistaa, se pitää ensin löytää.`} Se voi olla vain kohdassa, jonka tulon ${nb(`7 · ${v}`)} viimeinen numero kertoo.`);
       calc = 1;
       step(where, 1900);
       calc = 2;
@@ -278,8 +278,8 @@ for number in numbers:
           count++;
           seen.push(e);
           if (e === v) { found = d; break; }
-          step(adds ? t(`The place isn't empty, so we have a **collision**. We go through the whole list, because ${v} might already be in it.`, `Kohta ei ole tyhjä, joten syntyy **törmäys**. Koko lista pitää käydä läpi, koska luku ${v} voi olla siinä jo.`)
-            : t("This place has a list of its own. We go through it from the first element on.", "Tässä kohdassa on oma listansa. Se käydään läpi ensimmäisestä alkiosta alkaen."), d === 0 ? 2400 : 1100);
+          step(adds ? t(`This slot isn't empty, so we have a **collision**. We scan the entire chain in case ${v} is already present.`, `Kohta ei ole tyhjä, joten syntyy **törmäys**. Koko lista pitää käydä läpi, koska luku ${v} voi olla siinä jo.`)
+            : t("This slot holds a chain of its own; we scan it from the first element.", "Tässä kohdassa on oma listansa. Se käydään läpi ensimmäisestä alkiosta alkaen."), d === 0 ? 2400 : 1100);
         }
       } else {
         for (let q = 0; q < N; q++) {
@@ -287,40 +287,40 @@ for number in numbers:
           route.push(at);
           const e = T[at][0];
           if (e === undefined) { free = at; break; }
-          if (e === GONE) { if (mark < 0) mark = at; step(t(`An element was removed here. Its **mark** tells us that ${v} might still come later, so the search isn't over yet.`, `Tästä kohdasta on poistettu alkio. **Merkki** kertoo, että luku ${v} voi olla vielä myöhempänä, joten haku jatkuu.`), 3400); continue; }
+          if (e === GONE) { if (mark < 0) mark = at; step(t(`An element was deleted here. Its **deletion marker** tells us ${v} might still appear further on, so probing must continue.`, `Tästä kohdasta on poistettu alkio. **Merkki** kertoo, että luku ${v} voi olla vielä myöhempänä, joten haku jatkuu.`), 3400); continue; }
           count++;
           seen.push(e);
           if (e === v) { found = at; break; }
-          step(at === N - 1 ? t("We've reached the last place, and it's taken as well. From here, we go on at place 0.", "Myös viimeinen kohta on varattu. Sen jälkeen jatketaan kohdasta 0.")
-            : adds ? t(`This place is taken, so we have a **collision**. We go on from place to place until there's a free one for ${v}.`, `Kohta on varattu, joten syntyy **törmäys**. Siirrymme kohta kerrallaan eteenpäin, kunnes luvulle ${v} löytyy vapaa kohta.`)
-              : t(`There's another number here. We go on from place to place until we find ${v} or an empty place.`, `Tässä on toinen luku. Siirrymme kohta kerrallaan eteenpäin, kunnes vastaan tulee luku ${v} tai tyhjä kohta.`), q === 0 ? 2600 : 1500);
+          step(at === N - 1 ? t("We've reached the last slot and it's occupied too, so probing wraps around to slot 0.", "Myös viimeinen kohta on varattu. Sen jälkeen jatketaan kohdasta 0.")
+            : adds ? t(`This slot is occupied, so we have a **collision**. We probe slot by slot until we find a free one for ${v}.`, `Kohta on varattu, joten syntyy **törmäys**. Siirrymme kohta kerrallaan eteenpäin, kunnes luvulle ${v} löytyy vapaa kohta.`)
+              : t(`Another key occupies this slot. We probe slot by slot until we find ${v} or hit an empty slot.`, `Tässä on toinen luku. Siirrymme kohta kerrallaan eteenpäin, kunnes vastaan tulee luku ${v} tai tyhjä kohta.`), q === 0 ? 2600 : 1500);
         }
       }
-      if (adds && found >= 0) step(t(`Here we find that ${v} is already in the table, so nothing changes.`, `Luku ${v} on jo taulussa, joten mikään ei muutu.`), 2800, { hand: false, hit: v });
+      if (adds && found >= 0) step(t(`We find that ${v} is already in the table, so nothing changes.`, `Luku ${v} on jo taulussa, joten mikään ei muutu.`), 2800, { hand: false, hit: v });
       else if (adds) {
         order.push(v);
         if (!open) {
           T[home].push(v);
-          step(count === 0 ? t(`The place is still empty, so ${v} goes there right away.`, `Kohta ${home} on tyhjä, joten luku ${v} menee siihen.`) : count === 1 ? t(`With chaining, every place has a list of its own. The number ${v} goes to the end of this list.`, `Ketjuhajautuksessa jokaisessa kohdassa on lista, joten luku ${v} menee kohdan ${home} listan loppuun.`)
-            : t(`The number ${v} goes to the end of the list. The longer such a list gets, the more elements we have to look at.`, `Luku ${v} menee kohdan ${home} listan loppuun. Mitä pidemmäksi lista kasvaa, sitä useampaa alkiota pitää katsoa.`), 2800, { hand: false, hit: v });
+          step(count === 0 ? t(`This slot is empty, so ${v} goes straight in.`, `Kohta ${home} on tyhjä, joten luku ${v} menee siihen.`) : count === 1 ? t(`With chaining, every slot holds a list, so ${v} is appended to the chain.`, `Ketjuhajautuksessa jokaisessa kohdassa on lista, joten luku ${v} menee kohdan ${home} listan loppuun.`)
+            : t(`We append ${v} to the end of the chain. The longer a chain grows, the more elements each lookup must inspect.`, `Luku ${v} menee kohdan ${home} listan loppuun. Mitä pidemmäksi lista kasvaa, sitä useampaa alkiota pitää katsoa.`), 2800, { hand: false, hit: v });
         } else {
           const to = mark >= 0 ? mark : free;
           at = to;
           T[to] = [v];
-          step(mark >= 0 ? t(`Now we know that ${v} isn't in the table yet. It can therefore take the place of the first mark on our way.`, `Lukua ${v} ei ole vielä taulussa, joten se voi mennä matkan ensimmäisen merkin paikalle.`) : count === 0 ? t(`The place is still empty, so ${v} goes there right away.`, `Kohta ${to} on tyhjä, joten luku ${v} menee siihen.`)
-            : t(`This place is free, so ${v} stays here. A later search for ${v} will take exactly the same route.`, `Kohta ${to} on vapaa, joten luku ${v} jää siihen. Kun lukua ${v} myöhemmin haetaan, haku kulkee samaa reittiä.`), 3000, { hand: false, hit: v });
+          step(mark >= 0 ? t(`Now we know ${v} isn't already in the table, so it can reuse the first deletion marker along the probe path.`, `Lukua ${v} ei ole vielä taulussa, joten se voi mennä matkan ensimmäisen merkin paikalle.`) : count === 0 ? t(`This slot is empty, so ${v} goes straight in.`, `Kohta ${to} on tyhjä, joten luku ${v} menee siihen.`)
+            : t(`This slot is free, so ${v} is placed here. Any future search for ${v} will follow the exact same probe sequence.`, `Kohta ${to} on vapaa, joten luku ${v} jää siihen. Kun lukua ${v} myöhemmin haetaan, haku kulkee samaa reittiä.`), 3000, { hand: false, hit: v });
         }
       } else if (found < 0) {
-        const none = name === "remove" ? t(" There's nothing to remove.", " Mitään ei poisteta.") : "";
-        step((!count && !route.slice(0, -1).length ? t(`This place is empty, which means that ${v} isn't in the table.`, `Kohta on tyhjä, joten lukua ${v} ei ole taulussa.`)
-          : !open ? t(`We've reached the end of the list without finding ${v}. It can't be anywhere else.`, `Lista päättyy, eikä lukua ${v} löytynyt. Se ei voi olla missään muualla.`) : free >= 0 ? t(`An empty place ends the search. If ${v} were in the table, it would be here at the latest.`, `Tyhjä kohta päättää haun. Jos luku ${v} olisi taulussa, se olisi viimeistään tässä.`) : t(`We've been to all ten places without finding ${v}.`, `Kaikki kymmenen kohtaa on käyty läpi, eikä lukua ${v} löytynyt.`)) + none, 3000, { lost: true });
-      } else if (name === "find") step(t(`We've found ${v}. On the way, we looked at ${count} of the ${elements(T)} elements in the table.`, `Luku ${v} löytyi. Katsoimme ${count === 1 ? "yhtä alkiota" : `${count} alkiota`}, ja taulussa on ${many(elements(T))}.`), 2800, { hand: false, hit: v });
+        const none = name === "remove" ? t(" Nothing is removed.", " Mitään ei poisteta.") : "";
+        step((!count && !route.slice(0, -1).length ? t(`This slot is empty, so ${v} isn't in the table.`, `Kohta on tyhjä, joten lukua ${v} ei ole taulussa.`)
+          : !open ? t(`We've reached the end of the chain without finding ${v}; it can't be anywhere else.`, `Lista päättyy, eikä lukua ${v} löytynyt. Se ei voi olla missään muualla.`) : free >= 0 ? t(`An empty slot stops the probe. Had ${v} been in the table, it would have appeared by here.`, `Tyhjä kohta päättää haun. Jos luku ${v} olisi taulussa, se olisi viimeistään tässä.`) : t(`We've probed all ten slots without finding ${v}.`, `Kaikki kymmenen kohtaa on käyty läpi, eikä lukua ${v} löytynyt.`)) + none, 3000, { lost: true });
+      } else if (name === "find") step(t(`Found ${v}, inspecting ${count} of the ${elements(T)} elements in the table.`, `Luku ${v} löytyi. Katsoimme ${count === 1 ? "yhtä alkiota" : `${count} alkiota`}, ja taulussa on ${many(elements(T))}.`), 2800, { hand: false, hit: v });
       else {
         const after = !open && found < T[home].length - 1;
         if (open) T[found] = [GONE]; else T[home].splice(found, 1);
         order = order.filter((q) => q !== v);
-        const cap = open ? t(`The number ${v} leaves a **mark** behind. If its place were simply empty, later searches might stop here too early.`, `Luku ${v} jättää paikalleen **merkin**. Jos kohta olisi vain tyhjä, jokin myöhempi haku voisi pysähtyä tähän liian aikaisin.`)
-          : after ? t(`The number ${v} leaves the list, with the elements behind it moving up.`, `Luku ${v} poistuu listasta, ja sen jälkeiset alkiot siirtyvät ylöspäin.`) : t(`The number ${v} leaves the list. Nothing else changes.`, `Luku ${v} poistuu listasta. Muu ei muutu.`);
+        const cap = open ? t(`Removing ${v} leaves a **deletion marker** behind. Leaving the slot empty could cut off later probes prematurely.`, `Luku ${v} jättää paikalleen **merkin**. Jos kohta olisi vain tyhjä, jokin myöhempi haku voisi pysähtyä tähän liian aikaisin.`)
+          : after ? t(`Removing ${v} from the chain shifts the remaining elements up.`, `Luku ${v} poistuu listasta, ja sen jälkeiset alkiot siirtyvät ylöspäin.`) : t(`Removing ${v} from the chain leaves everything else unchanged.`, `Luku ${v} poistuu listasta. Muu ei muutu.`);
         step(cap, 1700, { hand: false, out: true });
         step(cap, 2400, { hand: false });
       }
@@ -337,10 +337,10 @@ for number in numbers:
     const still = (end, cap, more = {}) => ({ open: end.open, T: end.T, v: null, calc: 0, at: -1, count: 0, seen: [], route: [], end, cap, ms: 3600, ...more });
 
     function opening() {
-      const F = [still(build([], false), t("This table has ten places. The number x belongs to place 7x mod 10, which is simply the last digit of 7x.", "Taulussa on kymmenen kohtaa. Luku x kuuluu kohtaan 7x mod 10, ja tämä on luvun 7x viimeinen numero."), { queue: FIRST })];
+      const F = [still(build([], false), t("This table has ten slots. A key x hashes to 7x mod 10—simply the last digit of 7x.", "Taulussa on kymmenen kohtaa. Luku x kuuluu kohtaan 7x mod 10, ja tämä on luvun 7x viimeinen numero."), { queue: FIRST })];
       FIRST.forEach((v, q) => {
         const steps = operation(F[F.length - 1].end, "add", v), rest = FIRST.slice(q + 1);
-        for (const f of q ? steps.slice(-1) : steps) F.push({ ...f, queue: rest, ...(q ? { ms: 950, cap: t("The other numbers get their places in the same way.", "Muut luvut saavat paikkansa samalla tavalla.") } : {}) });
+        for (const f of q ? steps.slice(-1) : steps) F.push({ ...f, queue: rest, ...(q ? { ms: 950, cap: t("The remaining keys are inserted in the same way.", "Muut luvut saavat paikkansa samalla tavalla.") } : {}) });
       });
       // Who presses a button before all of them are there goes on with the full table.
       const full = build(FIRST, false);
@@ -368,7 +368,7 @@ for number in numbers:
           const y = open ? G.top + G.high / 2 : G.top + 6 + step * d + tall / 2;
           if (e === GONE) { L.push({ k: `g${p}`, t: "cell", x: X(p), y, w: 58, h: 48, r: 10, s: t("removed", "poistettu"), f: t(11, 10.5), c: "is-ghost" }); return; }
           const now = seen.length && seen[seen.length - 1] === e && !hit && !lost && !out, c = e === hit ? "is-ok is-f" : now ? "is-cur" : seen.includes(e) ? "is-done" : "";
-          L.push({ k: `v${e}`, t: "cell", x: X(p), y, w: 54, h: tall, r: Math.min(10, tall / 3), s: e, f: open ? 20 : Math.min(18, Math.max(tall * 0.62, Math.min(11.5, tall * 0.88))), c: `${c} is-pick`, g: e === hit ? 0.3 : now ? 0.12 : 0, z: e === hit || now ? 0.6 : 0.25, say: t(`${e} at place ${p}`, `${e} kohdassa ${p}`) });
+          L.push({ k: `v${e}`, t: "cell", x: X(p), y, w: 54, h: tall, r: Math.min(10, tall / 3), s: e, f: open ? 20 : Math.min(18, Math.max(tall * 0.62, Math.min(11.5, tall * 0.88))), c: `${c} is-pick`, g: e === hit ? 0.3 : now ? 0.12 : 0, z: e === hit || now ? 0.6 : 0.25, say: t(`${e} in slot ${p}`, `${e} kohdassa ${p}`) });
         });
       });
       // The numbers that still wait, and the number of this operation.
@@ -383,13 +383,13 @@ for number in numbers:
         if (calc > 1) L.push({ k: "e2", t: "text", x: x2, y: HY, s: s2, a: "start", f: 19, c: "is-num" }, { k: "e2d", t: "text", x: rx, y: HY, s: home, f: 19, c: "is-num is-cur", o: standing ? 1 : 0 },
           { k: "to", t: "cell", x: standing ? X(at) : rx, y: standing ? G.index : HY, w: 28, h: standing ? 21 : 34, r: 8, s: standing ? at : home, f: standing ? 15 : 19, c: "is-mono is-cur is-f", g: 0.2, z: 0.8, start: [dx, HY, 17, 30] });
       }
-      L.push({ k: "cnt", t: "text", x: 848, y: HY, s: count, a: "end", f: 25, c: `is-num ${count ? "is-done" : ""}` }, { k: "cntn", t: "text", x: 824, y: HY, s: t("elements looked at", "katsottuja alkioita"), a: "end", f: 13 });
+      L.push({ k: "cnt", t: "text", x: 848, y: HY, s: count, a: "end", f: 25, c: `is-num ${count ? "is-done" : ""}` }, { k: "cntn", t: "text", x: 824, y: HY, s: t("elements inspected", "katsottuja alkioita"), a: "end", f: 13 });
       board.draw(L, instant);
       board.follow(standing ? X(at) : 440, instant);
       ui.setCaption(f.cap);
       const { end } = f, full = end.open && elements(end.T) >= FULL;
       mode = end.open ? "open" : "chain";
-      if (buttons) { buttons.add.disabled = full; buttons.add.textContent = full ? t("The table is full", "Taulu on täynnä") : t("Add", "Lisää"); buttons.mode.set(mode); }
+      if (buttons) { buttons.add.disabled = full; buttons.add.textContent = full ? t("Table full", "Taulu on täynnä") : t("Add", "Lisää"); buttons.mode.set(mode); }
     }
 
     player = story(fig, opening(), draw);
@@ -402,12 +402,12 @@ for number in numbers:
       player.touched = true;
       player.pause();
       const f = player.frames[player.i];
-      if (x != null) draw(still(f.end, t(`The next number is ${x}.`, `Seuraava luku on ${x}.`), { v: x, hand: true, known: true }), false);
+      if (x != null) draw(still(f.end, t(`Selected key: ${x}.`, `Seuraava luku on ${x}.`), { v: x, hand: true, known: true }), false);
     }
     const run = (name) => { if (x != null) player.add(operation(now(), name, x)); };
-    buttons = { numbers: T.toggle(t("Number", "Luku"), ["11", "14", "24"].map((q) => [q, q]), "11", (q) => choose(+q)) };
+    buttons = { numbers: T.toggle(t("Key", "Luku"), ["11", "14", "24"].map((q) => [q, q]), "11", (q) => choose(+q)) };
     buttons.field = T.text("", { value: "11", max: 2, width: 3.2, clean: (q) => q.replace(/\D/g, "") }, (q) => choose(q === "" ? null : +q, true));
-    buttons.field.input.setAttribute("aria-label", t("A number from 0 to 99", "Luku väliltä 0\u201399"));
+    buttons.field.input.setAttribute("aria-label", t("Integer from 0 to 99", "Luku väliltä 0\u201399"));
     buttons.field.input.inputMode = "numeric";
     buttons.field.input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !buttons.add.disabled) run("add"); });
     buttons.add = T.button(t("Add", "Lisää"), () => run("add"), "is-primary");
@@ -416,9 +416,9 @@ for number in numbers:
     // The other way to deal with collisions: the same elements again, and the last one is added step by step.
     buttons.mode = T.toggle("", [["chain", t("Chaining", "Ketjuhajautus")], ["open", t("Open addressing", "Avoin hajautus")]], mode, (key) => {
       const open = key === "open", order = [...now().order, ...(player.frames[player.i].filling ? [14] : [])], keep = open ? order.slice(0, FULL) : order, last = keep.pop();
-      const why = open ? t("With **open addressing**, there's room for only one element at each place.", "**Avoimessa hajautuksessa** jokaisessa kohdassa on tilaa vain yhdelle alkiolle.") : t("With **chaining**, each place has a list with room for any number of elements.", "**Ketjuhajautuksessa** jokaisessa kohdassa on lista, johon mahtuu mikä tahansa määrä alkioita.");
+      const why = open ? t("With **open addressing**, each slot holds at most one element.", "**Avoimessa hajautuksessa** jokaisessa kohdassa on tilaa vain yhdelle alkiolle.") : t("With **chaining**, each slot holds a list of arbitrarily many elements.", "**Ketjuhajautuksessa** jokaisessa kohdassa on lista, johon mahtuu mikä tahansa määrä alkioita.");
       if (last === undefined) { player.add([still(build([], open), why)]); return; }
-      const first = still(build(keep, open), `${why} ${t(`Let's add ${last} once more.`, `Lisäämme luvun ${last} uudestaan.`)}`, { v: last, hand: true });
+      const first = still(build(keep, open), `${why} ${t(`Let's insert ${last} again.`, `Lisäämme luvun ${last} uudestaan.`)}`, { v: last, hand: true });
       player.add([first, ...operation(first.end, "add", last)]);
     });
     board.pick((key) => choose(+key.slice(1)));
@@ -430,7 +430,7 @@ for number in numbers:
      Each point is a number, and it falls into one of 97 places. When a switch changes, the points fly from their old
      lists to the new ones. The numbers of comparisons are exact: a new number is compared with the whole list. */
   V.register("hash-attack", (fig) => {
-    const ui = V.frame(fig, { title: t("An attack on a hash table", "Mitä jos joku tuntee hajautusfunktion?") });
+    const ui = V.frame(fig, { title: t("Collision attack on a hash table", "Mitä jos joku tuntee hajautusfunktion?") });
     const COUNT = 3000, N = 97, P = 2147483647, W = 860, H = 392, X0 = 14, DX = (W - 2 * X0) / N, BASE = 362, PER = 2, STEP = 4.3, WORST = (COUNT * (COUNT - 1)) / 2;
     const board = new Board(ui, W, H, { min: 700 }), X = (p) => X0 + (p + 0.5) * DX, random = rng(97), noise = Float32Array.from({ length: COUNT }, random);
     // Ordinary numbers in the order of their places, so in the first picture the colours go from left to right.
@@ -466,15 +466,15 @@ for number in numbers:
       range(N, (p) => L.push({ k: `w${p}`, t: "area", x: X(p) - DX / 2 + 0.6, y: BASE - 112, w: DX - 1.2, h: 114, r: 3, c: "is-soft", o: 0.75 }));
       for (let p = 0; p < N; p += 16) L.push({ k: `i${p}`, t: "text", x: X(p), y: BASE + 17, s: p, f: 12, c: "is-num" });
       // All comparisons together. The whole bar is the worst case, in which all numbers are in one list.
-      L.push({ k: "cn", t: "text", x: BX, y: 22, s: t("comparisons to add all of the numbers", "vertailuja kaikkien lukujen lisäämiseen"), a: "start", f: 14 }, { k: "c", t: "text", x: phone ? 466 : W - X0, y: 21, s: comma(q.compared), a: "end", f: phone ? 21 : 25, c: `is-num ${bad ? "is-bad" : "is-ok"}`, from: before, time: instant ? 0 : 1.6 });
+      L.push({ k: "cn", t: "text", x: BX, y: 22, s: t("comparisons to insert all keys", "vertailuja kaikkien lukujen lisäämiseen"), a: "start", f: 14 }, { k: "c", t: "text", x: phone ? 466 : W - X0, y: 21, s: comma(q.compared), a: "end", f: phone ? 21 : 25, c: `is-num ${bad ? "is-bad" : "is-ok"}`, from: before, time: instant ? 0 : 1.6 });
       L.push({ k: "track", t: "area", x: BX, y: 42, w: BW, h: 14, r: 7, c: "is-soft" }, { k: "bar", t: "cell", x: BX + Math.max(5, (BW * q.compared) / WORST) / 2, y: 49, w: Math.max(5, (BW * q.compared) / WORST), h: 14, r: 7, c: `${bad ? "is-bad" : "is-ok"} is-f`, g: 0.15, z: 0.4 });
       // The hash function, with the two numbers that the program has chosen.
-      L.push({ k: "h", t: "text", x: BX, y: 82, s: `${t("place", "kohta")} = ${itself ? "x" : "(ax + b) mod p"} mod ${N}`, a: "start", f: 14, c: "is-code is-strong" });
+      L.push({ k: "h", t: "text", x: BX, y: 82, s: `${t("slot", "kohta")} = ${itself ? "x" : "(ax + b) mod p"} mod ${N}`, a: "start", f: 14, c: "is-code is-strong" });
       if (!itself) L.push({ k: "p", t: "text", x: BX + 266, y: 82, s: `p = ${comma(P)}`, a: "start", f: 13, c: "is-code" }, { k: `a${state.a}`, t: "text", x: BX, y: 106, s: `a = ${comma(state.a)}`, a: "start", f: 14, c: "is-code is-cur" }, { k: `b${state.b}`, t: "text", x: BX + 170, y: 106, s: `b = ${comma(state.b)}`, a: "start", f: 14, c: "is-code is-cur" });
       // The longest list. Its name comes when the points have landed.
       const id = `${state.numbers}${itself ? "" : state.a}${rain ? "rain" : ""}`, delay = instant ? 0 : rain ? 2.6 : 1.4, tx = bad ? X(q.top) + 26 : Math.max(60, Math.min(W - 60, X(q.top))), ty = bad ? 190 : BASE - high - 34;
-      L.push({ k: `most${id}`, t: "text", x: tx, y: ty, s: t(`${comma(q.most)} numbers`, `${comma(q.most)} lukua`), a: bad ? "start" : "middle", f: bad ? 26 : 15, c: `is-num ${bad ? "is-bad" : "is-ok"}`, delay });
-      if (bad) L.push({ k: "mostn", t: "text", x: tx, y: ty + 26, s: t(`in place ${q.top} (not to scale)`, `kohdassa ${q.top} (ei mittakaavassa)`), a: "start", f: 14, delay }); else L.push({ k: `mosta${id}`, t: "line", x: X(q.top), y: ty + 10, x2: X(q.top), y2: BASE - high - 6, head: 7, c: "is-ok", delay });
+      L.push({ k: `most${id}`, t: "text", x: tx, y: ty, s: t(`${comma(q.most)} keys`, `${comma(q.most)} lukua`), a: bad ? "start" : "middle", f: bad ? 26 : 15, c: `is-num ${bad ? "is-bad" : "is-ok"}`, delay });
+      if (bad) L.push({ k: "mostn", t: "text", x: tx, y: ty + 26, s: t(`in slot ${q.top} (not to scale)`, `kohdassa ${q.top} (ei mittakaavassa)`), a: "start", f: 14, delay }); else L.push({ k: `mosta${id}`, t: "line", x: X(q.top), y: ty + 10, x2: X(q.top), y2: BASE - high - 6, head: 7, c: "is-ok", delay });
       before = q.compared;
       board.draw(L, instant);
       board.follow(X(q.top), instant);
@@ -482,19 +482,19 @@ for number in numbers:
     }
     function words(q) {
       const n = comma(COUNT), attack = state.numbers === "attack";
-      if (!attack && state.hash === "itself") return t(`Here we add ${n} random numbers to a table with ${N} places. The hash value is the number itself, just as in GCC, and this is good enough to **spread them evenly**.`, `Lisäämme ${n} satunnaista lukua tauluun, jossa on ${N} kohtaa. Hajautusarvo on luku itse, kuten GCC:ssä, ja luvut **jakautuvat tasaisesti**.`);
-      if (state.hash === "itself") return t(`An attacker who knows this can send nothing but multiples of ${N}. All of them end up at **place 0**, where every new number has to be compared with all the others.`, `Hyökkääjä, joka tietää tämän, lähettää vain luvun ${N} kerrannaisia, ja ne kaikki menevät **kohtaan 0**. Jokaista uutta lukua pitää verrata kaikkiin aiempiin.`);
-      return attack ? t(`Now the program chooses a and b **at random**, which spreads the same numbers evenly again. Without a and b, the attacker can't tell which numbers will collide.`, `Nyt ohjelma on valinnut luvut a ja b **satunnaisesti**. Samat luvut jakautuvat taas tasaisesti. Hyökkääjä, joka ei tunne lukuja a ja b, ei voi päätellä, mitkä luvut törmäävät.`)
-        : t("For ordinary numbers, choosing a and b at random makes no difference. They were spread evenly before, and they still are.", "Tavallisille luvuille satunnaiset a ja b eivät muuta tilannetta. Luvut jakautuvat tasaisesti kuten ennenkin.");
+      if (!attack && state.hash === "itself") return t(`We insert ${n} random keys into a table with ${N} slots. Using the identity hash—just as GCC does for integers—**spreads them evenly**.`, `Lisäämme ${n} satunnaista lukua tauluun, jossa on ${N} kohtaa. Hajautusarvo on luku itse, kuten GCC:ssä, ja luvut **jakautuvat tasaisesti**.`);
+      if (state.hash === "itself") return t(`An attacker who knows the hash function can supply only multiples of ${N}. Every key lands in **slot 0**, forcing each insertion to scan the entire chain.`, `Hyökkääjä, joka tietää tämän, lähettää vain luvun ${N} kerrannaisia, ja ne kaikki menevät **kohtaan 0**. Jokaista uutta lukua pitää verrata kaikkiin aiempiin.`);
+      return attack ? t(`Choosing a and b **at random** restores an even spread across the table. Without knowing a and b, an attacker can't predict which keys will collide.`, `Nyt ohjelma on valinnut luvut a ja b **satunnaisesti**. Samat luvut jakautuvat taas tasaisesti. Hyökkääjä, joka ei tunne lukuja a ja b, ei voi päätellä, mitkä luvut törmäävät.`)
+        : t("On ordinary inputs, randomising a and b changes nothing: the keys remain evenly distributed.", "Tavallisille luvuille satunnaiset a ja b eivät muuta tilannetta. Luvut jakautuvat tasaisesti kuten ennenkin.");
     }
     const TOUR = [{ numbers: "ordinary", hash: "itself" }, { numbers: "attack", hash: "itself", paper: true }, { numbers: "attack", hash: "random" }];
     player = new V.Player(fig, { frames: TOUR, interval: 7000, apply(f, i, instant) { draw(f, { instant }); } });
     const T = tools(ui), mine = (more, how) => { player.touched = true; player.pause(); draw(more, how); };
     controls = {
-      numbers: T.toggle(t("Numbers", "Luvut"), [["ordinary", t("ordinary", "tavalliset")], ["attack", t("from an attacker", "hyökkääjältä")]], state.numbers, (numbers) => mine({ numbers })),
-      hash: T.toggle(t("Hash function", "Hajautusfunktio"), [["itself", t("the number itself", "luku itse")], ["random", t("random a and b", "satunnaiset a ja b")]], state.hash, (hash) => mine({ hash })),
+      numbers: T.toggle(t("Inputs", "Luvut"), [["ordinary", t("ordinary", "tavalliset")], ["attack", t("adversarial", "hyökkääjältä")]], state.numbers, (numbers) => mine({ numbers })),
+      hash: T.toggle(t("Hash function", "Hajautusfunktio"), [["itself", t("identity (x)", "luku itse")], ["random", t("random a and b", "satunnaiset a ja b")]], state.hash, (hash) => mine({ hash })),
     };
-    T.button(t("New a and b", "Uudet a ja b"), () => mine({ hash: "random", ...draws() }, { cap: t("With new values of a and b, the numbers end up at different places. All of the lists are still **short**, though.", "Kun a ja b vaihtuvat, luvut saavat uudet kohdat, mutta kaikki listat ovat yhä **lyhyitä**.") }));
+    T.button(t("New a and b", "Uudet a ja b"), () => mine({ hash: "random", ...draws() }, { cap: t("Drawing fresh a and b rearranges which slots the keys land in, while keeping every chain **short**.", "Kun a ja b vaihtuvat, luvut saavat uudet kohdat, mutta kaikki listat ovat yhä **lyhyitä**.") }));
     onView(fig, () => { if (!player.touched && !V.reduced.matches && player.i === 0) draw({}, { rain: true }); });
     player.playWhenVisible(7000);
   });

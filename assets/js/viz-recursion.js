@@ -47,7 +47,7 @@
      the reader points at a node and sees its parent, its children and its subtree. */
   V.register("tree", (fig) => {
     const { parent, name } = EXAMPLE, { kids, depth, below, height } = family(parent), N = parent.length;
-    const ui = V.frame(fig, { title: t("The parts of a tree", "Mitkä ovat puun osien nimet?") });
+    const ui = V.frame(fig, { title: t("The anatomy of a tree", "Mitkä ovat puun osien nimet?") });
     const phone = fig.clientWidth < 560, R = phone ? 23 : 29, Y = phone ? [40, 140, 240] : [48, 166, 284];
     const [A, B] = phone ? [62, 366] : [118, 664], X = phone ? [228, 134, 95, 173, 228, 322, 322] : [400, 244, 172, 316, 400, 556, 556];
     const at = X.map((x, v) => [x, Y[depth[v]]]), G = graph({ at, edges: edgesOf(parent), r: R, f: phone ? 19 : 23, name: (v) => String(name[v]) });
@@ -55,13 +55,13 @@
     const LEVEL = ["is-c5", "is-c1", "is-c6"], nodes = (list) => and(list.map((v) => name[v]));
 
     const STEPS = [
-      { paper: true, hold: 3.6, cap: t("A tree consists of **nodes** which are connected with each other on several levels. This one has seven of them.", "Puu muodostuu **solmuista**, jotka ovat eri tasoilla. Tässä puussa on seitsemän solmua.") },
-      { word: "root", hold: 3.4, cap: t("The node at the top is known as the **root**. Here it's node 1, with all other nodes below it.", "Puun ylin solmu on **juuri**. Tässä se on solmu 1, ja kaikki muut solmut ovat sen alapuolella.") },
-      { word: "children", hold: 4.2, cap: t("The nodes directly below a node are its **children**. Node 1 has the children 4, 5 and 2 and is, in turn, their **parent**.", "Solmun **lapset** ovat heti sen alapuolella. Solmun 1 lapset ovat 4, 5 ja 2, ja solmu 1 on niiden **vanhempi**.") },
-      { word: "leaves", hold: 3.4, cap: t("A node without children is a **leaf**. In this tree, the leaves are the nodes 3, 7, 5 and 6.", "Solmu, jolla ei ole lapsia, on **lehti**. Tämän puun lehdet ovat 3, 7, 5 ja 6.") },
-      { word: "subtree", hold: 3.8, cap: t("The **subtree** of a node consists of the node itself and everything below it. For node 4, these are the nodes 4, 3 and 7.", "Solmun **alipuuhun** kuuluvat solmu itse ja kaikki sen alapuolella. Solmun 4 alipuussa ovat solmut 4, 3 ja 7.") },
-      { word: "depth", hold: 4.2, cap: t("The **depth** of a node is its distance from the root in steps. The root itself has depth 0, whereas node 3 has depth 2.", "Solmun **syvyys** on askelten määrä juuresta solmuun. Juuren syvyys on 0, ja solmun 3 syvyys on 2.") },
-      { word: "height", hold: 3.4, cap: t("The **height** of a tree is the largest depth of any node. Here it's 2.", "Puun **korkeus** on suurin solmun syvyys. Tässä se on 2.") },
+      { paper: true, hold: 3.6, cap: t("A tree consists of **nodes** linked across hierarchical levels. This tree has seven nodes.", "Puu muodostuu **solmuista**, jotka ovat eri tasoilla. Tässä puussa on seitsemän solmua.") },
+      { word: "root", hold: 3.4, cap: t("The topmost node is the **root**—here node 1, with every other node beneath it.", "Puun ylin solmu on **juuri**. Tässä se on solmu 1, ja kaikki muut solmut ovat sen alapuolella.") },
+      { word: "children", hold: 4.2, cap: t("The nodes directly below a node are its **children**. Node 1 has children 4, 5 and 2, and is in turn their **parent**.", "Solmun **lapset** ovat heti sen alapuolella. Solmun 1 lapset ovat 4, 5 ja 2, ja solmu 1 on niiden **vanhempi**.") },
+      { word: "leaves", hold: 3.4, cap: t("A node with no children is a **leaf**. Here the leaves are nodes 3, 7, 5 and 6.", "Solmu, jolla ei ole lapsia, on **lehti**. Tämän puun lehdet ovat 3, 7, 5 ja 6.") },
+      { word: "subtree", hold: 3.8, cap: t("A node's **subtree** comprises the node itself and all its descendants. Node 4's subtree contains nodes 4, 3 and 7.", "Solmun **alipuuhun** kuuluvat solmu itse ja kaikki sen alapuolella. Solmun 4 alipuussa ovat solmut 4, 3 ja 7.") },
+      { word: "depth", hold: 4.2, cap: t("A node's **depth** is its edge distance from the root. The root has depth 0, while node 3 has depth 2.", "Solmun **syvyys** on askelten määrä juuresta solmuun. Juuren syvyys on 0, ja solmun 3 syvyys on 2.") },
+      { word: "height", hold: 3.4, cap: t("The **height** of a tree is the maximum depth of any node—here 2.", "Puun **korkeus** on suurin solmun syvyys. Tässä se on 2.") },
       { v: 1, hold: 3 },
     ];
     // The place of a word next to a node: on the line of the level, or below a leaf. `far` is outside of the soft colour.
@@ -107,15 +107,15 @@
       }
       board.draw(L, instant);
       words.set(f.word || "");
-      ui.setCaption(f.cap || about(v) + (f.own ? "" : t(" You can point at any other node.", " Voit osoittaa myös muita solmuja.")));
+      ui.setCaption(f.cap || about(v) + (f.own ? "" : t(" Point at any other node to inspect it.", " Voit osoittaa myös muita solmuja.")));
       show(v == null ? [[t("nodes", "solmuja"), N], [t("leaves", "lehtiä"), kids.filter((k) => !k.length).length], [t("height", "korkeus"), height]]
-        : [...(phone ? [] : [[t("node", "solmu"), name[v]], [t("parent", "vanhempi"), v ? name[parent[v]] : "–"], [t("children", "lapset"), kids[v].map((u) => name[u]).join(", ") || "–"]]), [t("depth", "syvyys"), depth[v]], [t("nodes in the subtree", "solmuja alipuussa"), below(v).length]]);
+        : [...(phone ? [] : [[t("node", "solmu"), name[v]], [t("parent", "vanhempi"), v ? name[parent[v]] : "–"], [t("children", "lapset"), kids[v].map((u) => name[u]).join(", ") || "–"]]), [t("depth", "syvyys"), depth[v]], [t("subtree size", "solmuja alipuussa"), below(v).length]]);
     }
     function about(v) {
       const a = name[v], k = kids[v], p = v ? name[parent[v]] : null;
-      if (!v) return t(`Node ${a} is the **root**, so it has no parent. Its children are the nodes ${nodes(k)}, and its subtree is the whole tree.`, `Solmu ${a} on puun **juuri**, joten sillä ei ole vanhempaa. Sen lapset ovat ${nodes(k)}, ja sen alipuu on koko puu.`);
-      if (!k.length) return t(`Node ${a} is a **leaf**. Its parent is node ${p}, and its subtree consists of nothing but the node itself.`, `Solmu ${a} on **lehti**. Sen vanhempi on solmu ${p}, ja sen alipuussa on vain solmu itse.`);
-      return t(`The parent of node ${a} is node ${p}, and its ${k.length > 1 ? "children are the nodes" : "only child is node"} ${nodes(k)}. The **subtree** of node ${a} has the nodes ${nodes(below(v))}.`, `Solmun ${a} vanhempi on ${p}, ja sen ${k.length > 1 ? "lapset ovat" : "ainoa lapsi on"} ${nodes(k)}. Solmun ${a} **alipuussa** ovat solmut ${nodes(below(v))}.`);
+      if (!v) return t(`Node ${a} is the **root**, so it has no parent. Its children are ${nodes(k)}, and its subtree is the entire tree.`, `Solmu ${a} on puun **juuri**, joten sillä ei ole vanhempaa. Sen lapset ovat ${nodes(k)}, ja sen alipuu on koko puu.`);
+      if (!k.length) return t(`Node ${a} is a **leaf**: its parent is node ${p}, and its subtree contains only itself.`, `Solmu ${a} on **lehti**. Sen vanhempi on solmu ${p}, ja sen alipuussa on vain solmu itse.`);
+      return t(`Node ${a}'s parent is node ${p}, and its ${k.length > 1 ? "children are" : "only child is"} ${nodes(k)}. Its **subtree** contains nodes ${nodes(below(v))}.`, `Solmun ${a} vanhempi on ${p}, ja sen ${k.length > 1 ? "lapset ovat" : "ainoa lapsi on"} ${nodes(k)}. Solmun ${a} **alipuussa** ovat solmut ${nodes(below(v))}.`);
     }
 
     const words = tools(ui).toggle("", [["root", t("root", "juuri")], ["children", t("children", "lapset")], ["leaves", t("leaves", "lehdet")], ["subtree", t("subtree", "alipuu")], ["depth", t("depth", "syvyys")], ["height", t("height", "korkeus")]], "", (key) => { player.touched = true; player.pause(); player.go(STEPS.findIndex((q) => q.word === key)); });
@@ -131,7 +131,7 @@
      node, and in the row of its children, it shows where its loop is. The cards are the way from the root to the present
      node, whose edges have light in the tree. */
   V.register("call-stack", (fig) => {
-    const ui = V.frame(fig, { title: t("The calls on the stack", "Mitkä kutsut ovat vielä kesken?"), split: true });
+    const ui = V.frame(fig, { title: t("Active calls on the stack", "Mitkä kutsut ovat vielä kesken?"), split: true });
     const phone = fig.clientWidth < 560, seven = range(7, (i) => i + 1);
     const TREES = { ours: EXAMPLE, chain: { parent: [-1, 0, 1, 2, 3, 4, 5], name: seven }, flat: { parent: [-1, 0, 0, 0, 0, 0, 0], name: seven } };
     const R = phone ? 19 : 24, BOX = phone ? [30, 30, 370, 128] : [38, 46, 318, 240], [CX, CW, OX] = phone ? [134, 248, 284] : [552, 268, 742];
@@ -173,30 +173,30 @@ def traverse(node):
       })(0);
       const say = CAPS[kind], n = F.length;
       F.forEach((f, i) => { const own = say.first[i]; f.cap = i === n - 1 ? say.last : own || (f.enter != null && f.begun === calls && say.low) || say.many(f); f.hold = i === n - 1 ? 4.5 : own ? 3.4 : f.enter != null && f.begun === calls && say.low ? 3.2 : 0.85; });
-      if (kind === "ours") F.unshift({ ...F.find((f) => f.enter === 3), paper: true, hold: 4.6, cap: t("The function has reached node 7. Since the calls for the nodes 1 and 4 haven't ended yet, there are **three calls** on the stack.", "Funktio on solmussa 7. Solmujen 1 ja 4 kutsut eivät ole vielä päättyneet, joten pinossa on **kolme kutsua**.") });
+      if (kind === "ours") F.unshift({ ...F.find((f) => f.enter === 3), paper: true, hold: 4.6, cap: t("Execution has reached node 7. Because the calls for nodes 1 and 4 are still active, **three frames** sit on the call stack.", "Funktio on solmussa 7. Solmujen 1 ja 4 kutsut eivät ole vielä päättyneet, joten pinossa on **kolme kutsua**.") });
       return F;
     }
     const CAPS = {
       ours: {
         first: [
-          t("The first call is for the root. After printing `enter 1`, it goes through the children 4, 5 and 2.", "Ensimmäinen kutsu koskee juurta. Se tulostaa `enter 1`, ja sen silmukka käy läpi lapset 4, 5 ja 2."),
-          t("For the child 4, the function calls itself. This new call goes on **top** of the stack, while the first one waits in the middle of its loop.", "Lapsen 4 kohdalla funktio kutsuu itseään. Uusi kutsu tulee pinon **päällimmäiseksi**, ja ensimmäinen kutsu jää odottamaan silmukkansa keskelle."),
-          t("Node 4 has the child 3, which leads to one more call. The cards on the stack show the way from the root to node 3.", "Solmulla 4 on lapsi 3, joten tulee vielä yksi kutsu. Pinon kortit muodostavat reitin juuresta solmuun 3."),
-          t("Since node 3 has no children, its call prints `leave 3` and **ends**. The call for node 4 goes on from where it was.", "Solmulla 3 ei ole lapsia. Sen kutsu tulostaa `leave 3` ja **päättyy**, ja solmun 4 kutsu jatkuu siitä, mihin se jäi."),
+          t("The first call starts at the root. After printing `enter 1`, its loop iterates over children 4, 5 and 2.", "Ensimmäinen kutsu koskee juurta. Se tulostaa `enter 1`, ja sen silmukka käy läpi lapset 4, 5 ja 2."),
+          t("For child 4, `traverse` calls itself. The new frame goes on **top** of the stack while the root's call waits mid-loop.", "Lapsen 4 kohdalla funktio kutsuu itseään. Uusi kutsu tulee pinon **päällimmäiseksi**, ja ensimmäinen kutsu jää odottamaan silmukkansa keskelle."),
+          t("Node 4 recurses on child 3, pushing another frame. The stack always holds the active path from the root to the current node.", "Solmulla 4 on lapsi 3, joten tulee vielä yksi kutsu. Pinon kortit muodostavat reitin juuresta solmuun 3."),
+          t("Node 3 has no children, so its call prints `leave 3` and **returns**, resuming the call for node 4.", "Solmulla 3 ei ole lapsia. Sen kutsu tulostaa `leave 3` ja **päättyy**, ja solmun 4 kutsu jatkuu siitä, mihin se jäi."),
         ],
-        many: () => t("Every new call goes on top of the stack. When it ends, the call below it goes on with its next child.", "Jokainen uusi kutsu tulee pinon päällimmäiseksi. Kun se päättyy, sen alla oleva kutsu jatkaa seuraavasta lapsesta."),
-        last: t("The first call was the last one to end, leaving the stack empty. There were never more than **three calls** on it.", "Ensimmäinen kutsu päättyi viimeisenä, ja pino on tyhjä. Siinä oli enintään **kolme kutsua** yhtä aikaa."),
+        many: () => t("Each recursive call pushes a frame onto the stack; when it returns, the caller resumes with its next child.", "Jokainen uusi kutsu tulee pinon päällimmäiseksi. Kun se päättyy, sen alla oleva kutsu jatkaa seuraavasta lapsesta."),
+        last: t("The root's call finishes last, emptying the stack. Stack depth never exceeded **three frames**.", "Ensimmäinen kutsu päättyi viimeisenä, ja pino on tyhjä. Siinä oli enintään **kolme kutsua** yhtä aikaa."),
       },
       chain: {
-        first: [t("In this tree, each node has only one child. Every call therefore has to make another one before it can end.", "Tässä puussa jokaisella solmulla on vain yksi lapsi. Siksi jokaisen kutsun täytyy tehdä uusi kutsu, ennen kuin se voi päättyä.")],
-        low: t("At the lowest node, there are **seven calls** on the stack, one for every node of the tree.", "Alimmassa solmussa pinossa on **seitsemän kutsua**, yksi jokaista puun solmua kohden."),
-        many: (f) => (f.leave == null ? t("With every node, the stack gets higher.", "Pino kasvaa jokaisen solmun kohdalla.") : t("Only now can the calls end, one after the other. The last one ends first.", "Vasta nyt kutsut voivat päättyä yksi kerrallaan, viimeinen ensimmäisenä.")),
-        last: t("Here the stack had room for seven calls. A chain of a million nodes would need a million of them.", "Tässä pinoon mahtui seitsemän kutsua. Jos ketjussa olisi miljoona solmua, kutsuja olisi miljoona."),
+        first: [t("Here every node has a single child, so each call must recurse before it can return.", "Tässä puussa jokaisella solmulla on vain yksi lapsi. Siksi jokaisen kutsun täytyy tehdä uusi kutsu, ennen kuin se voi päättyä.")],
+        low: t("At the bottom leaf, **seven frames** sit on the stack simultaneously—one for every node.", "Alimmassa solmussa pinossa on **seitsemän kutsua**, yksi jokaista puun solmua kohden."),
+        many: (f) => (f.leave == null ? t("Each step deeper adds another frame to the stack.", "Pino kasvaa jokaisen solmun kohdalla.") : t("Only now can calls unwind one by one, last in, first out.", "Vasta nyt kutsut voivat päättyä yksi kerrallaan, viimeinen ensimmäisenä.")),
+        last: t("Seven frames fit easily here, but a chain of a million nodes would require a million active stack frames.", "Tässä pinoon mahtui seitsemän kutsua. Jos ketjussa olisi miljoona solmua, kutsuja olisi miljoona."),
       },
       flat: {
-        first: [t("In this tree, all other nodes are children of the root.", "Tässä puussa kaikki muut solmut ovat juuren lapsia.")],
-        many: () => t("The call for one child ends before the call for the next one begins.", "Yhden lapsen kutsu päättyy, ennen kuin seuraavan lapsen kutsu alkaa."),
-        last: t("There were seven calls here as well, but never more than **two** of them on the stack at once.", "Tässäkin kutsuja oli seitsemän, mutta pinossa niitä oli enintään **kaksi** yhtä aikaa."),
+        first: [t("Here every other node is a direct child of the root.", "Tässä puussa kaikki muut solmut ovat juuren lapsia.")],
+        many: () => t("Each child's call returns before the next child's call begins.", "Yhden lapsen kutsu päättyy, ennen kuin seuraavan lapsen kutsu alkaa."),
+        last: t("There are still seven calls in total, yet at most **two frames** ever occupy the stack at once.", "Tässäkin kutsuja oli seitsemän, mutta pinossa niitä oli enintään **kaksi** yhtä aikaa."),
       },
     };
 
@@ -237,13 +237,13 @@ def traverse(node):
       board.draw(L, instant);
       program.set(enter != null ? "enter" : "leave");
       ui.setCaption(f.cap);
-      show([[t("calls so far", "kutsuja tähän asti"), f.begun], [t("on the stack", "pinossa nyt"), open.length, "is-cur"], [t("highest stack so far", "korkein pino tähän asti"), f.most]]);
+      show([[t("calls made", "kutsuja tähän asti"), f.begun], [t("stack depth", "pinossa nyt"), open.length, "is-cur"], [t("peak stack depth", "korkein pino tähän asti"), f.most]]);
     }
 
     choose("ours");
     let player = null;
     player = film(fig, run(), 1000, draw);
-    tools(ui).toggle(t("Tree", "Puu"), [["ours", t("our tree", "esimerkki")], ["chain", t("a chain", "ketju")], ["flat", t("a flat tree", "matala puu")]], kind, (key) => { choose(key); replay(player, run()); });
+    tools(ui).toggle(t("Tree", "Puu"), [["ours", t("example", "esimerkki")], ["chain", t("chain", "ketju")], ["flat", t("flat", "matala puu")]], kind, (key) => { choose(key); replay(player, run()); });
     board.pick((key) => { const v = +key.slice(1); player.touched = true; player.pause(); player.go(player.frames.findIndex((f, i) => f.enter === v && !f.paper)); });
     player.playWhenVisible();
   });
@@ -255,7 +255,7 @@ def traverse(node):
   V.register("tree-recursion", (fig) => {
     const NAMES = { count: "count_nodes", height: t("height", "count_height") };
     let what = "count", clicks = "add", T = null, G = null, r = 0, player = null;
-    const ui = V.frame(fig, { title: t("The results on their way up", "Mitä jokainen kutsu palauttaa?"), split: true, tabs: Object.entries(NAMES), tab: what, onTab: (key) => { what = key; program.show(key); replay(player, run()); } });
+    const ui = V.frame(fig, { title: t("Return values flowing up a tree", "Mitä jokainen kutsu palauttaa?"), split: true, tabs: Object.entries(NAMES), tab: what, onTab: (key) => { what = key; program.show(key); replay(player, run()); } });
     const phone = fig.clientWidth < 560, BOX = phone ? [44, 40, 342, 206] : [112, 48, 536, 268], [R, DEEP, MOST] = phone ? [20, 3, 6] : [27, 4, 8];
     const board = new Board(ui, phone ? 430 : 760, phone ? 284 : 362, { min: phone ? 340 : 600 });
     const loop = { cpp: "    for (const Node& child : node.children) {", python: "    for child in node.children:" };
@@ -325,26 +325,26 @@ ${loop.python}
     const got = (res) => T.kids[0].map((u) => res[u] + (what === "count" ? 0 : 1));
     const SAY = {
       root: {
-        count: t("The call for the root starts with the result **1**, since the root itself is one node.", "Juuren kutsun alussa `result` on **1**, koska juuri itse on yksi solmu."),
-        height: t("The result starts with **0**, which is already the height of a tree with only one node.", "Aluksi `result` on **0**. Jos puussa on vain yksi solmu, tämä on jo sen korkeus."),
+        count: t("The root's call initialises `result` to **1**, counting the root itself.", "Juuren kutsun alussa `result` on **1**, koska juuri itse on yksi solmu."),
+        height: t("The call initialises `result` to **0**, which is the height of a single-node tree.", "Aluksi `result` on **0**. Jos puussa on vain yksi solmu, tämä on jo sen korkeus."),
       },
-      call: (a) => t(`Next, the function needs the result of its first child, so it calls itself for node ${a}.`, `Sitten funktio tarvitsee ensimmäisen lapsen tuloksen, joten se kutsuu itseään solmulle ${a}.`),
+      call: (a) => t(`Next, the function needs its first child's result, so it recurses on node ${a}.`, `Sitten funktio tarvitsee ensimmäisen lapsen tuloksen, joten se kutsuu itseään solmulle ${a}.`),
       leaf: {
-        count: (a) => t(`Node ${a} has no children. The loop has nothing to do, and the result stays **1**.`, `Solmulla ${a} ei ole lapsia. Silmukka ei tee mitään, ja tulos on **1**.`),
-        height: (a) => t(`Node ${a} has no children. The loop has nothing to do, and the result stays **0**.`, `Solmulla ${a} ei ole lapsia. Silmukka ei tee mitään, ja tulos on **0**.`),
+        count: (a) => t(`Node ${a} is a leaf. The loop does nothing, and \`result\` stays **1**.`, `Solmulla ${a} ei ole lapsia. Silmukka ei tee mitään, ja tulos on **1**.`),
+        height: (a) => t(`Node ${a} is a leaf. The loop does nothing, and \`result\` stays **0**.`, `Solmulla ${a} ei ole lapsia. Silmukka ei tee mitään, ja tulos on **0**.`),
       },
       up: {
-        count: (a, x) => t(`The call returns ${x}. This number goes up to node ${a}, where it's **added** to the result.`, `Kutsu palauttaa luvun ${x}. Se siirtyy ylös solmuun ${a} ja **lisätään** siellä tulokseen.`),
-        height: (a, x) => t(`The call returns ${x}. Since node ${a} is one step further up, the ${x} becomes a **${x + 1}** on its way.`, `Kutsu palauttaa luvun ${x}. Solmu ${a} on yhden askeleen ylempänä, joten matkalla luvusta ${x} tulee **${x + 1}**.`),
+        count: (a, x) => t(`The call returns ${x}, which flows up to node ${a} and is **added** to its running total.`, `Kutsu palauttaa luvun ${x}. Se siirtyy ylös solmuun ${a} ja **lisätään** siellä tulokseen.`),
+        height: (a, x) => t(`The call returns ${x}. Because node ${a} sits one edge higher, ${x} becomes **${x + 1}** on the way up.`, `Kutsu palauttaa luvun ${x}. Solmu ${a} on yhden askeleen ylempänä, joten matkalla luvusta ${x} tulee **${x + 1}**.`),
       },
-      same: (a, x, had) => (x === had ? t(`Node ${a} keeps only the **largest** number. Another ${x} doesn't change anything.`, `Solmu ${a} pitää **suurimman** luvun. Toinen ${x} ei muuta mitään.`) : t(`Node ${a} keeps only the **largest** number. It already has ${had}, so the ${x} doesn't change anything.`, `Solmu ${a} pitää **suurimman** luvun. Sillä on jo ${had}, joten ${x} ei muuta mitään.`)),
+      same: (a, x, had) => (x === had ? t(`Node ${a} keeps only the **maximum**; another ${x} leaves it unchanged.`, `Solmu ${a} pitää **suurimman** luvun. Toinen ${x} ei muuta mitään.`) : t(`Node ${a} keeps only the **maximum**. It already holds ${had}, so ${x} leaves it unchanged.`, `Solmu ${a} pitää **suurimman** luvun. Sillä on jo ${had}, joten ${x} ei muuta mitään.`)),
       many: {
-        count: t("Every result goes up to the parent and is added there.", "Jokainen tulos siirtyy ylös vanhemmalle ja lisätään siellä."),
-        height: t("Every result gets larger by 1 on its way up. The parent keeps only the largest one.", "Jokainen tulos kasvaa yhdellä matkalla ylös, ja vanhempi pitää niistä suurimman."),
+        count: t("Each subtree size flows up to its parent and is added there.", "Jokainen tulos siirtyy ylös vanhemmalle ja lisätään siellä."),
+        height: t("Each subtree height increments by 1 on the way up; the parent keeps the largest.", "Jokainen tulos kasvaa yhdellä matkalla ylös, ja vanhempi pitää niistä suurimman."),
       },
       end: {
-        count: (res) => { const xs = got(res); return xs.length ? t(`The root gets ${and(xs)} from its ${xs.length > 1 ? "children" : "child"}. Together with the root itself, this makes 1 + ${xs.join(" + ")} = **${res[0]}** nodes.`, `Juuri saa ${xs.length > 1 ? "lapsiltaan luvut" : "lapseltaan luvun"} ${and(xs)}, joten puussa on 1 + ${xs.join(" + ")} = **${res[0]}** solmua.`) : t("The tree has only **one** node.", "Puussa on vain **yksi** solmu."); },
-        height: (res) => { const xs = got(res); return xs.length > 1 ? t(`The root gets ${and(xs)} from its children. The largest of these numbers, **${res[0]}**, is the height of the tree.`, `Juuri saa lapsiltaan luvut ${and(xs)}. Suurin niistä on puun korkeus **${res[0]}**.`) : t(`The height of the tree is **${res[0]}**.`, `Puun korkeus on **${res[0]}**.`); },
+        count: (res) => { const xs = got(res); return xs.length ? t(`The root receives ${and(xs)} from its ${xs.length > 1 ? "children" : "child"}. Including itself, that gives 1 + ${xs.join(" + ")} = **${res[0]}** nodes.`, `Juuri saa ${xs.length > 1 ? "lapsiltaan luvut" : "lapseltaan luvun"} ${and(xs)}, joten puussa on 1 + ${xs.join(" + ")} = **${res[0]}** solmua.`) : t("The tree has only **one** node.", "Puussa on vain **yksi** solmu."); },
+        height: (res) => { const xs = got(res); return xs.length > 1 ? t(`The root receives ${and(xs)} from its children; the maximum, **${res[0]}**, is the tree's height.`, `Juuri saa lapsiltaan luvut ${and(xs)}. Suurin niistä on puun korkeus **${res[0]}**.`) : t(`The tree's height is **${res[0]}**.`, `Puun korkeus on **${res[0]}**.`); },
       },
     };
 
@@ -397,22 +397,22 @@ ${loop.python}
     }
     function grow(v) {
       const parent = [...T.parent, v], f = family(parent);
-      if (f.height > DEEP || f.kids.filter((k) => !k.length).length > MOST) { note(t("There's no room for another child here.", "Tähän ei mahdu enää uutta lasta.")); return; }
+      if (f.height > DEEP || f.kids.filter((k) => !k.length).length > MOST) { note(t("No room for another child here.", "Tähän ei mahdu enää uutta lasta.")); return; }
       let x = 1;
       while (T.name.includes(x)) x++;
       const p = T.name[v];
       change(parent, [...T.name, x], parent.length - 1, (was, now) => (what === "count"
-        ? t(`Node ${x} is a new child of node ${p}. Only the results on the way to the root have changed: each of them is now **larger by 1**.`, `Solmu ${x} on solmun ${p} uusi lapsi. Vain tulokset matkalla juureen ovat muuttuneet, ja jokainen niistä on **yhdellä suurempi**.`)
-        : now > was ? t(`Node ${x} is a new child of node ${p}. Since it's deeper than all the others, the height goes from ${was} to **${now}**.`, `Solmu ${x} on solmun ${p} uusi lapsi. Se on syvemmällä kuin muut solmut, joten korkeus kasvaa luvusta ${was} lukuun **${now}**.`)
-        : t(`Node ${x} is a new child of node ${p}. There are other nodes that are at least as deep, so the height is still **${now}**.`, `Solmu ${x} on solmun ${p} uusi lapsi. Se ei ole syvemmällä kuin kaikki muut solmut, joten korkeus on yhä **${now}**.`)));
+        ? t(`Node ${x} is now a child of node ${p}. Only results along the path to the root change—each increases by **1**.`, `Solmu ${x} on solmun ${p} uusi lapsi. Vain tulokset matkalla juureen ovat muuttuneet, ja jokainen niistä on **yhdellä suurempi**.`)
+        : now > was ? t(`Node ${x} is now a child of node ${p}. Because it sits deeper than any existing node, the height rises from ${was} to **${now}**.`, `Solmu ${x} on solmun ${p} uusi lapsi. Se on syvemmällä kuin muut solmut, joten korkeus kasvaa luvusta ${was} lukuun **${now}**.`)
+        : t(`Node ${x} is now a child of node ${p}. Other nodes lie at least as deep, so the height stays **${now}**.`, `Solmu ${x} on solmun ${p} uusi lapsi. Se ei ole syvemmällä kuin kaikki muut solmut, joten korkeus on yhä **${now}**.`)));
     }
     function cut(v) {
-      if (!v) { note(t("The root has to stay, since all other nodes are below it.", "Juuri ei voi poistua, koska kaikki muut solmut ovat sen alapuolella.")); return; }
+      if (!v) { note(t("The root cannot be removed, as every other node descends from it.", "Juuri ei voi poistua, koska kaikki muut solmut ovat sen alapuolella.")); return; }
       const gone = new Set(T.below(v)), keep = range(T.parent.length).filter((u) => !gone.has(u)), at = new Map(keep.map((u, i) => [u, i])), x = T.name[v], many = gone.size;
       change(keep.map((u) => (u ? at.get(T.parent[u]) : -1)), keep.map((u) => T.name[u]), at.get(T.parent[v]), (was, now) => {
-        const head = many > 1 ? t(`Node ${x} is gone, together with its whole subtree.`, `Solmu ${x} ja koko sen alipuu ovat poissa.`) : t(`Node ${x} is gone.`, `Solmu ${x} on poissa.`);
-        if (what === "count") return `${head} ${t(`The results on the way to the root are smaller by ${many}, which leaves the tree with **${now}** ${now > 1 ? "nodes" : "node"}.`, `Tulokset matkalla juureen ovat pienentyneet luvulla ${many}, ja puussa on **${now}** ${now > 1 ? "solmua" : "solmu"}.`)}`;
-        return `${head} ${now < was ? t(`The height goes from ${was} to **${now}**.`, `Korkeus muuttuu luvusta ${was} lukuun **${now}**.`) : t(`The height is still **${now}**.`, `Korkeus on yhä **${now}**.`)}`;
+        const head = many > 1 ? t(`Removed node ${x} along with its entire subtree.`, `Solmu ${x} ja koko sen alipuu ovat poissa.`) : t(`Removed node ${x}.`, `Solmu ${x} on poissa.`);
+        if (what === "count") return `${head} ${t(`Results along the path to the root drop by ${many}, leaving **${now}** ${now > 1 ? "nodes" : "node"}.`, `Tulokset matkalla juureen ovat pienentyneet luvulla ${many}, ja puussa on **${now}** ${now > 1 ? "solmua" : "solmu"}.`)}`;
+        return `${head} ${now < was ? t(`The height drops from ${was} to **${now}**.`, `Korkeus muuttuu luvusta ${was} lukuun **${now}**.`) : t(`The height remains **${now}**.`, `Korkeus on yhä **${now}**.`)}`;
       });
     }
 
@@ -420,8 +420,8 @@ ${loop.python}
     plant(EXAMPLE.parent, EXAMPLE.name);
     player = film(fig, first(), 1000, draw);
     const X = tools(ui);
-    const kind = X.toggle(t("A click", "Klikkaus"), [["add", t("adds a child", "lisää lapsen")], ["cut", t("removes a node", "poistaa solmun")]], clicks, (key) => { clicks = key; });
-    X.button(t("The first tree", "Ensimmäinen puu"), () => { kind.set(clicks = "add"); plant(EXAMPLE.parent, EXAMPLE.name); swap(player, run()); });
+    const kind = X.toggle(t("Click", "Klikkaus"), [["add", t("adds child", "lisää lapsen")], ["cut", t("removes node", "poistaa solmun")]], clicks, (key) => { clicks = key; });
+    X.button(t("Reset tree", "Ensimmäinen puu"), () => { kind.set(clicks = "add"); plant(EXAMPLE.parent, EXAMPLE.name); swap(player, run()); });
     board.pick((key) => { const v = T.name.indexOf(+key.slice(1)); if (clicks === "add") grow(v); else cut(v); });
     player.playWhenVisible();
   });
@@ -431,9 +431,9 @@ ${loop.python}
      from the end to the beginning comes to the children first. In the other direction, a node gives its size away too
      early. In the second view, the tree is a chain, and the recursive function needs an open call for each node. */
   V.register("flat-tree", (fig) => {
-    const TITLE = { loop: t("The sizes of all subtrees in one loop", "Miten yksi silmukka laskee kaikki alipuut?"), deep: t("A very deep tree", "Mitä käy, kun puu on hyvin syvä?") };
+    const TITLE = { loop: t("Computing all subtree sizes in one loop", "Miten yksi silmukka laskee kaikki alipuut?"), deep: t("Stack overflow on a deep tree", "Mitä käy, kun puu on hyvin syvä?") };
     let view = "loop", dir = "end", parent = EXAMPLE.parent.slice(), size = 1, player = null;
-    const ui = V.frame(fig, { title: TITLE.loop, split: true, tabs: [["loop", t("The loop", "Silmukka")], ["deep", t("A deep tree", "Syvä puu")]], tab: view, onTab: (key) => { view = key; show(); replay(player, key === "loop" ? run() : deep(10 ** size)); } });
+    const ui = V.frame(fig, { title: TITLE.loop, split: true, tabs: [["loop", t("Flat loop", "Silmukka")], ["deep", t("Deep tree", "Syvä puu")]], tab: view, onTab: (key) => { view = key; show(); replay(player, key === "loop" ? run() : deep(10 ** size)); } });
     const phone = fig.clientWidth < 560, N = parent.length, board = new Board(ui, phone ? 430 : 760, 398, { min: phone ? 340 : 600 });
     const code = (cpp, python) => ({ cpp: `
 std::vector<int> subtree_sizes(const std::vector<int>& parent) {
@@ -457,29 +457,29 @@ def subtree_sizes(parent):
     function run(whole = true) {
       const F = [], S = Array(N).fill(1), { kids, below } = family(parent), passed = [], told = new Set(), from = dir === "end";
       const once = (key, cap) => { if (told.has(key)) return null; told.add(key); return cap; };
-      const step = (cap, more) => F.push({ size: S.slice(), passed: passed.slice(), cap: cap || (from ? t("In every step, the size of one node is added to the size of its parent.", "Jokaisella kierroksella yhden solmun koko lisätään sen vanhemmalle.") : t("Here every size gets only as far as the parent.", "Jokainen koko pääsee vain vanhemmalle asti.")), hold: cap ? 3.4 : 1.2, code: ["loop", "add"], ...more });
+      const step = (cap, more) => F.push({ size: S.slice(), passed: passed.slice(), cap: cap || (from ? t("Each iteration adds one node's subtree size to its parent.", "Jokaisella kierroksella yhden solmun koko lisätään sen vanhemmalle.") : t("In this direction, each size only propagates one edge up to its parent.", "Jokainen koko pääsee vain vanhemmalle asti.")), hold: cap ? 3.4 : 1.2, code: ["loop", "add"], ...more });
       if (whole) {
-        step(t("The nodes are numbered from 0 to 6 in the order of `traverse`. The list `parent` tells us which node is above each of them.", "Solmuilla on numerot 0–6 läpikäynnin järjestyksessä, ja lista `parent` kertoo, mikä solmu on kunkin solmun yläpuolella."), { usual: true, code: [], hold: 4 });
-        step(t("Now every node stands above its place in the lists. Notice that the parent of a node is always further to the **left**.", "Nyt jokainen solmu on oman paikkansa yläpuolella. Solmun vanhempi on aina **vasemmalla**."), { code: [], hold: 4 });
+        step(t("Nodes are numbered 0 to 6 in preorder (`traverse` order), and `parent` records each node's parent.", "Solmuilla on numerot 0–6 läpikäynnin järjestyksessä, ja lista `parent` kertoo, mikä solmu on kunkin solmun yläpuolella."), { usual: true, code: [], hold: 4 });
+        step(t("Aligning each node above its array slot reveals the key invariant: every parent lies to the **left** of its children.", "Nyt jokainen solmu on oman paikkansa yläpuolella. Solmun vanhempi on aina **vasemmalla**."), { code: [], hold: 4 });
       }
-      step(t("At first, every node counts only itself, so all sizes are **1**.", "Aluksi jokainen solmu laskee vain itsensä, joten kaikki koot ovat **1**."), { code: ["size"], hold: 2.8 });
+      step(t("Initially every node counts only itself, so all entries start at **1**.", "Aluksi jokainen solmu laskee vain itsensä, joten kaikki koot ovat **1**."), { code: ["size"], hold: 2.8 });
       const last = from ? 1 : N - 1;
       for (let i = from ? N - 1 : 1; from ? i >= last : i <= last; i += from ? -1 : 1) {
         const p = parent[i], had = S[p], late = passed.includes(p), x = S[i];
         S[p] += x;
         const cap = from
-          ? (i === N - 1 ? t(`The loop starts at the end of the list. The parent of node ${i} is node ${p}, so the ${x} is added there.`, `Silmukka alkaa lopusta. Solmun ${i} vanhempi on solmu ${p}, joten luku ${x} lisätään sinne.`)
-            : kids[i].length && once("final", t(`All children of node ${i} are further to the right, which means that its size is **final** now. The ${x} goes to node ${p}.`, `Solmun ${i} kaikki lapset ovat sen oikealla puolella, joten sen koko on nyt **valmis**. Luku ${x} siirtyy solmuun ${p}.`))
-            || (i === 1 && kids[i].length ? t(`Node 1 already has the sizes of its children, so it passes a **${x}** on to the root.`, `Solmu 1 on jo saanut lastensa koot, joten se antaa juurelle luvun **${x}**.`) : null))
-          : i === 1 ? t(`This time, the loop starts with node 1. Its size is still ${x}, and this is all that the root gets from it.`, `Tämä silmukka alkaa solmusta 1. Sen koko on vielä ${x}, ja tämä ${x} siirtyy juureen.`)
-            : late && once("late", t(`Node ${i} passes its size on to node ${p}. But node ${p} has already given away its own, so for the root, this comes **too late**.`, `Solmun ${i} koko siirtyy solmuun ${p}, mutta solmu ${p} on jo antanut oman kokonsa eteenpäin. Juuren kannalta tämä tulee **liian myöhään**.`));
+          ? (i === N - 1 ? t(`Starting from the end, node ${i}'s parent is node ${p}, so we add ${x} there.`, `Silmukka alkaa lopusta. Solmun ${i} vanhempi on solmu ${p}, joten luku ${x} lisätään sinne.`)
+            : kids[i].length && once("final", t(`Every child of node ${i} lies to its right, so its size is already **final**. We pass ${x} up to node ${p}.`, `Solmun ${i} kaikki lapset ovat sen oikealla puolella, joten sen koko on nyt **valmis**. Luku ${x} siirtyy solmuun ${p}.`))
+            || (i === 1 && kids[i].length ? t(`Node 1 has already accumulated its children's sizes, so it passes **${x}** to the root.`, `Solmu 1 on jo saanut lastensa koot, joten se antaa juurelle luvun **${x}**.`) : null))
+          : i === 1 ? t(`Starting from node 1, its size is still ${x}—that's all the root ever receives from it.`, `Tämä silmukka alkaa solmusta 1. Sen koko on vielä ${x}, ja tämä ${x} siirtyy juureen.`)
+            : late && once("late", t(`Node ${i} passes its size to node ${p}, but node ${p} has already propagated its own size—so for the root, this arrives **too late**.`, `Solmun ${i} koko siirtyy solmuun ${p}, mutta solmu ${p} on jo antanut oman kokonsa eteenpäin. Juuren kannalta tämä tulee **liian myöhään**.`));
         step(cap || null, { i, had, late });
         passed.push(i);
       }
       const wrong = range(N).filter((v) => S[v] !== below(v).length);
-      step(from ? t(`Now every node has the size of its own subtree, and the root has **${S[0]}**. You can click on a number in \`parent\` to give the node another parent.`, `Nyt jokaisella solmulla on oman alipuunsa koko, joten juurella on **${S[0]}**. Kun klikkaat listan \`parent\` lukua, solmu saa toisen vanhemman.`)
-        : wrong.length ? t(`In this direction, a node passes on its size before its own children have been added. The root ends up with ${S[0]}, although the tree has **${N}** nodes.`, `Tässä suunnassa solmu antaa kokonsa eteenpäin ennen kuin sen omat lapset ovat ehtineet mukaan. Juuren koko on ${S[0]}, mutta puussa on **${N}** solmua.`)
-          : t("Here even this direction gives the right result, since only the root has children.", "Tässä puussa myös tämä suunta antaa oikean tuloksen, koska vain juurella on lapsia."), { end: true, wrong, passed: range(N), code: ["end"], hold: 5, paper: true });
+      step(from ? t(`Every node now holds its exact subtree size, with **${S[0]}** at the root. Click any entry in \`parent\` to rewire the tree.`, `Nyt jokaisella solmulla on oman alipuunsa koko, joten juurella on **${S[0]}**. Kun klikkaat listan \`parent\` lukua, solmu saa toisen vanhemman.`)
+        : wrong.length ? t(`Iterating forwards propagates sizes before children are counted. The root ends up with ${S[0]}, even though the tree has **${N}** nodes.`, `Tässä suunnassa solmu antaa kokonsa eteenpäin ennen kuin sen omat lapset ovat ehtineet mukaan. Juuren koko on ${S[0]}, mutta puussa on **${N}** solmua.`)
+          : t("Here even the forward pass happens to work, since only the root has children.", "Tässä puussa myös tämä suunta antaa oikean tuloksen, koska vain juurella on lapsia."), { end: true, wrong, passed: range(N), code: ["end"], hold: 5, paper: true });
       return F;
     }
 
@@ -521,11 +521,11 @@ def subtree_sizes(parent):
     const ordered = (list) => { const way = [0]; for (let v = 1; v < list.length; v++) { while (way.length && way[way.length - 1] !== list[v]) way.pop(); if (!way.length) return false; way.push(v); } return true; };
     function hang(v) {
       const can = range(v).filter((q) => ordered(parent.map((x, j) => (j === v ? q : x))));
-      if (can.length < 2) { player.touched = true; player.pause(); ui.setCaption(v === 1 ? t("Node 1 always comes directly below the root.", "Solmu 1 on aina heti juuren alapuolella.") : t(`Node ${v} can't have another parent. Otherwise the nodes would no longer be in the order of \`traverse\`.`, `Solmulla ${v} ei voi olla toista vanhempaa, koska silloin solmut eivät enää olisi läpikäynnin järjestyksessä.`)); return; }
+      if (can.length < 2) { player.touched = true; player.pause(); ui.setCaption(v === 1 ? t("Node 1 must always sit directly beneath the root.", "Solmu 1 on aina heti juuren alapuolella.") : t(`Node ${v} cannot be reparented without breaking preorder (\`traverse\` order).`, `Solmulla ${v} ei voi olla toista vanhempaa, koska silloin solmut eivät enää olisi läpikäynnin järjestyksessä.`)); return; }
       const q = can[(can.indexOf(parent[v]) + 1) % can.length];
       parent = parent.map((x, j) => (j === v ? q : x));
       const F = run(false), last = F[F.length - 1], plain = { ...last };
-      Object.assign(last, { fresh: v, cap: `${t(`Node ${v} is now a child of node ${q}.`, `Solmu ${v} on nyt solmun ${q} lapsi.`)} ${last.wrong.length ? t(`The loop from the beginning gives the root the size ${last.size[0]}, although the tree has **${N}** nodes.`, `Alusta alkava silmukka antaa juurelle koon ${last.size[0]}, mutta puussa on **${N}** solmua.`) : q ? t(`The subtree of node ${q} has the size **${last.size[q]}**.`, `Solmun ${q} alipuun koko on **${last.size[q]}**.`) : t(`The root still has the size **${last.size[0]}**.`, `Juuren koko on yhä **${last.size[0]}**.`)}` });
+      Object.assign(last, { fresh: v, cap: `${t(`Node ${v} is now a child of node ${q}.`, `Solmu ${v} on nyt solmun ${q} lapsi.`)} ${last.wrong.length ? t(`The forward loop leaves the root with size ${last.size[0]}, although the tree has **${N}** nodes.`, `Alusta alkava silmukka antaa juurelle koon ${last.size[0]}, mutta puussa on **${N}** solmua.`) : q ? t(`Node ${q}'s subtree now has size **${last.size[q]}**.`, `Solmun ${q} alipuun koko on **${last.size[q]}**.`) : t(`The root's subtree size remains **${last.size[0]}**.`, `Juuren koko on yhä **${last.size[0]}**.`)}` });
       swap(player, F);
       F[F.length - 1] = plain;
     }
@@ -537,24 +537,24 @@ def subtree_sizes(parent):
     const [TX, TW, LX, RX, RW] = phone ? [84, 82, 142, 214, 200] : [226, 124, 152, 392, 334];
     function deep(n) {
       const F = [], most = Math.max(...Object.values(limits()));
-      for (let k = 0; k <= 10; k++) { const went = Math.round((n * k) / 10); F.push({ n, went, open: Math.min(went, most), dead: went >= most, code: k ? ["loop", "add"] : ["size"], hold: k ? 0.24 : 1.2, cap: t(`This tree is a chain of ${comma(n)} nodes, in which each node has only one child.`, `Tässä puussa on ${comma(n)} solmua, ja jokaisella solmulla on vain yksi lapsi.`) }); }
+      for (let k = 0; k <= 10; k++) { const went = Math.round((n * k) / 10); F.push({ n, went, open: Math.min(went, most), dead: went >= most, code: k ? ["loop", "add"] : ["size"], hold: k ? 0.24 : 1.2, cap: t(`This tree is a chain of ${comma(n)} nodes, each with a single child.`, `Tässä puussa on ${comma(n)} solmua, ja jokaisella solmulla on vain yksi lapsi.`) }); }
       const last = F[F.length - 1];
-      Object.assign(last, { hold: 5, code: ["end"], cap: n === 10 ? t("At the lowest node, the recursive function has **10 open calls**, one for every node. The loop is a single call for the whole tree.", "Alimmassa solmussa rekursiivisella funktiolla on **10 kutsua kesken**, yksi jokaista solmua kohden. Silmukka on yksi kutsu koko puulle.")
-        : last.dead ? (inPython() ? t("After about 1,000 open calls, Python stops with a `RecursionError`. For the loop, the depth makes no difference.", "Kun noin 1 000 kutsua on kesken, Python lopettaa virheeseen `RecursionError`. Silmukka toimii samalla tavalla, oli puu kuinka syvä tahansa.") : t("A million open calls don't fit on the call stack, so the program **crashes**. For the loop, the depth makes no difference.", "Miljoona keskeneräistä kutsua ei mahdu kutsupinoon, ja ohjelma **kaatuu**. Silmukka toimii samalla tavalla, oli puu kuinka syvä tahansa."))
-          : n > 5e4 ? t(`With the preset \`debug\`, ${comma(n)} open calls are too many. With \`release\`, each of them needs less memory, so the program still works.`, `Asetuksella \`debug\` ${comma(n)} keskeneräistä kutsua on liikaa. Asetuksella \`release\` jokainen kutsu tarvitsee vähemmän muistia, joten ohjelma toimii vielä.`)
-            : t(`For ${comma(n)} open calls, there's still enough room on the call stack.`, `Kutsupinossa on vielä tilaa ${comma(n)} keskeneräiselle kutsulle.`) });
+      Object.assign(last, { hold: 5, code: ["end"], cap: n === 10 ? t("At the deepest leaf, recursion holds **10 open stack frames**—one per node. The flat loop uses a single frame for the whole tree.", "Alimmassa solmussa rekursiivisella funktiolla on **10 kutsua kesken**, yksi jokaista solmua kohden. Silmukka on yksi kutsu koko puulle.")
+        : last.dead ? (inPython() ? t("Around 1,000 open frames, Python raises `RecursionError`. For the flat loop, tree depth makes no difference.", "Kun noin 1 000 kutsua on kesken, Python lopettaa virheeseen `RecursionError`. Silmukka toimii samalla tavalla, oli puu kuinka syvä tahansa.") : t("One million open frames overflow the call stack and **crash** the program. The flat loop handles any depth in O(1) stack space.", "Miljoona keskeneräistä kutsua ei mahdu kutsupinoon, ja ohjelma **kaatuu**. Silmukka toimii samalla tavalla, oli puu kuinka syvä tahansa."))
+          : n > 5e4 ? t(`Under the \`debug\` build, ${comma(n)} frames overflow the stack. Under \`release\`, smaller stack frames let the program survive.`, `Asetuksella \`debug\` ${comma(n)} keskeneräistä kutsua on liikaa. Asetuksella \`release\` jokainen kutsu tarvitsee vähemmän muistia, joten ohjelma toimii vielä.`)
+            : t(`The call stack still has room for ${comma(n)} open frames.`, `Kutsupinossa on vielä tilaa ${comma(n)} keskeneräiselle kutsulle.`) });
       return F;
     }
     function drawDeep(f, instant) {
-      const { n, went, open, dead } = f, L = [], some = Math.min(n, 40), pitch = RW / some, few = some <= 10, here = Math.round((went / n) * some), tall = high(open), slices = Math.min(open, 40), each = tall / Math.max(1, slices), zone = high(Math.min(...Object.values(limits()))), calls = (c) => plural(c, t("open call", "kutsu kesken"), t("open calls", "kutsua kesken"));
-      for (const [name, c] of Object.entries(limits())) L.push({ k: `z-${name}`, t: "line", x: TX - TW / 2 - 10, y: GROUND - high(c), x2: TX + TW / 2 + 10, y2: GROUND - high(c), c: "is-bad is-dash" }, { k: `zn-${name}`, t: "text", x: phone ? LX : LX - 4, y: GROUND - high(c), s: phone ? (name === "python" ? t("limit", "raja") : name) : name === "python" ? t("limit of Python", "Pythonin raja") : t(`limit with ${name}`, `raja: ${name}`), a: phone ? "start" : "end", f: 12.5, c: `is-bad${phone && name !== "python" ? " is-code" : ""}` });
+      const { n, went, open, dead } = f, L = [], some = Math.min(n, 40), pitch = RW / some, few = some <= 10, here = Math.round((went / n) * some), tall = high(open), slices = Math.min(open, 40), each = tall / Math.max(1, slices), zone = high(Math.min(...Object.values(limits()))), calls = (c) => plural(c, t("open frame", "kutsu kesken"), t("open frames", "kutsua kesken"));
+      for (const [name, c] of Object.entries(limits())) L.push({ k: `z-${name}`, t: "line", x: TX - TW / 2 - 10, y: GROUND - high(c), x2: TX + TW / 2 + 10, y2: GROUND - high(c), c: "is-bad is-dash" }, { k: `zn-${name}`, t: "text", x: phone ? LX : LX - 4, y: GROUND - high(c), s: phone ? (name === "python" ? t("limit", "raja") : name) : name === "python" ? t("Python limit", "Pythonin raja") : t(`${name} limit`, `raja: ${name}`), a: phone ? "start" : "end", f: 12.5, c: `is-bad${phone && name !== "python" ? " is-code" : ""}` });
       L.push({ k: "g0", t: "line", x: TX - TW / 2 - 14, y: GROUND + 1, x2: TX + TW / 2 + 14, y2: GROUND + 1, c: "is-axis" });
       range(slices, (j) => {
         const y = GROUND - each * (j + 0.5), red = dead || GROUND - y > zone;
         L.push({ k: `t${j}`, t: "cell", x: TX, y, w: TW, h: Math.max(1.6, each - (few ? 2.5 : 1)), r: few ? 4 : 1, c: red ? "is-bad is-f" : "is-cur is-f", g: j === slices - 1 ? 0.2 : 0, start: [TX, GROUND - tall - 30] });
       });
       if (dead) L.push({ k: "crash", t: "text", x: TX, y: GROUND - tall - 17, s: inPython() ? "RecursionError" : t("crash", "kaatuu"), f: phone ? 14 : 17, c: `is-strong is-bad${inPython() ? " is-code" : ""}` });
-      for (const [k, x, name, c] of [["l", TX, t("with recursion", "rekursiolla"), open], ["r", RX + RW / 2, t("with the loop", "silmukalla"), 1]]) L.push({ k: `t${k}`, t: "text", x, y: GROUND + 24, s: name, f: phone ? 13 : 14.5 }, { k: `c${k}-${dead && c > 1}`, t: "text", x, y: GROUND + 47, s: dead && c > 1 ? (phone ? t("too many", "liikaa") : t(`too many for ${comma(n)} nodes`, `liikaa ${comma(n)} solmulle`)) : calls(c), f: phone ? 13 : 16, c: `is-strong ${dead && c > 1 ? "is-bad" : "is-cur"}` });
+      for (const [k, x, name, c] of [["l", TX, t("recursion", "rekursiolla"), open], ["r", RX + RW / 2, t("flat loop", "silmukalla"), 1]]) L.push({ k: `t${k}`, t: "text", x, y: GROUND + 24, s: name, f: phone ? 13 : 14.5 }, { k: `c${k}-${dead && c > 1}`, t: "text", x, y: GROUND + 47, s: dead && c > 1 ? (phone ? t("overflow", "liikaa") : t(`overflow at ${comma(n)}`, `liikaa ${comma(n)} solmulle`)) : calls(c), f: phone ? 13 : 16, c: `is-strong ${dead && c > 1 ? "is-bad" : "is-cur"}` });
       // The chain above its list `size`. The recursive function goes down, and the loop comes from the end.
       const x = (j) => RX + pitch * (j + 0.5), y = (j) => 50 + (188 * (j + 0.5)) / some, r = few ? (phone ? 7 : 11) : 2.6;
       L.push({ k: "chain", t: "line", x: x(0), y: y(0), x2: x(some - 1), y2: y(some - 1), c: "is-c7", o: 0.8 });
@@ -575,8 +575,8 @@ def subtree_sizes(parent):
     }
     player = film(fig, run(), 1000, draw);
     const X = tools(ui);
-    const way = X.toggle(t("The loop goes", "Silmukka kulkee"), [["end", t("from the end", "lopusta alkuun")], ["begin", t("from the beginning", "alusta loppuun")]], dir, (key) => { dir = key; replay(player, run(false)); });
-    const reset = X.button(t("The first tree", "Ensimmäinen puu"), () => { way.set(dir = "end"); parent = EXAMPLE.parent.slice(); swap(player, run(false)); });
+    const way = X.toggle(t("Direction", "Silmukka kulkee"), [["end", t("back to front", "lopusta alkuun")], ["begin", t("front to back", "alusta loppuun")]], dir, (key) => { dir = key; replay(player, run(false)); });
+    const reset = X.button(t("Reset tree", "Ensimmäinen puu"), () => { way.set(dir = "end"); parent = EXAMPLE.parent.slice(); swap(player, run(false)); });
     const slider = X.slider(t("Nodes", "Solmuja"), { min: 1, max: 6, value: size, format: (k) => comma(10 ** k) }, (k) => { size = k; if (view === "deep") swap(player, deep(10 ** k)); });
     function show() {
       ui.head.querySelector(".viz-title").textContent = TITLE[view];
@@ -614,7 +614,7 @@ def subtree_sizes(parent):
   /* The two solutions for n = 4, and what each queen can reach. In the second view, the reader puts queens on a board of
      their own, and next to it, all solutions are small boards. Those with the same queens stay bright. */
   function queens(fig) {
-    const TITLE = { two: t("The squares that a queen can reach", "Mitä ruutuja kuningatar uhkaa?"), own: t("The solutions that are still possible", "Mitkä ratkaisut ovat vielä mahdollisia?") };
+    const TITLE = { two: t("Squares attacked by a queen", "Mitä ruutuja kuningatar uhkaa?"), own: t("Remaining valid solutions", "Mitkä ratkaisut ovat vielä mahdollisia?") };
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = phone ? 252 : 376;
     let view = "two", n = 8, mine = [[0, 2], [2, 1]], player = null;
     const ui = V.frame(fig, { title: TITLE.two, tabs: [["two", t("Two solutions", "Kaksi ratkaisua")], ["own", t("Your own board", "Oma ruudukko")]], tab: view, onTab: (key) => { view = key; show(); player.touched = true; if (key === "two") swap(player, STEPS, 0); else swap(player, [{ own: true }]); } });
@@ -698,10 +698,10 @@ def subtree_sizes(parent):
     const PAIR = phone ? [[28, 14, 180, 4], [240, 14, 180, 4]] : [[104, 20, 292, 4], [482, 20, 292, 4]];
     const every = (m) => range(m * m, (i) => [Math.floor(i / m), i % m]), reach = (at, m) => every(m).filter((q) => String(q) !== String(at) && meets(at, q));
     const STEPS = [
-      { paper: true, hold: 3.8, cap: t("There are exactly **two ways** to place four queens on this board without any of them being able to reach another one.", "Neljä kuningatarta voi sijoittaa tälle ruudukolle täsmälleen **kahdella tavalla** niin, että ne eivät uhkaa toisiaan.") },
-      { see: [0, 0], hold: 3.8, cap: t("A queen can move any number of squares along a row, a column or a diagonal. The squares that this one can reach are **blue**.", "Kuningatar voi liikkua rivillä, sarakkeessa ja vinorivillä niin pitkälle kuin haluaa. Tämän kuningattaren uhkaamat ruudut ovat **sinisiä**.") },
-      ...[1, 2, 3].map((row) => ({ see: [0, row], hold: 1.6, cap: t("None of the other queens stands on a blue square.", "Sinisissä ruuduissa ei ole muita kuningattaria.") })),
-      { mirror: true, hold: 5, cap: t("The second way is the **mirror image** of the first one. You can point at any queen to see which squares it can reach.", "Toinen tapa on ensimmäisen **peilikuva**. Kun osoitat kuningatarta, näet ruudut, joita se uhkaa.") },
+      { paper: true, hold: 3.8, cap: t("There are exactly **two ways** to place four non-attacking queens on a 4 × 4 board.", "Neljä kuningatarta voi sijoittaa tälle ruudukolle täsmälleen **kahdella tavalla** niin, että ne eivät uhkaa toisiaan.") },
+      { see: [0, 0], hold: 3.8, cap: t("A queen attacks along its entire row, column and both diagonals—highlighted here in **blue**.", "Kuningatar voi liikkua rivillä, sarakkeessa ja vinorivillä niin pitkälle kuin haluaa. Tämän kuningattaren uhkaamat ruudut ovat **sinisiä**.") },
+      ...[1, 2, 3].map((row) => ({ see: [0, row], hold: 1.6, cap: t("No other queen occupies any attacked square.", "Sinisissä ruuduissa ei ole muita kuningattaria.") })),
+      { mirror: true, hold: 5, cap: t("The second solution is the **mirror image** of the first. Point at any queen to see the squares it attacks.", "Toinen tapa on ensimmäisen **peilikuva**. Kun osoitat kuningatarta, näet ruudut, joita se uhkaa.") },
     ];
     function drawTwo(f, instant) {
       const L = [], { see, mirror } = f, wait = (x) => (instant ? 0 : x);
@@ -790,29 +790,29 @@ def subtree_sizes(parent):
       L.push({ k: "sl", t: "text", x: bx + bw / 2, y: by + bh + (phone ? 14 : 24), s: t(`the ${all.length} solutions`, `kaikki ${all.length} ratkaisua`), f: phone ? 13 : 15 });
       dots.set({ x: X, y: Y, c: C, size: Z }, { time: 0.5, instant });
       board.draw(L, instant);
-      list([[t("queens", "kuningattaria"), t(`${k} of ${n}`, `${k}/${n}`), "is-cur"], [t("free squares", "vapaita ruutuja"), free.length], [t("solutions with these queens", "ratkaisuja, joissa ne ovat"), possible, possible ? "is-ok" : "is-bad"]]);
+      list([[t("queens", "kuningattaria"), t(`${k} of ${n}`, `${k}/${n}`), "is-cur"], [t("free squares", "vapaita ruutuja"), free.length], [t("matching solutions", "ratkaisuja, joissa ne ovat"), possible, possible ? "is-ok" : "is-bad"]]);
       ui.setCaption(tell(pairs, possible, all.length, done));
     }
     const NUMBERS = t("no one two three four five six seven eight nine", "nolla yksi kaksi kolme neljä viisi kuusi seitsemän kahdeksan yhdeksän").split(" "), first = (k) => (NUMBERS[k] ? NUMBERS[k][0].toUpperCase() + NUMBERS[k].slice(1) : String(k));      // for the beginning of a sentence
     function tell(pairs, possible, total, done) {
       const k = mine.length;
-      if (pairs.length > 1) return t(`${first(pairs.length)} pairs of queens can reach each other.`, `${first(pairs.length)} kuningatarparia uhkaa toisiaan.`);
+      if (pairs.length > 1) return t(`${first(pairs.length)} pairs of queens attack each other.`, `${first(pairs.length)} kuningatarparia uhkaa toisiaan.`);
       if (pairs.length) {
         const [[a, b], [c, d]] = pairs[0], rows = [Math.min(a, c), Math.max(a, c)];
-        return a === c ? t(`Two queens stand in row ${a}, so they can reach each other.`, `Rivillä ${a} on kaksi kuningatarta, joten ne uhkaavat toisiaan.`)
-          : b === d ? t(`The queens in the rows ${rows[0]} and ${rows[1]} stand in the same **column**, so they can reach each other.`, `Rivien ${rows[0]} ja ${rows[1]} kuningattaret ovat samassa **sarakkeessa**, joten ne uhkaavat toisiaan.`)
-            : t(`The queens in the rows ${rows[0]} and ${rows[1]} stand on the same **diagonal**, so they can reach each other.`, `Rivien ${rows[0]} ja ${rows[1]} kuningattaret ovat samalla **vinorivillä**, joten ne uhkaavat toisiaan.`);
+        return a === c ? t(`Two queens share row ${a}, so they attack each other.`, `Rivillä ${a} on kaksi kuningatarta, joten ne uhkaavat toisiaan.`)
+          : b === d ? t(`The queens in rows ${rows[0]} and ${rows[1]} share a **column**, so they attack each other.`, `Rivien ${rows[0]} ja ${rows[1]} kuningattaret ovat samassa **sarakkeessa**, joten ne uhkaavat toisiaan.`)
+            : t(`The queens in rows ${rows[0]} and ${rows[1]} share a **diagonal**, so they attack each other.`, `Rivien ${rows[0]} ja ${rows[1]} kuningattaret ovat samalla **vinorivillä**, joten ne uhkaavat toisiaan.`);
       }
-      if (!k) return t(`There are **${total}** ways to place ${n} queens on this board. You can click on a square to place the first one.`, `Tälle ruudukolle voi sijoittaa ${n} kuningatarta **${total}** eri tavalla. Ruudun klikkaus lisää kuningattaren.`);
-      if (done) return t(`All ${n} queens are on the board, and none of them can reach another one. This is one of the **${total} solutions**.`, `Kaikki ${n} kuningatarta ovat ruudukossa, eivätkä ne uhkaa toisiaan. Tämä on yksi **${total} ratkaisusta**.`);
-      if (!possible) return t("None of these queens can reach another one, and yet **no solution** contains all of them. From here, the board can't be finished.", "Nämä kuningattaret eivät uhkaa toisiaan, mutta **missään ratkaisussa** ei ole niitä kaikkia. Tästä ruudukkoa ei voi täydentää.");
-      return k === 1 ? t(`Of the ${total} solutions, **${possible}** ${possible > 1 ? "have" : "has"} a queen on this square.`, `Ruudukossa on yksi kuningatar. Ratkaisuja on ${total}, ja niistä **${possible}** sisältää tämän kuningattaren.`)
-        : t(`Of the ${total} solutions, **${possible}** ${possible > 1 ? "have" : "has"} ${k > 2 ? "all" : "both"} of these queens.`, `Ruudukossa on ${NUMBERS[k]} kuningatarta. Ratkaisuja on ${total}, ja niistä **${possible}** sisältää ne ${k > 2 ? "kaikki" : "molemmat"}.`);
+      if (!k) return t(`There are **${total}** ways to place ${n} non-attacking queens here. Click any square to place one.`, `Tälle ruudukolle voi sijoittaa ${n} kuningatarta **${total}** eri tavalla. Ruudun klikkaus lisää kuningattaren.`);
+      if (done) return t(`All ${n} queens are placed with no conflicts—one of the **${total} solutions**.`, `Kaikki ${n} kuningatarta ovat ruudukossa, eivätkä ne uhkaa toisiaan. Tämä on yksi **${total} ratkaisusta**.`);
+      if (!possible) return t("These queens don't attack one another, yet **no valid solution** extends this configuration.", "Nämä kuningattaret eivät uhkaa toisiaan, mutta **missään ratkaisussa** ei ole niitä kaikkia. Tästä ruudukkoa ei voi täydentää.");
+      return k === 1 ? t(`Of the ${total} solutions, **${possible}** ${possible > 1 ? "place" : "places"} a queen on this square.`, `Ruudukossa on yksi kuningatar. Ratkaisuja on ${total}, ja niistä **${possible}** sisältää tämän kuningattaren.`)
+        : t(`Of the ${total} solutions, **${possible}** ${possible > 1 ? "include" : "includes"} ${k > 2 ? "all" : "both"} of these queens.`, `Ruudukossa on ${NUMBERS[k]} kuningatarta. Ratkaisuja on ${total}, ja niistä **${possible}** sisältää ne ${k > 2 ? "kaikki" : "molemmat"}.`);
     }
 
     player = film(fig, STEPS, 1000, (f, instant) => (f.own ? drawOwn(instant) : drawTwo(f, instant)));
-    const T = tools(ui), size = T.slider(t("Size of the board", "Ruudukon koko"), { min: 4, max: 8, value: n, format: (v) => `${v} × ${v}` }, (v) => { n = v; mine = []; if (view === "own") swap(player, [{ own: true }]); });
-    const clear = T.button(t("Clear the board", "Tyhjennä ruudukko"), () => { mine = []; swap(player, [{ own: true }]); });
+    const T = tools(ui), size = T.slider(t("Board size", "Ruudukon koko"), { min: 4, max: 8, value: n, format: (v) => `${v} × ${v}` }, (v) => { n = v; mine = []; if (view === "own") swap(player, [{ own: true }]); });
+    const clear = T.button(t("Clear board", "Tyhjennä ruudukko"), () => { mine = []; swap(player, [{ own: true }]); });
     function show() {
       ui.head.querySelector(".viz-title").textContent = TITLE[view];
       size.el.hidden = clear.hidden = view !== "own";
@@ -828,7 +828,7 @@ def subtree_sizes(parent):
       }
     }
     show();
-    const point = (key) => { const [b, row] = key.slice(1).split("-").map(Number), at = TWO[b][row], c = reach(at, 4).length; player.touched = true; player.pause(); drawTwo({ see: [b, row], cap: t(`The queen in row ${at[0]} and column ${at[1]} can reach **${c} squares**. There's no other queen on any of them.`, `Rivin ${at[0]} ja sarakkeen ${at[1]} kuningatar uhkaa **${c} ruutua**, eikä niissä ole toista kuningatarta.`) }, false); };
+    const point = (key) => { const [b, row] = key.slice(1).split("-").map(Number), at = TWO[b][row], c = reach(at, 4).length; player.touched = true; player.pause(); drawTwo({ see: [b, row], cap: t(`The queen at row ${at[0]}, column ${at[1]} attacks **${c} squares**—none occupied by another queen.`, `Rivin ${at[0]} ja sarakkeen ${at[1]} kuningatar uhkaa **${c} ruutua**, eikä niissä ole toista kuningatarta.`) }, false); };
     pointed(board, player, (key) => { if (key[0] === "p") point(key); });
     board.pick((key) => {
       if (key[0] === "p") { point(key); return; }
@@ -846,7 +846,7 @@ def subtree_sizes(parent):
   function queensSearch(fig) {
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = 402, TALL = 506;
     let view = "tree", n = 8, player = null;
-    const ui = V.frame(fig, { title: t("The search for all solutions", "Miten haku löytää kaikki ratkaisut?"), split: true, tabs: [["tree", t("The whole tree", "Koko puu")], ["large", t("A larger board", "Suurempi ruudukko")]], tab: view, onTab: (key) => { view = key; show(); replay(player, key === "tree" ? small() : large()); } });
+    const ui = V.frame(fig, { title: t("Backtracking search for all solutions", "Miten haku löytää kaikki ratkaisut?"), split: true, tabs: [["tree", t("Full search tree", "Koko puu")], ["large", t("Larger board", "Suurempi ruudukko")]], tab: view, onTab: (key) => { view = key; show(); replay(player, key === "tree" ? small() : large()); } });
     const board = new Board(ui, W, H, { min: phone ? 340 : 640 }), list = facts(ui.stage), TREES = new Map(), treeOf = (m) => { if (!TREES.has(m)) TREES.set(m, searchTree(m)); return TREES.get(m); };
     const all = new Lines(board, [["var(--border-strong)", 0.7]]), seen = new Lines(board, [["var(--vz-c1)", 1.1], ["var(--vz-ok)", 1.8]], { fade: 0.004, light: 0 });
     const program = new Program(ui, {
@@ -884,18 +884,18 @@ for col in range(n):
     const spot = ({ id, columns }) => [PLACE[id], 36 + 84 * columns.length];
     function small() {
       const F = [], told = new Set(), once = (key, cap) => { if (told.has(key)) return null; told.add(key); return cap; };
-      const many = t("The search goes down as far as it can. Then it goes back to the last board on which there's still something to try.", "Haku etenee alaspäin niin kauan kuin mahdollista ja palaa sitten viimeiseen ruudukkoon, jossa on vielä jotain kokeiltavaa.");
-      F.push({ all: true, paper: true, hold: 4.6, cap: t("Every board has one queen more than the board above it. The search visits **17 boards** and finds two solutions.", "Jokaisessa ruudukossa on yksi kuningatar enemmän kuin sen yläpuolella. Haku käy läpi **17 ruudukkoa** ja löytää kaksi ratkaisua.") });
+      const many = t("The search descends as far as possible, then backtracks to the most recent board with untried columns.", "Haku etenee alaspäin niin kauan kuin mahdollista ja palaa sitten viimeiseen ruudukkoon, jossa on vielä jotain kokeiltavaa.");
+      F.push({ all: true, paper: true, hold: 4.6, cap: t("Each level adds one queen. Backtracking visits just **17 boards** and finds both solutions.", "Jokaisessa ruudukossa on yksi kuningatar enemmän kuin sen yläpuolella. Haku käy läpi **17 ruudukkoa** ja löytää kaksi ratkaisua.") });
       for (const b of FOUR) {
-        const k = b.columns.length, column = b.columns[k - 1], here = t(`There's now a queen in column ${column} of row ${k - 1}.`, `Rivillä ${k - 1} on nyt kuningatar sarakkeessa ${column}.`), next = b.kids.length ? FOUR[b.kids[0]].columns[k] : -1;
-        const own = !k ? t("The search starts with the empty board. In row 0, the first free column is 0.", "Haku alkaa tyhjästä ruudukosta. Rivillä 0 ensimmäinen vapaa sarake on 0.")
-          : k === 4 ? t("All four queens have found a place, so this is a **solution**. The search counts it and goes back.", "Kaikilla neljällä kuningattarella on paikka, joten tämä on **ratkaisu**. Haku laskee sen mukaan ja palaa takaisin.")
-            : next < 0 ? `${here} ${t(`In row ${k}, **no column** is free, so the search goes back.`, `Rivillä ${k} **mikään sarake** ei ole vapaa, joten haku palaa takaisin.`)}` : `${here} ${t(`In row ${k}, the first free column is ${next}.`, `Rivillä ${k} ensimmäinen vapaa sarake on ${next}.`)}`;
-        const cap = !k ? own : k === 4 ? once("solution", own) : next < 0 ? once("dead", own) : b.id === 1 ? t("In the first row, the search takes column 0. In the next row, the columns 0 and 1 are **red**, since this queen can reach them.", "Ensimmäisellä rivillä haku valitsee sarakkeen 0. Seuraavalla rivillä sarakkeet 0 ja 1 ovat **punaisia**, koska tämä kuningatar uhkaa niitä.") : null;
+        const k = b.columns.length, column = b.columns[k - 1], here = t(`Placed a queen in row ${k - 1}, column ${column}.`, `Rivillä ${k - 1} on nyt kuningatar sarakkeessa ${column}.`), next = b.kids.length ? FOUR[b.kids[0]].columns[k] : -1;
+        const own = !k ? t("The search starts from the empty board. In row 0, column 0 is free.", "Haku alkaa tyhjästä ruudukosta. Rivillä 0 ensimmäinen vapaa sarake on 0.")
+          : k === 4 ? t("All four queens are placed—a valid **solution**. We count it and backtrack.", "Kaikilla neljällä kuningattarella on paikka, joten tämä on **ratkaisu**. Haku laskee sen mukaan ja palaa takaisin.")
+            : next < 0 ? `${here} ${t(`In row ${k}, **no column** is free, so the search backtracks.`, `Rivillä ${k} **mikään sarake** ei ole vapaa, joten haku palaa takaisin.`)}` : `${here} ${t(`In row ${k}, the first free column is ${next}.`, `Rivillä ${k} ensimmäinen vapaa sarake on ${next}.`)}`;
+        const cap = !k ? own : k === 4 ? once("solution", own) : next < 0 ? once("dead", own) : b.id === 1 ? t("Row 0 takes column 0. In row 1, columns 0 and 1 are **pruned** (red) because the first queen attacks them.", "Ensimmäisellä rivillä haku valitsee sarakkeen 0. Seuraavalla rivillä sarakkeet 0 ja 1 ovat **punaisia**, koska tämä kuningatar uhkaa niitä.") : null;
         F.push({ id: b.id, own: cap ? null : own, cap: cap || many, hold: cap ? 3.8 : 1, code: b.id ? ["free", "push"] : [] });
-        if (b.id === 2) F.push({ id: 1, back: 2, cap: t("The search goes back to the board above, where column 3 is still free.", "Haku palaa yläpuolella olevaan ruudukkoon. Siellä sarake 3 on vielä vapaa."), hold: 3, code: ["pop"] });
+        if (b.id === 2) F.push({ id: 1, back: 2, cap: t("The search backtracks to the parent board, where column 3 remains free.", "Haku palaa yläpuolella olevaan ruudukkoon. Siellä sarake 3 on vielä vapaa."), hold: 3, code: ["pop"] });
       }
-      F.push({ all: true, end: true, hold: 5, cap: t("There are 4 · 4 · 4 · 4 = 256 ways to put one queen into each row. Because of the red ends, the search has visited only **17 boards**.", "Jokaiselle riville voi sijoittaa yhden kuningattaren 4 · 4 · 4 · 4 = 256 tavalla. Punaisten päiden ansiosta haku kävi läpi vain **17 ruudukkoa**.") });
+      F.push({ all: true, end: true, hold: 5, cap: t("There are 4 · 4 · 4 · 4 = 256 ways to put one queen in each row. Pruning conflicts cuts the search down to just **17 boards**.", "Jokaiselle riville voi sijoittaa yhden kuningattaren 4 · 4 · 4 · 4 = 256 tavalla. Punaisten päiden ansiosta haku kävi läpi vain **17 ruudukkoa**.") });
       return F;
     }
     function drawSmall(f, instant) {
@@ -910,7 +910,7 @@ for col in range(n):
         const until = !lit || whole ? 4 : now && !back ? (b.kids.length ? FOUR[b.kids[0]].columns[k] : 4) : now ? FOUR[back].columns[k] + 1 : FOUR[way[k + 1]].columns[k];
         b.dead.filter((c) => c < until).forEach((c, i) => L.push({ k: `d${b.id}-${c}l`, t: "line", x: slot(b, c), y: y + S / 2 + 2, x2: slot(b, c), y2: y + S / 2 + 9, c: "is-bad", o }, { k: `d${b.id}-${c}`, t: "dot", x: slot(b, c), y: y + S / 2 + 11, r: phone ? 3.2 : 3.6, c: "is-bad is-f", g: now ? 0.15 : 0, z: 0.4, o, delay: now && !instant ? 0.3 + 0.07 * i : 0 }));
         const grow = up ? { start: [...from, 8, 8], time: 0.35 } : {}, corner = [x - S / 2, y - S / 2];
-        L.push({ k: `b${b.id}`, t: "cell", x, y, w: S + 5, h: S + 5, r: 7, c: `is-pick ${win ? "is-ok" : lit ? "is-cur" : ""}`, g: now ? 0.3 : win ? 0.12 : 0, z: now ? 1 : 0.5, o, ...grow, say: k ? t(`board with queens in the columns ${b.columns.join(", ")}`, `ruudukko, jossa kuningattaret ovat sarakkeissa ${b.columns.join(", ")}`) : t("empty board", "tyhjä ruudukko") });
+        L.push({ k: `b${b.id}`, t: "cell", x, y, w: S + 5, h: S + 5, r: 7, c: `is-pick ${win ? "is-ok" : lit ? "is-cur" : ""}`, g: now ? 0.3 : win ? 0.12 : 0, z: now ? 1 : 0.5, o, ...grow, say: k ? t(`board with queens in columns ${b.columns.join(", ")}`, `ruudukko, jossa kuningattaret ovat sarakkeissa ${b.columns.join(", ")}`) : t("empty board", "tyhjä ruudukko") });
         L.push({ k: `g${b.id}`, t: "path", d: range(16).filter((i) => (Math.floor(i / 4) + i) % 2).map((i) => `M${corner[0] + CELL * (i % 4)} ${corner[1] + CELL * Math.floor(i / 4)}h${CELL}v${CELL}h${-CELL}Z`).join(""), c: "is-c7 is-fill", o: 1.2 * o, delay: instant ? 0 : up && now ? 0.25 : 0 });
         b.columns.forEach((c, row) => L.push({ k: `q${b.id}-${row}`, t: "dot", x: corner[0] + CELL * (c + 0.5), y: corner[1] + CELL * (row + 0.5), r: 0.34 * CELL, c: "is-c3 is-f", g: now && row === k - 1 ? 0.3 : 0.02, z: 0.9, o, ...(up ? { start: from, time: 0.35 } : {}) }));
       }
@@ -926,8 +926,8 @@ for col in range(n):
       const B = treeOf(n), N = B.length, F = [], ways = n ** n, first = B.findIndex((b) => b.columns.length === n), pick = new Set([...range(12), first, N - 1]), every = Math.ceil(N / 210);
       for (let i = 12; i < N; i += every) pick.add(i);
       const ids = [...pick].filter((i) => i < N).sort((a, b) => a - b), rest = Math.max(0.09, Math.min(0.3, 18 / ids.length));
-      ids.forEach((id, i) => F.push({ large: true, id, hold: id === first ? 3.4 : i ? (i < 12 ? 0.5 : rest) : 5, code: id ? ["free", "push"] : [], cap: !id ? t("The grey tree has a place for every way to put one queen into each row. As soon as two queens can reach each other, the search leaves out everything below.", "Harmaassa puussa on paikka jokaiselle tavalle sijoittaa joka riville yksi kuningatar. Haku jättää osan väliin heti, kun kaksi kuningatarta uhkaa toisiaan.") : id === first ? t(`After ${comma(first + 1)} boards, the search has found the first **solution**.`, `Haku on löytänyt ensimmäisen **ratkaisun** käytyään läpi ${comma(first + 1)} ruudukkoa.`) : t("The queens in the upper rows rarely move, whereas the ones below them move all the time.", "Ylimpien rivien kuningattaret siirtyvät harvoin ja alempien rivien kuningattaret usein.") }));
-      Object.assign(F[F.length - 1], { hold: 5, end: true, best: B.findLastIndex((b) => b.columns.length === n), code: [], cap: t(`There are ${comma(ways)} ways to put one queen into each row. The search has visited only **${comma(N)} boards**, leaving out the grey parts of the tree.`, `Jokaiselle riville voi sijoittaa yhden kuningattaren ${comma(ways)} tavalla. Haku kävi läpi vain **${comma(N)} ruudukkoa** ja jätti väliin puun harmaat osat.`) });
+      ids.forEach((id, i) => F.push({ large: true, id, hold: id === first ? 3.4 : i ? (i < 12 ? 0.5 : rest) : 5, code: id ? ["free", "push"] : [], cap: !id ? t("The grey tree represents every placement of one queen per row. Whenever two queens conflict, the entire subtree beneath is pruned.", "Harmaassa puussa on paikka jokaiselle tavalle sijoittaa joka riville yksi kuningatar. Haku jättää osan väliin heti, kun kaksi kuningatarta uhkaa toisiaan.") : id === first ? t(`After ${comma(first + 1)} boards, the search reaches its first **solution**.`, `Haku on löytänyt ensimmäisen **ratkaisun** käytyään läpi ${comma(first + 1)} ruudukkoa.`) : t("Queens in the top rows rarely move, while those lower down cycle rapidly.", "Ylimpien rivien kuningattaret siirtyvät harvoin ja alempien rivien kuningattaret usein.") }));
+      Object.assign(F[F.length - 1], { hold: 5, end: true, best: B.findLastIndex((b) => b.columns.length === n), code: [], cap: t(`Of ${comma(ways)} single-queen-per-row boards, backtracking visits only **${comma(N)}**, pruning away all the grey subtrees.`, `Jokaiselle riville voi sijoittaa yhden kuningattaren ${comma(ways)} tavalla. Haku kävi läpi vain **${comma(N)} ruudukkoa** ja jätti väliin puun harmaat osat.`) });
       // The upper levels of the tree of all boards, whose lower levels are so narrow that each of them is a straight line,
       // and the lines of the boards that the search visits.
       const E = [], ends = [], kind = [], from = [], to = [];
@@ -951,7 +951,7 @@ for col in range(n):
       wayTo(B, id).slice(1).forEach((j, i) => { if (end) return; const [x1, y1] = inTree(B[B[j].parent].columns, n), [x2, y2] = inTree(B[j].columns, n); L.push({ k: `w${i}`, t: "line", x: x1, y: y1, x2, y2, c: `${win ? "is-ok" : "is-cur"} is-bold`, g: 0.3 }); });
       if (!end) { const [a, c] = inTree(b.columns, n); L.push({ k: "now", t: "dot", x: a, y: c, r: 5, c: `${win ? "is-ok" : "is-cur"} is-f`, g: 0.3 }); }
       board.draw(L, instant);
-      list([[t("boards", "ruudukoita"), comma(id + 1)], [phone ? t("ways", "tapoja") : t("ways with one queen in each row", "tapoja, joissa joka rivillä on kuningatar"), comma(n ** n)], [t("solutions", "ratkaisuja"), solved(B, id, n), "is-ok"]]);
+      list([[t("boards", "ruudukoita"), comma(id + 1)], [phone ? t("placements", "tapoja") : t("one queen per row", "tapoja, joissa joka rivillä on kuningatar"), comma(n ** n)], [t("solutions", "ratkaisuja"), solved(B, id, n), "is-ok"]]);
     }
 
     function draw(f, instant) {
@@ -960,7 +960,7 @@ for col in range(n):
       ui.setCaption(f.own && player && !player.playing ? f.own : f.cap);
     }
     player = film(fig, small(), 1000, draw);
-    const size = tools(ui).slider(t("Size of the board", "Ruudukon koko"), { min: 5, max: 8, value: n, format: (v) => `${v} × ${v}` }, (v) => { n = v; if (view === "large") swap(player, large()); });
+    const size = tools(ui).slider(t("Board size", "Ruudukon koko"), { min: 5, max: 8, value: n, format: (v) => `${v} × ${v}` }, (v) => { n = v; if (view === "large") swap(player, large()); });
     function show() { size.el.hidden = view !== "large"; board.size(W, view === "large" && phone ? TALL : H); }
     show();
     board.pick((key) => { const id = +key.slice(1); player.touched = true; player.pause(); player.go(player.frames.findIndex((f) => f.id === id && f.back == null)); });
@@ -975,7 +975,7 @@ for col in range(n):
      side is complete. Then the values go up to the root. */
   V.register("expression-tree", (fig) => {
     const EXAMPLES = ["2 * (3 + 4) - 10 / 5", "10 - 4 - 3", "2 * 3 + 4", "2 * (3 + 4)"];
-    const ui = V.frame(fig, { title: t("From a formula to a tree", "Miten lausekkeesta tulee puu?") });
+    const ui = V.frame(fig, { title: t("Parsing an expression into a tree", "Miten lausekkeesta tulee puu?") });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, H = phone ? 366 : 410, MOST = phone ? 13 : 15, [LOW, CHAR, GAP, TALL, FONT] = phone ? [27, 9.6, 4, 36, 17] : [44, 12.5, 8, 44, 22], ROW = phone ? 30 : 36, TOP = phone ? 98 : 118;
     const board = new Board(ui, W, H, { min: phone ? 340 : 640 }), pool = new Pool(board, ["var(--vz-c5)"], { width: phone ? 54 : 78 });
     let player = null, P = null, fits = true;      // P is the formula on the stage. The text in the field can be too long for it.
@@ -1052,35 +1052,35 @@ for col in range(n):
     function run() {
       const { R, T, nodes, order, root, wrong } = P, F = [], have = new Set(), waits = [], values = new Set(), told = new Set();
       const once = (key, cap) => { if (told.has(key)) return null; told.add(key); return cap; };
-      const step = (cap, more) => F.push({ have: new Set(have), waits: waits.slice(), values: new Set(values), cap: cap || t("As the program reads on, the tree grows **from the bottom to the top**.", "Ohjelma lukee eteenpäin, ja puu kasvaa **alhaalta ylöspäin**."), hold: cap ? 3.2 : 1.1, ...more });
+      const step = (cap, more) => F.push({ have: new Set(have), waits: waits.slice(), values: new Set(values), cap: cap || t("As the parser advances, the tree takes shape **bottom up**.", "Ohjelma lukee eteenpäin, ja puu kasvaa **alhaalta ylöspäin**."), hold: cap ? 3.2 : 1.1, ...more });
       R.steps.forEach(({ type, at, left }, i) => {
         const s = T[at].s, next = R.steps[i + 1];
         if (type === "operator") waits.push(at);
         if (type === "number") have.add(at);
         if (type === "build") { waits.splice(waits.indexOf(at), 1); have.add(at); }
-        step(type === "number" ? once("number", t("The program reads the formula from left to right. Every number becomes a **leaf** of the tree.", "Ohjelma lukee lausekkeen vasemmalta oikealle. Luvusta tulee puun **lehti**."))
-          : type === "open" ? once("open", t("The part inside the parentheses is a formula of its own, which the program reads in the same way.", "Sulkeiden sisällä on oma lausekkeensa, ja ohjelma lukee sen samalla tavalla."))
-            : type === "close" ? once("close", next && next.type === "build" ? t(`The part inside the parentheses is complete. This gives the \`${T[next.at].s}\` both of its sides.`, `Sulkeiden sisällä oleva osa on valmis, joten nyt operaattorilla \`${T[next.at].s}\` on molemmat puolensa.`) : t("The part inside the parentheses is complete.", "Sulkeiden sisällä oleva osa on valmis."))
-              : type === "build" ? once("build", t(`Now both sides of the \`${s}\` are complete, so it becomes a node with two children.`, `Nyt operaattorin \`${s}\` molemmat puolet ovat valmiit, joten siitä tulee solmu, jolla on kaksi lasta.`))
-                : left ? once("left", t(`The part \`${part(left)}\` is complete and becomes the **left side** of the \`${s}\`.`, `Osa \`${part(left)}\` on valmis, ja siitä tulee operaattorin \`${s}\` **vasen puoli**.`)) : once("wait", t("An operator has to **wait** until its right side is complete.", "Operaattori joutuu **odottamaan**, kunnes sen oikea puoli on valmis.")), { now: type === "build" ? null : at, fresh: at });
+        step(type === "number" ? once("number", t("The parser scans left to right. Every number becomes a **leaf** of the tree.", "Ohjelma lukee lausekkeen vasemmalta oikealle. Luvusta tulee puun **lehti**."))
+          : type === "open" ? once("open", t("A parenthesised subexpression is parsed recursively as its own expression.", "Sulkeiden sisällä on oma lausekkeensa, ja ohjelma lukee sen samalla tavalla."))
+            : type === "close" ? once("close", next && next.type === "build" ? t(`The parenthesised subexpression is complete, supplying the right operand of \`${T[next.at].s}\`.`, `Sulkeiden sisällä oleva osa on valmis, joten nyt operaattorilla \`${T[next.at].s}\` on molemmat puolensa.`) : t("The parenthesised subexpression is complete.", "Sulkeiden sisällä oleva osa on valmis."))
+              : type === "build" ? once("build", t(`Both operands of \`${s}\` are ready, so it becomes an internal node with two children.`, `Nyt operaattorin \`${s}\` molemmat puolet ovat valmiit, joten siitä tulee solmu, jolla on kaksi lasta.`))
+                : left ? once("left", t(`Subexpression \`${part(left)}\` is complete and becomes the **left operand** of \`${s}\`.`, `Osa \`${part(left)}\` on valmis, ja siitä tulee operaattorin \`${s}\` **vasen puoli**.`)) : once("wait", t("An operator must **wait** until its right operand has been parsed.", "Operaattori joutuu **odottamaan**, kunnes sen oikea puoli on valmis.")), { now: type === "build" ? null : at, fresh: at });
       });
       if (wrong) { step(trouble(wrong), { end: true, hold: 5 }); return F; }
       order.forEach((v, i) => {
         values.add(v);
-        step(v === root ? t(`The root has the value of the whole formula: ${sentence(v)}.`, `Juurella on koko lausekkeen arvo: ${sentence(v)}.`) : i ? t(`For the next node, we get the value ${sentence(v)}.`, `Seuraavan solmun arvo on ${sentence(v)}.`) : t(`The value of a node depends only on its two children. Here it's ${sentence(v)}.`, `Solmun arvo riippuu vain sen kahdesta lapsesta. Tässä se on ${sentence(v)}.`), { calc: v, hold: i && v !== root ? 2.4 : 3.2 });
+        step(v === root ? t(`The root holds the value of the entire expression: ${sentence(v)}.`, `Juurella on koko lausekkeen arvo: ${sentence(v)}.`) : i ? t(`Evaluating the next node gives ${sentence(v)}.`, `Seuraavan solmun arvo on ${sentence(v)}.`) : t(`Each node's value depends only on its two children: here ${sentence(v)}.`, `Solmun arvo riippuu vain sen kahdesta lapsesta. Tässä se on ${sentence(v)}.`), { calc: v, hold: i && v !== root ? 2.4 : 3.2 });
       });
       const last = F[F.length - 1];
-      F.push({ ...last, now: null, fresh: null, calc: null, end: true, hold: 5, cap: Math.abs(nodes.get(root).value) < Infinity ? t(`The value of the formula is **${show(nodes.get(root).value)}**. You can point at any node to see which part of the text belongs to it.`, `Lausekkeen arvo on **${show(nodes.get(root).value)}**. Kun osoitat solmua, näet siihen kuuluvan osan tekstistä.`)
-        : t("Here something is divided by 0. In C++, this gives `inf` or `nan`, whereas in Python it's an error.", "Tässä jaetaan nollalla. C++:ssa tulos on `inf` tai `nan`, ja Pythonissa tästä tulee virhe.") });
+      F.push({ ...last, now: null, fresh: null, calc: null, end: true, hold: 5, cap: Math.abs(nodes.get(root).value) < Infinity ? t(`The expression evaluates to **${show(nodes.get(root).value)}**. Point at any node to highlight its source span.`, `Lausekkeen arvo on **${show(nodes.get(root).value)}**. Kun osoitat solmua, näet siihen kuuluvan osan tekstistä.`)
+        : t("Division by zero occurs here: C++ yields `inf` or `nan`, whereas Python raises an exception.", "Tässä jaetaan nollalla. C++:ssa tulos on `inf` tai `nan`, ja Pythonissa tästä tulee virhe.") });
       return F;
     }
     function trouble({ why, before }) {
-      if (!P.T.some((q) => q.s !== "?")) return t("The formula is empty. It can contain numbers, the operators `+`, `-`, `*` and `/`, and parentheses.", "Lauseke on tyhjä. Siinä voi olla lukuja, operaattorit `+`, `-`, `*` ja `/` sekä sulkeita.");
-      if (why === "number") return before ? t(`Before the \`${before}\`, a number is missing.`, `Merkin \`${before}\` edestä puuttuu luku.`) : t("At the end, a number is missing.", "Lopusta puuttuu luku.");
-      if (why === "operator") return t(`Before the \`${before}\`, an operator is missing.`, `Merkinnän \`${before}\` edestä puuttuu operaattori.`);
-      if (why === "close") return t("One opening parenthesis has no closing one.", "Yhdeltä alkavalta sulkeelta puuttuu loppuva sulje.");
-      if (why === "extra") return t("One closing parenthesis has no opening one.", "Yhdeltä loppuvalta sulkeelta puuttuu alkava sulje.");
-      return t(`This isn't a number: \`${before}\`.`, `Tämä ei ole luku: \`${before}\`.`);
+      if (!P.T.some((q) => q.s !== "?")) return t("The expression is empty. Enter numbers, operators `+`, `-`, `*`, `/`, and parentheses.", "Lauseke on tyhjä. Siinä voi olla lukuja, operaattorit `+`, `-`, `*` ja `/` sekä sulkeita.");
+      if (why === "number") return before ? t(`Missing operand before \`${before}\`.`, `Merkin \`${before}\` edestä puuttuu luku.`) : t("Missing operand at the end.", "Lopusta puuttuu luku.");
+      if (why === "operator") return t(`Missing operator before \`${before}\`.`, `Merkinnän \`${before}\` edestä puuttuu operaattori.`);
+      if (why === "close") return t("Unclosed opening parenthesis.", "Yhdeltä alkavalta sulkeelta puuttuu loppuva sulje.");
+      if (why === "extra") return t("Unmatched closing parenthesis.", "Yhdeltä loppuvalta sulkeelta puuttuu alkava sulje.");
+      return t(`Invalid number: \`${before}\`.`, `Tämä ei ole luku: \`${before}\`.`);
     }
 
     // The letter * is small and stands high in its line, so it's a larger text of its own in the middle of the shape.
@@ -1125,18 +1125,18 @@ for col in range(n):
       const q = P.nodes.get(v), last = player.frames[player.frames.length - 1], bad = P.wrong, leaf = !q.parts.length;
       player.touched = true;
       player.pause();
-      draw({ ...last, calc: null, own: v, cap: leaf && P.T[v].bad ? (q.s === "?" ? t("Here a number is missing.", "Tästä puuttuu luku.") : t(`This isn't a number: \`${q.s}\`.`, `Tämä ei ole luku: \`${q.s}\`.`)) : leaf ? t("Every number is a **leaf**, since it has no parts of its own.", "Jokainen luku on **lehti**, koska sillä ei ole omia osia.") : v === P.root && !bad ? t(`The root stands for the whole formula, whose value is **${show(q.value)}**.`, `Juuri vastaa koko lauseketta, ja sen arvo on **${show(q.value)}**.`) : bad ? t(`This subtree stands for the part \`${part(q.range)}\`.`, `Tämä alipuu vastaa osaa \`${part(q.range)}\`.`) : t(`This subtree stands for the part \`${part(q.range)}\`, whose value is **${show(q.value)}**.`, `Tämä alipuu vastaa osaa \`${part(q.range)}\`, ja sen arvo on **${show(q.value)}**.`) }, false);
+      draw({ ...last, calc: null, own: v, cap: leaf && P.T[v].bad ? (q.s === "?" ? t("Missing operand here.", "Tästä puuttuu luku.") : t(`Invalid number: \`${q.s}\`.`, `Tämä ei ole luku: \`${q.s}\`.`)) : leaf ? t("Every number is a **leaf**, with no subexpressions beneath it.", "Jokainen luku on **lehti**, koska sillä ei ole omia osia.") : v === P.root && !bad ? t(`The root represents the entire expression, evaluating to **${show(q.value)}**.`, `Juuri vastaa koko lauseketta, ja sen arvo on **${show(q.value)}**.`) : bad ? t(`This subtree represents \`${part(q.range)}\`.`, `Tämä alipuu vastaa osaa \`${part(q.range)}\`.`) : t(`This subtree represents \`${part(q.range)}\`, evaluating to **${show(q.value)}**.`, `Tämä alipuu vastaa osaa \`${part(q.range)}\`, ja sen arvo on **${show(q.value)}**.`) }, false);
     }
 
     P = plant(EXAMPLES[0]);
-    const first = () => { const F = run(), last = F[F.length - 1]; return [{ ...last, paper: true, hold: 4.6, cap: t(`The numbers are the leaves of the tree. At the root, we find the value of the whole formula: **${show(P.nodes.get(P.root).value)}**.`, `Luvut ovat puun lehdet, ja juurella on koko lausekkeen arvo: **${show(P.nodes.get(P.root).value)}**.`) }, ...F]; };
+    const first = () => { const F = run(), last = F[F.length - 1]; return [{ ...last, paper: true, hold: 4.6, cap: t(`Numbers form the leaves, and the root holds the expression's value: **${show(P.nodes.get(P.root).value)}**.`, `Luvut ovat puun lehdet, ja juurella on koko lausekkeen arvo: **${show(P.nodes.get(P.root).value)}**.`) }, ...F]; };
     player = film(fig, first(), 1000, draw);
     const X = tools(ui), clean = (v) => v.replace(/[×·]/g, "*").replace(/[÷:]/g, "/").replace(/[−–]/g, "-").replace(/,/g, ".").replace(/[^\d.+\-*/() ]/g, "");
-    const field = X.text(t("Formula", "Lauseke"), { value: EXAMPLES[0], max: 32, width: phone ? 14.5 : 15, clean }, (text) => {
+    const field = X.text(t("Expression", "Lauseke"), { value: EXAMPLES[0], max: 32, width: phone ? 14.5 : 15, clean }, (text) => {
       examples.set(EXAMPLES.includes(text) ? text : "");
       const many = (text.match(/[\d.]+|[-+*/()]/g) || []);
       fits = many.length <= MOST && many.every((q) => q.length < 7);
-      if (!fits) { player.touched = true; player.pause(); ui.setCaption(many.length > MOST ? t(`The figure has room for ${MOST} numbers, operators and parentheses.`, `Kuvaan mahtuu ${MOST} lukua, operaattoria ja suljetta.`) : t("This number is too long for the figure.", "Tämä luku on liian pitkä kuvaan.")); return; }
+      if (!fits) { player.touched = true; player.pause(); ui.setCaption(many.length > MOST ? t(`This figure fits up to ${MOST} tokens.`, `Kuvaan mahtuu ${MOST} lukua, operaattoria ja suljetta.`) : t("That number is too wide to display.", "Tämä luku on liian pitkä kuvaan.")); return; }
       P = plant(text);
       swap(player, run());
     });
@@ -1157,7 +1157,7 @@ for col in range(n):
     for (let v = N - 1; v >= 0; v--) subH[v] = kids[v].length ? 1 + Math.max(...kids[v].map((u) => subH[u])) : 0;
     let mode = "collect", player = null, picked = -1;
     const ui = V.frame(fig, {
-      title: t("Down as a parameter, up as a return value", "Mikä kulkee alas ja mikä palaa ylös?"), split: true,
+      title: t("Parameters going down, return values coming up", "Mikä kulkee alas ja mikä palaa ylös?"), split: true,
       tabs: [["collect", t("Collect depths", "Kerää syvyydet")], ["both", t("Down & up", "Alas ja ylös")]],
       tab: mode,
       onTab(k) { mode = k; picked = -1; program.show(k); replay(player, make()); },
@@ -1211,8 +1211,8 @@ def walk(node, depth):  §down
           code: mode === "collect" ? (v ? ["down", "push"] : ["push"]) : ["down"],
           hold: v === 0 ? 2.4 : 1.25,
           cap: v === 0
-            ? t("The call for the root gets the parameter `depth = 0`.", "Juurelle annetaan parametriksi `depth = 0`.")
-            : t(`On the way **down**, every step adds 1 to the parameter \`depth\`.`, `Siirryttäessä **alas** solmusta ${name[parent[v]]} solmuun ${name[v]} parametri kasvaa yhdellä: \`depth = ${depth[v]}\`.`),
+            ? t("The root call receives `depth = 0` as its parameter.", "Juurelle annetaan parametriksi `depth = 0`.")
+            : t(`Moving **down**, each recursive call increments the parameter \`depth\` by 1.`, `Siirryttäessä **alas** solmusta ${name[parent[v]]} solmuun ${name[v]} parametri kasvaa yhdellä: \`depth = ${depth[v]}\`.`),
         });
         for (const u of kids[v]) dfs(u);
         returned.push(v);
@@ -1221,8 +1221,8 @@ def walk(node, depth):  §down
             p: "up", v, to: parent[v], seen: seen.slice(), returned: returned.slice(), list: list.slice(),
             code: ["up"], hold: 1.2,
             cap: parent[v] >= 0
-              ? t(`On the way back **up**, every node returns the height of its subtree to its parent.`, `Solmu ${name[v]} palauttaa alipuunsa korkeuden **${subH[v]}** **ylös** vanhemmalle ${name[parent[v]]}.`)
-              : t(`From the results of its children, the root gets the height of the whole tree, which is **${height}**.`, `Juuri saa kaikki paluuarvot, ja puun korkeus on **${height}**.`),
+              ? t(`On the way back **up**, each node returns its subtree height to its parent.`, `Solmu ${name[v]} palauttaa alipuunsa korkeuden **${subH[v]}** **ylös** vanhemmalle ${name[parent[v]]}.`)
+              : t(`Combining its children's return values, the root computes the tree's height: **${height}**.`, `Juuri saa kaikki paluuarvot, ja puun korkeus on **${height}**.`),
           });
         }
       })(0);
@@ -1231,7 +1231,7 @@ def walk(node, depth):  §down
         F.push({
           p: "sort", v: -1, seen: seen.slice(), returned: returned.slice(), list: sorted,
           code: ["sort"], paper: true, hold: 4.5,
-          cap: t("Every call has added its depth to the same list `depths`, which is sorted at the end. You can click on any node to see its values.", "Kaikki kutsut lisäsivät samaan `depths`-listaan, ja järjestäminen antaa **`[0, 1, 1, 1, 2, 2, 2]`**. Klikkaa solmua tutkiaksesi sitä."),
+          cap: t("Every call appended its depth to the shared list `depths`, which we sort at the end. Click any node to inspect its values.", "Kaikki kutsut lisäsivät samaan `depths`-listaan, ja järjestäminen antaa **`[0, 1, 1, 1, 2, 2, 2]`**. Klikkaa solmua tutkiaksesi sitä."),
         });
       } else {
         F[F.length - 1].paper = true;
@@ -1291,7 +1291,7 @@ def walk(node, depth):  §down
       show(picked >= 0
         ? [[t("node", "solmu"), name[picked]], [t("depth ↓", "syvyys ↓"), depth[picked], "is-cur"], [t("height ↑", "korkeus ↑"), subH[picked]]]
         : [[t("visited", "käyty"), `${f.seen.length} / ${N}`], [t("max depth", "suurin syvyys"), height]]);
-      ui.setCaption(picked >= 0 ? t(`Node **${name[picked]}** gets the depth ${depth[picked]} from above and returns the height ${subH[picked]} to its parent.`, `Solmu **${name[picked]}** saa ylhäältä arvon **depth = ${depth[picked]}** ja palauttaa korkeuden **${subH[picked]}**.`) : f.cap);
+      ui.setCaption(picked >= 0 ? t(`Node **${name[picked]}** receives depth ${depth[picked]} from above and returns subtree height ${subH[picked]} to its parent.`, `Solmu **${name[picked]}** saa ylhäältä arvon **depth = ${depth[picked]}** ja palauttaa korkeuden **${subH[picked]}**.`) : f.cap);
     }
 
     player = film(fig, make(), 1000, (f, instant) => { picked = -1; draw(f, instant); });

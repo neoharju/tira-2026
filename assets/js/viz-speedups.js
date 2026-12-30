@@ -334,9 +334,9 @@
   const SEARCH = 0.86;                // the search has this part of the time, and the route comes after it
   const RACERS = {
     dijkstra: { name: ["Dijkstra"], run: (C, G, s, t) => astar(G.g, s, t, null) },
-    astar: { name: ["A*", "straight line"], full: "A* with the straight-line bound", run: (C, G, s, t) => astar(G.g, s, t, straight(C, G, t)) },
+    astar: { name: ["A*", "straight line"], full: "A* with straight-line bound", run: (C, G, s, t) => astar(G.g, s, t, straight(C, G, t)) },
     alt: { name: ["ALT", "8 landmarks"], run: (C, G, s, t) => astar(G.g, s, t, triangle(landmarks(C, G, 8), t)) },
-    bidir: { name: ["Dijkstra", "from both ends"], run: (C, G, s, t) => bidirectional(G.g, G.rev, s, t) },
+    bidir: { name: ["Bidirectional", "Dijkstra"], run: (C, G, s, t) => bidirectional(G.g, G.rev, s, t) },
     ch: { name: ["Contraction hierarchy"], run: (C, G, s, t) => (HIGH.result ? upwards(HIGH.result, s, t) : { order: [], side: [], parent: [], length: 0, path: [], meet: -1 }) },
   };
   const RACES = { intro: ["dijkstra", "astar"], all: ["dijkstra", "astar", "alt", "bidir"], ch: ["dijkstra", "ch"] };
@@ -398,7 +398,7 @@
     const keys = RACES[mode] || RACES.all, four = keys.length === 4, C = theCity(), W = 872, FRAMES = 52, high = keys.map((q) => q === "ch");
     let weights = mode === "intro" ? "len" : "time", G = C[weights], ready = !high[1] || !!HIGH.result, built = 0;
     let [s, t] = mode === "intro" ? [C.at(0.5, 0.45), C.at(0.95, 0.4)] : four ? [C.at(0.52, 0.47), C.at(0.05, 0.06)] : [C.at(0.06, 0.86), C.at(0.93, 0.13)];
-    const ui = frame(fig, { title: four ? "Four searches for the same route" : high[1] ? "The same route with and without a hierarchy" : "Two searches for the same route" });
+    const ui = frame(fig, { title: four ? "Four algorithms for the same route" : high[1] ? "Same route, with and without a hierarchy" : "Two searches for the same route" });
     const MW = four ? 300 : 424, k = MW / C.W, MH = C.H * k, top = four ? 4 : 34;
     const boxes = keys.map((_, i) => (four ? [i % 2 ? W / 2 + 7 : W / 2 - 7 - MW, top + (i >> 1) * (MH + 14), k] : [i ? W - MW : 0, top, k]));
     const board = new Board(ui, W, Math.round(top + (four ? 2 * MH + 14 : MH) + 4), { min: 640, grow: 1.12 });
@@ -414,16 +414,16 @@
     }
     const clock = (i) => (i / (FRAMES - 1)) * 1.12, caption = captions(ui);
     // The captions of chapter 20, which compares Dijkstra's algorithm with a query in the hierarchy.
-    const WAITS = "Your browser is still preparing the city for the second search.", RATE = "Both searches settle nodes at the same rate.", SHORT = "On such a short route, the hierarchy doesn't save us any work.";
-    const JUMPS = "jump over less important nodes until they ", meets = (d, how) => `The travel time is ${comma(d)} either way. In the hierarchy, the searches from s and t ${how}meet at the most important node of the route (ring).`;
-    const work = () => { const q = runs[1].order.length / runs[0].order.length; return `${RATE} ${q < 1 ? `In the hierarchy, however, there's ${q <= 0.1 ? "hardly anything" : "less"} to do.` : SHORT}`; };
+    const WAITS = "Your browser is still building the contraction hierarchy.", RATE = "Both searches settle nodes at the same rate.", SHORT = "On such a short route, the hierarchy saves no work.";
+    const JUMPS = "skip less important nodes until they ", meets = (d, how) => `Both find a travel time of ${comma(d)}. In the hierarchy, the searches from s and t ${how}meet at the highest-ranked node on the route (ring).`;
+    const work = () => { const q = runs[1].order.length / runs[0].order.length; return `${RATE} ${q < 1 ? `In the hierarchy, however, ${q <= 0.1 ? "far fewer nodes need to be settled" : "fewer nodes need to be settled"}.` : SHORT}`; };
     const meeting = () => { const { order, side, parent } = runs[1]; return meets(runs[0].length, order.some((v, i) => { const u = parent[side[i]][v]; return u >= 0 && HIGH.result.middle.get(side[i] ? v * LOW + u : u * LOW + v) >= 0; }) ? JUMPS : ""); };
     if (high[1]) roomy(ui.caption)([WAITS, `${RATE} ${SHORT}`, meets(1760, JUMPS)]);
     function result() {
       const n = keys.map((_, i) => runs[i].order.length), times = (a, b) => (a / b < 20 ? (a / b).toFixed(1) : Math.round(a / b)), len = weights === "len", best = len ? "shortest" : "fastest";
-      if (four) return `All four searches find the ${best} route. ALT settles **${times(n[0], n[2])} times fewer nodes** than Dijkstra's algorithm, and the straight line ${times(n[0], n[1])} times fewer. Two searches from both ends meet at the ring.`;
+      if (four) return `All four searches find the ${best} route. ALT settles **${times(n[0], n[2])}× fewer nodes** than Dijkstra's algorithm, and straight-line A* settles ${times(n[0], n[1])}× fewer. Bidirectional Dijkstra meets at the ring.`;
       if (high[1]) return meeting();
-      return `Both searches find the ${best} route, but A* settles **${times(n[0], n[1])} times fewer nodes**. ${!len ? "The bound must assume that we can drive at highway speed everywhere, which makes it rather weak." : n[0] > 2.5 * n[1] ? "Many roads lead almost straight to the target, which makes the straight line a good bound." : "On this route, the roads make a detour that the straight line knows nothing about."}`;
+      return `Both searches find the ${best} route, while A* settles **${times(n[0], n[1])}× fewer nodes**. ${!len ? "Because the bound must assume highway speed everywhere, it is rather weak." : n[0] > 2.5 * n[1] ? "Many roads run nearly straight towards the target, making the straight-line bound tight." : "Here the roads detour around obstacles that the straight-line bound cannot see."}`;
     }
     function draw(_, i, instant) {
       const u = clock(i), before = clock(i - 1), list = [], count = (r, c) => Math.max(0, Math.min(r.order.length, Math.round((c / SEARCH) * N)));
@@ -434,15 +434,15 @@
         if (four) {
           const at = { x: left ? bx - 14 : bx + MW + 14, a: left ? "end" : "start" };
           list.push({ k: `n${j}`, t: "text", ...at, y: my - 27, s: name[0], c: "is-strong", f: 15 }, { k: `m${j}`, t: "text", ...at, y: my - 8, s: name[1] || "", f: 12 }, { ...number, ...at, y: my + 17, f: 20 }, { k: `u${j}`, t: "text", ...at, y: my + 37, s: "nodes", f: 12 });
-        } else if (high[j] && !ready) list.push({ k: `n${j}`, t: "text", x: bx + 4, y: 15, s: name[0], c: "is-strong", f: 14.5, a: "start" }, { k: "wait", t: "text", x: bx + MW - 4, y: 15, s: `${Math.floor((100 * built) / C.n)} % of the city prepared`, a: "end", f: 12 });
+        } else if (high[j] && !ready) list.push({ k: `n${j}`, t: "text", x: bx + 4, y: 15, s: name[0], c: "is-strong", f: 14.5, a: "start" }, { k: "wait", t: "text", x: bx + MW - 4, y: 15, s: `${Math.floor((100 * built) / C.n)}% prepared`, a: "end", f: 12 });
         else list.push({ k: `n${j}`, t: "text", x: bx + 4, y: 15, s: RACERS[keys[j]].full || name[0], c: "is-strong", f: 14.5, a: "start" }, { ...number, x: bx + MW - 50, y: 15, f: 17, a: "end" }, { k: `u${j}`, t: "text", x: bx + MW - 4, y: 15, s: "nodes", a: "end", f: 12 });
         if (over && r.side && r.meet >= 0) list.push({ k: `r${j}`, t: "dot", x: bx + C.x[r.meet] * k, y: by + C.y[r.meet] * k, r: four ? 9 : 11, c: "is-ok is-ring", z: 0, g: 0.4, start: [bx + C.x[r.meet] * k, by + C.y[r.meet] * k] });
-        for (const [q, v, tone] of [["s", s, "is-c5"], ["t", t, "is-c0"]]) list.push({ k: `${q}${j}`, t: "dot", x: bx + C.x[v] * k, y: by + C.y[v] * k, r: four ? 8.5 : 10, s: q, f: 12, c: `is-f is-grab ${tone}`, z: 0.8, g: 0.35, say: q === "s" ? "the start s" : "the target t" });
+        for (const [q, v, tone] of [["s", s, "is-c5"], ["t", t, "is-c0"]]) list.push({ k: `${q}${j}`, t: "dot", x: bx + C.x[v] * k, y: by + C.y[v] * k, r: four ? 8.5 : 10, s: q, f: 12, c: `is-f is-grab ${tone}`, z: 0.8, g: 0.35, say: q === "s" ? "start node s" : "target node t" });
       });
       board.draw(list, instant);
       caption(tell(i));
     }
-    const tell = (i) => (!ready ? WAITS : i === FRAMES - 1 ? result() : high[1] ? work() : four ? "All of the searches settle nodes at the same rate, which means that the one with the least work finishes first." : `${RATE} The one with less work therefore finishes first.`);
+    const tell = (i) => (!ready ? WAITS : i === FRAMES - 1 ? result() : high[1] ? work() : four ? "All four searches settle nodes at the same rate, so the one doing the least work finishes first." : `${RATE} The one doing less work therefore finishes first.`);
     solve();
     const player = new Player(fig, { frames: range(FRAMES), interval: 100, say: (f, i) => tell(i), apply: draw });
     const finish = () => player.go(FRAMES - 1, true);
@@ -477,7 +477,7 @@
   register("alt-bound", (fig) => {
     const C = theCity(), W = 872, H = 392, k = 0.955, box = [2, 4, k], RX = 652, BANDS = [0, 20, 40, 60, 80, 95, 100], SHADES = 32;
     let weights = "time", G = C[weights], count = 1, kind = "marks", view = "bound", s = C.at(0.06, 0.86), t = C.at(0.56, 0.34), fresh = -1;
-    const ui = frame(fig, { title: "The bound and the true distance" });
+    const ui = frame(fig, { title: "Lower bound vs. true distance" });
     const board = new Board(ui, W, H, { min: 660, grow: 1.12 });
     const roads = new Lines(board, GROUND.map(([c, w], i) => [i ? c : mix("var(--vz-c5)", 14), w])), wave = new Lines(board, TRACE, { fade: 0.03 });
     // The light of a node is the share of the true distance that its bound has: from grey to yellow.
@@ -518,11 +518,11 @@
       } else wave.set({ ends: [], kind: [], from: [], to: [] });
       const list = [];
       marks.forEach((l, i) => { if (kind === "marks") list.push({ k: `l${i}`, t: "cell", x: X_(l.v), y: Math.max(13, Math.min(H - 13, Y_(l.v))), w: 27, h: 19, r: 7, s: `L${i + 1}`, f: 11.5, c: "is-f is-c1", z: 0.7, g: i === fresh ? 1 : 0.12, start: [X_(l.v), Y_(l.v), 4, 4] }); });
-      list.push({ k: "s", t: "dot", x: X_(s), y: Y_(s), r: 10, s: "s", f: 12, c: "is-f is-grab is-c5", z: 0.8, g: 0.3, say: "the start s" }, { k: "t", t: "dot", x: X_(t), y: Y_(t), r: 10, s: "t", f: 12, c: "is-f is-grab is-c0", z: 0.8, g: 0.3, say: "the target t" });
+      list.push({ k: "s", t: "dot", x: X_(s), y: Y_(s), r: 10, s: "s", f: 12, c: "is-f is-grab is-c5", z: 0.8, g: 0.3, say: "start node s" }, { k: "t", t: "dot", x: X_(t), y: Y_(t), r: 10, s: "t", f: 12, c: "is-f is-grab is-c0", z: 0.8, g: 0.3, say: "target node t" });
       // The shares of the nodes on the right.
       const old = draw.last || { mean: 0, bands: [0, 0, 0, 0, 0, 0] }, move = instant ? {} : { time: 0.9, ease: "out" };
-      list.push({ k: "mean", t: "text", x: RX, y: 34, s: `${mean}\u202f%`, a: "start", c: "is-num", f: 32, ...(instant ? {} : { from: old.mean, time: 0.9, ease: "out" }) }, { k: "m1", t: "text", x: RX, y: 63, s: `of the true ${weights === "time" ? "travel time" : "distance"},`, a: "start", f: 12.5 }, { k: "m2", t: "text", x: RX, y: 80, s: "on average over all nodes", a: "start", f: 12.5 });
-      list.push({ k: "h1", t: "text", x: RX, y: 118, s: "bound / truth", a: "start", c: "is-strong", f: 12.5 }, { k: "h2", t: "text", x: W - 4, y: 118, s: "share of the nodes", a: "end", f: 11.5 });
+      list.push({ k: "mean", t: "text", x: RX, y: 34, s: `${mean}\u202f%`, a: "start", c: "is-num", f: 32, ...(instant ? {} : { from: old.mean, time: 0.9, ease: "out" }) }, { k: "m1", t: "text", x: RX, y: 63, s: `of the true ${weights === "time" ? "travel time" : "distance"},`, a: "start", f: 12.5 }, { k: "m2", t: "text", x: RX, y: 80, s: "averaged over all nodes", a: "start", f: 12.5 });
+      list.push({ k: "h1", t: "text", x: RX, y: 118, s: "bound / exact", a: "start", c: "is-strong", f: 12.5 }, { k: "h2", t: "text", x: W - 4, y: 118, s: "share of nodes", a: "end", f: 11.5 });
       bands.forEach((n, i) => {
         const y = 142 + (5 - i) * 24, p = (100 * n) / (C.n - 1), mid = (BANDS[i] + BANDS[i + 1]) / 200, w = Math.max(1.5, 1.08 * p);
         list.push({ k: `b${i}`, t: "text", x: RX + 62, y, s: `${BANDS[i]}–${BANDS[i + 1]}\u202f%`, a: "end", c: "is-code", f: 11.5 }, { k: `a${i}`, t: "area", x: RX + 70, y: y - 7, w, h: 14, r: 4, c: "bd-solid is-v", tone: palette[Math.floor(mid * SHADES)], ...move }, { k: `p${i}`, t: "text", x: RX + 77 + w, y, s: `${Math.round(p)}\u202f%`, a: "start", c: "is-num", f: 11.5, ...move });
@@ -536,9 +536,9 @@
       board.draw(list, instant);
       more.disabled = count >= 8 || kind === "line";
       const what = weights === "time" ? "travel time" : "distance", by = count === 1 ? "a single landmark" : `${count} landmarks`;
-      if (dim) ui.setCaption(`With ${kind === "line" ? "the straight line" : by}, A* settles **${comma(run.order.length)} nodes** on its way from s to t, compared to ${comma(all)} for Dijkstra's algorithm. Wherever the bound is weak, the search spreads out.`);
-      else ui.setCaption(kind === "line" ? `On average, the straight line gives us **${mean} %** of the true ${what}. ${weights === "time" ? "Since it must assume highway speed on every street, most of the map remains dark." : "It's a good bound where the roads lead straight to the target, and a weak one behind the lakes and the river."}`
-        : `With ${by}, we get **${mean} %** of the true ${what} on average. ${count === 1 ? "The bound is exact for nodes whose shortest way to L1 goes through t, and for those on the shortest way from L1 to t." : count < 8 ? `The new one, L${count}, is as far away from ${count === 2 ? "L1" : "the others"} as possible.` : "By now, almost every node has a landmark behind it or behind the target."}`);
+      if (dim) ui.setCaption(`With ${kind === "line" ? "the straight-line bound" : by}, A* settles **${comma(run.order.length)} nodes** from s to t, compared with ${comma(all)} for Dijkstra's algorithm. Wherever the bound is weak, the search spreads out.`);
+      else ui.setCaption(kind === "line" ? `On average, the straight-line bound captures **${mean}%** of the true ${what}. ${weights === "time" ? "Because it must assume highway speed on every street, most of the map stays dark." : "It is tight where roads run straight towards the target, and weak behind the lakes and river."}`
+        : `With ${by}, the bound averages **${mean}%** of the true ${what}. ${count === 1 ? "It is exact for nodes whose shortest path to L1 passes through t, and for nodes on a shortest path from L1 to t." : count < 8 ? `Each new landmark, here L${count}, is placed as far as possible from ${count === 2 ? "L1" : "the existing ones"}.` : "By now, almost every node has a landmark behind either it or the target."}`);
       fresh = -1;
     }
     let moved = 0;
@@ -546,11 +546,11 @@
     board.drag((key, x, y, phase) => { moved = performance.now(); if (phase !== "start") put(key, x, y); });
     board.svg.addEventListener("click", (e) => { const [x, y] = board.at(e); if (performance.now() - moved > 250 && x < box[0] + C.W * k) put("t", x, y); });
     const tool = tools(ui);
-    const more = tool.button("Add a landmark", () => { fresh = count++; draw(); }, "is-primary");
-    tool.button("Start again", () => { count = 1; fresh = 0; kind = "marks"; bound.set(kind); draw(); });
+    const more = tool.button("Add landmark", () => { fresh = count++; draw(); }, "is-primary");
+    tool.button("Reset", () => { count = 1; fresh = 0; kind = "marks"; bound.set(kind); draw(); });
     const bound = tool.toggle("Bound", [["marks", "landmarks"], ["line", "straight line"]], kind, (q) => { kind = q; draw(); });
     tool.toggle("Weights", [["time", "travel times"], ["len", "lengths"]], weights, (q) => { weights = q; G = C[q]; draw(); });
-    tool.toggle("Show", [["bound", "the bound"], ["search", "nodes that A* settles"]], view, (q) => { view = q; draw(); });
+    tool.toggle("Show", [["bound", "bound quality"], ["search", "A* search space"]], view, (q) => { view = q; draw(); });
     draw(true);
   });
 
@@ -559,7 +559,7 @@
     const C = theCity(), G = C.time, L = landmarks(C, G, 8), W = 872, H = 408, LX = 186, LW = 54, CW = 49, k = 0.375, box = [W - C.W * k - 2, 14, k], LINE = [W - C.W * k + 5, 228, 14.6];
     let v = C.at(0.252, 0.483), t = C.at(0.8, 0.22);
     const ROWS = { tf: [58, "t_from", "d(L, t)"], from: [90, "from", "load_si256"], a: [126, "a", "sub_epi32"], to: [168, "to", "load_si256"], tt: [200, "t_to", "d(t, L)"], b: [236, "b", "sub_epi32"], m: [282, "m", "max_epi32"], x4: [326, "x", "extracti128, max_epi32"], x2: [358, "x", "shuffle_epi32, max_epi32"], x1: [390, "x", "shuffle_epi32, max_epi32"] };
-    const ui = frame(fig, { title: "A lane for every landmark" });
+    const ui = frame(fig, { title: "One SIMD lane per landmark" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const roads = new Lines(board, GROUND.map(([c, w]) => [c, w * 0.8]));
     roads.set(ground(C, [box], true));
@@ -571,22 +571,22 @@
     }
     compute();
     const SAY = [
-      "The distances between the target t and the 8 landmarks are only loaded once per query. What we want now is the bound for a single node v.",
-      "A load of 256 bits brings us the distances from all 8 landmarks to v. They fill the first half of the cache line of v.",
-      "With one subtraction, we get the first bound, d(L, t) − d(L, v), for all of the landmarks at once. The negative ones tell us nothing.",
-      "The distances from v to the landmarks are in the second half of the same cache line, which makes this load cheap.",
-      "Another subtraction gives us the second bound, d(v, L) − d(t, L).",
-      "The larger of the two bounds remains in every lane. What we still need is the largest of these 8 numbers.",
-      "To find it, we fold the register: the upper four lanes are compared with the lower four, and the larger numbers remain.",
-      "A shuffle swaps the two halves and we take the maximum again. The pale lanes are only copies.",
+      "Distances between the target t and all 8 landmarks are loaded once per query. Now we compute the lower bound for a single node v.",
+      "A 256-bit load fetches the distances from all 8 landmarks to v, filling the first half of v's cache line.",
+      "One vector subtraction gives the first bound, d(L, t) − d(L, v), for all 8 landmarks at once. Negative values are uninformative.",
+      "The distances from v to the landmarks sit in the second half of the same cache line, so this load hits in cache.",
+      "A second subtraction gives the reverse bound, d(v, L) − d(t, L).",
+      "Each lane keeps the larger of its two bounds. Next we need the maximum across all 8 lanes.",
+      "We fold the register horizontally, taking the lane-wise maximum of the upper and lower halves.",
+      "A shuffle swaps the remaining pairs and takes the maximum again; the faded lanes are redundant copies.",
     ];
-    const tell = (i) => SAY[i] || (Math.max(...D.m) < 0 ? `All of the bounds are negative and tell us nothing. This leaves us with **h(v) = 0**, although the true distance is ${comma(D.truth)}.` : `After the last fold, the largest bound is in lane 0. We get **h(v) = ${comma(D.h)}** from landmark L${D.best + 1}, while the true distance is ${comma(D.truth)}.`);
+    const tell = (i) => SAY[i] || (Math.max(...D.m) < 0 ? `All eight bounds are negative and uninformative, leaving **h(v) = 0** even though the true distance is ${comma(D.truth)}.` : `After the final fold, the maximum sits in lane 0: **h(v) = ${comma(D.h)}** from landmark L${D.best + 1}, against a true distance of ${comma(D.truth)}.`);
     const lane = (i) => LX + i * LW, X = (n) => box[0] + C.x[n] * k, Y = (n) => box[1] + C.y[n] * k;
     function draw(_, i, instant) {
       const list = [], end = i === 8, low = [D.best, D.best % 4, D.best % 2, 0];
       const name = (key, on) => { const [y, n, op] = ROWS[key]; list.push({ k: `n${key}`, t: "text", x: LX - 34, y: y - 6, s: n, a: "end", c: `is-code ${on ? "is-cur" : ""}`, f: 13 }, { k: `o${key}`, t: "text", x: LX - 34, y: y + 8, s: op, a: "end", c: "is-tick", f: 10 }); };
       const cell = (key, j, val, c, more = {}) => list.push({ k: `${key}${j}`, t: "cell", x: lane(j), y: ROWS[key][0], w: CW, h: 27, r: 7, s: val < 0 ? `−${-val}` : val, f: 12.5, c: `is-mono ${c}`, z: 0.2, g: 0, ...more });
-      list.push({ k: "line", t: "text", x: LINE[0] - 7, y: LINE[1] - 24, s: "the cache line of v", a: "start", c: "is-strong", f: 12 }, { k: "bytes", t: "text", x: W - 4, y: LINE[1] - 24, s: "64 bytes", a: "end", f: 11.5 });
+      list.push({ k: "line", t: "text", x: LINE[0] - 7, y: LINE[1] - 24, s: "cache line of v", a: "start", c: "is-strong", f: 12 }, { k: "bytes", t: "text", x: W - 4, y: LINE[1] - 24, s: "64 bytes", a: "end", f: 11.5 });
       for (let j = 0; j < 16; j++) { const half = j >> 3, on = i === 1 + 2 * half; list.push({ k: `c${j}`, t: "area", x: LINE[0] - 7 + j * LINE[2], y: LINE[1] - 9, w: LINE[2] - 2.2, h: 18, r: 3.5, c: `${on ? "bd-solid" : "bd-flat"} is-c5`, o: on ? 1 : i > 2 * half + 1 ? 0.75 : 0.5 }); }
       list.push({ k: "h0", t: "text", x: LINE[0] - 7 + 4 * LINE[2], y: LINE[1] + 23, s: "from: d(L, v)", f: 11.5, c: i === 1 ? "is-cur" : "" }, { k: "h1", t: "text", x: LINE[0] - 7 + 12 * LINE[2], y: LINE[1] + 23, s: "to: d(v, L)", f: 11.5, c: i === 3 ? "is-cur" : "" });
       L.forEach((l, j) => {
@@ -612,7 +612,7 @@
         });
       });
       for (const [key, at] of [["tf", 0], ["from", 1], ["a", 2], ["to", 3], ["tt", 0], ["b", 4], ["m", 5], ["x4", 6], ["x2", 7], ["x1", 8]]) if (i >= at) name(key, i === at);
-      list.push({ k: "v", t: "dot", x: X(v), y: Y(v), r: 8.5, s: "v", f: 11.5, c: "is-f is-c5 is-grab", z: 0.7, g: 0.3, say: "the node v" }, { k: "t", t: "dot", x: X(t), y: Y(t), r: 8.5, s: "t", f: 11.5, c: "is-f is-c0 is-grab", z: 0.7, g: 0.3, say: "the target t" });
+      list.push({ k: "v", t: "dot", x: X(v), y: Y(v), r: 8.5, s: "v", f: 11.5, c: "is-f is-c5 is-grab", z: 0.7, g: 0.3, say: "node v" }, { k: "t", t: "dot", x: X(t), y: Y(t), r: 8.5, s: "t", f: 11.5, c: "is-f is-c0 is-grab", z: 0.7, g: 0.3, say: "target node t" });
       if (end) list.push({ k: "h", t: "text", x: lane(4) - 14, y: ROWS.x1[0], s: `h(v) = ${comma(D.h)}`, a: "start", c: "is-strong is-ok", f: 15 }, { k: "tr", t: "text", x: lane(4) + 108, y: ROWS.x1[0] + 1, s: `d(v, t) = ${comma(D.truth)}`, a: "start", f: 13 });
       board.draw(list, instant);
       ui.setCaption(tell(i));
@@ -664,25 +664,25 @@ if (d < dist[v]) { dist[v] = d; heap.push(make_key(d + h(v), v)); }`;
     dist[s] = 0;
     put(s);
     const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what), nodes = (q) => `${q.length > 1 ? "nodes" : "node"} ${and(q)}`;
-    snap(star ? `A key is the sum of **g(v)**, the distance from the start (blue), and **h(v)**, a lower bound for the rest of the way (turquoise). At first, the heap only contains node ${s}.` : "With h(v) = 0 for all nodes, the key of a node is simply its distance from the start. This is Dijkstra's algorithm.", []);
+    snap(star ? `Each key is **g(v)**, the distance from the start (blue), plus **h(v)**, a lower bound to the target (turquoise). Initially the heap holds only node ${s}.` : "With h(v) = 0 everywhere, each key is simply the distance from the start: standard Dijkstra's algorithm.", []);
     while (heap.length) {
       const q = heap.shift(), u = q.v;
-      if (done[u]) { snap(`Node ${u} has already been settled. This is its old key, which we skip.`, [1, 2], { u, out: q }); continue; }
+      if (done[u]) { snap(`Node ${u} is already settled; we skip this stale heap entry.`, [1, 2], { u, out: q }); continue; }
       done[u] = 1;
       settled++;
       if (u === t) {
-        snap(star ? `Node ${t} is the target, and we can stop after only **${settled} nodes**. All of the remaining keys are larger, which rules out a shorter path through any of these nodes.` : `Node ${t} is the target, but by now all of the **${settled} nodes** have been settled. Without a bound, the search has looked at the whole map.`, [4], { u, out: q, path: chain(parent, t) });
+        snap(star ? `Node ${t} is the target, so we stop after settling just **${settled} nodes**. Every remaining key is larger, ruling out any shorter path.` : `Node ${t} is the target, but by now all **${settled} nodes** have been settled. Without a heuristic, the search explores the entire graph.`, [4], { u, out: q, path: chain(parent, t) });
         break;
       }
       const near = heap.some((k) => k.g < q.g && !done[k.v]);
-      snap(settled === 1 ? `Node ${u} has the only key and is settled.` : star && near && first("near") ? `Node ${u} has the smallest key, although some of the other nodes are closer to the start. Their bounds are larger because they're farther away from the target.`
-        : !star && first("blind") ? `Node ${u} is closest to the start and comes next. The algorithm has no way of knowing that this node leads away from the target.` : `Node ${u} has the smallest key and is settled.`, [1, 3], { u, out: q });
+      snap(settled === 1 ? `Node ${u} is the sole entry in the heap and is settled first.` : star && near && first("near") ? `Node ${u} has the smallest key even though other frontier nodes are closer to the start; their heuristics are larger because they lie further from the target.`
+        : !star && first("blind") ? `Node ${u} is closest to the start and is popped next; Dijkstra's algorithm cannot tell that it heads away from the target.` : `Node ${u} has the smallest key and is settled.`, [1, 3], { u, out: q });
       const fresh = [], better = [];
       for (let e = g.offset[u]; e < g.offset[u + 1]; e++) { const v = g.target[e], d = dist[u] + g.weight[e]; if (d < dist[v]) { (dist[v] < Infinity ? better : fresh).push(v); dist[v] = d; parent[v] = u; put(v); } }
       const all = [...fresh, ...better];
       const e = all.reduce((a, b) => (dist[b] + h[b] < dist[a] + h[a] ? b : a), all[0]);
-      snap(!all.length ? (first("none") ? `The roads of node ${u} don't give us a shorter way to any other node.` : `There's no shorter way through node ${u} either.`) : settled === 1 ? `We reach ${inWords(all.length)} other nodes, whose keys go into the heap.${star ? ` For node ${e}, the sum is ${dist[e]} + ${h[e]} = ${dist[e] + h[e]}.` : ""}`
-        : all.includes(t) ? "We've reached the target, but its distance isn't final until it comes out of the heap." : `From node ${u}, ${fresh.length ? `we reach ${nodes(fresh)}` : ""}${better.length ? `${fresh.length ? ", and " : ""}the way to ${nodes(better)} becomes shorter. The old key stays in the heap` : ""}.`, [6, 7], { u, news: all });
+      snap(!all.length ? (first("none") ? `None of the edges from node ${u} improve any distance.` : `No distances improve through node ${u} either.`) : settled === 1 ? `We reach ${inWords(all.length)} neighbours and push their keys onto the heap.${star ? ` For node ${e}, the key is ${dist[e]} + ${h[e]} = ${dist[e] + h[e]}.` : ""}`
+        : all.includes(t) ? "We have reached the target, but its distance is not final until it is popped from the heap." : `From node ${u}, ${fresh.length ? `we discover ${nodes(fresh)}` : ""}${better.length ? `${fresh.length ? ", and " : ""}we shorten the path to ${nodes(better)} (the stale key stays in the heap)` : ""}.`, [6, 7], { u, news: all });
     }
     return frames;
   }
@@ -691,7 +691,7 @@ if (d < dist[v]) { dist[v] = d; heap.push(make_key(d + h(v), v)); }`;
     const W = 872, H = 414, X = (v) => 46 + TOWN.pos[v][0] * 40.5, Y = (v) => 44 + TOWN.pos[v][1] * 58, BX = 612, UNIT = 7.9, TOP = 88, ROW = 32;
     const SIDE = [[0, -28], [0, 28], [-40, 0], [0, 28], [0, -28], [15, -27], [0, 28], [0, -28], [16, 27], [0, 28], [2, -28]];
     let mode = "astar";
-    const ui = frame(fig, { title: "From s = 2 to t = 10", split: true, tabs: [["dijkstra", "Dijkstra"], ["astar", "A*"]], tab: mode, onTab: (q) => { mode = q; player.setFrames(townSteps(mode === "astar" ? townBound() : new Array(11).fill(0))); player.play(); } });
+    const ui = frame(fig, { title: "A* vs. Dijkstra from s = 2 to t = 10", split: true, tabs: [["dijkstra", "Dijkstra"], ["astar", "A*"]], tab: mode, onTab: (q) => { mode = q; player.setFrames(townSteps(mode === "astar" ? townBound() : new Array(11).fill(0))); player.play(); } });
     const board = new Board(ui, W, H, { min: 700, grow: 1.12 }), code = new CodePanel(ui.side, ASTAR, "c++");
     function draw(f, i, instant) {
       const star = mode === "astar", h = star ? townBound() : null, list = [], path = f.path || [], onPath = (a, b) => path.some((v, j) => path[j + 1] === a && v === b);
@@ -708,7 +708,7 @@ if (d < dist[v]) { dist[v] = d; heap.push(make_key(d + h(v), v)); }`;
       });
       list.push({ k: "s", t: "text", x: X(TOWN.s) - 4, y: Y(TOWN.s) - 27, s: "s", c: "is-strong is-c5", f: 15 }, { k: "t", t: "text", x: X(TOWN.t) + 25, y: Y(TOWN.t), s: "t", c: "is-strong is-c0", f: 15 });
       // the heap, with the smallest key on top
-      list.push({ k: "name", t: "text", x: BX - 32, y: 20, s: "the heap", a: "start", c: "is-strong", f: 14 }, { k: "q1", t: "area", x: BX - 32, y: 40, w: 12, h: 12, r: 3.5, c: "bd-solid is-c5" }, { k: "q2", t: "text", x: BX - 14, y: 46, s: "g: distance from s", a: "start", f: 12 });
+      list.push({ k: "name", t: "text", x: BX - 32, y: 20, s: "heap", a: "start", c: "is-strong", f: 14 }, { k: "q1", t: "area", x: BX - 32, y: 40, w: 12, h: 12, r: 3.5, c: "bd-solid is-c5" }, { k: "q2", t: "text", x: BX - 14, y: 46, s: "g: distance from s", a: "start", f: 12 });
       if (star) list.push({ k: "q3", t: "area", x: BX + 118, y: 40, w: 12, h: 12, r: 3.5, c: "bd-solid is-c1" }, { k: "q4", t: "text", x: BX + 136, y: 46, s: "h: bound to t", a: "start", f: 12 });
       f.heap.forEach((q, r) => {
         const y = TOP + r * ROW, old = f.done[q.v] || q.g > f.dist[q.v], o = old ? 0.4 : 1, from = [X(q.v), Y(q.v), 6, 6], delay = f.news && f.news.includes(q.v) ? 0.12 * f.news.indexOf(q.v) : 0, more = { o, start: from, delay, time: 0.6, g: 0 };
@@ -754,14 +754,14 @@ if (d < dist[v]) { dist[v] = d; heap.push(make_key(d + h(v), v)); }`;
         const [at, q] = PLACE[`${a}-${b}`] || [0.5, a === 2 && b === 4 || a === 4 && b === 5 ? (Y(5) < Y(4) ? -13 : 12) : 12], [x, y] = beside(X(a), Y(a), X(b), Y(b), q, at);
         list.push({ k: `w${a}-${b}`, t: "text", x, y, s: cost < 0 ? `−${-cost}` : cost, c: `is-num ${tone}`, f: 13 });
       }
-      for (const v of back) list.push({ k: `v${v}`, t: "dot", x: X(v), y: Y(v), r: 14.5, s: v, f: 13, c: `is-grab ${v === s ? "is-f is-c5" : v === t ? "is-f is-c0" : v === last ? "is-cur" : ""}`, z: 0.5, g: v === last ? 0.5 : 0, say: `node ${v} with the height ${h[v]}` });
+      for (const v of back) list.push({ k: `v${v}`, t: "dot", x: X(v), y: Y(v), r: 14.5, s: v, f: 13, c: `is-grab ${v === s ? "is-f is-c5" : v === t ? "is-f is-c0" : v === last ? "is-cur" : ""}`, z: 0.5, g: v === last ? 0.5 : 0, say: `node ${v}, height ${h[v]}` });
       list.push({ k: "s", t: "text", x: X(s) - 24, y: Y(s) - 6, s: "s", c: "is-strong is-c5", f: 15 }, { k: "t", t: "text", x: X(t) + 24, y: Y(t), s: "t", c: "is-strong is-c0", f: 15 });
       board.draw(list, instant);
       const over = range(11).filter((v) => h[v] > truth[v]), route = walk(run.path), many = bad.length > 1;
-      if (last < 0 && view === "weights") ui.setCaption(`All of the nodes have the height h(v) = 0, and the numbers are simply the lengths of the roads. The shortest path is ${route}. You can drag the nodes up and down.`);
-      else if (last < 0 && view === "reduced") ui.setCaption("A road now costs its length minus its fall. Since no road falls by more than its length, h is **consistent**. On the shortest path, the costs add up to 24 − h(2) = 6.");
-      else if (!bad.length) ui.setCaption(`No road falls by more than its length, which makes h **consistent**. A* finds the shortest path ${route}.`);
-      else ui.setCaption(`${many ? `The **${bad.length} red roads** fall` : "The red road falls"} by more than ${many ? "their" : "its"} length, and h isn't consistent. ${over.length ? `Moreover, h(${over[0]}) is now larger than the true distance, ${truth[over[0]]}.` : "Even so, every h(v) is still a lower bound."} ${wrong ? `A* returns a path of length **${run.length}**, but the shortest one has the length 24.` : "The path of A* happens to be the shortest one, but we can't rely on it."}`);
+      if (last < 0 && view === "weights") ui.setCaption(`Every node has height h(v) = 0, so the edge labels are simply the original weights. The shortest path is ${route}. Drag any node vertically to change h(v).`);
+      else if (last < 0 && view === "reduced") ui.setCaption("Each edge now costs its original weight minus its drop in height. Because no edge drops by more than its weight, h is **consistent**. Along the shortest path, reduced costs sum to 24 − h(2) = 6.");
+      else if (!bad.length) ui.setCaption(`No edge drops by more than its weight, so h is **consistent**, and A* finds the shortest path ${route}.`);
+      else ui.setCaption(`${many ? `The **${bad.length} red edges** drop` : "The red edge drops"} by more than ${many ? "their weights" : "its weight"}, so h is inconsistent. ${over.length ? `In addition, h(${over[0]}) now exceeds the true distance of ${truth[over[0]]}.` : "Even so, every h(v) remains a valid lower bound."} ${wrong ? `A* returns a path of length **${run.length}** instead of the optimal 24.` : "A* still happens to return the shortest path here, but consistency is no longer guaranteed."}`);
     }
     board.drag((key, x, y, phase) => { const v = +key.slice(1), up = Math.max(0, Math.min(26, Math.floor((GY(v) - 18) / TALL), Math.round((GY(v) - y) / TALL))); if (phase === "start" && last === v) return; if (up === h[v] && last === v) return; last = v; if (phase !== "start") h[v] = up; draw(true); });
     draw(true);
@@ -787,17 +787,17 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     heap[0].push(0, s);
     heap[1].push(0, t);
     const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what);
-    snap(naive ? "The two searches take turns, one from s and the other one from t. The naive rule stops as soon as some node has been settled by both of them." : "The two searches take turns. We write top_f and top_b for the smallest keys in their heaps, and mu for the length of the shortest path that we've seen so far.", []);
+    snap(naive ? "The forward search from s and backward search from t alternate. The naive rule halts as soon as any node is settled by both searches." : "The forward and backward searches alternate. Here top_f and top_b are the minimum heap keys, and mu is the shortest complete path seen so far.", []);
     for (let dir = 0; heap[0].size && heap[1].size; dir ^= 1) {
       const sum = top(0) + top(1);
-      if (!naive && sum >= mu) { snap(`The smallest keys now add up to ${sum}, which is as much as mu. Since any other path would be at least as long, we can **stop**. The shortest path doesn't go through x at all.`, [1], { end: "ok" }); break; }
-      if (!naive && mu < Infinity) snap(first("check") ? `Can we stop now? The smallest keys add up to ${sum}, which is less than mu = ${mu}. There could still be a shorter path, and we go on.` : `The smallest keys add up to ${sum}, still less than mu = ${mu}. We go on.`, [1], { check: true });
+      if (!naive && sum >= mu) { snap(`The minimum heap keys now sum to ${sum} ≥ mu. Since no unseen path can be shorter, we **stop** — the shortest path avoids x altogether.`, [1], { end: "ok" }); break; }
+      if (!naive && mu < Infinity) snap(first("check") ? `Can we stop yet? The minimum keys sum to ${sum} < mu = ${mu}, so a shorter path may still exist and we continue.` : `The minimum keys sum to ${sum} < mu = ${mu}; we continue.`, [1], { check: true });
       const key = heap[dir].pop(), u = nodeOf(key), who = dir ? "backward" : "forward", old = mu;
       if (distOf(key) !== dist[dir][u]) continue;
       done[dir][u] = 1;
       if (naive && done[1 - dir][u]) {
         const d = dist[0][u] + dist[1][u];
-        snap(`Node ${name[u]} is the first one that both searches have settled. The naive rule stops here and answers **${d}**, although the path through a and b only has the length 16.`, [], { u, end: "bad", mu: d, path: [...chain(parent[0], u).reverse(), ...chain(parent[1], u).slice(1)] });
+        snap(`Node ${name[u]} is the first node settled by both searches. The naive rule stops and returns **${d}**, missing the path of length 16 through a and b.`, [], { u, end: "bad", mu: d, path: [...chain(parent[0], u).reverse(), ...chain(parent[1], u).slice(1)] });
         return frames;
       }
       let link = null;
@@ -808,8 +808,8 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       }
       if (naive) mu = Infinity, meet = null;
       const settles = `The ${who} search settles ${name[u]}`;
-      snap(naive ? (frames.length < 3 ? `${settles}.` : "So far, no node has been settled by both of the searches.") : !link ? (mu < Infinity ? `${settles}, but this doesn't lead to a shorter path.` : `${settles}. We haven't seen a path to t yet.`) : old === Infinity ? `${settles} and looks at the road to ${name[link[0]]}, which the other search has already reached. This gives us a first path of length ${link[1]} + ${link[2]} = ${mu}.`
-        : `${settles} and finds a shorter path through ${name[link[0]]}. It has the length ${link[1]} + ${link[2]} = ${mu}, which is the new value of mu.`, link && !naive ? [2, 4, 6] : [2, 4, 5], { u, dir, link: link && !naive ? [u, link[0]] : null });
+      snap(naive ? (frames.length < 3 ? `${settles}.` : "No node has yet been settled by both searches.") : !link ? (mu < Infinity ? `${settles}, without improving mu.` : `${settles}; no path to t has been found yet.`) : old === Infinity ? `${settles} and relaxes the edge to ${name[link[0]]}, already reached from the other side, yielding a first path of length ${link[1]} + ${link[2]} = ${mu}.`
+        : `${settles} and finds a shorter path via ${name[link[0]]} of length ${link[1]} + ${link[2]} = ${mu}, updating mu.`, link && !naive ? [2, 4, 6] : [2, 4, 5], { u, dir, link: link && !naive ? [u, link[0]] : null });
     }
     return frames;
   }
@@ -817,7 +817,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   register("bidir-steps", (fig) => {
     const W = 872, H = 402, P = ENDS.pos, UNIT = 34, TX = 98, TY = 336, FREE = 20;
     let mode = "rule";
-    const ui = frame(fig, { title: "The end of a bidirectional search", split: true, tabs: [["rule", "Stopping rule"], ["naive", "Naive rule"]], tab: mode, onTab: (q) => { mode = q; player.setFrames(endSteps(mode === "naive")); player.play(); } });
+    const ui = frame(fig, { title: "Stopping condition in bidirectional Dijkstra", split: true, tabs: [["rule", "Stopping rule"], ["naive", "Naive rule"]], tab: mode, onTab: (q) => { mode = q; player.setFrames(endSteps(mode === "naive")); player.play(); } });
     const board = new Board(ui, W, H, { min: 680, grow: 1.12 }), code = new CodePanel(ui.side, BOTH, "c++");
     function draw(f, i, instant) {
       const list = [], on = (a, b) => f.path && f.path.some((v, j) => j && ((f.path[j - 1] === a && v === b) || (f.path[j - 1] === b && v === a))), tone = f.end === "bad" ? "is-bad" : "is-ok";
@@ -838,11 +838,11 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
         if (a) list.push({ k: "fa", t: "cell", x: TX + (a * UNIT) / 2, y: TY, w: a * UNIT - 2, h: 24, r: 7, s: `top_f = ${a}`, f: 12.5, c: "is-f is-c5 is-mono", start: [TX, TY, 2, 24], time: 0.7, g: met ? 0.8 : 0.15 });
         if (b) list.push({ k: "fb", t: "cell", x: end - (b * UNIT) / 2, y: TY, w: b * UNIT - 2, h: 24, r: 7, s: `top_b = ${b}`, f: 12.5, c: "is-f is-c0 is-mono", start: [end, TY, 2, 24], time: 0.7, g: met ? 0.8 : 0.15 });
         list.push({ k: "l0", t: "text", x: TX - 10, y: TY, s: "s", c: "is-strong is-c5", f: 15, a: "end" }, { k: "l1", t: "text", x: end + 10, y: TY, s: "t", c: "is-strong is-c0", f: 15, a: "start", time: 0.7 });
-        list.push({ k: "mu", t: "text", x: TX + w / 2, y: TY + 36, s: known ? `mu = ${f.mu}` : "mu = ∞ (no path so far)", c: known ? "is-strong is-ok" : "", f: known ? 14.5 : 12.5, time: 0.7 });
+        list.push({ k: "mu", t: "text", x: TX + w / 2, y: TY + 36, s: known ? `mu = ${f.mu}` : "mu = ∞ (no path yet)", c: known ? "is-strong is-ok" : "", f: known ? 14.5 : 12.5, time: 0.7 });
         if (known && !f.end && a + b < f.mu) list.push({ k: "gap", t: "text", x: TX + ((a + f.mu - b) / 2) * UNIT, y: TY, s: `${f.mu - a - b} left`, f: 12, time: 0.7 });
       } else {
         const wrong = f.end === "bad";
-        list.push({ k: "u1", t: "text", x: TX, y: TY - 28, s: "answer of the naive rule", a: "start", f: 12.5 }, { k: "u2", t: "text", x: TX, y: TY + 24, s: "true length", a: "start", f: 12.5 });
+        list.push({ k: "u1", t: "text", x: TX, y: TY - 28, s: "naive rule result", a: "start", f: 12.5 }, { k: "u2", t: "text", x: TX, y: TY + 24, s: "shortest path", a: "start", f: 12.5 });
         list.push({ k: "track", t: "area", x: TX, y: TY - 16, w: 18 * UNIT, h: 24, r: 7, c: wrong ? "is-bad" : "is-dash" }, { k: "true", t: "area", x: TX, y: TY + 36, w: 16 * UNIT, h: 20, r: 6, c: "bd-solid is-ok", o: wrong ? 1 : 0.35 }, { k: "z2", t: "text", x: TX + 16 * UNIT + 10, y: TY + 46, s: "16", a: "start", c: "is-num is-ok", f: 14 });
         if (wrong) list.push({ k: "fa", t: "cell", x: TX + 4.5 * UNIT, y: TY - 4, w: 9 * UNIT - 2, h: 20, r: 6, s: "9", c: "is-f is-c5 is-mono", start: [TX, TY - 4, 2, 20], time: 0.7 }, { k: "fb", t: "cell", x: TX + 13.5 * UNIT, y: TY - 4, w: 9 * UNIT - 2, h: 20, r: 6, s: "9", c: "is-f is-c0 is-mono", start: [TX + 18 * UNIT, TY - 4, 2, 20], time: 0.7 }, { k: "z1", t: "text", x: TX + 18 * UNIT + 10, y: TY - 4, s: "18", a: "start", c: "is-num is-bad", f: 14 });
       }
@@ -874,7 +874,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     box.append(canvas);
     for (const k of ["a", "b"]) box.append((holds[k] = h("div", { class: "city-hold", tabindex: 0, role: "application" })));
     ui.stage.append(box, h("div", { class: "city-sum" }, ...lines), voice);
-    ui.setCaption("This is the distance you'd travel on a grid, moving only horizontally or vertically (like city blocks). You can drag A and B.");
+    ui.setCaption("Grid distance restricted to horizontal and vertical steps (like city blocks). Drag A or B to move them.");
 
     /* --- the formula */
     function write(moved) {
@@ -882,8 +882,8 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       const parts = window.katex ? [`d_{\\text{Manhattan}}(A, B) = ${bars("x", "x_2 - x_1")} + ${bars("y", "y_2 - y_1")}`, `= ${bars("x", `${bx} - ${ax}`)} + ${bars("y", `${by} - ${ay}`)} = ${is("x", dx)} + ${is("y", dy)} = ${dx + dy}`]
         : ["d(A, B) = |x₂ − x₁| + |y₂ − y₁|", `= |${bx} − ${ax}| + |${by} − ${ay}| = ${dx} + ${dy} = ${dx + dy}`];
       if (typeset) parts.forEach((t, i) => { if (lines[i].dataset.t === t) return; lines[i].dataset.t = t; if (window.katex) window.katex.render(t, lines[i], { throwOnError: false, strict: false, trust: (c) => c.command === "\\htmlClass" }); else lines[i].textContent = t; });
-      for (const k of ["a", "b"]) holds[k].setAttribute("aria-label", `${name[k]} ${pair(at[k])}. The arrow keys move it.`);
-      if (moved) voice.textContent = `${name[moved]} ${pair(at[moved])}. The distance is ${dx} + ${dy} = ${dx + dy}.`;
+      for (const k of ["a", "b"]) holds[k].setAttribute("aria-label", `${name[k]} ${pair(at[k])}. Use the arrow keys to move.`);
+      if (moved) voice.textContent = `${name[moved]} at ${pair(at[moved])}. Distance is ${dx} + ${dy} = ${dx + dy}.`;
     }
 
     /* --- the worker, or the flat map in the page */
@@ -1073,25 +1073,25 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
 
   register("ch-contract", (fig) => {
     const W = 872, H = 372, STEP = 26;
-    const ui = frame(fig, { title: "Contracting a small map" });
+    const ui = frame(fig, { title: "Contracting a small road network" });
     const caption = captions(ui), board = new Board(ui, W, H, { min: 700, grow: 1.12 });
     let order = SMALL.order.slice();                                   // the reader can change it
     // In the order of the chapter, several nodes share a caption. All other orders have a single one.
     const STORY = [
-      [[0, 10], "We can simply remove nodes 0 and 10 because the direct road between their neighbours (green) is shorter than the path through them (blue)."],
-      [[4, 6], "Removing nodes 4 and 6 leaves two gaps in the highway (yellow). Since any way around would be longer, we close the gaps with shortcuts (turquoise)."],
-      [[8], "Node 8 has three neighbours, giving us three pairs to check. The shortcut through node 4 (green) already takes care of one pair, but the other two need shortcuts of their own."],
-      [[9], "Although node 9 has three neighbours as well, we don't need any more shortcuts: the paths over the existing ones (green) are always shorter."],
-      [[1, 11, 2, 3, 7], "The rest is easy: by the time we get to the remaining nodes, they have only one neighbour left and no path can run through them."],
-      [[5], "Node 5 in the middle of the highway comes last and ends up at the top. Every edge on the right now leads from a less important node to a more important one."]];
-    const RULE = "If there's a path around the node (green) that isn't longer than the one through it (blue), we don't need a shortcut. Otherwise we add one (turquoise).";
-    const needs = (n) => { const all = n === 1 ? "one shortcut" : `${inWords(n)} shortcuts`; return n > 4 ? `Your order needs ${all}. The one in the chapter gets by with four.` : n === 4 ? `Your order needs ${all}, just like the one in the chapter.` : `Your order needs only ${all}. That's better than the one in the chapter, which needs four.`; };
+      [[0, 10], "Nodes 0 and 10 can be removed without shortcuts: the direct edge between their neighbours (green) is shorter than going through them (blue)."],
+      [[4, 6], "Contracting nodes 4 and 6 breaks the highway (yellow). Because every detour is longer, we preserve distances with shortcuts (turquoise)."],
+      [[8], "Node 8 has three neighbours, giving three pairs to test. The existing shortcut through node 4 (green) witnesses one pair, while the other two require new shortcuts."],
+      [[9], "Node 9 also has three neighbours, yet needs no new shortcuts: paths using existing shortcuts (green) are already shorter."],
+      [[1, 11, 2, 3, 7], "Each remaining node has only one neighbour left when its turn arrives, so no path can pass through it."],
+      [[5], "Node 5 in the middle of the highway is contracted last and sits at the top. Every edge on the right now leads strictly upwards in rank."]];
+    const RULE = "If a path avoiding the node (green) is no longer than the path through it (blue), no shortcut is needed; otherwise we add one (turquoise).";
+    const needs = (n) => { const all = n === 1 ? "one shortcut" : `${inWords(n)} shortcuts`; return n > 4 ? `Your ordering needs ${all}, compared with four for the chapter's ordering.` : n === 4 ? `Your ordering needs ${all}, matching the chapter's ordering.` : `Your ordering needs only ${all} — fewer than the four used in the chapter.`; };
     function steps() {
       const K = new Contraction(SMALL.g), frames = [], level = new Array(12).fill(-1), low = [];
       let made = 0;
       const snap = (say, more) => frames.push({ edges: rest(K), level: [...level], low: low.slice(), n: low.n || 0, made, say, ...more });
       const given = order.every((v, i) => v === SMALL.order[i]), about = (v) => (given ? STORY.find(([nodes]) => nodes.includes(v))[1] : RULE);
-      snap("On the right, the whole map still lies at the bottom. Whenever we contract a node, it stays behind while the rest of the map moves up.");
+      snap("On the right, the uncontracted graph starts at the bottom. Each contracted node stays at its rank while the remaining graph rises.");
       order.forEach((v, r) => {
         const add = [];
         for (const p of pairs(K, v)) {
@@ -1109,7 +1109,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     }
     function draw(f, i, instant) {
       const list = [], here = (v) => f.level[v] < 0, near = f.pair ? [f.pair.a, f.pair.b] : [], node = (v) => ({ c: v === f.v ? "is-f is-cur" : near.includes(v) ? "is-cur" : here(v) ? "" : "is-slot", g: v === f.v ? 0.8 : 0 });
-      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "the map from above", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "the map from the side", a: "start", c: "is-strong", f: 14 }, { k: "count", t: "text", x: 424, y: 14, s: plural(f.made, "shortcut"), a: "end", c: f.made ? "is-c1" : "", f: 13 });
+      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "map (top view)", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "hierarchy (side view)", a: "start", c: "is-strong", f: 14 }, { k: "count", t: "text", x: 424, y: 14, s: plural(f.made, "shortcut"), a: "end", c: f.made ? "is-c1" : "", f: 13 });
       const nodes = drawMap(list, { edges: f.edges, here, node, pick: true });
       if (f.way) f.way.forEach(([a, b, mid], j) => list.push(link(`y${j}`, onMap, a, b, mid, "is-c5 is-wide", { start: onMap(a), delay: 0.2 * j, time: 0.25, g: 0.4 })));
       if (f.other) f.other.forEach(([a, b, mid], j) => list.push(link(`z${j}`, onMap, a, b, mid, "is-ok is-wide", { start: onMap(a), delay: 0.5 + 0.16 * j, time: 0.2, g: 0.5 })));
@@ -1130,7 +1130,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       player.go(at);
       player.play();
     });
-    tools(ui).button("The order of the chapter", () => { order = SMALL.order.slice(); player.setFrames(steps()); player.play(); });
+    tools(ui).button("Chapter ordering", () => { order = SMALL.order.slice(); player.setFrames(steps()); player.play(); });
     roomy(ui.caption)([...STORY.map(([, text]) => text), RULE]);
     player.playWhenVisible();
   });
@@ -1153,7 +1153,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   }
   const above = (g, v) => range(g.offset[v + 1] - g.offset[v], (i) => [g.target[g.offset[v] + i], g.weight[g.offset[v] + i]]);
 
-  const meetAt = (n, v, gives) => `The two searches have settled ${inWords(n)} nodes when they meet at node ${v}. We add up the distances and get ${gives}.`, OPEN = "a first value for mu, but there may still be a shorter path";
+  const meetAt = (n, v, gives) => `After settling ${inWords(n)} nodes, the two searches meet at node ${v}, summing their distances to give ${gives}.`, OPEN = "an initial upper bound mu, though a shorter path may still exist";
   function climbSteps(s, t) {
     const { up, mid } = tower(), dist = [infinite(12), infinite(12)], parent = [nobody(12), nobody(12)], done = [new Uint8Array(12), new Uint8Array(12)], heap = [new Heap(), new Heap()], frames = [], WHO = ["forward", "backward"];
     let mu = Infinity, top = -1, settled = 0, stop = [false, false], say = "", met = "", found = "the shortest path";
@@ -1162,14 +1162,14 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     heap[0].push(0, s);
     heap[1].push(0, t);
     // The caption changes only when the two searches meet, when one of them stops, and after the search.
-    say = "The forward search (blue) and the backward search (orange) take turns. Both only go up and never look at the nodes below.";
+    say = "The forward search (blue) and backward search (orange) alternate, traversing only upward edges in the hierarchy.";
     snap();
     for (let dir = 0; heap[0].size || heap[1].size; dir ^= 1) {
       const q = heap[dir];
       if (!q.size) continue;
       if (distOf(q.top) >= mu) {
         q.a.length = 0;
-        say = stop[1 - dir] ? `Now we can stop the ${WHO[dir]} search as well, which means that mu is the length of the shortest path.` : `We can stop the ${WHO[dir]} search because all of its remaining nodes are at least mu away.`;
+        say = stop[1 - dir] ? `We now halt the ${WHO[dir]} search as well; mu is the shortest-path length.` : `We halt the ${WHO[dir]} search because every remaining node in its heap is at distance at least mu.`;
         stop[dir] = true;
         snap();
         continue;
@@ -1185,8 +1185,8 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       }
       for (const [v, w] of above(up, u)) { const d = dist[dir][u] + w; if (d < dist[dir][v]) { dist[dir][v] = d; parent[dir][v] = u; q.push(d, v); } }
       if (meet) {
-        say = met ? `The two searches meet again at node ${u}. This path is shorter, giving us a smaller value for mu.` : meetAt(settled, u, heap.some((h) => h.size && distOf(h.top) < mu) ? OPEN : "a first value for mu");
-        met = met || meetAt(settled, u, "mu, the length of the shortest path");
+        say = met ? `The searches meet again at node ${u}, finding a shorter path and lowering mu.` : meetAt(settled, u, heap.some((h) => h.size && distOf(h.top) < mu) ? OPEN : "an initial value for mu");
+        met = met || meetAt(settled, u, "mu, the shortest-path length");
       }
       snap({ u, dir, meet });
     }
@@ -1197,10 +1197,10 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     const jumps = path.slice(1).map((v, i) => mid(path[i], v)).filter((m) => m >= 0).sort((a, b) => a - b), n = jumps.length;      // on this map, never more than two
     const edges = ["", " One of its edges is a shortcut (turquoise).", " Two of its edges are shortcuts (turquoise)."][n], using = ["", ", using one shortcut (turquoise) on the way", ", using two shortcuts (turquoise) on the way"][n];
     say = path.length === 2 ? `In the hierarchy, ${found} is a single edge${n ? `: the shortcut from ${s} to ${t} (turquoise)` : ""}.`
-      : top === t ? `In the hierarchy, ${found} only climbs, because the target is its highest node.${edges}` : top === s ? `In the hierarchy, ${found} only descends, because the start is its highest node.${edges}`
-        : `In the hierarchy, ${found} climbs to node ${top} and then descends to the target${using}.`;
+      : top === t ? `In the hierarchy, ${found} only climbs, since the target is its highest-ranked node.${edges}` : top === s ? `In the hierarchy, ${found} only descends, since the start is its highest-ranked node.${edges}`
+        : `In the hierarchy, ${found} climbs to node ${top} and descends to the target${using}.`;
     snap({ path: path.slice() });
-    say = n ? `Replacing the ${n > 1 ? "shortcuts" : "shortcut"} by real roads brings back the ${n > 1 ? "valleys at nodes" : "valley at node"} ${and(jumps)}. The path is still exactly as long as before.` : `There are no shortcuts to replace: ${path.length > 2 ? "all edges of this path are" : "this edge is a"} real road${path.length > 2 ? "s" : ""}.`;
+    say = n ? `Unpacking the ${n > 1 ? "shortcuts" : "shortcut"} into original edges restores the ${n > 1 ? "valleys at nodes" : "valley at node"} ${and(jumps)} without changing the path length.` : `No shortcuts need unpacking: ${path.length > 2 ? "every edge on this path is an" : "this edge is an"} original road.`;
     for (;;) {
       const i = path.findIndex((v, j) => j + 1 < path.length && mid(v, path[j + 1]) >= 0);
       if (i < 0) break;
@@ -1215,7 +1215,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   register("ch-query", (fig) => {
     const W = 872, H = 384, STEP = 26, { level, low, mid } = tower();
     let s = 0, t = 11;
-    const ui = frame(fig, { title: "A query in the hierarchy" });
+    const ui = frame(fig, { title: "Querying a contraction hierarchy" });
     const caption = captions(ui), board = new Board(ui, W, H, { min: 700, grow: 1.12 });
     function draw(f, i, instant) {
       const list = [], tone = ["is-c5", "is-c0"], P = f.path, on = (v) => P && P.includes(v);
@@ -1223,7 +1223,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
         const a = f.done[0][v], b = f.done[1][v], ends = v === f.s ? "is-f is-c5" : v === f.t ? "is-f is-c0" : "";
         return { c: v === f.u ? `is-f ${P ? "is-ok" : tone[f.dir]}` : P ? (on(v) ? "is-f is-ok" : ends || "is-slot") : a && b ? "is-f is-c1" : a ? "is-f is-c5" : b ? "is-f is-c0" : ends, g: v === f.u ? 1 : 0 };
       };
-      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "the map", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "the hierarchy", a: "start", c: "is-strong", f: 14 });
+      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "road network", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "hierarchy", a: "start", c: "is-strong", f: 14 });
       const nodes = drawMap(list, { edges: SMALL.edges.map(([a, b, w]) => [a, b, w, -1]), here: () => true, node, pick: true });
       const S = drawSide(list, { edges: [], low, level, now: 0, step: STEP, top: 11, node: (v) => ({ ...node(v), c: `is-pick ${node(v).c}`, say: `node ${v} in the hierarchy` }) });
       if (!P) for (const d of [0, 1]) f.parent[d].forEach((p, v) => { if (p >= 0) list.push(link(`e${d}${p}-${v}`, S, p, v, mid(p, v), `is-wide ${tone[d]}`, { start: S(p), time: 0.5, o: f.done[d][v] ? 1 : 0.45 })); });
@@ -1243,7 +1243,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       if (!P) {
         const X = 144, U = 10;
         [0, 1].forEach((d) => {
-          const y = 322 + 26 * d, k = f.key[d], end = X + Math.max(0, k) * U + 8, word = f.stop[d] ? "stopped" : k < 0 ? "no nodes left" : `smallest key ${k}`, line = X + f.mu * U;
+          const y = 322 + 26 * d, k = f.key[d], end = X + Math.max(0, k) * U + 8, word = f.stop[d] ? "stopped" : k < 0 ? "exhausted" : `min key ${k}`, line = X + f.mu * U;
           list.push({ k: `kn${d}`, t: "text", x: X - 9, y, s: d ? "backward" : "forward", a: "end", c: tone[d], f: 12.5 }, { k: `kb${d}`, t: "area", x: X, y: y - 8, w: Math.max(2, (k < 0 ? 0 : k) * U), h: 16, r: 4, c: `bd-solid ${tone[d]}`, o: k < 0 ? 0 : 1, time: 0.5 }, { k: `kt${d}`, t: "text", x: line > end - 5 && line < end + 6.6 * word.length ? line + 8 : end, y, s: word, a: "start", f: 12, time: 0.5 });   // not across the line of mu
         });
         if (f.mu < Infinity) list.push({ k: "mu", t: "line", x: X + f.mu * U, y: 308, x2: X + f.mu * U, y2: 360, c: "is-ok is-bold is-dash" }, { k: "mut", t: "text", x: X + f.mu * U, y: 372, s: `mu = ${f.mu}`, c: "is-strong is-ok", f: 13 });
@@ -1254,7 +1254,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     const player = new Player(fig, { frames: climbSteps(s, t), interval: 2100, apply: draw });
     const run = () => { player.setFrames(climbSteps(s, t)); player.play(); };
     board.pick((key) => { const v = +key.slice(1); if (v === t) return; if (v === s) s = t; t = v; run(); });
-    tools(ui).button("Swap the start and the target", () => { [s, t] = [t, s]; run(); });
+    tools(ui).button("Swap start and target", () => { [s, t] = [t, s]; run(); });
     roomy(ui.caption)([meetAt(11, 10, OPEN)]);
     player.playWhenVisible();
   });
@@ -1268,28 +1268,28 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     rows.sort((a, b) => a - b);
     const D = SOURCES.map(() => new Array(8).fill(null)), frames = [];      // D[s][j]: [distance, the node k that gave it]
     const snap = (say, more) => frames.push({ D: D.map((r) => r.slice()), si: -1, k: -1, say, won: [], ...more });
-    snap("We've already run the backward searches and put the distances into the matrix B, one column per target. A dot (∞) means that the search didn't reach the node.");
+    snap("The backward searches have already populated matrix B, one column per target. A dot (∞) indicates an unreachable node.");
     SOURCES.forEach((v, si) => {
-      const F = space(v), others = "The searches from nodes 1 and 2 lead to the same two rows. Only the distances that we add are different.";
-      snap(si ? others : "Now we search from node 0 and reach five nodes, but only 3 and 5 have a row in B. We can forget about the others because no backward search ever gets there.", { si, F });
+      const F = space(v), others = "The searches from nodes 1 and 2 hit the same two rows of B; only the forward distances added to them change.";
+      snap(si ? others : "The forward search from node 0 reaches five nodes, but only 3 and 5 appear in B; the rest can be ignored since no backward search reaches them.", { si, F });
       for (const [k, d] of F.filter(([q]) => B.has(q))) {
         const won = [];
         B.get(k).forEach((b, j) => { if (b < Infinity && (!D[si][j] || d + b < D[si][j][0])) won.push(j); });
         const old = D[si].slice();
         for (const j of won) D[si][j] = [d + B.get(k)[j], k];
-        snap(si ? others : "We add the distances of nodes 3 and 5 to their rows, all eight entries at once. A sum enters the table D if it's smaller than what was there before.", { si, F, k, d, won, old });
+        snap(si ? others : "We add the forward distances to nodes 3 and 5 across their rows — all eight entries in parallel. A sum updates table D whenever it beats the current entry.", { si, F, k, d, won, old });
       }
     });
-    snap("Handling eight targets at a time, we've computed all 24 distances in only six steps. The distance from 0 to 11 (dark green) is the one that we already know from the query.", { end: true });
+    snap("Processing eight targets at once yields all 24 distances in six vector steps. The entry from 0 to 11 (dark green) matches our earlier query.", { end: true });
     readable(frames, 2400);
-    const ui = frame(fig, { title: "Filling a distance table" });
+    const ui = frame(fig, { title: "Computing a distance table" });
     const caption = captions(ui), board = new Board(ui, W, H, { min: 740, grow: 1.12 });
     const X = (j) => CX + j * CW, small = (v) => { const [x, y] = fromSide(v, level[v], 26, true); return [28 + (x - 492) * 0.77, 48 + (y - 66) * 0.76]; };
     const show = (b) => (b === Infinity ? "·" : b);
     function draw(f, i, instant) {
       const list = [], from = new Map(f.F || []), lit = (v) => from.has(v);
       // the hierarchy on the left, with the nodes that the search from the source reaches
-      list.push({ k: "n0", t: "text", x: 14, y: 14, s: f.si < 0 ? "the hierarchy" : `the search from ${SOURCES[f.si]}`, a: "start", c: "is-strong", f: 14 });
+      list.push({ k: "n0", t: "text", x: 14, y: 14, s: f.si < 0 ? "hierarchy" : `search from ${SOURCES[f.si]}`, a: "start", c: "is-strong", f: 14 });
       for (const [a, b, , m] of low) { const on = lit(a) && lit(b); list.push(link(`h${a}-${b}`, small, a, b, m, `${on ? "is-c5 is-bold" : ""}`, { o: on ? 0.9 : 0.55 })); }
       SMALL.pos.forEach((_, v) => { const [x, y] = small(v); list.push({ k: `s${v}`, t: "dot", x, y, r: 11, s: v, f: 11, c: v === f.k ? "is-f is-cur" : lit(v) ? "is-f is-c5" : TARGETS.includes(v) ? "is-c0" : "", o: f.si < 0 || lit(v) ? 1 : 0.55, g: v === f.k ? 0.9 : 0, z: 0.3 }); });
       (f.F || []).forEach(([k, d], j) => { const x = 28 + (j % 6) * 46, y = 306 + Math.floor(j / 6) * 48, has = B.has(k); list.push({ k: `F${f.si}-${k}`, t: "cell", x: x + 4, y: y + 28, w: 40, h: 40, r: 9, s: d, f: 14, sub: null, c: `is-mono ${k === f.k ? "is-f is-cur" : has ? "is-c5" : "is-slot"}`, start: [...small(k), 8, 8], delay: f.k < 0 ? 0.08 * j : 0, g: k === f.k ? 0.7 : 0 }, { k: `f${f.si}-${k}`, t: "text", x: x + 4, y: y - 1, s: `k = ${k}`, f: 11.5, c: k === f.k ? "is-cur" : "" }); });
@@ -1332,8 +1332,8 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     let made = 0, r = 0;
     SMALL.order.forEach((v, i) => { place[v] = i; });
     const snap = (say, more) => frames.push({ edges: rest(K), level: [...level], low: low.slice(), n: r, made, now: [], say, place, ...more });
-    const LATER = "We don't need any more shortcuts from here on. However, the rounds are now so small that most of the threads have nothing to do.";
-    snap("The small numbers show the order. Which nodes come before all of their neighbours?", { hold: 2 });
+    const LATER = "No further shortcuts are needed, but the remaining rounds are so small that most threads sit idle.";
+    snap("The small numbers give the contraction order. Which nodes precede all of their neighbours?", { hold: 2 });
     while (level.some((q) => q < 0)) {
       const now = range(12).filter((v) => level[v] < 0 && [...K.out[v].keys()].every((x) => place[x] > place[v])), skip = new Uint8Array(12), best = new Map();
       for (const v of now) skip[v] = 1;
@@ -1342,12 +1342,12 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
         if (!old || p.len < old.len) best.set(k, p);
       }
       const add = [...best.values()].filter(({ a, b, len }) => { const e = K.out[a].get(b); return !e || e[0] > len; });
-      snap(r ? LATER : "There are five (blue). Since no two are neighbours, we can give each one to a different thread.", { now });
+      snap(r ? LATER : "Five nodes qualify (blue). Because no two are adjacent, each can be contracted concurrently by its own thread.", { now });
       for (const v of now) { K.out[v].forEach((a, x) => low.push([v, x, ...a])); K.remove(v); level[v] = r; }
       for (const { a, b, len, v } of add) { K.arc(a, b, len, v); K.arc(b, a, len, v); made++; }
       r++;
-      snap(level.every((q) => q >= 0) ? "We end up with the same four shortcuts as when we contracted the nodes one by one."
-        : r > 1 ? LATER : "Two of the threads have found a shortcut from 3 to 5 because their witness searches skip all nodes of the round. We keep the shorter one, which goes through node 4.", { now, out: true, fresh: add });
+      snap(level.every((q) => q >= 0) ? "We obtain the exact same four shortcuts as under sequential contraction."
+        : r > 1 ? LATER : "Two threads independently propose a shortcut from 3 to 5 because their witness searches skip all nodes in the current round; we keep the shorter one through node 4.", { now, out: true, fresh: add });
     }
     return readable(frames, 2600);
   }
@@ -1373,11 +1373,11 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
   register("ch-rounds", (fig) => {
     const W = 872, H = 384, small = smallRounds(), THREADS = 8;
     let tab = "small", city = null, done = 0, started = false, C = null, streets = null, web = null, cloud = null;
-    const ui = frame(fig, { title: "Contracting the nodes in rounds", tabs: [["small", "Small map"], ["city", "City"]], tab, onTab: (q) => { tab = q; open(); } });
+    const ui = frame(fig, { title: "Parallel contraction in rounds", tabs: [["small", "Small map"], ["city", "City"]], tab, onTab: (q) => { tab = q; open(); } });
     const caption = captions(ui), board = new Board(ui, W, H, { min: 700, grow: 1.12 }), k = 0.905, box = [4, 8, k], CX = 618, CY = 178, CH = 126;
     function drawSmall(f, i, instant) {
       const list = [], here = (v) => f.level[v] < 0, on = (v) => f.now.includes(v), node = (v) => ({ c: on(v) ? "is-f is-cur" : here(v) ? "" : "is-slot", g: on(v) ? 0.7 : 0 });
-      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "the map from above", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "the map from the side", a: "start", c: "is-strong", f: 14 }, { k: "count", t: "text", x: 424, y: 14, s: plural(f.made, "shortcut"), a: "end", c: f.made ? "is-c1" : "", f: 13 });
+      list.push({ k: "name1", t: "text", x: 14, y: 14, s: "map (top view)", a: "start", c: "is-strong", f: 14 }, { k: "name2", t: "text", x: 474, y: 14, s: "hierarchy (side view)", a: "start", c: "is-strong", f: 14 }, { k: "count", t: "text", x: 424, y: 14, s: plural(f.made, "shortcut"), a: "end", c: f.made ? "is-c1" : "", f: 13 });
       const nodes = drawMap(list, { edges: f.edges, here, node, plain: true });
       if (f.fresh) for (const { a, b, v } of f.fresh) { const e = list.find((q) => q.k === `m${a}-${b}`); if (e) Object.assign(e, { start: onMap(a), time: 0.6, g: 0.9 }); }
       nodes();
@@ -1404,20 +1404,20 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
       list.push({ k: "c2", t: "text", x: CX, y: 46, s: `${comma(end ? C.n : R.now.length)}`, a: "start", c: "is-num is-c3", f: 22 }, { k: "c3", t: "text", x: CX + 14 + 13.5 * comma(end ? C.n : R.now.length).length, y: 48, s: end ? "nodes contracted" : R.now.length === 1 ? "node in this round" : "nodes in this round", a: "start", f: 12.5 });
       city.forEach((q, j) => { const hh = Math.max(1.5, (CH * q.now.length) / most); list.push({ k: `b${j}`, t: "area", x: CX + j * bw, y: CY + 12 - hh, w: Math.max(1.5, bw - 1.2), h: hh, r: 1.5, c: `bd-solid ${j === i ? "is-c3" : j < i ? "is-c5" : "is-c7"}`, o: j <= i ? 1 : 0.4, g: j === i ? 0.6 : 0 }); });
       list.push({ k: "base", t: "line", x: CX, y: CY + 13, x2: W - 8, y2: CY + 13, c: "is-axis" }, { k: "x1", t: "text", x: CX, y: CY + 27, s: "1", c: "is-tick", a: "start" }, { k: "x2", t: "text", x: W - 8, y: CY + 27, s: n, c: "is-tick", a: "end" }, { k: "x3", t: "text", x: (CX + W - 8) / 2, y: CY + 27, s: "nodes per round", f: 11.5 });
-      const rows = [["contracted", `${comma(gone)} of ${comma(C.n)}`], [end ? "shortcuts in rounds" : "shortcuts so far", comma(end ? city[n - 1].added : i ? city[i - 1].added : 0)]];
-      if (end) rows.push(["shortcuts one by one", comma(ONE_BY_ONE)]);
+      const rows = [["contracted", `${comma(gone)} of ${comma(C.n)}`], [end ? "parallel shortcuts" : "shortcuts so far", comma(end ? city[n - 1].added : i ? city[i - 1].added : 0)]];
+      if (end) rows.push(["sequential shortcuts", comma(ONE_BY_ONE)]);
       rows.forEach(([a, b], j) => list.push({ k: `r${j}`, t: "text", x: CX, y: 240 + 24 * j, s: a, a: "start", f: 12.5 }, { k: `v${j}`, t: "text", x: W - 8, y: 240 + 24 * j, s: b, a: "end", c: "is-num", f: 13 }));
-      if (!end) { list.push({ k: "th", t: "text", x: CX, y: 312, s: `${THREADS} threads, ${R.now.length >= THREADS ? "all of them busy" : `${THREADS - R.now.length} of them idle`}`, a: "start", f: 12.5 }); range(THREADS, (j) => list.push({ k: `th${j}`, t: "area", x: CX + j * 30.5, y: 326, w: 25, h: 18, r: 5, c: j < R.now.length ? "bd-solid is-ok" : "", g: 0 })); }
+      if (!end) { list.push({ k: "th", t: "text", x: CX, y: 312, s: `${THREADS} threads (${R.now.length >= THREADS ? "all busy" : `${THREADS - R.now.length} idle`})`, a: "start", f: 12.5 }); range(THREADS, (j) => list.push({ k: `th${j}`, t: "area", x: CX + j * 30.5, y: 326, w: 25, h: 18, r: 5, c: j < R.now.length ? "bd-solid is-ok" : "", g: 0 })); }
       board.draw(list, instant);
       caption(f.say);
     }
-    const waiting = () => { board.draw([{ k: "wait", t: "text", x: W / 2, y: H / 2, s: `${Math.floor((100 * done) / C.n)} % of the city contracted`, f: 14 }], true); caption("Your browser is contracting the city, which takes a moment."); };
+    const waiting = () => { board.draw([{ k: "wait", t: "text", x: W / 2, y: H / 2, s: `${Math.floor((100 * done) / C.n)}% of the city contracted`, f: 14 }], true); caption("Contracting the city graph in your browser…"); };
     // One caption for each part of the film. The first round with too few nodes for the threads starts the last part.
     function cityFrames() {
       const n = city.length, few = city.filter((q) => q.now.length < THREADS).length, thin = city.findIndex((q) => q.now.length < THREADS), { late, all } = drawCity;
-      return readable(range(n + 1).map((i) => ({ say: i === n ? `The colour shows the round, from blue (first) to yellow (last). Of the 100 most important nodes, ${late} lie on an avenue or a highway, compared to ${all} % of all nodes.`
-        : i === 0 ? "There are so many nodes in the first round (yellow) that all threads have plenty to do." : i < thin ? "Round by round, the streets give way to shortcuts (turquoise), until hardly anything else is left."
-          : `Unfortunately, the rounds also become smaller. In ${few} of the ${n}, there aren't enough nodes for all ${inWords(THREADS)} threads.` })), 420);
+      return readable(range(n + 1).map((i) => ({ say: i === n ? `Colour encodes contraction round, from blue (first) to yellow (last). Of the 100 highest-ranked nodes, ${late} lie on an avenue or highway, compared with ${all}% of all nodes.`
+        : i === 0 ? "The first round (yellow) contains so many independent nodes that all threads stay fully occupied." : i < thin ? "Round by round, local streets give way to shortcuts (turquoise) until almost nothing else remains."
+          : `As the graph shrinks, however, the rounds thin out: in ${few} of the ${n} rounds, there are too few nodes to keep all ${inWords(THREADS)} threads busy.` })), 420);
     }
     function open() {
       const isCity = tab === "city";

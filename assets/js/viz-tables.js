@@ -19,7 +19,7 @@
      coins have the colours of the figure `coins` in chapter 9. The Finnish page also counts the ways. */
   V.register("coins-dp", (fig) => {
     const FI = V.lang === "fi", phone = fig.clientWidth < 560, SETS = [[1, 4, 5], [1, 2, 5], [1, 5, 6, 17]], MOST = [30, 30, 42];
-    const TITLE = { fewest: t("The fewest coins for every sum", "Montako kolikkoa kukin summa tarvitsee?"), ways: "Monellako tavalla summan voi muodostaa?" };
+    const TITLE = { fewest: t("Minimum coins per sum (bottom-up DP)", "Montako kolikkoa kukin summa tarvitsee?"), ways: "Monellako tavalla summan voi muodostaa?" };
     let view = "fewest", set = 0, x = 13, player = null, F = [], sums = null, kinds = null;
     const ui = V.frame(fig, { title: TITLE.fewest, split: true, ...(FI ? { tabs: [["fewest", "Pienin määrä"], ["ways", "Tapojen määrä"]], tab: view, onTab: (key) => {
       view = key;
@@ -93,26 +93,26 @@ return result  §end` },
       const coins = SETS[set], T = table(coins), V0 = view === "ways" ? T.ways : T.fewest, out = [], step = (more) => out.push({ T, coins, upto: x, hold: 3.4, ...more });
       const fits = (s) => coins.filter((c) => c <= s), nums = (s) => fits(s).map((c) => V0[s - c]), first = coins.filter((c) => c <= x);
       step(ending(T, x, true));
-      step({ upto: 0, code: ["zero"], cap: view === "ways" ? "Taulukko täytetään vasemmalta oikealle. Summan 0 voi muodostaa **yhdellä tavalla**, kun ei valita mitään kolikkoa." : t("The table is filled from left to right. The sum 0 doesn't need any coins.", "Taulukko täytetään vasemmalta oikealle. Summaan 0 ei tarvita yhtään kolikkoa.") });
+      step({ upto: 0, code: ["zero"], cap: view === "ways" ? "Taulukko täytetään vasemmalta oikealle. Summan 0 voi muodostaa **yhdellä tavalla**, kun ei valita mitään kolikkoa." : t("We fill the table from left to right; sum 0 requires no coins.", "Taulukko täytetään vasemmalta oikealle. Summaan 0 ei tarvita yhtään kolikkoa.") });
       let quick = 0;
       for (let s = 1; s <= x; s++) {
         const list = fits(s), slow = first.includes(s) || s === x, N = nums(s), best = Math.min(...N);
-        const result = view === "ways" ? `${list.length > 1 ? "Kun nämä tulokset lasketaan yhteen, summalle" : "Siis summalle"} ${s} saadaan **${comma(V0[s])} ${V0[s] === 1 ? "tapa" : "tapaa"}**.` : t(`${list.length > 1 ? `The smallest of these numbers is ${best}, which` : "This"} means that the sum ${s} needs ${nb(`${best} + 1 =`)}\u00a0**${best + 1}** ${best ? "coins" : "coin"}.`, `${list.length > 1 ? `Pienin luku on ${best}, joten` : "Siis"} summaan ${s} tarvitaan ${nb(`${best} + 1 =`)}\u00a0**${best + 1}** ${best ? "kolikkoa" : "kolikko"}.`);
+        const result = view === "ways" ? `${list.length > 1 ? "Kun nämä tulokset lasketaan yhteen, summalle" : "Siis summalle"} ${s} saadaan **${comma(V0[s])} ${V0[s] === 1 ? "tapa" : "tapaa"}**.` : t(`${list.length > 1 ? `The minimum of these subproblems is ${best}, giving` : "Thus"} sum ${s} a cost of ${nb(`${best} + 1 =`)}\u00a0**${best + 1}** ${best ? "coins" : "coin"}.`, `${list.length > 1 ? `Pienin luku on ${best}, joten` : "Siis"} summaan ${s} tarvitaan ${nb(`${best} + 1 =`)}\u00a0**${best + 1}** ${best ? "kolikkoa" : "kolikko"}.`);
         if (!slow) {
           const small = first.filter((c) => c > s && c !== 1), rest = coins.filter((c) => c > s);
           quick++;
           step({ upto: s, s, p: "take", code: ["try", "take"], hold: s < coins[1] ? 1.3 : quick < 6 ? 1 : x > 20 ? 0.4 : 0.6,
-            cap: list.length < 2 ? t(`The ${rest.length > 1 ? "coins" : "coin"} ${and(rest)} ${rest.length > 1 ? "are" : "is"} still too large, so the last coin can only be a 1.`, `${rest.length > 1 ? "Kolikot" : "Kolikko"} ${and(rest)} ${rest.length > 1 ? "ovat" : "on"} vielä liian ${rest.length > 1 ? "suuria" : "suuri"}, joten viimeinen kolikko on taas 1.`)
-              : view === "ways" ? "Samalla tavalla jokaisen summan tulos on **pienempien tulosten summa**." : t(`In the same way, every sum gets the **smallest of its ${list.length === 2 ? "two" : list.length === 3 ? "three" : "four"} numbers, plus 1**.`, `Samalla tavalla jokaisen summan tulos on **pienin ${list.length === 2 ? "kahdesta" : list.length === 3 ? "kolmesta" : "neljästä"} luvusta, johon lisätään 1**.`) });
+            cap: list.length < 2 ? t(`${rest.length > 1 ? "Coins" : "Coin"} ${and(rest)} ${rest.length > 1 ? "exceed" : "exceeds"} ${s}, so the last coin must be 1.`, `${rest.length > 1 ? "Kolikot" : "Kolikko"} ${and(rest)} ${rest.length > 1 ? "ovat" : "on"} vielä liian ${rest.length > 1 ? "suuria" : "suuri"}, joten viimeinen kolikko on taas 1.`)
+              : view === "ways" ? "Samalla tavalla jokaisen summan tulos on **pienempien tulosten summa**." : t(`Each entry takes the **minimum of its ${list.length === 2 ? "two" : list.length === 3 ? "three" : "four"} predecessors, plus 1**.`, `Samalla tavalla jokaisen summan tulos on **pienin ${list.length === 2 ? "kahdesta" : list.length === 3 ? "kolmesta" : "neljästä"} luvusta, johon lisätään 1**.`) });
           continue;
         }
-        step({ upto: s - 1, s, p: "ask", code: ["next", "try"], cap: list.length < 2 ? t(`To get the sum ${s}, the last coin must be a 1. Before that, the sum was ${s - 1}.`, `Summan ${s} viimeinen kolikko voi olla vain 1. Sitä ennen summa oli ${s - 1}.`)
-          : t(`To get the sum ${s}, the last coin can be ${or(list.map((c) => `a ${c}`))}. Before that, the sum was ${or(list.map((c) => s - c))}.`, `Summan ${s} viimeinen kolikko voi olla ${or(list)}. Sitä ennen summa oli ${or(list.map((c) => s - c))}.`) });
+        step({ upto: s - 1, s, p: "ask", code: ["next", "try"], cap: list.length < 2 ? t(`For sum ${s}, the only valid last coin is 1, coming from subproblem ${s - 1}.`, `Summan ${s} viimeinen kolikko voi olla vain 1. Sitä ennen summa oli ${s - 1}.`)
+          : t(`For sum ${s}, the last coin can be ${or(list)}, leading back to ${or(list.map((c) => s - c))}.`, `Summan ${s} viimeinen kolikko voi olla ${or(list)}. Sitä ennen summa oli ${or(list.map((c) => s - c))}.`) });
         step({ upto: s, s, p: "take", code: ["take"], cap: result, hold: s === x ? 3.6 : 2.8 });
       }
       if (view !== "ways") {
         const W = way(T, x);
-        W.forEach(([sum, coin], i) => step({ way: W.slice(0, i + 1), y: x, fresh: i, code: ["way"], hold: i ? 1.4 : 2.4, cap: t(`To see which coins these are, we go back from ${x} along the arcs until we're at the sum 0. Every arc is one of the coins.`, `Kolikot löytyvät, kun summasta ${x} palataan kaaria pitkin summaan 0. Jokainen kaari on yksi kolikoista.`) }));
+        W.forEach(([sum, coin], i) => step({ way: W.slice(0, i + 1), y: x, fresh: i, code: ["way"], hold: i ? 1.4 : 2.4, cap: t(`To recover the optimal coins, we follow the chosen predecessor arcs back from ${x} to 0.`, `Kolikot löytyvät, kun summasta ${x} palataan kaaria pitkin summaan 0. Jokainen kaari on yksi kolikoista.`) }));
       }
       step(ending(T, x));
       return F = out;
@@ -121,10 +121,10 @@ return result  §end` },
     function ending(T, y, opening) {
       const W = way(T, y), coins = W.map((q) => q[1]), n = T.fewest[y];
       if (view === "ways") return { y: x, s: x, p: "take", still: true, code: ["take"], hold: opening ? 4.6 : 3.4, paper: opening, cap: opening ? "Jokaisessa laatikossa on tieto siitä, **monellako tavalla** summan voi muodostaa kolikoista." : `Summan ${x} voi muodostaa **${comma(T.ways[x])} eri tavalla**, kun eri järjestykset lasketaan erikseen.` };
-      return { way: W, y, code: ["end"], hold: opening ? 4.6 : 3.4, paper: opening, cap: opening ? t(`Every box contains the **fewest coins** for its sum. The arc above it goes back by the last coin.`, "Jokaisessa laatikossa on summan **pienin kolikoiden määrä**, ja kaari sen yläpuolella näyttää viimeisen kolikon.")
-        : !n ? t("The sum 0 doesn't need any coins.", "Summaan 0 ei tarvita yhtään kolikkoa.")
-          : n > 8 ? t(`The sum ${y} needs **${coinsOf(n)}**. You can click on any other box to see the coins of its sum.`, `Summaan ${y} tarvitaan **${coinsOf(n)}**. Kun klikkaat toista laatikkoa, näet sen summan kolikot.`)
-            : t(`The sum ${y} needs ${n > 1 ? `**${coinsOf(n)}**: ${and(coins)}` : "only **1 coin**"}. You can click on any other box to see the coins of its sum.`, `Summaan ${y} ${n > 1 ? `tarvitaan **${coinsOf(n)}**: ${and(coins)}` : "riittää **1 kolikko**"}. Kun klikkaat toista laatikkoa, näet sen summan kolikot.`) };
+      return { way: W, y, code: ["end"], hold: opening ? 4.6 : 3.4, paper: opening, cap: opening ? t(`Each cell stores the **minimum number of coins** for its sum, with an arc pointing back by the last coin chosen.`, "Jokaisessa laatikossa on summan **pienin kolikoiden määrä**, ja kaari sen yläpuolella näyttää viimeisen kolikon.")
+        : !n ? t("Sum 0 requires no coins.", "Summaan 0 ei tarvita yhtään kolikkoa.")
+          : n > 8 ? t(`Sum ${y} requires **${coinsOf(n)}**. Click any cell to inspect its optimal decomposition.`, `Summaan ${y} tarvitaan **${coinsOf(n)}**. Kun klikkaat toista laatikkoa, näet sen summan kolikot.`)
+            : t(`Sum ${y} requires ${n > 1 ? `**${coinsOf(n)}**: ${and(coins)}` : "**1 coin**"}. Click any cell to inspect another sum.`, `Summaan ${y} ${n > 1 ? `tarvitaan **${coinsOf(n)}**: ${and(coins)}` : "riittää **1 kolikko**"}. Kun klikkaat toista laatikkoa, näet sen summan kolikot.`) };
     }
 
     const METAL = { 3: ["is-c0", "is-c7", "is-c3"], 4: ["is-c0", "is-c1", "is-c7", "is-c3"] };
@@ -187,7 +187,7 @@ return result  §end` },
       program.set(...(f.paper ? [] : f.code));
       const at = s || (y == null ? upto : y);
       show(ways ? [["summa", at], ["tapoja", at <= upto ? comma(T.ways[at]) : "–", still ? "is-ok" : ""]]
-        : [[t("sum", "summa"), at], [phone ? t("coins", "kolikoita") : t("fewest coins", "kolikoita vähintään"), at <= upto ? T.fewest[at] : "–", y != null ? "is-ok" : ""], [t("steps", "askelia"), comma(coins.length * at)], [phone ? t("calls", "kutsuja") : t("calls without a table", "kutsuja ilman taulukkoa"), comma(T.calls[at])]]);
+        : [[t("sum", "summa"), at], [phone ? t("coins", "kolikoita") : t("fewest coins", "kolikoita vähintään"), at <= upto ? T.fewest[at] : "–", y != null ? "is-ok" : ""], [t("steps", "askelia"), comma(coins.length * at)], [phone ? t("calls", "kutsuja") : t("calls without DP", "kutsuja ilman taulukkoa"), comma(T.calls[at])]]);
       ui.setCaption(f.cap);
     }
 
@@ -206,9 +206,9 @@ return result  §end` },
      light that it has turned on itself. In the third view, the row is packed into two words. */
   V.register("load", (fig) => {
     const LIMIT = 120, FIRST = [60, 55, 70, 30], MORE = [27, 44, 38, 33], LIGHT = ["is-c0", "is-c1", "is-c6", "is-c5", "is-c3", "is-c2", "is-c7", "is-c0"];
-    const TITLE = { row: t("The possible loads", "Mitkä kuormat ovat mahdollisia?"), loop: t("The direction of the loop", "Miksi silmukka alkaa rajasta?"), bits: t("The whole row in one step", "Miten rivi siirtyy yhdellä kertaa?") };
+    const TITLE = { row: t("Reachable loads (subset-sum DP)", "Mitkä kuormat ovat mahdollisia?"), loop: t("Why the inner loop runs backwards", "Miksi silmukka alkaa rajasta?"), bits: t("Bitset shift: all loads in one step", "Miten rivi siirtyy yhdellä kertaa?") };
     let view = "row", wrong = false, weights = FIRST.slice(), player = null, bare = null;
-    const ui = V.frame(fig, { title: TITLE.row, split: true, tabs: [["row", t("The row", "Rivi")], ["loop", t("The loop", "Silmukka")], ["bits", t("The bits", "Bitit")]], tab: view, onTab: (key) => { view = key; if (key !== "loop") way.set(String(wrong = false)); see(); replay(player, make()); } });
+    const ui = V.frame(fig, { title: TITLE.row, split: true, tabs: [["row", t("Reachable row", "Rivi")], ["loop", t("Loop direction", "Silmukka")], ["bits", t("Bitset", "Bitit")]], tab: view, onTab: (key) => { view = key; if (key !== "loop") way.set(String(wrong = false)); see(); replay(player, make()); } });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, board = new Board(ui, W, 270, { min: phone ? 340 : 620 }), show = facts(ui.stage);
     const loop = (cpp, python) => ({ cpp: `
 for (int weight : weights) {  §round
@@ -258,56 +258,56 @@ for weight in weights:  §round
       const F = [], right = run(false), R = wrong ? run(true) : right, { best, load } = R, step = (more) => F.push({ hold: 3.4, ...more }), kg = load.map((i) => weights[i]);
       const bad = (sum) => right.by[sum] == null, twice = load.some((i, j) => load.indexOf(i) !== j), empty = right.by.map((_, sum) => (sum ? null : -1));
       const end = { by: R.by, bad, best, load, twice, code: [] };
-      if (opening) step({ ...end, paper: true, hold: 4.6, cap: view === "loop" ? t("The table is a row of lights, with one light for each sum from 0 to 120. For every thing, the loop goes over the row once.", "Taulukko on rivi valoja, yksi jokaiselle summalle väliltä 0–120. Silmukka kulkee rivin läpi kerran jokaista esinettä kohden.")
-        : view === "bits" ? (inPython() ? t("Python can store the whole row as the bits of **one large integer**.", "Python voi tallentaa koko rivin **yhden suuren kokonaisluvun** bitteinä.") : t("A `std::bitset` stores the row in two words with **64 bits** each.", "Rakenteessa `std::bitset` rivi on pakattu kahteen sanaan, joissa kummassakin on **64 bittiä**."))
-          : t(`Every light is the sum of some of the things. The lift can carry ${LIMIT}, and the heaviest possible load is **${best}**.`, `Jokainen valo on summa, joka saadaan joistakin esineistä. Hissi kantaa ${LIMIT}, ja raskain mahdollinen kuorma on **${best}**.`) });
-      step({ by: empty, code: [view === "bits" ? "one" : "round"], hold: 3, cap: t("As long as we haven't taken anything, only the sum **0** is possible.", "Aluksi mitään ei ole valittu, joten vain summa **0** on mahdollinen.") });
+      if (opening) step({ ...end, paper: true, hold: 4.6, cap: view === "loop" ? t("The boolean array acts as a row of lights from 0 to 120; each item sweeps the row once.", "Taulukko on rivi valoja, yksi jokaiselle summalle väliltä 0–120. Silmukka kulkee rivin läpi kerran jokaista esinettä kohden.")
+        : view === "bits" ? (inPython() ? t("Python packs the entire boolean row into the bits of **one arbitrary-precision integer**.", "Python voi tallentaa koko rivin **yhden suuren kokonaisluvun** bitteinä.") : t("`std::bitset<121>` packs all 121 flags into just two **64-bit words**.", "Rakenteessa `std::bitset` rivi on pakattu kahteen sanaan, joissa kummassakin on **64 bittiä**."))
+          : t(`Each lit position is a reachable subset sum up to capacity ${LIMIT}; the heaviest load is **${best}**.`, `Jokainen valo on summa, joka saadaan joistakin esineistä. Hissi kantaa ${LIMIT}, ja raskain mahdollinen kuorma on **${best}**.`) });
+      step({ by: empty, code: [view === "bits" ? "one" : "round"], hold: 3, cap: t("Before considering any item, only load **0** is reachable.", "Aluksi mitään ei ole valittu, joten vain summa **0** on mahdollinen.") });
       R.rounds.forEach((r, n) => (view === "loop" ? sweep : slide)(r, n, right, step));
       const sum = kg.slice().reverse().join(" + ");
-      step({ ...end, hold: 5, cap: twice ? t(`The last light is now at **${best}**, but this load needs ${twiceName(load)} twice. If every thing can only be taken once, the heaviest load is ${right.best}.`, `Suurin valo on nyt kohdassa **${best}**, mutta siinä sama esine on mukana kahdesti: ${sum}. Todellisuudessa raskain kuorma on ${right.best}.`)
-        : wrong && best === right.best ? t(`Here the largest sum is right, but only by chance. The red lights are sums that use a thing twice.`, `Tässä suurin summa on sattumalta oikein. Punaiset valot ovat summia, joissa sama esine on mukana kahdesti.`)
-          : t(`The last light is at **${best}**, so the heaviest load is ${load.length > 1 ? sum : "a single thing"}. You can drag the things above to change their weights.`, `Viimeinen valo on kohdassa **${best}**, joten raskain kuorma on ${sum}. Voit muuttaa esineiden painoja vetämällä niitä.`) });
+      step({ ...end, hold: 5, cap: twice ? t(`The highest lit load is **${best}**, but it reuses ${twiceName(load)} twice. Taking each item at most once caps the load at ${right.best}.`, `Suurin valo on nyt kohdassa **${best}**, mutta siinä sama esine on mukana kahdesti: ${sum}. Todellisuudessa raskain kuorma on ${right.best}.`)
+        : wrong && best === right.best ? t(`Here the maximum happens to match by coincidence, yet every red light marks an invalid sum that reuses an item.`, `Tässä suurin summa on sattumalta oikein. Punaiset valot ovat summia, joissa sama esine on mukana kahdesti.`)
+          : t(`The heaviest reachable load is **${best}** (${load.length > 1 ? sum : "a single item"}). Drag the blocks above to resize their weights.`, `Viimeinen valo on kohdassa **${best}**, joten raskain kuorma on ${sum}. Voit muuttaa esineiden painoja vetämällä niitä.`) });
       return F;
     }
-    const twiceName = (load) => { const i = load.find((q, j) => load.indexOf(q) !== j); return t(`the thing with the weight ${weights[i]}`, String(weights[i])); };
+    const twiceName = (load) => { const i = load.find((q, j) => load.indexOf(q) !== j); return t(`item ${weights[i]}`, String(weights[i])); };
 
     // One round as a movement of the whole row: the copy goes up, moves to the right, and comes down again.
     function slide({ i, weight, before, after, fresh }, n, _, step) {
       const from = before.flatMap((b, sum) => (b == null ? [] : [sum])), over = from.map((sum) => sum + weight).filter((sum) => sum > LIMIT), bits = view === "bits", quick = n > 3 ? 0.45 : n > 1 ? 0.75 : 1, code = bits ? ["shift"] : ["loop", "look", "set"];
       const some = from.length > 4 ? t("all sums so far", "kaikki aiemmat summat") : and(from);
       const cap = bits
-        ? (n === 0 ? t(`The operator \`<<\` moves all of the bits by ${weight} places. Since larger sums are on the right in this picture, the bits move to the right.`, `Operaattori \`<<\` siirtää kaikkia bittejä ${weight} paikkaa. Tässä kuvassa suuret summat ovat oikealla, joten bitit siirtyvät oikealle.`)
-          : n === 1 ? t(`The computer moves ${inPython() ? "many bits" : "a whole word"} in a single step, so **all ${LIMIT + 1} sums** are done after a few steps.`, `Tietokone siirtää ${inPython() ? "monta bittiä" : "kokonaisen sanan"} yhdellä kertaa, joten **kaikki ${LIMIT + 1} summaa** käsitellään muutamalla askeleella.`)
-            : inPython() ? t("Some of the bits are now behind the limit. The integer has room for them as well, but we only look at the sums up to 120.", "Osa biteistä on nyt rajan takana. Kokonaisluvussa on tilaa niillekin, mutta katsomme vain summia lukuun 120 asti.")
-              : t("Bits that go beyond the end are lost, since the row has only 121 places.", "Lopun yli menevät bitit katoavat, koska rivillä on vain 121 paikkaa."))
-        : n === 0 ? t(`Taking the thing with the weight ${weight} makes a sum larger by ${weight}. A copy of the row therefore moves to the right by **${weight}**.`, `Jos otamme esineen, jonka paino on ${weight}, summa kasvaa ${weight}:llä. Siksi rivin kopio siirtyy **${weight}** askelta oikealle.`)
-          : over.length && !told.has("over") && told.add("over") ? t(`${over.length === 1 ? `The sum ${over[0]} is` : `The sums ${over.length > 4 ? `above ${LIMIT}` : and(over)} are`} too heavy for the lift, so ${over.length === 1 ? "this light is" : "these lights are"} lost behind the limit.`, `${over.length === 1 ? `Summa ${over[0]} on` : `Summat ${over.length > 4 ? `yli ${LIMIT}` : and(over)} ovat`} hissille liikaa, joten ${over.length === 1 ? "tämä valo katoaa" : "nämä valot katoavat"} rajan taakse.`)
-            : n === 1 ? t(`The next thing weighs ${weight}. With it, ${from.length > 4 ? some : from.length > 1 ? `the sums ${some}` : `the sum ${some}`} ${from.length > 1 ? "become" : "becomes"} ${and(from.map((q) => q + weight))}.`, `Seuraava esine painaa ${weight}. Kopiossa on ${some}, ja tämän esineen kanssa niistä tulee ${and(from.map((q) => q + weight))}.`)
-              : t(`The next thing moves the copy to the right by ${weight}.`, `Esine, jonka paino on ${weight}, siirtää kopiota ${weight} askelta oikealle.`);
+        ? (n === 0 ? t(`Left-shifting by ${weight} (\`<<\`) moves every set bit ${weight} places to the right (towards larger sums).`, `Operaattori \`<<\` siirtää kaikkia bittejä ${weight} paikkaa. Tässä kuvassa suuret summat ovat oikealla, joten bitit siirtyvät oikealle.`)
+          : n === 1 ? t(`Each bitwise OR updates ${inPython() ? "an entire word of bits" : "a 64-bit word"} at once, covering **all ${LIMIT + 1} sums** in a couple of instructions.`, `Tietokone siirtää ${inPython() ? "monta bittiä" : "kokonaisen sanan"} yhdellä kertaa, joten **kaikki ${LIMIT + 1} summaa** käsitellään muutamalla askeleella.`)
+            : inPython() ? t("Bits shifted past 120 remain in the Python integer, though we only inspect sums up to the lift's capacity.", "Osa biteistä on nyt rajan takana. Kokonaisluvussa on tilaa niillekin, mutta katsomme vain summia lukuun 120 asti.")
+              : t("Bits shifted past index 120 drop off the end of the fixed-width bitset.", "Lopun yli menevät bitit katoavat, koska rivillä on vain 121 paikkaa."))
+        : n === 0 ? t(`Including item ${weight} increases every reachable sum by ${weight}, shifting a copy of the row **${weight}** steps right.`, `Jos otamme esineen, jonka paino on ${weight}, summa kasvaa ${weight}:llä. Siksi rivin kopio siirtyy **${weight}** askelta oikealle.`)
+          : over.length && !told.has("over") && told.add("over") ? t(`${over.length === 1 ? `Sum ${over[0]} exceeds` : `Sums ${over.length > 4 ? `above ${LIMIT}` : and(over)} exceed`} the capacity ${LIMIT} and drop off the right edge.`, `${over.length === 1 ? `Summa ${over[0]} on` : `Summat ${over.length > 4 ? `yli ${LIMIT}` : and(over)} ovat`} hissille liikaa, joten ${over.length === 1 ? "tämä valo katoaa" : "nämä valot katoavat"} rajan taakse.`)
+            : n === 1 ? t(`Adding item ${weight} shifts ${from.length > 4 ? some : from.length > 1 ? `sums ${some}` : `sum ${some}`} to ${and(from.map((q) => q + weight))}.`, `Seuraava esine painaa ${weight}. Kopiossa on ${some}, ja tämän esineen kanssa niistä tulee ${and(from.map((q) => q + weight))}.`)
+              : t(`Item ${weight} shifts a copy of the reachable set right by ${weight}.`, `Esine, jonka paino on ${weight}, siirtää kopiota ${weight} askelta oikealle.`);
       step({ by: before, i, copy: from, p: "lift", code, hold: 0.7 * quick, cap });
       step({ by: before, i, copy: from, p: "shift", code, hold: (n < 3 ? 3.6 : 1.4) * (n > 3 ? 0.6 : 1), cap });
-      step({ by: after, i, copy: from, p: "sink", fresh, code, hold: (n ? 1.8 : 3.4) * quick, cap: n === 0 ? t("The lights of the copy join the row. The old lights stay on, since we can also leave the thing out.", "Kopion valot lisätään riviin. Vanhat valot jäävät palamaan, koska esineen voi myös jättää pois.") : null });
+      step({ by: after, i, copy: from, p: "sink", fresh, code, hold: (n ? 1.8 : 3.4) * quick, cap: n === 0 ? t("We OR the shifted copy back into the row: existing lights stay on because we can also skip the item.", "Kopion valot lisätään riviin. Vanhat valot jäävät palamaan, koska esineen voi myös jättää pois.") : null });
     }
     // One round of the loop. At first the bar stops at each light that it finds, and later it goes over the whole row at once.
     function sweep({ i, weight, before, after, hits, fresh }, n, right, step) {
       const a = wrong ? weight : LIMIT, z = wrong ? LIMIT : weight, by = before.slice(), code = ["loop", "look"], bad = (sum) => right.by[sum] == null;
       if (n > 1) {
-        step({ by: before, i, bar: a, code, hold: 0.8, cap: n === 2 ? t("For the other things, the loop goes over the row in the same way.", "Silmukka käy rivin läpi samalla tavalla muiden esineiden kohdalla.") : null });
+        step({ by: before, i, bar: a, code, hold: 0.8, cap: n === 2 ? t("Remaining items sweep the row in the same way.", "Silmukka käy rivin läpi samalla tavalla muiden esineiden kohdalla.") : null });
         step({ by: after, i, bar: z, was: a, bad, fresh, code: ["loop", "look", "set"], hold: 2.2, cap: null });
         return;
       }
-      step({ by: before, i, bar: a, bad, code, hold: n ? 3 : 4.4, cap: n ? (wrong ? t(`The next thing has the weight ${weight}, so the loop starts at the sum ${a}.`, `Seuraavan esineen paino on ${weight}, joten silmukka alkaa summasta ${a}.`) : t(`The next thing has the weight ${weight}. The loop starts at the sum ${a} again.`, `Seuraavan esineen paino on ${weight}, ja silmukka alkaa taas summasta ${a}.`)) : wrong ? t(`This time, the loop goes from left to right, starting at the sum ${a}.`, `Nyt silmukka kulkee vasemmalta oikealle, joten se alkaa summasta ${a}.`)
-        : t("The bar is as long as the thing is heavy: its right end is at `sum`, and its left end is at `sum - weight`.", "Palkki on yhtä pitkä kuin esineen paino. Sen oikea pää on kohdassa `sum` ja vasen pää kohdassa `sum - weight`.") });
+      step({ by: before, i, bar: a, bad, code, hold: n ? 3 : 4.4, cap: n ? (wrong ? t(`Next comes item ${weight}; the forward loop begins at sum ${a}.`, `Seuraavan esineen paino on ${weight}, joten silmukka alkaa summasta ${a}.`) : t(`Next comes item ${weight}; the backward loop starts again at ${a}.`, `Seuraavan esineen paino on ${weight}, ja silmukka alkaa taas summasta ${a}.`)) : wrong ? t(`Here the loop sweeps left to right, starting at sum ${a}.`, `Nyt silmukka kulkee vasemmalta oikealle, joten se alkaa summasta ${a}.`)
+        : t("The span equals the item's weight: its right end sits at `sum` and its left end probes `sum - weight`.", "Palkki on yhtä pitkä kuin esineen paino. Sen oikea pää on kohdassa `sum` ja vasen pää kohdassa `sum - weight`.") });
       let at = a;
       for (const sum of hits) {
         const own = by[sum - weight] === i, twice = own && bad(sum);
         if (by[sum] == null) by[sum] = i;
         step({ by: by.slice(), i, bar: sum, was: at, bad, fresh: [sum], twice, code: ["look", "set"], hold: twice ? 4.4 : n ? 2.4 : 3.2,
-          cap: twice ? t(`The light at ${sum - weight} was turned on by the same thing. With ${sum - weight} + ${weight} = **${sum}**, this thing is now used **twice**.`, `Silmukka on itse sytyttänyt valon kohtaan ${sum - weight}. Nyt se löytää tämän valon, ja summassa ${sum - weight} + ${weight} = **${sum}** esine on mukana **kahdesti**.`)
-            : t(`The light at ${sum - weight} is on, so ${sum - weight} + ${weight} = **${sum}** is possible as well.`, `Kohdassa ${sum - weight} on valo, joten myös ${sum - weight} + ${weight} = **${sum}** on mahdollinen.`) });
+          cap: twice ? t(`Position ${sum - weight} was lit earlier in this very pass — so ${sum - weight} + ${weight} = **${sum}** uses the same item **twice**.`, `Silmukka on itse sytyttänyt valon kohtaan ${sum - weight}. Nyt se löytää tämän valon, ja summassa ${sum - weight} + ${weight} = **${sum}** esine on mukana **kahdesti**.`)
+            : t(`Since ${sum - weight} is reachable, adding ${weight} makes **${sum}** reachable too.`, `Kohdassa ${sum - weight} on valo, joten myös ${sum - weight} + ${weight} = **${sum}** on mahdollinen.`) });
         at = sum;
       }
-      if (at !== z || !wrong) step({ by: after, i, bar: z, was: at, bad, code, hold: n ? 2.4 : 3.6, cap: wrong ? null : t("The left end is always at a place that the loop hasn't reached yet in this round. This makes sure that every thing is used **only once**.", "Vasen pää on aina kohdassa, jossa silmukka ei ole vielä käynyt tällä kierroksella. Siksi jokaista esinettä käytetään **vain kerran**.") });
+      if (at !== z || !wrong) step({ by: after, i, bar: z, was: at, bad, code, hold: n ? 2.4 : 3.6, cap: wrong ? null : t("Iterating backwards guarantees `sum - weight` still holds the previous round's state, so every item is used **at most once**.", "Vasen pää on aina kohdassa, jossa silmukka ei ole vielä käynyt tällä kierroksella. Siksi jokaista esinettä käytetään **vain kerran**.") });
     }
 
     const [X0, U, THING, LANE, COPY, ROW, LH, LAB, NAME] = phone ? [22, 3.16, 26, 92, 152, 208, 36, 239, 0] : [106, 5.5, 26, 88, 146, 206, 40, 241, 86], X = (sum) => X0 + U * sum, WALL = X(LIMIT) + (phone ? 11 : 15);
@@ -319,7 +319,7 @@ for weight in weights:  §round
     function draw(f, instant) {
       const { by, i, copy = [], p, fresh = [], bar, was, best, load, twice, bad = () => false } = f, L = [], S = slots(), weight = weights[i], many = by.filter((b) => b != null).length > 40;
       const light = (sum) => (by[sum] < 0 ? "is-c7" : bad(sum) ? "is-bad" : LIGHT[by[sum]]), wide = phone ? 2.6 : 4.6;
-      if (!phone) for (const [k, y, text] of [["things", THING, t("things", "esineet")], ["row", ROW, "possible"]]) L.push({ k: `name-${k}`, t: "text", x: NAME, y, a: "end", s: text, f: 14.5, c: k === "row" ? "is-code" : "is-strong" });
+      if (!phone) for (const [k, y, text] of [["things", THING, t("items", "esineet")], ["row", ROW, "possible"]]) L.push({ k: `name-${k}`, t: "text", x: NAME, y, a: "end", s: text, f: 14.5, c: k === "row" ? "is-code" : "is-strong" });
       // The limit of the lift, and the words of the bitset.
       if (view === "bits") {
         const words = inPython() ? [[0, 120, t("one integer", "yksi kokonaisluku")]] : [[0, 63, t("first word", "ensimmäinen sana")], [64, 127, t("second word", "toinen sana")]];
@@ -331,7 +331,7 @@ for weight in weights:  §round
       // The things. The present one comes down as a bar with its length in the scale of the row.
       weights.forEach((w, j) => {
         const on = j === i || (load && load.includes(j)), past = i != null ? j < i : !!load;
-        L.push({ k: `t${j}`, t: "cell", x: S[j].x, y: THING, w: S[j].w, h: 34, r: 9, s: String(w), f: phone ? 14 : 17, c: `is-grab ${LIGHT[j]} ${on ? "is-f" : ""}`, o: past && !on ? 0.5 : 1, g: j === i ? 0.2 : 0, z: on ? 0.9 : 0.4, say: t(`thing with the weight ${w}`, `esine, jonka paino on ${w}`) });
+        L.push({ k: `t${j}`, t: "cell", x: S[j].x, y: THING, w: S[j].w, h: 34, r: 9, s: String(w), f: phone ? 14 : 17, c: `is-grab ${LIGHT[j]} ${on ? "is-f" : ""}`, o: past && !on ? 0.5 : 1, g: j === i ? 0.2 : 0, z: on ? 0.9 : 0.4, say: t(`item of weight ${w}`, `esine, jonka paino on ${w}`) });
       });
       const lane = (k, a, j, more) => L.push({ k, t: "cell", x: X(a + weights[j] / 2), y: LANE, w: U * weights[j] - 2, h: phone ? 28 : 32, r: 8, s: String(weights[j]), f: phone ? 14 : 17, c: `${LIGHT[j]} is-f`, z: 0.8, g: 0.1, start: [S[j].x, THING, S[j].w, 34], ...more });
       if (copy.length && p !== "sink") lane("bar", 0, i);
@@ -367,16 +367,16 @@ for weight in weights:  §round
       program.show(view === "bits" ? "bits" : wrong ? "up" : "down");
       program.set(...f.code);
       const sums = by.filter((b) => b != null).length;
-      show(view === "bits" ? [[t("steps with the loop", "askelia silmukalla"), weights.reduce((a, w) => a + LIMIT - w + 1, 0)], [t("moves of the row", "rivin siirtoja"), weights.length, "is-ok"]]
-        : [[t("things", "esineitä"), weights.length], [t("possible sums", "mahdollisia summia"), sums], [t("heaviest load", "raskain kuorma"), best == null ? "–" : best, twice ? "is-bad" : best == null ? "" : "is-ok"]]);
+      show(view === "bits" ? [[t("loop iterations", "askelia silmukalla"), weights.reduce((a, w) => a + LIMIT - w + 1, 0)], [t("bitset shifts", "rivin siirtoja"), weights.length, "is-ok"]]
+        : [[t("items", "esineitä"), weights.length], [t("possible sums", "mahdollisia summia"), sums], [t("heaviest load", "raskain kuorma"), best == null ? "–" : best, twice ? "is-bad" : best == null ? "" : "is-ok"]]);
       ui.setCaption(f.cap);
     }
 
     const X2 = tools(ui);
     player = film(fig, make(), 1000, draw);
-    const way = X2.toggle(t("The loop goes", "Silmukka kulkee"), [["false", t("from the right", "oikealta")], ["true", t("from the left", "vasemmalta")]], "false", (key) => { wrong = key === "true"; replay(player, make(false)); });
-    const more = X2.button(t("Another thing", "Uusi esine"), () => { weights.push(MORE[weights.length - FIRST.length]); see(); swap(player, make()); });
-    bare = X2.button(t("The first four things", "Ensimmäiset neljä esinettä"), () => { weights = FIRST.slice(); see(); swap(player, make()); });
+    const way = X2.toggle(t("Sweep order", "Silmukka kulkee"), [["false", t("backwards (right → left)", "oikealta")], ["true", t("forwards (left → right)", "vasemmalta")]], "false", (key) => { wrong = key === "true"; replay(player, make(false)); });
+    const more = X2.button(t("Add item", "Uusi esine"), () => { weights.push(MORE[weights.length - FIRST.length]); see(); swap(player, make()); });
+    bare = X2.button(t("Reset items", "Ensimmäiset neljä esinettä"), () => { weights = FIRST.slice(); see(); swap(player, make()); });
     function see() {
       ui.head.querySelector(".viz-title").textContent = TITLE[view];
       board.size(W, view === "bits" ? 288 : phone ? 262 : 266);
@@ -404,7 +404,7 @@ for weight in weights:  §round
      does the same with many random numbers. */
   V.register("subsequence", (fig) => {
     const FIRST = [4, 1, 5, 6, 3, 4, 3, 8], SIZES = [50, 100, 200, 500, 1000, 2000];
-    const TITLE = { loops: t("The longest subsequence for each number", "Mitkä luvut voivat olla tämän edellä?"), search: t("The smallest end for each length", "Mihin uusi luku tulee?"), many: t("Two loops and a binary search", "Kuinka paljon nopeampi binäärihaku on?") };
+    const TITLE = { loops: t("Longest increasing subsequence: O(n²) DP", "Mitkä luvut voivat olla tämän edellä?"), search: t("Patience sorting & binary search: O(n log n)", "Mihin uusi luku tulee?"), many: t("O(n²) loops vs. O(n log n) binary search", "Kuinka paljon nopeampi binäärihaku on?") };
     let view = "loops", numbers = FIRST.slice(), size = 2, seed = 2, player = null, big = null;
     const ui = V.frame(fig, { title: TITLE.loops, split: true, tabs: [["loops", t("Two loops", "Kaksi silmukkaa")], ["search", t("Binary search", "Binäärihaku")], ["many", t("Many numbers", "Paljon lukuja")]], tab: view, onTab: (key) => { view = key; see(); replay(player, make()); } });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 840, board = new Board(ui, W, 306, { min: phone ? 340 : 620 }), show = facts(ui.stage);
@@ -467,35 +467,35 @@ for number in numbers:  §next
       if (view === "many") return crowd();
       const n = numbers.length, R = search(numbers), F = [], step = (more) => F.push({ R, hold: 3.4, ...more }), N = numbers, told = new Set();
       const once = (key, cap) => (told.has(key) ? null : (told.add(key), cap)), list = (q) => nb(`[${q.map((i) => N[i]).join(", ")}]`);
-      const result = view === "loops" ? t(`The longest increasing subsequence is **${list(R.chain)}**, which makes the result ${R.longest}.`, `Pisin nouseva alijono on **${list(R.chain)}**, joten tulos on ${R.longest}.`)
-        : t(`At the end, the list \`ends\` has ${plural(R.longest, "element")}. This is the **length** of the longest increasing subsequence.`, `Listalla \`ends\` on ${plural(R.longest, "alkio", "alkiota")}, joten pisimmän nousevan alijonon pituus on **${R.longest}**.`);
+      const result = view === "loops" ? t(`The longest increasing subsequence is **${list(R.chain)}**, giving length ${R.longest}.`, `Pisin nouseva alijono on **${list(R.chain)}**, joten tulos on ${R.longest}.`)
+        : t(`At the end, \`ends\` holds ${plural(R.longest, "element")} — the exact **length** of the longest increasing subsequence.`, `Listalla \`ends\` on ${plural(R.longest, "alkio", "alkiota")}, joten pisimmän nousevan alijonon pituus on **${R.longest}**.`);
       const last = { done: n, chain: R.chain, ends: R.steps[n - 1].ends, code: ["end"], count: view === "loops" ? (n * (n - 1)) / 2 : R.count };
-      if (opening) step({ ...last, paper: true, hold: 4.6, code: [], cap: view === "loops" ? t("The colour of a number shows the length of the longest subsequence that ends with it. The line leads back to the number before.", "Luvun väri kertoo, kuinka pitkä on pisin siihen päättyvä alijono, ja viiva johtaa edelliseen lukuun.") : t("On the right is the list `ends`. For every length, it contains the smallest number that such a subsequence can end with.", "Oikealla on lista `ends`. Siinä on jokaiselle pituudelle pienin luku, johon sen pituinen alijono voi päättyä.") });
-      step({ done: 0, ends: [], code: [], count: 0, cap: view === "loops" ? t("For each number, we look for the longest subsequence that **ends with it**.", "Etsimme jokaiselle luvulle pisimmän alijonon, joka **päättyy siihen**.") : t("The numbers come one after the other, from left to right. The list `ends` is still empty.", "Lista `ends` on vielä tyhjä. Luvut tulevat yksi kerrallaan vasemmalta oikealle.") });
+      if (opening) step({ ...last, paper: true, hold: 4.6, code: [], cap: view === "loops" ? t("Each point's colour encodes the longest increasing subsequence ending at that element, with edges tracing back to the best predecessor.", "Luvun väri kertoo, kuinka pitkä on pisin siihen päättyvä alijono, ja viiva johtaa edelliseen lukuun.") : t("On the right, `ends[k]` stores the smallest tail value of any increasing subsequence of length k + 1 seen so far.", "Oikealla on lista `ends`. Siinä on jokaiselle pituudelle pienin luku, johon sen pituinen alijono voi päättyä.") });
+      step({ done: 0, ends: [], code: [], count: 0, cap: view === "loops" ? t("For every element, we compute the longest increasing subsequence that **ends at it**.", "Etsimme jokaiselle luvulle pisimmän alijonon, joka **päättyy siihen**.") : t("Elements arrive left to right while `ends` starts empty.", "Lista `ends` on vielä tyhjä. Luvut tulevat yksi kerrallaan vasemmalta oikealle.") });
       N.forEach((x, i) => {
         const p = R.prev[i], len = R.length[i];
         if (view === "loops") {
           const cand = range(i).filter((j) => N[j] < x), slow = i < 4 || i === n - 1, count = (i * (i + 1)) / 2;
-          const ask = !cand.length ? once(i ? "none" : "first", i ? t(`No number before the ${x} is smaller, so its length is **1**.`, `Mikään aiempi luku ei ole pienempi kuin ${x}, joten pituus on **1**.`) : t(`There's no number before the ${x}, so its length is **1**.`, `Luvun ${x} edellä ei ole lukuja, joten pituus on **1**.`))
-            : once("some", t(`The numbers that can come before the ${x} are the ones to its left and **below it**: ${cand.length > 1 ? and(cand.map((j) => N[j])) : `only the ${N[cand[0]]}`}.`, `Luvun ${x} edellä voivat olla luvut, jotka ovat siitä vasemmalla ja **sen alapuolella**. Tässä ${cand.length > 1 ? `ne ovat ${and(cand.map((j) => N[j]))}` : `se on vain ${N[cand[0]]}`}.`))
-              || t(`Among the smaller numbers before the ${x}, we choose one with the **largest length**.`, `Valitsemme lukua ${x} edeltävistä pienemmistä luvuista sellaisen, jolla on **suurin pituus**.`);
+          const ask = !cand.length ? once(i ? "none" : "first", i ? t(`No earlier element is strictly smaller than ${x}, so its length is **1**.`, `Mikään aiempi luku ei ole pienempi kuin ${x}, joten pituus on **1**.`) : t(`No element precedes ${x}, so its length is **1**.`, `Luvun ${x} edellä ei ole lukuja, joten pituus on **1**.`))
+            : once("some", t(`Valid predecessors of ${x} lie to its left and **below it**: ${cand.length > 1 ? and(cand.map((j) => N[j])) : `only ${N[cand[0]]}`}.`, `Luvun ${x} edellä voivat olla luvut, jotka ovat siitä vasemmalla ja **sen alapuolella**. Tässä ${cand.length > 1 ? `ne ovat ${and(cand.map((j) => N[j]))}` : `se on vain ${N[cand[0]]}`}.`))
+              || t(`Among smaller elements before ${x}, we pick the one with the **largest length**.`, `Valitsemme lukua ${x} edeltävistä pienemmistä luvuista sellaisen, jolla on **suurin pituus**.`);
           if (cand.length && slow) step({ done: i, i, cand, p: "ask", ends: [], code: ["next", "look"], count, hold: 3.6, cap: ask });
-          step({ done: i + 1, i, cand, prev: p, ends: [], code: cand.length ? ["take"] : ["next"], count, hold: slow ? 3 : 1.5, cap: cand.length && slow ? t(`Their largest length is ${len - 1}, which gives the ${x} the length ${nb(`${len - 1} + 1 =`)}\u00a0**${len}**.`, `Niistä suurin pituus on ${len - 1}, joten luku ${x} saa pituuden ${nb(`${len - 1} + 1 =`)}\u00a0**${len}**.`) : cand.length ? null : ask });
+          step({ done: i + 1, i, cand, prev: p, ends: [], code: cand.length ? ["take"] : ["next"], count, hold: slow ? 3 : 1.5, cap: cand.length && slow ? t(`Their maximum length is ${len - 1}, giving ${x} length ${nb(`${len - 1} + 1 =`)}\u00a0**${len}**.`, `Niistä suurin pituus on ${len - 1}, joten luku ${x} saa pituuden ${nb(`${len - 1} + 1 =`)}\u00a0**${len}**.`) : cand.length ? null : ask });
         } else {
           const { place, old, looked, ends, count } = R.steps[i], size = i ? R.steps[i - 1].ends.length : 0, before = i ? R.steps[i - 1].ends : [], end = old == null, same = !end && N[old] === x;
           // `ends` can have an element that is further to the left than the one before it. Then it isn't a subsequence itself.
-          const mixed = ends.findIndex((q, k) => k && q < ends[k - 1]), is = mixed > 0 && once("mixed", t(`Now \`ends\` is ${list(ends)}. This isn't a subsequence itself, since the ${N[ends[mixed]]} comes before the ${N[ends[mixed - 1]]}. Each element is merely the **end** of one.`, `Nyt \`ends\` on ${list(ends)}. Se ei itse ole alijono, koska ${N[ends[mixed]]} on listalla ennen lukua ${N[ends[mixed - 1]]}. Jokaiseen näistä luvuista kuitenkin **päättyy** jokin alijono.`));
-          const go = !size ? t(`The ${x} is the first number, which also makes it the first element of \`ends\`.`, `${x} on ensimmäinen luku, joten siitä tulee listan \`ends\` ensimmäinen alkio.`)
-            : end ? once("end", t(`The ${x} is larger than all of the elements, so it goes to the **end**. This gives us a longer subsequence than before.`, `Kaikki alkiot ovat pienempiä kuin ${x}, joten luku ${x} menee **loppuun**. Olemme löytäneet entistä pidemmän alijonon.`)) || t(`The ${x} is larger than all of the elements again, so it goes to the end as well.`, `Kaikki alkiot ovat taas pienempiä kuin ${x}, joten luku ${x} menee loppuun.`)
-              : same ? t(`The first element that isn't smaller is also a ${x}, so the list doesn't change.`, `Ensimmäinen alkio, joka ei ole pienempi, on myös ${x}, joten lista pysyy samana.`)
-                : once("put", t(`The first element that isn't smaller than ${x} is the ${N[old]}. The ${x} **takes its place**, since a smaller end is easier to continue.`, `Ensimmäinen alkio, joka ei ole pienempi kuin ${x}, on ${N[old]}, ja ${x} **tulee sen tilalle**. Alijonoa on helpompi jatkaa, kun sen loppu on pienempi.`))
-                  || t(`The ${x} takes the place of the ${N[old]}. It can continue the subsequence that ends with the ${N[ends[place - 1]]}.`.replace(/ It can.*undefined\.$/, ""), `Luku ${x} tulee luvun ${N[old]} tilalle.`);
+          const mixed = ends.findIndex((q, k) => k && q < ends[k - 1]), is = mixed > 0 && once("mixed", t(`Now \`ends\` is ${list(ends)} — not itself a valid subsequence (since ${N[ends[mixed]]} precedes ${N[ends[mixed - 1]]} in the input), only a table of minimal **tails** for each length.`, `Nyt \`ends\` on ${list(ends)}. Se ei itse ole alijono, koska ${N[ends[mixed]]} on listalla ennen lukua ${N[ends[mixed - 1]]}. Jokaiseen näistä luvuista kuitenkin **päättyy** jokin alijono.`));
+          const go = !size ? t(`${x} arrives first and opens \`ends\`.`, `${x} on ensimmäinen luku, joten siitä tulee listan \`ends\` ensimmäinen alkio.`)
+            : end ? once("end", t(`${x} exceeds every tail in \`ends\`, so we append it to **extend** the longest subsequence.`, `Kaikki alkiot ovat pienempiä kuin ${x}, joten luku ${x} menee **loppuun**. Olemme löytäneet entistä pidemmän alijonon.`)) || t(`${x} again exceeds every tail and extends \`ends\`.`, `Kaikki alkiot ovat taas pienempiä kuin ${x}, joten luku ${x} menee loppuun.`)
+              : same ? t(`The first tail ≥ ${x} is already ${x}, leaving \`ends\` unchanged.`, `Ensimmäinen alkio, joka ei ole pienempi, on myös ${x}, joten lista pysyy samana.`)
+                : once("put", t(`The first tail ≥ ${x} is ${N[old]}; replacing it with ${x} keeps the same length while leaving more room to extend later.`, `Ensimmäinen alkio, joka ei ole pienempi kuin ${x}, on ${N[old]}, ja ${x} **tulee sen tilalle**. Alijonoa on helpompi jatkaa, kun sen loppu on pienempi.`))
+                  || t(`${x} replaces ${N[old]} as a tighter tail. It can extend the subsequence ending at ${N[ends[place - 1]]}.`.replace(/ It can.*undefined\.$/, ""), `Luku ${x} tulee luvun ${N[old]} tilalle.`);
           step({ done: i, i, p: "ask", place, looked, ends: before, code: ["next", "look"], count, hold: size ? 1.6 : 1, cap: go });
           step({ done: i + 1, i, place, old, prev: p, ends, code: [end ? "push" : "put"], count, hold: i < 5 ? 2.8 : 2, cap: is ? null : go });
           if (is) step({ done: i + 1, i, place, prev: p, ends, code: ["put"], count, hold: 5, mixed: [ends[mixed], ends[mixed - 1]], cap: is });
         }
       });
-      step({ ...last, hold: 4.6, cap: `${result} ${t("You can drag the numbers up and down.", "Voit vetää lukuja ylös ja alas.")}` });
+      step({ ...last, hold: 4.6, cap: `${result} ${t("Drag any point vertically to edit the sequence.", "Voit vetää lukuja ylös ja alas.")}` });
       let cap = "";
       return F.map((f) => ({ ...f, cap: (cap = f.cap || cap) }));
     }
@@ -558,10 +558,10 @@ for number in numbers:  §next
       const n = SIZES[size], next = rng(100 * seed + size), list = range(n, () => next()), R = search(list), F = [], two = (n * (n - 1)) / 2;
       big = { n, list, R, key: `${n}-${seed}` };
       const end = { n, m: n, ends: R.steps[n - 1].ends, chain: R.chain, count: R.count };
-      F.push({ ...end, paper: true, hold: 4.4, code: [], cap: t(`These are ${comma(n)} random numbers. The colour of a point shows the length of the longest subsequence that ends there.`, `Tässä on ${comma(n)} satunnaista lukua. Pisteen väri kertoo, kuinka pitkä on pisin siihen päättyvä alijono.`) });
-      const say = t("Every new number replaces a step or adds a new one. The staircase always rises to the right, which is what the binary search needs.", "Jokainen uusi luku korvaa yhden askelman tai lisää uuden. Portaikko nousee aina oikealle, joten binäärihaku toimii.");
+      F.push({ ...end, paper: true, hold: 4.4, code: [], cap: t(`Here we plot ${comma(n)} random values, coloured by the length of the longest increasing subsequence ending at each point.`, `Tässä on ${comma(n)} satunnaista lukua. Pisteen väri kertoo, kuinka pitkä on pisin siihen päättyvä alijono.`) });
+      const say = t("Each value either lowers an existing step or adds a new one. Because `ends` stays strictly increasing, binary search finds the slot in O(log n) time.", "Jokainen uusi luku korvaa yhden askelman tai lisää uuden. Portaikko nousee aina oikealle, joten binäärihaku toimii.");
       for (let k = 0; k <= 40; k++) { let m = Math.round((n * k) / 40); while (m && m < n && !R.steps[m - 1].ends) m--; F.push({ n, m, ends: m ? R.steps[m - 1].ends : [], count: m ? R.steps[m - 1].count : 0, code: k ? ["look", "push", "put"] : [], hold: k ? 0.2 : 1.6, cap: say }); }
-      F.push({ ...end, hold: 5, code: [], cap: t(`The longest increasing subsequence has ${R.longest} numbers. To find its length, the binary search needs only ${comma(R.count)} comparisons, compared to **${comma(two)}** for the two loops.`, `Pisimmässä nousevassa alijonossa on ${R.longest} lukua. Kaksi silmukkaa tarvitsisi **${comma(two)} vertailua**, mutta binäärihaku vain ${comma(R.count)}.`) });
+      F.push({ ...end, hold: 5, code: [], cap: t(`The longest increasing subsequence has length ${R.longest}. Binary search finds it in ${comma(R.count)} comparisons versus **${comma(two)}** for the quadratic loops.`, `Pisimmässä nousevassa alijonossa on ${R.longest} lukua. Kaksi silmukkaa tarvitsisi **${comma(two)} vertailua**, mutta binäärihaku vain ${comma(R.count)}.`) });
       return F;
     }
     let drawn = "";
@@ -580,13 +580,13 @@ for number in numbers:  §next
       lines.set({ ends: way.slice(1).flatMap((j, k) => [bx + (bw * (way[k] + 0.5)) / n, y(list[way[k]]), bx + (bw * (j + 0.5)) / n, y(list[j])]), kind: way.slice(1).map(() => 0) }, { instant });
       L.push({ k: "t1", t: "text", x: bx + bw / 2, y: LAB - 4, s: phone ? t(`${comma(n)} numbers`, `${comma(n)} lukua`) : t(`${comma(n)} random numbers`, `${comma(n)} satunnaista lukua`), f: phone ? 13 : 14.5 }, { k: "t2", t: "text", x: (S.a + S.b) / 2, y: LAB - 4, s: "ends", f: phone ? 13 : 14.5, c: "is-code" });
       board.draw(L, instant);
-      show([[t("longest", "pisin"), ends.length, chain ? "is-ok" : ""], [phone ? t("loops", "silmukat") : t("comparisons with two loops", "vertailuja kahdella silmukalla"), comma((m * (m - 1)) / 2)], [phone ? t("search", "haku") : t("with the binary search", "binäärihaulla"), comma(count), "is-ok"]]);
+      show([[t("longest", "pisin"), ends.length, chain ? "is-ok" : ""], [phone ? t("loops", "silmukat") : t("O(n²) comparisons", "vertailuja kahdella silmukalla"), comma((m * (m - 1)) / 2)], [phone ? t("search", "haku") : t("binary-search comparisons", "binäärihaulla"), comma(count), "is-ok"]]);
     }
 
     player = film(fig, make(), 1000, draw);
     const X = tools(ui);
-    X.button(t("Other numbers", "Toiset luvut"), () => { if (view === "many") seed++; else { const old = String(numbers); do numbers = range(8, () => 1 + Math.floor(9 * Math.random())); while (String(numbers) === old || search(numbers).longest < 3); } swap(player, make()); });
-    const back = X.button(t("The first numbers", "Ensimmäiset luvut"), () => { numbers = FIRST.slice(); swap(player, make()); });
+    X.button(t("New sequence", "Toiset luvut"), () => { if (view === "many") seed++; else { const old = String(numbers); do numbers = range(8, () => 1 + Math.floor(9 * Math.random())); while (String(numbers) === old || search(numbers).longest < 3); } swap(player, make()); });
+    const back = X.button(t("Reset sequence", "Ensimmäiset luvut"), () => { numbers = FIRST.slice(); swap(player, make()); });
     const slide = X.slider(t("Numbers", "Lukuja"), { min: 0, max: SIZES.length - 1, value: size, format: (k) => comma(SIZES[k]) }, (k) => { size = k; swap(player, make()); });
     function see() { ui.head.querySelector(".viz-title").textContent = TITLE[view]; slide.el.hidden = view !== "many"; back.hidden = view === "many"; }
     board.drag((key, x, y) => {
@@ -605,7 +605,7 @@ for number in numbers:  §next
      the tree becomes a grid with `depth` as the vertical axis. Then the search runs in the grid. */
   V.register("memoization", (fig) => {
     const phone = fig.clientWidth < 560, W = phone ? 430 : 840, H = 336, FOLD = 1.7;
-    const ui = V.frame(fig, { title: t("The calls with and without a memory", "Mikä muuttuu, kun funktio muistaa tuloksensa?"), split: true });
+    const ui = V.frame(fig, { title: t("Recursion tree vs. memoised DP grid", "Mikä muuttuu, kun funktio muistaa tuloksensa?"), split: true });
     const board = new Board(ui, W, H, { min: phone ? 340 : 620 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: { plain: `
@@ -670,12 +670,12 @@ return memory[missing, depth]  §back` },
       const F = [], step = (more) => F.push({ hold: 1, ...more }), known = new Map(), told = new Set(), once = (key, cap) => (told.has(key) ? null : (told.add(key), cap));
       const tree = C.nodes.length > 0, top = tree && [...C.often].filter(([k]) => !C.pairs.find((q) => q.k === k).zero).sort((a, b) => b[1] - a[1])[0], few = n <= 6;
       if (tree) {
-        step({ tree: true, code: ["open", "close"], hold: 4.4, cap: t(`Without a memory, there are **${C.all} calls** for ${n} characters. Calls with the same parameters are in the same column and have the same colour.`, `Ilman muistia ${n} merkillä tehdään **${C.all} kutsua**. Kutsut, joilla on samat parametrit, ovat samassa sarakkeessa ja samanvärisiä.`) });
-        if (top[1] > 1) step({ tree: true, mark: top[0], code: ["open", "close"], hold: 4, cap: t(`With \`missing\` = ${top[0].split(",")[0]} and \`depth\` = ${top[0].split(",")[1]}, for example, the function is called **${top[1]} times**. It does the same work every time.`, `Esimerkiksi parametreilla \`missing\` = ${top[0].split(",")[0]} ja \`depth\` = ${top[0].split(",")[1]} funktiota kutsutaan **${top[1]} kertaa**, ja se tekee joka kerta saman työn.`) });
-        step({ fold: true, code: ["new"], hold: 4.6, cap: t("With a memory, every result is calculated only once. This turns all of the calls with the same parameters into **one point**.", "Muistin avulla funktio laskee jokaisen tuloksen vain kerran. Kaikista samojen parametrien kutsuista tulee siis **yksi piste**.") });
+        step({ tree: true, code: ["open", "close"], hold: 4.4, cap: t(`Without memoisation, ${n} characters trigger **${C.all} recursive calls**. Calls sharing the same state \`(missing, depth)\` share a column and colour.`, `Ilman muistia ${n} merkillä tehdään **${C.all} kutsua**. Kutsut, joilla on samat parametrit, ovat samassa sarakkeessa ja samanvärisiä.`) });
+        if (top[1] > 1) step({ tree: true, mark: top[0], code: ["open", "close"], hold: 4, cap: t(`For example, state \`missing\` = ${top[0].split(",")[0]}, \`depth\` = ${top[0].split(",")[1]} is recomputed **${top[1]} times** identically.`, `Esimerkiksi parametreilla \`missing\` = ${top[0].split(",")[0]} ja \`depth\` = ${top[0].split(",")[1]} funktiota kutsutaan **${top[1]} kertaa**, ja se tekee joka kerta saman työn.`) });
+        step({ fold: true, code: ["new"], hold: 4.6, cap: t("Memoisation merges all duplicate calls with identical parameters into **a single state node** on the grid.", "Muistin avulla funktio laskee jokaisen tuloksen vain kerran. Kaikista samojen parametrien kutsuista tulee siis **yksi piste**.") });
       }
       foldAt = Math.max(0, F.length - 1);
-      const blank = inPython() ? t("The memory is still empty. The program starts with the first call and goes on as before.", "Muisti on vielä tyhjä. Ohjelma alkaa ensimmäisestä kutsusta ja jatkaa kuten ennenkin.") : t("At first, every place in the memory is \u22121, since we don't know any results yet.", "Aluksi muistin jokaisessa kohdassa on \u22121, koska mitään tulosta ei vielä tiedetä.");
+      const blank = inPython() ? t("The cache starts empty as recursion begins from the root state.", "Muisti on vielä tyhjä. Ohjelma alkaa ensimmäisestä kutsusta ja jatkaa kuten ennenkin.") : t("Every entry in `memory` starts at \u22121 (uncomputed).", "Aluksi muistin jokaisessa kohdassa on \u22121, koska mitään tulosta ei vielä tiedetä.");
       step({ grid: true, known: new Map(), calls: 0, code: ["new"], hold: 3.2, cap: blank });
       // One step for each call that isn't 0 at once, and one for each new result. For a large n, a step has many of them.
       const E = C.events, whole = few ? E.length : 44, zeros = [];
@@ -684,10 +684,10 @@ return memory[missing, depth]  §back` },
           if (e.kind === "zero") { zeros.push(e.k); continue; }
           if (e.kind === "base" || e.kind === "done") known.set(e.k, e.value);
           const [m, d] = e.k.split(",").map(Number), kids = [known.get(id(m - 1, d + 1)) || 0, known.get(id(m - 1, d - 1)) || 0];
-          const cap = e.kind === "new" ? once("new", t("The search goes from call to call. There are no results for these parameters yet, so the function has to calculate them.", "Haku etenee kutsusta kutsuun. Näille parametreille ei vielä ole tulosta, joten funktion täytyy laskea se."))
-            : e.kind === "base" ? once("base", t("No characters are missing here, so the result is **1**.", "Tässä yhtään merkkiä ei puutu, joten tulos on **1**."))
-              : e.kind === "done" ? once("done", t(`The result ${kids[0]} + ${kids[1]} = **${e.value}** now goes into the memory.`, `Nyt tulos ${kids[0]} + ${kids[1]} = **${e.value}** tallennetaan muistiin.`))
-                : once("hit", t(`The program calls \`${name(m, d)}\` again. This time, the result **${e.value}** comes from the memory, and the function goes no further.`, `Kutsulle \`${name(m, d)}\` on jo tulos, joten **${e.value}** saadaan muistista. Funktio ei jatka tästä eteenpäin.`)) || t("Whenever the search comes back to a finished point, it finds the result in the memory.", "Aina kun haku palaa valmiiseen pisteeseen, tulos löytyy muistista.");
+          const cap = e.kind === "new" ? once("new", t("The search explores unvisited states recursively because no cached answer exists yet.", "Haku etenee kutsusta kutsuun. Näille parametreille ei vielä ole tulosta, joten funktion täytyy laskea se."))
+            : e.kind === "base" ? once("base", t("With zero characters left at depth 0, the base case returns **1**.", "Tässä yhtään merkkiä ei puutu, joten tulos on **1**."))
+              : e.kind === "done" ? once("done", t(`We store ${kids[0]} + ${kids[1]} = **${e.value}** in \`memory\` before returning.`, `Nyt tulos ${kids[0]} + ${kids[1]} = **${e.value}** tallennetaan muistiin.`))
+                : once("hit", t(`Calling \`${name(m, d)}\` again hits the cache, returning **${e.value}** immediately with no further recursion.`, `Kutsulle \`${name(m, d)}\` on jo tulos, joten **${e.value}** saadaan muistista. Funktio ei jatka tästä eteenpäin.`)) || t("Every subsequent revisit returns its cached answer in O(1) time.", "Aina kun haku palaa valmiiseen pisteeseen, tulos löytyy muistista.");
           step({ grid: true, known: new Map(known), now: e, zeros: zeros.splice(0), calls: e.calls, code: e.kind === "new" ? ["new", e.why || "open"] : e.kind === "hit" ? ["back"] : e.kind === "done" ? ["store"] : ["open"], hold: e.kind === "hit" ? (told.has("hit") ? 2.2 : (told.add("hit"), 3.8)) : cap ? 3.2 : 0.75, cap });
         }
       } else {
@@ -696,10 +696,10 @@ return memory[missing, depth]  §back` },
           if (e.kind === "base" || e.kind === "done") known.set(e.k, e.value);
           if (e.kind === "hit") hits.add(e.k);
           if ((i + 1) % each && i !== E.length - 1) return;
-          step({ grid: true, known: new Map(known), now: e, zeros: [], calls: e.calls, code: ["new", "open", "close", "store", "back"], hold: 0.32, cap: t("Every result is calculated only once. When the search comes back to a finished point, it finds the result in the memory.", "Jokainen piste saa tuloksensa kerran. Kun haku tulee uudestaan valmiiseen pisteeseen, se palaa heti takaisin.") });
+          step({ grid: true, known: new Map(known), now: e, zeros: [], calls: e.calls, code: ["new", "open", "close", "store", "back"], hold: 0.32, cap: t("Each state is evaluated at most once; subsequent visits return immediately from cache.", "Jokainen piste saa tuloksensa kerran. Kun haku tulee uudestaan valmiiseen pisteeseen, se palaa heti takaisin.") });
         });
       }
-      step({ grid: true, known: C.results, end: true, calls: C.calls, code: ["back"], hold: 5, cap: t(`With the memory, **${comma(C.calls)} calls** are enough for ${n} characters, rather than ${comma(C.all)}. The result is ${comma(C.value)}.`, `Muistin kanssa ${n} merkille riittää **${comma(C.calls)} kutsua**, kun ilman muistia niitä on ${comma(C.all)}. Tulos on ${comma(C.value)}.`) });
+      step({ grid: true, known: C.results, end: true, calls: C.calls, code: ["back"], hold: 5, cap: t(`With memoisation, ${n} characters take **${comma(C.calls)} calls** instead of ${comma(C.all)}, returning ${comma(C.value)}.`, `Muistin kanssa ${n} merkille riittää **${comma(C.calls)} kutsua**, kun ilman muistia niitä on ${comma(C.all)}. Tulos on ${comma(C.value)}.`) });
       let cap = "";
       return F.map((f) => ({ ...f, cap: (cap = f.cap || cap) }));
     }
@@ -762,18 +762,18 @@ return memory[missing, depth]  §back` },
       board.draw(L, instant);
       program.show(f.tree ? "plain" : "memory");
       program.set(...f.code);
-      show([[phone ? t("calls without a memory", "kutsuja ilman muistia") : t("calls without a memory", "kutsuja ilman muistia"), comma(C.all)], [t("with a memory", "muistin kanssa"), f.grid ? comma(f.calls) : "–", f.end ? "is-ok" : ""]]);
+      show([[phone ? t("without memoisation", "kutsuja ilman muistia") : t("without memoisation", "kutsuja ilman muistia"), comma(C.all)], [t("with memoisation", "muistin kanssa"), f.grid ? comma(f.calls) : "–", f.end ? "is-ok" : ""]]);
       if (memory) memory.set(String(!f.tree));
       ui.setCaption(own ? about(own, f) : f.cap);
     }
     // The caption for a point that the reader has chosen.
     function about(k, f) {
       const [m, d] = k.split(",").map(Number), times = C.often.get(k), zero = d < 0 || d > m, call = `\`${name(m, d)}\``;
-      if (zero) return t(`The call ${call} returns 0 right away, since ${d < 0 ? "the depth is negative" : "there are too few characters to close all of the parentheses"}.`, `Kutsu ${call} palauttaa heti arvon 0, koska ${d < 0 ? "syvyys on negatiivinen" : "merkkejä on liian vähän kaikkien sulkujen sulkemiseen"}.`);
-      if (!f.grid) return t(`The function is called **${times === 1 ? "once" : `${times} times`}** with \`missing\` = ${m} and \`depth\` = ${d}.`, `Parametreilla \`missing\` = ${m} ja \`depth\` = ${d} funktiota kutsutaan **${times === 1 ? "kerran" : `${times} kertaa`}**.`);
+      if (zero) return t(`Call ${call} returns 0 immediately because ${d < 0 ? "depth drops below zero" : "too few characters remain to close all open brackets"}.`, `Kutsu ${call} palauttaa heti arvon 0, koska ${d < 0 ? "syvyys on negatiivinen" : "merkkejä on liian vähän kaikkien sulkujen sulkemiseen"}.`);
+      if (!f.grid) return t(`State \`(${m}, ${d})\` is invoked **${times === 1 ? "once" : `${times} times`}** without memoisation.`, `Parametreilla \`missing\` = ${m} ja \`depth\` = ${d} funktiota kutsutaan **${times === 1 ? "kerran" : `${times} kertaa`}**.`);
       const v = C.results.get(k), a = C.results.get(id(m - 1, d + 1)) || 0, b = C.results.get(id(m - 1, d - 1)) || 0;
-      if (!f.known.has(k)) return t(`There's no result for ${call} yet.`, `Kutsulle ${call} ei vielä ole tulosta.`);
-      return m ? t(`The result of ${call} is ${comma(a)} + ${comma(b)} = **${comma(v)}**. The two numbers come from the points on its right.`, `Kutsun ${call} tulos on ${comma(a)} + ${comma(b)} = **${comma(v)}**. Se saadaan kahdesta oikealla olevasta pisteestä.`) : t("No characters are missing here, so the result is **1**.", "Tässä yhtään merkkiä ei puutu, joten tulos on **1**.");
+      if (!f.known.has(k)) return t(`State ${call} has not been computed yet.`, `Kutsulle ${call} ei vielä ole tulosta.`);
+      return m ? t(`State ${call} evaluates to ${comma(a)} + ${comma(b)} = **${comma(v)}**, summed from its two successors to the right.`, `Kutsun ${call} tulos on ${comma(a)} + ${comma(b)} = **${comma(v)}**. Se saadaan kahdesta oikealla olevasta pisteestä.`) : t("Base case: zero characters left at depth 0 returns **1**.", "Tässä yhtään merkkiä ei puutu, joten tulos on **1**.");
     }
 
     player = film(fig, make(), 1000, (f, instant) => { own = null; draw(f, instant); });
@@ -782,7 +782,7 @@ return memory[missing, depth]  §back` },
     pointed(board, player, choose);
     board.pick(choose);
     const X = tools(ui);
-    memory = X.toggle("", [["false", t("without a memory", "ilman muistia")], ["true", t("with a memory", "muistin kanssa")]], "false", (key) => { if (key === "false") { player.touched = true; player.pause(); player.go(0, false); } else { player.touched = true; player.go(foldAt, false); player.play(); } });
+    memory = X.toggle("", [["false", t("unmemoised", "ilman muistia")], ["true", t("memoised", "muistin kanssa")]], "false", (key) => { if (key === "false") { player.touched = true; player.pause(); player.go(0, false); } else { player.touched = true; player.go(foldAt, false); player.play(); } });
     X.slider(t("Characters", "Merkkejä"), { min: 2, max: 30, step: 2, value: n }, (v) => { n = v; const F = make(); memory.el.hidden = n > 10; swap(player, F, n > 10 ? F.length - 1 : 0); });
     inPython(() => { const { i } = player; swap(player, make(), i); });
     player.playWhenVisible();
@@ -972,7 +972,7 @@ return memory[missing, depth]  §back` },
   V.register("seam", (fig) => {
     const W = 640, H = 360, NEXT = 8, LAST = 448, MOST = LAST + NEXT, END = 256, view = { key: "picture" }, still = () => V.reduced.matches;
     const TABS = [["picture", t("Picture", "Kuva")], ["importance", t("Importance", "Tärkeys")], ["sums", t("Sums", "Summat")]];
-    const ui = V.frame(fig, { title: t("A picture that gets narrower", "Mitä pikseleitä kukaan ei jäisi kaipaamaan?"), tabs: TABS, tab: "picture", onTab: (key) => { view.key = key; gone = 0; if (key === "picture") { terrain3D = false; terrainBtn.setAttribute("aria-pressed", "false"); } terrainBtn.hidden = key === "picture" || !useGPU(); first.set("0"); order = plain; replay(player, make()); if (!useGPU() && !still()) left.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 420, easing: "ease-out" }); } });
+    const ui = V.frame(fig, { title: t("Content-aware resizing by seam carving", "Mitä pikseleitä kukaan ei jäisi kaipaamaan?"), tabs: TABS, tab: "picture", onTab: (key) => { view.key = key; gone = 0; if (key === "picture") { terrain3D = false; terrainBtn.setAttribute("aria-pressed", "false"); } terrainBtn.hidden = key === "picture" || !useGPU(); first.set("0"); order = plain; replay(player, make()); if (!useGPU() && !still()) left.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 420, easing: "ease-out" }); } });
     const el = (tag, cls, ...inner) => V.h(tag, { class: cls }, ...inner), canvas = () => { const c = el("canvas", ""); c.width = W; c.height = H; c.setAttribute("aria-hidden", "true"); return c; };
     const left = canvas(), right = canvas(), grip = el("span", "pic-grip"), names = [el("div", "pic-name"), el("div", "pic-name")], pics = [el("div", "pic", el("div", "pic-frame", left), names[0], grip), el("div", "pic", el("div", "pic-frame", right), names[1])], row = el("div", "pic-row", ...pics);
     const picBox = el("div", "pic-box", row);
@@ -1029,13 +1029,13 @@ return memory[missing, depth]  §back` },
         const x0 = totalW < 1 - 2 * padX ? (1 - totalW) * 0.5 : padX;
         gpuGrip.style.left = `${((x0 + pw) * 100).toFixed(2)}%`;
       }
-      gpuCapL.textContent = terrain3D ? (view.key === "sums" ? t("the smallest sums as valleys (can be turned)", "3D-summalaaksot (pyöritä vetämällä)") : t("the importance as mountains (can be turned)", "3D-tärkeysmaasto (pyöritä vetämällä)"))
-        : map ? (view.key === "sums" ? t("the smallest sums", "pienimmät summat") : t("the importance of each pixel", "pikselien tärkeys"))
-        : k ? t(`${count} removed`, `${count} poistettu`) : t("the whole picture", "koko kuva");
-      gpuCapR.textContent = terrain3D ? "" : map ? t("the picture", "kuva") : t("squeezed", "puristettu");
+      gpuCapL.textContent = terrain3D ? (view.key === "sums" ? t("cumulative-cost valleys (drag to orbit)", "3D-summalaaksot (pyöritä vetämällä)") : t("pixel importance terrain (drag to orbit)", "3D-tärkeysmaasto (pyöritä vetämällä)"))
+        : map ? (view.key === "sums" ? t("cumulative sums", "pienimmät summat") : t("pixel importance", "pikselien tärkeys"))
+        : k ? t(`${count} removed`, `${count} poistettu`) : t("original image", "koko kuva");
+      gpuCapR.textContent = terrain3D ? "" : map ? t("image", "kuva") : t("squeezed", "puristettu");
       gpuCapR.hidden = terrain3D;
       if (slider) slider.set(Math.round((100 * w) / W));
-      show([[t("width", "leveys"), String(w)], [t("sum of the next seam", "seuraavan sauman summa"), sum == null ? "–" : gone && sum < 0 ? t("below 0", "alle 0") : comma(sum)]]);
+      show([[t("width", "leveys"), String(w)], [t("next seam cost", "seuraavan sauman summa"), sum == null ? "–" : gone && sum < 0 ? t("below 0", "alle 0") : comma(sum)]]);
     }
 
     // CPU fallback (only used if WebGL 2 worker is unavailable or when printing)
@@ -1104,10 +1104,10 @@ return memory[missing, depth]  §back` },
       right.parentNode.classList.toggle("is-squeezed", !map);
       row.style.setProperty("--part", w / W);
       row.style.setProperty("--cut", Math.min(1, Math.max(0, (row.scrollWidth - row.clientWidth) / 60)));
-      names[0].textContent = map ? (view.key === "sums" ? t("the smallest sums", "pienimmät summat") : t("the importance of each pixel", "pikselien tärkeys")) : k ? t(`${count} removed`, `${count} poistettu`) : t("the whole picture", "koko kuva");
-      names[1].textContent = map ? t("the picture", "kuva") : t("squeezed", "puristettu");
+      names[0].textContent = map ? (view.key === "sums" ? t("cumulative sums", "pienimmät summat") : t("pixel importance", "pikselien tärkeys")) : k ? t(`${count} removed`, `${count} poistettu`) : t("original image", "koko kuva");
+      names[1].textContent = map ? t("image", "kuva") : t("squeezed", "puristettu");
       if (slider) slider.set(Math.round((100 * w) / W));
-      show([[t("width", "leveys"), String(w)], [t("sum of the next seam", "seuraavan sauman summa"), order.sum[k] == null ? "–" : gone && order.sum[k] < 0 ? t("below 0", "alle 0") : comma(order.sum[k])]]);
+      show([[t("width", "leveys"), String(w)], [t("next seam cost", "seuraavan sauman summa"), order.sum[k] == null ? "–" : gone && order.sum[k] < 0 ? t("below 0", "alle 0") : comma(order.sum[k])]]);
     }
 
     const readyOf = (id) => (useGPU() ? wInfo.ready[id] : orders[id].ready);
@@ -1117,30 +1117,30 @@ return memory[missing, depth]  §back` },
     function make() {
       const F = [], step = (f) => F.push(f), v = view.key, what = gone === 1 ? t("the trees on the island", "saaren puut") : t("the house", "talo"), whose = gone === 1 ? "saaren puiden" : "talon", them = gone === 1 ? "them" : "it";
       const some = () => (readyOf(gone) < MOST ? t("many seams", "monta saumaa") : t(`${END} seams`, `${END} saumaa`));
-      const both = () => fig.clientWidth < 560 ? t(`At the top, **${some()}** are gone, although the house, the trees and the moon have kept their shape. Below, everything is too thin.`, `Ylhäällä on poistettu **${some()}**, mutta talo, puut ja kuu ovat säilyttäneet muotonsa. Alhaalla kaikki on liian kapeaa.`) : t(`On the left, **${some()}** are gone, although the house, the trees and the moon have kept their shape. On the right, the picture was squeezed to the same width, so everything is too thin.`, `Vasemmasta kuvasta on poistettu **${some()}**, mutta talo, puut ja kuu ovat säilyttäneet muotonsa. Oikea kuva on puristettu yhtä kapeaksi, ja kaikki siinä on liian ohutta.`);
-      const during = t(`The seams go through ${what} until nothing is left of ${them}.`, `Saumat kulkevat ${whose} läpi, kunnes ${gone === 1 ? "niistä" : "siitä"} ei ole mitään jäljellä.`);
-      const after = () => { if (readyOf(gone) < MOST) return during; const need = useGPU() ? wInfo.need[gone] : who.reduce((most, q, i) => (q === gone && order.when[i] < MOST ? Math.max(most, order.when[i] + 1) : most), 0); return t(`After ${need} seams, ${what} ${gone === 1 ? "were" : "was"} gone. Most of the other ${Math.max(0, END - need)} seams went through empty places, as before.`, `${need} sauman jälkeen ${what} ${gone === 1 ? "olivat" : "oli"} poissa. Loput ${Math.max(0, END - need)} saumaa kulkivat enimmäkseen tyhjien kohtien läpi, kuten ennenkin.`); };
+      const both = () => fig.clientWidth < 560 ? t(`Above, **${some()}** have been carved out while the house, trees, and moon keep their proportions. Below, uniform scaling squashes every object.`, `Ylhäällä on poistettu **${some()}**, mutta talo, puut ja kuu ovat säilyttäneet muotonsa. Alhaalla kaikki on liian kapeaa.`) : t(`On the left, **${some()}** have been carved out while the house, trees, and moon keep their proportions. On the right, uniform scaling squashes everything.`, `Vasemmasta kuvasta on poistettu **${some()}**, mutta talo, puut ja kuu ovat säilyttäneet muotonsa. Oikea kuva on puristettu yhtä kapeaksi, ja kaikki siinä on liian ohutta.`);
+      const during = t(`Low-cost seams carve straight through ${what} until nothing remains of ${them}.`, `Saumat kulkevat ${whose} läpi, kunnes ${gone === 1 ? "niistä" : "siitä"} ei ole mitään jäljellä.`);
+      const after = () => { if (readyOf(gone) < MOST) return during; const need = useGPU() ? wInfo.need[gone] : who.reduce((most, q, i) => (q === gone && order.when[i] < MOST ? Math.max(most, order.when[i] + 1) : most), 0); return t(`After ${need} seams, ${what} ${gone === 1 ? "have" : "has"} vanished; the remaining ${Math.max(0, END - need)} seams resume carving quiet water and sky.`, `${need} sauman jälkeen ${what} ${gone === 1 ? "olivat" : "oli"} poissa. Loput ${Math.max(0, END - need)} saumaa kulkivat enimmäkseen tyhjien kohtien läpi, kuten ennenkin.`); };
       const fast = (cap) => { for (let k = 16; k <= END; k += 16) step({ k, time: 0.62, seams: NEXT, glow: 1, hold: 0.62, even: true, cap }); };
       if (gone) {
-        step({ k: 0, time: 0.7, seams: 1, glow: 1, reach: 1.8, hold: 5, cap: t(`The pixels of ${what} are hardly important any more, so the first seam goes right through ${them}.`, `Nyt ${whose} pikseleillä on hyvin pieni tärkeys. Siksi ensimmäinen sauma kulkee suoraan ${gone === 1 ? "niiden" : "sen"} läpi.`) });
+        step({ k: 0, time: 0.7, seams: 1, glow: 1, reach: 1.8, hold: 5, cap: t(`Assigning negative importance to ${what} pulls the minimum-cost seam straight through ${them}.`, `Nyt ${whose} pikseleillä on hyvin pieni tärkeys. Siksi ensimmäinen sauma kulkee suoraan ${gone === 1 ? "niiden" : "sen"} läpi.`) });
         fast(during);
         step({ k: END, glow: 0, hold: 5, cap: after });
       } else if (v === "picture") {
         step({ k: END, glow: 0, hold: 5.4, paper: true, cap: both });
-        step({ k: 0, time: 1.3, glow: 0, hold: 3, cap: t(`At first, the picture is ${nb(`${W} pixels`)} wide, with a lot of water and sky between the trees and the house.`, `Aluksi kuva on ${nb(`${W} pikseliä`)} leveä. Puiden ja talon välissä on paljon vettä ja taivasta.`) });
-        step({ k: 0, seams: 1, glow: 1, reach: 2, hold: 5.2, cap: t("This is the seam with the smallest sum. It has one pixel in every row and avoids the trees, since the colours change a lot there.", "Tämä on sauma, jonka summa on pienin. Siinä on yksi pikseli joka rivillä, ja se väistää puut, koska niissä värit vaihtelevat paljon.") });
-        step({ k: 1, time: 0.4, seams: 1, glow: 1, hold: 3.4, cap: t("Without this seam, the picture is one pixel narrower. The program can now look for the next one.", "Ilman tätä saumaa kuva on yhden pikselin kapeampi. Sitten ohjelma etsii seuraavan.") });
-        fast(t("In this way, one seam after the other is removed. The bright lines are the next ones.", "Näin poistetaan sauma toisensa jälkeen. Kirkkaat viivat ovat seuraavat saumat."));
+        step({ k: 0, time: 1.3, glow: 0, hold: 3, cap: t(`The original image is ${nb(`${W} pixels`)} wide, with ample low-contrast sky and water between the trees and the house.`, `Aluksi kuva on ${nb(`${W} pikseliä`)} leveä. Puiden ja talon välissä on paljon vettä ja taivasta.`) });
+        step({ k: 0, seams: 1, glow: 1, reach: 2, hold: 5.2, cap: t("This minimum-cost vertical seam removes one pixel per row, threading around the trees where colour gradients are steep.", "Tämä on sauma, jonka summa on pienin. Siinä on yksi pikseli joka rivillä, ja se väistää puut, koska niissä värit vaihtelevat paljon.") });
+        step({ k: 1, time: 0.4, seams: 1, glow: 1, hold: 3.4, cap: t("Removing the seam narrows the image by one pixel; we now recompute the optimal seam on the remaining grid.", "Ilman tätä saumaa kuva on yhden pikselin kapeampi. Sitten ohjelma etsii seuraavan.") });
+        fast(t("Seams are carved one after another; bright curves highlight the upcoming lowest-cost paths.", "Näin poistetaan sauma toisensa jälkeen. Kirkkaat viivat ovat seuraavat saumat."));
         step({ k: END, glow: 0, hold: 5.4, cap: both });
       } else {
         const imp = v === "importance";
-        step({ k: 0, time: 0.7, seams: 1, glow: 1, hold: 6, paper: true, cap: imp ? t("A pixel is important if the colours around it are very different. The edges are therefore bright, and the seam goes through dark places.", "Pikseli on tärkeä, jos värit sen ympärillä ovat hyvin erilaisia. Siksi reunat ovat kirkkaita, ja sauma kulkee tummien kohtien läpi.") : t("Here the colour of a pixel shows the smallest sum of a path from there to the bottom. Above the house and the moonlight, this sum is larger than next to them.", "Tässä pikselin väri kertoo, mikä on pienin summa siitä alareunaan kulkevalla polulla. Summa on suurempi talon ja kuun valon yläpuolella kuin niiden vieressä.") });
+        step({ k: 0, time: 0.7, seams: 1, glow: 1, hold: 6, paper: true, cap: imp ? t("A pixel's importance measures local colour contrast: edges shine bright, guiding seams through dark, uniform regions.", "Pikseli on tärkeä, jos värit sen ympärillä ovat hyvin erilaisia. Siksi reunat ovat kirkkaita, ja sauma kulkee tummien kohtien läpi.") : t("Each pixel's brightness shows the minimum cumulative cost from there to the bottom row — forming bright cones above the house and moon.", "Tässä pikselin väri kertoo, mikä on pienin summa siitä alareunaan kulkevalla polulla. Summa on suurempi talon ja kuun valon yläpuolella kuin niiden vieressä.") });
         if (!imp) {
-          step({ k: 0, seams: 1, glow: 0, sweep: 3.4, hold: 4.6, cap: t("These sums are calculated row by row, from the bottom to the top.", "Ohjelma laskee nämä summat rivi kerrallaan alhaalta ylös.") });
-          step({ k: 0, seams: 1, glow: 1, reach: 2, hold: 4.4, cap: () => t(`The smallest sum in the top row is **${comma(sum0Of())}**. This is where the best seam begins.`, `Ylimmän rivin pienin summa on **${comma(sum0Of())}**, ja siitä paras sauma alkaa.`) });
+          step({ k: 0, seams: 1, glow: 0, sweep: 3.4, hold: 4.6, cap: t("Dynamic programming fills the cumulative-cost table row by row from bottom to top.", "Ohjelma laskee nämä summat rivi kerrallaan alhaalta ylös.") });
+          step({ k: 0, seams: 1, glow: 1, reach: 2, hold: 4.4, cap: () => t(`The minimum entry in the top row is **${comma(sum0Of())}** — the starting pixel of the optimal seam.`, `Ylimmän rivin pienin summa on **${comma(sum0Of())}**, ja siitä paras sauma alkaa.`) });
         }
-        fast(imp ? t("After every seam, some pixels have new neighbours, and their importance is calculated again.", "Jokaisen sauman jälkeen joillakin pikseleillä on uudet naapurit, joten niiden tärkeys lasketaan uudelleen.") : t("After every seam, the sums are calculated again for the narrower picture.", "Jokaisen sauman jälkeen ohjelma laskee summat uudelleen kapeammalle kuvalle."));
-        step({ k: END, seams: 1, glow: 1, hold: 5.4, cap: () => t(`${imp ? "Most of the dark places are gone, so a seam costs more than before" : "With fewer empty places, the sums are larger than before"}.${sumEndOf() ? ` The next seam has the sum ${comma(sumEndOf())}, compared to ${comma(sum0Of())} for the first one.` : ""}`, `${imp ? "Suurin osa tummista kohdista on nyt poissa, joten sauma maksaa enemmän" : "Tyhjiä kohtia on nyt vähemmän, joten summat ovat suurempia"}. Seuraavan sauman summa on ${comma(sumEndOf())}, ja ensimmäisen oli ${comma(sum0Of())}.`) });
+        fast(imp ? t("After each carved seam, newly adjacent pixels update their local importance.", "Jokaisen sauman jälkeen joillakin pikseleillä on uudet naapurit, joten niiden tärkeys lasketaan uudelleen.") : t("After each removal, cumulative costs are recomputed for the narrower image.", "Jokaisen sauman jälkeen ohjelma laskee summat uudelleen kapeammalle kuvalle."));
+        step({ k: END, seams: 1, glow: 1, hold: 5.4, cap: () => t(`${imp ? "With low-contrast regions exhausted, seams begin crossing higher-contrast detail" : "With quiet background removed, cumulative seam costs climb steeply"}.${sumEndOf() ? ` The next seam costs ${comma(sumEndOf())}, up from ${comma(sum0Of())} initially.` : ""}`, `${imp ? "Suurin osa tummista kohdista on nyt poissa, joten sauma maksaa enemmän" : "Tyhjiä kohtia on nyt vähemmän, joten summat ovat suurempia"}. Seuraavan sauman summa on ${comma(sumEndOf())}, ja ensimmäisen oli ${comma(sum0Of())}.`) });
       }
       return F;
     }
@@ -1190,7 +1190,7 @@ return memory[missing, depth]  §back` },
         wake();
       }
       const w = W - k, wide = nb(t(`${w} pixels`, `${w} pikseliä`));
-      said = !k ? (view.key === "picture" ? t("Nothing has been removed yet, so both pictures are the same.", "Mitään ei ole vielä poistettu, joten kuvat ovat samat.") : t("Nothing has been removed yet.", "Mitään ei ole vielä poistettu.")) : w > 260 ? t(`After **${k} seams**, the picture is ${wide} wide. The seams go through the places where the colours change the least.`, `**${k} sauman** jälkeen kuva on ${wide} leveä. Saumat kulkevat kohdista, joissa värit muuttuvat vähiten.`) : t(`There are only ${wide} left. With hardly any empty places, the seams now have to go through the house and the trees as well.`, `Nyt leveyttä on enää ${wide}. Tyhjiä kohtia ei juuri ole, joten saumat kulkevat myös talon ja puiden läpi.`);
+      said = !k ? (view.key === "picture" ? t("No seams removed yet — both images are identical.", "Mitään ei ole vielä poistettu, joten kuvat ovat samat.") : t("No seams removed yet.", "Mitään ei ole vielä poistettu.")) : w > 260 ? t(`After **${k} seams**, width is ${wide}; carved seams stay in low-gradient water and sky.`, `**${k} sauman** jälkeen kuva on ${wide} leveä. Saumat kulkevat kohdista, joissa värit muuttuvat vähiten.`) : t(`Down to ${wide}: with background exhausted, seams now cut into the house and trees.`, `Nyt leveyttä on enää ${wide}. Tyhjiä kohtia ei juuri ole, joten saumat kulkevat myös talon ja puiden läpi.`);
       tell();
     };
     const X = tools(ui);
@@ -1227,11 +1227,11 @@ return memory[missing, depth]  §back` },
      a step to the right adds one, and a diagonal step keeps a line. The first two views show the table of the chapter for the
      recipe and for two words. The last one compares it with the greedy algorithm of Myers, which git uses. */
   V.register("diff", (fig) => {
-    const phone = fig.clientWidth < 560, W = phone ? 430 : 860, same = (a, b) => a.s === b.s, TITLE = { lines: t("The changes between two texts", "Mitkä rivit ovat muuttuneet?"), words: t("The changes between two words", "Miten sanasta tulee toinen sana?"), git: t("The part of the table that git needs", "Kuinka suuren osan taulukosta git käy läpi?") };
+    const phone = fig.clientWidth < 560, W = phone ? 430 : 860, same = (a, b) => a.s === b.s, TITLE = { lines: t("Edit distance and diff between two texts", "Mitkä rivit ovat muuttuneet?"), words: t("Edit distance between two words", "Miten sanasta tulee toinen sana?"), git: t("Full DP table vs. Myers' diff (used by git)", "Kuinka suuren osan taulukosta git käy läpi?") };
     const TEXT = t("Boil|the water./Add|the pasta./Wait for|9 minutes./Add|some salt./Enjoy!/Wait for|8 minutes.", "Keitä|vesi./Lisää|pasta./Odota|9 minuuttia./Lisää|suola./Nauti!/Odota|8 minuuttia.").split("/").map((q) => q.split("|"));
     const lines = (numbers) => numbers.map((n) => ({ id: n, s: TEXT[n].join(" "), parts: TEXT[n] })), letters = (word) => [...word].map((c, i) => ({ id: i, s: c, parts: [c] })), FIRST = () => [lines([0, 1, 2, 3, 4]), lines([0, 3, 1, 5, 4])];
     let view = "lines", recipe = FIRST(), words = ["algorithm", "logarithm"], amount = 8, T = null, G = null, player = null, tool = {};
-    const ui = V.frame(fig, { title: TITLE.lines, split: true, tabs: [["lines", t("A recipe", "Resepti")], ["words", t("Two words", "Kaksi sanaa")], ["git", t("The method of git", "Gitin menetelmä")]], tab: view, onTab: (key) => { view = key; open(); swap(player, make(), 0); player.play(); } });
+    const ui = V.frame(fig, { title: TITLE.lines, split: true, tabs: [["lines", t("Recipe", "Resepti")], ["words", t("Two words", "Kaksi sanaa")], ["git", t("Myers' diff (git)", "Gitin menetelmä")]], tab: view, onTab: (key) => { view = key; open(); swap(player, make(), 0); player.play(); } });
     const board = new Board(ui, W, phone ? 492 : 348, { min: phone ? 340 : 640 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: { fill: `
@@ -1300,28 +1300,28 @@ else:  §add
       const [a, b] = view === "lines" ? recipe : words.map(letters), one = view === "lines" ? t("line", "rivi") : t("letter", "kirjain"), many = view === "lines" ? t("lines", "rivit") : t("letters", "kirjaimet");
       T = table(a, b, same);
       const { n, m, changes, way } = T, few = view === "lines", total = changes[0][0], what = plural(total, t("change", "muutos"), t("changes", "muutosta"));
-      const result = t(`**${what}** ${total === 1 ? "is" : "are"} enough. A step down removes a ${one}, a step to the right adds one, and a diagonal step keeps it.`, `**${what}** riittää. Askel alaspäin poistaa ${few ? "rivin" : "kirjaimen"}, askel oikealle lisää ja vino askel säilyttää.`);
+      const result = t(`**${what}** ${total === 1 ? "suffices" : "suffice"}: moving down deletes a ${one}, moving right inserts one, and a diagonal step keeps a match at zero cost.`, `**${what}** riittää. Askel alaspäin poistaa ${few ? "rivin" : "kirjaimen"}, askel oikealle lisää ja vino askel säilyttää.`);
       step({ show: 0, at: way.length, hold: 5, paper: true, cap: result });
-      if (n && m) step({ show: n + 1, at: -1, free: true, code: ["same"], hold: 4.4, cap: t(`Where the two ${many} are the same, there's a diagonal step. It keeps the ${one} and costs nothing.`, `Missä ${many} ovat samat, on vino askel. Se säilyttää ${few ? "rivin" : "kirjaimen"} eikä maksa mitään.`) });
-      step({ show: n, at: -1, code: ["edge"], hold: 4.2, cap: t(`Every number tells us how many changes are needed from there to the end. In the last row, the old ${few ? "text" : "word"} is finished, so the rest of the new one must be added.`, `Luku kertoo, montako muutosta siitä tarvitaan loppuun. Viimeisellä rivillä vanha ${few ? "teksti" : "sana"} on lopussa, joten loput uudesta täytyy lisätä.`) });
+      if (n && m) step({ show: n + 1, at: -1, free: true, code: ["same"], hold: 4.4, cap: t(`Wherever two ${many} match, a free diagonal edge keeps the ${one} at zero edit cost.`, `Missä ${many} ovat samat, on vino askel. Se säilyttää ${few ? "rivin" : "kirjaimen"} eikä maksa mitään.`) });
+      step({ show: n, at: -1, code: ["edge"], hold: 4.2, cap: t(`Each cell holds the minimum edits from that suffix to the end. Along the bottom row, the old ${few ? "text" : "word"} is exhausted, so every remaining ${one} must be inserted.`, `Luku kertoo, montako muutosta siitä tarvitaan loppuun. Viimeisellä rivillä vanha ${few ? "teksti" : "sana"} on lopussa, joten loput uudesta täytyy lisätä.`) });
       // The row n - 1 place by place, and the other rows at once.
       for (let i = n - 1; i >= 0; i--) {
-        if (i < n - 1 || !few) { step({ show: i, at: -1, code: ["edge", "same", "other"], hold: few ? 1.2 : 0.75, cap: once("rows", t("The other rows are filled in the same way, from the bottom to the top.", "Samalla tavalla ohjelma täyttää muut rivit alhaalta ylös.")) }); continue; }
+        if (i < n - 1 || !few) { step({ show: i, at: -1, code: ["edge", "same", "other"], hold: few ? 1.2 : 0.75, cap: once("rows", t("Dynamic programming fills the remaining rows bottom to top in the same way.", "Samalla tavalla ohjelma täyttää muut rivit alhaalta ylös.")) }); continue; }
         for (let j = m; j >= 0; j--) {
           const kind = j === m ? "edge" : same(a[i], b[j]) ? "same" : "other", down = changes[i + 1][j], right = changes[i][j + 1];
-          const cap = kind === "same" ? once("same", t(`Here the ${many} are the same, so the ${changes[i][j]} comes from the diagonal neighbour.`, `Tässä ${many} ovat samat, joten ${changes[i][j]} tulee vinosta naapurista.`)) : kind === "other" ? once("other", t(`These ${many} are different. With ${down} below and ${right} on the right, we need ${Math.min(down, right)} + 1 = ${plural(changes[i][j], "change", "changes")}.`, `Nämä ${many} ovat erilaiset. Alla ja oikealla ovat luvut ${down} ja ${right}, joten tarvitaan ${Math.min(down, right)} + 1 = ${plural(changes[i][j], "muutos", "muutosta")}.`)) || once("more", t("The other places in this row are filled in the same way.", "Ohjelma tekee saman tämän rivin muille paikoille.")) : once("side", t(`Here the new ${few ? "text" : "word"} is finished, so the rest of the old one must be removed.`, `Tässä uusi ${few ? "teksti" : "sana"} on lopussa, joten loput vanhasta täytyy poistaa.`));
+          const cap = kind === "same" ? once("same", t(`Matching ${many} copy the cost **${changes[i][j]}** straight from the diagonal successor.`, `Tässä ${many} ovat samat, joten ${changes[i][j]} tulee vinosta naapurista.`)) : kind === "other" ? once("other", t(`Mismatched ${many} take 1 + min(${down}, ${right}) = ${plural(changes[i][j], "change", "changes")}.`, `Nämä ${many} ovat erilaiset. Alla ja oikealla ovat luvut ${down} ja ${right}, joten tarvitaan ${Math.min(down, right)} + 1 = ${plural(changes[i][j], "muutos", "muutosta")}.`)) || once("more", t("The rest of this row fills right to left in the same way.", "Ohjelma tekee saman tämän rivin muille paikoille.")) : once("side", t(`Along the right border, the new ${few ? "text" : "word"} is finished, so remaining old ${many} must be deleted.`, `Tässä uusi ${few ? "teksti" : "sana"} on lopussa, joten loput vanhasta täytyy poistaa.`));
           step({ show: i, col: j, at: -1, now: { i, j, kind }, code: [kind], hold: cap ? 3.4 : 0.8, cap });
         }
       }
       way.forEach(({ kind, i, j }, q) => {
         const down = i < n ? changes[i + 1][j] : null, right = j < m ? changes[i][j + 1] : null;
-        const cap = q === 0 ? t(`To find the changes, the program now goes from the upper left corner to the lower right one.`, "Nyt ohjelma kulkee vasemmasta yläkulmasta oikeaan alakulmaan ja kirjoittaa muutokset.")
-          : kind === "keep" ? once("keep", t(`The ${many} are the same, so the ${one} is kept.`, `${few ? "Rivit" : "Kirjaimet"} ovat samat, joten ohjelma säilyttää ${few ? "rivin" : "kirjaimen"}.`))
-            : kind === "remove" ? once("remove", right == null ? t(`There's nothing left to add, so the ${one} is removed.`, `Lisättävää ei enää ole, joten ${one} poistetaan.`) : down === right ? t(`The numbers below and on the right are both ${down}. In this case, the program goes down and removes the ${one}.`, `Alla ja oikealla on sama luku ${down}. Silloin ohjelma siirtyy alaspäin ja poistaa ${few ? "rivin" : "kirjaimen"}.`) : t(`The number below is smaller than the one on the right, so the program goes down and removes the ${one}.`, `Alla on pienempi luku, ${down} eikä ${right}. Siksi ohjelma siirtyy alaspäin ja poistaa ${few ? "rivin" : "kirjaimen"}.`))
-              : once("add", down == null ? t(`The old ${few ? "text" : "word"} is finished, so the ${one} is added.`, `Vanha ${few ? "teksti" : "sana"} on lopussa, joten ${one} lisätään.`) : t(`Now the number on the right is smaller than the one below, so the program goes to the right and adds the ${one}.`, `Nyt oikealla on pienempi luku, ${right} eikä ${down}. Siksi ohjelma siirtyy oikealle ja lisää ${few ? "rivin" : "kirjaimen"}.`));
+        const cap = q === 0 ? t(`To reconstruct the diff, we trace an optimal path from top-left to bottom-right.`, "Nyt ohjelma kulkee vasemmasta yläkulmasta oikeaan alakulmaan ja kirjoittaa muutokset.")
+          : kind === "keep" ? once("keep", t(`Matching ${many}: we take the diagonal step and keep the ${one}.`, `${few ? "Rivit" : "Kirjaimet"} ovat samat, joten ohjelma säilyttää ${few ? "rivin" : "kirjaimen"}.`))
+            : kind === "remove" ? once("remove", right == null ? t(`Nothing left to insert, so we delete the ${one}.`, `Lisättävää ei enää ole, joten ${one} poistetaan.`) : down === right ? t(`Down and right tie at ${down}; by convention we move down and delete the ${one}.`, `Alla ja oikealla on sama luku ${down}. Silloin ohjelma siirtyy alaspäin ja poistaa ${few ? "rivin" : "kirjaimen"}.`) : t(`Down (${down}) beats right (${right}), so we delete the ${one}.`, `Alla on pienempi luku, ${down} eikä ${right}. Siksi ohjelma siirtyy alaspäin ja poistaa ${few ? "rivin" : "kirjaimen"}.`))
+              : once("add", down == null ? t(`The old ${few ? "text" : "word"} is exhausted, so we insert the ${one}.`, `Vanha ${few ? "teksti" : "sana"} on lopussa, joten ${one} lisätään.`) : t(`Right (${right}) beats down (${down}), so we insert the ${one}.`, `Nyt oikealla on pienempi luku, ${right} eikä ${down}. Siksi ohjelma siirtyy oikealle ja lisää ${few ? "rivin" : "kirjaimen"}.`));
         step({ show: 0, at: q + 1, code: [kind], hold: cap ? 3.2 : few ? 1.4 : 0.8, cap });
       });
-      step({ show: 0, at: way.length, end: true, code: [], hold: 5, cap: few ? t(`${result} You can drag the lines to other places.`, `${result} Voit vetää rivejä toisiin paikkoihin.`) : result });
+      step({ show: 0, at: way.length, end: true, code: [], hold: 5, cap: few ? t(`${result} Drag lines to reorder either text.`, `${result} Voit vetää rivejä toisiin paikkoihin.`) : result });
       let cap = "";
       return F.map((f) => ({ ...f, cap: (cap = f.cap || cap) }));
     }
@@ -1377,7 +1377,7 @@ else:  §add
       });
       board.draw(L, instant);
       const count = done.filter((q) => q.kind !== "keep").length;
-      show([[t("places in the table", "paikkoja taulukossa"), `${n + 1} · ${m + 1} = ${(n + 1) * (m + 1)}`], [t("changes", "muutoksia"), f.at < 0 ? "–" : f.at < way.length ? String(count) : String(changes[0][0]), f.at >= way.length ? "is-ok" : ""]]);
+      show([[t("DP states", "paikkoja taulukossa"), `${n + 1} · ${m + 1} = ${(n + 1) * (m + 1)}`], [t("changes", "muutoksia"), f.at < 0 ? "–" : f.at < way.length ? String(count) : String(changes[0][0]), f.at >= way.length ? "is-ok" : ""]]);
     }
 
     /* The view with two longer texts. Both methods look at one place after the other with the same speed, so the clock of the
@@ -1396,11 +1396,11 @@ else:  §add
       for (let q = 0; q < amount; q++) { let at = Math.floor(next() * b.length); while (q % 2 && b[at] >= 1000) at = Math.floor(next() * b.length); if (q % 2) b.splice(at, 1); else b.splice(at, 0, 1000 + q); }
       const t1 = table(a, b, (x, y) => x === y), g = greedy(a, b), n = a.length, m = b.length, full = (n + 1) * (m + 1), upTo = range(g.d + 1, (d) => g.seen.filter((q) => q[2] <= d).length), part = g.seen.length, moment = (q) => (q < part ? (0.5 * (q + 1)) / part : 0.5 + (0.5 * (q + 1 - part)) / (full - part));
       G = { a, b, n, m, t1, g, full, part, upTo, moment, key: `${amount}-${Math.random()}` };
-      const step = (f) => F.push({ code: [], ...f }), final = t(`${g.d ? `The texts differ in ${plural(g.d, "line", "lines")}` : "The texts are the same"}. The simple method calculates all **${comma(full)}** places of the table, whereas the method of git needs only **${comma(part)}** of them.`, `${g.d ? `Tekstit eroavat ${g.d} rivin verran` : "Tekstit ovat samat"}. Yksinkertainen menetelmä laskee taulukon kaikki **${comma(full)}** paikkaa, ja gitin menetelmälle riittää niistä **${comma(part)}**.`);
+      const step = (f) => F.push({ code: [], ...f }), final = t(`${g.d ? `The two texts differ by ${plural(g.d, "edit", "edits")}` : "Both texts are identical"}. Full DP evaluates all **${comma(full)}** grid states, whereas Myers' algorithm visits only **${comma(part)}**.`, `${g.d ? `Tekstit eroavat ${g.d} rivin verran` : "Tekstit ovat samat"}. Yksinkertainen menetelmä laskee taulukon kaikki **${comma(full)}** paikkaa, ja gitin menetelmälle riittää niistä **${comma(part)}**.`);
       step({ clock: 1, way: true, hold: 5, paper: true, cap: final });
-      step({ clock: 0, hold: 0.5, cap: t("The method of git starts with 0 changes, following the diagonal for as long as the lines are the same.", "Gitin menetelmä aloittaa nollasta muutoksesta. Se seuraa vinoriviä niin kauan kuin rivit ovat samat.") });
-      upTo.forEach((q, d) => step({ clock: moment(q - 1), time: d ? 0.55 : 1.6, hold: d === 0 ? 4 : d === 1 ? 3.4 : 0.8, cap: !d ? F[1].cap : d === 1 ? t("Next, it looks at all of the places that it can reach with 1 change, and follows the diagonals again.", "Sitten se tutkii kaikki paikat, joihin pääsee 1 muutoksella, ja seuraa taas vinorivejä.") : t("It goes on with one more change each time, until it reaches the lower right corner.", "Näin se jatkaa aina yhdellä muutoksella lisää, kunnes se pääsee oikeaan alakulmaan.") }));
-      step({ clock: 0.5, way: true, hold: 4.2, cap: t(`After ${comma(part)} places, the method of git is finished. By then, the simple method has only filled the last ${part > m + 1 ? plural(Math.ceil(part / (m + 1)), "row", "rows") : "row"} of its table.`, `Gitin menetelmä on valmis ${comma(part)} paikan jälkeen. Samassa ajassa yksinkertainen menetelmä on täyttänyt taulukostaan vasta ${plural(Math.ceil(part / (m + 1)), "rivin", "riviä")}.`) });
+      step({ clock: 0, hold: 0.5, cap: t("Myers' algorithm starts at d = 0 edits, sliding greedily along matching diagonals.", "Gitin menetelmä aloittaa nollasta muutoksesta. Se seuraa vinoriviä niin kauan kuin rivit ovat samat.") });
+      upTo.forEach((q, d) => step({ clock: moment(q - 1), time: d ? 0.55 : 1.6, hold: d === 0 ? 4 : d === 1 ? 3.4 : 0.8, cap: !d ? F[1].cap : d === 1 ? t("At d = 1 edit, it branches one step off each diagonal and slides along every matching run.", "Sitten se tutkii kaikki paikat, joihin pääsee 1 muutoksella, ja seuraa taas vinorivejä.") : t("Each wave increments d by 1 until a diagonal reaches the bottom-right corner.", "Näin se jatkaa aina yhdellä muutoksella lisää, kunnes se pääsee oikeaan alakulmaan.") }));
+      step({ clock: 0.5, way: true, hold: 4.2, cap: t(`Myers' diff finishes after just ${comma(part)} states — in the same work, full DP has only filled ${part > m + 1 ? plural(Math.ceil(part / (m + 1)), "row", "rows") : "one row"}.`, `Gitin menetelmä on valmis ${comma(part)} paikan jälkeen. Samassa ajassa yksinkertainen menetelmä on täyttänyt taulukostaan vasta ${plural(Math.ceil(part / (m + 1)), "rivin", "riviä")}.`) });
       step({ clock: 1, time: 3.4, way: true, hold: 7.4, cap: final });
       return F;
     }
@@ -1418,10 +1418,10 @@ else:  §add
       }
       board.clock(f.clock, instant ? 0 : fresh ? 0.8 : f.time || 0.4);
       const now = f.clock >= 1 ? full : f.clock >= 0.5 ? part : Math.round(2 * f.clock * part);
-      [[ax, ay, t("the simple method", "yksinkertainen menetelmä"), now, ""], [bx, by, t("the method of git", "gitin menetelmä"), Math.min(now, part), f.way ? "is-ok" : ""]].forEach(([x, y, s, count, tone], q) => {
+      [[ax, ay, t("full DP table", "yksinkertainen menetelmä"), now, ""], [bx, by, t("Myers' diff (git)", "gitin menetelmä"), Math.min(now, part), f.way ? "is-ok" : ""]].forEach(([x, y, s, count, tone], q) => {
         L.push({ k: `box${q}`, t: "area", x: x - 7, y: y - 7, w: S + 14, h: S + 14, r: 8, c: "is-line is-c7", o: 0.5, g: 0 });
         L.push({ k: `h${q}`, t: "text", x: x + S / 2, y: 13, s, f: phone ? 13 : 14.5, c: "is-strong" });
-        L.push({ k: `n${q}`, t: "text", x: x + S / 2, y: y + S + 21, s: plural(count, t("place", "paikka"), t("places", "paikkaa")), f: phone ? 13 : 14.5, c: `is-num is-strong ${tone}` });
+        L.push({ k: `n${q}`, t: "text", x: x + S / 2, y: y + S + 21, s: plural(count, t("state", "paikka"), t("states", "paikkaa")), f: phone ? 13 : 14.5, c: `is-num is-strong ${tone}` });
       });
 // The best way, as soon as a method has found it.
       const state = `${key} ${f.way ? f.clock : 0}`;
@@ -1432,7 +1432,7 @@ else:  §add
         best.set({ ends, kind: new Array(ends.length / 4).fill(0) });
       }
       board.draw(L, instant);
-      show([...(phone ? [] : [[t("lines", "rivejä"), `${n} + ${m}`]]), [t("changes", "muutoksia"), String(g.d)], [t("part of the table", "osuus taulukosta"), `${((100 * part) / full).toFixed(1).replace(".", t(".", ","))} %`, f.way ? "is-ok" : ""]]);
+      show([...(phone ? [] : [[t("lines", "rivejä"), `${n} + ${m}`]]), [t("changes", "muutoksia"), String(g.d)], [t("states visited", "osuus taulukosta"), `${((100 * part) / full).toFixed(1).replace(".", t(".", ","))} %`, f.way ? "is-ok" : ""]]);
     }
 
     player = film(fig, make(), 1000, draw);
@@ -1462,7 +1462,7 @@ else:  §add
     const phone = fig.clientWidth < 560, W = phone ? 430 : 840, H = phone ? 470 : 386;
     const N = 4, MASKS = 1 << N;
     let player = null, inspectMask = -1;
-    const ui = V.frame(fig, { title: t("A table with a row for each group", "Miten bittimaski tallentaa joukon?"), split: true });
+    const ui = V.frame(fig, { title: t("Subset DP with bitmask states", "Miten bittimaski tallentaa joukon?"), split: true });
     const board = new Board(ui, W, H, { min: phone ? 340 : 620 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: `
@@ -1491,10 +1491,10 @@ for used in range(1, 1 << n):
 
     function make() {
       const cnt = range(MASKS, () => Array(N).fill(0)), F = [], told = new Set(), once = (key, cap) => (told.has(key) ? null : (told.add(key), cap));
-      const others = t("In the same way, every group passes its rows on to the groups that have one number more.", "Samalla tavalla jokainen joukko antaa rivinsä niille joukoille, joissa on yksi luku enemmän.");
+      const others = t("Each subset propagates its counts forward to every superset with one additional element.", "Samalla tavalla jokainen joukko antaa rivinsä niille joukoille, joissa on yksi luku enemmän.");
       for (let x = 0; x < N; x++) cnt[1 << x][x] = 1;
       const clone = () => cnt.map((r) => r.slice());
-      F.push({ p: "base", cnt: clone(), used: 0, last: -1, x: -1, nextMask: -1, code: ["base"], hold: 3.0, cap: t("A row can begin with any of the four numbers. Every group with a single number therefore has **1** row.", "Kullekin yksittäiselle luvulle `x ∈ {0, 1, 2, 3}` on **1** tapa aloittaa rivi: `count[1 << x][x] = 1`.") });
+      F.push({ p: "base", cnt: clone(), used: 0, last: -1, x: -1, nextMask: -1, code: ["base"], hold: 3.0, cap: t("Any of the four numbers can start a sequence, giving **1** valid prefix per singleton subset.", "Kullekin yksittäiselle luvulle `x ∈ {0, 1, 2, 3}` on **1** tapa aloittaa rivi: `count[1 << x][x] = 1`.") });
       for (let used = 1; used < MASKS - 1; used++) {
         for (let last = 0; last < N; last++) {
           if (!cnt[used][last]) continue;
@@ -1506,13 +1506,13 @@ for used in range(1, 1 << n):
               F.push({
                 p: "step", cnt: clone(), used, last, x, nextMask, ok: true, ways: cnt[used][last],
                 code: ["test", "add"], hold: F.length < 7 ? 2.1 : 0.72,
-                cap: once("yes", t(`After the ${last}, the ${x} is allowed. Every row of the group ${setStr(used)} that ends with ${last} therefore gives us a row of the group ${setStr(nextMask)} that ends with ${x}.`, `Luvun ${last} jälkeen saa tulla ${x}. Jokaisesta joukon ${setStr(used)} rivistä, jonka viimeinen luku on ${last}, saadaan siis joukon ${setStr(nextMask)} rivi, jonka viimeinen luku on ${x}.`)) || others,
+                cap: once("yes", t(`Since |${last} − ${x}| ≠ 1, ${x} can follow ${last}: every sequence for subset ${setStr(used)} ending in ${last} extends to ${setStr(nextMask)} ending in ${x}.`, `Luvun ${last} jälkeen saa tulla ${x}. Jokaisesta joukon ${setStr(used)} rivistä, jonka viimeinen luku on ${last}, saadaan siis joukon ${setStr(nextMask)} rivi, jonka viimeinen luku on ${x}.`)) || others,
               });
             } else if (F.length < 5) {
               F.push({
                 p: "step", cnt: clone(), used, last, x, nextMask, ok: false, ways: 0,
                 code: ["test"], hold: 1.8,
-                cap: once("no", t(`The numbers ${last} and ${x} can't be neighbours, since they differ by 1.`, `Luvut ${last} ja ${x} eivät voi olla vierekkäin, koska niiden ero on 1.`)) || others,
+                cap: once("no", t(`${last} and ${x} differ by 1, so they cannot sit adjacent.`, `Luvut ${last} ja ${x} eivät voi olla vierekkäin, koska niiden ero on 1.`)) || others,
               });
             }
           }
@@ -1521,7 +1521,7 @@ for used in range(1, 1 << n):
       const total = cnt[MASKS - 1].reduce((a, b) => a + b, 0);
       F.push({
         p: "end", cnt: clone(), used: MASKS - 1, last: -1, x: -1, nextMask: -1, code: [], paper: true, hold: 5,
-        cap: t(`The mask \`1111\` stands for the group of all numbers. It has **${total}** rows: **[1, 3, 0, 2]** and **[2, 0, 3, 1]**. You can click on any other mask to see its group.`, `Maski \`1111\` tarkoittaa kaikkien lukujen joukkoa. Sillä on **${total}** riviä: **[1, 3, 0, 2]** ja **[2, 0, 3, 1]**. Muut joukot näkyvät, kun klikkaat niiden maskeja.`),
+        cap: t(`Mask \`1111\` represents the full set, yielding **${total}** valid orderings: **[1, 3, 0, 2]** and **[2, 0, 3, 1]**. Click any row to inspect its subset.`, `Maski \`1111\` tarkoittaa kaikkien lukujen joukkoa. Sillä on **${total}** riviä: **[1, 3, 0, 2]** ja **[2, 0, 3, 1]**. Muut joukot näkyvät, kun klikkaat niiden maskeja.`),
       });
       return F;
     }
@@ -1549,9 +1549,9 @@ for used in range(1, 1 << n):
       // Complexity note card on desktop
       if (!phone) {
         L.push({ k: "cbox", t: "area", x: lx + 8, y: 244, w: lw - 16, h: 98, r: 12, c: "is-soft" });
-        L.push({ k: "ct1", t: "text", x: lx + lw / 2, y: 270, s: t("the numbers from 1 to 12", "luvut 1–12"), f: 13, c: "is-strong" });
+        L.push({ k: "ct1", t: "text", x: lx + lw / 2, y: 270, s: t("scaling to n = 12 (1..12)", "luvut 1–12"), f: 13, c: "is-strong" });
         L.push({ k: "ct2", t: "text", x: lx + lw / 2, y: 296, s: t("200 million calls → 590,000 steps", "200 miljoonaa kutsua → 590 000 askelta"), f: 12.5, c: "is-code is-ok" });
-        L.push({ k: "ct3", t: "text", x: lx + lw / 2, y: 318, s: t("2¹² groups with 12 last numbers", "2¹² joukkoa, 12 viimeistä lukua"), f: 12.5, c: "is-code" });
+        L.push({ k: "ct3", t: "text", x: lx + lw / 2, y: 318, s: t("2¹² subsets × 12 last values", "2¹² joukkoa, 12 viimeistä lukua"), f: 12.5, c: "is-code" });
       }
 
       // Right panel: compact 2^4 = 16 rows x 4 cols DP table (split into 2 columns of 8 rows so cells stay large & readable!)
@@ -1584,7 +1584,7 @@ for used in range(1, 1 << n):
       program.set(...(f.code || []));
       const total = f.cnt[MASKS - 1].reduce((a, b) => a + b, 0);
       show([[t("mask", "maski"), `${bits(mShow)} ${setStr(mShow)}`], [t("states", "tiloja"), `${MASKS - 1} × ${N}`], [t("total rows", "rivejä yhteensä"), total, f.p === "end" ? "is-ok" : ""]]);
-      ui.setCaption(inspectMask >= 0 ? t(`The mask \`${bits(inspectMask)}\` stands for the group ${setStr(inspectMask)}. So far, we've found ${plural(rowsOf(f, inspectMask), "row")} of it.`, `Maski \`${bits(inspectMask)}\` tarkoittaa joukkoa ${setStr(inspectMask)}. Sille on tähän mennessä löytynyt ${plural(rowsOf(f, inspectMask), "rivi", "riviä")}.`) : f.cap);
+      ui.setCaption(inspectMask >= 0 ? t(`Mask \`${bits(inspectMask)}\` encodes subset ${setStr(inspectMask)}, with ${plural(rowsOf(f, inspectMask), "valid ordering")} counted so far.`, `Maski \`${bits(inspectMask)}\` tarkoittaa joukkoa ${setStr(inspectMask)}. Sille on tähän mennessä löytynyt ${plural(rowsOf(f, inspectMask), "rivi", "riviä")}.`) : f.cap);
     }
 
     player = film(fig, make(), 1000, (f, instant) => { inspectMask = -1; draw(f, instant); });

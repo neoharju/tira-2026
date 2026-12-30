@@ -42,7 +42,7 @@
     }
     const room = (p, len) => (need(p, len) <= gap(p) ? "fits" : need(p, len) <= gap(p) + junk(p) ? "fits after compacting" : "doesn't fit");
     let ids = 0, size = null;
-    const ui = frame(fig, { title: "A slotted page of 256 bytes" });
+    const ui = frame(fig, { title: "Slotted-page layout and in-page compaction (256 B)" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     function draw(f, instant) {
@@ -69,13 +69,13 @@
       });
       // An index keeps the record id of one record. The page can move this record, and the id stays right.
       const keep = p.slots[f.id] ? f.id : p.slots.findIndex((s) => s);
-      if (keep >= 0) list.push({ k: "id-l", t: "line", x: slotX(keep), y: YB - 15, x2: slotX(keep), y2: LOW + 1, head: 8, c: hue(keep) }, { k: "id", t: "cell", x: Math.max(slotX(keep), 46), y: YB, w: 60, h: 28, r: 14, s: `7, ${keep}`, f: 13, c: `${hue(keep)} is-mono`, g: 0 }, { k: "id-t", t: "text", x: Math.max(slotX(keep), 46) + 40, y: YB, s: "record id in an index", a: "start" });
+      if (keep >= 0) list.push({ k: "id-l", t: "line", x: slotX(keep), y: YB - 15, x2: slotX(keep), y2: LOW + 1, head: 8, c: hue(keep) }, { k: "id", t: "cell", x: Math.max(slotX(keep), 46), y: YB, w: 60, h: 28, r: 14, s: `7, ${keep}`, f: 13, c: `${hue(keep)} is-mono`, g: 0 }, { k: "id-t", t: "text", x: Math.max(slotX(keep), 46) + 40, y: YB, s: "RID in external index", a: "start" });
       const w = next.len * PX;
       list.push({ k: `r${next.id}`, t: "cell", x: W - 18 - w / 2, y: YB, w: w - 3, h: 38, r: 7, s: `${next.len} B`, f: 13.5, c: f.fail ? "is-bad" : "is-cur", g: f.fail ? 0.5 : 0.15, z: 0.4, start: [W - 18 - w / 2, H + 30] });
-      list.push({ k: "nx", t: "text", x: W - 28 - w, y: YB, s: f.fail ? "the next record doesn't fit" : "the next record", a: "end", c: f.fail ? "is-bad is-strong" : "" });
+      list.push({ k: "nx", t: "text", x: W - 28 - w, y: YB, s: f.fail ? "record doesn't fit" : "next record", a: "end", c: f.fail ? "is-bad is-strong" : "" });
       board.draw(list, instant);
       board.follow(f.slot != null ? right : f.fail ? W : f.old ? W / 2 : f.look || 0, instant);
-      show([["slot array", `${SLOT * n} B`], ["free space", `${gap(p)} B`], ["garbage", `${junk(p)} B`], ["records", `${order.reduce((s, q) => s + q.len, 0)} B`], ["the next record", fit, fit === "fits" ? "is-ok" : fit === "doesn't fit" ? "is-bad" : ""]]);
+      show([["slot array", `${SLOT * n} B`], ["free space", `${gap(p)} B`], ["garbage", `${junk(p)} B`], ["records", `${order.reduce((s, q) => s + q.len, 0)} B`], ["next record", fit, fit === "fits" ? "is-ok" : fit === "doesn't fit" ? "is-bad" : ""]]);
       ui.setCaption(f.say);
       if (size) size.set(next.len);
     }
@@ -84,28 +84,28 @@
     function insert(f, then = f.next.len) {
       const { len, id } = f.next, fit = room(f.page, len), steps = [];
       let p = f.page;
-      if (fit === "doesn't fit") return [step(f, { fail: true, say: `${free(p) < 0 ? "With its slot, the" : "The"} record requires ${need(p, len)} bytes, but only ${gap(p)} are free. ${junk(p) ? `Even with the ${junk(p)} bytes of garbage, this isn't enough.` : "Since the page contains no garbage, compacting wouldn't help."} A database would now **put the record into another page**.` })];
+      if (fit === "doesn't fit") return [step(f, { fail: true, say: `${free(p) < 0 ? "Including a new slot, the" : "The"} record needs ${need(p, len)} B, but only ${gap(p)} B are contiguous free space. ${junk(p) ? `Even reclaiming ${junk(p)} B of garbage isn't enough.` : "With zero garbage, compaction cannot free space."} The engine must **allocate the record on another page**.` })];
       if (fit !== "fits") {
-        steps.push(step(f, { ms: 2600, say: `The next record requires ${need(p, len)} bytes, although only ${gap(p)} are free. Together with the ${junk(p)} bytes of garbage, there would be enough space.` }));
+        steps.push(step(f, { ms: 2600, say: `The next record needs ${need(p, len)} B; contiguous free space is only ${gap(p)} B, but adding the ${junk(p)} B of garbage makes enough room.` }));
         p = compact(copy(p));
         const s = f.page.slots[f.id], t = p.slots[f.id];
-        steps.push(step(f, { page: p, old: f.page, ms: 3200, say: `For this reason, the page is **compacted** first. ${s && s.off !== t.off ? `The record of slot ${f.id} now begins at byte ${t.off} rather than ${s.off}. Its slot is still the same, and the record id in the index remains valid.` : "The offsets change, while the slot numbers stay the same."}` }));
+        steps.push(step(f, { page: p, old: f.page, ms: 3200, say: `The page **compacts** live records toward the high end. ${s && s.off !== t.off ? `Slot ${f.id}'s record shifts from byte ${s.off} to ${t.off}, yet its slot index — and therefore its external RID — stays unchanged.` : "Byte offsets shift while every slot index stays invariant."}` }));
       }
       const old = free(p), [q, slot] = put(p, len, id);
-      steps.push(step(f, { page: q, slot, next: { len: then, id: ++ids }, ms: 2000, say: old < 0 ? `The new record is placed in front of the others. Since no slot is free, the array grows by a new one, **slot ${slot}**.` : `The new record is placed in front of the others and takes **slot ${slot}**, the smallest one that is free.` }));
+      steps.push(step(f, { page: q, slot, next: { len: then, id: ++ids }, ms: 2000, say: old < 0 ? `The record is packed below existing payloads, appending a new entry (**slot ${slot}**) to the slot directory.` : `The record is packed below existing payloads and reuses the lowest free directory entry (**slot ${slot}**).` }));
       return steps;
     }
     function erase(f, slot) {
       const p = copy(f.page), s = p.slots[slot];
       p.junk.push(s); p.slots[slot] = null;
-      return step(f, { page: p, look: at(s.off), ms: 1900, say: junk(f.page) ? `The record of slot ${slot} is erased in the same way, leaving behind another ${s.len} bytes of garbage.` : `Erasing the record of slot ${slot} merely sets the slot free. The ${s.len} bytes of the record are still in the page, where they're now **garbage**.` });
+      return step(f, { page: p, look: at(s.off), ms: 1900, say: junk(f.page) ? `Deleting slot ${slot} frees its directory entry and leaves another ${s.len} B of dead space.` : `Deleting slot ${slot} clears only its slot entry; the ${s.len} B payload remains inside the page as fragmented **garbage**.` });
     }
     // The film: a small record comes, two records are erased, and then a large record needs their space.
     function film() {
       ids = 0;
       let p = { slots: [], end: PAGE, junk: [] };
       for (const len of [36, 28, 44, 20, 32]) [p] = put(p, len, ++ids);
-      const frames = [{ page: p, next: { len: 24, id: ++ids }, id: 2, ms: 3000, say: "The slots fill the page from the left and the records from the right. A slot contains the offset and the length of its record. You can click on a record to erase it." }], last = () => frames[frames.length - 1];
+      const frames = [{ page: p, next: { len: 24, id: ++ids }, id: 2, ms: 3000, say: "The slot array grows rightward from the header while variable-length records pack leftward from the end; each slot stores an offset and length. Click any record to delete it." }], last = () => frames[frames.length - 1];
       frames.push(...insert(last(), 52));
       frames.push(erase(last(), 1));
       frames.push(erase(last(), 3));
@@ -118,13 +118,13 @@
     T.button("Insert", () => player.add(insert(now())), "is-primary");
     T.button("Compact", () => {
       const f = now(), n = junk(f.page);
-      player.add([step(f, { page: compact(copy(f.page)), old: f.page, say: n ? `The records have moved together, turning ${n} bytes of garbage into free space. Their offsets have changed, but the **slot numbers** are still the same.` : "Since this page contains no garbage, compacting it changes nothing." })]);
+      player.add([step(f, { page: compact(copy(f.page)), old: f.page, say: n ? `Compaction packs live records contiguously, reclaiming ${n} B of dead space. Internal offsets update while **slot indices** stay invariant.` : "No dead space exists on this page, so compaction is a no-op." })]);
     });
-    size = T.slider("Size of the next record", { min: 20, max: 100, step: 4, value: 24, format: (v) => `${v} B` }, (len) => {
+    size = T.slider("Next record size", { min: 20, max: 100, step: 4, value: 24, format: (v) => `${v} B` }, (len) => {
       player.touched = true;
       player.pause();
-      const f = now(), p = f.page, fit = room(p, len), needs = `${free(p) < 0 ? "With its slot, the" : "The"} next record requires ${need(p, len)} bytes`;
-      const say = fit === "fits" ? `${needs}, and ${gap(p)} are free. It **fits**.` : fit === "doesn't fit" ? `${needs}, but only ${gap(p)} are free. ${junk(p) ? `Even with the ${junk(p)} bytes of garbage, it` : "It"} **doesn't fit**.` : `${needs}, although only ${gap(p)} are free. Thanks to the ${junk(p)} bytes of garbage, it **fits after compacting**.`;
+      const f = now(), p = f.page, fit = room(p, len), needs = `${free(p) < 0 ? "Including a new slot, the" : "The"} next record needs ${need(p, len)} B`;
+      const say = fit === "fits" ? `${needs}, and ${gap(p)} B are free — **fits directly**.` : fit === "doesn't fit" ? `${needs}, but only ${gap(p)} B are free${junk(p) ? ` (even with ${junk(p)} B of garbage)` : ""} — **doesn't fit**.` : `${needs}, with ${gap(p)} B contiguous free and ${junk(p)} B of garbage — **fits after compaction**.`;
       player.frames[player.i] = step(f, { look: W, next: { ...f.next, len }, say });
       draw(now(), false);
     });
@@ -149,41 +149,41 @@
       if (at >= 0) {
         const had = s.frames[at].bit;
         s.log[cur].hit = true; s.hits++; use(at);
-        step("hit", at, 1500, `Page ${p} is in the pool. For this **hit**, ${had ? "there's nothing left to do, since the bit of the frame is already set" : "the pool only sets the bit of the frame"}.${write ? " As the request changes the page, the frame is now **dirty**." : ""}`);
+        step("hit", at, 1500, `**Hit** on page ${p}: ${had ? "its reference bit is already set, so no metadata update is needed" : "the pool sets its reference bit to 1"}.${write ? " Because this is a write, the frame is marked **dirty**." : ""}`);
         return steps;
       }
-      let f = s.frames.indexOf(null), miss = `Page ${p} isn't in the pool, and the hand starts to search. `;
+      let f = s.frames.indexOf(null), miss = `Page ${p} misses, so the CLOCK hand begins sweeping. `;
       const fresh = f >= 0;
-      if (!fresh && s.frames.every((q) => q.pin)) { step("fail", null, 2000, "Since every frame is pinned, the hand can't find a victim and **`fetch` fails**. Usually, this means that somebody has forgotten an `unpin`."); return steps; }
+      if (!fresh && s.frames.every((q) => q.pin)) { step("fail", null, 2000, "Every frame is currently pinned, leaving no evictable victim — **`fetch` fails** (typically indicating a leaked pin)."); return steps; }
       s.log[cur].hit = false; s.misses++;
       if (!fresh) {
         // The first search of the film explains the miss in a step of its own.
-        if (!s.searched) { step("miss", null, 1900, `Page ${p} isn't in the pool either, and this time all of the frames are full. The hand must therefore find a **victim**.`); miss = ""; s.searched = true; }
+        if (!s.searched) { step("miss", null, 1900, `Page ${p} misses as well, and all frames are occupied. The CLOCK hand sweeps to select an eviction **victim**.`); miss = ""; s.searched = true; }
         for (const seen = new Set(); ; s.hand = next(s.hand), miss = "") {
           const q = s.frames[s.hand], more = miss ? 1100 : 0;
-          if (q.pin) step("skip", s.hand, 1200 + more, `${miss}Page ${q.p} is **pinned**, meaning that somebody is still working with it. The hand must skip its frame.`);
-          else if (q.bit) { q.bit = 0; seen.add(s.hand); step("clear", s.hand, 560 + more, `${miss}A page whose bit is set gets a **second chance**: the hand clears the bit and moves on.`); } else {
-            step("victim", s.hand, 1700 + more, `${miss}${seen.has(s.hand) ? `After a full round, the hand is back at page ${q.p}, whose bit is still clear. The second chance is over, and page ${q.p} is the **victim**.` : `Nobody has used page ${q.p} since the last visit of the hand. Its bit is still clear, which makes it the **victim**.`}`);
+          if (q.pin) step("skip", s.hand, 1200 + more, `${miss}Page ${q.p} is **pinned** (in active use), so the hand skips its frame.`);
+          else if (q.bit) { q.bit = 0; seen.add(s.hand); step("clear", s.hand, 560 + more, `${miss}Reference bit is 1 — the hand grants a **second chance**, clearing the bit to 0 and advancing.`); } else {
+            step("victim", s.hand, 1700 + more, `${miss}${seen.has(s.hand) ? `After a full revolution, the hand returns to page ${q.p} with its bit still 0 — selecting it as the **victim**.` : `Page ${q.p} wasn't referenced since the last pass (bit = 0), selecting it as the **victim**.`}`);
             break;
           }
         }
         f = s.hand; s.hand = next(s.hand); miss = "";
         const old = s.frames[f];
-        if (old.dirty) { old.dirty = false; s.written++; step("write", f, 1600, `Since page ${old.p} is **dirty**, the pool must first write it to the disk.`); }
+        if (old.dirty) { old.dirty = false; s.written++; step("write", f, 1600, `Victim page ${old.p} is **dirty** and must be flushed to disk before the frame is reused.`); }
       }
       s.frames[f] = { p, bit: 0, dirty: false, pin: false }; s.read++; use(f);
-      step("load", f, 1700, fresh ? `Page ${p} isn't in the pool, which is a **miss**. One of the frames has never held a page and can take it. Reading it from the disk takes about 100 µs, a thousand times as long as from memory.` : `The pool reads page ${p} from the disk into this frame.`);
+      step("load", f, 1700, fresh ? `**Miss** on page ${p}: loaded into an empty frame. A disk read costs ~100 µs — roughly 1,000× slower than a RAM hit.` : `Page ${p} is read from disk into the reclaimed frame.`);
       return steps;
     }
-    const ui = frame(fig, { title: "A buffer pool with CLOCK" });
+    const ui = frame(fig, { title: "Buffer-pool replacement with CLOCK" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const TONE = { hit: "is-ok", victim: "is-bad", write: "is-bad", skip: "is-cur", clear: "is-cur", load: "is-cur" };
     function draw(f, instant) {
       const ev = f.ev || {}, list = [], above = [], top = Math.max(0, f.log.length - 12), from = line(Math.max(0, f.cur - top)), search = ev.t && !/hit|fail/.test(ev.t);
-      list.push({ k: "tp", t: "text", x: 208, y: 18, s: `buffer pool with ${FRAMES} frames`, a: "start", c: "is-strong", f: 13 }, { k: "tq", t: "text", x: 14, y: 18, s: "requests", a: "start", c: "is-strong", f: 13 });
+      list.push({ k: "tp", t: "text", x: 208, y: 18, s: `buffer pool (${FRAMES} frames)`, a: "start", c: "is-strong", f: 13 }, { k: "tq", t: "text", x: 14, y: 18, s: "requests", a: "start", c: "is-strong", f: 13 });
       // The disk. The pages that are also in the pool are dim.
-      list.push({ k: "disk", t: "area", x: 576, y: 34, w: 286, h: 334, r: 16 }, { k: "td", t: "text", x: 592, y: 54, s: "disk", a: "start", c: "is-strong", f: 13 }, { k: "ts", t: "text", x: 719, y: 340, s: "one read takes about 100 µs", f: 12 });
+      list.push({ k: "disk", t: "area", x: 576, y: 34, w: 286, h: 334, r: 16 }, { k: "td", t: "text", x: 592, y: 54, s: "disk", a: "start", c: "is-strong", f: 13 }, { k: "ts", t: "text", x: 719, y: 340, s: "~100 µs per disk read", f: 12 });
       for (let p = 1; p <= PAGES; p++) {
         const [x, y] = tile(p), want = search && ev.p === p, here = f.frames.some((q) => q && q.p === p);
         list.push({ k: `d${p}`, t: "cell", x, y, w: TILE[0], h: TILE[1], r: 7, s: p, f: 14, c: `${want ? "is-cur" : here ? "is-slot" : ""} is-pick`, g: want ? 0.3 : 0, z: here ? 0 : 0.25, say: `Request page ${p}` });
@@ -222,9 +222,9 @@
       const zero = { hits: 0, misses: 0, read: 0, written: 0 }, s = { frames: Array(FRAMES).fill(null), hand: 0, ...zero };
       for (const [p, write, keep] of [[3], [11, true], [2], [14, false, true], [7], [18], [5]]) { s.log = [{ p, write }]; fetch(s, 0, keep); }
       Object.assign(s, zero, { log: [[2], [9], [16], [2], [7, true], [20], [4], [2]].map(([p, write]) => ({ p, write })) });
-      const frames = [{ ...copy(s), cur: -1, ms: 2800, say: "Seven of the eight frames contain a page. The lamp of a frame shows its **reference bit**, which is set whenever somebody uses the page." }];
+      const frames = [{ ...copy(s), cur: -1, ms: 2800, say: "Seven of eight frames hold resident pages; each frame's indicator shows its **reference bit**, set to 1 on every access." }];
       s.log.forEach((q, i) => frames.push(...fetch(s, i)));
-      frames[frames.length - 1].say = "Since page 2 is used again before the hand comes back, it will **stay in the pool**. You can click on a page of the disk to request it or on a page of the pool to pin it.";
+      frames[frames.length - 1].say = "Because page 2 was accessed again before the hand returned, its refreshed bit keeps it **resident**. Click any disk page to request it, or any pool frame to pin/unpin it.";
       return frames;
     }
     const player = story(fig, film(), draw), now = () => copy(player.frames[player.i]);
@@ -233,14 +233,14 @@
     const ask = (p) => { const s = now(), i = s.cur + 1; s.log = [...s.log.slice(0, i), { p, write }]; player.add(fetch(s, i)); };
     const T = tools(ui), rand = rng(28), often = shuffle(range(PAGES, (i) => i + 1), rand);
     T.button("Random request", () => ask(often[Math.floor((PAGES + 1) ** rand()) - 1]), "is-primary");       // some pages are used more often than others
-    T.toggle("A request", [["read", "reads the page"], ["write", "changes it"]], "read", (m) => { write = m === "write"; });
+    T.toggle("Access type", [["read", "read"], ["write", "write (dirty)"]], "read", (m) => { write = m === "write"; });
     T.button("Reset", () => { player.touched = true; player.setFrames(film()); });
     board.pick((key) => {
       const p = +key.slice(1), s = now(), q = s.frames.find((f) => f && f.p === p);
       if (key[0] === "d") { ask(p); return; }
       if (!q) return;
       q.pin = !q.pin;
-      player.add([{ ...s, ev: null, say: q.pin ? `Page ${p} is now **pinned**. As long as somebody is working with it, the hand must skip its frame.` : `Page ${p} isn't pinned any more and can become a victim again.` }]);
+      player.add([{ ...s, ev: null, say: q.pin ? `Page ${p} is now **pinned**: the CLOCK hand will skip it until unpinned.` : `Page ${p} is unpinned and eligible for eviction again.` }]);
     });
     player.playWhenVisible(1200);
   });
@@ -264,7 +264,7 @@
       const estimate = truth.map((_, k) => Math.min(...columns[k].map((c, r) => rows[r][c].length)));
       return { rows, truth, estimate, error: estimate.reduce((s, n, k) => s + n - truth[k], 0) };
     }
-    const ui = frame(fig, { title: "A Count-Min sketch with 4 rows of 16 counters" });
+    const ui = frame(fig, { title: "Count-Min sketch with conservative updates (4 × 16)" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage), HIDE = NAMES.length + 1;
     const balls = new Points(board, [0, 0, W, H], { palette: [0, 1, 2, 3, 6, 5, 7].map((c) => `var(--vz-c${c})`).concat("transparent"), size: 10.6, arc: 0.2 });
@@ -310,7 +310,7 @@
       board.draw(list, instant);
       pour(f, now.rows, instant);
       const plain = f.few ? other : now, few = f.few ? now : other;
-      show([["keys counted", f.events.filter((e) => e >= 0).length], ["the six estimates are too large by", plain.error, f.few ? "" : "is-bad"], ["with the conservative update by", few.error, f.few ? "is-ok" : ""]]);
+      show([["keys counted", f.events.filter((e) => e >= 0).length], ["total over-estimate (standard)", plain.error, f.few ? "" : "is-bad"], ["total over-estimate (conservative)", few.error, f.few ? "is-ok" : ""]]);
       ui.setCaption(f.say);
     }
     // 61 keys: A eight times, B five times and so on, and other keys that come once or twice.
@@ -318,27 +318,27 @@
     const start = shuffle([...[8, 5, 4, 3, 2, 2].flatMap((n, k) => Array(n).fill(k)), ...range(36, any)], rand), more = range(40, some);
     const step = (f, keys, say, rest) => ({ ...f, events: [...f.events, ...keys], key: null, least: false, say, ...rest });
     function film(few) {
-      const frames = [{ events: start, few, key: null, ms: 3000, say: "Every column is a counter, and every ball in it is one increment. The colours tell us which key it came from, but the sketch itself **only knows the heights**." }], last = () => frames[frames.length - 1];
-      frames.push(step(last(), [1], "We count key B. In every row, a different hash function chooses a counter for this key, and all **four counters** go up by one.", { key: 1, ms: 2600 }));
+      const frames = [{ events: start, few, key: null, ms: 3000, say: "Each column is a 4-bit counter; ball colours show which key contributed each increment, though the sketch itself **stores only the heights**." }], last = () => frames[frames.length - 1];
+      frames.push(step(last(), [1], "Incrementing key B: four independent hash functions pick one counter per row and increment **all four** by 1.", { key: 1, ms: 2600 }));
       const s = count(last().events, few), n = columns[1].map((c, r) => s.rows[r][c].length);
-      frames.push({ ...last(), least: true, ms: 3200, say: `How often have we seen B? Its four counters say ${n.slice(0, 3).join(", ")} and ${n[3]}. Since other keys can only make them larger, **the smallest one** must be closest to the truth.` });
-      frames.push(step(last(), [HALVE], "From time to time, all of the counters are halved. This is known as **aging**: a key that was popular long ago then counts less than a recent one.", { ms: 2600 }));
-      frames.push(step(last(), more, "After 40 more keys, many of the counters are shared by several keys. Most of the six estimates are now too large.", { ms: 3200 }));
+      frames.push({ ...last(), least: true, ms: 3200, say: `Querying B: its four counters read ${n.slice(0, 3).join(", ")} and ${n[3]}. Because hash collisions only inflate counts, the **minimum** is the tightest upper bound.` });
+      frames.push(step(last(), [HALVE], "Periodic **ageing** (halving every counter) decays stale history so recently popular keys outweigh formerly hot ones.", { ms: 2600 }));
+      frames.push(step(last(), more, "After 40 more arrivals, hash collisions accumulate across rows, inflating most of the six estimates.", { ms: 3200 }));
       return frames;
     }
-    const compare = (f) => { const a = count(f.events, false).error, b = count(f.events, true).error; return step(f, [], f.few ? `These are the same keys with the **conservative update**, which only increases the smallest of the four counters. The six estimates are now too large by ${b} in total rather than by ${a}.` : `These are the same keys, with all four counters increased every time. The six estimates are too large by ${a} in total, compared to ${b} with the conservative update.`, { ms: 2600 }); };
+    const compare = (f) => { const a = count(f.events, false).error, b = count(f.events, true).error; return step(f, [], f.few ? `Same workload with **conservative updates** (incrementing only the minimum counter(s)): total over-estimate drops from ${a} to ${b}.` : `Same workload with standard updates (incrementing all four rows): total over-estimate is ${a}, versus ${b} under conservative updates.`, { ms: 2600 }); };
     let rule = null;
     const first = film(false), player = story(fig, [...first, compare({ ...first[first.length - 1], few: true })], (f, instant) => { draw(f, instant); if (rule) rule.set(f.few ? "few" : "all"); }), now = () => player.frames[player.i];
-    const add = (keys, say, rest) => { if (now().events.length + keys.length > MOST) ui.setCaption("The figure has no room for more keys. You can start again."); else player.add([step(now(), keys, say, rest)]); };
+    const add = (keys, say, rest) => { if (now().events.length + keys.length > MOST) ui.setCaption("Sketch capacity reached for this demo; reset to continue."); else player.add([step(now(), keys, say, rest)]); };
     const T = tools(ui);
-    T.button("Add 20 keys", () => add(range(20, some), "With 20 more keys, even more of the counters are shared. This can only make an estimate too large, but never too small."), "is-primary");
-    rule = T.toggle("Add 1 to", [["all", "all 4 counters"], ["few", "only the smallest"]], "all", (m) => player.add([compare({ ...now(), few: m === "few" })]));
-    T.button("Halve all", () => add([HALVE], "Every counter is halved, and so are the true counts with which we compare the estimates."));
+    T.button("Add 20 keys", () => add(range(20, some), "20 more arrivals increase counter sharing — collisions can over-estimate frequency, never under-estimate it."), "is-primary");
+    rule = T.toggle("Update rule", [["all", "all 4 rows (standard)"], ["few", "minimum row(s) only"]], "all", (m) => player.add([compare({ ...now(), few: m === "few" })]));
+    T.button("Halve all", () => add([HALVE], "Every counter halves (right-shift by 1), decaying both estimates and ground-truth counts."));
     T.button("Reset", () => { player.touched = true; player.setFrames(film(now().few)); });
     board.pick((key) => {
       const k = +key.slice(1), one = k < NAMES.length ? k : any();
       const s = count([...now().events, one], now().few), n = columns[one].map((c, r) => s.rows[r][c].length);
-      add([one], one < NAMES.length ? `Key ${NAMES[one]} once more. Its counters say ${n.slice(0, 3).join(", ")} and ${n[3]}, which makes the estimate **${Math.min(...n)}**. In truth, we've seen this key ${plural(s.truth[one], "time")}.` : "This was one of the other keys. With its four counters, the estimates of the keys that share them may go up as well.", { key: one, least: true });
+      add([one], one < NAMES.length ? `Observed key ${NAMES[one]}: its counters read ${n.slice(0, 3).join(", ")} and ${n[3]}, giving estimate **${Math.min(...n)}** (true count: ${s.truth[one]}).` : "Observed a background key, potentially inflating estimates of tracked keys that collide in those counters.", { key: one, least: true });
     });
     player.playWhenVisible(1200);
   });
@@ -373,7 +373,7 @@
       if (s.lru.length > KEYS) ev.lruOut = s.lru.pop();
       return ev;
     }
-    const ui = frame(fig, { title: "A cache for ten keys" });
+    const ui = frame(fig, { title: "W-TinyLFU admission filtering versus LRU" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X0 = 204, DX = 53, YS = 126, YP = 240, YL = 352, WX = 58, CAND = 632, VICT = 732, place = (i) => X0 + i * DX, heat = (n) => Math.min(1, (n - 1) / 6);
     function draw(f, instant) {
@@ -388,9 +388,9 @@
       slot("w0", WX, YP, 37);
       // The place where the candidate and the victim meet.
       list.push({ k: "ar", t: "area", x: 574, y: 98, w: 216, h: 186, r: 16, c: duel ? "is-cur" : "" });
-      label("at", 682, 116, "which was used more often?", duel ? "is-strong" : "", 12, "middle"); label("ac", CAND, YP + 33, "candidate", "", 12, "middle"); label("av", VICT, YP + 33, "victim", "", 12, "middle");
+      label("at", 682, 116, "admission duel (higher count wins)", duel ? "is-strong" : "", 12, "middle"); label("ac", CAND, YP + 33, "candidate", "", 12, "middle"); label("av", VICT, YP + 33, "victim", "", 12, "middle");
       slot("a0", CAND, YP, 37); slot("a1", VICT, YP, 37);
-      if (queue.length) label("qn", X0 - 36, 18, "next keys", "", 12);
+      if (queue.length) label("qn", X0 - 36, 18, "upcoming", "", 12);
       queue.slice(0, 16).forEach((k, i) => list.push({ k: `q${f.i + 1 + i}`, t: "cell", x: X0 - 8 + i * 35, y: 18, w: 30, h: 22, r: 6, s: k, f: 12.5, c: "bd-flat", start: [X0 - 8 + 16 * 35, 18] }));
       // The keys of the cache, each with a bar for its count. In a scan, the victim stays in the middle: it wins again and again.
       s.window.forEach((k) => here.set(k, [WX, YP])); s.safe.forEach((k, i) => here.set(k, [place(i), YS])); s.probation.forEach((k, i) => here.set(k, [place(i), YP]));
@@ -408,7 +408,7 @@
       // The result of this access, and the hits so far.
       [["W", YP - 46, s.hits, ev && ev.t !== "new"], ["L", YL, s.lruHits, ev && ev.lru]].forEach(([k, y, n, hit]) => {
         list.push({ k: `${k}h`, t: "text", x: W - 38, y: y - 28, s: hit ? "hit" : "miss", c: hit ? "is-ok is-strong" : "is-bad is-strong", f: 13, o: ev ? 1 : 0 });
-        list.push({ k: `${k}c`, t: "text", x: W - 38, y, s: n, c: "is-strong is-num", f: 28 }, { k: `${k}s`, t: "text", x: W - 38, y: y + 22, s: n === 1 ? "hit so far" : "hits so far", f: 11.5 });
+        list.push({ k: `${k}c`, t: "text", x: W - 38, y, s: n, c: "is-strong is-num", f: 28 }, { k: `${k}s`, t: "text", x: W - 38, y: y + 22, s: n === 1 ? "hit" : "hits", f: 11.5 });
       });
       board.draw(list, instant);
       board.follow(!ev ? 0 : duel || ev.out ? 640 : here.get(ev.k)[0], instant);
@@ -417,32 +417,32 @@
     const seen = (s, k) => (s.count[k] === 1 ? "once" : s.count[k] === 2 ? "twice" : `${s.count[k]} times`);
     // The steps of one access. If a candidate meets a victim, they first stand next to each other, except for the quick keys of a scan.
     function steps(s, k, { quick, say, first, ...rest } = {}) {
-      const before = copy(s), ev = { ...use(s, k), quick }, out = [], comes = `Key ${k} ${s.count[k] > 1 ? "isn't in the cache any more" : "is new"}`;
+      const before = copy(s), ev = { ...use(s, k), quick }, out = [], comes = `Key ${k} ${s.count[k] > 1 ? "misses (evicted earlier)" : "is new"}`;
       if (ev.v && !quick) {
         const mid = copy(s);
         for (const q of ["probation", "safe"]) mid[q] = [...before[q]];
         const list = before.probation.length ? "probation" : "protected";
-        out.push({ s: mid, ev, duel: true, ms: 3000, say: first ? `${comes} and enters the window, pushing out ${ev.c}. This key becomes a **candidate** for the main part, where it meets the **victim** ${ev.v}, the last key of ${list}. Which of them was used more often?` : `${comes}. It enters the window and pushes out ${ev.c}, which must now compete with ${ev.v}, the last key of ${list}.`, ...rest });
+        out.push({ s: mid, ev, duel: true, ms: 3000, say: first ? `${comes} and enters the window, evicting ${ev.c}. As the **candidate** for the main cache, ${ev.c} duels the **victim** ${ev.v} from the tail of ${list} — higher estimated frequency wins.` : `${comes}, enters the window, and pushes out candidate ${ev.c} to duel tail victim ${ev.v} from ${list}.`, ...rest });
       }
-      const text = say || (ev.t === "window" ? `Key ${k} is used again while it's still in the window. This is the purpose of the window: it gives a new key some time to show that it's popular.`
-        : ev.t === "protected" ? `Key ${k} is a hit in the protected list and moves to its front.`
-        : ev.t === "probation" ? `Key ${k} is used again while it's in probation, which **moves it to the protected list**.${ev.down ? ` Since this list is full, its last key, ${ev.down}, goes back to probation.` : ""}`
-        : !ev.v ? `${comes}. It enters the window and pushes out ${ev.c}, for which there's still room in the main part.`
-        : ev.out === ev.c ? `The sketch has seen ${ev.c} ${seen(s, ev.c)} and ${ev.v} ${seen(s, ev.v)}, and ${ev.c} must **leave the cache**.${first ? " A candidate only gets in if it was used more often than the victim." : ""}`
-        : `The sketch has seen ${ev.c} ${seen(s, ev.c)} and ${ev.v} ${seen(s, ev.v)}. This time, the candidate wins: ${ev.c} **enters the main part**, and ${ev.v} leaves.`);
+      const text = say || (ev.t === "window" ? `Key ${k} hits inside the window — giving newly arrived popular keys a chance to accumulate frequency before facing admission.`
+        : ev.t === "protected" ? `Hit on ${k} in the protected segment; promoted to its MRU head.`
+        : ev.t === "probation" ? `Second hit on ${k} in probation **promotes it to protected**.${ev.down ? ` Because protected is full, its LRU tail (${ev.down}) demotes to probation.` : ""}`
+        : !ev.v ? `${comes}, enters the window, and moves ${ev.c} directly into spare main-cache space.`
+        : ev.out === ev.c ? `Sketch counts: ${ev.c} (${seen(s, ev.c)}) vs ${ev.v} (${seen(s, ev.v)}). Candidate ${ev.c} loses and is **rejected**.${first ? " Admission requires strictly exceeding the victim's frequency." : ""}`
+        : `Sketch counts: ${ev.c} (${seen(s, ev.c)}) vs ${ev.v} (${seen(s, ev.v)}). Candidate ${ev.c} wins, **entering the main cache** and evicting ${ev.v}.`);
       out.push({ s: copy(s), ev, ms: quick ? 520 : 2200, say: text, ...rest });
       return out;
     }
-    const scans = "As the scan goes on, its keys lose every time, since they were only used once. In the LRU cache, however, they **push out the popular keys** one by one.";
+    const scans = "One-hit scan keys repeatedly lose their admission duels and never pollute the main cache — whereas LRU **evicts hot keys** one by one.";
     function film() {
       let s = { window: [], probation: [], safe: [], lru: [], count: {}, hits: 0, lruHits: 0 };
       for (const k of "acebhcbaddihcibfbaagedajffcagbecdebda") use(s, k);
       s = { ...s, hits: 0, lruHits: 0 };
-      const story = ["c", "i", "n", "n", "n", ...range(10, (i) => `x${i + 1}`), "a", "b", "c", "n"], frames = [{ s: copy(s), ev: null, i: -1, queue: story, ms: 3400, say: "The bar of a key shows how often the sketch has seen it. For comparison, an LRU cache of the same size receives the same requests." }];
+      const story = ["c", "i", "n", "n", "n", ...range(10, (i) => `x${i + 1}`), "a", "b", "c", "n"], frames = [{ s: copy(s), ev: null, i: -1, queue: story, ms: 3400, say: "Each bar shows a key's estimated frequency. An equal-sized LRU cache processes the exact same request stream below." }];
       story.forEach((k, i) => {
         const more = { i, queue: story.slice(i + 1), first: i === 2 }, n = +k.slice(1);
-        frames.push(...steps(s, k, { ...more, quick: k[0] === "x" && n > 2, say: n > 2 ? scans : i >= 15 ? "After the scan, the popular keys are requested again. **W-\u2060TinyLFU still contains all of them**, while the LRU cache has lost them to the scan and misses every time." : undefined }));
-        if (k === "x1") frames[frames.length - 2].say = "Now a **scan** begins, reading x1, x2, x3 and so on once each. With x1 in the window, n becomes the candidate and must compete with h.";
+        frames.push(...steps(s, k, { ...more, quick: k[0] === "x" && n > 2, say: n > 2 ? scans : i >= 15 ? "After the scan, hot keys return: **W-\u2060TinyLFU retained every one of them**, while LRU flushed them out and misses every time." : undefined }));
+        if (k === "x1") frames[frames.length - 2].say = "A sequential **scan** (x1, x2, x3, …) arrives. As x1 enters the window, n becomes the candidate duelling victim h.";
         if (i >= 15) frames[frames.length - 1].ms = 1300;
       });
       return frames;
@@ -546,10 +546,10 @@
     // The height of key k in a field. On this scale a key gets as much room as it gets requests.
     const popular = (r, n) => Math.log(r + 1 + rand()) / Math.log(n + 1);
     const TRACES = {
-      zipf: { name: "Zipf's law", from: 40000, step: 1, make() { const z = zipf(1); return () => z(); }, y: (k) => 1 - popular(k, KEYS), top: "rare", low: "popular" },
-      scans: { name: "with scans", from: 43000, step: 1, make() { const z = zipf(2); let fresh = KEYS; return (i) => (i % (NEW + SCAN) < NEW ? z() : fresh++); }, y: (k) => (k < KEYS ? 1 - 0.76 * popular(k, KEYS) : 0.17 * (1 - ((k - KEYS) % SCAN) / SCAN)), top: "scan", low: "popular" },
-      shift: { name: "other keys become popular", from: 40000, step: 2, make() { const z = zipf(4); return (i) => (Math.floor(i / TURN) % 2 ? KEYS - 1 - z() : z()); }, y: (k) => (2 * k < KEYS ? 1 - popular(k, KEYS / 2) / 2 : popular(KEYS - 1 - k, KEYS / 2) / 2), top: "popular|later", low: "popular|first" },
-      loop: { name: `a loop over ${LOOP} keys`, from: 40000, step: 1, make: () => (i) => i % LOOP, y: (k) => 1 - (k + 0.5) / LOOP, top: `key ${LOOP}`, low: "key 1" },
+      zipf: { name: "Zipfian", from: 40000, step: 1, make() { const z = zipf(1); return () => z(); }, y: (k) => 1 - popular(k, KEYS), top: "rare", low: "popular" },
+      scans: { name: "Zipf + scans", from: 43000, step: 1, make() { const z = zipf(2); let fresh = KEYS; return (i) => (i % (NEW + SCAN) < NEW ? z() : fresh++); }, y: (k) => (k < KEYS ? 1 - 0.76 * popular(k, KEYS) : 0.17 * (1 - ((k - KEYS) % SCAN) / SCAN)), top: "scan", low: "popular" },
+      shift: { name: "Phase shift", from: 40000, step: 2, make() { const z = zipf(4); return (i) => (Math.floor(i / TURN) % 2 ? KEYS - 1 - z() : z()); }, y: (k) => (2 * k < KEYS ? 1 - popular(k, KEYS / 2) / 2 : popular(KEYS - 1 - k, KEYS / 2) / 2), top: "popular|later", low: "popular|first" },
+      loop: { name: `Loop (${LOOP} keys)`, from: 40000, step: 1, make: () => (i) => i % LOOP, y: (k) => 1 - (k + 0.5) / LOOP, top: `key ${LOOP}`, low: "key 1" },
     };
     // The requests of a trace, the places of the points that we show, and later the results for each size of the cache.
     function load(id) {
@@ -571,7 +571,7 @@
       if (!runs[p]) { const hit = POLICIES[names[p]](T.t, T.n, size); runs[p] = { ratio: hit.reduce((s, v) => s + v, 0) / N, hits: Uint8Array.from(T.at, (i) => hit[i]) }; }
       return runs[p];
     }
-    const ui = frame(fig, { title: "Four policies for the same requests" });
+    const ui = frame(fig, { title: "Comparing LRU, CLOCK, W-TinyLFU, and OPT across workloads" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const dim = (c, share) => `color-mix(in srgb, var(--vz-${c}) ${share}%, var(--fig))`;
     const cloud = new Points(board, [0, 0, W, H], { palette: [dim("bad", 62), "var(--vz-ok)"], size: 1.9, arc: 0.12 });
@@ -598,7 +598,7 @@
       T.low.split("|").reverse().forEach((s, i) => list.push({ k: `hl${i}`, t: "text", x: BX - 8, y: BY + BH - 10 - 14 * i, s, a: "end", f: 11.5 }));
       // The hit ratio for each size of the cache. The curves grow while the browser computes them.
       const ax = chart({ k: "c", x: BX, y: 256, w: 706, h: 110, xs: [50, 800], ys: [0, 1], xt: [50, 200, 400, 600, 800], yt: [0, 0.5, 1], yf: (v) => `${100 * v}\u202f%` });
-      list.push(...ax.shapes, { k: "cy", t: "text", x: BX - 8, y: 238, s: "hits", a: "end", f: 11.5 }, { k: "cn", t: "text", x: BX + 706, y: 398, s: "size of the cache, in keys", a: "end", f: 11.5 });
+      list.push(...ax.shapes, { k: "cy", t: "text", x: BX - 8, y: 238, s: "hits", a: "end", f: 11.5 }, { k: "cn", t: "text", x: BX + 706, y: 398, s: "cache capacity (keys)", a: "end", f: 11.5 });
       const ends = [];
       names.forEach((name, p) => {
         const pts = SIZES.map((s, j) => (T.runs[j][p] ? [ax.X(s), ax.Y(T.runs[j][p].ratio)] : null));
@@ -622,14 +622,14 @@
     }
     // What the picture shows for the requests `trace` and a cache of `size` keys.
     function words(trace, size) {
-      if (trace === "zipf" && size !== 300) return "**A larger cache helps less and less.** The most popular keys already fit into a small one, and every further key is used less often than those.";
-      if (trace === "zipf") return "Every point is a request: time runs to the right, and the popular keys are at the bottom. A **hit** is green and a **miss** is red. Only OPT knows the future.";
-      if (trace === "scans" && size !== 300) return "A scan reads more new keys than the cache can hold. At its end, **LRU has lost all of the popular keys**. With W-\u2060TinyLFU, the scanned keys hardly ever get beyond the window.";
-      if (trace === "scans") return `After every ${comma(NEW)} requests, a scan reads ${comma(SCAN)} new keys. No cache can have a hit for them. But after the scan, **LRU and CLOCK also miss popular keys**, which it has pushed out.`;
-      if (trace === "shift" && size !== 300) return "W-\u2060TinyLFU halves its counts after a number of requests that grows with the cache. A larger cache therefore **forgets the old keys more slowly**, and from 700 keys on, LRU has a few more hits.";
-      if (trace === "shift") return "In the middle of the picture, other keys become popular. LRU adapts quickly, since it lets every new key in. W-\u2060TinyLFU must first **forget its old counts** by halving them.";
-      if (size >= LOOP) return `All of the ${LOOP} keys in the loop now fit into the cache. After the first round, **every request is a hit**.`;
-      return `**LRU doesn't have a single hit**: before a key comes back, ${LOOP - 1} others have been used. OPT keeps ${size - 1} of them and lets the rest pass. W-\u2060TinyLFU is almost as good.`;
+      if (trace === "zipf" && size !== 300) return "**Diminishing returns from larger caches:** the hottest Zipfian keys already fit in a small cache, and each marginal slot captures progressively colder keys.";
+      if (trace === "zipf") return "Each dot is one request (time left to right; hotter keys lower). **Green = hit, red = miss.** Only clairvoyant OPT sees future accesses.";
+      if (trace === "scans" && size !== 300) return "A scan touches more unique keys than fit in cache, **flushing every hot key from LRU**. W-\u2060TinyLFU blocks one-hit scan keys at its admission window.";
+      if (trace === "scans") return `Every ${comma(NEW)} requests, a ${comma(SCAN)}-key scan sweeps through. No policy can hit unseen scan keys, but **LRU and CLOCK also suffer post-scan misses** after evicting hot items.`;
+      if (trace === "shift" && size !== 300) return "W-\u2060TinyLFU ages its sketch every 10 × capacity accesses, so larger caches **adapt more slowly** to workload shifts — letting LRU edge ahead past 700 keys.";
+      if (trace === "shift") return "Midway through, popularity shifts to a disjoint key set. LRU adapts immediately by admitting every miss, whereas W-\u2060TinyLFU must first **age out stale counts**.";
+      if (size >= LOOP) return `All ${LOOP} loop keys now fit in cache: after one warm-up pass, **every policy achieves 100 % hits**.`;
+      return `**LRU suffers 0 % hits** (thrashing): every key is evicted just before its next use. OPT pins ${size - 1} keys and streams the rest — W-\u2060TinyLFU nearly matches it.`;
     }
     function show(how, instant) {
       draw(how, instant);
@@ -643,8 +643,8 @@
     const player = new Player(fig, { frames: TOUR, interval: 6500, say: ([t, s]) => words(t, s), apply([t, s], i, instant) { const how = t !== trace ? "fly" : "wave"; trace = t; size = s; show(how, instant); } });
     const T = tools(ui);
     tools1 = {
-      trace: T.toggle("Requests", Object.entries(TRACES).map(([id, q]) => [id, q.name]), trace, (id) => { player.touched = true; player.pause(); trace = id; show("fly", false); }),
-      size: T.slider("Size of the cache", { min: 50, max: 800, step: 50, value: size, format: (v) => `${v} keys` }, (v) => { player.touched = true; player.pause(); size = v; show("", false); }),
+      trace: T.toggle("Workload", Object.entries(TRACES).map(([id, q]) => [id, q.name]), trace, (id) => { player.touched = true; player.pause(); trace = id; show("fly", false); }),
+      size: T.slider("Cache capacity", { min: 50, max: 800, step: 50, value: size, format: (v) => `${v} keys` }, (v) => { player.touched = true; player.pause(); size = v; show("", false); }),
     };
     board.drag((key, x) => { const s = Math.max(50, Math.min(800, 50 * Math.round((50 + ((x - BX) / 706) * 750) / 50))); if (s === size) return; player.touched = true; player.pause(); size = s; show("", false); });
     player.playWhenVisible(5000);
@@ -667,7 +667,7 @@
       }
       return done[id];
     }
-    const ui = frame(fig, { title: "4,096 keys in 64 buckets" });
+    const ui = frame(fig, { title: "Bit mixing, power-of-two masking, and hash-flooding attacks" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage), rand = rng(28), noise = Float32Array.from({ length: KEYS }, rand);
     const cloud = new Points(board, [0, 0, W, H], { palette: range(32, (i) => ramp(i / 31)), size: 2.7, arc: 0.18 }), colour = Uint8Array.from({ length: KEYS }, (_, i) => (i % B) >> 1);
@@ -707,16 +707,16 @@
       if (bad && room > 100) list.push({ k: "most", t: "text", x: x0, y: y0, s: `${comma(s.most)} keys`, a: "start", c: "is-bad is-strong is-num", f: room > 150 ? 20 : 15 }, { k: "one", t: "text", x: x0, y: y0 + 20, s: "in one bucket", a: "start", f: 12 });
       board.draw(list, instant);
       board.follow(x, instant);
-      show([["keys", comma(KEYS)], ["empty buckets", `${s.empty} of ${B}`, s.empty > 8 ? "is-bad" : "is-ok"], ["keys in the fullest bucket", comma(s.most), bad ? "is-bad" : "is-ok"], ["compares to find a key, on average", s.compares < 1000 ? s.compares.toFixed(1) : comma(s.compares), bad ? "is-bad" : "is-ok"]]);
+      show([["keys", comma(KEYS)], ["empty buckets", `${s.empty} of ${B}`, s.empty > 8 ? "is-bad" : "is-ok"], ["max bucket load", comma(s.most), bad ? "is-bad" : "is-ok"], ["mean probes per lookup", s.compares < 1000 ? s.compares.toFixed(1) : comma(s.compares), bad ? "is-bad" : "is-ok"]]);
     }
     // What the picture shows for these keys and this hash.
     function words({ hash, keys, k }) {
-      if (keys === "attack") return hash === "mix" ? `If somebody knows the mixing hash, they can compute keys for which the low ${LOW} bits of the hash are 0. **All of these keys fall into one bucket**, and a few kilobytes of them keep a server busy for minutes.` : hash === "seed" ? "With a **secret seed**, the attacker can no longer compute the hashes. The same keys now spread over all of the buckets." : "These keys were computed for the mixing hash. With the identity, they spread over all of the buckets.";
-      if (hash === "seed") return "This is the mixing hash with a secret seed. For these keys, it makes no difference, since the seed only helps **against an attacker**.";
-      if (hash === "mix") return `The mixing hash makes every bit of the result depend on every bit of the key. The low ${LOW} bits therefore **look random**, ${k ? `even for these multiples of ${comma(2 ** k)}` : "whatever the keys look like"}.`;
-      if (!k) return `The low ${LOW} bits of the hash choose the bucket of a key. With the identity, this hash is simply the key itself, which works perfectly for the keys 0, 1, 2, …`;
-      if (k < LOW) return `These keys are multiples of ${2 ** k}, and their last ${k === 1 ? "bit is" : `${k} bits are`} always 0. **Only ${B - fill({ hash, keys, k }).empty} of the ${B} buckets** can ever get a key.`;
-      return `As multiples of ${comma(2 ** k)}, all of these keys end with at least ${LOW} zeros and **fall into bucket 0**. In our measurement, 40,000 such keys made the table 1,700 times slower.`;
+      if (keys === "attack") return hash === "mix" ? `Knowing the deterministic mixer lets an attacker invert it to craft keys whose low ${LOW} hash bits are all zero. **Every key collides in bucket 0**, turning O(1) lookups into O(n) denial-of-service.` : hash === "seed" ? "XORing with a **per-table secret seed** prevents the attacker from inverting the hash; the crafted keys scatter uniformly again." : "These keys were forged specifically to invert `mix`; under the identity hash they scatter evenly.";
+      if (hash === "seed") return "A secret seed adds negligible overhead and leaves benign distributions unchanged — its sole purpose is defending **against adversarial inputs**.";
+      if (hash === "mix") return `Strong bit mixing avalanches every input bit into every output bit, keeping the low ${LOW} bits **uniform** ${k ? `even on multiples of ${comma(2 ** k)}` : "for any key pattern"}.`;
+      if (!k) return `Power-of-two bucket indexing extracts the low ${LOW} hash bits. The identity hash distributes consecutive integers 0, 1, 2, … evenly.`;
+      if (k < LOW) return `Multiples of ${2 ** k} always end in ${k === 1 ? "one zero bit" : `${k} zero bits`}, leaving **only ${B - fill({ hash, keys, k }).empty} of ${B} buckets** reachable.`;
+      return `Multiples of ${comma(2 ** k)} have at least ${LOW} trailing zero bits, **dumping all 4,096 keys into bucket 0**. On 40,000 such keys, table operations slowed down by 1,700×.`;
     }
     function set(more, { rain = false, instant = false } = {}) {
       state = { ...state, ...more };
@@ -729,21 +729,21 @@
     const player = new Player(fig, { frames: TOUR, interval: 5500, say: words, apply(f, i, instant) { set(f, { instant }); } });
     const mine = (more, how) => { player.touched = true; player.pause(); set(more, how); }, T = tools(ui);
     // The button also chooses another key for the bits above, so it does something for a reader who has turned off motion.
-    T.button("Drop the keys", () => {
+    T.button("Re-hash keys", () => {
       pick = Math.floor(rand() * KEYS);
       mine({}, { rain: !reduced.matches });
-      ui.setCaption(`The same keys fall once more, and the bits above now belong to another one of them. The low ${LOW} bits of its hash choose **bucket ${fill(state).at[pick]}**.`);
+      ui.setCaption(`Re-hashing all keys and inspecting another sample key: its low ${LOW} hash bits select **bucket ${fill(state).at[pick]}**.`);
     }, "is-primary");
     controls = {
       hash: T.toggle("Hash", [["identity", "identity"], ["mix", "mixing"], ["seed", "secret seed"]], state.hash, (hash) => mine({ hash })),
-      keys: T.toggle("Keys", [["steps", "multiples of 2ᵏ"], ["attack", "from an attacker"]], state.keys, (keys) => mine({ keys })),
+      keys: T.toggle("Keys", [["steps", "multiples of 2ᵏ"], ["attack", "adversarial keys"]], state.keys, (keys) => mine({ keys })),
       k: T.slider("k", { min: 0, max: 12, value: state.k }, (k) => mine({ k, keys: "steps" })),
     };
     // A click on a bucket shows one of its keys.
     board.pick((key) => {
       const b = +key.slice(1), s = fill(state), all = range(KEYS).filter((i) => s.at[i] === b);
       player.touched = true; player.pause();
-      if (all.length) { pick = all[Math.floor(rand() * all.length)]; draw(false); ui.setCaption(`This is ${all.length === 1 ? "the only key" : `one of the ${comma(all.length)} keys`} in bucket ${b}, which means that the low ${LOW} bits of its hash are the number ${b}.`); } else ui.setCaption(`Bucket ${b} is empty, since none of these keys has a hash that ends with the bits of ${b}.`);
+      if (all.length) { pick = all[Math.floor(rand() * all.length)]; draw(false); ui.setCaption(`Inspecting ${all.length === 1 ? "the sole key" : `one of ${comma(all.length)} keys`} in bucket ${b} (low ${LOW} hash bits = ${b}).`); } else ui.setCaption(`Bucket ${b} is empty — no key hashes to low ${LOW} bits ${b}.`);
     });
     onView(fig, () => { if (!player.touched && !reduced.matches && player.i === 0) pour(true, false); });
     player.playWhenVisible(5000);
@@ -776,7 +776,7 @@
       }
     }
     const RULES = [["linear", "probing"], ["Robin", "Hood"]], SLOTS = 16, FULL = 14, W = 866, H = 388, DX = 47, X = (i) => 131 + i * DX, Y = [118, 306], PACE = 0.13;
-    const ui = frame(fig, { title: "Linear probing and Robin Hood hashing" });
+    const ui = frame(fig, { title: "Linear probing versus Robin Hood hashing" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const sum = (t) => t.reduce((s, q, i) => s + (q ? far(t, i, q[1]) : 0), 0), most = (t) => t.reduce((s, q, i) => Math.max(s, q ? far(t, i, q[1]) : 0), 0);
@@ -811,7 +811,7 @@
       // On a phone, the board shows the middle between the ends of the two walks.
       const ends = f.walk ? f.walk.read.map((q) => q[q.length - 1]) : f.land ? f.land.map((q) => q[0].i) : null;
       board.follow(ends ? X((ends[0] + ends[1]) / 2) : 0, instant);
-      show([["keys", `${f.t[0].filter(Boolean).length} in ${SLOTS} slots`], ["all distances together", `${sum(f.t[0])} and ${sum(f.t[1])}`], ["longest distance, linear probing", most(f.t[0]), most(f.t[0]) > 5 ? "is-bad" : ""], ["Robin Hood", most(f.t[1]), "is-ok"]]);
+      show([["keys", `${f.t[0].filter(Boolean).length} in ${SLOTS} slots`], ["total displacement", `${sum(f.t[0])} and ${sum(f.t[1])}`], ["max distance (linear)", most(f.t[0]), most(f.t[0]) > 5 ? "is-bad" : ""], ["max distance (Robin Hood)", most(f.t[1]), "is-ok"]]);
     }
 
     /* --- the large tables: a slot is a bar, and its height is the distance of its key, up for linear probing and down for Robin Hood.
@@ -859,11 +859,11 @@
       list.push({ k: "mid", t: "line", x: LX - 4, y: MID, x2: LX + LW, y2: MID, c: "is-axis" });
       both.forEach((q, r) => {
         const ty = r ? H - 14 : 22;
-        list.push({ k: `N${r}`, t: "text", x: LX + 6, y: ty, s: RULES[r].join(" "), a: "start", c: "is-strong", f: 15 }, { k: `M${r}`, t: "text", x: LX + LW, y: ty, s: `longest distance ${q.most}`, a: "end", c: `${r ? "is-ok" : "is-bad"} is-strong`, f: 15 });
+        list.push({ k: `N${r}`, t: "text", x: LX + 6, y: ty, s: RULES[r].join(" "), a: "start", c: "is-strong", f: 15 }, { k: `M${r}`, t: "text", x: LX + LW, y: ty, s: `max distance ${q.most}`, a: "end", c: `${r ? "is-ok" : "is-bad"} is-strong`, f: 15 });
       });
       list.push({ k: "yn", t: "text", x: 8, y: 22, s: "distance", a: "start", f: 11.5 });
       board.draw(list, instant);
-      show([["keys", `${comma(both[0].n)} in ${comma(BIG)} slots`], ["mean distance", `${both[0].mean.toFixed(1)} and ${both[1].mean.toFixed(1)}`], ["slots read for a missing key, linear probing", both[0].miss.toFixed(1), "is-bad"], ["Robin Hood", both[1].miss.toFixed(1), "is-ok"]]);
+      show([["keys", `${comma(both[0].n)} in ${comma(BIG)} slots`], ["mean distance", `${both[0].mean.toFixed(1)} and ${both[1].mean.toFixed(1)}`], ["miss probes (linear)", both[0].miss.toFixed(1), "is-bad"], ["miss probes (Robin Hood)", both[1].miss.toFixed(1), "is-ok"]]);
     }
 
     /* --- the film */
@@ -880,36 +880,36 @@
     function put(t, key, home) {
       const next = copy(t), land = next.map((q, r) => insert(q, key, home, r === 1)), read = land.map((stops, r) => { const out = []; for (let i = home; ; i = (i + 1) % SLOTS) { out.push(i); if (i === stops[0].i) return out; } });
       const [a, b] = land.map((stops, r) => far(next[r], stops[0].i, home)), stop = land[1][0], d = stop.out ? far(next[1], stop.i, t[1][stop.i][1]) : 0, most = Math.max(...read.map((q) => q.length));
-      const first = a === 0 && b === 0 ? `Key ${key} belongs in slot ${home}, which is free in both tables.` : stop.out ? `Key ${key} belongs in slot ${home}. Linear probing takes it to the next free slot, ${slots(a)} from home. With Robin Hood, it **stops at ${stop.out}**, which is only ${slots(d)} from home, while ${key} has already walked ${b}.` : `Key ${key} belongs in slot ${home}. Both tables put it into the next free slot, ${slots(a)} from home.`;
-      const second = stop.out ? `${key} takes the slot of ${stop.out}, which must walk on. ${land[1].length > 2 ? `Other keys are pushed out in the same way. In the end, ${land[1].length - 1} keys have moved a little, and **none of them is far from home**.` : "This key has only moved a little and is still **close to its home**."}` : `Key ${key} is now in its slot.`;
+      const first = a === 0 && b === 0 ? `Key ${key} hashes to slot ${home}, which is empty in both tables.` : stop.out ? `Key ${key} hashes to slot ${home}. Linear probing walks to the next empty slot (${slots(a)} away). Robin Hood **steals slot ${stop.i} from ${stop.out}**, which is only ${slots(d)} from home versus ${key}'s ${b}.` : `Key ${key} hashes to slot ${home}; both tables place it at the next empty slot, ${slots(a)} away.`;
+      const second = stop.out ? `${key} displaces ${stop.out}, which continues probing onward. ${land[1].length > 2 ? `Subsequent displacements cascade gently; ${land[1].length - 1} keys shift slightly so **no single key drifts far from home**.` : "It shifts only slightly, staying **close to home**."}` : `Key ${key} settles in its slot.`;
       return [{ t: copy(t), walk: { key, home, read }, ms: 1500 + 1000 * most * PACE + (stop.out ? 1800 : 0), say: first }, { t: next, land, ms: stop.out ? 3600 : 1200, say: second }];
     }
     function look(t, key, home) {
       const read = t.map((q, r) => find(q, key, home, r === 1)), end = read[1][read[1].length - 1], there = t[1][end], hit = there && there[0] === key, [a, b] = read.map((q) => q.length);
-      const say = hit ? `We look for key ${key}, starting at its home slot ${home}. ${a === b ? `Both lookups read ${slots(a)}.` : `Linear probing reads ${slots(a)}, compared to ${b} with Robin Hood.`}`
-        : `Key ${key} isn't in the table. Linear probing reads ${slots(a)}, up to the next empty one. Robin Hood stops after ${b}${there ? `: ${there[0]} is closer to its home than ${key} would be in this slot, and **${key} would have taken it**` : ""}.`;
+      const say = hit ? `Looking up ${key} from home slot ${home}: ${a === b ? `both tables probe ${slots(a)}.` : `linear probing checks ${slots(a)}, whereas Robin Hood checks ${b}.`}`
+        : `Key ${key} is absent. Linear probing scans ${slots(a)} until hitting an empty slot. Robin Hood terminates after ${b}${there ? `: ${there[0]} is closer to home than ${key} would be here, so **${key} would have displaced it**` : ""}.`;
       return { t: copy(t), walk: { key, home, read }, found: hit, ms: 3000 + 1000 * Math.max(a, b) * PACE, say };
     }
     const words = (l, first) => {
       const [a, b] = build(l), part = `${+(100 * l).toFixed(1)}\u202f%`;
-      return first ? `In these tables of ${comma(BIG)} slots, a bar shows how far the key in a slot is from its home. With ${part} of the slots full, the **longest distance** is ${a.most} with linear probing and ${b.most} with Robin Hood.`
-        : l < 0.7 ? `With ${part} of the slots full, most of the keys are still close to home. The **longest distance** is ${a.most} with linear probing and ${b.most} with Robin Hood.`
-        : `At ${part}, the mean distance is still ${a.mean.toFixed(1)} slots in both tables. However, a key behind a long cluster can be ${a.most} slots from home with linear probing, compared to at most **${b.most} with Robin Hood**.`;
+      return first ? `At ${comma(BIG)} slots (${part} load factor), each bar shows a key's probe distance. **Max distance** is ${a.most} under linear probing versus ${b.most} under Robin Hood.`
+        : l < 0.7 ? `At ${part} load, most keys remain close to home: **max distance** is ${a.most} (linear probing) versus ${b.most} (Robin Hood).`
+        : `At ${part} load, mean displacement is identical (${a.mean.toFixed(1)} slots) in both tables — yet primary clustering stretches linear probing's worst case to ${a.most} slots versus **${b.most} with Robin Hood**.`;
     };
     const wide = (l, first) => ({ load: l, ms: 5000, say: words(l, first) });
     function film() {
       let t = [Array(SLOTS).fill(null), Array(SLOTS).fill(null)];
       const homeOf = (q) => [q[0], +q.slice(1)], add = (list) => list.split(" ").map(homeOf).forEach(([k, h]) => t.forEach((q, r) => insert(q, k, h, r === 1)));
       add("A2 B2 C3 D2 E4 F7 G3 H8");
-      const out = [{ t: copy(t), ms: 4200, say: "Both tables contain the same eight keys. An arc leads from the home slot of a key to the slot in which the key has ended up, and the number is its distance." }];
+      const out = [{ t: copy(t), ms: 4200, say: "Both tables hold the same eight keys; each arc links a key's home slot to its actual slot, labelled with its probe distance." }];
       const go = (k, h) => { const s = put(t, k, h); out.push(...s); t = copy(s[1].t); };
       go("I", 2);
       const before = copy(t);
       const land = [[], []];
       for (const [k, h] of ["J9", "K12", "L12"].map(homeOf)) t.forEach((q, r) => land[r].push(...insert(q, k, h, r === 1)));
-      out.push({ t: copy(t), land, ms: 2600, say: "J, K and L find a free slot close to their homes in both tables." });
+      out.push({ t: copy(t), land, ms: 2600, say: "Keys J, K, and L land close to their home slots in both tables." });
       go("M", 5);
-      out[out.length - 1].say = `The sum of all distances is ${sum(t[0])} in both tables, since a swap merely passes the walk on to another key. But the **longest distance** is ${most(t[0])} with linear probing and ${most(t[1])} with Robin Hood.`;
+      out[out.length - 1].say = `Total displacement is invariant (${sum(t[0])} in both tables), because every swap simply transfers one step to another key — yet **max distance** drops from ${most(t[0])} (linear) to ${most(t[1])} (Robin Hood).`;
       out[out.length - 1].ms = 5200;
       out.push(look(t, "M", 5), look(t, "Z", 3), wide(0.75, true), wide(0.875));
       return out;
@@ -917,16 +917,16 @@
     const player = story(fig, film(), draw, 2400), rand = rng(16);
     const now = () => { for (let i = player.i; i >= 0; i--) if (player.frames[i].t) { const f = player.frames[i], next = player.frames[i + 1]; return copy(f.walk && !f.found && next && next.land && next.land[0][0].key === f.walk.key ? next.t : f.t); } return film()[0].t; };
     const T0 = tools(ui);
-    T0.button("Insert a key", () => {
+    T0.button("Insert key", () => {
       const t = now(), used = t[0].filter(Boolean);
-      if (used.length >= FULL) { player.add([{ t, ms: 3000, say: `With ${FULL} of the ${SLOTS} slots full, the load factor is 7/8. At this point, our table would double its capacity before taking another key.` }]); return; }
+      if (used.length >= FULL) { player.add([{ t, ms: 3000, say: `At ${FULL}/${SLOTS} occupancy (load factor 7/8), the table would double capacity before accepting another insert.` }]); return; }
       const key = "ABCDEFGHIJKLMNOP".split("").find((k) => !used.some((q) => q[0] === k)), full = range(SLOTS).filter((i) => t[0][i]);
       player.add(put(t, key, full[Math.floor(rand() * full.length)]));
     }, "is-primary");
-    T0.button("Look up a missing key", () => { const t = now(), full = range(SLOTS).filter((i) => t[0][i] && t[1][i]); player.add([look(t, "Z", full[Math.floor(rand() * full.length * 0.7)])]); });
+    T0.button("Lookup miss", () => { const t = now(), full = range(SLOTS).filter((i) => t[0][i] && t[1][i]); player.add([look(t, "Z", full[Math.floor(rand() * full.length * 0.7)])]); });
     T = {
-      view: T0.toggle("Slots", [["small", SLOTS], ["large", comma(BIG)]], view, (v) => player.add([v === "large" ? wide(load, true) : { t: now(), ms: 2400, say: "These are the small tables again. You can click on a key to look it up." }])),
-      load: T0.slider("Full slots", { min: 50, max: 90, step: 2.5, value: 100 * load, format: (v) => `${v}\u202f%` }, (v) => { player.touched = true; player.pause(); draw({ load: v / 100, say: words(v / 100) }, false); }),
+      view: T0.toggle("Slots", [["small", SLOTS], ["large", comma(BIG)]], view, (v) => player.add([v === "large" ? wide(load, true) : { t: now(), ms: 2400, say: "Back to the 16-slot tables — click any key to trace its lookup." }])),
+      load: T0.slider("Load factor", { min: 50, max: 90, step: 2.5, value: 100 * load, format: (v) => `${v}\u202f%` }, (v) => { player.touched = true; player.pause(); draw({ load: v / 100, say: words(v / 100) }, false); }),
     };
     T0.button("Reset", () => { player.touched = true; player.setFrames(film()); });
     board.pick((id) => { const t = now(), q = t[+id[1]].find((s) => s && s[0] === id.slice(2)); if (q) player.add([look(t, q[0], q[1])]); });
@@ -964,33 +964,33 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
         const bytes = ctrl.slice(16 * g, 16 * g + 16), full = bytes.filter((b) => b !== EMPTY).length;
         let m = bytes.reduce((s, b, j) => s | (b === h2) << j, 0);
         const all = m, n = bytes.filter((b) => b === h2).length;
-        step([2], jump > 1 ? `The next group is ${g}, whose 16 control bytes are loaded in the same way.` : `One instruction loads the 16 **control bytes** of group ${g}.${short ? "" : ` An empty slot has the byte \`0x80\`, and a full slot has the H2 of its key.`}`, { g, show: 2, ms: short ? 1600 : 3400 });
-        if (short) step([3, 4], !n ? "None of these bytes is equal to H2, which **rules out all 16 slots** at once." : `${n === 1 ? "Only one" : n === 2 ? "Only two" : n} of these bytes ${n === 1 ? "is" : "are"} equal to H2. The key can only be in ${n === 1 ? "**this slot**" : "**these slots**"}.`, { g, show: 5, m, all });
+        step([2], jump > 1 ? `Probing next group ${g} via triangular step: loading its 16 control bytes into an SSE register.` : `A single 16-byte vector load fetches group ${g}'s **control bytes**${short ? "" : " (`0x80` = empty; 7-bit H2 fingerprint = occupied)"}.`, { g, show: 2, ms: short ? 1600 : 3400 });
+        if (short) step([3, 4], !n ? "No control byte matches H2, **ruling out all 16 slots** in one SIMD comparison." : `${n === 1 ? "One control byte matches" : `${n === 2 ? "Two" : n} control bytes match`} H2, narrowing full key comparisons to **${n === 1 ? "that slot" : "those slots"}**.`, { g, show: 5, m, all });
         else {
-          step([3], `\`_mm_set1_epi8\` makes 16 copies of H2, one for every control byte.`, { g, show: 3, ms: 2000 });
-          step([3], `\`_mm_cmpeq_epi8\` compares all **16 pairs at once**. Two equal bytes give \`0xFF\`, and all others give 0.`, { g, show: 4 });
-          step([4], `\`_mm_movemask_epi8\` collects the top bits of the 16 bytes in the mask \`m\`. ${!n ? "None of them is 1, which **rules out all 16 slots** at once." : `${n === 1 ? "One of them is" : `${n === 2 ? "Two" : n} of them are`} 1, and **only ${many(n)}** can contain the key.`}`, { g, show: 5, m, all, ms: 3200 });
+          step([3], `\`_mm_set1_epi8\` broadcasts H2 across all 16 lanes of a second vector register.`, { g, show: 3, ms: 2000 });
+          step([3], `\`_mm_cmpeq_epi8\` compares all **16 bytes in parallel**, producing \`0xFF\` on matches and \`0x00\` elsewhere.`, { g, show: 4 });
+          step([4], `\`_mm_movemask_epi8\` extracts the top bit of each lane into 16-bit mask \`m\`. ${!n ? "Mask is 0, **eliminating all 16 slots** without touching any key." : `${n === 1 ? "One bit is" : `${n === 2 ? "Two" : n} bits are`} set, restricting key checks to **${many(n)}**.`}`, { g, show: 5, m, all, ms: 3200 });
         }
         for (; m; m &= m - 1) {
           const j = 31 - Math.clz32(m & -m), s = 16 * g + j, there = keys[s];
           read.push(s);
-          if (there === key) { step([5], `${was < 0 ? "The" : "Having cleared this bit, we go on with the next one. The"} lowest 1 in the mask is ${was < 0 ? "" : "now "}bit ${j}, and slot ${s} contains key ${key}. We've only had to read **${many(read.length, "key")}**.`, { g, show: 5, m, all, at: s, ms: 4200 }); return out; }
-          step([5], `The lowest 1 in the mask is bit ${j}, but the key in slot ${s} is ${there} rather than ${key}. By chance, the hashes of both keys end with the same 7 bits. The probability of this is **1/128**.`, { g, show: 5, m, all, at: s, ms: 4800 });
+          if (there === key) { step([5], `${was < 0 ? "The" : "Clearing that bit advances to the next candidate: the"} lowest set bit is bit ${j}, and slot ${s} holds key ${key} — found after comparing **${many(read.length, "key")}**.`, { g, show: 5, m, all, at: s, ms: 4200 }); return out; }
+          step([5], `Lowest set bit is bit ${j}, but slot ${s} holds key ${there} instead of ${key} — a 7-bit H2 fingerprint collision (probability **1/128**).`, { g, show: 5, m, all, at: s, ms: 4800 });
           was = j;
         }
-        if (full < 16) { step([6], `Group ${g} has an empty slot, in which an insert would have put key ${key}. The key therefore **isn't in the table**, and we know this ${read.length ? `after reading only ${many(read.length, "key")}` : "without reading a single key"}.`, { g, show: 5, all, empty: true, ms: 4600 }); return out; }
-        step([7], `Since group ${g} doesn't have an empty slot, an insert may have put key ${key} into a later group. The lookup must **go on in group ${(g + jump) % GROUPS}**.`, { g, show: 5, all, full: true, ms: 3800 });
+        if (full < 16) { step([6], `Group ${g} contains an empty slot where ${key} would have been placed on insert. **Key ${key} is absent**, proven ${read.length ? `after reading only ${many(read.length, "key")}` : "without touching a single key slot"}.`, { g, show: 5, all, empty: true, ms: 4600 }); return out; }
+        step([7], `Group ${g} has no empty slots, so ${key} may have spilled onward; triangular probing advances to **group ${(g + jump) % GROUPS}**.`, { g, show: 5, all, full: true, ms: 3800 });
       }
     }
     const ends = (key) => `\`0x${hex(H2(hash(key)))}\``, starts = (key) => `group\u00a0${H1(hash(key))}`;
     const TOUR = { present: 77, missing: 19, behind: 14 }, film = () => [
-      ...lookup(TOUR.present, `We look for key ${TOUR.present}. The last 7 bits of its hash are **H2** = ${ends(TOUR.present)}, while the bits in front of them, H1, choose ${starts(TOUR.present)}.`),
-      ...lookup(TOUR.missing, `Next, we look for key ${TOUR.missing}. Its H2 is ${ends(TOUR.missing)}, and H1 chooses ${starts(TOUR.missing)}.`, true),
-      ...lookup(TOUR.behind, `The last key is ${TOUR.behind}. Its H2 is ${ends(TOUR.behind)}, and H1 chooses ${starts(TOUR.behind)}.`, true),
+      ...lookup(TOUR.present, `Looking up key ${TOUR.present}: the low 7 hash bits form **H2** = ${ends(TOUR.present)}, while the upper bits (H1) select ${starts(TOUR.present)}.`),
+      ...lookup(TOUR.missing, `Looking up absent key ${TOUR.missing}: H2 = ${ends(TOUR.missing)}, starting at ${starts(TOUR.missing)}.`, true),
+      ...lookup(TOUR.behind, `Looking up spilled key ${TOUR.behind}: H2 = ${ends(TOUR.behind)}, starting at ${starts(TOUR.behind)}.`, true),
     ];
 
     const W = 866, H = 338, X = (j) => 110 + 48 * j, YH = 34, YS = 80, YB = 153, YE = 194, YM = 231, YK = 290, GX = (g) => 88 + g * 194, CHIP = [470, YH, 46, 28];
-    const ui = frame(fig, { title: "A lookup in a Swiss table", split: true });
+    const ui = frame(fig, { title: "SIMD group probing in a Swiss table", split: true });
     ui.main.classList.remove("is-split");                      // the lines of the code are long, so they come below the drawing
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 }), code = new CodePanel(ui.side, CODE, "c++");
     code.pre.style.fontSize = ".77rem";                        // so that they also fit on paper
@@ -1032,9 +1032,9 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
       ui.setCaption(f.say);
     }
     const player = story(fig, film(), draw, 2600), tool = tools(ui), pick = rng(3);
-    const own = (key) => player.add(lookup(key, `We look for key ${key}. Its H2 is ${ends(key)}, and H1 chooses ${starts(key)}.`, true));
-    tool.button("Look up a random key", () => own(10 + Math.floor(pick() * 89)), "is-primary");
-    T = tool.toggle("Or", [["present", "a key in the table"], ["missing", "a missing key"], ["behind", "a key behind a full group"]], "present", (q) => {
+    const own = (key) => player.add(lookup(key, `Looking up key ${key}: H2 = ${ends(key)}, starting at ${starts(key)}.`, true));
+    tool.button("Lookup random key", () => own(10 + Math.floor(pick() * 89)), "is-primary");
+    T = tool.toggle("Preset", [["present", "present key"], ["missing", "absent key"], ["behind", "spilled past full group"]], "present", (q) => {
       const all = film();
       player.touched = true;
       player.setFrames(all); player.go(all.findIndex((f) => f.key === TOUR[q])); player.play();
@@ -1059,13 +1059,13 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
       const { per, rand } = s, B = SLOTS / per, two = pair(k, B), [a, b] = two, t = s.t, N = NAMES[k], out = [], way = [], room = (q) => t[q].length < per;
       const step = (say, more) => out.push({ per, t: list3(t), next: k + 1, hand: null, over: null, way: [...way], lit: two, kicks: 0, say, ms: 2400, ...more });
       if (room(a) || room(b)) {
-        const q = room(a) ? a : b, why = q === a ? "has a free slot" : `is full, but bucket ${b} has a free slot`;
-        if (!short) step(`The two buckets of key ${N} are ${a} and ${b}. Bucket ${a} ${why}.`, { hand: k, next: k + 1, ms: 3000 });
+        const q = room(a) ? a : b, why = q === a ? "has a free slot" : `is full, so we use open bucket ${b}`;
+        if (!short) step(`Key ${N} hashes to buckets ${a} and ${b}; bucket ${a} ${why}.`, { hand: k, next: k + 1, ms: 3000 });
         t[q].push(k);
-        step(short ? "The next keys also find a free slot in one of their two buckets." : `Key ${N} goes into bucket ${q}, while all other keys stay where they are.`, { ms: short ? 1500 : 1700, now: k });
+        step(short ? "Subsequent keys likewise land directly in an open slot of one of their two buckets." : `Key ${N} inserts into bucket ${q} without displacing any existing key.`, { ms: short ? 1500 : 1700, now: k });
         return out;
       }
-      step(`The buckets of key ${N} are ${a} and ${b}, and **both are full**. For this reason, ${N} throws another key out of bucket ${a}.`, { hand: k, ms: 3000 });
+      step(`Buckets ${a} and ${b} for key ${N} are **both full**, so ${N} evicts a random resident from bucket ${a}.`, { hand: k, ms: 3000 });
       let hand = k, q = a, kicks = 0, loop = false;             // loop: the chain has come back to a bucket
       const seen = new Set();
       while (kicks < KICKS) {
@@ -1074,23 +1074,23 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
         const to = other(pair(hand, B), q);
         if (!loop) {
           way.push([q, to]); seen.add(q);
-          step(`${NAMES[into]} takes the slot of ${NAMES[hand]}, whose other bucket is ${to}. ${room(to) ? "This one **has a free slot**." : seen.has(to) ? "The chain has **already been there**." : "This one is full as well."}`, { hand, over: q, lit: [to], kicks, now: into, ms: kicks > 1 ? 1700 : 2400 });
+          step(`${NAMES[into]} displaces ${NAMES[hand]}, whose alternate bucket is ${to}. ${room(to) ? `Bucket ${to} **has a free slot**.` : seen.has(to) ? "The eviction walk **revisits an earlier bucket**." : "That bucket is full as well."}`, { hand, over: q, lit: [to], kicks, now: into, ms: kicks > 1 ? 1700 : 2400 });
           loop = seen.has(to) && !room(to);
         }
         q = to;
         if (room(q)) {
           t[q].push(hand);
-          step(`${NAMES[hand]} moves to its other bucket, and every key has a slot again. This insert required **${plural(kicks, "kick")}**.`, { kicks, lit: [q], now: hand });
+          step(`${NAMES[hand]} settles into its alternate bucket, restoring every key to a valid slot after **${plural(kicks, "kick")}**.`, { kicks, lit: [q], now: hand });
           return out;
         }
       }
       s.failed = hand;
-      step(`From now on, the keys only push each other around in circles. After ${KICKS} kicks, ${NAMES[hand]} still has no slot, and the table **must grow** although it's only ${share(full(t), SLOTS)} full.`, { hand, over: q, lit: [], kicks, bad: true, ms: 4600 });
+      step(`Evictions now cycle endlessly. After ${KICKS} kicks, ${NAMES[hand]} remains displaced, forcing a **rehash/resize** at only ${share(full(t), SLOTS)} occupancy.`, { hand, over: q, lit: [], kicks, bad: true, ms: 4600 });
       return out;
     }
     function find(s, k) {
       const [a, b] = pair(k, SLOTS / s.per);
-      return { per: s.per, t: list3(s.t), next: s.next, way: [], lit: [a, b], find: k, kicks: 0, ms: 4200, say: `We look for key ${NAMES[k]}, which can only be in bucket ${a} or in bucket ${b}. Even in the worst case, a lookup reads **these two buckets** and nothing else.` };
+      return { per: s.per, t: list3(s.t), next: s.next, way: [], lit: [a, b], find: k, kicks: 0, ms: 4200, say: `Looking up ${NAMES[k]} checks only buckets ${a} and ${b} — **strictly O(1) worst-case lookup** (at most two buckets).` };
     }
     const fresh = (per) => ({ per, t: range(SLOTS / per, () => []), next: 0, rand: rng(Number(SEED)) });
 
@@ -1118,7 +1118,7 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
     const RUN = 4.5, runs = {};
     let clouds = [];
 
-    const ui = frame(fig, { title: "Two buckets for every key" });
+    const ui = frame(fig, { title: "Bucketised cuckoo hashing" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let T = null;
@@ -1129,10 +1129,10 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
       board.clock(0, 0); board.clock(1, instant ? 0 : RUN);
       PERS.forEach((per, p) => {
         const x = BX(p) + BOX / 2;
-        list.push({ k: `L${p}`, t: "text", x, y: 16, s: `${plural(per, "slot")} per bucket`, c: "is-strong", f: 13.5 }, { k: `P${p}`, t: "text", x, y: BY + BOX + 30, s: share(r[p].keys, BIG), c: "is-strong is-num", f: 30, from: 0, time: RUN * r[p].keys / BIG }, { k: `Q${p}`, t: "text", x, y: BY + BOX + 54, s: "full when an insert fails", f: 12 });
+        list.push({ k: `L${p}`, t: "text", x, y: 16, s: `${plural(per, "slot")} per bucket`, c: "is-strong", f: 13.5 }, { k: `P${p}`, t: "text", x, y: BY + BOX + 30, s: share(r[p].keys, BIG), c: "is-strong is-num", f: 30, from: 0, time: RUN * r[p].keys / BIG }, { k: `Q${p}`, t: "text", x, y: BY + BOX + 54, s: "load at first failure", f: 12 });
       });
       board.draw(list, instant);
-      show([["slots in each table", comma(BIG)], ["kicks for an insert, at most", KICKS]]);
+      show([["table capacity", `${comma(BIG)} slots`], ["max kicks per insert", KICKS]]);
     }
     function small(f, instant) {
       const { per, t, way } = f, at = look(per), list = [], top = [], lit = new Set(f.lit), n = full(t), sits = new Map();
@@ -1165,7 +1165,7 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
       board.draw([...list, ...top], instant);
       const eye = f.hand != null ? sits.get(f.hand)[0] : f.find != null ? sits.get(f.find)[0] : f.now != null ? sits.get(f.now)[0] : W / 2;
       board.follow(eye, instant);
-      show([["keys", `${n} in ${SLOTS} slots`], ["full", share(n, SLOTS), f.bad ? "is-bad" : ""], ["kicks for this key", f.kicks, f.kicks ? "is-cur" : ""]]);
+      show([["keys", `${n} in ${SLOTS} slots`], ["load", share(n, SLOTS), f.bad ? "is-bad" : ""], ["kicks", f.kicks, f.kicks ? "is-cur" : ""]]);
     }
     let view = "";
     function draw(f, instant) {
@@ -1175,14 +1175,14 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
       ui.setCaption(f.say);
     }
 
-    const tables = (seed) => ({ race: seed, ms: 7000, say: "Four tables get the same keys until an insert fails. The colour of a slot shows the number of kicks, from none (blue) to hundreds (yellow). With larger buckets, the tables get **much fuller**." });
+    const tables = (seed) => ({ race: seed, ms: 7000, say: "Four 4,096-slot tables ingest the same keys until the first insertion fails (colour = kicks, blue = 0 to yellow = hundreds). Wider buckets push maximum load factor **dramatically higher**." });
     // The film begins with the keys that find a free slot at once, and ends when an insert fails, or when all of the keys are in the table.
     function film(per) {
       const s = fresh(per), kicked = { 1: 8, 2: 9, 4: 14 }[per], out = [];
       while (s.next < kicked - 1) insert(s, s.next++, true);
-      out.push({ per, t: list3(s.t), next: s.next, way: [], lit: [], kicks: 0, ms: 3600, say: `This table has ${plural(SLOTS / per, "bucket")} and already contains ${s.next} keys. The hash of a key chooses **two buckets**, and the key is always in one of them. An arc leads from the key to the other one.` });
+      out.push({ per, t: list3(s.t), next: s.next, way: [], lit: [], kicks: 0, ms: 3600, say: `This ${plural(SLOTS / per, "bucket")} table holds ${s.next} keys. Each key hashes to **two candidate buckets**; arcs point to each resident's alternate bucket.` });
       while (s.next < SLOTS && s.failed == null) { const k = s.next++; out.push(...insert(s, k, k > kicked)); }
-      if (s.failed == null) out[out.length - 1].say += ` All ${SLOTS} keys fit into the table, which is now completely full.`;
+      if (s.failed == null) out[out.length - 1].say += ` All ${SLOTS} keys fit — reaching 100 % occupancy.`;
       out.push(find(s, s.t[2][0]), tables(2));
       return out;
     }
@@ -1198,13 +1198,13 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
     }
     const rand0 = rng(11), T0 = tools(ui);
     let turn = 2;
-    T0.button("Insert a key", () => {
+    T0.button("Insert key", () => {
       const s = now();
-      if (s.failed || s.next >= SLOTS) { player.add([{ per: s.per, t: s.t, next: s.next, way: [], lit: [], kicks: 0, ms: 3000, say: s.failed ? "This table must grow before it can take another key. You can start again or choose another number of slots per bucket." : `All ${SLOTS} slots are full. You can start again or choose another number of slots per bucket.` }]); return; }
+      if (s.failed || s.next >= SLOTS) { player.add([{ per: s.per, t: s.t, next: s.next, way: [], lit: [], kicks: 0, ms: 3000, say: s.failed ? "The table must rehash before accepting more keys. Reset or switch bucket width to explore further." : `All ${SLOTS} slots are occupied. Reset or switch bucket width to continue.` }]); return; }
       player.add(insert(s, s.next++, false));
     }, "is-primary");
     T = T0.toggle("Slots per bucket", [[1, "1"], [2, "2"], [4, "4"]], 2, (per) => { player.touched = true; player.setFrames(film(per)); player.play(); });
-    T0.button("Fill four large tables", () => player.add([tables(++turn)]));
+    T0.button("Run 4,096-slot race", () => player.add([tables(++turn)]));
     T0.button("Reset", () => { player.touched = true; const f = player.frames[player.i]; player.setFrames(film(f.per || 2)); });
     board.pick((id) => { const s = now(); player.add([find(s, NAMES.indexOf(id[1]))]); });
     player.playWhenVisible(1200);
@@ -1228,7 +1228,7 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
     const loads = (owner, alive) => { const n = Array(MOST).fill(0); owner.forEach((s) => n[s]++); return alive.map((s) => (n[s] * alive.length) / KEYS); };
     const at = (r, u, side = 0) => [CX[side] + r * Math.sin(2 * Math.PI * u), CY - r * Math.cos(2 * Math.PI * u)];
 
-    const ui = frame(fig, { title: "Servers on a ring" });
+    const ui = frame(fig, { title: "Consistent hashing and virtual nodes" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage), tone = (s) => `var(--vz-${KINDS[s].slice(3)})`, colours = range(MOST, tone);
     const cloud = new Points(board, [0, 0, W, H], { palette: colours, size: 2.5, arc: 0.1, under: true }), dots = new Points(board, [0, 0, W, H], { palette: [...colours, "transparent"], size: 4.2, arc: 0.2, under: true });
@@ -1249,7 +1249,7 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
         range(MOST).forEach((s) => { for (let i = 0; i < 128; i++) { const [a, b] = at(IN + 5, token(s, i % v)); dx[128 * s + i] = a / W; dy[128 * s + i] = b / H; if (!some && i < v && alive.includes(s)) dc[128 * s + i] = s; } });
         dots.set({ x: dx, y: dy, c: dc }, { time: 0.9, instant });
       }
-      ["on a ring", `hash % ${n}`].forEach((s, side) => list.push({ k: `T${side}`, t: "text", x: CX[side] - 154, y: 14, s, a: "start", c: side ? "is-code is-strong" : "is-strong", f: 15 }));
+      ["consistent hash ring", `hash % ${n}`].forEach((s, side) => list.push({ k: `T${side}`, t: "text", x: CX[side] - 154, y: 14, s, a: "start", c: side ? "is-code is-strong" : "is-strong", f: 15 }));
       if (some) p.forEach(([u, s]) => { const i = range(v).find((j) => token(s, j) === u), [a, b] = at(IN, u); list.push({ k: `p${s}-${i}`, t: "dot", x: a, y: b, r: v === 1 ? 12 : 6.5, s: v === 1 ? NAMES[s] : "", f: 13.5, c: `${KINDS[s]} is-f is-pick`, z: 0.5, g: was && !was.includes(s) ? 0.45 : 0, start: [CX[0], CY], say: `Remove server ${NAMES[s]}` }); });
       // The key of the reader, and its way to its server.
       const u = place[mine], [end, home] = now[0].next(u), turn = (end - u + 1) % 1, [kx, ky] = at(MID, u), [ax, ay] = at(MID, end), [bx, by] = at(some ? IN + (v === 1 ? 14 : 9) : IN + 9, end), other = now[1].owner[mine], [qx, qy] = at(MID, u, 1);
@@ -1258,7 +1258,7 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
       // How many keys have moved, in the middle of each ring.
       const share = (m) => `${Math.round((100 * m) / KEYS)}\u202f%`;
       moved.forEach((m, side) => {
-        if (was) list.push({ k: `M${side}`, t: "text", x: CX[side], y: CY - 7, s: share(m), c: `is-num is-strong ${side ? "is-bad" : "is-ok"}`, f: 32, ...(f.held ? {} : { from: 0, time: 1.2 }) }, { k: `N${side}`, t: "text", x: CX[side], y: CY + 19, s: "of the keys moved", f: 12 });
+        if (was) list.push({ k: `M${side}`, t: "text", x: CX[side], y: CY - 7, s: share(m), c: `is-num is-strong ${side ? "is-bad" : "is-ok"}`, f: 32, ...(f.held ? {} : { from: 0, time: 1.2 }) }, { k: `N${side}`, t: "text", x: CX[side], y: CY + 19, s: "keys remapped", f: 12 });
         else list.push({ k: `S${side}`, t: "text", x: CX[side], y: CY - 7, s: n, c: "is-num is-strong", f: 32 }, { k: `R${side}`, t: "text", x: CX[side], y: CY + 19, s: "servers", f: 12 });
       });
       // The load of each server. The line is the mean.
@@ -1274,35 +1274,35 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
       });
       board.draw(list, instant);
       board.follow(CX[f.look || 0], instant);
-      const worst = (l) => `${Math.max(...l).toFixed(2)} × the mean`;
-      show([["keys", comma(KEYS)], ["points on the ring", n * v], ["busiest server on the ring", worst(load[0]), Math.max(...load[0]) > 1.5 ? "is-bad" : "is-ok"], [`hash % ${n}`, worst(load[1])]]);
+      const worst = (l) => `${Math.max(...l).toFixed(2)}× mean`;
+      show([["keys", comma(KEYS)], ["ring tokens", n * v], ["max load (ring)", worst(load[0]), Math.max(...load[0]) > 1.5 ? "is-bad" : "is-ok"], [`hash % ${n}`, worst(load[1])]]);
       if (controls) controls.set(Math.log2(v));
       ui.setCaption(f.say);
     }
     const busiest = (alive, v) => { const l = loads(onRing(alive, v).owner, alive), top = Math.max(...l); return [NAMES[alive[l.indexOf(top)]], top.toFixed(2)]; };
     function join(alive, v) {
       const s = range(MOST).find((q) => !alive.includes(q));
-      return { alive: [...alive, s], was: alive, v, ms: 6000, say: `Server ${NAMES[s]} joins, and the outer ring shows the keys that must move. On the left, ${v === 1 ? `these are merely the ones **between ${NAMES[s]} and the server before it**` : `${NAMES[s]} takes over **a few keys from the others**, and no other key moves`}. On the right, most of the keys get another server.` };
+      return { alive: [...alive, s], was: alive, v, ms: 6000, say: `Server ${NAMES[s]} joins; the outer halo highlights remapped keys. On the ring, ${v === 1 ? `only keys **between ${NAMES[s]} and its predecessor** migrate` : `${NAMES[s]} absorbs **a small slice from each peer**, leaving most keys untouched`}. Under modulo hashing, nearly every key remaps.` };
     }
     function leave(alive, s, v) {
       const next = alive.filter((q) => q !== s);
-      return { alive: next, was: alive, v, ms: 6000, say: `Server ${NAMES[s]} fails. On the ring, its keys go to ${v === 1 ? "the next server" : "the servers that come next"}, while **all other keys** stay where they are. With \`hash % ${next.length}\`, most of the keys must move.` };
+      return { alive: next, was: alive, v, ms: 6000, say: `Server ${NAMES[s]} fails. On the ring, only its keys transfer to ${v === 1 ? "its clockwise successor" : "its clockwise successors"}, leaving **all other keys** unaffected. Under \`hash % ${next.length}\`, almost everything remaps.` };
     }
     function points(alive, v) {
       const [s, top] = busiest(alive, v);
-      return { alive, v, ms: 4600, say: v === 1 ? `With **one point per server**, the arcs between the points are very unequal, and so are the loads. Server ${s} has ${top} times the mean load.` : v < 16 ? `Every server now has ${v} points on the ring, which are known as its **virtual nodes**. The busiest server, ${s}, has ${top} times the mean load.` : `With ${v} points, every server has a large number of arcs, and the long ones and the short ones even out. The busiest server, ${s}, only has **${top} times** the mean load.` };
+      return { alive, v, ms: 4600, say: v === 1 ? `With **one token per server**, random spacing leaves highly uneven arcs: busiest server ${s} carries ${top}× the mean load.` : v < 16 ? `Assigning ${v} tokens (**virtual nodes**) per server smooths arc lengths; busiest server ${s} now carries ${top}× the mean load.` : `At ${v} virtual nodes per server, large and small intervals average out: peak load on server ${s} drops to just **${top}×** the mean.` };
     }
     function film() {
       const five = [0, 1, 2, 3, 4], six = join(five, 1), again = leave(six.alive, 1, 1), end = again.alive;
-      return [{ alive: five, v: 1, ms: 6000, say: "Servers and keys are points on a **ring** of hash values. Going clockwise, a key belongs to the first server that follows it. On the right, the same keys get their server from `hash % 5`." },
+      return [{ alive: five, v: 1, ms: 6000, say: "Servers and keys hash onto the same unit **ring**; each key maps to the first server clockwise. On the right, `hash % 5` assigns the same keys directly." },
         six, { ...again, look: 1 }, points(end, 1), points(end, 4), points(end, 64), join(end, 64)];
     }
     const player = story(fig, film(), draw, 5000), now = () => player.frames[player.i], T = tools(ui);
     const say = (text) => player.add([{ ...now(), was: null, look: 0, ms: 3000, say: text }]);
-    T.button("Add a server", () => { const { alive, v } = now(); if (alive.length === MOST) say(`This figure only has room for ${MOST} servers.`); else player.add([join(alive, v)]); }, "is-primary");
+    T.button("Add server", () => { const { alive, v } = now(); if (alive.length === MOST) say(`This figure supports at most ${MOST} servers.`); else player.add([join(alive, v)]); }, "is-primary");
     const drop = (s) => { const { alive, v } = now(); if (alive.length < 3) say("At least two servers must remain."); else player.add([leave(alive, s, v)]); };
-    T.button("Remove a server", () => { const { alive } = now(); drop(alive[Math.floor(rand() * alive.length)]); });
-    controls = T.slider("Points per server", { min: 0, max: 7, value: 0, format: (e) => 2 ** e }, (e) => player.add([points(now().alive, 2 ** e)]));
+    T.button("Remove server", () => { const { alive } = now(); drop(alive[Math.floor(rand() * alive.length)]); });
+    controls = T.slider("Virtual nodes", { min: 0, max: 7, value: 0, format: (e) => 2 ** e }, (e) => player.add([points(now().alive, 2 ** e)]));
     T.button("Reset", () => { player.touched = true; player.setFrames(film()); });
     board.pick((id) => drop(id[0] === "p" ? +id[1] : +id[2]));
     // The reader moves a key around the ring. It jumps to the nearest one of the keys.
@@ -1313,7 +1313,7 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
       while (lo < hi) { const mid = (lo + hi) >> 1; if (place[order[mid]] < u) lo = mid + 1; else hi = mid; }
       mine = order[lo];
       const f = now(), a = onRing(f.alive, f.v).owner[mine], b = modulo(f.alive).owner[mine];
-      draw({ ...f, held: true, look: 0, say: `This key belongs to server ${NAMES[a]}, the first one that follows it on the ring. With \`hash % ${f.alive.length}\`, it ${a === b ? "belongs to the same server" : `belongs to server ${NAMES[b]}`}.` }, state === "move");
+      draw({ ...f, held: true, look: 0, say: `This key maps to server ${NAMES[a]} (its first clockwise token on the ring). Under \`hash % ${f.alive.length}\`, it maps to ${a === b ? "the same server" : `server ${NAMES[b]}`}.` }, state === "move");
     });
     player.playWhenVisible(1500);
   });
