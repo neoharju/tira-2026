@@ -125,6 +125,13 @@ __attribute__((no_sanitize("address")))
 __attribute__((no_sanitize("address")))
 #endif
 #endif
+#if defined(__SANITIZE_THREAD__)
+__attribute__((no_sanitize("thread")))
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+__attribute__((no_sanitize("thread")))
+#endif
+#endif
 int walk_frame_pointers(const ucontext_t* uc, std::array<void*, max_depth>& frames) noexcept {
     if (uc == nullptr) return 0;
     int depth = 0;

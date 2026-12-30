@@ -1383,10 +1383,10 @@ TEST_CASE("task8: reads and writes that fail") {
     REQUIRE(pool.fix_many(good.pages, good.data));
     queue.bad_reads = {5 * page_bytes};
     Pinned a({1, 4, 5, 6, 5, 4});
-    CHECK(error_of([&] { pool.fix_many(a.pages, a.data); }) == EIO);
+    CHECK(error_of([&] { static_cast<void>(pool.fix_many(a.pages, a.data)); }) == EIO);
     CHECK(queue.in_flight() == 0);
     Pinned beyond({1, 3, 40});
-    CHECK(error_of([&] { pool.fix_many(beyond.pages, beyond.data); }) == EIO);
+    CHECK(error_of([&] { static_cast<void>(pool.fix_many(beyond.pages, beyond.data)); }) == EIO);
     // No pin is left from the two calls: six frames are free.
     queue.bad_reads.clear();
     Pinned b({5, 20, 21, 22, 23, 24});
@@ -1405,7 +1405,7 @@ TEST_CASE("task8: reads and writes that fail") {
     CHECK((first == 0 || first == ENOSPC));
     CHECK(error_of([&] { pool.checkpoint(); }) == ENOSPC);
     CHECK(error_of([&] { pool.checkpoint(); }) == ENOSPC);
-    CHECK(error_of([&] { pool.fix_many(c.pages, c.data); }) == ENOSPC);
+    CHECK(error_of([&] { static_cast<void>(pool.fix_many(c.pages, c.data)); }) == ENOSPC);
 }
 
 TEST_CASE("task8: with io_uring") {

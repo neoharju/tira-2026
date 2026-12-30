@@ -44,6 +44,7 @@ struct Header {
 constexpr std::size_t kHeader = sizeof(Header) >= __STDCPP_DEFAULT_NEW_ALIGNMENT__
                                     ? sizeof(Header)
                                     : __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+constexpr std::ptrdiff_t kHeaderSize = static_cast<std::ptrdiff_t>(sizeof(Header));
 static_assert(kHeader >= __STDCPP_DEFAULT_NEW_ALIGNMENT__ && kHeader >= sizeof(Header));
 static_assert(std::has_single_bit(kHeader));
 
@@ -104,7 +105,7 @@ void* take_or_null(std::size_t size, bool is_array, bool has_align, std::size_t 
 
     std::byte* user = base + eff_align;
     const Header hdr{size, make_tag(is_array, has_align, recorded_align)};
-    std::memcpy(user - sizeof(Header), &hdr, sizeof(hdr));
+    std::memcpy(user - kHeaderSize, &hdr, sizeof(hdr));
     ASAN_POISON_MEMORY_REGION(base, eff_align);
 
     record_alloc(size);
@@ -125,7 +126,7 @@ void give_back(void* pointer, bool is_array, bool has_size, std::size_t expected
                std::size_t expected_align) noexcept {
     if (pointer == nullptr) return;
     auto* user = static_cast<std::byte*>(pointer);
-    auto* hdr_ptr = user - sizeof(Header);
+    auto* hdr_ptr = user - kHeaderSize;
 
     ASAN_UNPOISON_MEMORY_REGION(hdr_ptr, sizeof(Header));
     Header hdr{};
