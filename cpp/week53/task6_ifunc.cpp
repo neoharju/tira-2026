@@ -10,9 +10,14 @@ float w53_dot_avx512_asm(const float* a, const float* b, std::size_t n) noexcept
 
 using DotFn = float(const float*, const float*, std::size_t) noexcept;
 
-// IFUNC resolver runs during dynamic relocation before main() and before ASan/C++ ctors.
+// IFUNC resolver runs during dynamic relocation before main() and before ASan/TSan/C++ ctors.
 // Must avoid touching non-trivial globals or sanitizer instrumentation.
-[[gnu::no_sanitize("address", "undefined")]] DotFn* w53_resolve_dot_ifunc() noexcept {
+#if defined(__clang__)
+__attribute__((no_sanitize("address", "undefined", "thread")))
+#else
+[[gnu::no_sanitize("address", "undefined")]]
+#endif
+DotFn* w53_resolve_dot_ifunc() noexcept {
     __builtin_cpu_init();
     if (__builtin_cpu_supports("avx512f")) {
         return &w53_dot_avx512_asm;

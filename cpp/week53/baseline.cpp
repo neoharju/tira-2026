@@ -162,9 +162,17 @@ void unpack_2bit_weights(std::span<const std::uint8_t> packed, std::span<std::in
 // Intentionally prevents GCC -O3 from replacing this scalar reference loop with a
 // PLT call to glibc's hand-written AVX2 strlen (bench_task5 also prints a direct
 // comparison against glibc std::strlen alongside this scalar reference).
-[[gnu::optimize("no-tree-loop-distribute-patterns")]] std::size_t scalar_strlen(const char* s) noexcept {
+#if defined(__GNUC__) && !defined(__clang__)
+[[gnu::optimize("no-tree-loop-distribute-patterns")]]
+#endif
+std::size_t scalar_strlen(const char* s) noexcept {
     std::size_t len = 0;
-    while (s[len] != '\0') ++len;
+    while (s[len] != '\0') {
+#if defined(__clang__)
+        asm volatile("" : "+r"(len));
+#endif
+        ++len;
+    }
     return len;
 }
 
