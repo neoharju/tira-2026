@@ -8,33 +8,33 @@ nav: 6
 
 # Rules
 
-The tasks are a part of your grade, so you have to write your solutions yourself. On this page we'll look at what this means in practice.
+Because the programming tasks count directly towards your final grade, every solution you submit must be your own work. Here is what that means in practice.
 
 ## What you can do
 
-* You can talk about the tasks with other students, and think about them together. But then each of you writes the code on your own.
-* You can copy code from the chapters. That's what it's for.
-* You can use ideas that you got from the teachers or from the channels of the course.
-* You can look for information on the web: what an instruction does, what an error message means, how an algorithm works. The section "Code to read" of each chapter even sends you to the source code of real systems. Read it to understand how they work, and then write your own version.
-* If you've taken the course before and the task is still the same, you can hand in your old solution.
+* You may discuss the tasks with other students and work through ideas together, provided each of you then writes the code independently.
+* You may copy and adapt code from the course chapters—that is what it's there for.
+* You may build on hints and ideas from the teachers or the official course channels.
+* You may look up reference material online: what a hardware instruction does, what a compiler diagnostic means, or how an algorithm works in principle. Each chapter's "Code to read" section even points you to real production codebases; study them to understand the design, then write your own implementation.
+* If you've taken the course previously and a task hasn't changed, you may resubmit your own earlier solution.
 
 ## What you can't do
 
-* You can't hand in code that somebody else has written. It doesn't matter whether it comes from a friend, a library, a page on the web or an AI.
-* You can't look for the solution of a task. If the task is to insert a key into a B+ tree, don't search for a B+ tree that's already finished.
-* Two students can't hand in the same solution, even if they had the idea together.
-* You can't publish your solutions, not even after the course. If you want to keep them on GitHub, use a private repository. ([Submissions]({{ '/submissions/#getting-the-code' | relative_url }}) explains how to do this. A fork is always public.)
+* You may not submit code written by someone else, whether it comes from a classmate, an external library, a web page or an AI assistant.
+* You may not search for finished solutions to a task—if the exercise asks you to implement B+ tree insertion, don't look up a ready-made B+ tree implementation.
+* Two students may not hand in the same code, even if they designed the approach together.
+* You may not publish your solutions, even after the course ends. If you want to back them up on GitHub, use a private repository ([Submissions]({{ '/submissions/#getting-the-code' | relative_url }}) explains how; note that a GitHub fork of a public repository is always public).
 
 ## What about AI?
 
-You can use an AI in the same way as the web, to learn something. It can explain an error message, or a chapter that you didn't understand. (Check what it says, because it sounds just as sure when it's wrong.) But it can't work on the tasks for you. So don't give it the text of a task, and don't let it look for the bugs in your solution.
+You may use an AI assistant the same way you use documentation or a textbook—to clarify a concept, decode a cryptic compiler error, or unpack a section of a chapter that felt murky. (Do verify what it tells you, of course; it sounds just as confident when it is completely wrong.) What you must not do is let it solve tasks for you: don't paste task statements into it, and don't hand it your buggy code to fix.
 
-You might think that nobody will notice. In spring 2026, there was a task in which one number of a list occurs an odd number of times, and you have to find it. The usual solution counts all numbers with a dictionary. There's also a very short one, which combines all numbers with xor. We'd be surprised if many students came up with it, but it's what an AI often answers. Of the 163 students who solved the task, 14 used xor. We can't be sure where they got it from, and some of them may well have found it themselves. But only 5 of the 14 passed the course. One gave up in week 6, and the other 8 had enough points and then failed the exam.
+It is tempting to imagine that nobody will notice. In spring 2026, one task asked students to find the single value occurring an odd number of times in a list. The natural solution counts frequencies with a hash map, though there is also a terse one-liner that XORs every element together—something few beginners stumble upon unprompted, yet almost always the first answer an LLM offers. Out of 163 students who solved the task, 14 submitted the XOR trick. We can't prove where each of them found it, and some certainly thought of it themselves; nevertheless, only 5 of those 14 passed the course. One dropped out in week 6, and the other 8 gathered enough task points only to fail the exam.
 
-In the exam you only have a pen and a sheet of paper, and what helps you then is the practice that you got from the tasks. ([Here]({{ '/tekoaly/' | relative_url }}) is the whole story, in Finnish.)
+In the exam hall you have nothing but a pen and a sheet of paper, and the only thing that carries you through is the fluency you built by solving the tasks yourself. ([Here]({{ '/tekoaly/' | relative_url }}) is the full account, in Finnish.)
 
 ## What if something looks wrong?
 
-If your solution looks as if somebody else has written it, we'll first ask you about it. The easiest way to answer is to explain how your code works. In Parts III to VI, we ask everybody to do this for one or two [solutions]({{ '/completion/#explaining-your-code' | relative_url }}), and if you can't explain one of them, you lose its point.
+If a submission appears not to be your own work, we will always talk to you first. The simplest way to clear up any doubt is to walk us through how your code works. In **Parts III to VII**, we ask every student to do this for one or two randomly selected [solutions]({{ '/completion/#explaining-your-code' | relative_url }}); if you cannot explain a solution, you forfeit its point.
 
-If it turns out that you've cheated, we have to follow the rules of the university. The page [_What is cheating and plagiarism?_](https://studies.helsinki.fi/instructions/article/what-cheating-and-plagiarism) explains what happens then.
+Where academic misconduct is confirmed, we follow the university's formal procedures, set out in [_What is cheating and plagiarism?_](https://studies.helsinki.fi/instructions/article/what-cheating-and-plagiarism).

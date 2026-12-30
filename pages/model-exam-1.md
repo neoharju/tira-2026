@@ -9,19 +9,19 @@ hide: true
 
 # Model exam for Part I
 
-This is what an exam of Part I looks like. The exam has five problems, and they're of the same kind as the ones on this page. To pass, you have to solve the first three. The other two are for the grades 4 and 5, and [Points and exams]({{ '/completion/' | relative_url }}) has the details.
+Here is a sample exam for Part I. The real exam also consists of five problems in the same style: solving the first three is required to pass, while problems 4 and 5 determine grades 4 and 5 (see [Points and exams]({{ '/completion/' | relative_url }}) for the full grading scheme).
 
-You write your programs in C++ on paper. We look at the logic of the program, so it doesn't matter if a semicolon is missing or if you've forgotten the exact name of a function in the standard library. You don't have to write any `#include` lines either.
+You write your C++ solutions on paper. We grade the algorithmic logic rather than compiler-level syntax, so a missing semicolon or a slightly misremembered standard-library function name won't cost you marks, and you don't need `#include` directives.
 
-It's best to solve the problems yourself first, with a pen and a sheet of paper, and to look at the answers after that. An exam takes two hours.
+Try working through all five problems yourself first—with pen and paper, giving yourself two hours—before reading the answers below.
 
 ## Problem 1
 
-This is a small program that needs loops, conditions and a list. You have to solve it to pass the exam.
+A short implementation using loops, conditionals and a list. Required to pass the exam.
 
-**Example.** Write the function `mix(a, b)`, which gets two lists of integers and returns a new one. The new list has the elements of the two lists by turns, beginning with the first element of `a`. When one of the lists ends, the rest of the other one follows.
+**Example.** Write a function `mix(a, b)` that takes two lists of integers and returns a new list containing their elements alternately, starting with the first element of `a`. Once one list ends, append the remaining elements of the other.
 
-For example, if the lists are `[1, 2, 3, 4]` and `[10, 20]`, the function returns `[1, 10, 2, 20, 3, 4]`.
+For example, given `[1, 2, 3, 4]` and `[10, 20]`, the function returns `[1, 10, 2, 20, 3, 4]`.
 
 **Answer**
 
@@ -42,15 +42,15 @@ std::vector<int> mix(const std::vector<int>& a, const std::vector<int>& b) {
 
 ## Problem 2
 
-Here you have to write an efficient algorithm. It's enough to go through the list with one loop, and to remember the right things in variables or in a data structure on the way. You have to solve this problem to pass the exam.
+An efficient single-pass algorithm: scan the list once, maintaining the right auxiliary state in variables or a hash structure along the way. Required to pass the exam.
 
-**Example.** Write the function `closest_equal(numbers)`, which returns the smallest distance between two equal elements of a list. The distance is the difference of their indexes. If all elements are different, the function returns −1. It should also be fast for a list with a million elements.
+**Example.** Write a function `closest_equal(numbers)` that returns the smallest distance between any two equal elements in a list, measured as the difference between their indices. If all elements are distinct, return −1. Your solution must remain fast on a list of one million elements.
 
-For example, if the list is `[3, 1, 4, 5, 3, 4, 3]`, the result is 2, because there's a 3 at the index 4 and another one at the index 6.
+For example, given `[3, 1, 4, 5, 3, 4, 3]`, the answer is 2, since `3` appears at index 4 and again at index 6.
 
 **Answer**
 
-For each number, we only have to know where we've seen it last.
+For each value, we only need to remember the most recent index where we saw it.
 
 ```cpp
 int closest_equal(const std::vector<int>& numbers) {
@@ -72,9 +72,9 @@ int closest_equal(const std::vector<int>& numbers) {
 
 ## Problem 3
 
-In this problem, you write a recursive function for a tree. It goes through the children of a node, and it calculates its own result from their results. You have to solve this problem to pass the exam.
+A recursive tree traversal that visits each node's children and combines their return values. Required to pass the exam.
 
-**Example.** The nodes of a tree have the following type:
+**Example.** Tree nodes have the following definition:
 
 ```cpp
 struct Node {
@@ -83,7 +83,7 @@ struct Node {
 };
 ```
 
-All values are positive. Write the recursive function `best_path(node)`. It gets the root of a tree, and it returns the largest sum of values that we can collect on a path from the root down to a leaf.
+All node values are positive. Write a recursive function `best_path(node)` that takes the root of a tree and returns the maximum sum of values along any path from the root down to a leaf.
 
 **Answer**
 
@@ -99,15 +99,15 @@ int best_path(const Node& node) {
 
 ## Problem 4
 
-This is a more difficult program. You only need it for the grades 4 and 5.
+A more demanding algorithmic problem, required only for grades 4 and 5.
 
-**Example.** We have a list of integers, and in one step we can choose one of the numbers and add 1 to it. Write the function `make_different(numbers)`, which returns the smallest number of steps after which all numbers are different. The list can have a million elements.
+**Example.** Given a list of integers, each move chooses one element and increments it by 1. Write a function `make_different(numbers)` that returns the minimum number of moves needed to make all elements distinct. The list may contain up to one million elements.
 
-For example, if the list is `[3, 1, 2, 1, 3]`, the result is 5. We can change it into `[4, 1, 3, 2, 5]`, and this takes 1 + 0 + 1 + 1 + 2 steps.
+For example, given `[3, 1, 2, 1, 3]`, the answer is 5: we can transform the list into `[4, 1, 3, 2, 5]` using 1 + 0 + 1 + 1 + 2 moves.
 
 **Answer**
 
-We sort the list and go through it from the smallest number to the largest one. Each number has to be larger than the one before it. If it isn't, we make it larger, but only as much as we have to.
+We sort the list and sweep from smallest to largest. Each element must be strictly larger than its predecessor; whenever it isn't, we raise it to `numbers[i - 1] + 1` and add the increment to our move count.
 
 ```cpp
 long long make_different(std::vector<long long> numbers) {
@@ -125,22 +125,22 @@ long long make_different(std::vector<long long> numbers) {
 }
 ```
 
-The number of steps can be about $$n^2/2$$, so it doesn't fit into an `int`.
+Note that the total number of moves can reach roughly $$n^2/2$$, which overflows a 32-bit `int`, so we use `long long`.
 
 ## Problem 5
 
-This is a question about the theory. You only need it for the grade 5.
+A theoretical proof question, required only for grade 5.
 
-**Example.** A function $$f(n)$$ is $$O(g(n))$$ if there are positive constants $$c$$ and $$n_0$$ such that $$f(n) \le c \, g(n)$$ for all $$n \ge n_0$$.
+**Example.** A function $$f(n)$$ is $$O(g(n))$$ if there exist positive constants $$c$$ and $$n_0$$ such that $$f(n) \le c \, g(n)$$ for all $$n \ge n_0$$.
 
-Use this definition to prove the following. If $$f(n)$$ is $$O(g(n))$$ and $$g(n)$$ is $$O(h(n))$$, then $$f(n)$$ is $$O(h(n))$$.
+Using this definition, prove that if $$f(n)$$ is $$O(g(n))$$ and $$g(n)$$ is $$O(h(n))$$, then $$f(n)$$ is $$O(h(n))$$.
 
 **Answer**
 
-Because $$f(n)$$ is $$O(g(n))$$, there are positive constants $$c_1$$ and $$n_1$$ such that $$f(n) \le c_1 \, g(n)$$ for all $$n \ge n_1$$. In the same way, there are positive constants $$c_2$$ and $$n_2$$ such that $$g(n) \le c_2 \, h(n)$$ for all $$n \ge n_2$$.
+Since $$f(n)$$ is $$O(g(n))$$, there exist positive constants $$c_1$$ and $$n_1$$ such that $$f(n) \le c_1 \, g(n)$$ for all $$n \ge n_1$$. Likewise, since $$g(n)$$ is $$O(h(n))$$, there exist positive constants $$c_2$$ and $$n_2$$ such that $$g(n) \le c_2 \, h(n)$$ for all $$n \ge n_2$$.
 
-Now let $$n_0$$ be the larger one of $$n_1$$ and $$n_2$$, and let $$c = c_1 c_2$$. If $$n \ge n_0$$, both inequalities are true, and we get
+Set $$n_0 = \max(n_1, n_2)$$ and $$c = c_1 c_2$$. Whenever $$n \ge n_0$$, both inequalities hold simultaneously, so
 
 $$f(n) \le c_1 \, g(n) \le c_1 c_2 \, h(n) = c \, h(n).$$
 
-The constants $$c$$ and $$n_0$$ are positive, so $$f(n)$$ is $$O(h(n))$$.
+Because both $$c$$ and $$n_0$$ are positive constants, it follows directly from the definition that $$f(n)$$ is $$O(h(n))$$.

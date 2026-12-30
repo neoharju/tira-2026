@@ -1,6 +1,6 @@
 # The names in both languages are in _data/ui.yml. These are only the defaults.
 title: Data Structures and Algorithms (unofficial)
-description: A course in seven parts, from lists and sorting to databases, GPUs, x86-64 assembly and PTX, in modern C++.
+description: A seven-part course in modern C++, from core algorithms and data structures to storage engines, GPUs, x86-64 assembly and PTX.
 lang: en
 baseurl: "/tira-2026"
 url: "https://neoharju.github.io"
@@ -35,7 +35,7 @@ collections:
     nav_title: Part I
     nav_subtitle: Weeks 1–8
     name: Foundations
-    about: We learn C++ together with the first algorithms and data structures, from lists and hash tables to trees and graphs.
+    about: We pick up modern C++ alongside the core algorithms and data structures every programmer relies on, from lists and hash tables to trees and graphs.
     scene: sort
   material_2:
     output: true
@@ -44,7 +44,7 @@ collections:
     nav_title: Part II
     nav_subtitle: Weeks 9–16
     name: Algorithm Design
-    about: We look at the ideas behind good algorithms, with search, dynamic programming, search trees, shortest paths and flows.
+    about: We develop the central design techniques for harder problems—combinatorial search, dynamic programming, balanced search trees, shortest paths, spanning trees and network flows.
     scene: tree
   material_3:
     output: true
@@ -53,7 +53,7 @@ collections:
     nav_title: Part III
     nav_subtitle: Weeks 17–24
     name: Search at Scale
-    about: We find the shortest route through a country with millions of crossings, the best pages of the web, and the nearest neighbours among millions of vectors.
+    about: We move from textbook algorithms to real hardware and large datasets, building a continental route planner, a web search engine with PageRank, and high-dimensional vector search.
     scene: map
   material_4:
     output: true
@@ -62,7 +62,7 @@ collections:
     nav_title: Part IV
     nav_subtitle: Weeks 25–32
     name: Storage Engines
-    about: We build the data structures inside a database. The data no longer fits in the cache, or in memory, and it has to survive a crash.
+    about: We build the internals of a modern storage engine—B+ trees, buffer pools, hash tables, tries, spatial indexes, LSM trees and MVCC—when data outgrows memory and must survive crashes.
     scene: pages
   material_5:
     output: true
@@ -71,7 +71,7 @@ collections:
     nav_title: Part V
     nav_subtitle: Weeks 33–40
     name: Performance Engineering
-    about: We measure where the time goes, and then we use the whole machine, with its vector instructions, all of its cores and a fast SSD.
+    about: We measure where cycles genuinely go, then put the whole machine to work with SIMD vectorisation, cache-aware sorting, vectorised queries, lock-free concurrency, custom allocators and real SSD I/O.
     scene: queue
   material_6:
     output: true
@@ -79,8 +79,8 @@ collections:
     lang: en
     nav_title: Part VI
     nav_subtitle: Weeks 41–49
-    name: GPU Programs
-    about: We take the algorithms of the earlier parts to a processor that runs tens of thousands of threads at the same time.
+    name: GPU Computing
+    about: We redesign scans, sorts, graphs, matrix units, vector search and relational queries for massively parallel CUDA GPUs, closing with multi-GPU systems and a state-vector quantum simulator.
     scene: threads
   material_7:
     output: true
@@ -89,7 +89,7 @@ collections:
     nav_title: Part VII
     nav_subtitle: Weeks 50–57
     name: Bare-Metal Silicon
-    about: We drop below C++ and CUDA into Intel-syntax x86-64 assembly and PTX, building BLIS and T-MAC microkernels, nanosecond HFT loops, and Blackwell-era LLM kernels.
+    about: We drop below C++ and CUDA into Intel-syntax x86-64 assembly, runtime JITs, PTX and SASS, building BLIS and T-MAC microkernels, nanosecond trading loops, and Blackwell-era LLM kernels.
     scene: threads
   # The first version of Parts I–II, in Finnish and with Python.
   osa_1:

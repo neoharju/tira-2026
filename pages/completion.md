@@ -9,15 +9,15 @@ nav: 2
 
 # How to complete a part
 
-Each of the six parts is a course of its own, and each of them is as large as a course of 5 credits. That's about 135 hours of work. If you want to finish a part in eight weeks, you'll need about 17 hours in each of them for the lecture, the chapter and the tasks.
+Each of the **seven parts** is a self-contained course equivalent to 5 ECTS credits—roughly 135 hours of work. If you plan to finish a part in eight weeks, expect around 17 hours a week for the lecture, chapter reading and programming tasks. (Note that **Part VI** spans nine weeks: weeks 41–48 form the core eight-week GPU sequence, while [week 49]({{ '/week49/' | relative_url }}) on state-vector quantum simulation is an optional standalone chapter that no other week depends on. **Part VII** covers the eight bare-metal CPU and GPU weeks 50–57.)
 
-To complete a part, you have to collect enough points from the tasks, and you have to pass the exam.
+Completing a part requires both enough task points and a passing exam.
 
 ## Points and grades
 
-Every week has eight tasks, and each of them gives you one point, so there are 64 points in a part. All tasks of a part have the same deadline. Until then, you can solve them in any order.
+Every core week contains eight tasks worth one point each, giving 64 points across an eight-week part. (In Part VI, the grading scale below applies to the eight core weeks 41–48; week 49 is optional.) All tasks within a part share a single deadline, and until then you may solve them in any order.
 
-You need at least five points from each week. Over eight weeks this makes 40 points, which is enough for grade 1. For a better grade you need more points, but it doesn't matter from which weeks they come. For grades 4 and 5, you also have to solve more problems in the exam:
+You must earn at least five points from each week. Across eight weeks that gives 40 points, which is the threshold for grade 1. Higher grades require more points overall—from whichever weeks you prefer—and grades 4 and 5 also require solving additional problems in the exam:
 
 | Grade | Points from the tasks | Problems in the exam |
 | --- | --- | --- |
@@ -27,28 +27,28 @@ You need at least five points from each week. Over eight weeks this makes 40 poi
 | 4 | 55–59 | 1, 2, 3 and 4 |
 | 5 | 60–64 | all five |
 
-You need both for a grade. If you have 62 points but only solve the first three problems of the exam, your grade is 3.
+Both conditions must be met for a given grade. If you collect 62 task points but solve only the first three problems in the exam, your final grade is 3.
 
 ## The exam
 
-The exam takes two hours. You write it on campus with pen and paper, and you can't use a computer, a phone or notes. Please bring something to write with, and either your student card or an identity card (a driving licence is fine).
+The exam lasts two hours and is written on campus with pen and paper—no computers, phones or reference notes are permitted. Bring something to write with together with either your student card or official photo identification (a driving licence is fine).
 
-There are five problems. In Part I, you write three short programs and a longer one, and the last problem is a proof. In Part II, you show what an algorithm does with a given graph, and why a simple idea doesn't always work, and the last problem is a proof again. The best way to see what this means is to try the two model exams, for [Part I]({{ '/model-exam-1/' | relative_url }}) and for [Part II]({{ '/model-exam-2/' | relative_url }}). They also have the answers.
+Every exam has five problems. In Part I, you write three short C++ functions and one longer one, followed by a proof. In Part II, you trace how an algorithm behaves on a given graph, construct a counterexample showing why a naïve strategy fails, and finish with another proof. The quickest way to see what to expect is to work through the model exams for [Part I]({{ '/model-exam-1/' | relative_url }}) and [Part II]({{ '/model-exam-2/' | relative_url }}), both of which include full solutions.
 
-In Parts III to VI, the problems look like this:
+In **Parts III to VII**, the five problems follow this pattern:
 
-1. You write a short function in C++. We don't mind a missing semicolon, as long as the function does the right thing.
-2. You go through an algorithm step by step. For example, you draw a B+ tree after one of its pages has been split.
-3. You explain a piece of code that uses SIMD or threads. What's in this mask? Where is the data race? Instead of code, it can also be the output of `perf stat` for two versions of a function, and then you explain why they're different.
-4. You write a longer program.
-5. You prove or calculate something, for example why A\* finds a shortest path, or how many false positives a Bloom filter gives us.
+1. **A short implementation.** You write a concise C++ function—or, in Parts VI and VII, a short CUDA, PTX or assembly kernel helper. A missing semicolon won't cost you marks so long as the logic is sound.
+2. **An algorithm trace.** You step through a data structure or algorithm by hand—for instance, sketching a B+ tree after a page split, or tracking warp lanes across a reduction.
+3. **Code or profile analysis.** You explain a snippet using SIMD, threads, GPU warps or low-level assembly (what does this bitmask select? where is the data race or register spill?), or you compare `perf stat` or `cuobjdump` output for two versions of a kernel and explain why their counters differ.
+4. **A longer implementation problem.**
+5. **A proof or quantitative derivation**—for example, proving why A\* finds a shortest path, computing a Bloom filter's false-positive rate, or deriving a roofline ridge point.
 
 ## Explaining your code
 
-Our tests can check that your code is correct, but they can't check that you understand it. This is why, in Parts III to VI, we choose one or two of your solutions at random after the deadline, and you explain them to a teacher in a talk of about ten minutes. (If there are too many students for this, you'll answer the same questions in writing.)
+Automated tests can verify that your code produces the right answers and meets its speed target, but they can't check whether you genuinely understand why it works. For that reason, in **Parts III to VII** we pick one or two of your submissions at random after the deadline and ask you to walk a teacher through them in a ten-minute discussion. (If enrolment is too large for oral reviews, you answer the same questions in writing.)
 
-Bring your code with you, and the output of `perf stat` for it. We'll ask which of the counters changed most when you compare your code with the simple version, why it changed, and what limits your code now. This can be the number of instructions, the branches, the cache misses or the bandwidth of the memory, and [week 17]({{ '/week17/' | relative_url }}) and [week 33]({{ '/week33/' | relative_url }}) explain how to tell. If you can't explain a solution, you lose its point.
+Bring your code together with its profiling output (`perf stat` on CPU tasks, or `cuobjdump` and profiler output on GPU tasks). We'll ask which counters changed most compared with the baseline, why they changed, and what limits your implementation now—instruction count, branch mispredictions, cache misses, register pressure or memory bandwidth—using the methodology from [week 17]({{ '/week17/' | relative_url }}) and [week 33]({{ '/week33/' | relative_url }}). If you can't explain a submitted solution, you forfeit its point.
 
 ## The last week of Part V
 
-[Week 40]({{ '/week40/' | relative_url }}) is different. There are no small tasks. Instead, you get a complete service that is too slow, and you make it faster. It also has 8 points: 2 for finding out what limits the service, 3 for reaching the goal, 1 for keeping it correct, and 2 for a report of two pages and a short talk about it. This talk replaces the one that I described above, so we don't choose any of your solutions from this week.
+[Week 40]({{ '/week40/' | relative_url }}) works differently from the other weeks. Rather than eight isolated exercises, you receive a complete service that runs too slowly and your job is to diagnose and fix it. It still carries 8 points: 2 for identifying what limits the service, 3 for reaching the performance target, 1 for keeping the behaviour correct, and 2 for a two-page engineering report and brief discussion. That discussion takes the place of the random oral check described above, so no separate tasks are sampled from week 40.

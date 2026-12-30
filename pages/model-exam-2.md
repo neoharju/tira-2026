@@ -9,18 +9,18 @@ hide: true
 
 # Model exam for Part II
 
-This is what an exam of Part II looks like. It also has five problems, and you have to solve the first three to pass. The other two are for the grades 4 and 5, and [Points and exams]({{ '/completion/' | relative_url }}) has the details. This time, you don't have to write long programs. The problems are about how the algorithms work and why they're correct.
+Here is a sample exam for Part II. As in Part I, there are five problems: solving the first three is required to pass, while problems 4 and 5 determine grades 4 and 5 (see [Points and exams]({{ '/completion/' | relative_url }}) for details). In Part II, you won't be writing long programs; instead, the problems test how the algorithms operate and why they succeed—or fail.
 
-It's best to solve the problems yourself first, with a pen and a sheet of paper, and to look at the answers after that. An exam takes two hours.
+Try solving all five problems on paper first, giving yourself two hours, before checking the answers below.
 
 ## Problem 1
 
-We give you a graph, and you tell us the result of one of the algorithms of the course. You have to solve this problem to pass the exam.
+Trace one of the course algorithms on a concrete graph. Required to pass the exam.
 
-**Example.** Which edges does Kruskal's algorithm choose in the following graph, and in which order? What's the sum of their weights?
+**Example.** Which edges does Kruskal's algorithm select in the graph below, and in what order? What is the total weight of the resulting spanning tree?
 
 <figure class="plain-graph">
-<svg viewBox="0 0 560 250" role="img" aria-label="A graph with the nodes 0 to 5. The edges are 0–1 with the weight 6, 0–2 with 3, 1–2 with 2, 1–3 with 5, 2–4 with 8, 3–4 with 1, 3–5 with 7 and 4–5 with 4.">
+<svg viewBox="0 0 560 250" role="img" aria-label="An undirected weighted graph with nodes 0 to 5 and edges 0–1 (weight 6), 0–2 (weight 3), 1–2 (weight 2), 1–3 (weight 5), 2–4 (weight 8), 3–4 (weight 1), 3–5 (weight 7), and 4–5 (weight 4).">
   <g fill="none" stroke="currentColor" stroke-width="2">
     <path d="M60 125 L190 45 M60 125 L190 205 M190 45 L190 205 M190 45 L360 45 M190 205 L360 205 M360 45 L360 205 M360 45 L500 125 M360 205 L500 125"/>
   </g>
@@ -38,17 +38,17 @@ We give you a graph, and you tell us the result of one of the algorithms of the 
 
 **Answer**
 
-The algorithm goes through the edges from the smallest weight to the largest one. It chooses the edge 3–4 with the weight 1, then 1–2 with 2, 0–2 with 3, 4–5 with 4 and 1–3 with 5. Now all nodes are connected, so it doesn't choose any of the edges 0–1, 3–5 and 2–4. The sum of the weights is $$1 + 2 + 3 + 4 + 5 = 15$$.
+Kruskal's algorithm inspects the edges in increasing order of weight, adding each edge that connects two separate components. It selects 3–4 (weight 1), 1–2 (weight 2), 0–2 (weight 3), 4–5 (weight 4) and 1–3 (weight 5). All six nodes are now connected, so the remaining edges (0–1, 3–5 and 2–4) would create cycles and are skipped. The total weight is $$1 + 2 + 3 + 4 + 5 = 15$$.
 
 ## Problem 2
 
-Here you have to find a graph with certain properties. You have to solve this problem to pass the exam.
+Construct a graph satisfying a given structural property. Required to pass the exam.
 
-**Example.** Give an example of a directed graph that has five nodes and exactly three topological orders. Write down all three of them.
+**Example.** Construct a directed graph with five nodes that admits **exactly three** topological orders, and list all three of them.
 
 **Answer**
 
-One such graph has the edges $$0 \to 1$$, $$1 \to 2$$, $$2 \to 3$$, $$0 \to 4$$ and $$4 \to 3$$. The nodes 0, 1, 2 and 3 have to be in this order, and the node 4 can be anywhere between 0 and 3. So the topological orders are
+One valid graph has the directed edges $$0 \to 1$$, $$1 \to 2$$, $$2 \to 3$$, $$0 \to 4$$ and $$4 \to 3$$. Nodes 0, 1, 2 and 3 must appear in that fixed sequence, whereas node 4 can sit in any of the three positions strictly between 0 and 3. The three topological orders are therefore:
 
 * 0, 4, 1, 2, 3
 * 0, 1, 4, 2, 3
@@ -56,23 +56,23 @@ One such graph has the edges $$0 \to 1$$, $$1 \to 2$$, $$2 \to 3$$, $$0 \to 4$$ 
 
 ## Problem 3
 
-We give you a greedy algorithm that doesn't always work, and you show us why. You have to solve this problem to pass the exam.
+Construct a counterexample showing that a greedy heuristic is not optimal. Required to pass the exam.
 
-**Example.** Two people have to do some tasks, and for each task we know how many hours it takes. The two begin at the same time, each of them does one task after the other, and we want them to be ready as early as possible. A greedy algorithm goes through the tasks from the longest one to the shortest one, and it always gives the next task to the person who has less work so far.
+**Example.** Two workers must complete a set of tasks of known durations in hours. Both start at the same time and execute their assigned tasks sequentially, and we wish to minimise the time at which both workers finish (the makespan). Consider the greedy strategy that processes tasks from longest to shortest, always assigning the next task to whichever worker currently has the lighter total load.
 
-For example, if the tasks take 5, 4 and 3 hours, one person gets the first task and the other one gets the other two, and they're ready after 7 hours. This is the best solution.
+For example, given durations 5, 4 and 3 hours, one worker takes the 5-hour task while the other takes the 4-hour and 3-hour tasks, finishing in 7 hours—which is optimal.
 
-Give an example in which the algorithm doesn't find the best solution. What's its result, and what would be better?
+Construct an input on which this greedy strategy fails to find an optimal schedule. State both the greedy makespan and a better schedule.
 
 **Answer**
 
-One example is 3, 3, 2, 2 and 2. The algorithm first gives a task with 3 hours to each person. Then both of them get a task with 2 hours, so both have 5 hours of work. The last task goes to one of them, and this person needs 7 hours. It would be better if one person did both tasks with 3 hours, and the other one did the three tasks with 2 hours. Then they'd be ready after 6 hours.
+Take the five task durations 3, 3, 2, 2 and 2. The greedy rule assigns one 3-hour task to each worker, then one 2-hour task to each (bringing both to 5 hours), and finally gives the remaining 2-hour task to one worker for a makespan of 7 hours. Yet giving both 3-hour tasks to one worker and all three 2-hour tasks to the other balances both workers at 6 hours.
 
 ## Problem 4
 
-This problem is about recursion. You only need it for the grades 4 and 5.
+Tracing a recursive recurrence, required only for grades 4 and 5.
 
-**Example.** Let's look at the following function:
+**Example.** Consider the function:
 
 ```cpp
 int f(int n) {
@@ -86,11 +86,11 @@ int f(int n) {
 }
 ```
 
-What does the call `f(12)` return?
+What value does `f(12)` return?
 
 **Answer**
 
-The function calls itself for each number that divides $$n$$ and is smaller than $$n$$. So we begin with the small numbers:
+The function sums `f(i)` over every proper divisor $$i$$ of $$n$$ and adds 1. Evaluating bottom-up over the divisors of 12 gives:
 
 * `f(1) = 1`
 * `f(2) = 1 + f(1) = 2`
@@ -99,14 +99,14 @@ The function calls itself for each number that divides $$n$$ and is smaller than
 * `f(6) = 1 + f(1) + f(2) + f(3) = 6`
 * `f(12) = 1 + f(1) + f(2) + f(3) + f(4) + f(6) = 16`
 
-The call `f(12)` returns 16.
+Hence `f(12)` returns 16.
 
 ## Problem 5
 
-This is a question about the theory. You only need it for the grade 5.
+A theoretical proof question, required only for grade 5.
 
-**Example.** In a network, there's an edge that leads directly from the source to the sink, and its capacity is larger than 0. Prove that this edge is full in every maximum flow.
+**Example.** Suppose a flow network contains a direct edge from the source to the sink with strictly positive capacity. Prove that this edge is saturated (carries flow equal to its full capacity) in every maximum flow.
 
 **Answer**
 
-Let's assume that there's a maximum flow in which this edge isn't full. Then the edge still has room, and we could send more along the path that consists of only this edge. All other edges would stay as they are. At each node except for the source and the sink, the same amount would still come in and go out, so this would be a flow too, and it would be larger than the first one. But the first one was a maximum flow, so this isn't possible. Our assumption was wrong, and the edge is full.
+Suppose for the sake of contradiction that there exists a maximum flow in which this direct edge is not saturated. Then the edge still has positive residual capacity, so we can augment the flow by pushing additional units directly along that single-edge path from source to sink while leaving every other edge unchanged. Flow conservation at all intermediate nodes is unaffected because none of them are touched, so the result is a valid flow of strictly greater value—contradicting maximality. Therefore, the direct edge must be saturated in every maximum flow.

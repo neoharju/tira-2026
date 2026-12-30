@@ -10,14 +10,14 @@ nav: 3
 
 {% assign plan = site.data.schedule.parts -%}
 {% if plan.size > 0 -%}
-Each part has one deadline for all of its tasks. The chapters and their tasks come out on the days in the tables, and until the deadline you can solve them in any order.
+All tasks within a part share a single deadline. Chapters and tasks are released on the dates listed below, and until the deadline you may solve them in any order.
 {% for p in plan %}
 ## {{ p.part }}{% if p.term %}: {{ p.term }}{% endif %}
 
 * Lectures: {{ p.lectures }}
-* Deadline for the tasks: {{ p.deadline }}
+* Task deadline: {{ p.deadline }}
 {%- for e in p.exams %}
-* {% if forloop.first %}Exam{% else %}Another chance to take the exam{% endif %}: {{ e }}
+* {% if forloop.first %}Exam{% else %}Resit exam{% endif %}: {{ e }}
 {%- endfor %}
 
 {: .fit }
@@ -29,9 +29,9 @@ Each part has one deadline for all of its tasks. The chapters and their tasks co
 {%- endfor %}
 {% endfor %}
 {%- else -%}
-We haven't fixed any dates yet. Once we have, you'll find them here: the days on which the chapters come out, the lectures, the deadline of each part and its exams.
+No fixed term dates have been set yet. Once a teaching run is scheduled, this page will list chapter release dates, lecture times, task deadlines and exam dates for each part.
 
-You don't have to wait for this if you'd like to study on your own. The chapters below are finished, and their tasks, tests and benchmarks are all in the repository. A part is planned for eight weeks, so one chapter in a week is a good speed.
+You don't have to wait if you'd like to work through the course independently: all chapters below are complete, and their tasks, test suites and benchmarks are already in the repository. Each core part is designed for eight weeks (with an optional ninth chapter in Part VI), so one chapter per week is a comfortable pace.
 {%- endif %}
 
 ## The parts
@@ -43,4 +43,4 @@ You don't have to wait for this if you'd like to study on your own. The chapters
 | [{{ c.nav_title }}]({{ c.docs.first.url | relative_url }}) | {{ c.nav_subtitle | remove: "Weeks " }} | {{ c.name }} |
 {%- endif %}{% endfor %}
 
-The map on the [front page]({{ '/#in-which-order' | relative_url }}) shows which chapters build on which.
+The dependency map on the [front page]({{ '/#in-which-order' | relative_url }}) shows which chapters build on which.
