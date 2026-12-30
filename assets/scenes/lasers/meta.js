@@ -1,7 +1,7 @@
 (window.TiraScenes ||= []).push({
   id: "lasers", opens: true,
   title: "Backtracking with lasers",
-  alt: "A dark glass board at night, seen from above at an angle. On it stand white chess queens, and each of them has a laser in eight directions, along its row, its column and both diagonals. The squares that a laser hits glow, and all others stay dark. First the board has 4 × 4 squares. The first queen goes into the corner, and the second one on the first dark square of the second row. After that, every square of the third row is hit and turns red. So the second queen moves on to the next dark square. Now there's one place in the third row, but then the whole last row is hit. The queens go back one after the other, the first one moves to the next square, and this time all four find a dark square, in the columns 1, 3, 0 and 2. The light turns green. Then the board grows to 8 × 8 squares, and the same search runs in fast motion until eight queens stand on it. At the end the board is empty, and we can place the queens with clicks.",
+  alt: "A dark glass chessboard at night, viewed from above at an angle. White chess queens stand on it, each firing lasers in eight directions: along its row, its column and both diagonals. Squares struck by a beam glow, while safe squares remain dark. The board begins at 4 × 4. The first queen steps into the corner, and the second takes the first dark square in row two. Every square in the third row is now hit and flashes red, so the second queen slides to the next dark square. That leaves one safe square in row three, only for the entire final row to be struck. The queens retreat one by one; the first shifts to the next square, and this time all four find safe dark squares in columns 1, 3, 0 and 2, turning the glow green. The board then expands to 8 × 8, and the search runs in fast motion until all eight queens stand safely. Finally, the board clears so you can place queens by clicking.",
   fi: {
     title: "Peruuttava haku lasereilla",
     alt: "Tumma lasinen shakkilauta yöllä vinosti ylhäältä katsottuna. Laudalla on valkoisia kuningattaria, ja jokaisesta lähtee lasersäde kahdeksaan suuntaan rivin, sarakkeen ja molempien lävistäjien mukaan. Ruudut, joihin säde osuu, hehkuvat, ja muut ovat pimeitä. Ensin laudalla on 4 × 4 ruutua. Ensimmäinen kuningatar menee kulmaan ja toinen seuraavan rivin ensimmäiseen pimeään ruutuun. Sen jälkeen säteet osuvat kolmannen rivin jokaiseen ruutuun, ja rivi muuttuu punaiseksi. Toinen kuningatar siirtyy siis seuraavaan pimeään ruutuun. Nyt kolmannella rivillä on yksi paikka, mutta sitten säteet osuvat koko viimeiseen riviin. Kuningattaret palaavat yksi kerrallaan takaisin, ensimmäinen siirtyy seuraavaan ruutuun, ja tällä kertaa kaikki neljä löytävät pimeän ruudun sarakkeista 1, 3, 0 ja 2. Valo muuttuu vihreäksi. Sitten lauta kasvaa kokoon 8 × 8, ja sama haku etenee pikakelauksella, kunnes laudalla on kahdeksan kuningatarta. Lopuksi lauta on tyhjä, ja voit sijoittaa kuningattaret itse klikkaamalla.",
@@ -17,14 +17,14 @@
     ],
   },
   steps: [
-    { say: "A queen can move in eight directions. Let's give it a laser for every one of them, which lets us see all the squares that it can reach.", hold: 6.5 },
-    { say: "We want one queen in every row, and none of them may stand in a beam. The second one therefore goes on the first dark square of its row.", hold: 8 },
-    { say: "Now the beams hit every square in the third row. There's no place left for the next queen, and no point in going on.", hold: 6.5 },
-    { say: "We go back and move the last queen to the next dark square. This is known as **backtracking**.", hold: 6 },
-    { say: "This time there's a place in the third row. But now the whole last row is hit, and we have to go back again.", hold: 7.5 },
-    { say: "Even the first queen has to move. And then all four of them find a dark square.", hold: 9 },
-    { say: "There are almost 17 million ways to put one queen into every row of a real chessboard. But our search turns back so early that its 114th board is already a solution.", hold: 18 },
-    { say: "Now it's your turn: click on a dark square to put a queen there. Can you get all eight of them on the board?", hold: 40 },
+    { say: "A queen attacks in eight directions. Equipping her with a laser along each line makes every threatened square impossible to miss.", hold: 6.5 },
+    { say: "We want one queen per row, with none standing in a beam. The second queen therefore takes the first dark square in her row.", hold: 8 },
+    { say: "Now the beams sweep every square of the third row. No safe spot remains for the next queen, so there's no point exploring further.", hold: 6.5 },
+    { say: "We step back and shift the previous queen to her next dark square. This retreat is called **backtracking**.", hold: 6 },
+    { say: "This time the third row has an opening — yet the entire final row is lit up, forcing us to backtrack once more.", hold: 7.5 },
+    { say: "Even the first queen has to give ground. Once she moves, all four finally settle onto dark squares.", hold: 9 },
+    { say: "A full chessboard allows nearly 17 million ways to place one queen per row. Because our search prunes dead ends immediately, its 114th board is already a solution.", hold: 18 },
+    { say: "Over to you: click any dark square to place a queen. Can you fit all eight onto the board?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.5, 640),
 });

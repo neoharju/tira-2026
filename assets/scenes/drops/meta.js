@@ -1,13 +1,13 @@
 (window.TiraScenes ||= []).push({
   id: "drops", opens: true,
   title: "A sum on a misted window",
-  alt: "A misted window at night, with the blurred lights of a town behind it. At the top of the glass hang 32 drops of water in different sizes. In the second step, they run down to the same place near the bottom, one after the other, and a large drop grows there in 32 steps. In the third step, neighbouring drops run together in pairs, all pairs at the same time. After five rounds, there is a single large drop, and the clear tracks in the mist have the shape of a tree. In the fourth step, there are 256 smaller drops. They become eight drops in five rounds, and these run into the large drop at the bottom in eight more steps. In the last step, every click doubles the number of drops, up to 512 drops with nine rounds.",
+  alt: "A misted windowpane at night against the blurred lights of a town, with 32 raindrops of varying sizes clinging along the top edge. First, the drops trickle down one after another to a single point near the bottom, merging into one large drop over 32 serial steps. Next, neighbouring drops coalesce in pairs simultaneously; after five rounds, a single drop remains and the clear trails through the mist trace a binary tree. In the fourth step, 256 smaller drops condense into eight drops over five parallel rounds, which then merge into the final drop at the bottom in eight steps. Finally, each click doubles the count of drops, up to 512 drops in nine rounds.",
   steps: [
-    { say: "The drops are numbers, and the volume of a drop is its value. Whenever two drops run together, we get their sum. How quickly can we add up all of them?", hold: 8.5 },
-    { say: "With an atomic addition for every number, the drops run down one after the other. There would be enough threads for all of them, but there's only one sum to change.", hold: 11 },
-    { say: "In a warp, the lanes add up their numbers in pairs. This still takes 31 additions, but since most of them happen in parallel, five rounds are enough.", hold: 10 },
-    { say: "A block has eight warps, which all do this simultaneously. Their eight sums meet in the shared memory, where a single thread adds them up.", hold: 13 },
-    { say: "Click on the window to double the number of drops. How many additional rounds does this require?", hold: 40 },
+    { say: "Each drop is a number whose value is its volume; whenever two drops merge, we get their sum. How fast can we total them all?", hold: 8.5 },
+    { say: "With a single atomic accumulator, the drops must trickle down one by one. We have plenty of threads, yet everyone queues behind the same shared sum.", hold: 11 },
+    { say: "Inside a warp, lanes combine their values in pairs. The total is still 31 additions, but running them in parallel finishes in just five rounds.", hold: 10 },
+    { say: "A block runs eight warps in lockstep. Their eight partial sums meet in shared memory, where a single thread adds the final eight.", hold: 13 },
+    { say: "Click the window to double the number of drops. How many extra rounds does each doubling cost?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.52, 670),
 });

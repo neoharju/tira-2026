@@ -1,14 +1,14 @@
 (window.TiraScenes ||= []).push({
   id: "drain", title: "A* search is water on its way to a drain",
-  alt: "A floor of small dark glass tiles at night, with seven low walls on it. Water comes out of a hole at s on the left, and there's a drain at t on the right. On the flat floor, the water spreads in all directions at the same speed, like Dijkstra's algorithm. When it gets to t, 1,565 of the 1,914 tiles are wet, and the shortest path lights up. Then the floor is dry again and sinks at t like a funnel, and the closer a tile is to t, the lower it lies. Now the water runs straight down to the first wall, fills the corner in front of it, runs round the wall and gets to t. The path is the same as before, but only 296 tiles are wet. At the end, we can move the drain, and the floor and the water follow.",
+  alt: "A nocturnal floor of small dark glass tiles divided by seven low walls. Water wells up from a source s on the left towards a drain t on the right. While the floor lies flat, water spreads outward at uniform speed, mirroring Dijkstra's algorithm; by the time it reaches t, 1,565 of the 1,914 tiles are wet and the shortest path illuminates. The floor then dries and tilts downwards towards t like a funnel, sloping lower the closer a tile lies to the drain. Now the water streams directly to the first wall, pools in front of it, skirts the corner and reaches t along the exact same shortest path while wetting just 296 tiles. Finally, clicking or dragging relocates the drain, reshaping the slope and the flow in real time.",
   steps: [
-    { say: "How do we get from s to t? Let's ask the water and pour some of it on the floor at s.", hold: 5 },
-    { say: "The floor is flat, and the water runs in all directions at the same speed. **Dijkstra's algorithm** searches in exactly this way.", hold: 7 },
-    { say: "Now the water has found t, and with it the shortest path. But 1,565 of the 1,914 tiles are wet, and we didn't need most of them.", hold: 8 },
-    { say: "We dry the floor and pull it down at t. The closer a tile is to t, the lower it lies now.", hold: 7 },
-    { say: "This time the water knows where to go. It runs down to the first wall, fills the space in front of it, and finds its way round.", hold: 8 },
-    { say: "We get the same path, but only 296 tiles are wet. This is **A* search**, and all it requires is a floor that falls towards the target.", hold: 9 },
-    { say: "Put the drain somewhere else. Click on the floor or drag it, and the water finds its new way.", hold: 9 },
+    { say: "How do we find the way from s to t? Let's pour water onto the floor at s and watch.", hold: 5 },
+    { say: "On a flat floor, water spreads equally in every direction. **Dijkstra's algorithm** explores a graph in precisely this way.", hold: 7 },
+    { say: "The water reaches t and traces the shortest path, at the cost of flooding 1,565 of the 1,914 tiles, most of them nowhere near the goal.", hold: 8 },
+    { say: "Let's dry the floor and pull it downwards at t: the closer a tile sits to the drain, the lower it lies.", hold: 7 },
+    { say: "Now the flow has a sense of direction. It rushes straight for the first wall, pools briefly behind it, and slips round the edge.", hold: 8 },
+    { say: "We recover the exact same shortest path while wetting just 296 tiles. That is **A* search**: a floor sloped gently towards the target.", hold: 9 },
+    { say: "Move the drain elsewhere: click or drag across the floor, and watch the slope and water adapt.", hold: 9 },
   ],
   tall: (w) => Math.min(w * 0.5, 640),
 });

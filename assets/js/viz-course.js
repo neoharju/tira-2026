@@ -15,7 +15,7 @@
     // and the names of the parts are in a list above it, because the lines need the space between the rows.
     const L = slim ? { W: 400, left: 0, step: 50.4, w: 43, tall: 36, row: rows > 3 ? 72 : 92, top: 44 } : { W: 880, left: 134, step: 93.6, w: 85, tall: 46, row: rows > 3 ? 74 : 104, top: 46 };
     const H = L.top + L.tall + (rows - 1) * L.row + (slim ? 6 : 12);
-    const ui = frame(fig, { title: "Which chapters does a chapter need?" });
+    const ui = frame(fig, { title: "Chapter dependencies" });
     const board = new Board(ui, L.W, H, { grow: 1.12 }), T = tools(ui);
     if (slim) ui.stage.before(h("div", { class: "bd-legend" }, ...PARTS.map((p, r) => h("span", { class: TONES[r % TONES.length] }, h("i"), `${p.name}: ${p.about}`))));
     const at = new Map();
@@ -72,18 +72,18 @@
     const and = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
     const link = h("a", { class: "viz-btn is-text", href: safeUrl(WEEKS[0].url), text: "" });
     T.box.append(link);
-    const back = T.button("Show all lines", () => choose(null));
+    const back = T.button("Show all edges", () => choose(null));
     function choose(n) {
       chosen = n;
       const w = n && ALL.get(n), list = n ? needs(n) : [], later = n ? users(n) : [];
       link.style.display = back.style.display = w ? "" : "none";
-      if (!w) ui.setCaption("Each line goes from a chapter to a later one that uses it. Choose a chapter, and the map shows what it needs.");
+      if (!w) ui.setCaption("Each edge leads from a chapter to a later one that builds on it. Select a chapter to inspect its prerequisites.");
       else {
         link.setAttribute("href", safeUrl(w.url)); link.textContent = `Open week ${n}`;
-        const uses = list.map((k) => `${w.needs[k]} of week ${k}`);
+        const uses = list.map((k) => `${w.needs[k]} from week ${k}`);
         const all = uses.length > 1 && uses.some((u) => / and /.test(u)) ? `${uses.slice(0, -1).join(", ")}, and ${uses[uses.length - 1]}` : and(uses);
-        const first = n === TOOLS ? `**Week ${n}** introduces the tools, and it shows how a CPU works.${all ? ` It uses ${all}.` : ""}` : all ? `**Week ${n}** uses ${all}.` : `**Week ${n}** ${n > TOOLS ? "only needs the tools and the model of the CPU from week 17" : "doesn't need an earlier chapter"}.`;
-        ui.setCaption(`${first}${n === TOOLS ? " Almost all later chapters use this." : later.length ? ` ${later.length > 1 ? "Weeks" : "Week"} ${and(later)} ${later.length > 1 ? "use" : "uses"} it later.` : ""}`);
+        const first = n === TOOLS ? `**Week ${n}** introduces our tools and CPU model.${all ? ` It builds on ${all}.` : ""}` : all ? `**Week ${n}** builds on ${all}.` : `**Week ${n}** ${n > TOOLS ? "relies only on the tools and CPU model from week 17" : "has no earlier prerequisites"}.`;
+        ui.setCaption(`${first}${n === TOOLS ? " Almost every later chapter builds on it." : later.length ? ` ${later.length > 1 ? "Weeks" : "Week"} ${and(later)} ${later.length > 1 ? "build" : "builds"} on it later.` : ""}`);
       }
       draw(false);
     }

@@ -28,7 +28,7 @@
   register("malloc-heap", (fig) => {
     const W = 820, H = 306, U = 32, X0 = 34, Y = 90, BH = 56, YL = 230, CACHE = 3, KEEP = 2, GROW = 4, COUNT = 12, MAX = 23, B = 1008;
     let chunks, top, cache, name, say, moved;
-    const ui = frame(fig, { title: "A heap that only shrinks at its end" });
+    const ui = frame(fig, { title: "Heap trimming and fragmentation (glibc)" });
     const board = new Board(ui, W, H, { min: 700 });
     const show = facts(ui.stage);
     const used = () => chunks.filter((c) => c.s === "used");
@@ -63,11 +63,11 @@
     function reset() {
       chunks = []; cache = []; top = 0; name = 0; moved = { cache: 0, bins: 0, grow: 0, back: 0 };
       for (let i = 0; i < COUNT; i++) malloc();
-      say = "The program uses 12 blocks of 1000 bytes. Click on a block to free it. (In this small model, the list of the thread has room for 3 chunks, and at most 2 chunks stay free at the end.)";
+      say = "The program holds 12 allocations of 1,000 bytes. Click any block to free it. (In this toy model, the thread cache holds 3 chunks, and at most 2 free chunks remain at the heap end.)";
     }
     function draw(instant) {
       const list = [], total = size(), end = X0 + total * U, live = used(), lastUsed = live[live.length - 1];
-      list.push({ k: "nh", t: "text", x: X0, y: Y - 46, s: "the heap", a: "start", c: "is-strong", f: 13.5 }, { k: "ns", t: "text", x: X0 + MAX * U, y: Y - 46, s: "memory of the system", a: "end", c: "", f: 12.5, o: total > MAX - 7 ? 0 : 1 });
+      list.push({ k: "nh", t: "text", x: X0, y: Y - 46, s: "heap", a: "start", c: "is-strong", f: 13.5 }, { k: "ns", t: "text", x: X0 + MAX * U, y: Y - 46, s: "OS memory", a: "end", c: "", f: 12.5, o: total > MAX - 7 ? 0 : 1 });
       range(MAX).forEach((i) => list.push({ k: `g${i}`, t: "cell", x: X0 + (i + 0.5) * U, y: Y, w: U - 5, h: BH - 6, r: 6, c: "is-ghost bd-flat", o: 0.5 }));
       list.push({ k: "heap", t: "area", x: X0 - 3, y: Y - BH / 2 - 5, w: total * U + 6, h: BH + 10, r: 9, c: "is-c5" });
       let x = X0;
@@ -82,11 +82,11 @@
         x += w;
       }
       if (top) list.push({ k: "top", t: "text", x: x + (top * U) / 2, y: Y, s: "free", c: "is-tick" });
-      if (lastUsed) list.push({ k: "last", t: "text", x: place.get(lastUsed) + 11, y: Y + BH / 2 + 16, s: "the last block", c: "is-strong is-over", f: 11.5, a: "end" });
+      if (lastUsed) list.push({ k: "last", t: "text", x: place.get(lastUsed) + 11, y: Y + BH / 2 + 16, s: "last live block", c: "is-strong is-over", f: 11.5, a: "end" });
       list.push({ k: "start", t: "line", x: X0 - 5, y: Y - 40, x2: X0 - 5, y2: Y + 40, c: "is-bold is-axis" });
-      list.push({ k: "end", t: "line", x: end + 5, y: Y - 40, x2: end + 5, y2: Y + 40, c: "is-cur is-bold" }, { k: "endt", t: "text", x: end + 13, y: Y - 40, s: "the end", a: "start", c: "is-cur" });
+      list.push({ k: "end", t: "line", x: end + 5, y: Y - 40, x2: end + 5, y2: Y + 40, c: "is-cur is-bold" }, { k: "endt", t: "text", x: end + 13, y: Y - 40, s: "heap end", a: "start", c: "is-cur" });
       // The two kinds of lists. Each entry points to its chunk.
-      list.push({ k: "lt", t: "text", x: X0, y: YL + 34, s: "the list of the thread", a: "start", c: "is-c1", f: 13 }, { k: "lc", t: "text", x: X0 + 210, y: YL + 34, s: "the common lists", a: "start", c: "is-c0", f: 13 });
+      list.push({ k: "lt", t: "text", x: X0, y: YL + 34, s: "thread cache", a: "start", c: "is-c1", f: 13 }, { k: "lc", t: "text", x: X0 + 210, y: YL + 34, s: "shared bins", a: "start", c: "is-c0", f: 13 });
       range(CACHE).forEach((i) => list.push({ k: `ts${i}`, t: "cell", x: X0 + 24 + i * 54, y: YL, w: 48, h: 36, r: 8, c: "is-slot bd-flat" }));
       range(6).forEach((i) => list.push({ k: `cs${i}`, t: "cell", x: X0 + 210 + 45 + i * 96, y: YL, w: 90, h: 36, r: 8, c: "is-slot bd-flat" }));
       const entry = (c, lx, w, text, tone) => {
@@ -97,27 +97,27 @@
       cache.forEach((c, i) => entry(c, X0 + 24 + i * 54, 46, comma(B), "is-c1"));
       chunks.filter((c) => c.s === "free").forEach((c, i) => entry(c, X0 + 210 + 45 + i * 96, 86, comma(c.n * B), "is-c0"));
       board.draw(list, instant);
-      show([["the program uses", `${comma(live.length * 1000)} bytes`, "is-ok"], ["the process has", `${comma(total * B)} bytes`, total * B > 3 * live.length * 1000 + 3 * B ? "is-bad" : ""]]);
+      show([["live payload", `${comma(live.length * 1000)} bytes`, "is-ok"], ["heap mapped", `${comma(total * B)} bytes`, total * B > 3 * live.length * 1000 + 3 * B ? "is-bad" : ""]]);
       ui.setCaption(play.busy ? `${say.now || ""}` : typeof say === "string" ? say : say.end());
     }
     const play = script(draw);
     const act = (now, list, end, ms = 130) => { moved = { cache: 0, bins: 0, grow: 0, back: 0 }; say = { now, end }; play.run(list, ms); };
     const freeAll = (keep, now, end) => { play.finish(); const list = used().filter(keep); act(now, list.length ? list.map((c) => () => free(c)) : [() => {}], end); };
     const T = tools(ui);
-    T.button("Free all but the last", () => freeAll((_, i, a) => i < a.length - 1, "One `free` after another …", () => (used().length === 1 && size() > 6 ? `A single block is in use, and the heap **hasn't become shorter**, since memory can only go back at its end.${cache.length ? ` ${plural(cache.length, "chunk")} went to the list of the thread, and the others have merged into a large one.` : ""}` : "Only the last block is in use now.")), "is-primary");
-    T.button("Free the last one", () => freeAll((_, i, a) => i === a.length - 1, "", () => (moved.back ? `Now the end of the heap is free, and glibc **gives ${comma(moved.back * B)} bytes back** to the system.${cache.length ? ` The ${plural(cache.length, "chunk")} in the list of the thread ${cache.length === 1 ? "stays" : "stay"} where ${cache.length === 1 ? "it is" : "they are"}.` : ""}` : moved.cache ? "This chunk went to the list of the thread. As far as the heap is concerned, it's **still in use**, and nothing goes back." : used().length ? "The heap gives nothing back, since only a little memory is free at its end." : "All blocks are free.")));
-    T.button("Free every second one", () => freeAll((_, i) => i % 2 === 0, "One `free` after another …", () => (moved.back ? `The heap was able to give ${comma(moved.back * B)} bytes back.` : "**Nothing goes back** to the system. Every free chunk lies between two blocks in use and can't merge with another one. A request for 2000 bytes wouldn't fit into any of them.")));
+    T.button("Free all except last", () => freeAll((_, i, a) => i < a.length - 1, "Freeing blocks in turn…", () => (used().length === 1 && size() > 6 ? `Only one block remains live, yet the heap **hasn't shrunk**, because memory can only be returned at the end.${cache.length ? ` ${plural(cache.length, "chunk")} entered the thread cache, while the rest coalesced into one large free block.` : ""}` : "Only the final block remains allocated.")), "is-primary");
+    T.button("Free last block", () => freeAll((_, i, a) => i === a.length - 1, "", () => (moved.back ? `The heap end is now free, so glibc **returns ${comma(moved.back * B)} bytes** to the OS.${cache.length ? ` The ${plural(cache.length, "chunk")} in the thread cache ${cache.length === 1 ? "stays" : "stay"} put.` : ""}` : moved.cache ? "This chunk entered the thread cache. As far as the main heap is concerned, it's **still allocated**, so nothing is returned." : used().length ? "Too little free space sits at the heap end to trigger trimming." : "All blocks are free.")));
+    T.button("Free every other block", () => freeAll((_, i) => i % 2 === 0, "Freeing alternating blocks…", () => (moved.back ? `The heap returned ${comma(moved.back * B)} bytes to the OS.` : "**Nothing is returned** to the OS. Every free chunk is trapped between live blocks and can't coalesce—a 2,000-byte request wouldn't fit in any of them.")));
     T.button("Allocate 12 blocks", () => {
       play.finish();
       const n = COUNT - used().length;
-      if (!n) { say = "The program already has its 12 blocks. Free some of them first."; draw(true); return; }
-      act("One `malloc` after another …", range(n, () => malloc), () => (moved.grow ? `The lists didn't contain enough chunks, and the heap had to **grow** by ${comma(moved.grow * B)} bytes.` : `The heap **didn't have to grow**. ${moved.cache ? `${plural(moved.cache, "block")} came from the list of the thread` : "No block came from the list of the thread"}, and ${moved.bins ? `${moved.bins} from the common lists` : "the others from the free end"}.`));
+      if (!n) { say = "The program already holds all 12 blocks. Free some first."; draw(true); return; }
+      act("Allocating blocks…", range(n, () => malloc), () => (moved.grow ? `The free lists lacked enough chunks, so the heap had to **grow** by ${comma(moved.grow * B)} bytes.` : `The heap **didn't grow**: ${moved.cache ? `${plural(moved.cache, "block")} came from the thread cache` : "no block came from the thread cache"}, and ${moved.bins ? `${moved.bins} from the shared bins` : "the rest from the free end"}.`));
     });
     board.pick((k) => {
       play.finish();
       const c = chunks.find((q) => `c${q.k}` === k);
       if (!c || c.s !== "used") return;
-      act("", [() => free(c)], () => (c.s === "cache" ? "This chunk went into the **list of the thread**, where the next `malloc` of the same size will find it." : moved.back ? `The chunk was at the **end of the heap**, and ${comma(moved.back * B)} bytes go back to the system.` : "The list of the thread is full, and this chunk went to the **common lists**. If one of its neighbours is free as well, the two of them merge."));
+      act("", [() => free(c)], () => (c.s === "cache" ? "This chunk entered the **thread cache**, ready for the next `malloc` of the same size." : moved.back ? `This chunk sat at the **heap end**, returning ${comma(moved.back * B)} bytes to the OS.` : "The thread cache is full, so this chunk entered the **shared bins**, coalescing with any adjacent free neighbours."));
     });
     reset();
     draw(true);
@@ -128,7 +128,7 @@
     const W = 860, H = 452, N = 15, COLS = 13, ROWS = 7, HC = 28, HX = 26, HY = 238, AX = 468, AC = 23, AY = [252, 314, 376];
     const rand = rng(39), spots = shuffle(range(COLS * ROWS), rand), other = new Set(spots.slice(0, 48)), hole = spots.slice(48);
     let docs = 0, place, arena, calls, read, say, state = "empty";
-    const ui = frame(fig, { title: "A document in the heap and in an arena" });
+    const ui = frame(fig, { title: "Tree allocation: heap vs bump arena" });
     const board = new Board(ui, W, H, { min: 740 });
     // The nodes in the order in which a parser builds them: a node, then everything below it.
     const order = [];
@@ -150,7 +150,7 @@
       const list = [];
       node.forEach((n, r) => { if (n.i) { const p = node[rankOf.get(n.up)]; list.push({ k: `t${r}`, t: "line", x: p.x, y: p.y, x2: n.x, y2: n.y, c: "", o: place[r] ? 0.9 : 0.3 }); } });
       node.forEach((n, r) => list.push({ k: `n${r}`, t: "dot", x: n.x, y: n.y, r: 11, s: r + 1, f: 10.5, c: place[r] && place[r].alive ? (read === r + 1 ? "is-on" : "") : "is-slot", ...(place[r] && place[r].alive ? { v: r / (N - 1) } : {}), g: read === r + 1 || (state === "build" && r === place.length - 1) ? 1 : 0, z: 0.3 }));
-      list.push({ k: "nl", t: "text", x: HX, y: HY - 24, s: "new and delete", a: "start", c: "is-strong", f: 14 }, { k: "nr", t: "text", x: AX, y: HY - 24, s: "the arena", a: "start", c: "is-strong", f: 14 });
+      list.push({ k: "nl", t: "text", x: HX, y: HY - 24, s: "new / delete", a: "start", c: "is-strong", f: 14 }, { k: "nr", t: "text", x: AX, y: HY - 24, s: "bump arena", a: "start", c: "is-strong", f: 14 });
       list.push({ k: "cl", t: "text", x: HX + COLS * HC, y: HY - 24, s: `malloc ${calls.malloc}   free ${calls.free}`, a: "end", c: "is-num" }, { k: "cr", t: "text", x: AX + 16 * AC, y: HY - 24, s: `malloc ${calls.amalloc}   free ${calls.afree}`, a: "end", c: "is-num" });
       range(COLS * ROWS).forEach((p) => { const [x, y] = heapAt(p); list.push({ k: `h${p}`, t: "cell", x, y, w: HC - 4, h: HC - 4, r: 5, c: other.has(p) ? "is-c7 bd-flat" : "is-slot bd-flat", o: other.has(p) ? 0.55 : 1 }); });
       arena.blocks.forEach((b) => {
@@ -159,7 +159,7 @@
         range(b.size).forEach((j) => list.push({ k: `s${b.size}-${j}`, t: "cell", x: arenaAt(row, j)[0], y, w: AC - 4, h: 24, r: 4, c: "is-slot bd-flat" }));
       });
       const b = arena.blocks[arena.blocks.length - 1];
-      if (b) { const row = blockRow(b), x = AX + arena.at * AC; list.push({ k: "at", t: "line", x, y: AY[row] + 38, x2: x, y2: AY[row] + 19, c: "is-cur is-bold", head: 8 }, { k: "att", t: "text", x: x + (arena.at > 10 ? -8 : 8), y: AY[row] + 32, s: "the next free byte", a: arena.at > 10 ? "end" : "start", c: "is-cur" }); }
+      if (b) { const row = blockRow(b), x = AX + arena.at * AC; list.push({ k: "at", t: "line", x, y: AY[row] + 38, x2: x, y2: AY[row] + 19, c: "is-cur is-bold", head: 8 }, { k: "att", t: "text", x: x + (arena.at > 10 ? -8 : 8), y: AY[row] + 32, s: "bump pointer", a: arena.at > 10 ? "end" : "start", c: "is-cur" }); }
       else [4, 8, 16].forEach((n, i) => list.push({ k: `b${n}`, t: "area", x: AX - 4, y: AY[i] - 17, w: n * AC + 8, h: 34, r: 8, c: "is-dash is-line", o: 0.5 }));
       // The way of the program when it reads the tree.
       for (let r = 1; r < read; r++) {
@@ -181,29 +181,29 @@
       if (state === "built") throwAway(true);
       const again = docs > 0;
       docs++; place = []; read = 0; calls = { malloc: 0, free: 0, amalloc: 0, afree: 0 };
-      state = "build"; say = "Every node requires a block. On the left, `malloc` finds a free place somewhere in the heap, while the arena on the right merely **moves its pointer** forward.";
-      play.run([...range(N, () => build), () => { state = "built"; say = again && calls.amalloc === 0 ? "This time, the arena **didn't need any new block**, since its largest one has room for the whole document. On the left, there were 15 calls of `malloc` again." : `This took 15 calls of \`malloc\` on the left, and the nodes are spread over the heap. The arena took only ${calls.amalloc} blocks, each of them **twice as large** as the one before.`; }], 210);
+      state = "build"; say = "Every node needs storage. On the left, `malloc` scatters nodes across free slots in the heap; on the right, the arena simply **bumps its pointer** forward.";
+      play.run([...range(N, () => build), () => { state = "built"; say = again && calls.amalloc === 0 ? "This time the arena needed **zero new blocks**—its largest block already holds the entire document. On the left, we again paid for 15 `malloc` calls." : `That took 15 \`malloc\` calls on the left, scattering nodes across the heap. The arena allocated only ${calls.amalloc} geometrically growing blocks, each **twice the size** of the previous.`; }], 210);
     };
     const throwAway = (quick) => {
       if (state === "empty") return;
       read = 0;
       const right = () => { place.forEach((q) => { q.kept = false; }); calls.afree = arena.blocks.length - 1; arena.blocks = arena.blocks.slice(-1); arena.at = 0; };
-      const steps = [() => { right(); say = "The arena is done after a **single step**. On the left, we must visit every node and call `free` for it."; }, ...range(N, (i) => () => { place[i].alive = false; calls.free++; })];
-      steps.push(() => { state = "empty"; place = []; say = "Both documents are gone. On the left, this took **15 calls** of `free`. On the right, the pointer simply went back to the start, and the largest block stays for the next document."; });
+      const steps = [() => { right(); say = "The arena resets in a **single step**. On the left, we must traverse every node and call `free` individually."; }, ...range(N, (i) => () => { place[i].alive = false; calls.free++; })];
+      steps.push(() => { state = "empty"; place = []; say = "Both documents are freed. On the left that took **15 `free` calls**; on the right we simply rewound the bump pointer, keeping the largest block warm for the next document."; });
       if (quick) { steps.forEach((f) => f()); return; }
       play.run(steps, 190);
     };
-    T.button("Build a document", doBuild, "is-primary");
-    T.button("Read it", () => {
+    T.button("Build document", doBuild, "is-primary");
+    T.button("Traverse tree", () => {
       play.finish();
-      if (state !== "built") { say = "There's no document. Build one first."; draw(true); return; }
-      read = 0; say = "We read the nodes in the order of the tree. On the left, the next one can be anywhere in the heap. On the right, it directly follows the last one, often **in the same cache line**.";
+      if (state !== "built") { say = "No document exists yet—build one first."; draw(true); return; }
+      read = 0; say = "Traversing the tree in pre-order: on the left, each node jumps unpredictably across the heap; on the right, consecutive nodes sit adjacently, often **in the same cache line**.";
       play.run(range(N, () => () => { read++; }), 230);
     });
-    T.button("Throw it away", () => { play.finish(); if (state === "empty") { say = "There's no document. Build one first."; draw(true); return; } throwAway(); });
+    T.button("Discard document", () => { play.finish(); if (state === "empty") { say = "No document exists yet—build one first."; draw(true); return; } throwAway(); });
     fresh();
     range(N).forEach(build); docs = 1; state = "built";
-    say = "This is the same document twice, in the heap and in an arena. The colours show the order in which its nodes were built.";
+    say = "The same parsed tree stored twice: via individual heap allocations (left) and in a bump arena (right). Colours show allocation order.";
     draw(true);
   });
 
@@ -211,7 +211,7 @@
   register("size-class-span", (fig) => {
     const W = 872, H = 500, BIT = 18, BX = 150, BY = 52, RX = 26, RY = 176, RC = 25, SPAN = 37, SX = 476, SY = 176, SW = 46, SH = 45, CX = 262, CY = 408, CW = 9.4, CH = 8.4, N = 32, BLOCK = 2048, BASE = 0x2a400000;
     let used, list0, freshAt, picked, step = 3, apart = false, say;
-    const ui = frame(fig, { title: "The size behind an address" });
+    const ui = frame(fig, { title: "Decoding block size from a pointer" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const spanAt = (i) => [RX + (i % 8 + 0.5) * RC, RY + (Math.floor(i / 8) + 0.5) * RC], blockAt = (b) => [SX + (b % 8 + 0.5) * SW, SY + (Math.floor(b / 8) + 0.5) * SH];
     // Some other spans of the region are in use, each one with another size of its blocks.
@@ -220,12 +220,12 @@
     const bitX = (i) => BX + i * BIT + (i > 9 ? 10 : 0) + (i > 15 ? 10 : 0) + BIT / 2;
     function draw(instant) {
       const list = [], address = BASE + SPAN * 65536 + picked * BLOCK, bits = address.toString(2).padStart(32, "0"), [bx, by] = blockAt(picked);
-      const PART = [{ a: 0, b: 9, c: "is-c1", s: "the start of the region" }, { a: 10, b: 15, c: "is-c0", s: `span ${SPAN}` }, { a: 16, b: 31, c: "is-c5", s: `byte ${comma(picked * BLOCK)} of the span` }];
+      const PART = [{ a: 0, b: 9, c: "is-c1", s: "region base" }, { a: 10, b: 15, c: "is-c0", s: `span ${SPAN}` }, { a: 16, b: 31, c: "is-c5", s: `offset ${comma(picked * BLOCK)} B` }];
       list.push({ k: "p", t: "text", x: BX - 34, y: BY, s: "p", a: "end", c: "is-num", f: 16 }, { k: "dots", t: "text", x: BX - 12, y: BY, s: "…", c: "is-num" });
       [...bits].forEach((v, i) => { const q = PART.findIndex((r) => i <= r.b), on = step > q; list.push({ k: `b${i}`, t: "cell", x: bitX(i), y: BY, w: BIT - 2.5, h: 27, r: 4, s: v, f: 12, c: `is-mono ${on ? PART[q].c : ""}`, o: on || step === 0 ? 1 : 0.6, g: 0 }); });
       PART.forEach((q, i) => { if (step > i) list.push(...bracket(`br${i}`, bitX(q.a) - BIT / 2 + 2, bitX(q.b) + BIT / 2 - 2, BY - 22, q.s, { c: q.c, f: 12.5 })); });
       // The region with its 64 spans.
-      list.push({ k: "region", t: "area", x: RX - 6, y: RY - 6, w: 8 * RC + 12, h: 8 * RC + 12, r: 10, c: step > 0 ? "is-c1" : "" }, { k: "nr", t: "text", x: RX - 4, y: RY - 20, s: "a region of 4 MB, 64 spans", a: "start", c: "is-strong", f: 12.5 });
+      list.push({ k: "region", t: "area", x: RX - 6, y: RY - 6, w: 8 * RC + 12, h: 8 * RC + 12, r: 10, c: step > 0 ? "is-c1" : "" }, { k: "nr", t: "text", x: RX - 4, y: RY - 20, s: "4 MB region (64 spans)", a: "start", c: "is-strong", f: 12.5 });
       range(64).forEach((i) => {
         const [x, y] = spanAt(i), desc = i === 0 && !apart, me = i === SPAN;
         list.push({ k: `s${i}`, t: "cell", x, y, w: RC - 4, h: RC - 4, r: 4, c: me ? `is-c5 ${step > 1 ? "is-f" : ""}` : desc ? "is-c1" : busy.has(i) ? `${busy.get(i)} bd-flat` : "is-slot bd-flat", o: me || desc ? 1 : busy.has(i) ? 0.6 : 1, g: me && step === 2 ? 1 : 0, z: me ? 0.5 : 0.1 });
@@ -237,10 +237,10 @@
       });
       // The description of our span.
       const [dx, dy] = spanAt(apart ? SPAN : 0), DX = 262, DY = RY - 6;
-      list.push({ k: "card", t: "area", x: DX, y: DY, w: 176, h: 150, r: 12, c: step > 1 ? "is-c0" : "" }, { k: "cn", t: "text", x: DX + 14, y: DY + 20, s: `the description of span ${SPAN}`, a: "start", c: step > 1 ? "is-c0" : "is-strong", f: 12 });
-      [["size of a block", comma(BLOCK)], ["blocks in use", used.size], ["first free block", list0.length ? list0[0] : "none"], ["first new block", freshAt < N ? freshAt : "none"]].forEach(([a, v], r) => list.push({ k: `ca${r}`, t: "text", x: DX + 14, y: DY + 50 + r * 26, s: a, a: "start", c: "" }, { k: `cv${r}`, t: "text", x: DX + 162, y: DY + 50 + r * 26, s: v, a: "end", c: "is-num" }));
+      list.push({ k: "card", t: "area", x: DX, y: DY, w: 176, h: 150, r: 12, c: step > 1 ? "is-c0" : "" }, { k: "cn", t: "text", x: DX + 14, y: DY + 20, s: `span ${SPAN} metadata`, a: "start", c: step > 1 ? "is-c0" : "is-strong", f: 12 });
+      [["block size", comma(BLOCK)], ["live blocks", used.size], ["free-list head", list0.length ? list0[0] : "none"], ["bump index", freshAt < N ? freshAt : "none"]].forEach(([a, v], r) => list.push({ k: `ca${r}`, t: "text", x: DX + 14, y: DY + 50 + r * 26, s: a, a: "start", c: "" }, { k: `cv${r}`, t: "text", x: DX + 162, y: DY + 50 + r * 26, s: v, a: "end", c: "is-num" }));
       // The span itself.
-      list.push({ k: "span", t: "area", x: SX - 6, y: SY - 6, w: 8 * SW + 12, h: 4 * SH + 12, r: 10, c: step > 2 ? "is-c5" : "" }, { k: "nsp", t: "text", x: SX - 4, y: SY - 20, s: `span ${SPAN}: 64 KB, 32 blocks`, a: "start", c: "is-strong", f: 12.5 });
+      list.push({ k: "span", t: "area", x: SX - 6, y: SY - 6, w: 8 * SW + 12, h: 4 * SH + 12, r: 10, c: step > 2 ? "is-c5" : "" }, { k: "nsp", t: "text", x: SX - 4, y: SY - 20, s: `span ${SPAN}: 64 KB (32 blocks)`, a: "start", c: "is-strong", f: 12.5 });
       if (step > 2) list.push({ k: "w2", t: "line", x: (bitX(23) + bitX(24)) / 2, y: BY + 16, x2: bx, y2: by - SH / 2 + 1, q: [bx, BY + 60], c: "is-c5", head: 9, start: [(bitX(23) + bitX(24)) / 2, BY + 16] });
       range(N).forEach((b) => {
         const [x, y] = blockAt(b), isFree = list0.includes(b), isNew = b >= freshAt, me = b === picked && step > 2;
@@ -255,7 +255,7 @@
       if (step > 0) list.push({ k: "w0", t: "line", x: bitX(4), y: BY + 16, x2: RX + 4 * RC, y2: RY - 32, q: [RX + 4 * RC, BY + 40], c: "is-c1", head: 9, start: [bitX(4), BY + 16] });
       if (step > 1) list.push({ k: "w1", t: "line", x: (bitX(12) + bitX(13)) / 2, y: BY + 16, x2: DX + 88, y2: DY - 5, q: [DX + 88, BY + 50], c: "is-c0", head: 9, start: [(bitX(12) + bitX(13)) / 2, BY + 16] }, { k: "w3", t: "line", x: dx + (apart ? -7 : 10), y: dy + (apart ? -8 : 2), x2: DX - 3, y2: DY + 24, q: [(dx + DX) / 2 + 10, dy - 6], c: "is-c0 is-dash", start: [dx, dy] });
       // The L1 cache: 64 sets with 8 places. Where do the 64 descriptions want to be?
-      list.push({ k: "nl", t: "text", x: CX, y: CY - 17, s: "the L1 cache: 64 sets, each with room for 8 lines", a: "start", c: "is-strong", f: 12.5 });
+      list.push({ k: "nl", t: "text", x: CX, y: CY - 17, s: "L1 cache: 64 sets × 8 ways", a: "start", c: "is-strong", f: 12.5 });
       list.push({ k: "l1", t: "area", x: CX - 5, y: CY - 5, w: 64 * CW + 10, h: 8 * CH + 10, r: 7, c: "" });
       range(64).forEach((i) => { if (i % 8 === 0) list.push({ k: `v${i}`, t: "line", x: CX + i * CW, y: CY, x2: CX + i * CW, y2: CY + 8 * CH, c: "is-hair is-grid" }); });
       range(64).forEach((i) => {
@@ -263,40 +263,40 @@
         const x = fits ? CX + (set + 0.5) * CW : CX - 104 + (i % 8) * 10.4, y = fits ? CY + (7.5 - way) * CH : CY + 5 + Math.floor(i / 8) * 9;
         list.push({ k: `l${apart ? "a" : "t"}${i}`, t: "cell", x, y, w: CW - 2, h: CH - 1.6, r: 1.6, c: `${fits ? (i === SPAN ? "is-c0" : "is-c1") : "is-bad"} is-f is-thin bd-flat`, start: [fx, fy], delay: instant ? 0 : i * 0.016, z: 0.3, o: fits ? 1 : 0.75 });
       });
-      if (apart) list.push({ k: "no", t: "text", x: CX - 110, y: CY - 17, s: "56 have no place", a: "start", c: "is-bad", f: 12.5 }, { k: "set", t: "text", x: CX + 18, y: CY + 8 * CH + 16, s: "all of them want set 0", a: "start", c: "is-bad", f: 12.5 });
-      else list.push({ k: "set", t: "text", x: CX, y: CY + 8 * CH + 16, s: "the 64 descriptions use 32 different sets, and all of them fit", a: "start", c: "is-ok", f: 12.5 });
+      if (apart) list.push({ k: "no", t: "text", x: CX - 110, y: CY - 17, s: "56 evicted", a: "start", c: "is-bad", f: 12.5 }, { k: "set", t: "text", x: CX + 18, y: CY + 8 * CH + 16, s: "all 64 map to set 0", a: "start", c: "is-bad", f: 12.5 });
+      else list.push({ k: "set", t: "text", x: CX, y: CY + 8 * CH + 16, s: "64 descriptors spread across 32 sets—all fit", a: "start", c: "is-ok", f: 12.5 });
       board.draw(list, instant);
-      ui.setCaption(play.busy ? ["We have an address `p` and want to know the size of its block.", "The upper bits are the start of the **region**, since all regions begin at a multiple of 4 MB.", `The next 6 bits are the number of the **span**. Its description contains the size of the blocks: ${comma(BLOCK)} bytes.`, "The last 16 bits are the place **inside the span**."][step] : say);
+      ui.setCaption(play.busy ? ["Given a pointer `p`, we want to recover its block size without a per-block header.", "The top bits identify the 4 MB-aligned **region**.", `The next 6 bits index the **span**, whose metadata records the block size: ${comma(BLOCK)} bytes.`, "The low 16 bits give the byte offset **within the span**."][step] : say);
     }
     const play = script(draw);
     const route = (end, last) => { play.finish(); say = end; step = 0; play.run([() => {}, () => { step = 1; }, () => { step = 2; }, () => { step = 3; }, ...(last ? [last] : [])], 700); };
     const T = tools(ui);
-    T.button("Allocate a block", () => {
+    T.button("Allocate block", () => {
       play.finish();
-      if (!list0.length && freshAt === N) { say = "The span is full, and the heap would take a new one now. Free a block first."; draw(true); return; }
+      if (!list0.length && freshAt === N) { say = "This span is full; the allocator would claim a fresh span. Free a block first."; draw(true); return; }
       const old = list0.length > 0;
       picked = old ? list0.shift() : freshAt++; used.add(picked); step = 3;
-      say = old ? `We take the first block of the list, which is block ${picked}. From now on, the description points to the **next free block**.` : `The list is empty, and we take block ${picked}, which **nobody has used** before.`;
+      say = old ? `We pop block ${picked} off the free list, advancing the metadata head to the **next free block**.` : `The free list is empty, so we carve out virgin block ${picked}.`;
       draw(false);
     }, "is-primary");
-    T.button("Free this block", () => {
-      if (!used.has(picked)) { play.finish(); say = `Block ${picked} is already free. Click on a blue block.`; draw(true); return; }
+    T.button("Free selected block", () => {
+      if (!used.has(picked)) { play.finish(); say = `Block ${picked} is already free—click a blue live block.`; draw(true); return; }
       const b = picked;
-      route(`Block ${b} is now the first one of the list. Its first 8 bytes contain the **address of the next free block**.`, () => { used.delete(b); list0.unshift(b); });
+      route(`Block ${b} becomes the new free-list head, storing the **pointer to the previous head** in its first 8 bytes.`, () => { used.delete(b); list0.unshift(b); });
     });
-    T.toggle("The descriptions", [["together", "in the first span"], ["apart", "at the start of each span"]], "together", (k) => { play.finish(); apart = k === "apart"; say = apart ? "All descriptions begin at a multiple of 64 KB, and therefore belong to the **same set** of the L1 cache. Only 8 of the 64 can stay there." : "The descriptions are next to each other, one every 128 bytes. They belong to many different sets, and **all of them fit** into the L1 cache."; draw(false); });
-    board.pick((k) => { const b = +k.slice(1); if (k[0] !== "k") return; picked = b; route(`The last 16 bits are the place **inside the span**. ${comma(b * BLOCK)} / ${comma(BLOCK)} = ${b}, which makes this block ${b}. ${used.has(b) ? "It's in use." : list0.includes(b) ? "It's free and waits in the list." : "Nobody has used it yet."}`); });
+    T.toggle("Metadata placement", [["together", "packed in span 0"], ["apart", "start of each span"]], "together", (k) => { play.finish(); apart = k === "apart"; say = apart ? "Every span descriptor starts at a 64 KB boundary, so all 64 alias into **L1 cache set 0**—only 8 can stay resident." : "Packed contiguously every 128 bytes in span 0, the 64 descriptors spread across 32 L1 sets and **all fit without conflict misses**."; draw(false); });
+    board.pick((k) => { const b = +k.slice(1); if (k[0] !== "k") return; picked = b; route(`The low 16 bits give the offset **within the span**: ${comma(b * BLOCK)} / ${comma(BLOCK)} = ${b}, identifying block ${b}. ${used.has(b) ? "It is currently live." : list0.includes(b) ? "It is free on the freelist." : "It has never been allocated."}`); });
     reset();
-    say = "The address `p` consists of three parts: the region, the span, and the place in the span. Click on a block to see its address.";
+    say = "Pointer `p` decomposes into three bit fields: region, span index, and offset within the span. Click any block to inspect its address.";
     draw(true);
-    onView(fig, () => { if (!play.busy && picked === 11 && !apart) route("The last 16 bits are the place **inside the span**. We know the size now, although it isn't written in front of the block. Click on another block to see its address."); });
+    onView(fig, () => { if (!play.busy && picked === 11 && !apart) route("The low 16 bits give the offset **within the span**. We recover the size class in O(1) bit shifts without storing a header ahead of each block. Click another block to inspect its address."); });
   });
 
   /* ============================================ when does a thread need the lock? */
   register("thread-caches", (fig) => {
     const W = 860, H = 424, M = 4, TX = [22, 452], TW = 386, PY = 70, MY = 168, HY = [320, 366], SHELF = 4, HOLD = 8, TONE = ["is-c5", "is-c0"];
     let two = true, prog, mags, common, calls, locks, visit, next, say;
-    const ui = frame(fig, { title: "Two threads and their magazines" });
+    const ui = frame(fig, { title: "Per-thread magazine caches and locking" });
     const board = new Board(ui, W, H, { min: 760 });
     const show = facts(ui.stage);
     const other = (t) => 1 - t, name = (t) => `Thread ${t + 1}`;
@@ -312,22 +312,22 @@
     function allocate(t) {
       calls++; visit = null;
       const q = mags[t];
-      let how = "It comes from the magazine in use.";
+      let how = "Served from the active magazine.";
       if (!q[0].length) {
-        if (two && q[1].length) { [q[0], q[1]] = [q[1], []]; how = "The magazine in use was empty, and the thread **changed to the other one**."; }
-        else { q[0] = takeOne(); visit = t; how = `${two ? "Both magazines were" : "The magazine was"} empty, and the thread **took the lock** to get ${M} blocks from the common heap.`; }
+        if (two && q[1].length) { [q[0], q[1]] = [q[1], []]; how = "The active magazine was empty, so the thread **swapped to its spare magazine**."; }
+        else { q[0] = takeOne(); visit = t; how = `${two ? "Both magazines were" : "The magazine was"} empty, so the thread **acquired the lock** to fetch a batch of ${M} blocks from the central heap.`; }
       }
       const b = q[0].pop(), far = b.tone === other(t);
       b.tone = t; prog[t].push(b);
-      return `${name(t)} allocates a block. ${how}${far ? " (Its lines are still in the cache of the other core.)" : ""}`;
+      return `${name(t)} allocates a block. ${how}${far ? " (Its cache lines still reside on the other core.)" : ""}`;
     }
     function free(t) {
       calls++; visit = null;
       const q = mags[t], b = prog[t].shift();
-      let how = "It goes into the magazine in use.";
+      let how = "Returned to the active magazine.";
       if (q[0].length === M) {
-        if (two) { const gave = giveOne(q[1]); if (gave) visit = t; [q[0], q[1]] = [[], q[0]]; how = gave ? `Both magazines were full, and the thread **took the lock** to give one of them to the common heap.` : "The magazine in use was full, and the thread **changed to the other one**."; }
-        else { giveOne(q[0]); q[0] = []; visit = t; how = `The magazine was full, and the thread **took the lock** to give its ${M} blocks to the common heap.`; }
+        if (two) { const gave = giveOne(q[1]); if (gave) visit = t; [q[0], q[1]] = [[], q[0]]; how = gave ? `Both magazines were full, so the thread **acquired the lock** to flush one batch back to the central heap.` : "The active magazine was full, so the thread **swapped to its spare magazine**."; }
+        else { giveOne(q[0]); q[0] = []; visit = t; how = `The magazine was full, so the thread **acquired the lock** to flush all ${M} blocks to the central heap.`; }
       }
       b.tone = t; q[0].push(b);
       return `${name(t)} frees a block. ${how}`;
@@ -337,13 +337,13 @@
       const list = [], block = (b, x, y, more) => list.push({ k: `b${b.k}`, t: "cell", x, y, w: 35, h: 32, r: 7, s: b.k, f: 11.5, c: `is-mono ${b.tone < 2 ? TONE[b.tone] : ""} ${more || ""}`, hop: 10, g: 0, z: 0.5 });
       [0, 1].forEach((t) => {
         const x = TX[t];
-        list.push({ k: `nt${t}`, t: "text", x: x + 2, y: 20, s: name(t).toLowerCase(), a: "start", c: `${TONE[t]} is-strong`, f: 14 }, { k: `np${t}`, t: "text", x: x + TW - 2, y: 20, s: "blocks in use", a: "end", c: "" });
+        list.push({ k: `nt${t}`, t: "text", x: x + 2, y: 20, s: name(t).toLowerCase(), a: "start", c: `${TONE[t]} is-strong`, f: 14 }, { k: `np${t}`, t: "text", x: x + TW - 2, y: 20, s: "live blocks", a: "end", c: "" });
         list.push({ k: `pa${t}`, t: "area", x, y: PY - 33, w: TW, h: 54, r: 12, c: TONE[t] });
         range(HOLD).forEach((i) => list.push({ k: `ps${t}-${i}`, t: "cell", x: x + 28 + i * 47, y: PY - 7, w: 38, h: 35, r: 8, c: "is-slot bd-flat" }));
         range(2).forEach((m) => {
           if (!two && m) return;
           const mx = x + (two ? m * 184 : 92) + 8;
-          list.push({ k: `ma${t}-${m}`, t: "area", x: mx, y: MY - 27, w: 172, h: 54, r: 10, c: m ? "is-dash" : "is-cur" }, { k: `mn${t}-${m}`, t: "text", x: mx + 86, y: MY + 42, s: m ? "the other magazine" : "the magazine in use", c: m ? "" : "is-cur", f: 12 });
+          list.push({ k: `ma${t}-${m}`, t: "area", x: mx, y: MY - 27, w: 172, h: 54, r: 10, c: m ? "is-dash" : "is-cur" }, { k: `mn${t}-${m}`, t: "text", x: mx + 86, y: MY + 42, s: m ? "spare magazine" : "active magazine", c: m ? "" : "is-cur", f: 12 });
           range(M).forEach((i) => { const [sx, sy] = slot(t, m, i); list.push({ k: `ms${t}-${m}-${i}`, t: "cell", x: sx, y: sy, w: 37, h: 34, r: 7, c: "is-slot bd-flat" }); });
           mags[t][m].forEach((b, i) => block(b, ...slot(t, m, i)));
         });
@@ -356,45 +356,45 @@
       if (!open) list.push({ k: "way", t: "line", x: TX[visit] + TW / 2, y: MY + 54, x2: TX[visit] + TW / 2, y2: HY[0] - 31, c: "is-bad is-bold", head: 10 });
       list.push({ k: "lock", t: "cell", x: lx, y: ly + 6, w: 34, h: 26, r: 6, c: `${open ? "" : "is-bad is-f is-on"}`, z: 0.8 });
       list.push({ k: "bow1", t: "line", x: lx - 9, y: ly - 6, x2: lx + (open ? 15 : 9), y2: ly - (open ? 14 : 6), q: [lx + (open ? -4 : 0), ly - (open ? 34 : 30)], c: open ? "is-bold" : "is-bad is-bold" });
-      list.push({ k: "lt", t: "text", x: lx + (visit === 0 ? -28 : 28), y: ly + 6, s: open ? "the lock is free" : `${name(visit).toLowerCase()} has the lock`, a: visit === 0 ? "end" : "start", c: open ? "" : "is-bad is-strong" });
-      list.push({ k: "heap", t: "area", x: TX[0], y: HY[0] - 26, w: W - 2 * TX[0], h: 98, r: 14, c: open ? "" : "is-bad" }, { k: "nh", t: "text", x: TX[0] + 2, y: HY[0] - 41, s: "the common heap", a: "start", c: "is-strong", f: 14 });
+      list.push({ k: "lt", t: "text", x: lx + (visit === 0 ? -28 : 28), y: ly + 6, s: open ? "lock free" : `${name(visit).toLowerCase()} holds lock`, a: visit === 0 ? "end" : "start", c: open ? "" : "is-bad is-strong" });
+      list.push({ k: "heap", t: "area", x: TX[0], y: HY[0] - 26, w: W - 2 * TX[0], h: 98, r: 14, c: open ? "" : "is-bad" }, { k: "nh", t: "text", x: TX[0] + 2, y: HY[0] - 41, s: "central heap", a: "start", c: "is-strong", f: 14 });
       range(8).forEach((j) => range(M).forEach((i) => list.push({ k: `hs${j}-${i}`, t: "cell", x: TX[0] + 40 + (j % SHELF) * 202 + i * 41, y: HY[Math.floor(j / SHELF)] - 1, w: 37, h: 34, r: 7, c: "is-slot bd-flat" })));
       common.slice(-8).reverse().forEach((m, j) => m.forEach((b, i) => block(b, TX[0] + 40 + (j % SHELF) * 202 + i * 41, HY[Math.floor(j / SHELF)] - 1)));
       board.draw(list, instant);
       const cached = mags.flat(2).length;
-      show([["calls", calls], ["with the lock", calls ? `${locks} (${Math.round((100 * locks) / calls)} %)` : locks, locks * 4 > calls && calls > 4 ? "is-bad" : calls > 4 ? "is-ok" : ""], ["free blocks in the caches", cached]]);
+      show([["calls", calls], ["lock acquisitions", calls ? `${locks} (${Math.round((100 * locks) / calls)} %)` : locks, locks * 4 > calls && calls > 4 ? "is-bad" : calls > 4 ? "is-ok" : ""], ["cached free blocks", cached]]);
       ui.setCaption(play.busy || !say.end ? say.now : say.end());
     }
     const play = script(draw);
     const single = (t, f) => {
       play.finish();
-      if (f === allocate && prog[t].length === HOLD) say = { now: `${name(t)} already has ${HOLD} blocks. Free one of them first.` };
-      else if (f === free && !prog[t].length) say = { now: `${name(t)} has no block that it could free.` };
+      if (f === allocate && prog[t].length === HOLD) say = { now: `${name(t)} already holds ${HOLD} blocks—free one first.` };
+      else if (f === free && !prog[t].length) say = { now: `${name(t)} has no live blocks to free.` };
       else say = { now: f(t) };
       draw(false);
     };
     const T = tools(ui);
     // Two calls of allocate and two calls of free in turn, for a cache that is full.
-    T.button("The difficult case", () => {
+    T.button("Boundary thrashing", () => {
       play.finish(); reset([[M, two ? M : 0], [2, 0]], [2, 2]);
-      say = { now: `The ${two ? "magazines of thread 1 are" : "magazine of thread 1 is"} full. The program now frees two blocks, allocates two, frees two, and so on.` };
+      say = { now: `Thread 1's ${two ? "magazines are" : "magazine is"} full. Now it alternates: free two, allocate two, free two, and so on.` };
       draw(false);
       const steps = range(17, (i) => () => { (i % 4 === 3 || i % 4 === 0 ? free : allocate)(0); });
-      say.end = () => (two ? `Thread 1 needed the lock **only ${locks === 1 ? "once" : `${locks} times`}** for ${calls} calls. Whenever a magazine is full or empty, the other one still has room or blocks for the next calls.` : `Thread 1 needed the lock **${locks} times** for ${calls} calls. Its magazine is constantly on the edge between full and empty, and every second call must go to the common heap.`);
+      say.end = () => (two ? `Thread 1 acquired the lock **only ${locks === 1 ? "once" : `${locks} times`}** across ${calls} calls. The spare magazine absorbs boundary oscillation without touching the lock.` : `Thread 1 acquired the lock **${locks} times** across ${calls} calls—constantly thrashing across the single magazine's full/empty boundary.`);
       play.run([() => {}, ...steps], 620);
     }, "is-primary");
-    T.button("Thread 2 frees what thread 1 allocates", () => {
+    T.button("Producer–consumer handoff", () => {
       play.finish(); reset([[M, 0], [0, 0]], [0, 0]);
-      say = { now: "Thread 1 allocates blocks and hands them over to thread 2, which frees them." };
+      say = { now: "Thread 1 allocates blocks and passes them to thread 2, which frees them." };
       draw(false);
       const steps = range(24, () => [() => { allocate(0); }, () => { visit = null; prog[1].push(prog[0].pop()); }, () => { free(1); }]).flat();
-      say.end = () => `The blocks go **round in a circle**: thread 2 gives its full magazines to the common heap, where thread 1 gets them again. Only ${locks} of the ${calls} calls needed the lock.`;
+      say.end = () => `Blocks **circulate in batches**: thread 2 flushes full magazines to the central heap, where thread 1 reclaims them—needing the lock in only ${locks} of ${calls} calls.`;
       play.run([() => {}, ...steps], 330);
     });
     [0, 1].forEach((t) => { T.button(`${name(t)}: allocate`, () => single(t, allocate)); T.button(`${name(t)}: free`, () => single(t, free)); });
-    T.toggle("Magazines", [["two", "two for each thread"], ["one", "only one"]], "two", (k) => { play.finish(); two = k === "two"; reset(); say = { now: two ? "Every thread has two magazines again." : "Now every thread has a single magazine. Try the difficult case again." }; draw(false); });
+    T.toggle("Magazines", [["two", "two per thread"], ["one", "one per thread"]], "two", (k) => { play.finish(); two = k === "two"; reset(); say = { now: two ? "Each thread now holds two magazines (active plus spare)." : "Each thread now has only a single magazine—try boundary thrashing again." }; draw(false); });
     reset();
-    say = { now: "Every thread keeps some free blocks in its magazines and only needs the lock when it goes to the common heap. (The colour of a block shows which core has its cache lines.)" };
+    say = { now: "Each thread caches free blocks in local magazines, acquiring the central lock only on bulk refills or flushes. Block colour indicates which core last touched its cache lines." };
     draw(true);
   });
 
@@ -403,7 +403,7 @@
     const W = 872, H = 498, S = 24, SPAN = 65536, X0 = 26, Y0 = 34, GX = 103.5, GY = 74, SW = 96, SH = 60, CX = 64, CY = 312, CW = 400, CH = 122, BX = 560, BY = 330, BW = 286;
     const SIZES = [64, 112, 256, 512, 1024, 2048, 4096, 8192], name = (b) => (b < 1024 ? `${b} bytes` : `${b / 1024} KB`);
     let size = 112, k = 10, cloud, order, last = -1;
-    const ui = frame(fig, { title: "Spans that could go back to the system" });
+    const ui = frame(fig, { title: "Span fragmentation under random frees" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const points = new Points(board, [X0, Y0, 8 * GX, 3 * GY], { palette: ["var(--vz-c5)", "color-mix(in srgb, var(--fg-faint) 34%, transparent)", "transparent"], size: 1, arc: 0 });
     // The slider is a scale for the blocks that are left: 100 %, 10 %, 1 % …
@@ -422,27 +422,27 @@
       for (let i = 0; i < n; i++) { const on = u[i] >= f; used += on; c[i] = on ? 0 : empty[Math.floor(i / per)] ? 2 : 1; }
       points.set({ x: cloud.x, y: cloud.y, c, size: cloud.dot }, { instant: true });
       range(S).forEach((s) => list.push({ k: `s${s}`, t: "area", x: X0 + (s % 8) * GX, y: Y0 + Math.floor(s / 8) * GY, w: SW, h: SH, r: 8, c: empty[s] ? "is-dash is-line" : "is-c5", o: empty[s] ? 0.6 : 1 }));
-      range(S).forEach((s) => { if (empty[s]) list.push({ k: `g${s}`, t: "text", x: X0 + (s % 8) * GX + SW / 2, y: Y0 + Math.floor(s / 8) * GY + SH / 2, s: "goes back", c: "is-ok", f: 12 }); });
-      list.push({ k: "n", t: "text", x: X0, y: Y0 - 18, s: `24 spans of 64 KB, each with ${comma(per)} blocks`, a: "start", c: "is-strong", f: 13 });
+      range(S).forEach((s) => { if (empty[s]) list.push({ k: `g${s}`, t: "text", x: X0 + (s % 8) * GX + SW / 2, y: Y0 + Math.floor(s / 8) * GY + SH / 2, s: "reclaimed", c: "is-ok", f: 12 }); });
+      list.push({ k: "n", t: "text", x: X0, y: Y0 - 18, s: `24 spans of 64 KB (${comma(per)} blocks each)`, a: "start", c: "is-strong", f: 13 });
       // The probability that a span is empty, for all sizes. The scale is the one of the slider.
       const X = (v) => CX + (v / 40) * CW, Y = (p) => CY + CH - p * CH, at = (v, b) => (1 - 10 ** (-v / 10)) ** Math.floor(SPAN / b);
       [0, 0.5, 1].forEach((p) => list.push({ k: `gy${p}`, t: "line", x: CX, y: Y(p), x2: CX + CW, y2: Y(p), c: p ? "is-hair is-grid" : "is-axis" }, { k: `ty${p}`, t: "text", x: CX - 9, y: Y(p), s: `${100 * p} %`, a: "end", c: "is-tick" }));
       [[0, "0 %"], [10, "90 %"], [20, "99 %"], [30, "99.9 %"], [40, "99.99 %"]].forEach(([v, s]) => list.push({ k: `tx${v}`, t: "text", x: X(v), y: CY + CH + 15, s, c: "is-tick" }));
-      list.push({ k: "cn", t: "text", x: CX, y: CY - 20, s: "the probability that a span is empty", a: "start", c: "is-strong", f: 12.5 }, { k: "cx", t: "text", x: CX + CW, y: CY + CH + 34, s: "blocks that the program has freed", a: "end", f: 12 });
+      list.push({ k: "cn", t: "text", x: CX, y: CY - 20, s: "probability a span is completely empty", a: "start", c: "is-strong", f: 12.5 }, { k: "cx", t: "text", x: CX + CW, y: CY + CH + 34, s: "fraction of blocks freed", a: "end", f: 12 });
       SIZES.forEach((b) => list.push(...curve(`q${b}`, range(41, (v) => [X(v), Y(at(v, b))]), b === size ? "is-cur is-bold" : "is-hair", { o: b === size ? 1 : 0.55, g: b === size ? 0.3 : 0 })));
       const p = at(k, size);
       list.push({ k: "vl", t: "line", x: X(k), y: Y(0), x2: X(k), y2: Y(p), c: "is-cur is-dash" }, { k: "pt", t: "dot", x: X(k), y: Y(p), r: 6.5, c: "is-cur is-f is-on", z: 0.8 });
       // What the program uses, and what stays.
-      const all = S * SPAN, bars = [["the program uses", used * size, "is-c5"], ["spans that have to stay", (S - gone) * SPAN, "is-c0"]];
+      const all = S * SPAN, bars = [["live payload", used * size, "is-c5"], ["retained spans", (S - gone) * SPAN, "is-c0"]];
       bars.forEach(([s, v, tone], i) => { const y = BY + i * 60; list.push({ k: `bn${i}`, t: "text", x: BX, y: y - 18, s, a: "start", c: "is-strong", f: 12.5 }, { k: `bv${i}`, t: "text", x: BX + BW, y: y - 18, s: `${comma(v / 1024)} KB`, a: "end", c: "is-num" }, { k: `bb${i}`, t: "area", x: BX, y: y - 6, w: BW, h: 18, r: 6, c: "is-soft" }, { k: `bf${i}`, t: "area", x: BX, y: y - 6, w: Math.max(1, (BW * v) / all), h: 18, r: 6, c: `${tone} bd-solid` }); });
       board.draw(list, instant);
       const kb = p > 0.001 ? `${(100 * p).toFixed(p > 0.1 ? 0 : 1)} %` : p === 0 ? "0 %" : "almost 0 %";
-      ui.setCaption(k === 0 ? `The program uses all of its blocks of ${name(size)}. Let it free some of them, at random places.` : `The program has freed ${percent(f)} of its blocks, and ${gone === 0 ? "**none of the 24 spans** is empty" : gone === S ? "**all of the spans** are empty" : `**${gone} of the 24 spans** ${gone === 1 ? "is" : "are"} empty`}. For this, all ${comma(per)} blocks of a span must be free, which has a probability of ${kb}.`);
+      ui.setCaption(k === 0 ? `All ${name(size)} blocks are currently live. Drag the slider to free random blocks.` : `With ${percent(f)} of blocks freed, ${gone === 0 ? "**none of the 24 spans** is empty" : gone === S ? "**all 24 spans** are empty" : `**${gone} of the 24 spans** ${gone === 1 ? "is" : "are"} empty`}. Reclaiming a span requires all ${comma(per)} blocks inside it to be free simultaneously—probability ${kb}.`);
       last = gone;
     }
     const T = tools(ui);
-    const S1 = T.slider("The program frees", { min: 0, max: 40, value: k, format: () => percent(share()) }, (v) => { k = v; S1.input.nextSibling.textContent = percent(share()); draw(false); });
-    T.slider("Size of the blocks", { min: 0, max: SIZES.length - 1, value: SIZES.indexOf(size), format: (i) => name(SIZES[i]) }, (i) => { size = SIZES[i]; make(); draw(false); });
+    const S1 = T.slider("Blocks freed", { min: 0, max: 40, value: k, format: () => percent(share()) }, (v) => { k = v; S1.input.nextSibling.textContent = percent(share()); draw(false); });
+    T.slider("Block size", { min: 0, max: SIZES.length - 1, value: SIZES.indexOf(size), format: (i) => name(SIZES[i]) }, (i) => { size = SIZES[i]; make(); draw(false); });
     make();
     draw(true);
   });
@@ -454,7 +454,7 @@
     const rand = rng(4), PEAK = { 3: 60, 5: 100, 9: 38, 13: 74, 14: 30, 21: 88, 27: 26, 33: 52, 34: 20, 41: 34, 50: 44, 55: 16 };
     const count = range(N, (i) => (PEAK[i] || 0) + Math.round(rand() * 7 * Math.exp(-i / 60)) + 1);
     let lines = [8, 16, 32, 55], best = false, held = null;
-    const ui = frame(fig, { title: "Size classes for one program" });
+    const ui = frame(fig, { title: "Optimising allocator size classes" });
     const board = new Board(ui, W, H, { min: 740 });
     const X = (i) => X0 + (i + 0.5) * BW, name = (i) => comma((i + 1) * UNIT), up = (i) => lines.find((l) => l >= i);
     const asked = count.reduce((a, c, i) => a + c * (i + 1), 0);
@@ -475,7 +475,7 @@
     }
     function draw(instant) {
       const list = [], total = cost(lines), waste = 1 - asked / total;
-      list.push({ k: "yn", t: "text", x: X0, y: 20, s: "how often the program asks for each size", a: "start", c: "is-strong", f: 13 }, { k: "ax", t: "line", x: X0 - 4, y: YB, x2: X0 + N * BW + 4, y2: YB, c: "is-axis" });
+      list.push({ k: "yn", t: "text", x: X0, y: 20, s: "allocation-size frequency histogram", a: "start", c: "is-strong", f: 13 }, { k: "ax", t: "line", x: X0 - 4, y: YB, x2: X0 + N * BW + 4, y2: YB, c: "is-axis" });
       // Each bar throws a shadow up to its class: the width is the waste of one block, and the height is the number of blocks.
       count.forEach((c, i) => { const h = c * TALL / 104, l = up(i); if (l > i) list.push({ k: `w${i}`, t: "area", x: X(i) + BW / 2 - 2, y: YB - h, w: (l - i) * BW, h, r: 2, c: "is-bad bd-solid", o: PEAK[i] ? 0.24 : 0.12, g: 0 }); });
       count.forEach((c, i) => { const h = c * TALL / 104; list.push({ k: `b${i}`, t: "cell", x: X(i), y: YB - h / 2, w: BW - 4, h, r: 2.5, c: `${lines.includes(i) ? "is-ok" : "is-c5"} is-f is-thin bd-flat` }); });
@@ -483,21 +483,21 @@
         const x = X(l) + BW / 2 - 1, end = l === N - 1;
         list.push({ k: `l${j}`, t: "line", x, y: 36, x2: x, y2: YB + 8, c: `is-cur is-bold`, g: held === j ? 0.8 : 0.2 }, { k: `h${j}`, t: "cell", x, y: YB + 18, w: 40, h: 22, r: 11, s: name(l), f: 11, c: `is-mono is-cur ${end ? "" : "is-grab"} ${held === j ? "is-f is-on" : ""}`, z: 0.7, g: held === j ? 1 : 0 });
       });
-      list.push({ k: "gn", t: "text", x: GX - 14, y: GY, s: "all blocks", a: "end", c: "is-strong", f: 13 }, { k: "gu", t: "area", x: GX, y: GY - 13, w: GW * (1 - waste), h: 26, r: 5, c: "is-c5 bd-solid" }, { k: "gw", t: "area", x: GX + GW * (1 - waste), y: GY - 13, w: Math.max(1, GW * waste), h: 26, r: 5, c: "is-bad bd-solid" });
+      list.push({ k: "gn", t: "text", x: GX - 14, y: GY, s: "total allocated", a: "end", c: "is-strong", f: 13 }, { k: "gu", t: "area", x: GX, y: GY - 13, w: GW * (1 - waste), h: 26, r: 5, c: "is-c5 bd-solid" }, { k: "gw", t: "area", x: GX + GW * (1 - waste), y: GY - 13, w: Math.max(1, GW * waste), h: 26, r: 5, c: "is-bad bd-solid" });
       list.push({ k: "g1", t: "text", x: GX, y: GY + 26, s: "used", a: "start", c: "is-c5" }, { k: "g2", t: "text", x: GX + GW + 14, y: GY, s: `${(100 * waste).toFixed(1)} % waste`, a: "start", c: "is-bad is-strong", f: 14 });
       board.draw(list, instant);
-      ui.setCaption(best ? `These are the **best ${lines.length} classes** for this program, with a waste of ${(100 * waste).toFixed(1)} %. ${lines.every((l) => PEAK[l]) ? "All of them are" : plural(lines.filter((l) => PEAK[l]).length, "class is", "classes are")} right at one of the high bars, where a large number of blocks waste nothing.` : `A block has the size of the next line on the right, and the red part is wasted. With these ${lines.length} classes, the waste is **${(100 * waste).toFixed(1)} %**. You can move the lines.`);
+      ui.setCaption(best ? `These are the **optimal ${lines.length} size classes** for this workload, cutting internal fragmentation to ${(100 * waste).toFixed(1)} %. ${lines.every((l) => PEAK[l]) ? "Every class aligns" : plural(lines.filter((l) => PEAK[l]).length, "class aligns", "classes align")} with a frequency peak, wasting zero bytes on those allocations.` : `Each allocation rounds up to the next blue cutoff on the right; the red shadow shows internal waste—currently **${(100 * waste).toFixed(1)} %** across ${lines.length} size classes. Drag the cutoffs to adjust.`);
     }
     const T = tools(ui);
-    T.button("Find the best places", () => { lines = dynamic(lines.length); best = true; draw(false); }, "is-primary");
-    T.button("Add a class", () => {
+    T.button("Optimise classes", () => { lines = dynamic(lines.length); best = true; draw(false); }, "is-primary");
+    T.button("Add class", () => {
       if (lines.length === 12) return;
       // It goes into the middle of the widest gap.
       const gaps = lines.map((l, j) => [l - (j ? lines[j - 1] : -1), j]).sort((a, b) => b[0] - a[0]), [g, j] = gaps[0];
       if (g < 2) return;
       lines.splice(j, 0, lines[j] - Math.floor(g / 2)); best = false; draw(false);
     });
-    T.button("Remove a class", () => { if (lines.length === 1) return; lines.splice(Math.floor((lines.length - 1) / 2), 1); best = false; draw(false); });
+    T.button("Remove class", () => { if (lines.length === 1) return; lines.splice(Math.floor((lines.length - 1) / 2), 1); best = false; draw(false); });
     board.drag((key, x, _, phase) => {
       const j = +key.slice(1);
       held = phase === "end" ? null : j; best = false;
@@ -511,9 +511,9 @@
   /* ============================================ which version survives? */
   register("page-cache", (fig) => {
     const W = 860, H = 392, X = [20, 236, 452, 668], BW = 172, Y0 = 48, RH = 48, NAME = ["A", "B", "C", "D"], TONE = ["is-c5", "is-c3", "is-c2", "is-c6", "is-c1", "is-c0"], TURN = [0, 2, 1, 3];
-    const PLACE = ["the program", "the page cache", "the cache of the SSD", "the flash"];
+    const PLACE = ["application", "OS page cache", "SSD DRAM cache", "flash storage"];
     let prog, cache, ssd, flash, newest, turn = 0, lostAll = 0, direct = false, dead, waits, say;
-    const ui = frame(fig, { title: "Four places for a page" });
+    const ui = frame(fig, { title: "Write durability: page cache to flash" });
     const board = new Board(ui, W, H, { min: 760 });
     const show = facts(ui.stage);
     function reset() { prog = [1, 1, 1, 1]; cache = range(4, () => ({ v: 1, dirty: false })); ssd = [0, 0, 0, 0]; flash = [1, 1, 1, 1]; newest = 1; dead = []; waits = false; }
@@ -525,10 +525,10 @@
         list.push({ k: `n${b}`, t: "text", x: X[b] + 2, y: Y0 - 18, s: n, a: "start", c: off ? "is-bad is-strong" : "is-strong", f: 13.5 }, { k: `a${b}`, t: "area", x: X[b], y: Y0, w: BW, h: 4 * RH + 20, r: 14, c: off ? "is-bad is-dash" : b === 3 ? "is-ok" : b === 0 && waits ? "is-cur" : "", o: direct && b === 1 ? 0.4 : 1 });
         range(4).forEach((r) => list.push({ k: `s${b}-${r}`, t: "cell", x: X[b] + BW / 2, y: yOf(r), w: 150, h: 37, r: 8, c: "is-slot bd-flat", o: off ? 0.15 : 1 }));
       });
-      if (waits) list.push({ k: "wait", t: "text", x: X[0] + BW - 10, y: Y0 - 18, s: "waits", a: "end", c: "is-cur is-strong" });
-      dead.forEach((b) => list.push({ k: `x${b}`, t: "text", x: X[b] + BW / 2, y: Y0 + 2 * RH + 10, s: b === 0 && dead.length === 1 ? "crashed" : "no power", c: "is-bad is-strong", f: 15 }));
+      if (waits) list.push({ k: "wait", t: "text", x: X[0] + BW - 10, y: Y0 - 18, s: "blocked", a: "end", c: "is-cur is-strong" });
+      dead.forEach((b) => list.push({ k: `x${b}`, t: "text", x: X[b] + BW / 2, y: Y0 + 2 * RH + 10, s: b === 0 && dead.length === 1 ? "crashed" : "power lost", c: "is-bad is-strong", f: 15 }));
       range(4).forEach((r) => {
-        const cell = (b, v, start, more = "") => list.push({ k: `p${b}-${r}-${v}`, t: "cell", x: X[b] + BW / 2, y: yOf(r), w: 148, h: 35, r: 8, s: `${NAME[r]}, version ${v}${b === 1 && cache[r].dirty ? ", dirty" : ""}`, f: 12.5, c: `${TONE[(v - 1) % 6]} ${more}`, ...(start != null ? { start: [start + BW / 2, yOf(r)], hop: 14 } : {}), g: more ? 0.6 : 0, z: 0.5 });
+        const cell = (b, v, start, more = "") => list.push({ k: `p${b}-${r}-${v}`, t: "cell", x: X[b] + BW / 2, y: yOf(r), w: 148, h: 35, r: 8, s: `${NAME[r]}, v${v}${b === 1 && cache[r].dirty ? " (dirty)" : ""}`, f: 12.5, c: `${TONE[(v - 1) % 6]} ${more}`, ...(start != null ? { start: [start + BW / 2, yOf(r)], hop: 14 } : {}), g: more ? 0.6 : 0, z: 0.5 });
         if (prog[r]) cell(0, prog[r], prog[r] === newest || !cache[r] ? null : X[1]);
         if (cache[r]) { cell(1, cache[r].v, cache[r].dirty ? from.cache : X[3], cache[r].dirty ? "is-thick" : ""); }
         if (ssd[r]) cell(2, ssd[r], from.ssd);
@@ -539,11 +539,11 @@
       if (direct) list.push({ k: "over", t: "line", x: X[0] + BW - 20, y: Y0 + 4 * RH + 24, x2: X[2] + 20, y2: Y0 + 4 * RH + 24, q: [(X[0] + BW + X[2]) / 2, Y0 + 4 * RH + 62], c: "is-cur is-bold", head: 9 }, { k: "overt", t: "text", x: X[1] + BW / 2, y: Y0 + 4 * RH + 58, s: "O_DIRECT", c: "is-cur is-code" });
       else { arrow("w1", 0, 1); arrow("w2", 1, 2); }
       arrow("w3", 2, 3);
-      if (!direct) list.push(...bracket("k1", X[0] + 4, X[0] + BW - 4, Y0 + 4 * RH + 36, "lost if the program crashes", { up: false, c: "is-bad", f: 12 }));
-      list.push(...bracket("k2", X[0] + 4, X[2] + BW - 4, Y0 + 4 * RH + 82, "lost if the power fails", { up: false, c: "is-bad", f: 12 }), ...bracket("k3", X[3] + 4, X[3] + BW - 4, Y0 + 4 * RH + 82, "safe", { up: false, c: "is-ok", f: 12 }));
+      if (!direct) list.push(...bracket("k1", X[0] + 4, X[0] + BW - 4, Y0 + 4 * RH + 36, "lost on process crash", { up: false, c: "is-bad", f: 12 }));
+      list.push(...bracket("k2", X[0] + 4, X[2] + BW - 4, Y0 + 4 * RH + 82, "lost on power failure", { up: false, c: "is-bad", f: 12 }), ...bracket("k3", X[3] + 4, X[3] + BW - 4, Y0 + 4 * RH + 82, "durable", { up: false, c: "is-ok", f: 12 }));
       board.draw(list, instant);
       const open = range(4).filter((r) => prog[r] > flash[r]).length;
-      show([["versions that are not in the flash yet", open, open ? "is-c0" : "is-ok"], ["lost versions", lostAll, lostAll ? "is-bad" : ""]]);
+      show([["undurable pages", open, open ? "is-c0" : "is-ok"], ["lost updates", lostAll, lostAll ? "is-bad" : ""]]);
       ui.setCaption(say);
     }
     const play = script(draw);
@@ -559,21 +559,21 @@
       const r = TURN[turn++ % 4];
       play.run([() => {
         prog[r] = ++newest;
-        say = direct ? `The program changes page ${NAME[r]}. Now, \`write\` returns when the SSD has the page, but this page may still be in the **cache of the SSD** rather than in the flash.`
-          : `The program changes page ${NAME[r]}, and \`write\` **returns immediately**. The kernel has only copied the page into the page cache, and the SSD hasn't seen it yet.`;
+        say = direct ? `The process updates page ${NAME[r]}. Under \`O_DIRECT\`, \`write\` returns once the SSD receives the page, though it may still sit in volatile **SSD DRAM cache** rather than flash.`
+          : `The process updates page ${NAME[r]} and \`write\` **returns immediately**: the kernel merely copies the page into its dirty page cache, unseen by the SSD.`;
       }, () => {
         if (direct) { cache[r] = null; if (ssd[r]) flash[r] = ssd[r]; ssd[r] = prog[r]; } else cache[r] = { v: prog[r], dirty: true };
       }], 750);
     }, "is-primary");
-    T.button("30 seconds later", () => {
+    T.button("30 s later", () => {
       alive();
       const dirty = range(4).filter((r) => cache[r] && cache[r].dirty), old = range(4).filter((r) => ssd[r]);
-      if (!dirty.length && !old.length) { say = "There's no dirty page, and nothing happens. Write a page first."; draw(false); return; }
-      play.run([() => { old.forEach((r) => { flash[r] = ssd[r]; ssd[r] = 0; }); dirty.forEach((r) => { ssd[r] = cache[r].v; cache[r].dirty = false; }); say = `${dirty.length ? "The kernel **writes the dirty pages** to the SSD, which first puts them into its own cache." : ""}${old.length ? `${dirty.length ? " What was there before is in the flash by now." : "In the meantime, the SSD has **written its cache** to the flash."}` : ""}`; }], 100);
+      if (!dirty.length && !old.length) { say = "No dirty or buffered pages to flush—write a page first."; draw(false); return; }
+      play.run([() => { old.forEach((r) => { flash[r] = ssd[r]; ssd[r] = 0; }); dirty.forEach((r) => { ssd[r] = cache[r].v; cache[r].dirty = false; }); say = `${dirty.length ? "The kernel **flushes dirty pages** to the SSD, which buffers them in its volatile cache." : ""}${old.length ? `${dirty.length ? " Previously buffered pages have reached flash by now." : "Meanwhile, the SSD has **flushed its cache** down to flash."}` : ""}`; }], 100);
     });
     T.button("fdatasync", () => {
       alive();
-      play.run([() => { waits = true; say = "The program **must wait**. The kernel writes the dirty pages to the SSD, and then tells the SSD to empty its cache."; range(4).forEach((r) => { if (cache[r] && cache[r].dirty) { if (ssd[r]) flash[r] = ssd[r]; ssd[r] = cache[r].v; cache[r].dirty = false; } }); }, () => { range(4).forEach((r) => { if (ssd[r]) { flash[r] = ssd[r]; ssd[r] = 0; } }); }, () => { waits = false; say = "Everything is **in the flash** now, and `fdatasync` returns. From now on, no crash can delete these versions."; }], 1900);
+      play.run([() => { waits = true; say = "The process **blocks** while the kernel flushes dirty pages to the SSD and issues a cache-flush command."; range(4).forEach((r) => { if (cache[r] && cache[r].dirty) { if (ssd[r]) flash[r] = ssd[r]; ssd[r] = cache[r].v; cache[r].dirty = false; } }); }, () => { range(4).forEach((r) => { if (ssd[r]) { flash[r] = ssd[r]; ssd[r] = 0; } }); }, () => { waits = false; say = "Every update is now **durable in flash**, and `fdatasync` returns. Neither a process crash nor power loss can undo these versions."; }], 1900);
     });
     const fail = (boxes, text) => {
       alive();
@@ -582,14 +582,14 @@
         restart();
         const lost = range(4).filter((r) => prog[r] < before[r]);
         lostAll += lost.length;
-        say = `The program starts again and reads its pages ${boxes.length > 1 ? "from the flash" : direct ? "from the SSD" : "from the page cache, which belongs to the kernel"}. ${lost.length ? `**${lost.length === 1 ? `Page ${NAME[lost[0]]} is` : `${lost.map((r) => NAME[r]).join(" and ").replace(/ and (?=.* and )/g, ", ")} are`} old now**: ${lost.map((r) => `${NAME[r]} has version ${prog[r]} rather than ${before[r]}`).join(", ")}.` : "**No version is lost.**"}`;
+        say = `The process restarts and reads its pages ${boxes.length > 1 ? "from flash" : direct ? "from the SSD" : "from the kernel's page cache"}. ${lost.length ? `**${lost.length === 1 ? `Page ${NAME[lost[0]]} rolled back` : `Pages ${lost.map((r) => NAME[r]).join(" and ").replace(/ and (?=.* and )/g, ", ")} rolled back`}**: ${lost.map((r) => `${NAME[r]} is at v${prog[r]} instead of v${before[r]}`).join(", ")}.` : "**No updates were lost.**"}`;
       }], 2800);
     };
-    T.button("The program crashes", () => fail([0], "The program **crashes**, and its own memory is gone."));
-    T.button("The power fails", () => fail([0, 1, 2], "The **power fails**, and everything except the flash is gone."));
-    T.toggle("Direct I/O", [[0, "off"], [1, "on"]], 0, (v) => { alive(); direct = !!v; range(4).forEach((r) => { if (cache[r] && cache[r].dirty) ssd[r] = cache[r].v; }); cache = direct ? [null, null, null, null] : range(4, (r) => ({ v: ssd[r] || flash[r], dirty: false })); say = direct ? "With `O_DIRECT`, the page cache isn't used at all. The SSD takes the bytes **directly from the memory** of the program." : "The program uses the page cache again."; draw(false); });
+    T.button("Process crash", () => fail([0], "The process **crashes**, wiping its user-space memory."));
+    T.button("Power failure", () => fail([0, 1, 2], "**Power fails**, wiping all volatile memory (RAM and SSD cache) and leaving only flash."));
+    T.toggle("Direct I/O", [[0, "off"], [1, "on"]], 0, (v) => { alive(); direct = !!v; range(4).forEach((r) => { if (cache[r] && cache[r].dirty) ssd[r] = cache[r].v; }); cache = direct ? [null, null, null, null] : range(4, (r) => ({ v: ssd[r] || flash[r], dirty: false })); say = direct ? "With `O_DIRECT`, writes bypass the OS page cache and transfer **directly from user memory** to the SSD." : "Writes return to going through the OS page cache."; draw(false); });
     reset();
-    say = "The program works with four pages, which are all in the flash. Write a few new versions, and then let the program crash or the power fail.";
+    say = "Four pages start cleanly persisted in flash. Issue some writes, then trigger a process crash or power failure to see what survives.";
     draw(true);
   });
 
@@ -597,7 +597,7 @@
   register("group-commit", (fig) => {
     const W = 872, H = 424, T = 24, X0 = 92, TW = 760, Y0 = 34, RH = 296, YS = 356;
     let n = 16, sync = 2, mode = "group", film;
-    const ui = frame(fig, { title: "One sync for many records" });
+    const ui = frame(fig, { title: "Group commit: batching fsyncs" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const X = (t) => X0 + (t / T) * TW;
@@ -640,27 +640,27 @@
       list.push({ k: "now", t: "line", x: X(now), y: Y0 - 8, x2: X(now), y2: YS + 20, c: "is-cur is-bold", ...glide });
       board.draw(list, instant);
       const safe = film.records.filter((r) => r.end != null && r.end <= now), done = film.syncs.filter((q) => q.end <= now), wait = safe.length ? safe.reduce((a, r) => a + r.end - r.add, 0) / safe.length : 0;
-      show([["records that are safe", safe.length], ["syncs", done.length], ["records for each sync", done.length ? (safe.length / done.length).toFixed(1) : "–", mode === "group" && done.length > 2 ? "is-ok" : ""], ["average wait", safe.length ? `${wait.toFixed(1)} ms` : "–", mode === "group" || !safe.length ? "" : "is-bad"]]);
+      show([["durable records", safe.length], ["syncs", done.length], ["records / sync", done.length ? (safe.length / done.length).toFixed(1) : "–", mode === "group" && done.length > 2 ? "is-ok" : ""], ["mean latency", safe.length ? `${wait.toFixed(1)} ms` : "–", mode === "group" || !safe.length ? "" : "is-bad"]]);
       // The mean over all pairs of a small and a large group.
       ui.setCaption(say(now));
     }
     function say(f) {
       const k = film.syncs.filter((q) => q.end <= f).length, even = film.syncs.slice(0, film.syncs.length & ~1), pairs = Math.round(even.reduce((a, q) => a + q.n, 0) / Math.max(1, even.length));
-      if (!f) return `${n === 1 ? "One thread writes" : `${n} threads write`} to the same log, and a sync takes ${sync} ms. (This is a model, and you can change both numbers.)`;
-      if (n === 1) return mode === "one" ? "With a single thread, there's never a second record that could wait." : "With a single thread, every group consists of one record, and group commit is no help at all.";
-      if (mode === "one") return "Every record has **its own sync**, and the others must wait for their turn. The thin bars show how long a record waits, and the thick ones show its sync.";
-      return k === 0 ? "The first leader only writes **its own record**. While it waits for the disk, the other threads add theirs."
-        : k < 3 ? `The second group contains **${plural(film.syncs[1] ? film.syncs[1].n : 0, "record")}**, which arrived while the first leader was waiting for the disk.`
-        : `**Two groups take turns**: while one of them waits for its sync, the other one collects. With ${n} threads, a sync therefore covers about ${plural(pairs, "record")} rather than ${n}.`;
+      if (!f) return `${n === 1 ? "One thread appends" : `${n} threads append`} to the same write-ahead log, with each sync taking ${sync} ms. (Simulation model—adjust either parameter below.)`;
+      if (n === 1) return mode === "one" ? "With a single thread, no second record can arrive while a sync runs." : "With a single thread, every batch contains just one record, so group commit offers no benefit.";
+      if (mode === "one") return "Every record triggers **its own sync** while other threads queue up. Thin bars show queueing wait; thick bars show the active sync.";
+      return k === 0 ? "The first leader flushes only **its own record**. While it waits on the disk, other threads enqueue theirs."
+        : k < 3 ? `The second batch commits **${plural(film.syncs[1] ? film.syncs[1].n : 0, "record")}** that accumulated while the first sync was in flight.`
+        : `**Two cohorts alternate**: while one syncs to disk, the other gathers incoming writes. With ${n} threads, each sync commits roughly ${plural(pairs, "record")} rather than ${n}.`;
     }
     let player = null;
     film = simulate();
     player = new Player(fig, { frames: range(T + 1), interval: 340, say, apply: draw });
     const again = () => { film = simulate(); player.go(0); player.play(); };
     const tool = tools(ui);
-    tool.toggle("Each sync is for", [["group", "all records that wait"], ["one", "one record"]], mode, (m) => { mode = m; again(); });
+    tool.toggle("Sync scope", [["group", "all waiting records"], ["one", "one record"]], mode, (m) => { mode = m; again(); });
     tool.slider("Threads", { min: 1, max: 16, value: n }, (v) => { n = v; film = simulate(); player.pause(); if (player.i < T) player.go(T); else draw(T, T, false); });
-    tool.slider("A sync takes", { min: 0.5, max: 5, step: 0.5, value: sync, format: (v) => `${v} ms` }, (v) => { sync = v; film = simulate(); player.pause(); if (player.i < T) player.go(T); else draw(T, T, false); });
+    tool.slider("Sync latency", { min: 0.5, max: 5, step: 0.5, value: sync, format: (v) => `${v} ms` }, (v) => { sync = v; film = simulate(); player.pause(); if (player.i < T) player.go(T); else draw(T, T, false); });
     player.playWhenVisible();
   });
 
@@ -670,7 +670,7 @@
     const CURVE = null;
     const W = 872, H = 452, CHIPS = 16, READ = 60, REST = 12, STEP = 12, FILM = 40, DEPTH = range(9, (i) => 2 ** i), Y0 = 50, RH = 23.4, XC = 418, GX = 548, GW = 292, GH = 128, GY = [54, 262];
     let level = 0, film;
-    const ui = frame(fig, { title: "Reads in flight and busy chips" });
+    const ui = frame(fig, { title: "SSD queue depth: throughput vs latency" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     /* The model of an SSD: a read needs one chip for 60 µs, and 12 µs for everything else. As soon as a
        read is done, the program starts the next one, so the number of reads in flight stays the same. */
@@ -692,7 +692,7 @@
     const thousands = (v) => `${comma(v / 1000)}k`;
     function draw(shot, i, instant) {
       const list = [], depth = DEPTH[level], live = !instant && player && player.playing, glide = live ? { time: 0.2, ease: "lin" } : {};
-      list.push({ k: "n0", t: "text", x: 26, y: 18, s: "the program", a: "start", c: "is-strong", f: 13 }, { k: "n1", t: "text", x: XC - 34, y: 18, s: "reads that wait", a: "end", c: "", f: 12.5 }, { k: "n2", t: "text", x: XC, y: 18, s: "16 chips", c: "is-strong", f: 13 });
+      list.push({ k: "n0", t: "text", x: 26, y: 18, s: "host", a: "start", c: "is-strong", f: 13 }, { k: "n1", t: "text", x: XC - 34, y: 18, s: "queued reads", a: "end", c: "", f: 12.5 }, { k: "n2", t: "text", x: XC, y: 18, s: "16 flash chips", c: "is-strong", f: 13 });
       list.push({ k: "prog", t: "area", x: 24, y: Y0 - 14, w: 42, h: CHIPS * RH + 4, r: 12, c: "is-c5" });
       const wait = range(CHIPS, () => []), busy = new Array(CHIPS).fill(null), way = [];
       shot.reads.forEach((r) => { if (shot.t < r.arrive || shot.t >= r.end) way.push(r); else if (shot.t < r.begin) wait[r.chip].push(r); else busy[r.chip] = r; });
@@ -707,9 +707,9 @@
       // The two curves.
       const now = curveOf[level], top = Math.max(...curveOf.map((q) => q[1])), long = Math.max(...curveOf.map((q) => q[2]));
       const nice = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 3, 5, 10].map((m) => m * p).find((m) => m >= v); };
-      const ax = [{ k: "a", ys: [0, nice(top)], f: thousands, name: "reads per second", c: "is-c5", v: 1 }, { k: "b", ys: [0, nice(long)], f: (v) => (v ? `${comma(v)} µs` : "0"), name: "the average time of a read", c: "is-c0", v: 2 }];
+      const ax = [{ k: "a", ys: [0, nice(top)], f: thousands, name: "reads per second", c: "is-c5", v: 1 }, { k: "b", ys: [0, nice(long)], f: (v) => (v ? `${comma(v)} µs` : "0"), name: "mean read latency", c: "is-c0", v: 2 }];
       ax.forEach((q, r) => {
-        const g = chart({ k: q.k, x: GX, y: GY[r], w: GW, h: GH, xs: [1, 256], ys: q.ys, logx: true, xt: [1, 4, 16, 64, 256], yt: [q.ys[1] / 2, q.ys[1]], yf: q.f, xname: r ? "reads in flight (queue depth)" : "" });
+        const g = chart({ k: q.k, x: GX, y: GY[r], w: GW, h: GH, xs: [1, 256], ys: q.ys, logx: true, xt: [1, 4, 16, 64, 256], yt: [q.ys[1] / 2, q.ys[1]], yf: q.f, xname: r ? "queue depth (reads in flight)" : "" });
         list.push(...g.shapes, { k: `gn${r}`, t: "text", x: GX, y: GY[r] - 20, s: q.name, a: "start", c: `${q.c} is-strong`, f: 13 });
         list.push(...curve(`k${r}`, curveOf.map((p) => [g.X(p[0]), g.Y(p[q.v])]), `${q.c} is-bold`, { g: 0.15 }));
         list.push({ k: `v${r}`, t: "line", x: g.X(depth), y: GY[r] + GH, x2: g.X(depth), y2: g.Y(now[q.v]), c: `${q.c} is-dash` }, { k: `p${r}`, t: "dot", x: g.X(depth), y: g.Y(now[q.v]), r: 7, c: `${q.c} is-f is-on`, z: 0.8 });
@@ -722,16 +722,16 @@
     // One caption for the whole film, with the mean number of chips that work.
     function say() {
       const depth = DEPTH[level], work = Math.round(film.reduce((a, s) => a + s.reads.filter((r) => s.t >= r.begin && s.t < r.end).length, 0) / film.length);
-      return level === 0 ? "With a single read in flight, **only one chip works**, and the other 15 have nothing to do. (This is a model, in which a read keeps a chip busy for 60 µs.)"
-        : level < 4 ? `With ${depth} reads in flight, about **${work} of the 16 chips** are busy. We get more reads per second, and a read takes ${curveOf[level][2] < 1.25 * curveOf[0][2] ? "hardly any longer than alone" : "a bit longer than alone"}.`
-        : level < 6 ? `About **${work} of the 16 chips** are busy now. Some reads want a chip that is already working and must wait, but all in all we get more of them.`
-        : `${work === CHIPS ? "**All of the chips** are busy" : `About **${work} of the 16 chips** are busy`}, and more reads in flight hardly help. They only wait longer in front of the chips.`;
+      return level === 0 ? "At queue depth 1, **only one chip is active** while 15 sit idle. (Simulation model: each read occupies one flash chip for 60 µs.)"
+        : level < 4 ? `With ${depth} reads in flight, roughly **${work} of 16 chips** stay busy: throughput climbs sharply, while per-read latency increases ${curveOf[level][2] < 1.25 * curveOf[0][2] ? "barely at all" : "only modestly"}.`
+        : level < 6 ? `Roughly **${work} of 16 chips** are busy. Some reads now queue behind an active chip, yet aggregate throughput still rises.`
+        : `${work === CHIPS ? "**All 16 chips** are saturated" : `Roughly **${work} of 16 chips** are busy`}, so pushing queue depth higher barely improves throughput—extra requests just sit longer in queues.`;
     }
     let player = null;
     const film0 = () => { film = simulate(DEPTH[level], 700 + 30 * DEPTH[level], FILM).shots; };
     film0();
     player = new Player(fig, { frames: film, interval: 230, say, apply: draw });
-    tools(ui).slider("Reads in flight", { min: 0, max: 8, value: 0, format: (i) => String(2 ** i) }, (v) => { level = v; film0(); player.setFrames(film); player.play(); });
+    tools(ui).slider("Queue depth", { min: 0, max: 8, value: 0, format: (i) => String(2 ** i) }, (v) => { level = v; film0(); player.setFrames(film); player.play(); });
     player.playWhenVisible();
   });
 
@@ -741,38 +741,38 @@
     // What is left in the rings from the last round. The positions never go back: place = position % 8.
     const OLD = ["page 40", "page 41", "page 8", "page 22", "page 9", "page 40", "page 17", "page 30"], WANT = [7, 3, 12];
     let early = false;
-    const ui = frame(fig, { title: "The two queues of io_uring" });
+    const ui = frame(fig, { title: "io_uring submission and completion rings" });
     const board = new Board(ui, W, H, { min: 760 });
     const base = { sh: 13, st: 13, ch: 13, ct: 13, sq: OLD.map((s) => ({ s, old: true })), cq: range(N, () => ({ s: "old", old: true })), ssd: [], buf: [null, null, null], act: null };
     function frames() {
       const list = [], push = (more) => list.push({ ...(list[list.length - 1] || base), act: null, ...more }), sq = (n) => range(N, (i) => { const j = WANT.findIndex((_, q) => (13 + q) % N === i); return j >= 0 && j < n ? { s: `page ${WANT[j]}`, id: j } : base.sq[i]; });
       const cq = (ids) => range(N, (i) => { const j = ids.findIndex((_, q) => (13 + q) % N === i); return j >= 0 ? { s: `read ${ids[j]}`, id: ids[j] } : base.cq[i]; });
-      push({ say: "Both queues are ring buffers with 8 places. The program moves the two blue positions, and the kernel moves the two orange ones. (The pale entries are old ones from the last round.)" });
+      push({ say: "Both queues are 8-slot ring buffers. User space advances the blue indices; the kernel advances the orange ones. (Faded slots hold stale entries from the previous wrap.)" });
       if (!early) {
-        push({ sq: sq(1), act: "write", say: "The program writes an entry for page 7 into the place at the tail, which is 13 mod 8 = 5. The kernel **doesn't know** about it yet." });
-        push({ sq: sq(3), act: "write", say: "Two more entries follow, for the pages 3 and 12." });
-        push({ st: 16, act: "st", say: "Only now does the program **move the tail**, once for all three entries. This store has the order `release`, so whoever sees the new tail sees the entries as well." });
-        push({ act: "enter", say: "A **single system call** tells the kernel that there are three new entries. The same call can also wait for the first result." });
-        push({ sh: 16, ssd: [0, 1, 2], act: "sh", say: "The kernel takes all entries between the head and the tail. Moving the head **frees these places** for the program, and the SSD now reads three pages at once." });
-        push({ ssd: [0, 2], buf: [null, 1, null], cq: cq([1]), act: "result", say: "Page 3 is the **first to arrive**. The SSD has written it directly into the buffer of the program, and the kernel adds the result to the completion queue, with the number of the read." });
-        push({ ct: 14, act: "ct", say: "The kernel moves the tail of the completion queue, and the program can **see the result**." });
-        push({ ch: 14, act: "ch", say: "The program takes the result and moves the head, which requires **no system call**. From now on, the buffer belongs to the program again." });
-        push({ ssd: [], buf: [0, 1, 2], cq: cq([1, 2, 0]), ct: 16, act: "ct", say: "The other two pages arrive later, and not in the order in which we asked for them. Their **numbers** tell us which read is which." });
-        push({ ch: 16, act: "ch", say: "The program takes both results. All three reads are done, and they required only **one system call**." });
+        push({ sq: sq(1), act: "write", say: "The program writes a request for page 7 into the tail slot (13 mod 8 = 5). The kernel **cannot see it** yet." });
+        push({ sq: sq(3), act: "write", say: "Two more entries follow, requesting pages 3 and 12." });
+        push({ st: 16, act: "st", say: "Only now does the program **advance the SQ tail** once for all three entries, using `release` ordering so any observer of the new tail also sees the entries." });
+        push({ act: "enter", say: "A **single syscall** notifies the kernel of all three submissions—and can wait for the first completion." });
+        push({ sh: 16, ssd: [0, 1, 2], act: "sh", say: "The kernel consumes all entries between head and tail, advancing the SQ head to **reclaim those slots** while dispatching all three reads to the SSD in parallel." });
+        push({ ssd: [0, 2], buf: [null, 1, null], cq: cq([1]), act: "result", say: "Page 3 **completes first**: the SSD writes it straight into the user buffer, and the kernel posts a completion entry tagged with the request ID." });
+        push({ ct: 14, act: "ct", say: "The kernel advances the CQ tail, making the completion **visible** to user space." });
+        push({ ch: 14, act: "ch", say: "User space reaps the completion and advances the CQ head with **no syscall**. Ownership of that buffer returns to the program." });
+        push({ ssd: [], buf: [0, 1, 2], cq: cq([1, 2, 0]), ct: 16, act: "ct", say: "The remaining two pages arrive out of order; their **request IDs** identify which read completed." });
+        push({ ch: 16, act: "ch", say: "User space reaps both completions. All three reads finished with just **one syscall**." });
       } else {
-        push({ st: 14, act: "st", bad: true, say: "The program moves the tail **too early**. At place 5, there's still an old entry from the last round." });
-        push({ sh: 14, ssd: [-1], act: "sh", bad: true, say: "A thread of the kernel sees the new tail at once and takes the entry at place 5. The SSD now reads **page 40** rather than page 7." });
-        push({ sq: sq(1), act: "write", bad: true, say: "Now the program writes its entry for page 7, but this is **too late**. The kernel has already moved the head and won't look at this place again." });
-        push({ ssd: [], buf: [-1, null, null], cq: cq([0]).map((e, i) => (i === 5 ? { ...e, wrong: true } : e)), ct: 14, act: "ct", bad: true, say: "The program gets a result for the **old entry**, and nobody reads page 7. Without the `release`, the CPU or the compiler could swap the two writes, with the same outcome." });
+        push({ st: 14, act: "st", bad: true, say: "User space advances the SQ tail **too early**—slot 5 still holds a stale entry from the previous wrap." });
+        push({ sh: 14, ssd: [-1], act: "sh", bad: true, say: "A kernel thread spots the updated tail immediately and consumes slot 5, sending the SSD to read **page 40** instead of page 7." });
+        push({ sq: sq(1), act: "write", bad: true, say: "User space now writes page 7 into slot 5, **too late**: the kernel has already advanced the head past it." });
+        push({ ssd: [], buf: [-1, null, null], cq: cq([0]).map((e, i) => (i === 5 ? { ...e, wrong: true } : e)), ct: 14, act: "ct", bad: true, say: "The program gets back the **stale page 40**, and page 7 is never read. Without `release` ordering, the compiler or CPU could reorder the two stores to produce this exact bug." });
       }
       return list;
     }
     const spot = (r, i, d = R) => { const a = -Math.PI / 2 + ((i % N) / N) * 2 * Math.PI; return [C[r][0] + d * 1.12 * Math.cos(a), C[r][1] + d * Math.sin(a)]; };
     function draw(f, _, instant) {
       const list = [], old = "is-slot bd-flat";
-      list.push({ k: "prog", t: "area", x: 20, y: PY - 26, w: W - 40, h: 56, r: 14, c: "is-c5" }, { k: "np", t: "text", x: 40, y: PY + 2, s: "the program", a: "start", c: "is-c5 is-strong", f: 14.5 });
-      list.push({ k: "kern", t: "area", x: 20, y: KY - 46, w: W - 40, h: 60, r: 14, c: "is-c0" }, { k: "nk", t: "text", x: 40, y: KY - 16, s: "the kernel and the SSD", a: "start", c: "is-c0 is-strong", f: 14.5 });
-      [["the submission", "queue"], ["the completion", "queue"]].forEach(([a, b], r) => list.push({ k: `n${r}`, t: "text", x: C[r][0], y: C[r][1] - 9, s: a, c: "is-strong", f: 13 }, { k: `m${r}`, t: "text", x: C[r][0], y: C[r][1] + 9, s: b, c: "is-strong", f: 13 }));
+      list.push({ k: "prog", t: "area", x: 20, y: PY - 26, w: W - 40, h: 56, r: 14, c: "is-c5" }, { k: "np", t: "text", x: 40, y: PY + 2, s: "user-space program", a: "start", c: "is-c5 is-strong", f: 14.5 });
+      list.push({ k: "kern", t: "area", x: 20, y: KY - 46, w: W - 40, h: 60, r: 14, c: "is-c0" }, { k: "nk", t: "text", x: 40, y: KY - 16, s: "kernel and SSD", a: "start", c: "is-c0 is-strong", f: 14.5 });
+      [["submission", "queue (SQ)"], ["completion", "queue (CQ)"]].forEach(([a, b], r) => list.push({ k: `n${r}`, t: "text", x: C[r][0], y: C[r][1] - 9, s: a, c: "is-strong", f: 13 }, { k: `m${r}`, t: "text", x: C[r][0], y: C[r][1] + 9, s: b, c: "is-strong", f: 13 }));
       C.forEach(([x, y], r) => list.push({ k: `ring${r}`, t: "path", d: `M${x} ${y - R}A${R * 1.12} ${R} 0 1 1 ${x - 0.1} ${y - R}`, c: "is-axis", g: 0 }));
       // The entries of both rings.
       [f.sq, f.cq].forEach((ring, r) => ring.forEach((e, i) => {
@@ -800,7 +800,7 @@
       ui.setCaption(f.say);
     }
     const player = new Player(fig, { frames: frames(), interval: 2600, apply: draw });
-    tools(ui).toggle("The program moves the tail", [[0, "after the entry"], [1, "before the entry"]], 0, (v) => { early = !!v; player.setFrames(frames()); player.play(); });
+    tools(ui).toggle("SQ tail store", [[0, "after entry (release)"], [1, "before entry (bug)"]], 0, (v) => { early = !!v; player.setFrames(frames()); player.play(); });
     player.playWhenVisible();
   });
 
@@ -809,7 +809,7 @@
     const W = 872, H = 470, X0 = 108, TW = 11.4, READ = 8, WRITE = 12, COPY = 1, LIST = [4, 17, 9, 23, 5, 31, 12, 28], HIT = [4, 9, 5], MISS = [17, 23, 31, 12, 28], VICTIM = { 17: 8, 31: 3 }, TONE = { 17: "is-c5", 23: "is-c1", 31: "is-c6", 12: "is-c3", 28: "is-c0" };
     const YA = 122, YB = 178, LANE = 13, YP = 372, END = 66;
     let again = false;
-    const ui = frame(fig, { title: "One list of pages for two pools" });
+    const ui = frame(fig, { title: "Buffer pool: serial vs batched I/O" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (t) => X0 + t * TW;
     // Both pools do the same work: five reads and two writes. A read takes 8 steps of time in this model, and a write 12.
@@ -819,21 +819,21 @@
     const ready = Math.max(...reads.map((r) => r.b)), TIMES = [0, 1, 5, 10, 14, ...one.map((q) => q.b).filter((t) => t > 14)];
     function draw(t, _, instant) {
       const list = [];
-      list.push({ k: "nl", t: "text", x: X0 - 14, y: 34, s: "the list", a: "end", c: "is-strong", f: 13 });
-      LIST.forEach((p, i) => { const hit = HIT.includes(p); list.push({ k: `p${p}`, t: "cell", x: X0 + 32 + i * 84, y: 34, w: 60, h: 34, r: 8, s: p, f: 13.5, c: `is-mono ${hit ? "is-ok" : TONE[p]}`, sub: hit ? "in the pool" : "missing", g: 0, z: 0.3 }); });
+      list.push({ k: "nl", t: "text", x: X0 - 14, y: 34, s: "requests", a: "end", c: "is-strong", f: 13 });
+      LIST.forEach((p, i) => { const hit = HIT.includes(p); list.push({ k: `p${p}`, t: "cell", x: X0 + 32 + i * 84, y: 34, w: 60, h: 34, r: 8, s: p, f: 13.5, c: `is-mono ${hit ? "is-ok" : TONE[p]}`, sub: hit ? "hit" : "miss", g: 0, z: 0.3 }); });
       // The two time lines.
       const bar = (k, q, y, h, lit) => { if (q.a >= t) return; const end = Math.min(q.b, t), w = (end - q.a) * TW; list.push({ k, t: "area", x: X(q.a) + 1, y: y - h / 2, w: Math.max(2, w - 2), h, r: 4, c: q.w ? "is-c7 bd-solid" : `${TONE[q.p]} bd-solid`, o: q.w ? 0.75 : 0.92, g: lit && q.b > t - 0.01 ? 0.4 : 0 }); if (q.b <= t && h > 20) list.push({ k: `${k}t`, t: "cell", x: X((q.a + q.b) / 2), y, w: q.w ? 100 : 74, h: 20, r: 4, s: q.w ? `write ${q.w}` : `read ${q.p}`, f: 12, c: "is-bare is-f", g: 0 }); };
-      [["one after", "another", YA], ["all together", "", YB + 3.5 * LANE]].forEach(([a, b, y], i) => list.push({ k: `ta${i}`, t: "text", x: X0 - 14, y: b ? y - 8 : y, s: a, a: "end", c: "is-strong", f: 13 }, b && { k: `tb${i}`, t: "text", x: X0 - 14, y: y + 8, s: b, a: "end", c: "is-strong", f: 13 }));
+      [["serial", "(one by one)", YA], ["batched", "(all at once)", YB + 3.5 * LANE]].forEach(([a, b, y], i) => list.push({ k: `ta${i}`, t: "text", x: X0 - 14, y: b ? y - 8 : y, s: a, a: "end", c: "is-strong", f: 13 }, b && { k: `tb${i}`, t: "text", x: X0 - 14, y: y + 8, s: b, a: "end", c: "is-strong", f: 13 }));
       list.push({ k: "ra", t: "area", x: X0, y: YA - 17, w: END * TW, h: 34, r: 7, c: "is-soft" }, { k: "rb", t: "area", x: X0, y: YB - LANE / 2 - 2, w: END * TW, h: 7 * LANE + 4, r: 7, c: "is-soft" });
       one.forEach((q, i) => bar(`o${i}`, q, YA, 30, true));
       if (t >= COPY) list.push({ k: "copy", t: "area", x: X(0) + 1, y: YB - LANE / 2, w: COPY * TW - 2, h: 7 * LANE - 1, r: 3, c: "is-cur bd-solid" });
       reads.forEach((q, i) => bar(`r${i}`, q, YB + i * LANE, LANE - 2.5, true));
       writes.forEach((q, i) => bar(`w${i}`, q, YB + (5 + i) * LANE, LANE - 2.5, true));
-      if (t > ready) { const x = X(ready); list.push({ k: "work", t: "area", x: x + 4, y: YB - LANE / 2, w: (Math.min(t, END) - ready) * TW - 4, h: 5 * LANE - 2, r: 6, c: "is-ok" }); if (t > 28) list.push({ k: "workt", t: "text", x: x + (Math.min(t, END) - ready) * TW / 2, y: YB + 2 * LANE, s: "the program works with its pages", c: "is-ok is-strong", f: 13 }); }
+      if (t > ready) { const x = X(ready); list.push({ k: "work", t: "area", x: x + 4, y: YB - LANE / 2, w: (Math.min(t, END) - ready) * TW - 4, h: 5 * LANE - 2, r: 6, c: "is-ok" }); if (t > 28) list.push({ k: "workt", t: "text", x: x + (Math.min(t, END) - ready) * TW / 2, y: YB + 2 * LANE, s: "program processing pages", c: "is-ok is-strong", f: 13 }); }
       list.push({ k: "now", t: "line", x: X(t), y: YA - 24, x2: X(t), y2: YB + 6.6 * LANE + 8, c: "is-cur is-bold" }, { k: "nowt", t: "text", x: X(t) + (t > 55 ? -8 : 8), y: YA - 30, s: `${Math.round(t * 10)} µs`, a: t > 55 ? "end" : "start", c: "is-cur is-num" });
       // What the second pool has at this time: its write buffers, its frames, and the file.
       const buf = writes.filter((q) => t >= COPY && q.b > t), BX = 146, FX = 376, DX = 782;
-      list.push({ k: "nb", t: "text", x: BX, y: YP - 38, s: "the write buffers", c: "is-strong", f: 13 }, { k: "nf", t: "text", x: FX + 136, y: YP - 38, s: "the frames of the pool", c: "is-strong", f: 13 }, { k: "nd", t: "text", x: DX, y: YP - 38, s: "the file", c: "is-strong", f: 13 });
+      list.push({ k: "nb", t: "text", x: BX, y: YP - 38, s: "write buffers", c: "is-strong", f: 13 }, { k: "nf", t: "text", x: FX + 136, y: YP - 38, s: "pool frames", c: "is-strong", f: 13 }, { k: "nd", t: "text", x: DX, y: YP - 38, s: "data file", c: "is-strong", f: 13 });
       range(2).forEach((i) => list.push({ k: `bs${i}`, t: "cell", x: BX - 36 + i * 72, y: YP, w: 66, h: 44, r: 9, c: "is-slot bd-flat" }));
       range(5).forEach((i) => list.push({ k: `fs${i}`, t: "cell", x: FX + i * 66, y: YP, w: 60, h: 44, r: 9, c: "is-slot bd-flat" }));
       list.push({ k: "file", t: "area", x: DX - 72, y: YP - 26, w: 144, h: 52, r: 12, c: "" });
@@ -843,28 +843,28 @@
       MISS.forEach((p, i) => {
         const x = FX + i * 66, here = t >= reads[i].b;
         if (t < COPY) list.push({ k: `old${i}`, t: "cell", x, y: YP, w: 58, h: 40, r: 8, s: OLDP[i], f: 13.5, c: `is-mono ${VICTIM[p] ? "is-c7" : ""}`, sub: VICTIM[p] ? "dirty" : "clean", g: 0, z: 0.3 });
-        else list.push({ k: `new${i}`, t: "cell", x, y: YP, w: 58, h: 40, r: 8, s: here ? p : "…", f: 13.5, c: `is-mono ${TONE[p]}`, o: here ? 1 : 0.45, sub: here ? "ready" : `reads ${p}`, start: here ? [DX, YP] : [x, YP], g: 0, z: here ? 0.5 : 0.1 });
+        else list.push({ k: `new${i}`, t: "cell", x, y: YP, w: 58, h: 40, r: 8, s: here ? p : "…", f: 13.5, c: `is-mono ${TONE[p]}`, o: here ? 1 : 0.45, sub: here ? "ready" : `reading ${p}`, start: here ? [DX, YP] : [x, YP], g: 0, z: here ? 0.5 : 0.1 });
       });
-      buf.forEach((q) => { const i = writes.indexOf(q); list.push({ k: `buf${i}`, t: "cell", x: BX - 36 + i * 72, y: YP, w: 62, h: 40, r: 8, s: q.w, f: 13.5, c: "is-mono is-c7 is-f", sub: "is written", start: [FX + (i ? 2 : 0) * 66, YP], g: 0, z: 0.6 }, { k: `bl${i}`, t: "line", x: BX - 36 + i * 72, y: YP + 42, x2: DX - 34 + i * 68, y2: YP + 42, q: [(BX + DX) / 2, YP + 96 + i * 14], c: "is-c7 is-dash", head: 9 }); });
+      buf.forEach((q) => { const i = writes.indexOf(q); list.push({ k: `buf${i}`, t: "cell", x: BX - 36 + i * 72, y: YP, w: 62, h: 40, r: 8, s: q.w, f: 13.5, c: "is-mono is-c7 is-f", sub: "flushing", start: [FX + (i ? 2 : 0) * 66, YP], g: 0, z: 0.6 }, { k: `bl${i}`, t: "line", x: BX - 36 + i * 72, y: YP + 42, x2: DX - 34 + i * 68, y2: YP + 42, q: [(BX + DX) / 2, YP + 96 + i * 14], c: "is-c7 is-dash", head: 9 }); });
       if (again) {
         const x = FX - 76;
-        list.push({ k: "ax", t: "cell", x, y: YP, w: 60, h: 42, r: 8, s: 3, f: 14, c: "is-mono is-ok is-thick is-on", start: [BX + 36, YP], hop: 24, sub: "page 3 again", z: 0.9 }, { k: "al", t: "line", x: BX + 70, y: YP, x2: x - 33, y2: YP, c: "is-ok is-bold", head: 10, start: [BX + 70, YP] });
+        list.push({ k: "ax", t: "cell", x, y: YP, w: 60, h: 42, r: 8, s: 3, f: 14, c: "is-mono is-ok is-thick is-on", start: [BX + 36, YP], hop: 24, sub: "page 3 hit", z: 0.9 }, { k: "al", t: "line", x: BX + 70, y: YP, x2: x - 33, y2: YP, c: "is-ok is-bold", head: 10, start: [BX + 70, YP] });
       }
       board.draw(list, instant);
       ui.setCaption(say(t));
     }
     function say(t) {
-      return again ? "Page 3 is needed again while its write is **still in flight**. The file may still contain the old bytes, and the pool copies the page from the write buffer."
-        : t === 0 ? "The program wants eight pages, five of which are missing. Five old pages must leave the pool, two of them dirty. (In this model, a read takes 80 µs and a write 120 µs.)"
-        : t === 1 ? "The first pool begins by writing page 8, which is dirty. The second pool copies both dirty pages into its write buffers and **starts everything at once**."
-        : t === 5 ? "The first pool is still waiting for a write that the program **doesn't even need**. Meanwhile, the SSD does all of the work for the second pool in parallel."
-        : t === 10 ? "The second pool has **all of its pages**, and the program can work, although two writes are still in flight. The first pool hasn't read a single page yet."
-        : t === 14 ? "By now, the writes of the second pool are done as well, and nobody had to wait for them."
-        : t < t0 ? "The first pool does **one thing after the other**, and the program must wait for all of it."
-        : `The first pool took **${t0 * 10} µs**, and the second one ${Math.round(ready * 10)} µs, for the same five reads and two writes.`;
+      return again ? "Page 3 is requested again while its eviction write is **still in flight**. Because the file may still hold stale bytes, the pool copies page 3 straight from its write buffer."
+        : t === 0 ? "The query needs eight pages, five of which miss in the pool. Five resident frames must be evicted, two of them dirty. (Model: 80 µs per read, 120 µs per write.)"
+        : t === 1 ? "The serial pool starts by flushing dirty page 8. The batched pool copies both dirty pages into write buffers and **submits all I/O together**."
+        : t === 5 ? "The serial pool is still stalled waiting on a write the query **doesn't even need**, while the SSD overlaps all seven operations for the batched pool."
+        : t === 10 ? "The batched pool already has **every requested page**, letting the program proceed even while both writes remain in flight. The serial pool hasn't even started its first read."
+        : t === 14 ? "Both background writes have now completed without stalling the program."
+        : t < t0 ? "The serial pool executes **one operation at a time**, blocking the program for the entire sum of latencies."
+        : `Total stall: **${t0 * 10} µs** serially versus **${Math.round(ready * 10)} µs** batched for the exact same five reads and two writes.`;
     }
     const player = new Player(fig, { frames: TIMES, interval: 1900, say, apply: (t, i, instant) => { if (t !== 10) again = false; draw(t, i, instant); } });
-    tools(ui).button("Ask for page 3 again", () => { player.pause(); const i = TIMES.indexOf(10); if (player.i !== i) player.go(i); setTimeout(() => { again = true; draw(10, i, false); }, reduced.matches ? 0 : 500); });
+    tools(ui).button("Re-request page 3", () => { player.pause(); const i = TIMES.indexOf(10); if (player.i !== i) player.go(i); setTimeout(() => { again = true; draw(10, i, false); }, reduced.matches ? 0 : 500); });
     player.playWhenVisible();
   });
 })();

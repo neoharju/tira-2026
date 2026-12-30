@@ -21,7 +21,7 @@
     const VIEWS = [["plain", "plain trie"], ["lazy", "lazy expansion"], ["art", "path compression, Node4/16"]];
     const LEAF = 24, WIDE = 144, SMALL = { 4: 56, 16: 160 };                  // bytes: a node with 16 pointers has a header of 16 bytes, as in art.hpp
     const LY = (d) => 82 + 65 * d, BASE = 354, PER = 0.125, TONE = ["is-c0", "is-c1", "is-c2", "is-c3"], WORDS = ["no", "one", "two", "three", "four"];
-    const ui = frame(fig, { title: "Twelve keys in a trie" });
+    const ui = frame(fig, { title: "Twelve keys across three trie layouts" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
 
@@ -122,30 +122,30 @@
         list.push({ k: `b${v}`, t: "text", x, y: y - 11, s: comma(Q.bytes), c: `is-num ${on ? "" : "is-c7"}`, f: 12, delay: wait, from: moves && n > 1 ? trees[v][n - 1].bytes : null, time: moves ? 0.4 : null }, { k: `v${v}`, t: "text", x, y: BASE + 13, s: v === "art" ? "ART" : v, c: on ? "is-strong" : "" });
       });
       board.draw([...lines, ...boxes, ...list, ...marks], instant);
-      show([["inner nodes", T.nodes.length], ["slots in use", T.nodes.length ? `${T.used} of ${T.slots}` : "0"], ["bytes", comma(T.bytes)]]);
+      show([["internal nodes", T.nodes.length], ["slots in use", T.nodes.length ? `${T.used} of ${T.slots}` : "0"], ["bytes", comma(T.bytes)]]);
       ui.setCaption(f.cap);
     }
 
     // The caption of a step: what the walk of its key meets, with the whole explanation only for the first key of a kind.
     function say({ n, walk, view: v }, first) {
       const T = trees[v][n], P = trees.plain[n];
-      if (!walk) return v === "plain" ? `In the plain trie, the twelve keys require **${T.nodes.length} nodes** with 16 slots each. Only ${T.used} of these ${T.slots} slots are in use.`
-        : v === "lazy" ? `With **lazy expansion**, a key becomes a leaf as soon as it's the only one on its path. This leaves ${T.nodes.length} of the ${P.nodes.length} nodes.`
-        : order === KEYS ? `**Path compression** also removes the nodes with a single child, which leaves ${T.nodes.length} nodes. With a small Node4 for up to 4 children, the tree takes up ${comma(T.bytes)} bytes rather than ${comma(P.bytes)}.`
-        : "Although the keys came in another order, **the tree is the same**: a node exists exactly at the positions where the keys branch.";
+      if (!walk) return v === "plain" ? `In the plain trie, the twelve keys require **${T.nodes.length} nodes** with 16 slots each; only ${T.used} of those ${T.slots} slots are occupied.`
+        : v === "lazy" ? `With **lazy expansion**, a key becomes a leaf as soon as it sits alone on its path, leaving ${T.nodes.length} of the ${P.nodes.length} internal nodes.`
+        : order === KEYS ? `**Path compression** also collapses single-child chains, leaving just ${T.nodes.length} internal nodes. Using a compact Node4 for up to 4 children cuts memory usage from ${comma(P.bytes)} bytes down to ${comma(T.bytes)}.`
+        : "Even in a different insertion order, we obtain **the exact same tree**: an internal node exists precisely where the key set branches.";
       const key = order[n - 1];
-      if (n === 1) return v === "plain" ? `Every node reads one digit of the key. The first key, **${key}**, therefore requires four nodes, all of them with a single child.` : `The first key, **${key}**, is still alone. The root simply points to its leaf, without any inner node.`;
-      if (v === "plain") return "The next keys share the nodes of the digits that they have in common. New nodes are only necessary where a key leaves the paths of the others.";
+      if (n === 1) return v === "plain" ? `Each node inspects one digit of the key, so the first key, **${key}**, requires four single-child nodes.` : `The first key, **${key}**, is alone in the tree, so the root points directly to its leaf with no internal node.`;
+      if (v === "plain") return "Subsequent keys share nodes along their common prefix digits; new nodes are allocated only where a key diverges from existing paths.";
       const old = trees[v][n - 1], path = T.nodes.filter((q) => key.startsWith(q.id)), fresh = path.filter((q) => !old.nodes.some((p) => p.id === q.id)).length, node = path[path.length - 1], c = key[node.at];
-      const name = node.id ? `the node ${node.id}` : "the root", Name = name[0].toUpperCase() + name.slice(1);
-      if (!fresh && old.nodes.find((q) => q.id === node.id).cap < node.cap) return `**Case 1, and the node is full.** ${Name} already has 4 children. It must grow into a Node16 before **${key}** can become its child.`;
-      if (!fresh) return !first("child") ? `${v === "art" ? "**Case 1** again: " : ""}**${key}** becomes a new child of ${name}.` : v === "art" ? `**Case 1, a new child.** ${Name} has no child for ${c}, and **${key}** becomes a leaf there.` : `${Name} has no child for ${c}, and **${key}** becomes a leaf there${node.at < 3 ? ", without any nodes for the rest of its digits" : ""}.`;
+      const name = node.id ? `node ${node.id}` : "the root", Name = name[0].toUpperCase() + name.slice(1);
+      if (!fresh && old.nodes.find((q) => q.id === node.id).cap < node.cap) return `**Case 1 (node full):** ${Name} already holds 4 children and must grow into a Node16 before **${key}** can be inserted.`;
+      if (!fresh) return !first("child") ? `${v === "art" ? "**Case 1** again: " : ""}**${key}** is inserted as a new child of ${name}.` : v === "art" ? `**Case 1 (new child):** ${Name} has no entry for ${c}, so **${key}** becomes a leaf child there.` : `${Name} has no entry for ${c}, so **${key}** becomes a leaf there${node.at < 3 ? ", avoiding internal nodes for its remaining digits" : ""}.`;
       const below = v === "art" && old.nodes.find((q) => q.id.length > node.id.length && q.id.startsWith(node.id));
-      if (below) return first("path") ? `**Case 3, a path splits.** All of the keys below the node ${below.id} start with ${below.id}, but **${key}** doesn't. A new Node4 above this node branches on digit ${node.at}, while the old node remains unchanged.` : `**Case 3** again: a new Node4 above the node ${below.id} branches on digit ${node.at}.`;
+      if (below) return first("path") ? `**Case 3 (prefix mismatch):** Every key beneath node ${below.id} shares the prefix ${below.id}, whereas **${key}** diverges. A new Node4 inserted above it branches on digit ${node.at}, leaving the existing subtree intact.` : `**Case 3** again: a new Node4 above node ${below.id} branches on digit ${node.at}.`;
       const met = old.leaves.find((q) => q.key.startsWith(node.id)).key;
-      if (v === "art") return first("leaf") ? `**Case 2, a leaf with another key.** The walk ends at the leaf ${met}. A new Node4 takes its place, branching on digit ${node.at}, the first one at which the two keys differ.` : `**Case 2** again: a new Node4 separates **${key}** from the leaf ${met}.`;
-      if (fresh > 1 && first("leaf")) return `The walk ends at the leaf ${met}. Since both keys start with ${node.id}, they only separate after **${WORDS[fresh]} new nodes**, and only the last one has two children.`;
-      return `${fresh > 1 ? WORDS[fresh][0].toUpperCase() + WORDS[fresh].slice(1) + " new nodes separate" : "One new node separates"} **${key}** from the leaf ${met}.`;
+      if (v === "art") return first("leaf") ? `**Case 2 (leaf split):** The traversal reaches leaf ${met}. A new Node4 replaces it, branching on digit ${node.at} — the first position where the two keys differ.` : `**Case 2** again: a new Node4 separates **${key}** from leaf ${met}.`;
+      if (fresh > 1 && first("leaf")) return `The traversal reaches leaf ${met}. Because both keys share the prefix ${node.id}, they only diverge after **${WORDS[fresh]} new nodes**, and only the deepest holds two children.`;
+      return `${fresh > 1 ? WORDS[fresh][0].toUpperCase() + WORDS[fresh].slice(1) + " new nodes separate" : "One new node separates"} **${key}** from leaf ${met}.`;
     }
 
     // Twelve inserts, and then what the tree needs. After the plain trie, the film goes on to the other two trees.
@@ -158,7 +158,7 @@
     // Another film from the step i on. The shapes fly to it.
     function change(i) { soft = true; player.touched = true; player.i = i; player.setFrames(film(view), true); soft = false; }
     T = tools(ui);
-    T.button("Another order", () => { order = shuffle(KEYS.slice(), Math.random); prepare(); change(0); if (!reduced.matches) player.play(); }, "is-primary");
+    T.button("Shuffle order", () => { order = shuffle(KEYS.slice(), Math.random); prepare(); change(0); if (!reduced.matches) player.play(); }, "is-primary");
     T.set = T.toggle("Tree", VIEWS, view, (v) => { view = v; change(Math.min(player.i, N)); }).set;
     board.pick((k) => { const { n } = player.frames[player.i], next = k.slice(1); order = [...order.slice(0, n), next, ...order.slice(n).filter((q) => q !== next)]; prepare(); change(player.i); player.go(player.i + 1); });
     player.playWhenVisible();
@@ -169,7 +169,7 @@
     const W = 872, H = 398, DX = 92, P = 5, ROW = 64, SHADES = 24;
     // The layout of each kind in bytes, as in art.hpp: a header of 16 bytes, then the key bytes or the index, then the pointers.
     const NODES = [{ name: "Node4", room: 4, bytes: 56, keys: 4, ptr: 24, y: 28 }, { name: "Node16", room: 16, bytes: 160, keys: 16, ptr: 32, y: 70 }, { name: "Node48", room: 48, bytes: 656, keys: 256, ptr: 272, y: 116 }, { name: "Node256", room: 256, bytes: 2064, keys: 0, ptr: 16, y: 202 }];
-    const ui = frame(fig, { title: "The four kinds of nodes" });
+    const ui = frame(fig, { title: "The four ART node types" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     const spot = (v, at) => [DX + P * ((at % ROW) + 0.5), v.y + P * (Math.floor(at / ROW) + 0.5)];
@@ -224,7 +224,7 @@
       list.push(...TX.shapes, ...curve("one", [[TX.X(2), TX.Y(1032)], [TX.X(256), TX.Y(rate(NODES[3], 256))]], "is-c0 is-line"));
       // One tooth for each kind. The one of this node is bright.
       curve("art", teeth, "is-c5", { g: 0 }).forEach((q, i) => list.push(i % 2 ? { ...q, o: 0.4 } : { ...q, c: `is-c5 ${i / 2 === t ? "is-bold" : ""}`, o: i / 2 === t ? 1 : 0.55 }));
-      list.push({ k: "yn", t: "text", x: TX.X(2) - 8, y: 34, s: "bytes per child", a: "start", f: 12.5, c: "is-strong" }, { k: "onet", t: "text", x: TX.X(7.6), y: TX.Y(400), s: "always a Node256", a: "start", c: "is-c0" }, { k: "artt", t: "text", x: TX.X(2.1), y: TX.Y(10.6), s: "the smallest kind", a: "start", c: "is-c5" });
+      list.push({ k: "yn", t: "text", x: TX.X(2) - 8, y: 34, s: "bytes per child", a: "start", f: 12.5, c: "is-strong" }, { k: "onet", t: "text", x: TX.X(7.6), y: TX.Y(400), s: "always a Node256", a: "start", c: "is-c0" }, { k: "artt", t: "text", x: TX.X(2.1), y: TX.Y(10.6), s: "smallest fitting node", a: "start", c: "is-c5" });
       const X = TX.X(c), a = TX.Y(rate(v, c)), b = TX.Y(rate(NODES[3], c));
       if (t < 3) list.push({ k: "gap", t: "line", x: X, y: a, x2: X, y2: b, c: "is-dash is-c7" }, { k: "p1", t: "dot", x: X, y: b, r: 5.5, c: "is-c0 is-f", g: 0.2 });
       list.push({ k: "p0", t: "dot", x: X, y: a, r: 7.5, c: "is-c5 is-f", g: 0.3, z: 0.6 });
@@ -232,18 +232,18 @@
       list.push({ k: "grab", t: "area", x: TX.X(2) - 14, y: 54, w: 384, h: 280, c: "is-line is-soft is-grab is-across", say: `${c} children` });
       [["is-c7", "header"], ["is-c3", "key bytes or index"], ["is-c5", "pointers"]].forEach(([tone, s], i) => list.push({ k: `l${i}`, t: "dot", x: DX + [2, 74, 214][i], y: H - 12, r: 3.6, c: `${tone} is-f`, g: 0, o: 0.75 }, { k: `lt${i}`, t: "text", x: DX + [11, 83, 223][i], y: H - 12, s, a: "start", f: 11.5 }));
       board.draw(list, instant);
-      show([["children", c, "is-cur"], ["the node", `${v.name}, ${comma(v.bytes)} bytes`], ["empty places for children", v.room - c]]);
+      show([["children", c, "is-cur"], ["node type", `${v.name} (${comma(v.bytes)} bytes)`], ["unused child slots", v.room - c]]);
       ui.setCaption(say({ c }));
     }
 
     // One caption for each kind, because the numbers stand in the chart and change with every child.
     function say({ c }) {
       const t = kind(c), v = NODES[t];
-      if (c === 256) return `A full Node256 takes up only ${num(rate(v, c))} bytes per child. The most expensive node is one with 49 children: it has just outgrown a Node48 and requires ${num(rate(v, 49))} bytes per child.`;
-      if (t === 0) return "Every dot is a byte, and a row is as long as a cache line. A **Node4** contains up to four key bytes in order, followed by the pointers in the same order.";
-      if (t === 1) return "A Node4 has no room for a fifth child. Its keys and pointers are therefore copied into a **Node16** with the same layout, whose 16 key bytes fit into one SSE register.";
-      if (t === 2) return "With the 17th child, the node becomes a **Node48**. It has an index with a position for every possible byte, and `index[b]` tells us which of the 48 pointers belongs to the byte `b`.";
-      return "With the 49th child, the node becomes a **Node256**. An index is no longer necessary, since the byte itself is the position of the pointer.";
+      if (c === 256) return `A full Node256 occupies just ${num(rate(v, c))} bytes per child. The worst-case overhead occurs at 49 children: the node has just outgrown a Node48 and requires ${num(rate(v, 49))} bytes per child.`;
+      if (t === 0) return "Each dot is one byte, and each row spans one 64-byte cache line. A **Node4** stores up to four sorted key bytes followed by their child pointers in matching order.";
+      if (t === 1) return "A Node4 cannot hold a fifth child, so its keys and pointers are copied into a **Node16** with the same layout; all 16 key bytes fit into a single SSE register.";
+      if (t === 2) return "At the 17th child, the node grows into a **Node48**. A 256-byte child index maps each byte `b` via `index[b]` to one of the 48 pointer slots.";
+      return "At the 49th child, the node grows into a **Node256**. No indirection table is needed, since the key byte directly indexes the pointer array.";
     }
 
     // The slider goes through all numbers up to 49, and then in larger steps.
@@ -251,7 +251,7 @@
     let slide = null;
     const player = new Player(fig, { frames: [2, 3, 4, 5, 8, 12, 16, 17, 24, 36, 48, 49, 90, 160, 256].map((c) => ({ c, hold: [2, 5, 17, 49].includes(c) ? 2 : 1 })), interval: 1500, say, apply({ c }, i, instant) { draw(c, instant); if (slide) slide.set(back(c)); board.follow(i % 2 ? W : 0, instant); } });
     const T = tools(ui), take = (c) => { player.pause(); player.touched = true; if (c !== count) draw(c, false, true); };
-    T.button("Add a child", () => { take(Math.min(256, count + 1)); slide.set(back(count)); }, "is-primary");
+    T.button("Add child", () => { take(Math.min(256, count + 1)); slide.set(back(count)); }, "is-primary");
     slide = T.slider("Children", { min: 0, max: STOPS.length - 1, value: back(count), format: (q) => String(back(count) === q ? count : STOPS[q]) }, (q) => take(STOPS[q]));
     board.drag((_, x) => { take(clamp(Math.round(2 * 128 ** ((x - TX.X(2)) / (TX.X(256) - TX.X(2)))), 2, 256)); slide.set(back(count)); });
     player.playWhenVisible();
@@ -261,7 +261,7 @@
   register("node16-simd", (fig) => {
     const W = 872, H = 372, LX = 120, LW = 47, KEYS = [0x05, 0x13, 0x2a, 0x40, 0x5c, 0x7f, 0x80, 0x9b, 0xc4, 0xe0, 0xfd], OLD = [0x9b, 0x37, 0x00, 0xff, 0x5c], ALL = [...KEYS, ...OLD], COUNT = KEYS.length;
     const TOP = 40, LOW = 152, KY = 180, BY = 214, CY = 254, MY = 292, X = (i) => LX + LW * (i + 0.5);
-    const ui = frame(fig, { title: "A search in a Node16" });
+    const ui = frame(fig, { title: "SIMD search in a Node16" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let b = 0x9b, place = false, flip = true, soft = false;
@@ -288,11 +288,11 @@
 
       // Everything in one column is in the same lane. Only the first ones have keys.
       ALL.forEach((_, i) => list.push({ k: `lane${i}`, t: "area", x: X(i) - LW / 2 + 1.5, y: 30, w: LW - 3, h: MY - 12, r: 8, c: "is-c7 is-soft", o: i < COUNT ? 1 : 0.35 }, { k: `i${i}`, t: "text", x: X(i), y: LOW + 6.5, s: String(i), f: 10.5, c: "is-tick" }));
-      list.push(...bracket("in", X(0) - 21, X(COUNT - 1) + 21, 24, `count = ${COUNT}`, { f: 12.5, c: past("count") ? "is-cur" : "" }), ...bracket("out", X(COUNT) - 21, X(15) + 21, 24, "old bytes, not in use", { f: 12.5 }));
+      list.push(...bracket("in", X(0) - 21, X(COUNT - 1) + 21, 24, `count = ${COUNT}`, { f: 12.5, c: past("count") ? "is-cur" : "" }), ...bracket("out", X(COUNT) - 21, X(15) + 21, 24, "stale bytes (unused)", { f: 12.5 }));
 
       // The bytes as columns, and the byte b as a line through all of them.
       list.push({ k: "zero", t: "line", x: LX, y: zero, x2: W, y2: zero, c: "is-axis" }, { k: "zt", t: "text", x: LX - 8, y: zero, s: "0", a: "end", c: "is-tick" });
-      list.push({ k: "how", t: "text", x: 0, y: TOP + 8, s: raw ? "the values" : "as signed", a: "start", c: "is-strong" }, { k: "how2", t: "text", x: 0, y: TOP + 24, s: raw ? "of the bytes" : f.view === "flip" ? "after the flip" : "numbers", a: "start" });
+      list.push({ k: "how", t: "text", x: 0, y: TOP + 8, s: raw ? "unsigned" : "signed", a: "start", c: "is-strong" }, { k: "how2", t: "text", x: 0, y: TOP + 24, s: raw ? "byte values" : f.view === "flip" ? "after XOR 0x80" : "values", a: "start" });
       ALL.forEach((v, i) => {
         const y = Y(see(v)), used = i < COUNT, on = past("cmp") && hit(v), bad = place && used && past("cmp") && hit(v) !== truth(v);
         list.push({ k: `v${i}`, t: "cell", x: X(i), y: (y + zero) / 2, w: 24, h: Math.max(2, Math.abs(zero - y)), r: 3, c: `is-f ${bad ? "is-bad" : on ? "is-ok" : "is-c7"}`, o: used ? 1 : 0.35, g: on && used && f.s === "cmp" ? 0.25 : 0, z: 0 });
@@ -318,11 +318,11 @@
         const ay = MY + 58, tone = answer === right ? "is-ok" : "is-bad", gap = (i) => LX + LW * i;
         if (!place && answer > 0) list.push(...bracket("zeros", X(0) - 18, X(answer - 1) + 18, MY + 22, plural(answer, "zero"), { up: false, f: 13, c: "is-ok" }));
         if (place && ones && bits.lastIndexOf(true) === ones - 1) list.push(...bracket("ones", X(0) - 18, X(ones - 1) + 18, MY + 22, plural(ones, "one"), { up: false, f: 13, c: "is-ok" }));
-        if (answer < 0) list.push({ k: "ans", t: "cell", x: LX + 60, y: ay, w: 120, h: 30, r: 9, s: "not in the node", f: 13, c: "is-c7 is-f", start: [LX + 60, MY], g: 0 });
+        if (answer < 0) list.push({ k: "ans", t: "cell", x: LX + 60, y: ay, w: 120, h: 30, r: 9, s: "not found", f: 13, c: "is-c7 is-f", start: [LX + 60, MY], g: 0 });
         else {
           const x = place ? gap(answer) : X(answer);
-          list.push({ k: "to", t: "line", x, y: ay - 16, x2: x, y2: place ? KY - 19 : MY + 15, c: `${tone} is-bold`, start: [x, ay - 16], time: wait(0.4) || null, delay: wait(0.25), g: 0.3 }, { k: "ans", t: "cell", x: clamp(x, LX + 34, W - 36), y: ay, w: 68, h: 30, r: 9, s: `place ${answer}`, f: 13.5, c: `is-f ${tone}`, start: [x, MY], z: 0.6, g: 0.3 });
-          if (answer !== right) list.push({ k: "good", t: "line", x: gap(right), y: KY - 19, x2: gap(right), y2: ay - 16, c: "is-ok is-dash is-bold" }, { k: "goodt", t: "cell", x: gap(right), y: ay, w: 82, h: 30, r: 9, s: `right: ${right}`, f: 13, c: "is-ok" });
+          list.push({ k: "to", t: "line", x, y: ay - 16, x2: x, y2: place ? KY - 19 : MY + 15, c: `${tone} is-bold`, start: [x, ay - 16], time: wait(0.4) || null, delay: wait(0.25), g: 0.3 }, { k: "ans", t: "cell", x: clamp(x, LX + 34, W - 36), y: ay, w: 68, h: 30, r: 9, s: `slot ${answer}`, f: 13.5, c: `is-f ${tone}`, start: [x, MY], z: 0.6, g: 0.3 });
+          if (answer !== right) list.push({ k: "good", t: "line", x: gap(right), y: KY - 19, x2: gap(right), y2: ay - 16, c: "is-ok is-dash is-bold" }, { k: "goodt", t: "cell", x: gap(right), y: ay, w: 82, h: 30, r: 9, s: `true: ${right}`, f: 13, c: "is-ok" });
         }
       }
       list.push({ k: "drag", t: "area", x: LX, y: TOP - 8, w: W - LX, h: LOW - TOP + 14, c: "is-line is-soft is-grab", say: `the byte b, now ${hex(b)}` });
@@ -330,22 +330,22 @@
 
       // The loop of ScalarSearch stops at the first key that is not less than b.
       const loop = (q) => Math.min(COUNT, KEYS.filter((v) => v < q).length + 1);
-      show([["compares", past("cmp") ? 1 : 0], ["in a loop", loop(b)], ["in a loop, average of all bytes", (range(256, loop).reduce((a, v) => a + v, 0) / 256).toFixed(1)]]);
+      show([["comparisons", past("cmp") ? 1 : 0], ["scalar loop", loop(b)], ["scalar loop mean (all bytes)", (range(256, loop).reduce((a, v) => a + v, 0) / 256).toFixed(1)]]);
       ui.setCaption(say(f));
     }
 
     function say(f) {
       const { bits, answer, right } = result(f), s = f.s;
       const B = `0x${hex(b)}`, lanes = range(16).filter((i) => bits[i]), old = lanes.filter((i) => i >= COUNT), below = KEYS.filter((v) => v < b).length;
-      if (s === "keys") return place ? `Where does ${B} belong in this node? To answer this, we must count the key bytes that are less than ${B}.` : `This Node16 has ${COUNT} children. Its ${COUNT} key bytes are in order, while the ${16 - COUNT} places after them still contain old bytes. We look for the byte ${B}.`;
-      if (s === "signed") return "SSE2 has no compare for unsigned bytes. It treats the bytes from 0x80 on as **negative numbers**, which come before all of the others.";
-      if (s === "flip") return "An XOR with 0x80 **flips the top bit** of every byte. The signed numbers are now in the same order in which the bytes were before.";
-      if (s === "set") return `One register contains all 16 bytes of the node, and another one contains 16 copies of ${place && flip ? `${B} ^ 0x80` : B}.`;
-      if (s === "cmp") return place ? `A single compare gives 0xFF in every lane whose byte is less than b.${flip ? "" : " Without the flip, some of these lanes are **wrong**."}` : `A single compare gives 0xFF in every lane with two equal bytes. ${!lanes.length ? "Here, there's no such lane." : lanes.length < 2 ? `Here, this is only lane ${lanes[0]}${old.length ? ", which doesn't contain a key at all" : ""}.` : `Here, these are the lanes ${lanes.slice(0, -1).join(", ")} and ${lanes[lanes.length - 1]}, although lane ${old[0]} doesn't contain a key at all.`}`;
-      if (s === "mask") return "`_mm_movemask_epi8` collects the top bits of the 16 lanes in a number, with lane 0 as its lowest bit.";
-      if (s === "count") return `The AND with \`(1u << ${COUNT}) - 1\` only keeps the bits of the ${COUNT} keys. The old bytes can no longer lead to a wrong answer.`;
-      if (!place) return `${answer < 0 ? `The mask is 0, which tells us that **${B} isn't in the node**.` : `\`std::countr_zero\` counts the zeros before the first 1, and we learn that **${B} is at place ${answer}**.`} In our measurement, such a search took 1.45 ns, compared to 17 ns for the loop.`;
-      return answer === right ? `\`std::popcount\` counts the ones, and we learn that **${B} belongs at place ${answer}**. In our measurement, such a search took 1.04 ns, compared to 16 ns for the loop.` : `The count is ${answer}, although ${below} of the keys are less than ${B}. Since the compare puts the bytes from 0x80 on before all others, **the place is wrong**.`;
+      if (s === "keys") return place ? `Where should ${B} be inserted in this node? We need to count how many valid key bytes are strictly less than ${B}.` : `This Node16 holds ${COUNT} children. Its ${COUNT} key bytes are sorted, while the remaining ${16 - COUNT} slots retain stale bytes. We search for ${B}.`;
+      if (s === "signed") return "SSE2 lacks an unsigned byte comparison; it interprets bytes from 0x80 upwards as **negative integers**, ordering them below 0x00–0x7F.";
+      if (s === "flip") return "XORing with 0x80 **flips the sign bit** of every byte, restoring signed order so that it matches the original unsigned order.";
+      if (s === "set") return `One register holds all 16 bytes of the node, while the second broadcasts 16 copies of ${place && flip ? `${B} ^ 0x80` : B}.`;
+      if (s === "cmp") return place ? `A single vector comparison yields 0xFF in every lane whose byte is less than \`b\`.${flip ? "" : " Without the sign-bit flip, several lanes are **wrong**."}` : `A single vector comparison yields 0xFF in every lane with matching bytes. ${!lanes.length ? "Here, no lane matches." : lanes.length < 2 ? `Here, only lane ${lanes[0]} matches${old.length ? ", which holds a stale byte rather than a live key" : ""}.` : `Here, lanes ${lanes.slice(0, -1).join(", ")} and ${lanes[lanes.length - 1]} match, even though lane ${old[0]} holds no active key.`}`;
+      if (s === "mask") return "`_mm_movemask_epi8` extracts the sign bits of all 16 lanes into a 16-bit integer, placing lane 0 at the least significant bit.";
+      if (s === "count") return `Masking with \`(1u << ${COUNT}) - 1\` clears bits beyond the ${COUNT} live keys, preventing stale bytes from causing false matches.`;
+      if (!place) return `${answer < 0 ? `The mask is zero, so **${B} is not in the node**.` : `\`std::countr_zero\` counts the trailing zeros before the first 1, telling us that **${B} sits at slot ${answer}**.`} In our benchmark, this search takes 1.45 ns, compared with 17 ns for a scalar loop.`;
+      return answer === right ? `\`std::popcount\` counts the set bits, placing **${B} at slot ${answer}**. In our benchmark, this takes 1.04 ns, compared with 16 ns for a scalar loop.` : `The bit count is ${answer}, yet ${below} keys are less than ${B}. Because signed comparison orders bytes from 0x80 upwards first, **the resulting slot is wrong**.`;
     }
 
     const player = new Player(fig, { frames: steps(), interval: 2400, say, apply(f, i, instant) { draw(f, i, instant && !soft); if (!soft) board.follow(ORDER.indexOf(f.s) > 3 ? X(8) : 0, instant); } });
@@ -358,8 +358,8 @@
       soft = false;
     }
     const T = tools(ui);
-    T.toggle("Search", [["find", "where is b?"], ["place", "where does b belong?"]], "find", (v) => { place = v === "place"; sign(); player.i = 0; change(); if (!reduced.matches) player.play(); });
-    T.toggle("Top bit", [["flip", "flip it"], ["no", "don't flip"]], "flip", (v) => { flip = v === "flip"; change(); });
+    T.toggle("Search", [["find", "find b"], ["place", "insert position"]], "find", (v) => { place = v === "place"; sign(); player.i = 0; change(); if (!reduced.matches) player.play(); });
+    T.toggle("Sign bit", [["flip", "flip (XOR 0x80)"], ["no", "unflipped"]], "flip", (v) => { flip = v === "flip"; change(); });
     const buttons = T.box.lastElementChild.querySelectorAll("button"), sign = () => buttons.forEach((q) => { q.disabled = !place; });
     sign();
     const slide = T.slider("b", { min: 0, max: 255, value: b, format: (v) => `0x${hex(v)}` }, (v) => take(v)), take = (v) => { b = v; slide.set(v); change(); };
@@ -374,7 +374,7 @@
   /* ------------------- the longest prefix of an address, in two reads */
   register("lpm-dir", (fig) => {
     const W = 872, H = 352, LX = 50, U = 3.2, E = 8 * U, TY = 226, GY = 298, EACH = 8, HOPS = "ABCDEFG", TONE = { A: 7, B: 5, C: 1, D: 3, E: 0, F: 6, G: 2 };
-    const ui = frame(fig, { title: "A routing table for addresses of 8 bits" });
+    const ui = frame(fig, { title: "A routing table for 8-bit addresses" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const X = (a) => LX + U * a, bits = (a) => a.toString(2).padStart(8, "0"), entry = (e) => X(8 * e) + E / 2;
@@ -451,7 +451,7 @@
         const gx = clamp(entry(g.e) - 4 * E, LX, X(256) - 8 * E), at = (j) => gx + E * (j + 0.5), old = before && now && before.groups.find((q) => q.e === g.e), fresh = f.s === "open" && now.from >> 3 === g.e;
         list.push({ k: `gt${g.e}`, t: "area", x: gx - 2, y: GY - 15, w: 8 * E + 4, h: 30, r: 6, c: "is-c7 is-soft" });
         [-1, 1].forEach((s) => list.push({ k: `z${g.e}${s}`, t: "line", x: entry(g.e) + s * (E / 2 - 2), y: TY + 14, x2: gx + 4 * E + s * 4 * E, y2: GY - 16, c: group === g && look ? "is-cur" : "is-c7", start: [entry(g.e) + s * (E / 2 - 2), TY + 14], g: 0 }));
-        list.push({ k: `gn${g.e}`, t: "text", x: gx + 4 * E, y: GY + 27, s: `group ${g.id}, one entry for each address`, f: 12 });
+        list.push({ k: `gn${g.e}`, t: "text", x: gx + 4 * E, y: GY + 27, s: `group ${g.id}: one entry per address`, f: 12 });
         if (old) old.cells.forEach((q, j) => { if (q !== g.cells[j]) cell(`c${g.e}-${j}`, at(j), GY, q, { s: "" }); });
         g.cells.forEach((q, j) => cell(`c${g.e}-${j}`, at(j), GY, q, fresh ? { start: [entry(g.e), TY, E - 2.4, 26], delay: wait(0.25 + 0.04 * j), g: 0.15 } : now === q && f.s === "fill" ? { start: [X(now.from) + (U * now.n) / 2, now.y, U * now.n, 17], delay: wait(0.05 * j), g: 0.25 } : look && group === g && j === (a & 7) ? { g: 0.35, z: 0.7 } : null));
         if (look && group === g) list.push({ k: "ring2", t: "area", x: at(a & 7) - E / 2 - 1.5, y: GY - 16.5, w: E + 3, h: 33, r: 7, c: "is-cur is-line is-thick", g: 0.3 });
@@ -464,25 +464,25 @@
       if (look) list.push({ k: "down", t: "line", x: bx, y: hit ? hit.y + 10 : TY - 16, x2: bx, y2: TY - 17, c: "is-cur is-dash", start: [bx, hit ? hit.y + 10 : TY - 16], g: 0 }, { k: "ring", t: "area", x: entry(a >> 3) - E / 2 - 1.5, y: TY - 16.5, w: E + 3, h: 33, r: 7, c: "is-cur is-line is-thick", g: 0.3 });
       const bit = (j) => LX + 11 + 25 * j + (j > 4 ? 12 : 0);
       [...bits(a)].forEach((s, j) => list.push({ k: `b${j}`, t: "cell", x: bit(j), y: GY, w: 22, h: 26, r: 5, s, f: 14, c: `is-mono ${look && (j < 5 || group) ? "is-cur" : ""}`, o: look ? (j < 5 || group ? 1 : 0.5) : 0.4, g: 0 }));
-      list.push(...bracket("hi", bit(0) - 11, bit(4) + 11, GY + 17, look ? `entry ${a >> 3}` : "first 5 bits", { up: false, f: 12, c: look ? "is-cur" : "" }), ...bracket("lo", bit(5) - 11, bit(7) + 11, GY + 17, !look ? "last 3 bits" : group ? `place ${a & 7}` : "not read", { up: false, f: 12, c: look && group ? "is-cur" : "" }));
+      list.push(...bracket("hi", bit(0) - 11, bit(4) + 11, GY + 17, look ? `entry ${a >> 3}` : "first 5 bits", { up: false, f: 12, c: look ? "is-cur" : "" }), ...bracket("lo", bit(5) - 11, bit(7) + 11, GY + 17, !look ? "last 3 bits" : group ? `slot ${a & 7}` : "unused", { up: false, f: 12, c: look && group ? "is-cur" : "" }));
       board.draw(list, instant);
       pour(f.s === "rain", instant);
 
       
-      show([["longest match", hit ? `${hit.name} → ${hit.hop}` : "no route", "is-cur"], ["reads in the tables", reads(a)], ["in a binary trie", trieReads(a)], ["on average", `${mean(reads)} and ${mean(trieReads)}`]]);
+      show([["longest match", hit ? `${hit.name} → ${hit.hop}` : "no route", "is-cur"], ["table reads", reads(a)], ["binary trie reads", trieReads(a)], ["mean reads (table / trie)", `${mean(reads)} vs ${mean(trieReads)}`]]);
       ui.setCaption(say(f));
     }
 
     const mean = (fn) => (range(256).reduce((s, q) => s + fn(q), 0) / 256).toFixed(2), reads = (q) => (done.some((g) => g.e === q >> 3) ? 2 : 1);
     function say(f) {
       const r = f.r, group = f.groups.find((g) => g.e === a >> 3);
-      if (f.s === "routes") return "Every bar is a route, covering all of the addresses that start with its prefix. A packet goes to the next hop of the **longest prefix** that contains its address.";
-      if (f.s === "open") return f.groups.length < 2 ? `With more than 5 bits, the route \`${r.name}\` only covers a part of entry ${r.from >> 3}. This entry therefore gets a **group** of 8 entries, which start as copies of its old hop.` : `The route \`${r.name}\` requires a group as well, since it only covers a part of entry ${r.from >> 3}.`;
-      if (f.s === "fill" && r.len > 5) return r.n === 1 ? `The route \`${r.name}\` covers a single address and fills a single entry of the group.` : `The ${r.n} addresses of the route \`${r.name}\` fill ${r.n} entries of the group with ${r.hop}.`;
-      if (f.s === "fill" && !r.len) return "We fill the first table from the shortest route to the longest. Its 32 entries stand for 8 addresses each, and all of them get the hop A of the route `/0`.";
-      if (f.s === "fill") return "Longer routes overwrite the entries of the shorter ones that contain them. This is exactly what we want, since **the longest prefix wins**.";
-      if (f.s === "look") return `${group ? `Entry ${a >> 3} points to group ${group.id}, in which the last 3 bits choose the entry. This lookup requires **two reads**` : `Entry ${a >> 3} already contains the answer. This lookup requires **a single read**`}, compared to ${plural(trieReads(a), "node")} in a binary trie.`;
-      return `Here are ${comma(256 * EACH)} packets, ${EACH} for every address, which fall onto the longest route below them. A lookup requires **${mean(reads)} reads** on average, compared to ${mean(trieReads)} in a binary trie.`;
+      if (f.s === "routes") return "Each bar represents a route covering all addresses with that prefix. A packet is forwarded to the next hop of the **longest matching prefix**.";
+      if (f.s === "open") return f.groups.length < 2 ? `Because \`${r.name}\` is longer than 5 bits, it covers only part of entry ${r.from >> 3}. We therefore allocate a **secondary group** of 8 entries, initialised from the existing hop.` : `The route \`${r.name}\` also requires a secondary group, as it covers only part of entry ${r.from >> 3}.`;
+      if (f.s === "fill" && r.len > 5) return r.n === 1 ? `The route \`${r.name}\` matches a single address and fills one slot in the secondary group.` : `The ${r.n} addresses covered by \`${r.name}\` fill ${r.n} entries in the secondary group with hop ${r.hop}.`;
+      if (f.s === "fill" && !r.len) return "We populate the primary table from shortest prefix to longest. Its 32 entries each span 8 addresses and start with hop A from the default route `/0`.";
+      if (f.s === "fill") return "More specific routes overwrite entries from shorter enclosing prefixes — exactly what we want, since **the longest prefix wins**.";
+      if (f.s === "look") return `${group ? `Entry ${a >> 3} points to group ${group.id}, where the final 3 bits select the slot — **two table reads**` : `Entry ${a >> 3} holds the next hop directly — **a single table read**`}, compared with ${plural(trieReads(a), "node")} in a binary trie.`;
+      return `Here ${comma(256 * EACH)} packets (${EACH} per address) drop onto their longest matching route. Lookups average **${mean(reads)} reads**, compared with ${mean(trieReads)} in a binary trie.`;
     }
 
     let player = null;
@@ -510,10 +510,10 @@
   register("art-build", (fig) => {
     const W = 872, H = 402, LX = 80, U = 7.9, P = U / 2, ROWS = 9, N = 200 * ROWS, T = 4, BIG = 2, STEP = 7, HI = ROWS * P;
     const IN = 30, MID = 104, LANE = (t) => 192 + 50 * t, AXIS = 371, X = (u) => LX + U * u;
-    const ui = frame(fig, { title: "Four threads build a tree" });
+    const ui = frame(fig, { title: "Parallel tree construction across four threads" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
-    const colors = range(16, (g) => ramp(g / 15)), names = ["one thread for each group", "large groups split again"];
+    const colors = range(16, (g) => ramp(g / 15)), names = ["one thread per group", "split large groups"];
     // Below, the keys of a thread are dim until it has built them. The second cloud lights them when the clock passes.
     const keys = new Points(board, [0, 0, W, H], { palette: [...colors, ...colors.map((c) => mix(c, 38))], size: 3.5, arc: 0.1 });
     const built = new Points(board, [0, 0, W, H], { palette: colors, size: 3.9 });
@@ -566,7 +566,7 @@
       range(T, (t) => list.push({ k: `in${t}`, t: "area", x: X(25 * t) + 1, y: IN - HI / 2 - 3, w: 25 * U - 2, h: HI + 6, r: 6, c: "is-c7 is-soft" }));
       [["input", "4 quarters", IN], ["groups", "by first digit", MID]].forEach(([s, sub, q]) => list.push({ k: `n${s}`, t: "text", x: 0, y: q - 7, s, a: "start", c: "is-strong", f: 13.5 }, { k: `m${s}`, t: "text", x: 0, y: q + 9, s: sub, a: "start", f: 11 }));
       const groups = plans[0].jobs;
-      groups.forEach((j) => { const a = X(j.from / 18), w = X(j.to / 18) - a, large = j.g === BIG && share > 100 / (2 * T); list.push({ k: `g${j.g}`, t: "area", x: a + 0.8, y: MID - HI / 2 - 3, w: Math.max(2, w - 1.6), h: HI + 6, r: 5, c: `is-soft ${large ? "is-cur" : "is-c7"}` }); if (w > 9) list.push({ k: `d${j.g}`, t: "text", x: a + w / 2, y: MID - HI / 2 - 12, s: large && w > 190 ? `${hex(j.g).slice(1)}, with ${share} % of the keys` : hex(j.g).slice(1), c: large ? "is-num is-cur" : "is-num", f: 12.5, o: f.s === "input" ? 0.35 : 1 }); });
+      groups.forEach((j) => { const a = X(j.from / 18), w = X(j.to / 18) - a, large = j.g === BIG && share > 100 / (2 * T); list.push({ k: `g${j.g}`, t: "area", x: a + 0.8, y: MID - HI / 2 - 3, w: Math.max(2, w - 1.6), h: HI + 6, r: 5, c: `is-soft ${large ? "is-cur" : "is-c7"}` }); if (w > 9) list.push({ k: `d${j.g}`, t: "text", x: a + w / 2, y: MID - HI / 2 - 12, s: large && w > 190 ? `${hex(j.g).slice(1)} (${share} % of keys)` : hex(j.g).slice(1), c: large ? "is-num is-cur" : "is-num", f: 12.5, o: f.s === "input" ? 0.35 : 1 }); });
 
       // A lane for each thread. All lanes have the same axis of time, and 1 % of the keys takes one unit.
       range(T, (t) => {
@@ -578,7 +578,7 @@
         let wx = X(p.free[t]) + w / 2;
         const line2 = f.s === "end" && p.cut !== plans[+!split].cut ? X(plans[+!split].end) : -99;
         if (Math.abs(wx - line2) < 56) wx = line2 + (line2 < wx ? 56 : -56);
-        if (run && w > 64 && wx - 50 > X(p.free[t]) - (f.s === "end" ? 0 : 30) && wx + 50 < X(f.t) + (f.s === "end" ? 0 : 30)) list.push({ k: `wt${t}`, t: "text", x: wx, y: LANE(t), s: f.s === "end" ? `waits for ${(p.end - p.free[t]).toFixed(1)}` : "waits", c: "is-bad", f: 13, ...line });
+        if (run && w > 64 && wx - 50 > X(p.free[t]) - (f.s === "end" ? 0 : 30) && wx + 50 < X(f.t) + (f.s === "end" ? 0 : 30)) list.push({ k: `wt${t}`, t: "text", x: wx, y: LANE(t), s: f.s === "end" ? `idle ${(p.end - p.free[t]).toFixed(1)}` : "idle", c: "is-bad", f: 13, ...line });
       });
       if (run) for (const j of p.jobs) if (j.at < f.t - 0.01 && U * j.size > 11) list.push({ k: `j${j.g}-${j.sub}`, t: "text", x: X(j.at + j.size / 2), y: LANE(j.t) - HI / 2 - 8, s: hex(j.g).slice(1) + (j.sub < 0 ? "" : hex(j.sub).slice(1)), c: "is-num", f: 11, delay: secs * 0.6 });
       list.push({ k: "axis", t: "line", x: LX, y: AXIS, x2: X(100), y2: AXIS, c: "is-axis" }, ...range(6, (q) => ({ k: `t${q}`, t: "text", x: X(20 * q) + (q === 5 ? -10 : 0), y: AXIS + 11, s: String(20 * q), c: "is-tick" })), { k: "an", t: "text", x: 0, y: AXIS + 11, s: "time", a: "start" });
@@ -589,23 +589,23 @@
         const other = plans[+!split].end, side = other < p.end ? -1 : 1, to = other > 78 ? -1 : side, late = instant ? 0 : 0.9;
         list.push({ k: "nowl", t: "line", x: X(p.end), y: LANE(0) - HI / 2 - 34, x2: X(p.end), y2: LANE(0) - HI / 2 - 18, c: "is-cur is-bold", delay: late, g: 0 }, { k: "nowt", t: "text", x: X(p.end) - 9 * side, y: LANE(0) - HI / 2 - 27, s: p.end.toFixed(1), a: side < 0 ? "start" : "end", c: "is-num is-cur", f: 15, delay: late });
         if (p.cut || plans[+!split].cut) moment("alt", other, { c: "is-c0 is-dash", delay: late });
-        if (p.cut || plans[+!split].cut) list.push({ k: "altl", t: "line", x: X(other), y: LANE(0) - HI / 2 - 34, x2: X(other), y2: LANE(0) - HI / 2 - 18, c: "is-c0", delay: late }, { k: "altt", t: "text", x: X(other) + 9 * to, y: LANE(0) - HI / 2 - 27, s: `${other.toFixed(1)} ${split ? "without the split" : "with a second split"}`, a: to < 0 ? "end" : "start", c: "is-strong is-c0", f: 13, delay: late });
+        if (p.cut || plans[+!split].cut) list.push({ k: "altl", t: "line", x: X(other), y: LANE(0) - HI / 2 - 34, x2: X(other), y2: LANE(0) - HI / 2 - 18, c: "is-c0", delay: late }, { k: "altt", t: "text", x: X(other) + 9 * to, y: LANE(0) - HI / 2 - 27, s: `${other.toFixed(1)} ${split ? "without re-splitting" : "with second split"}`, a: to < 0 ? "end" : "start", c: "is-strong is-c0", f: 13, delay: late });
       }
       board.draw(list, instant);
-      show([["time", f.t.toFixed(1), "is-cur"], ["one thread for each group", `${plans[0].speed.toFixed(2)}×`], ["split again", `${plans[1].speed.toFixed(2)}×`]]);
+      show([["time", f.t.toFixed(1), "is-cur"], ["one thread per group", `${plans[0].speed.toFixed(2)}×`], ["with re-splitting", `${plans[1].speed.toFixed(2)}×`]]);
       ui.setCaption(say(f));
     }
 
     function say(f) {
       const p = plans[+split], waiting = p.free.filter((t) => t < f.t - 0.5).length, large = share > 100 / (2 * T);
-      if (f.s === "input") return `The dots are keys, coloured by their first digit, and ${share} % of them start with the digit 2. Every one of the 4 threads gets a quarter of the input.`;
-      if (f.s === "group") return "All of the threads **group** the keys by their first digit. In this model, this takes a tenth of the time that one thread requires for the whole tree.";
-      if (f.s === "split") return "Group 2 contains more than n / (2T) keys, which is 12.5 % of them. All of the threads therefore **split it again** by the next digit, into 16 small groups.";
-      if (f.s === "run") return waiting && !split && large ? `All of the other groups are finished. ${["", "One thread", "Two threads", "Three threads"][waiting]} must now **wait** for the one that builds group 2.` : "Whenever a thread is free, it takes the next group, sorts it and builds its subtree.";
-      const speed = `**${p.speed.toFixed(1)} times faster**`;
-      if (!large) return `Since no group is much larger than the others, 4 threads are ${speed} than one.`;
-      if (split) return `With the large group shared by all of the threads, the build is ${speed} than with one thread.${share === 70 ? " For 4,000,000 keys, we measured a factor of 2.3–2.9." : ""}`;
-      return `Since a single thread must build the large group, 4 threads are only ${speed} than one.${share === 70 ? " For 4,000,000 keys, we measured a factor of 1.32." : ""}`;
+      if (f.s === "input") return `Each dot represents a key coloured by its leading digit, with ${share} % starting with digit 2. Each of the 4 threads receives a quarter of the input.`;
+      if (f.s === "group") return "All four threads **partition** the keys by their first digit. In this model, partitioning costs one-tenth of the time a single thread would spend building the whole tree.";
+      if (f.s === "split") return "Group 2 holds more than n / (2T) keys (12.5 % of the input), so all four threads **re-partition** it by the second digit into 16 smaller sub-groups.";
+      if (f.s === "run") return waiting && !split && large ? `All other groups are complete. ${["", "One thread sits", "Two threads sit", "Three threads sit"][waiting]} **idle**, waiting for the thread building group 2.` : "Whenever a thread finishes, it claims the next available group, sorts it, and constructs its subtree.";
+      const speed = `**${p.speed.toFixed(1)}× faster**`;
+      if (!large) return `Because no group dominates the workload, 4 threads finish ${speed} than a single thread.`;
+      if (split) return `Sharing the skewed group across all threads makes the build ${speed} than a single thread.${share === 70 ? " On 4,000,000 keys, we measured a 2.3–2.9× speedup." : ""}`;
+      return `Because one thread must build the entire skewed group alone, 4 threads achieve only ${speed} speedup.${share === 70 ? " On 4,000,000 keys, we measured a speedup of 1.32×." : ""}`;
     }
 
     let player = null;
@@ -618,8 +618,8 @@
       soft = true; player.setFrames(next, true); soft = false;
     }
     const tool = tools(ui);
-    tool.toggle("Groups", [["once", names[0]], ["again", names[1]]], "once", (v) => { split = v === "again"; change(true); });
-    tool.slider("Keys with the digit 2", { min: 7, max: 90, value: share, format: (v) => `${v} %` }, (v) => { share = v; change(false); });
+    tool.toggle("Partitioning", [["once", names[0]], ["again", names[1]]], "once", (v) => { split = v === "again"; change(true); });
+    tool.slider("Keys starting with 2", { min: 7, max: 90, value: share, format: (v) => `${v} %` }, (v) => { share = v; change(false); });
     player.playWhenVisible();
   });
 
@@ -641,7 +641,7 @@
     const W = 872, H = 432, N = 16, C = 20, X0 = 24, Y0 = 9, SIDE = N * C, ALL = N * N, NX = 12, NU = 848 / ALL, NY = 384, PX = 398, PW = W - PX - 4, MAX = 10, TONES = [5, 0, 2, 1, 3, 6];
     const CURVES = { z: { name: "Z-order", key: zKey }, h: { name: "Hilbert", key: (x, y) => hKey(N, x, y) } };
     for (const c of Object.values(CURVES)) { c.cells = []; c.of = range(ALL, (i) => { const x = i % N, y = Math.floor(i / N), k = c.key(x, y); c.cells[k] = [x, y]; return k; }); }
-    const ui = frame(fig, { title: "A box on a space-filling curve" });
+    const ui = frame(fig, { title: "Range queries on a space-filling curve" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const at = ([x, y]) => [X0 + C * (x + 0.5), Y0 + C * (N - 0.5 - y)], keyX = (k) => NX + NU * k;
@@ -707,11 +707,11 @@
       });
       list.push({ k: "now", t: "line", x: keyX(pos), y: NY - 15, x2: keyX(pos), y2: NY + 15, c: "is-cur is-bold", o: pos > 0 && pos < ALL ? 1 : 0, g: 0.3, time: instant || soft ? null : 0.45, ease: "lin" });
       [0, 64, 128, 192, 255].forEach((k) => list.push({ k: `k${k}`, t: "text", x: keyX(k) + (k === 255 ? -4 : k ? 0 : 3), y: NY - 22, s: k ? String(k) : "key 0", a: k ? null : "start", c: "is-tick" }));
-      const cells = box.w * box.h, span = high - low + 1, mid = (keyX(low) + keyX(high + 1)) / 2, text = `one range from ${low} to ${high}: ${plural(span, "cell")}, ${span - cells} outside the box`, half = 3.4 * text.length;
+      const cells = box.w * box.h, span = high - low + 1, mid = (keyX(low) + keyX(high + 1)) / 2, text = `single range ${low}–${high}: ${plural(span, "cell")} (${span - cells} outside the box)`, half = 3.4 * text.length;
       list.push({ k: "one", t: "path", d: `M${keyX(low)} ${NY + 16}v7H${keyX(high + 1)}v-7`, c: "is-c7" }, { k: "onet", t: "text", x: clamp(mid, NX + half, NX + NU * ALL - half), y: NY + 36, s: text });
 
       // For all places of a box of this size, how many ranges it needs. The column of this place is blue.
-      list.push({ k: "pt", t: "text", x: PX, y: 14, s: `all ${places("z", box.w, box.h).n} places of a ${box.w} × ${box.h} box`, a: "start", c: "is-strong", f: 14 });
+      list.push({ k: "pt", t: "text", x: PX, y: 14, s: `all ${places("z", box.w, box.h).n} positions of a ${box.w} × ${box.h} box`, a: "start", c: "is-strong", f: 14 });
       const most = Math.max(14, places("z", box.w, box.h).count.length, places("h", box.w, box.h).count.length) - 1, bar = PW / most, barX = (r) => PX + bar * (r - 0.5);
       ["z", "h"].forEach((id, row) => {
         const p = places(id, box.w, box.h), base = 158 + 148 * row, here = runs(CURVES[id], box).length, top = Math.max(...p.count.filter(Boolean)), cur = id === curve;
@@ -721,18 +721,18 @@
           if (v) list.push({ k: `h${id}${r}`, t: "cell", x: barX(r), y: base - tall / 2, w: Math.min(30, bar * 0.76), h: tall, r: 3, c: on ? "is-cur is-f" : "is-c7", from: "bottom", g: on && cur ? 0.25 : 0 });
           list.push({ k: `l${id}${r}`, t: "text", x: barX(r), y: base + 10, s: String(r), c: on ? "is-num is-cur" : "is-tick", f: on ? 12.5 : 10.5 });
         }
-        list.push({ k: `m${id}`, t: "line", x: barX(p.mean), y: base - 88, x2: barX(p.mean), y2: base, c: "is-c0 is-dash" }, { k: `mt${id}`, t: "text", x: barX(p.mean) + (barX(p.mean) > W - 130 ? -7 : 7), y: base - 90, s: `${p.mean.toFixed(2)} on average`, a: barX(p.mean) > W - 130 ? "end" : "start", c: "is-strong is-c0", f: 13 });
+        list.push({ k: `m${id}`, t: "line", x: barX(p.mean), y: base - 88, x2: barX(p.mean), y2: base, c: "is-c0 is-dash" }, { k: `mt${id}`, t: "text", x: barX(p.mean) + (barX(p.mean) > W - 130 ? -7 : 7), y: base - 90, s: `mean ${p.mean.toFixed(2)}`, a: barX(p.mean) > W - 130 ? "end" : "start", c: "is-strong is-c0", f: 13 });
       });
       board.draw(list, instant && !soft);
-      show([["cells", cells], ["ranges on the Z-order curve", runs(CURVES.z, box).length, curve === "z" ? "is-cur" : ""], ["on the Hilbert curve", runs(CURVES.h, box).length, curve === "h" ? "is-cur" : ""]]);
+      show([["cells", cells], ["Z-order ranges", runs(CURVES.z, box).length, curve === "z" ? "is-cur" : ""], ["Hilbert ranges", runs(CURVES.h, box).length, curve === "h" ? "is-cur" : ""]]);
       ui.setCaption(say({ pos }));
     }
 
     function say({ pos }) {
       const { name } = CURVES[curve], cells = box.w * box.h, mean = (id) => places(id, box.w, box.h).mean.toFixed(2);
-      if (!pos) return "The curve visits all of the 256 cells, and the position of a cell on the curve is its **key**. In the lower part of the figure, the same keys are on a line.";
-      if (pos < ALL) return "We follow the curve from cell to cell. Whenever it enters the box, a new **range** of keys begins, and this range ends when the curve leaves the box.";
-      return `On the ${name} curve, the ${cells} cells of this box form **${plural(runs(CURVES[curve], box).length, "range")}** of keys. Averaged over all places of such a box, it's ${mean("z")} ranges on the Z-order curve and ${mean("h")} on the Hilbert curve.`;
+      if (!pos) return "The space-filling curve visits all 256 grid cells, assigning each cell its position along the curve as a **1D key** (shown along the bottom strip).";
+      if (pos < ALL) return "As we trace the curve cell by cell, each entry into the query box opens a new contiguous **key range**, which closes when the curve exits.";
+      return `On the ${name} curve, the ${cells} cells of this box decompose into **${plural(runs(CURVES[curve], box).length, "range")}**. Averaged over all positions of a box this size, Z-order requires ${mean("z")} ranges versus ${mean("h")} for Hilbert.`;
     }
 
     let player = null;
@@ -755,7 +755,7 @@
   register("morton-bits", (fig) => {
     const W = 872, H = 372, N = 16, C = 21, MX = 524, MY = 10, SIDE = N * C, BX = 84, BW = 46, ALL = N * N, SHADES = 32;
     const ROW = { x: 46, even: 116, key: 180, odd: 244, y: 314 }, col = (i) => BX + BW * (7.5 - i), bit = (v, i) => (v >> i) & 1;
-    const ui = frame(fig, { title: "The Morton key of a point" });
+    const ui = frame(fig, { title: "Bit interleaving for a Morton key" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const at = ([x, y]) => [MX + C * (x + 0.5), MY + C * (N - 0.5 - y)], cells = [];
@@ -815,12 +815,12 @@
 
     function say(s) {
       const key = zKey(px, py), pair = +s[1];
-      if (s === "start") return `The coordinates x = ${px} and y = ${py} have 4 bits each. The key of this point must therefore have 8 bits, with a place for every bit of x and y.`;
-      if (s === "x") return "`pdep` puts the bits of x, in order, into the places where the **mask** has a 1. For the mask 0x55, these are the even places.";
-      if (s === "y") return `A second \`pdep\` puts the bits of y into the odd places, and an OR joins the two numbers. The result is the **Morton key** ${key}, the position of the point on the curve.`;
-      if (s === "back") return "`pext` does the opposite: it takes the bits of the key at the 1 bits of the mask and packs them at the bottom. This gives us x and y back.";
+      if (s === "start") return `The 4-bit coordinates x = ${px} and y = ${py} interleave into an 8-bit Morton key, assigning alternating bit positions to x and y.`;
+      if (s === "x") return "`pdep` scatters the bits of x in order into the 1-bit positions of the **mask** — for `0x55`, the even bit positions.";
+      if (s === "y") return `A second \`pdep\` places the bits of y into the odd positions, and a bitwise OR merges them into the **Morton key** ${key} — the point's index along the Z-order curve.`;
+      if (s === "back") return "`pext` performs the inverse: it gathers the bits at the mask's 1-positions and packs them into the low bits, recovering x and y.";
       const where = `${bit(py, pair) ? "upper" : "lower"} ${bit(px, pair) ? "right" : "left"}`, bits = `${bit(py, pair)}${bit(px, pair)}`;
-      return pair === 3 ? `The top two bits of the key are ${bits}. They tell us that the point is in the **${where} quadrant** of the map.` : pair ? `The next two bits are ${bits}, which stands for the **${where}** quadrant of this quadrant.` : `The last two bits are ${bits}, which stands for the **${where}** one of the last four cells.`;
+      return pair === 3 ? `The top two bits (${bits}) place the point in the **${where} quadrant** of the grid.` : pair ? `The next two bits (${bits}) select the **${where}** sub-quadrant within it.` : `The final two bits (${bits}) pinpoint the **${where}** of the four remaining cells.`;
     }
 
     let player = null;
@@ -876,7 +876,7 @@
       });
     }
 
-    const ui = frame(fig, { title: "Rings of squares and hexagons" });
+    const ui = frame(fig, { title: "k-ring neighbourhoods: squares vs hexagons" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let p = [4, -3], held = 0;
@@ -921,22 +921,22 @@
           const named = k === 1 ? [ends.find((q) => q.d < 1.01 && q.x > hx + 1 && Math.abs(q.y - hy) < 1), ends.find((q) => q.d > 1.01 && q.x > hx && q.y < hy)] : ends;
           named.filter(Boolean).forEach((q, i) => { const s = 1 + 26 / Math.max(20, q.d * g.step), w = name(q.d).length > 1 ? 40 : 24; list.push({ k: `${g.id}d${i}`, t: "cell", x: g.cx + hx + (q.x - hx) * s, y: CY + hy + (q.y - hy) * s, w, h: 20, r: 6, s: name(q.d), f: 13, c: `is-mono ${q.d > k + 0.01 ? "is-bad is-f" : "is-c7 is-f"}`, g: 0 }); });
         }
-        list.push({ k: `${g.id}n`, t: "text", x: g.cx, y: 9, s: g.name, c: "is-strong", f: 15 }, { k: `${g.id}s`, t: "text", x: g.cx, y: H - 26, s: `${g.rule} = ${plural(g.size(k), "cell")}`, c: "is-num is-cur", f: 15 }, { k: `${g.id}q`, t: "text", x: g.cx, y: H - 7, s: k ? `${(100 * g.round[k]).toFixed(0)} % of the area is in the circle` : "the cell of the point", f: 12.5 });
+        list.push({ k: `${g.id}n`, t: "text", x: g.cx, y: 9, s: g.name, c: "is-strong", f: 15 }, { k: `${g.id}s`, t: "text", x: g.cx, y: H - 26, s: `${g.rule} = ${plural(g.size(k), "cell")}`, c: "is-num is-cur", f: 15 }, { k: `${g.id}q`, t: "text", x: g.cx, y: H - 7, s: k ? `${(100 * g.round[k]).toFixed(0)} % of area inside the circle` : "origin cell", f: 12.5 });
         list.push({ k: `${g.id}map`, t: "area", x: box[0], y: box[1], w: box[2], h: box[3], c: "is-line is-soft is-grab is-across", say: `the point on the ${g.name}` }, { k: `${g.id}p`, t: "dot", x: g.cx + p[0], y: CY + p[1], r: 7, c: "is-cur is-f is-grab", g: 0.35, z: 0.8 });
       });
       board.draw(list, instant);
       dots.set({ x: X, y: Y, c }, { time: 0.45, instant });
-      show([["steps", `k = ${k}`, "is-cur"], ["orders in the squares", comma(count[0])], ["orders in the hexagons", comma(count[1])]]);
+      show([["rings", `k = ${k}`, "is-cur"], ["orders in square rings", comma(count[0])], ["orders in hex rings", comma(count[1])]]);
       ui.setCaption(say(k));
     }
 
     function say(k) {
       const [s, h] = SHAPES, near = (Math.hypot(Math.ceil(k / 2) + Math.floor(k / 2) / 2, (Math.floor(k / 2) * Math.sqrt(3)) / 2)).toFixed(2).replace(".00", "");
-      if (k === 0) return "Both maps show the same orders in a city, and the cells of both grids have the same area. The blue point lies in one square and in one hexagon.";
-      if (k === 1) return "A square has 4 neighbours at distance 1 and 4 more at distance 1.41. A hexagon only has 6 neighbours, **all of them at distance 1**.";
-      if (k === KMAX) return `Both circles have the same area as the cells. The hexagons **come closer to a circle**, with only ${(100 - 100 * h.round[k]).toFixed(0)} % of their area outside, compared to ${(100 - 100 * s.round[k]).toFixed(0)} % for the squares.`;
-      if (k > 2) return `In a ring of squares, the farthest centre is always **1.41 times** as far away as the nearest one. In a ring of hexagons, this factor is at most ${(2 / Math.sqrt(3)).toFixed(2)}.`;
-      return `Within ${k} steps, there are ${s.size(k)} squares and ${h.size(k)} hexagons. In the outer ring, the distance of a centre is between ${k} and ${(k * Math.SQRT2).toFixed(2)} for the squares, and between ${near} and ${k} for the hexagons.`;
+      if (k === 0) return "Both maps display the same city orders on equal-area cells. The highlighted point falls inside one square and one hexagon.";
+      if (k === 1) return "A square has 4 edge neighbours at distance 1 and 4 corner neighbours at distance 1.41. A hexagon has 6 neighbours, **all at uniform distance 1**.";
+      if (k === KMAX) return `Each dashed circle matches the total area of its k-ring. Hexagons **approximate a circle far better**, leaving only ${(100 - 100 * h.round[k]).toFixed(0)} % of their area outside compared with ${(100 - 100 * s.round[k]).toFixed(0)} % for squares.`;
+      if (k > 2) return `In a square k-ring, the farthest cell centre is always **1.41×** further than the nearest. In a hexagonal ring, that ratio never exceeds ${(2 / Math.sqrt(3)).toFixed(2)}×.`;
+      return `Within ${k} steps lie ${s.size(k)} squares and ${h.size(k)} hexagons. On the outer ring, centre distances span ${k} to ${(k * Math.SQRT2).toFixed(2)} for squares, versus ${near} to ${k} for hexagons.`;
     }
 
     const player = new Player(fig, { frames: range(KMAX + 1), interval: 2400, say, apply(k, i, instant) { draw(k, i, instant); board.follow(k % 2 ? W : 0, instant); } });
@@ -1001,7 +1001,7 @@
   /* ------------------------------------------- one map, three packings */
   register("str-pack", (fig) => {
     const W = 872, H = 428, N = 2048, U = 0.3, TOP = 24, SHADES = 32, CX = [146, 436, 726];
-    const ui = frame(fig, { title: "Three ways to pack the same points" });
+    const ui = frame(fig, { title: "Packing an R-tree: STR, Hilbert, and random order" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const points = country(N, 7, 5), shuffled = shuffle(range(N), rng(4)), curve = points.map(([x, y]) => hKey(4096, Math.floor((x / 1200) * 4096), Math.floor((y / 1200) * 4096)));
@@ -1072,29 +1072,29 @@
           const l = X(m, q[0]), r = X(m, q[2]), hi = Y(q[3]), lo = Y(q[1]);
           [[l, hi, r, hi], [r, hi, r, lo], [r, lo, l, lo], [l, lo, l, hi]].forEach(([x, y, x2, y2], e) => list.push({ k: `e${m}${e}`, t: "line", x, y, x2, y2, c: "is-cur is-bold", g: e ? 0 : 0.3 }));
           list.push({ k: `q${m}`, t: "area", x: l - 12, y: hi - 12, w: U * size + 24, h: U * size + 24, c: "is-line is-soft is-grab", say: "the query box" });
-          list.push({ k: `c${m}`, t: "text", x: CX[m], y: Y(0) + 17, s: `${counts[m].length} nodes read`, c: "is-num is-c0", f: 17 }, { k: `a${m}`, t: "text", x: CX[m], y: Y(0) + 36, s: `${avg[m].toFixed(1)} on average`, f: 12.5 });
+          list.push({ k: `c${m}`, t: "text", x: CX[m], y: Y(0) + 17, s: `${counts[m].length} nodes read`, c: "is-num is-c0", f: 17 }, { k: `a${m}`, t: "text", x: CX[m], y: Y(0) + 36, s: `mean ${avg[m].toFixed(1)}`, f: 12.5 });
         } else list.push({ k: `a${m}`, t: "text", x: CX[m], y: Y(0) + 36, s: f.s === "leaves" ? `median box ${comma(Math.round(t.median))} km²` : "", f: 12.5 }, { k: `s${m}`, t: "text", x: CX[m], y: Y(0) + 18, s: i < 3 ? `${comma(N)} points` : i === 3 ? `${t.levels[0].length} leaves` : `${t.levels.map((l) => l.length).join(" + ")} nodes`, c: "is-num", f: 13.5 });
         list.push({ k: `m${m}`, t: "area", x: CX[m] - 122, y: TOP - 4, w: 244, h: 1200 * U + 8, r: 8, c: "is-c7 is-line", o: 0.45 });
       });
       board.draw(list, instant);
-      show([["nodes in each tree", NODES], ["points in a node", FANOUT], ["query box", `${size} × ${size} km`]]);
+      show([["nodes per tree", NODES], ["node capacity", FANOUT], ["query window", `${size} × ${size} km`]]);
       ui.setCaption(say(f));
     }
 
     function say({ s }) {
-      if (s === "points") return `All three maps contain the same ${comma(N)} points. Since a leaf has room for 8 of them, we must choose which points go together.`;
-      if (s === "slices") return "The colours show the order of the points. STR sorts them by x and cuts them into 16 **slices** of 128 points. The other maps use the Hilbert order and a random order.";
-      if (s === "order") return "STR then sorts every slice by y. The line visits the points in the order in which they're packed.";
-      if (s === "leaves") return `Every 8 consecutive points become a **leaf** with a box around them. With the random order, the median box is **${Math.round(TREES[2].median / TREES[0].median)} times as large** as with STR.`;
-      if (s === "nodes") return `The boxes of the leaves are packed in the same way. This gives us ${TREES[0].levels[1].length} nodes on the next level, then ${TREES[0].levels[2].length}, and finally the root.`;
+      if (s === "points") return `All three maps show the same ${comma(N)} points. Since each leaf holds 8 points, bulk-loading quality depends on how we group nearby points.`;
+      if (s === "slices") return "Colour encodes packing order. Sort-Tile-Recursive (STR) sorts points by x and cuts them into 16 vertical **slices** of 128 points; the other two trees use Hilbert order and a random permutation.";
+      if (s === "order") return "STR then sorts each vertical slice by y. The curve traces the exact sequence in which points are packed into leaves.";
+      if (s === "leaves") return `Every 8 consecutive points form a **leaf** bounded by its minimum bounding box. Random order inflates the median leaf area to **${Math.round(TREES[2].median / TREES[0].median)}×** that of STR.`;
+      if (s === "nodes") return `Packing the leaf boxes the same way produces ${TREES[0].levels[1].length} nodes at the next level, then ${TREES[0].levels[2].length}, and finally the root.`;
       const n = ask().map((l) => l.length);
-      return `A query must read every node whose box it meets: ${n[0]} nodes with STR, ${n[1]} with the Hilbert order and **${n[2]}** with the random order. For 4,000,000 points, we counted 89, 84 and 368,503.`;
+      return `A range query visits every node whose bounding box overlaps it: ${n[0]} nodes with STR, ${n[1]} with Hilbert order, and **${n[2]}** with random order. On 4,000,000 points, we observed 89, 84, and 368,503 respectively.`;
     }
 
     const player = new Player(fig, { frames: STEPS, interval: 1900, say, apply(f, i, instant) { draw(f, i, instant); board.follow({ order: W / 2, leaves: W, nodes: W / 2 }[f.s] || 0, instant); } });
     const T = tools(ui), again = () => { player.touched = true; player.pause(); const n = STEPS.length - 1; if (player.i === n) draw(STEPS[n], n, false); else player.go(n); };
-    T.button("Move the query", () => { const [x, y] = points[Math.floor(Math.random() * N)]; at = [clamp(x, 60, 740), clamp(y, 40, 1100)]; again(); }, "is-primary");
-    T.slider("Width of the query", { min: 20, max: 200, step: 10, value: size, format: (v) => `${v} km` }, (v) => { size = v; again(); });
+    T.button("Relocate query", () => { const [x, y] = points[Math.floor(Math.random() * N)]; at = [clamp(x, 60, 740), clamp(y, 40, 1100)]; again(); }, "is-primary");
+    T.slider("Query width", { min: 20, max: 200, step: 10, value: size, format: (v) => `${v} km` }, (v) => { size = v; again(); });
     board.drag((key, x, y) => { at = [clamp((x - CX[+key[1]]) / U + 400, 10, 790), clamp(1200 - (y - TOP) / U, 10, 1190)]; draw(STEPS[STEPS.length - 1], STEPS.length - 1, false); });
     player.playWhenVisible();
   });
@@ -1103,7 +1103,7 @@
   register("rtree-query", (fig) => {
     const W = 872, H = 424, N = 1536, U = W / 445, MAP = 155 * U, AX = 78, AW = 616, FAR = 726, AY = 402, LEAF = 0;
     const X = (x) => U * (x - 195), Y = (y) => U * (205 - y);
-    const ui = frame(fig, { title: "A query in an R-tree" });
+    const ui = frame(fig, { title: "Range and nearest-neighbour queries in an R-tree" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const points = country(N, 1, 4, ([x, y]) => x > 197 && x < 638 && y > 52 && y < 203), levels = pack(points, tiles), top = levels.length - 1, NODES = levels.reduce((s, l) => s + l.length, 0);
@@ -1186,7 +1186,7 @@
         list.push({ k: "ax", t: "line", x: AX, y: AY, x2: AX + AW, y2: AY, c: "is-axis" }, { k: "t1", t: "text", x: 0, y: AY - 38, s: "boxes", a: "start", c: "is-strong is-c0" }, { k: "t2", t: "text", x: 0, y: AY - 16, s: "points", a: "start", c: "is-strong" }, { k: "t3", t: "text", x: 0, y: AY + 13, s: "distance", a: "start" });
         const step = [1, 2, 5, 10, 20, 50].find((s) => reach / s <= 8) || 100;
         for (let d = 0; d <= reach; d += step) list.push({ k: `x${d}`, t: "text", x: axis(d), y: AY + 13, s: `${d}${d ? "" : " km"}`, c: "is-tick" });
-        list.push({ k: "bin", t: "area", x: FAR - 6, y: AY - 84, w: W - FAR + 6, h: 90, r: 7, c: "is-c7 is-soft" }, { k: "bint", t: "text", x: (FAR - 6 + W) / 2, y: AY + 13, s: now.out ? `${now.out} ${now.out === 1 ? "is" : "are"} farther away` : "farther away" });
+        list.push({ k: "bin", t: "area", x: FAR - 6, y: AY - 84, w: W - FAR + 6, h: 90, r: 7, c: "is-c7 is-soft" }, { k: "bint", t: "text", x: (FAR - 6 + W) / 2, y: AY + 13, s: now.out ? `${now.out} further away` : "further away" });
         for (const t of f.queue) { const [x, y, w] = now.at.get(key(t)), fresh = !before || !before.has(key(t)); list.push(t.l < 0 ? { k: key(t), t: "dot", x, y, r: w / 2, c: "is-c7 is-f", start: here(t).slice(0, 2), delay: hot ? 0 : 0.35, g: 0 } : { k: key(t), t: "cell", x, y, w, h: w, r: 2.5, c: "is-c0 is-f", start: fresh ? here(t) : null, delay: hot ? 0 : 0.35, hop: 0, g: 0 }); }
         list.push({ k: "front", t: "line", x: axis(f.front), y: AY - 86, x2: axis(f.front), y2: AY, c: "is-cur is-bold", g: 0.3 }, { k: "frontt", t: "text", x: axis(f.front) + 7, y: AY - 80, s: i ? `${f.front.toFixed(1)} km` : "", a: "start", c: "is-num is-cur", f: 12.5 });
         if (r > 3) list.push(qx - r > 2 && qx + r < W - 2 && qy - r > 2 && qy + r < MAP - 2 ? { k: "ring", t: "dot", x: qx, y: qy, r, c: "is-cur is-ring", g: 0 } : { k: "hoop", t: "path", d: hoop(qx, qy, r, [1, 1, W - 2, MAP - 1]), c: "is-cur" });
@@ -1210,20 +1210,20 @@
       }
       board.draw(list, instant && !soft);
       dots.set({ x: PX, y: PY, c: color, size: color.map((c) => [0.9, 1.1, 1.9][c]) }, { time: 0.4, instant: hot });
-      show([["nodes read", `${f.read.length} of ${NODES}`, "is-cur"], ["points found", f.found.length], ["boxes and points tested", f.tests], ["with a scan", comma(N)]]);
+      show([["nodes visited", `${f.read.length} of ${NODES}`, "is-cur"], ["points found", f.found.length], ["box/point tests", f.tests], ["full scan", comma(N)]]);
       ui.setCaption(say(f));
     }
 
     function say(f) {
-      if (f.s === "start") return "The search keeps nodes and points in a queue, ordered by their distance from the query point. At the start, the queue only contains the root.";
-      if (f.s === "answer") return `Point number ${f.found.length} leaves the queue at ${f.front.toFixed(1)} km, and the search ends. It has only read **${f.read.length} of ${NODES} nodes**, since all of the other boxes are farther away.`;
-      if (f.early && f.s === "node") return `The nearest item is a node${f.front ? "" : " whose box contains the query point"}. The search **reads this node** and puts its children into the queue, with distances of their own.`;
-      if (f.early && f.s === "leaf") return `This node is a **leaf**, and its ${levels[LEAF][f.take.i].kids.length} children are points. They go into the same queue.`;
-      if (f.early) return "The nearest item is now a **point**. This is the first answer, since everything else in the queue is at least as far away.";
-      if (near) return "The nearest item always leaves the queue first. If it's a node, its children go into the queue. If it's a point, it's **the next answer**, since nothing else can be nearer.";
-      if (f.s === "box") return `The query is a box of ${wide} × ${Math.round(wide * 0.6)} km. The rows under the map are the levels of the tree, with every node above its leaves.`;
-      if (f.s === "level") return f.l === top ? `The query reads the root and tests the boxes of its ${f.tested.length} children. ${f.hits === f.tested.length ? "**All of them** meet the query." : `${f.hits > 1 ? `**${f.hits} of them** meet` : f.hits ? "**Only one of them** meets" : "**None of them** meets"} the query, and the others are skipped together with everything below them.`}` : `On the next level, the query tests ${plural(f.tested.length, "box", "boxes")}, and **${f.hits}** of them ${f.hits === 1 ? "meets" : "meet"} it.`;
-      return `In the leaves, the boxes are points, and ${f.hits} of them lie in the query box. The query has read **${f.read.length} of ${NODES} nodes** and tested ${f.tests} boxes and points, compared to ${comma(N)} for a scan.`;
+      if (f.s === "start") return "Best-first k-NN keeps both nodes and points in a priority queue ordered by minimum distance to the query point, starting with just the root.";
+      if (f.s === "answer") return `The ${f.found.length}th point pops at ${f.front.toFixed(1)} km and the search terminates, having visited only **${f.read.length} of ${NODES} nodes** because every remaining bounding box lies further away.`;
+      if (f.early && f.s === "node") return `The closest entry is an internal node${f.front ? "" : " whose bounding box encloses the query point"}. We **expand it** and push its children into the queue with their own minimum distances.`;
+      if (f.early && f.s === "leaf") return `This node is a **leaf**, so its ${levels[LEAF][f.take.i].kids.length} child points enter the same priority queue.`;
+      if (f.early) return "The closest entry is now a **point**. Since nothing remaining in the queue can be closer, it is guaranteed to be our nearest neighbour.";
+      if (near) return "We always pop the closest item from the priority queue: internal nodes push their children, whereas a point is immediately **the next nearest neighbour**.";
+      if (f.s === "box") return `The query window spans ${wide} × ${Math.round(wide * 0.6)} km. The rows beneath the map show the tree levels, with each node aligned above its leaves.`;
+      if (f.s === "level") return f.l === top ? `The query inspects the root and tests all ${f.tested.length} child boxes. ${f.hits === f.tested.length ? "**All of them** intersect the window." : `${f.hits > 1 ? `**${f.hits} of them** intersect` : f.hits ? "**Only one** intersects" : "**None** intersects"} the window; the rest are pruned along with their entire subtrees.`}` : `At the next level, the query tests ${plural(f.tested.length, "box", "boxes")}, and **${f.hits}** ${f.hits === 1 ? "intersects" : "intersect"} the window.`;
+      return `At the leaf level, ${f.hits} points fall inside the window. The tree visited **${f.read.length} of ${NODES} nodes** and performed ${f.tests} tests, compared with ${comma(N)} for a linear scan.`;
     }
 
     let player = null;
@@ -1238,7 +1238,7 @@
       if (begin && !reduced.matches) player.play(); else if (begin) player.go(next.length - 1, true);
     }
     const T = tools(ui);
-    T.toggle("Query", [["near", "nearest points"], ["range", "range"]], "near", (v) => { near = v === "near"; able(); change(true); });
+    T.toggle("Query", [["near", "k-nearest"], ["range", "range box"]], "near", (v) => { near = v === "near"; able(); change(true); });
     const count = T.slider("k", { min: 1, max: 20, value: k }, (v) => { k = v; change(false); }), width = T.slider("Box width", { min: 10, max: 200, step: 5, value: wide, format: (v) => `${v} km` }, (v) => { wide = v; change(false); });
     const able = () => { for (const [s, off] of [[count, !near], [width, near]]) { s.input.disabled = off; s.input.parentElement.style.opacity = off ? 0.4 : 1; } };
     able();
@@ -1251,7 +1251,7 @@
     const W = 872, H = 352, U = 3.3, MX = 50, MY = 6, MW = 100, MH = 80, LX = 520, LW = 44, X = (x) => MX + U * x, Y = (y) => MY + U * (MH - y), lane = (i) => LX + LW * (i + 0.5);
     const BOXES = [[74, 36, 94, 58], [52, 44, 80, 66], [5, 24, 21, 48], [27, 60, 46, 76], [27, 18, 46, 36], [51, 4, 83, 20]], OLD = [[32, 40, 46, 55], [84, 64, 97, 77]], EMPTY = [Infinity, Infinity, -Infinity, -Infinity];
     const ROWS = [50, 92, 134, 176], AND = 228, BITS = 270, STEPS = ["node", "a", "b", "c", "d", "and", "mask"];
-    const ui = frame(fig, { title: "Eight boxes and one query" });
+    const ui = frame(fig, { title: "Testing eight R-tree boxes with AVX2" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let q = { x: 38, y: 30, w: 28, h: 24 }, old = false, soft = false, grip = null;
@@ -1304,29 +1304,29 @@
         if (step > 5) list.push({ k: `m${i}`, t: "cell", x: lane(i), y: BITS, w: 27, h: 27, r: 13.5, s: and[i] ? "1" : "0", f: 14, c: `is-mono ${and[i] ? (bad ? "is-bad is-f" : "is-ok is-f") : "is-bare"}`, o: and[i] ? 1 : 0.6, start: [lane(i), AND], delay: wait(0.03 * i), g: and[i] ? 0.3 : 0 });
         else list.push({ k: `m-${i}`, t: "cell", x: lane(i), y: BITS, w: 27, h: 27, r: 13.5, c: "is-slot bd-flat" });
       });
-      if (step > 5) { const hits = range(8).filter((i) => and[i]); list.push({ k: "visit", t: "text", x: LX + 4 * LW, y: BITS + 42, s: hits.length ? `visit ${hits.length === 1 ? `slot ${hits[0]}` : `the slots ${hits.slice(0, -1).join(", ")} and ${hits[hits.length - 1]}`}` : "nothing to visit", c: `is-strong ${hits.some((i) => i > 5) ? "is-bad" : "is-ok"}`, f: 15 }); }
+      if (step > 5) { const hits = range(8).filter((i) => and[i]); list.push({ k: "visit", t: "text", x: LX + 4 * LW, y: BITS + 42, s: hits.length ? `visit ${hits.length === 1 ? `slot ${hits[0]}` : `slots ${hits.slice(0, -1).join(", ")} and ${hits[hits.length - 1]}`}` : "no hits", c: `is-strong ${hits.some((i) => i > 5) ? "is-bad" : "is-ok"}`, f: 15 }); }
       board.draw(list, instant && !soft);
       dots.set({ x: inside.map((p) => X(p[0]) / W), y: inside.map((p) => Y(p[1]) / H), c: inside.map((p) => (step === 6 && p[0] >= q.x && p[0] <= q.x + q.w && p[1] >= q.y && p[1] <= q.y + q.h ? 1 : 0)), size: inside.map((_, j) => (out[j >> 3] ? 0.7 : 1)) }, { time: 0.4, instant: instant || soft });
       let sum = 0, n = 0;
       for (let a = 0; a <= MW - q.w; a += 4) for (let b = 0; b <= MH - q.h; b += 4) { sum += scalar({ ...q, x: a, y: b }); n++; }
-      show([["compares with AVX2", 4, "is-cur"], ["with the scalar loop", scalar(q)], ["on average, for all places of the query", (sum / n).toFixed(1)]]);
+      show([["AVX2 comparisons", 4, "is-cur"], ["scalar comparisons", scalar(q)], ["scalar mean (all positions)", (sum / n).toFixed(1)]]);
       ui.setCaption(say(s));
     }
 
     function say(s) {
-      if (s === "node") return `This node has 8 slots, and 6 of them are in use. The other two ${old ? "still contain the boxes of old children" : "contain the **empty box**, with min = +∞ and max = −∞"}.`;
-      if (s === "a") return "With a single compare for all slots, we reject the boxes that start to the right of the query.";
-      if (s === "b") return "The second compare rejects the boxes that end to the left of the query. All boxes that pass both compares overlap with the query on the x axis.";
-      if (s === "c") return "Two similar compares follow for y. The first one rejects the boxes above the query.";
-      if (s === "d") return "The last compare rejects the boxes below the query.";
-      if (s === "and") return "The AND of the four results only leaves the boxes that overlap with the query **on both axes**.";
-      if (old && OLD.some((b) => TESTS.every((_, t) => passes(t, b)))) return "The box of an old child also meets the query, which leaves **a wrong bit** in the mask. With such slots, we would need a mask of the count, as in the Node16.";
-      return `The movemask instruction collects the results in a mask of 8 bits, and the query visits its 1 bits. ${old ? "The old boxes don't meet the query here, but at another place they would." : "The empty boxes have failed by themselves, and no mask of the count is necessary."}`;
+      if (s === "node") return `This node has 8 slots, 6 of which are occupied. The other two ${old ? "retain stale bounding boxes from removed children" : "hold the **empty sentinel box** (min = +∞, max = −∞)"}.`;
+      if (s === "a") return "One vector comparison across all 8 slots rejects every box lying strictly to the right of the query.";
+      if (s === "b") return "A second vector comparison rejects boxes lying strictly to the left. Boxes surviving both tests overlap the query along the x-axis.";
+      if (s === "c") return "Two analogous comparisons follow along y; the first rejects boxes lying strictly above the query.";
+      if (s === "d") return "The fourth comparison rejects boxes lying strictly below the query.";
+      if (s === "and") return "Bitwise ANDing all four masks leaves precisely those boxes overlapping the query **on both axes**.";
+      if (old && OLD.some((b) => TESTS.every((_, t) => passes(t, b)))) return "A stale child box also overlaps the query, setting a **spurious bit** in the mask. Without empty sentinels, we would need an extra count mask just as in Node16.";
+      return `\`movemask\` packs the results into an 8-bit mask whose set bits drive recursion. ${old ? "No stale box overlaps here, but shifting the query exposes false hits." : "The empty sentinel boxes fail the inequalities automatically, so no count mask is needed."}`;
     }
 
     const player = new Player(fig, { frames: STEPS, interval: 2300, say, apply(s, i, instant) { draw(s, i, instant); if (!soft) board.follow(i ? W : 0, instant); } });
     const again = () => { player.touched = true; player.pause(); soft = true; draw(player.frames[player.i], player.i, false); soft = false; };
-    tools(ui).toggle("Unused slots", [["empty", "empty boxes"], ["old", "old boxes"]], "empty", (v) => { old = v === "old"; if (player.i < 6) player.i = 6; soft = true; player.setFrames(STEPS, true); again(); });
+    tools(ui).toggle("Unused slots", [["empty", "empty sentinels"], ["old", "stale boxes"]], "empty", (v) => { old = v === "old"; if (player.i < 6) player.i = 6; soft = true; player.setFrames(STEPS, true); again(); });
     board.drag((key, px, py, phase) => {
       const x = (px - MX) / U, y = MH - (py - MY) / U;
       if (phase === "start") grip = [x - q.x, y - q.y];

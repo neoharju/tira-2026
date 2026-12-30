@@ -15,11 +15,11 @@
     const KIND = [0, 1, 2, 3, 5, 6, 7], THINGS = [40, 25, 70, 30, 55, 60, 15, 80, 45, 35], WORD = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
     const KINDS = {
       sequences: { list: "sequence", one: "choice", size: 2, max: 6, cards: small ? 2 : 3, all: (n) => 3 ** n, times: (n) => range(n, () => 3), far: "3,486,784,401" },
-      subsets: { list: "subset", one: "thing", size: 3, max: 10, cards: small ? 3 : 4, all: (n) => 2 ** n, times: (n) => range(n, () => 2), far: "1,048,576" },
+      subsets: { list: "subset", one: "item", size: 3, max: 10, cards: small ? 3 : 4, all: (n) => 2 ** n, times: (n) => range(n, () => 2), far: "1,048,576" },
       orders: { list: "items", one: "number", size: 3, max: 7, cards: 3, all: (n) => range(n).reduce((a, i) => a * (i + 1), 1), times: (n) => range(n, (i) => n - i), far: "2,432,902,008,176,640,000" },
     };
     const ui = frame(fig, {
-      title: "The tree of all solutions",
+      title: "Search tree of all solutions",
       tabs: [["sequences", "Sequences"], ["subsets", "Subsets"], ["orders", "Orders"]], tab: "sequences",
       onTab(key) { kind = key; for (const k in sliders) sliders[k].el.hidden = k !== key; build(); replay(player, steps()); },
     });
@@ -111,7 +111,7 @@
         path.forEach((v) => { const q = N[v], x = N[q.up].x, y = foot(N[q.up]); L.push({ k: `w${v}`, t: "line", x, y, x2: q.x, y2: q.y - (taken(q) ? r : 6), c: "is-cur is-bold", g: 0.2, start: [x, y], time: 0.3, ease: "io" }); });
         N.forEach((q, v) => {
           if (!v) return;
-          const on = here.has(v), seen = v <= f.v || end, now = v === at, more = { t: "dot", x: q.x, y: q.y, g: now ? 0.3 : 0, z: on ? 0.8 : 0.35, say: `${kind === "subsets" ? `${text(q)}: ${taken(q) ? "taken" : "left out"}` : `option ${text(q)}`}`, delay: on && now ? 0.2 : 0 };
+          const on = here.has(v), seen = v <= f.v || end, now = v === at, more = { t: "dot", x: q.x, y: q.y, g: now ? 0.3 : 0, z: on ? 0.8 : 0.35, say: `${kind === "subsets" ? `${text(q)}: ${taken(q) ? "included" : "excluded"}` : `option ${text(q)}`}`, delay: on && now ? 0.2 : 0 };
           if (!taken(q)) L.push({ k: `n${v}`, ...more, r: 6, c: `is-pick ${on ? "is-cur is-f" : seen ? "is-cur" : ""}` });
           else { const c = look(q, on); L.push({ k: `n${v}`, ...more, r, s: text(q), f: r < 12 ? 12 : 14.5, ...(on || seen ? c : { c: "" }), c: `is-pick ${on || seen ? c.c : ""}` }); }
         });
@@ -130,7 +130,7 @@
         }
       } else if (at) {
         path.forEach((v) => { const q = N[v], p = N[q.up]; L.push({ k: `w${q.level}`, t: "line", x: p.x, y: p.y, x2: q.x, y2: q.y, c: "is-strong is-wide", g: 0.1 }); });
-        path.forEach((v) => { const q = N[v], tip = q.level === n, r = small ? 10 : 12; L.push({ k: `n${q.level}`, t: "dot", x: q.x, y: q.y, g: tip ? 0.3 : 0, z: 0.8, say: "one of the solutions, can be moved", ...(taken(q) ? { r, s: text(q), f: small ? 11.5 : 13, ...look(q, true) } : { r: 6 }), c: `${tip ? "is-grab" : ""} ${taken(q) ? look(q, true).c : "is-cur is-f"}` }); });
+        path.forEach((v) => { const q = N[v], tip = q.level === n, r = small ? 10 : 12; L.push({ k: `n${q.level}`, t: "dot", x: q.x, y: q.y, g: tip ? 0.3 : 0, z: 0.8, say: "drag to inspect a solution", ...(taken(q) ? { r, s: text(q), f: small ? 11.5 : 13, ...look(q, true) } : { r: 6 }), c: `${tip ? "is-grab" : ""} ${taken(q) ? look(q, true).c : "is-cur is-f"}` }); });
       }
       path.forEach((v) => { const q = N[v]; if (taken(q)) L.push({ k: big ? `q${q.level}` : `q${v}`, t: "cell", x: sx(q.level - 1), y: y0, w: sw, h: 30, r: 7, s: text(q), f: 16, ...look(q, true), start: [q.x, q.y], time: 0.35, ease: "io", g: 0.05, z: 0.6 }); });
       board.draw(L, instant);
@@ -143,15 +143,15 @@
       const product = kind === "orders" ? (n < 2 ? "" : `${range(n, (i) => n - i).join(" · ")} = `) : n < 2 ? "" : big ? `${kind === "sequences" ? 3 : 2}${sup} = ` : `${K.times(n).join(" · ")} = `;
       if (own && !big) {
         const p = way(own), whole = p.length === n;
-        if (kind === "subsets") return `${whole ? "This is the way to the subset" : "So far, the subset is"} {${p.filter((v) => taken(N[v])).map((v) => text(N[v])).reverse().join(", ")}}. On the left, we leave a thing out, and on the right, we take it.`;
-        return `These choices lead to ${!whole ? "the beginning" : kind === "orders" ? "the order" : "the sequence"} ${p.map((v) => text(N[v])).join(" ")}.`;
+        if (kind === "subsets") return `${whole ? "This path yields the subset" : "So far, the subset is"} {${p.filter((v) => taken(N[v])).map((v) => text(N[v])).reverse().join(", ")}}. Branching left excludes an item; branching right includes it.`;
+        return `These choices yield ${!whole ? "the prefix" : kind === "orders" ? "the ordering" : "the sequence"} ${p.map((v) => text(N[v])).join(" ")}.`;
       }
-      if (end) return `There ${count === 1 ? "is" : "are"} ${product}**${many}**. ${big ? "You can move the point on the rim to see the choices that lead to it." : kind === "subsets" ? "Every new thing doubles this number. You can point at a subset to see its choices." : kind === "orders" ? (n > 1 ? "With each step, there's one option fewer. You can point at an order to see its choices." : "") : "Every new choice multiplies this number by 3. You can point at a sequence to see its choices."}`;
-      if (big) return "The program goes through all of the solutions from left to right.";
-      if (f.p === "all") return kind === "sequences" ? (n > 1 ? `For each of the ${WORD[n]} choices, we have the same **three options**.` : "There's a single choice with **three options**.") : kind === "subsets" ? `For ${n > 1 ? `each of the ${WORD[n]} things` : "this thing"}, there are **two options**: on the left, we leave it out, and on the right, we take it.` : n > 1 ? `Let's write the numbers from 1 to ${n} in a row. A number that we've **already used** can't be chosen again.` : "A single number can be written in only one order.";
-      if (f.v === leaf[0]) return "With all of the choices made, the list is a **solution**.";
-      if (f.v < 3 && f.p === "down") return kind === "subsets" ? "The program starts by leaving the thing out, and goes on to the next one." : "The program adds the first option to the list, and goes on to the next choice.";
-      return "Now the program goes back to the last choice and takes the next option. Once there are no more options, it goes back one step further.";
+      if (end) return `There ${count === 1 ? "is" : "are"} ${product}**${many}**. ${big ? "Drag the point along the rim to inspect the choices leading to it." : kind === "subsets" ? "Each additional item doubles the count. Point at a subset to inspect its choices." : kind === "orders" ? (n > 1 ? "Each step leaves one fewer option. Point at an ordering to inspect its choices." : "") : "Each additional choice triples the count. Point at a sequence to inspect its choices."}`;
+      if (big) return "The search traverses every solution from left to right.";
+      if (f.p === "all") return kind === "sequences" ? (n > 1 ? `Each of the ${WORD[n]} choices has the same **three options**.` : "There is a single choice with **three options**.") : kind === "subsets" ? `For ${n > 1 ? `each of the ${WORD[n]} items` : "this item"}, there are **two options**: branch left to exclude it, or right to include it.` : n > 1 ? `We arrange the numbers from 1 to ${n} in a row. A number **already used** cannot be chosen again.` : "A single number has only one possible ordering.";
+      if (f.v === leaf[0]) return "With every choice made, the list forms a complete **solution**.";
+      if (f.v < 3 && f.p === "down") return kind === "subsets" ? "The search begins by excluding the first item and descending to the next." : "The search appends the first option and descends to the next choice.";
+      return "Now it backtracks to the last choice and tries the next option. Once no options remain, it backtracks another level.";
     }
 
     const sliders = {};
@@ -167,7 +167,7 @@
     board.svg.addEventListener("click", (e) => { if (!T.big || e.target.closest(".is-grab")) return; const [x, y] = board.at(e); if (y < 60) return; if (player.i < player.frames.length - 1) player.go(player.frames.length - 1, true); choose(near(x, y)); });
     const tool = tools(ui);
     for (const k in KINDS) {
-      sliders[k] = tool.slider(k === "sequences" ? "Choices" : k === "subsets" ? "Things" : "Numbers", { min: 1, max: KINDS[k].max, value: KINDS[k].size }, (n) => { KINDS[k].size = n; build(); swap(player, steps()); });
+      sliders[k] = tool.slider(k === "sequences" ? "Choices" : k === "subsets" ? "Items" : "Numbers", { min: 1, max: KINDS[k].max, value: KINDS[k].size }, (n) => { KINDS[k].size = n; build(); swap(player, steps()); });
       sliders[k].el.hidden = k !== kind;
     }
     player.playWhenVisible();
@@ -179,8 +179,8 @@
     const WEIGHTS = [60, 55, 70, 30], LIMIT = 120, KIND = ["is-c0", "is-c1", "is-c6", "is-c3"], bit = (mask, i) => (mask >> i) & 1;
     const sum = (mask) => WEIGHTS.reduce((a, w, i) => a + (bit(mask, i) ? w : 0), 0), things = (mask) => range(N).filter((i) => bit(mask, i));
     const ui = frame(fig, {
-      title: "A number for each subset", split: true,
-      tabs: [["lift", "Boxes in a lift"], ["bits", "The operators"]], tab: "lift",
+      title: "Encoding subsets as bitmasks", split: true,
+      tabs: [["lift", "Boxes in a lift"], ["bits", "Bitwise operators"]], tab: "lift",
       onTab(key) {
         const on = key === "lift", b = ui.head.querySelector(".code-switch");
         tab = key;
@@ -258,7 +258,7 @@ def heaviest_load(weights, limit):
       L.push({ k: "ground", t: "line", x: bx(0) - 11, y: ground + 1, x2: bx(15) + 11, y2: ground + 1, c: "is-axis" });
       let high = ground;
       for (const i of range(N)) {
-        const h = Z * WEIGHTS[i], on = inside.includes(i), say = `box ${i} with the weight ${WEIGHTS[i]}, ${on ? "taken" : "not taken"}`;
+        const h = Z * WEIGHTS[i], on = inside.includes(i), say = `box ${i}, weight ${WEIGHTS[i]} (${on ? "loaded" : "left out"})`;
         if (on) {
           const hh = z * WEIGHTS[i];
           high -= hh;
@@ -284,7 +284,7 @@ def heaviest_load(weights, limit):
         }
         if (over) L.push({ k: `c${m}`, t: "text", x: bx(m), y: y - 9, s: "×", f: 16, c: "is-bad", delay: fresh && !instant ? 0.8 : 0 });
         const head = s1 < 100 ? line + 7 : top;          // a low tower leaves room for the word "limit"
-        L.push({ k: `h${m}`, t: "area", x: bx(m) - 9, y: head, w: 18, h: ground + 22 - head, r: 5, c: `is-pick ${m === mask ? "is-cur" : "is-line is-soft"}`, say: `the number ${m} with the weight ${s1}` });
+        L.push({ k: `h${m}`, t: "area", x: bx(m) - 9, y: head, w: 18, h: ground + 22 - head, r: 5, c: `is-pick ${m === mask ? "is-cur" : "is-line is-soft"}`, say: `mask ${m}, total weight ${s1}` });
       }
       for (let m = 0; m < ALL; m++) L.push({ k: `n${m}`, t: "text", x: bx(m), y: ground + 14, s: String(m), f: small ? 11.5 : 11, c: m === mask ? "is-strong is-cur" : f.tried.includes(m) ? "is-strong" : "" });
       const winner = f.p !== "start" && f.best && f.tried.find((m) => sum(m) === f.best);
@@ -297,16 +297,16 @@ def heaviest_load(weights, limit):
     }
     const list = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
     function say(f) {
-      const { mask } = f, box = things(mask), total = sum(mask), them = box.length > 1 ? `the boxes ${list(box)}` : `the box ${list(box)} alone`, weigh = box.length > 1 ? "Together, they weigh" : "It weighs";
-      if (f.p === "start") return "Each bit of the number `mask` stands for one box: if the bit i is 1, we take the box i. You can click on a box to change its bit.";
-      if (f.p === "own") return mask ? `The number ${mask} stands for ${them}. ${weigh} ${total}, which is ${total > LIMIT ? "**too heavy**" : total === 115 ? "the **best** possible load" : "light enough, although there's a better load"}.` : "The number 0 stands for the **empty subset**, which leaves the lift empty.";
-      if (f.p === "zero") return "The program goes through all of the numbers from 0 to 15, beginning with the **empty subset**.";
-      if (f.p === "mask") return "In the number 1, only the bit 0 is 1. The program looks at the four bits one after the other.";
-      if (f.p === "add") return `The bit ${f.i} is 1, so the weight ${WEIGHTS[f.i]} is added to the sum.`;
-      if (f.p === "bit") return "The other three bits are 0, which means that these boxes stay where they are.";
-      if (f.p === "better") return mask === 1 ? "The sum isn't above the limit, which makes 60 the **best** load so far." : `The number ${mask} stands for ${them}. ${weigh} ${total}, which is better than before.`;
-      if (f.p === "end") return "The best load belongs to the number 3: together, the boxes 0 and 1 weigh 115.";
-      return mask === 2 ? "The number 2 stands for the box 1 alone. It weighs 55, which is less than the best load." : "The program tries all of the other numbers in the same way. A red cross marks a load above the limit.";
+      const { mask } = f, box = things(mask), total = sum(mask), them = box.length > 1 ? `boxes ${list(box)}` : `box ${list(box)} alone`, weigh = box.length > 1 ? "Together they weigh" : "It weighs";
+      if (f.p === "start") return "Each bit of `mask` represents a box: if bit i is 1, we include box i. Click any box to toggle its bit.";
+      if (f.p === "own") return mask ? `Mask ${mask} selects ${them}. ${weigh} ${total}, which ${total > LIMIT ? "**exceeds the limit**" : total === 115 ? "is the **heaviest feasible** load" : "fits within the limit, though a heavier load exists"}.` : "Mask 0 represents the **empty subset**, leaving the lift empty.";
+      if (f.p === "zero") return "The loop iterates through every mask from 0 to 15, starting with the **empty subset**.";
+      if (f.p === "mask") return "For mask 1, only bit 0 is set. The inner loop inspects all four bits in turn.";
+      if (f.p === "add") return `Bit ${f.i} is 1, so weight ${WEIGHTS[f.i]} is added to the sum.`;
+      if (f.p === "bit") return "The remaining three bits are 0, so those boxes are left out.";
+      if (f.p === "better") return mask === 1 ? "The sum stays within the limit, making 60 the **best** load so far." : `Mask ${mask} selects ${them}. ${weigh} ${total}, improving on the previous best.`;
+      if (f.p === "end") return "The optimal load comes from mask 3: boxes 0 and 1 together weigh 115.";
+      return mask === 2 ? "Mask 2 selects box 1 alone, weighing 55 — less than the current best." : "The loop evaluates every remaining mask in the same way. A red cross marks any load that exceeds the limit.";
     }
 
     /* The operators: the bits of a number move to the right, and only the last one stays. Or the bits of the number 1 move
@@ -331,8 +331,8 @@ def heaviest_load(weights, limit):
       board.draw(L, instant);
       show([]);
       ui.setCaption(right
-        ? `${by ? `The bits have moved ${plural(by, "place")} to the right, which makes the bit ${by} the last one.` : "The bits haven't moved, so the last one is the bit 0."} The operator \`&\` keeps only this bit. It's ${last}, so we ${last ? `**take** the thing ${by}` : `don't take the thing ${by}`}.${by === 2 && mask8 === 13 ? " You can click on any bit of `mask` to change it." : ""}`
-        : by ? `Moving the bits of the number 1 by ${plural(by, "place")} to the left gives **${1 << by}**. This is the number of subsets for ${by === 1 ? "a single thing" : `${by} things`}.` : "Without a move, the number is still **1**. If there are no things, the empty subset is the only one.");
+        ? `${by ? `Shifting right by ${plural(by, "place")} brings bit ${by} to position 0.` : "With zero shift, bit 0 is already in the lowest position."} Bitwise \`&\` isolates that bit. It is ${last}, so item ${by} is ${last ? "**included**" : "excluded"}.${by === 2 && mask8 === 13 ? " Click any bit of `mask` to flip it." : ""}`
+        : by ? `Shifting 1 left by ${plural(by, "place")} yields **${1 << by}** — the number of subsets of ${by === 1 ? "a single item" : `${by} items`}.` : "With zero shift, the value remains **1**: the empty set has only one subset, itself.");
     }
 
     player = film(fig, count(), 1000, (f, instant) => { if (f.p === "bits") { bits(instant); return; } present = f.mask; tried = new Set(f.tried); lift(f, instant); }, (f) => (f.p === "bits" ? null : say(f)));
@@ -349,7 +349,7 @@ def heaviest_load(weights, limit):
     });
     const tool = tools(ui);
     const show2 = tool.toggle("Operator", [["right", "mask >> i"], ["left", "1 << n"]], "right", (k) => { operator = k; bits(false); });
-    const shift = tool.slider("Places", { min: 0, max: 7, value: 2 }, (v) => { by = v; bits(false); });
+    const shift = tool.slider("Shift", { min: 0, max: 7, value: 2 }, (v) => { by = v; bits(false); });
     for (const q of [show2.el, shift.el]) q.hidden = true;
     player.playWhenVisible();
   });
@@ -358,8 +358,8 @@ def heaviest_load(weights, limit):
   register("parentheses", (fig) => {
     const small = narrow(fig), W = small ? 420 : 840, H = small ? 520 : 372, X0 = small ? 42 : 84, LEN = small ? 364 : 440, GROUND = small ? 254 : 306, SWEEP = 20;
     const ui = frame(fig, {
-      title: "Paths that come back to the ground", split: true,
-      tabs: [["search", "The search"], ["same", "The same calls"]], tab: "search",
+      title: "Valid parentheses as lattice paths", split: true,
+      tabs: [["search", "Recursive search"], ["same", "Repeated calls"]], tab: "search",
       onTab(key) { tab = key; player.touched = true; if (key === "same") { player.setFrames([{ p: "same" }]); } else replay(player, steps()); },
     });
     const board = new Board(ui, W, H, { min: small ? 0 : 600 }), show = facts(ui.stage);
@@ -495,16 +495,16 @@ def count_sequences(missing, depth):
     }
     function say(f) {
       const many = R.valid.length, call = f.c;
-      if (own >= 0) return `The sequence \`${R.valid[own].text}\` is **valid**. Its path never goes below the ground, and ends there.`;
-      if (f.p === "end") return `There ${many === 1 ? "is **1 valid sequence**" : `are **${many} valid sequences**`}, and it took the program ${comma(R.calls.length)} calls to find ${many === 1 ? "it" : "them"}. You can point at a small path to see it in the triangle.`;
-      if (f.p === "example") return `Every \`(\` is a step up, and every \`)\` is a step down. This path is back on the ground after ${n} characters, which makes the sequence **valid**.`;
-      if (f.p === "sweep" || !f.first) return `At the red lines, the program stops, since a path can't come back to the ground from there. ${n > 2 ? `This spares it most of the ${comma(2 ** n)} sequences.` : ""}`.trim();      // the steps without a caption of their own
-      if (f.why === "start") return `The program looks for all paths like this one. At the beginning, all ${n} characters are missing.`;
-      if (f.why === "high" && !call.missing) return `Although there are no characters left, ${plural(call.depth, "parenthesis is", "parentheses are")} still open. This sequence **isn't valid**, so the call returns 0.`;
-      if (f.why === "high") return `The depth is ${call.depth}, with only ${plural(call.missing, "character")} missing. The parentheses **can't all be closed** any more, so the call returns 0.`;
-      if (f.why === "low") return "The depth is **negative**, since we've closed a parenthesis that was never open. The call returns 0.";
-      if (f.why === "yes") return "No characters are missing, and the path is back on the ground. This sequence is **valid**, so the call returns 1.";
-      return f.why === "up" ? "The program always tries a `(` first." : "The program goes back to the last choice, where it now tries a `)`.";
+      if (own >= 0) return `The sequence \`${R.valid[own].text}\` is **valid**: its path never drops below zero and ends back at depth 0.`;
+      if (f.p === "end") return `There ${many === 1 ? "is **1 valid sequence**" : `are **${many} valid sequences**`}, found in ${comma(R.calls.length)} recursive calls. Point at any small path to highlight it on the grid.`;
+      if (f.p === "example") return `Every \`(\` steps up and every \`)\` steps down. After ${n} characters this path returns to depth 0 without going negative, so the sequence is **valid**.`;
+      if (f.p === "sweep" || !f.first) return `At each red edge the recursion prunes, because no path from there can return to depth 0. ${n > 2 ? `This avoids exploring most of the ${comma(2 ** n)} sequences.` : ""}`.trim();      // the steps without a caption of their own
+      if (f.why === "start") return `The recursion searches for every valid path of length ${n}. Initially all ${n} characters remain to be chosen.`;
+      if (f.why === "high" && !call.missing) return `No characters remain, yet ${plural(call.depth, "parenthesis is", "parentheses are")} still open. The sequence is **invalid**, so the call returns 0.`;
+      if (f.why === "high") return `The depth is ${call.depth} with only ${plural(call.missing, "character")} remaining. Not all open parentheses **can still be closed**, so the call returns 0.`;
+      if (f.why === "low") return "The depth is **negative**, meaning a closing parenthesis had no matching opener. The call returns 0.";
+      if (f.why === "yes") return "No characters remain and the depth is 0. This sequence is **valid**, so the call returns 1.";
+      return f.why === "up" ? "At each step the search tries `(` first." : "The search backtracks to the previous choice and tries `)`.";
     }
 
     // The second view: how often is the function called with the same two numbers?
@@ -528,13 +528,13 @@ def count_sequences(missing, depth):
       const max = small ? 10 : 11, total = G.from.length, some = total > max ? range(max - 1, (i) => Math.round((i * (total - 1)) / (max - 2))) : range(total), x = small ? 14 : 592, y = small ? 354 : 60, row = small ? 26 : 25;
       const place = (i) => (small ? [x + 200 * (i % 2), y + row + row * Math.floor(i / 2)] : [x, y + row * (i + 1)]);
       L.push({ k: "lt", t: "text", x, y, a: "start", s: `count_sequences(${num(at.missing)}, ${num(at.depth)})`, f: 14, c: "is-code is-strong" });
-      some.forEach((j, i) => { const [a, b] = place(i); L.push({ k: `i${i}`, t: "line", x: a + 1, y: b, x2: a + 15, y2: b, v: shade(j, total), c: "is-wide" }, { k: `b${i}`, t: "text", x: a + 26, y: b, a: "start", s: G.from[j] || "(nothing)", f: 15, c: "is-code" }); });
+      some.forEach((j, i) => { const [a, b] = place(i); L.push({ k: `i${i}`, t: "line", x: a + 1, y: b, x2: a + 15, y2: b, v: shade(j, total), c: "is-wide" }, { k: `b${i}`, t: "text", x: a + 26, y: b, a: "start", s: G.from[j] || "(empty)", f: 15, c: "is-code" }); });
       if (some.length < total) { const [a, b] = place(some.length); L.push({ k: "more", t: "text", x: a + 26, y: b, a: "start", s: `and ${total - some.length} more`, f: 13.5 }); }
       board.draw(L, instant);
       program.set("go");
-      show([["calls", comma(calls.length)], ["different calls", points.size, "is-ok"]]);
-      const many = G.from.length, head = !at.depth && at.missing === n ? "This one is the first call." : many === 1 ? "Only one beginning leads to this call." : `${many === 2 ? `The beginnings \`${G.from[0]}\` and \`${G.from[1]}\` both lead` : `There are ${many} beginnings that lead`} to this call, so the same work is done **${many === 2 ? "twice" : `${many} times`}**.`;
-      ui.setCaption(`Each number shows how often the function is called with this value of \`missing\` and \`depth\`. ${head}${many === 2 && n === 6 ? " You can point at any other number." : ""}`);
+      show([["calls", comma(calls.length)], ["distinct states", points.size, "is-ok"]]);
+      const many = G.from.length, head = !at.depth && at.missing === n ? "This is the initial call." : many === 1 ? "Only one prefix reaches this state." : `${many === 2 ? `Both prefixes \`${G.from[0]}\` and \`${G.from[1]}\` reach` : `${many} distinct prefixes reach`} this state, so the same subproblem is solved **${many === 2 ? "twice" : `${many} times`}**.`;
+      ui.setCaption(`Each circle counts how often the function is called with that pair of \`missing\` and \`depth\`. ${head}${many === 2 && n === 6 ? " Point at any other circle to inspect its prefixes." : ""}`);
     }
 
     function size(v) { n = v; run(); at = { missing: n > 4 ? n - 4 : n - 2, depth: 0 }; }
@@ -556,8 +556,8 @@ def count_sequences(missing, depth):
     const small = narrow(fig), W = small ? 420 : 840, SIZE = { pay: small ? 396 : 338, proof: small ? 408 : 330 }, MAX = 40;
     const SETS = [[1, 4, 5], [1, 2, 5], [1, 3, 4], [1, 10, 25], [1, 5, 10, 25]], METAL = { 3: ["is-c0", "is-c7", "is-c3"], 4: ["is-c0", "is-c1", "is-c7", "is-c3"] };
     const ui = frame(fig, {
-      title: "Paying a sum with coins", split: true,
-      tabs: [["pay", "Greedy and best"], ["proof", "The proof for 1, 2, 5"]], tab: "pay",
+      title: "Greedy coin change", split: true,
+      tabs: [["pay", "Greedy vs optimal"], ["proof", "Proof for {1, 2, 5}"]], tab: "pay",
       onTab(key) {
         const on = key === "pay", b = ui.head.querySelector(".code-switch");
         tab = key;
@@ -636,37 +636,37 @@ def greedy_coins(coins, x):
       if (!small) L.push({ k: "np", t: "text", x: X0 - 16, y: cy, a: "end", s: "coins", f: 14, c: "is-code" });
       for (const v of coins) { const on = f.p === "take" && f.coin === v; L.push({ k: `k${v}`, t: "dot", x: px(v), y: cy, r: on ? 14 : 12, s: String(v), f: 13.5, c: `${metal(v)} is-f`, g: on ? 0.3 : 0, z: 0.4 }); if (on && !f.times) L.push({ k: "no", t: "line", x: px(v) - 12, y: cy + 12, x2: px(v) + 12, y2: cy - 12, c: "is-bad is-wide", g: 0.1, start: [px(v) - 12, cy + 12], time: 0.25, delay: instant ? 0 : 0.25 }); }
       name("na", ya, "greedy", f.took.length, all ? `is-strong ${good ? "is-ok" : "is-bad"}` : "is-strong");
-      name("nb", yb, "best", best.length, "is-strong is-ok");
+      name("nb", yb, "optimal", best.length, "is-strong is-ok");
       bar(L, "a", f.took, ya, u, { fresh: f.p === "take" ? f.times : 0, instant, purse });
       bar(L, "b", best, yb, u, { fresh: f.p === "best" ? best.length : 0, instant, purse });
       // The part of the sum that is left is the variable x of the program.
       const a = X0 + (x - f.left) * u, left = f.left || x;
       if (f.left) L.push(...bracket("x", a + 1, X1 - 1, ya - (small ? 64 : 42), "", { c: "is-cur" }));
-      L.push({ k: "xt", t: "text", x: small ? (X0 + X1) / 2 : f.left ? (a + X1) / 2 : (X0 + X1) / 2, y: small ? 18 : ya - 60, s: f.left ? `x = ${left}` : `the sum ${x}`, f: 15, c: f.left ? "is-code is-cur" : "" });
+      L.push({ k: "xt", t: "text", x: small ? (X0 + X1) / 2 : f.left ? (a + X1) / 2 : (X0 + X1) / 2, y: small ? 18 : ya - 60, s: f.left ? `x = ${left}` : `sum ${x}`, f: 15, c: f.left ? "is-code is-cur" : "" });
       // All sums up to 40. A red column stands where the greedy algorithm needs too many coins, and it's one step higher for each of them.
       const base = small ? 354 : 296, p = (X1 - X0) / MAX;
       L.push({ k: "ns", t: "text", x: small ? X0 : X0 - 16, y: small ? base - 62 : base - 5, a: small ? "start" : "end", s: "all sums", f: 14 });
       f.table.forEach((list, y) => {
         if (!y) return;
         const more = greedy(y).length - list.length, on = y === x, h = 9 + 10 * more, cx = X0 + (y - 0.5) * p;
-        L.push({ k: `h${y}`, t: "area", x: cx - p / 2, y: base - 50, w: p, h: small ? 55 : 72, r: small ? 4 : 5, c: `is-pick ${on ? "is-cur" : "is-line is-soft"}`, say: `the sum ${y}: ${more ? `${more} too many` : "right"}` });
+        L.push({ k: `h${y}`, t: "area", x: cx - p / 2, y: base - 50, w: p, h: small ? 55 : 72, r: small ? 4 : 5, c: `is-pick ${on ? "is-cur" : "is-line is-soft"}`, say: `sum ${y}: ${more ? `${more} extra` : "optimal"}` });
         L.push({ k: `s${y}`, t: "cell", x: cx, y: base - h / 2, w: p - (small ? 2 : 4), h, r: 2.5, c: more ? "is-bad is-f" : "is-ok", g: on ? 0.2 : 0, z: 0.2 });
         if (y % 5 === 0 || on || y === 1) if (on || Math.abs(y - x) > (small ? 2 : 1)) L.push({ k: `t${y}`, t: "text", x: cx, y: base + 14, s: String(y), f: 12, c: on ? "is-strong is-cur" : "" });
       });
       board.draw(L, instant);
       program.set(f.p === "take" ? "take" : f.p === "start" ? "" : "end");
       const first = f.table.findIndex((list, y) => y && greedy(y).length > list.length);
-      show([["greedy", all ? f.took.length : f.took.length || "–", all && !good ? "is-bad" : ""], ["best", f.table[x].length, all ? "is-ok" : ""], ["first red sum", first > 0 ? first : `none up to ${MAX}`]]);
+      show([["greedy", all ? f.took.length : f.took.length || "–", all && !good ? "is-bad" : ""], ["optimal", f.table[x].length, all ? "is-ok" : ""], ["first failure", first > 0 ? first : `none up to ${MAX}`]]);
       ui.setCaption(say(f));
     }
     const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
     function say(f) {
       const best = f.table[x], good = best.length === greedy(x).length;
-      if (f.p === "start") return `We want to pay the sum ${x} with the coins ${coins.slice(0, -1).join(", ")} and ${coins[coins.length - 1]}. Every coin is as wide as its value.`;
-      if (f.p === "take") return f.times ? `The coin ${f.coin} fits **${times(f.times)}** into ${f.before}, leaving ${f.left || "nothing"}.` : `The coin ${f.coin} doesn't fit into ${f.before}.`;
-      if (f.p === "best") return good ? "There's no solution with fewer coins." : `These ${best.length} coins have the same sum, which means that the greedy algorithm **hasn't found the best solution**.`;
-      if (!good) return `For the sum ${x}, the greedy algorithm needs **${f.took.length} coins**, although ${best.length} are enough. The red columns show all of the sums with this problem. You can click on any of them.`;
-      return `For the sum ${x}, the greedy algorithm finds a **best solution**. ${coins === SETS[1] || coins === SETS[4] ? "With these coins, it does so for every sum." : "With these coins, however, it fails for the red sums."}`;
+      if (f.p === "start") return `We want to make the sum ${x} using coins of values ${coins.slice(0, -1).join(", ")} and ${coins[coins.length - 1]}. Each coin's width equals its value.`;
+      if (f.p === "take") return f.times ? `Coin ${f.coin} fits **${times(f.times)}** into ${f.before}, leaving ${f.left || "0"}.` : `Coin ${f.coin} exceeds the remaining ${f.before}.`;
+      if (f.p === "best") return good ? "No solution uses fewer coins." : `These ${best.length} coins sum to the same total, so the greedy choice is **suboptimal**.`;
+      if (!good) return `For sum ${x}, the greedy algorithm uses **${f.took.length} coins**, whereas ${best.length} suffice. Red bars mark every sum where greedy fails; click any bar to inspect it.`;
+      return `For sum ${x}, the greedy algorithm finds an **optimal solution**. ${coins === SETS[1] || coins === SETS[4] ? "With this coin system, greedy is optimal for every sum." : "With this coin system, however, it fails on the sums marked in red."}`;
     }
 
     /* The proof: we begin with any solution, and replace some of its coins with fewer ones as long as this is possible. */
@@ -708,7 +708,7 @@ def greedy_coins(coins, x):
       // Below: the three exchanges, and the five sums that can be left.
       const chip = (k, v, cx, cy, r) => L.push({ k, t: "dot", x: cx, y: cy, r, s: String(v), f: small ? 12 : 13.5, c: `${metal(v)} is-f`, g: 0, z: 0.4 });
       const r = small ? 9.5 : 12, gap = 2 * r + 2, cards = small ? [[12, 112], [130, 146], [282, 126]] : [[14, 114], [136, 172], [316, 140]], cy = small ? 252 : 252, ch = small ? 44 : 52;
-      L.push({ k: "t1", t: "text", x: small ? 12 : 14, y: cy - 40, a: "start", s: "three exchanges", f: 14 });
+      L.push({ k: "t1", t: "text", x: small ? 12 : 14, y: cy - 40, a: "start", s: "three exchange rules", f: 14 });
       RULES.forEach(([a, b], i) => {
         const [cx, w] = cards[i], on = f.rule === i, wide = (a.length + b.length) * gap + 26, s0 = cx + (w - wide) / 2 + r + 1;
         L.push({ k: `r${i}`, t: "area", x: cx, y: cy - ch / 2, w, h: ch, r: 10, c: on ? "is-cur" : "" });
@@ -718,11 +718,11 @@ def greedy_coins(coins, x):
         b.forEach((v, j) => chip(`r${i}b${j}`, v, ax + 25 + r + j * gap, cy, r));
       });
       const rx = small ? 12 : 478, ry = small ? 348 : 252, rw = small ? 76 : 66, now = x % 5;
-      L.push({ k: "t2", t: "text", x: rx, y: ry - 40, a: "start", s: "what can be left besides the fives", f: 14 });
+      L.push({ k: "t2", t: "text", x: rx, y: ry - 40, a: "start", s: "possible remainders mod 5", f: 14 });
       RESTS.forEach((list, i) => {
         const cx = rx + i * (rw + (small ? 4 : 5)), on = over && i === now;
         L.push({ k: `q${i}`, t: "area", x: cx, y: ry - ch / 2, w: rw, h: ch, r: 10, c: on ? "is-ok" : "" });
-        if (!list.length) L.push({ k: "q0t", t: "text", x: cx + rw / 2, y: ry, s: "nothing", f: 12.5 });
+        if (!list.length) L.push({ k: "q0t", t: "text", x: cx + rw / 2, y: ry, s: "empty", f: 12.5 });
         list.forEach((v, j) => chip(`q${i}c${j}`, v, cx + rw / 2 + (j - (list.length - 1) / 2) * gap, ry, r));
         L.push({ k: `q${i}s`, t: "text", x: cx + rw / 2, y: ry + ch / 2 + 13, s: `= ${i}`, f: 13, c: on ? "is-num is-strong is-ok" : "is-num" });
       });
@@ -732,10 +732,10 @@ def greedy_coins(coins, x):
     }
     function prove(f) {
       const rest = RESTS[x % 5];
-      return f.p === "first" ? `These coins have the sum ${x}. We'll replace some of them with **fewer coins** of the same sum, for as long as we can.`
-        : f.p === "rest" ? `No further exchange is possible. ${rest.length ? `Besides the fives, only ${rest.length > 1 ? `the coins ${rest.join(" and ")} are` : `a ${rest[0]} is`} left, with the sum ${x % 5}.` : "There are only fives left."}`
-          : f.p === "done" ? "In a best solution, no exchange is possible, and the coins besides the fives have a sum below 5. There's only one way to get such a sum, namely the one that the **greedy algorithm** finds."
-            : ["Two coins with the value 1 can be replaced with a **2**.", "Three coins with the value 2 can be replaced with a **5 and a 1**.", "Two coins with the value 2 and one with the value 1 can be replaced with a **5**."][f.rule];
+      return f.p === "first" ? `These coins sum to ${x}. We repeatedly replace subsets of coins with **fewer coins** of the same value until no reduction applies.`
+        : f.p === "rest" ? `No further reduction applies. ${rest.length ? `Apart from the 5s, only ${rest.length > 1 ? `coins ${rest.join(" and ")} remain` : `a ${rest[0]} remains`}, summing to ${x % 5}.` : "Only 5s remain."}`
+          : f.p === "done" ? "In an optimal solution, no reduction can apply and the coins below 5 sum to less than 5. Each remainder mod 5 has a unique reduced representation — precisely the one produced by the **greedy algorithm**."
+            : ["Two 1s can be replaced by a single **2**.", "Three 2s can be replaced by **5 and 1**.", "Two 2s and a 1 can be replaced by a single **5**."][f.rule];
     }
     // Any coins with the sum x, but not the best ones.
     function mixed() {
@@ -750,7 +750,7 @@ def greedy_coins(coins, x):
     const tool = tools(ui);
     const sets = tool.toggle("Coins", SETS.map((q, i) => [String(i), q.join(" ")]), "0", (k) => { coins = SETS[+k]; go(); });
     const slide = tool.slider("Sum", { min: 1, max: MAX, value: 8 }, (v) => { x = v; go(); });
-    const other = tool.button("Other coins", () => go());
+    const other = tool.button("New coins", () => go());
     other.hidden = true;
     player.playWhenVisible();
   });
@@ -762,12 +762,12 @@ def greedy_coins(coins, x):
     const EXAMPLES = { 1: [[1, 9], [2, 4], [3, 5], [4, 7], [6, 8], [7, 10]], 2: [[1, 5], [4, 6], [5, 9]], 3: [[0, 10], [1, 3], [4, 6], [7, 9]] };
     const RULES = {
       short: { name: "shortest first", head: "length", key: (e) => e.end - e.start, top: "the shortest event" },
-      begin: { name: "begins first", head: "start", key: (e) => e.start, top: "the event that begins first" },
-      end: { name: "ends first", head: "end", key: (e) => e.end, top: "the event that ends first" },
+      begin: { name: "earliest start", head: "start", key: (e) => e.start, top: "the earliest-starting event" },
+      end: { name: "earliest end", head: "end", key: (e) => e.end, top: "the earliest-finishing event" },
     }, ORDER = ["short", "begin", "end"];
     const ui = frame(fig, {
-      title: "Three rules for choosing events",
-      tabs: [["rules", "Three rules"], ["why", "Why the third one works"]], tab: "rules",
+      title: "Greedy interval scheduling",
+      tabs: [["rules", "Three rules"], ["why", "Exchange proof"]], tab: "rules",
       onTab(key) {
         const on = key === "rules";
         tab = key;
@@ -840,7 +840,7 @@ def greedy_coins(coins, x):
       const S0 = TOP + LIST + (small ? 58 : 48), step = small ? 47 : 29;
       ORDER.forEach((k, i) => {
         const y = S0 + step * i, on = k === rule, list = on ? f.taken : f.found[k], full = !on || f.p === "end", good = list.length === f.best, c = full ? `is-strong ${good ? "is-ok" : "is-bad"}` : "is-strong";
-        L.push({ k: `s${k}`, t: "area", x: X0 - 3, y: y - 13, w: X1 - X0 + 6, h: 26, r: 8, c: `is-pick ${on ? "is-cur" : ""}`, say: `the rule ${RULES[k].name}: ${plural(f.found[k].length, "event")}` });
+        L.push({ k: `s${k}`, t: "area", x: X0 - 3, y: y - 13, w: X1 - X0 + 6, h: 26, r: 8, c: `is-pick ${on ? "is-cur" : ""}`, say: `rule "${RULES[k].name}": ${plural(f.found[k].length, "event")}` });
         const say = { k: `n${k}`, t: "text", s: RULES[k].name, f: 14, c: on ? "is-strong is-cur" : "" }, num = { k: `c${k}`, t: "text", s: plural(list.length, "event"), f: 14, c };
         if (small) L.push({ ...say, x: X0, y: y - 22, a: "start" }, { ...num, x: X1, y: y - 22, a: "end" }); else L.push({ ...say, x: X0 - 12, y, a: "end" }, { ...num, x: X1 + 14, y, a: "start" });
         for (const e of list) L.push(bar(`${k}${e.id}`, e, y, 19, { c: on ? "is-ok is-f" : "is-ok", o: on ? 1 : 0.75, start: [(X(e.start) + X(e.end)) / 2, at.get(e.id), HOUR * (e.end - e.start) - 3, h] }));
@@ -848,23 +848,23 @@ def greedy_coins(coins, x):
       // The ends of the bars can be moved, and each event has a cross that takes it away.
       for (const e of events) {
         const y = at.get(e.id), hh = Math.max(24, pitch);
-        for (const [k, hour, does] of [["A", e.start, "begins"], ["B", e.end, "ends"]]) L.push({ k: `${k}${e.id}`, t: "area", x: X(hour) - (small ? 12 : 14) + (k === "A" ? 3 : -3), y: y - hh / 2, w: small ? 24 : 28, h: hh, c: "is-soft is-grab", o: 0.01, say: `the event ${name(e)} ${does} at ${hour}` });
-        if (n > 2) L.push({ k: `X${e.id}`, t: "text", x: X1 + (small ? 17 : 22), y, s: "×", f: 16 }, { k: `R${e.id}`, t: "area", x: X1 + (small ? 6 : 10), y: y - hh / 2, w: 24, h: hh, r: 6, c: "is-pick is-line is-soft", o: 0.01, say: `remove the event ${name(e)}` });
+        for (const [k, hour, does] of [["A", e.start, "begins"], ["B", e.end, "ends"]]) L.push({ k: `${k}${e.id}`, t: "area", x: X(hour) - (small ? 12 : 14) + (k === "A" ? 3 : -3), y: y - hh / 2, w: small ? 24 : 28, h: hh, c: "is-soft is-grab", o: 0.01, say: `event ${name(e)} ${does} at ${hour}` });
+        if (n > 2) L.push({ k: `X${e.id}`, t: "text", x: X1 + (small ? 17 : 22), y, s: "×", f: 16 }, { k: `R${e.id}`, t: "area", x: X1 + (small ? 6 : 10), y: y - hh / 2, w: 24, h: hh, r: 6, c: "is-pick is-line is-soft", o: 0.01, say: `remove event ${name(e)}` });
       }
       board.draw(L, instant);
       const end = f.p === "end", found = f.taken.length;
-      show([["found", found, end ? (found === f.best ? "is-ok" : "is-bad") : ""], ["possible", f.best]]);
+      show([["selected", found, end ? (found === f.best ? "is-ok" : "is-bad") : ""], ["optimal", f.best]]);
       ui.setCaption(say(f));
     }
     // Taking an event and leaving out the ones that overlap with it are two steps with the same caption.
     function say(f) {
       if (f.ours) return because(f);
       const R = RULES[rule], found = f.taken.length;
-      if (f.p === "start") return `We'd like to visit as many of these ${events.length} events as possible, without any overlaps.`;
-      if (f.p === "sort") return `The events are sorted by their **${R.head}**, with ${R.top} at the top.`;
-      if (f.p !== "end") return `${f.i ? `The next event that's still possible is ${name(f.e)}.` : `The first event in the list is ${name(f.e)}, so we **take it**.`}${f.gone.length ? ` This rules out ${listed(f.gone)}.` : ""}`;
-      return found === f.best ? `The rule finds **${plural(found, "event")}**, and there's no better solution. ${rule === "end" ? "In fact, this rule always finds the largest number." : "With other events, however, it can find too few."} You can move the ends of the bars.`
-        : `The rule finds only **${plural(found, "event")}**, although ${f.best} are possible. You can move the ends of the bars to see when each of the rules fails.`;
+      if (f.p === "start") return `We want to schedule as many of these ${events.length} events as possible without overlap.`;
+      if (f.p === "sort") return `The events are ordered by **${R.head}**, placing ${R.top} at the top.`;
+      if (f.p !== "end") return `${f.i ? `The next compatible event is ${name(f.e)}, so we **select it**.` : `The first event is ${name(f.e)}, so we **select it**.`}${f.gone.length ? ` This rules out ${listed(f.gone)}.` : ""}`;
+      return found === f.best ? `This rule selects **${plural(found, "event")}**, which is optimal. ${rule === "end" ? "In fact, earliest end is always optimal." : "On other instances, however, it can be suboptimal."} Drag the bar endpoints to test other schedules.`
+        : `This rule selects only **${plural(found, "event")}**, whereas ${f.best} can be scheduled. Drag the bar endpoints to explore where each rule fails.`;
     }
 
     /* The exchange. The other solution takes the latest event each time, so it is as different from ours as possible. */
@@ -898,8 +898,8 @@ def greedy_coins(coins, x):
         L.push({ k: `${k}n`, t: "text", x: X1 + (small ? 11 : 14), y: yy, a: "start", s: small ? String(n) : plural(n, "event"), f: 14, c: "is-strong" });
       };
       if (!small) L.push({ k: "le", t: "text", x: X0 - 12, y: TOP + pitch / 2, a: "end", s: "all events", f: 14 });
-      label("la", YA, "best solution", f.row.length);
-      label("lb", YB, "ends first", f.ours.length);
+      label("la", YA, "optimal set", f.row.length);
+      label("lb", YB, "earliest end", f.ours.length);
       for (const [k, yy] of [["ta", YA], ["tb", YB]]) L.push({ k, t: "area", x: X0 - 4, y: yy - 20, w: X1 - X0 + 8, h: 40, r: 10 });
       // The place that becomes free, because the new event ends earlier.
       if (f.p === "swap" && f.old.end > f.e.end) L.push({ k: "gap", t: "area", x: X(f.e.end) + 1, y: YA - 16, w: HOUR * (f.old.end - f.e.end) - 2, h: 32, r: 6, c: "is-ok is-line" });
@@ -907,14 +907,14 @@ def greedy_coins(coins, x):
       for (const e of f.ours) L.push(bar(`o${e.id}`, e, YB, 32, { c: "is-ok is-f", g: now && f.e === e ? 0.3 : 0 }));
       f.row.forEach((e, i) => { const own = mine.has(e.id), hot = f.p === "mark" && i === f.i; L.push(bar(`r${e.id}`, e, YA, 32, { c: `${own ? "is-ok" : "is-c0"} is-f${hot ? " is-thick" : ""}`, g: hot || (f.p === "swap" && i === f.i) ? 0.3 : 0, start: [(X(e.start) + X(e.end)) / 2, own ? YB : YA, HOUR * (e.end - e.start) - 3, 32] })); });
       board.draw(L, instant);
-      show([["replaced", f.done], ["events in the upper row", f.row.length, f.p === "same" ? "is-ok" : ""]]);
+      show([["exchanged", f.done], ["upper schedule", f.row.length, f.p === "same" ? "is-ok" : ""]]);
       ui.setCaption(because(f));
     }
     function because(f) {
-      return f.p === "two" ? "The upper row is **any solution** with as many events as possible. Step by step, we'll turn it into the solution of the rule “ends first”."
-        : f.p === "mark" ? `Among ${f.i ? `the events that begin at ${f.free} or later` : "all of the events"}, ${name(f.e)} ends first. This means that it doesn't end later than ${name(f.old)}.`
-          : f.p === "swap" ? `We can therefore put ${name(f.e)} in the place of ${name(f.old)}. ${f.i + 1 < f.row.length ? "The next event still fits, and the" : "The"} number of events stays the same.`
-            : "Both rows are now the same, although the number of events has never changed. The rule “ends first” therefore finds **as many events as any best solution**.";
+      return f.p === "two" ? "The upper row is **any optimal schedule**. Step by step, we transform it into the “earliest end” schedule without losing any events."
+        : f.p === "mark" ? `Among ${f.i ? `events starting at ${f.free} or later` : "all events"}, ${name(f.e)} finishes earliest, so it ends no later than ${name(f.old)}.`
+          : f.p === "swap" ? `We can therefore replace ${name(f.old)} with ${name(f.e)}. ${f.i + 1 < f.row.length ? "The next event still fits, and the" : "The"} total number of events is unchanged.`
+            : "Both schedules now coincide, and the event count never dropped. Hence “earliest end” always selects **as many events as any optimal schedule**.";
     }
 
     // Random events: up to `n` of them, each with a length of one to five hours.
@@ -941,8 +941,8 @@ def greedy_coins(coins, x):
     const which = tool.toggle("Rule", ORDER.map((k) => [k, RULES[k].name]), "short", (k) => { rule = k; replay(player, choose()); });
     const given = tool.toggle("Example", [["1", "1"], ["2", "2"], ["3", "3"]], "1", (k) => { events = make(EXAMPLES[k]); more.disabled = false; replay(player, choose()); });
     const random = tool.button("Random events", () => { events = make(fresh(7)); go(true); });
-    const more = tool.button("Add an event", () => { events = [...events, ...make([one()])]; go(true); });
-    const other = tool.button("Other events", () => {
+    const more = tool.button("Add event", () => { events = [...events, ...make([one()])]; go(true); });
+    const other = tool.button("New instance", () => {
       for (let k = 0; k < 2000; k++) {
         const list = make(fresh(10)), a = greedy(list, RULES.end.key).map((q) => q.e), b = late(list);
         if (a.length === b.length && a.length > 2 && a.length < 6 && a.filter((e, i) => e !== b[i]).length > 1) { pair = list; break; }
@@ -966,8 +966,8 @@ def greedy_coins(coins, x):
     const small = narrow(fig), W = small ? 420 : 840, PITCH = 40, OX = small ? 25 : 16, OY = 12, X = (i) => OX + PITCH * ((i % 9) + 0.5) + 5 * Math.floor((i % 9) / 3), Y = (i) => OY + PITCH * (Math.floor(i / 9) + 0.5) + 5 * Math.floor(i / 27);
     const row = (i) => Math.floor(i / 9), column = (i) => i % 9, box = (i) => Math.floor(i / 27) * 3 + Math.floor((i % 9) / 3), SPACE = "\u00a0", TONES = 14, COLS = 380;
     const ui = frame(fig, {
-      title: "A program that solves a sudoku",
-      tabs: [["search", "The search"], ["masks", "The masks"]], tab: "search",
+      title: "Backtracking sudoku solver",
+      tabs: [["search", "Backtracking search"], ["masks", "Bitmasks"]], tab: "search",
       onTab(key) {
         const on = key === "search";
         tab = key;
@@ -1121,31 +1121,31 @@ def greedy_coins(coins, x):
       }));
       columns.set({ ends, kind });
       const base = DOTS[0] + DOTS[1] + 3, low = LINE[0] + LINE[1];
-      L.push({ k: "t1", t: "text", x: PX - (small ? 5 : 0), y: DOTS[0] - 14, a: "start", s: "possible digits at each choice", f: 13, c: "is-strong" }, { k: "a1", t: "line", x: PX, y: base, x2: PX + PW, y2: base, c: "is-axis" });
+      L.push({ k: "t1", t: "text", x: PX - (small ? 5 : 0), y: DOTS[0] - 14, a: "start", s: "candidates at each decision", f: 13, c: "is-strong" }, { k: "a1", t: "line", x: PX, y: base, x2: PX + PW, y2: base, c: "is-axis" });
       let edge = PX + PW;
-      for (const [name, c] of [["not tried", "is-c7"], ["tried", "is-bad"]]) {
+      for (const [name, c] of [["untried", "is-c7"], ["tried", "is-bad"]]) {
         const len = 6.5 * name.length;
         L.push({ k: `n${name}`, t: "text", x: edge, y: DOTS[0] - 14, a: "end", s: name, f: 12 }, { k: `i${name}`, t: "line", x: edge - len - 7, y: DOTS[0] - 18.5, x2: edge - len - 7, y2: DOTS[0] - 9.5, c: `${c} is-wide`, g: 0 });
         edge -= len + 26;
       }
-      L.push({ k: "t2", t: "text", x: PX - (small ? 5 : 0), y: LINE[0] - 14, a: "start", s: "filled squares", f: 13, c: "is-strong" }, { k: "a2", t: "line", x: PX, y: low, x2: PX + PW, y2: low, c: "is-axis" }, { k: "a3", t: "line", x: PX, y: LINE[0], x2: PX + PW, y2: LINE[0], c: "is-hair is-grid" });
-      L.push({ k: "y0", t: "text", x: PX - 7, y: low, a: "end", s: "0", f: 11, c: "is-tick" }, { k: "y1", t: "text", x: PX - 7, y: LINE[0], a: "end", s: String(E), f: 11, c: "is-tick" }, { k: "x1", t: "text", x: PX + PW, y: low + 14, a: "end", s: `${comma(total)} digits written`, f: 12 });
+      L.push({ k: "t2", t: "text", x: PX - (small ? 5 : 0), y: LINE[0] - 14, a: "start", s: "filled cells", f: 13, c: "is-strong" }, { k: "a2", t: "line", x: PX, y: low, x2: PX + PW, y2: low, c: "is-axis" }, { k: "a3", t: "line", x: PX, y: LINE[0], x2: PX + PW, y2: LINE[0], c: "is-hair is-grid" });
+      L.push({ k: "y0", t: "text", x: PX - 7, y: low, a: "end", s: "0", f: 11, c: "is-tick" }, { k: "y1", t: "text", x: PX - 7, y: LINE[0], a: "end", s: String(E), f: 11, c: "is-tick" }, { k: "x1", t: "text", x: PX + PW, y: low + 14, a: "end", s: `${comma(total)} placements`, f: 12 });
       if (f.k) L.push({ k: "head", t: "dot", x: atTime(f.k), y: atLevel(n), r: 5, c: "is-cur is-f", g: 0.3, z: 0.5, time: 0.12, ease: "lin", start: [PX, low] });
       board.draw(L, instant);
       board.clock((100 * f.k) / total + (f.p === "end" ? 3 : 0), instant ? 0 : 0.12);
-      show([["digits written", comma(f.k)], ["taken back", comma(f.k - n)], ["with the other rule", comma(runs[rule === "few" ? "first" : "few"].total)]]);
+      show([["placements", comma(f.k)], ["backtracks", comma(f.k - n)], ["other heuristic", comma(runs[rule === "few" ? "first" : "few"].total)]]);
       ui.setCaption(tell(f));
     }
     const listed = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : String(list[0]));
     function tell(f) {
       if (f.p === "masks") return null;
       const few = rule === "few", n = f.possible ? popcount(f.possible) : 0, other = comma(runs[few ? "first" : "few"].total);
-      if (f.p === "start") return `In this sudoku, ${81 - runs.empty} digits are given. The small digits in an empty square are the ones that are **still possible** there.`;
-      if (f.p === "choose") return few ? (n === 1 ? "The program chooses the square with the fewest possible digits. Here there's only **one**, which leaves nothing to guess." : `Now every empty square has at least **${n}** possible digits, so the program has to try them.`) : `The program chooses the first empty square, from left to right and from top to bottom. There, **${n === 1 ? "one digit is" : `${n} digits are`}** possible.`;
-      if (f.p === "write") return `It writes ${popcount(f.path[f.path.length - 1][2]) > 1 ? "the smallest one," : "the digit"} ${f.d}, which is then no longer possible in the same row, column and box.`;
-      if (f.p === "dead") return few ? "The red square has **no possible digit** left, which means that one of the digits is wrong. The program takes back the last one and tries another." : `The red square has **no possible digit** left, so the last digit must be wrong. The program only notices this when it gets there, ${plural(f.dead.lost, "digit")} later.`;
-      if (f.p === "run") return "The colours show the order in which the squares were filled. Digits that don't lead to a solution are taken back.";
-      return few ? `The sudoku is solved, and the program has written **${comma(f.k)} digits** on the way. By always taking the first empty square, it would have written ${other}.` : `The sudoku is solved, but the program has written **${comma(f.k)} digits** on the way. By always taking the square with the fewest possible digits, it would have got by with ${other}.`;
+      if (f.p === "start") return `This sudoku begins with ${81 - runs.empty} clues. The small digits in each empty cell mark its **remaining candidates**.`;
+      if (f.p === "choose") return few ? (n === 1 ? "The solver picks the empty cell with the fewest candidates. Here only **one** digit is possible, so the move is forced." : `Every empty cell now has at least **${n}** candidates, so the solver must branch.`) : `The solver picks the first empty cell in row-major order, where **${n === 1 ? "one digit is" : `${n} digits are`}** possible.`;
+      if (f.p === "write") return `It places ${popcount(f.path[f.path.length - 1][2]) > 1 ? "the smallest candidate," : "the forced digit"} ${f.d}, eliminating it from the same row, column and box.`;
+      if (f.p === "dead") return few ? "The red cell has **no valid candidates** left, proving an earlier choice was wrong. The solver backtracks and tries the next candidate." : `The red cell has **no valid candidates** left, so an earlier choice is already doomed. Scanning in fixed order only discovers this ${plural(f.dead.lost, "placement")} later.`;
+      if (f.p === "run") return "Colours encode the order in which cells were filled. Assignments that hit a dead end are undone by backtracking.";
+      return few ? `Solved after **${comma(f.k)} placements**. Picking the first empty cell instead would have required ${other}.` : `Solved, but only after **${comma(f.k)} placements**. Picking the most constrained cell first would have needed just ${other}.`;
     }
 
     /* The three masks of one square. The reader can write digits, and the ones that aren't possible show why. */
@@ -1174,20 +1174,20 @@ def greedy_coins(coins, x):
         }
       });
       // All three together, and the digits that are in none of them.
-      L.push({ k: "sum", t: "line", x: bx(9) - BIT / 2, y: y(2.5), x2: bx(0) + BIT / 2, y2: y(2.5), c: "is-axis" }, { k: "l3", t: "text", x: side, y: y(3), a: "end", s: "together", f: 14, c: "is-strong" }, { k: "l4", t: "text", x: side, y: y(4), a: "end", s: "possible", f: 14, c: "is-strong is-ok" });
+      L.push({ k: "sum", t: "line", x: bx(9) - BIT / 2, y: y(2.5), x2: bx(0) + BIT / 2, y2: y(2.5), c: "is-axis" }, { k: "l3", t: "text", x: side, y: y(3), a: "end", s: "combined", f: 14, c: "is-strong" }, { k: "l4", t: "text", x: side, y: y(4), a: "end", s: "possible", f: 14, c: "is-strong is-ok" });
       for (let b = 0; b < 10; b++) {
         const one = (all >> b) & 1, ok = (can >> b) & 1;
         L.push({ k: `o${b}`, t: "cell", x: bx(b), y: y(3), w: BIT - 5, h: small ? 25 : 30, r: 6, s: String(one), f: 14, c: one ? "is-c7 is-f" : "is-slot", z: one ? 0.4 : 0, g: 0 });
-        if (b) L.push({ k: `p${b}`, t: "cell", x: bx(b), y: y(4), w: BIT - 5, h: small ? 27 : 32, r: 6, s: ok ? String(b) : "", f: 17, c: `is-pick ${own === b ? "is-cur is-f" : ok ? "is-ok is-f" : "is-slot"}`, z: ok ? 0.5 : 0, g: ok ? 0.12 : 0, say: `${b}: ${own === b ? "written" : ok ? "possible" : "not possible"}` });
+        if (b) L.push({ k: `p${b}`, t: "cell", x: bx(b), y: y(4), w: BIT - 5, h: small ? 27 : 32, r: 6, s: ok ? String(b) : "", f: 17, c: `is-pick ${own === b ? "is-cur is-f" : ok ? "is-ok is-f" : "is-slot"}`, z: ok ? 0.5 : 0, g: ok ? 0.12 : 0, say: `${b}: ${own === b ? "placed" : ok ? "candidate" : "ruled out"}` });
       }
       board.draw(L, instant);
       const list = digits(can), left = S.digit.filter((d) => !d).length;
-      show([["possible here", given ? "–" : list.length, !given && !list.length ? "is-bad" : ""], ["empty squares", left, left ? "" : "is-ok"]]);
-      ui.setCaption(clash ? `There's already a **${clash.d}** in ${listed(clash.why.map((w) => `this ${w}`))}, which rules it out here.`
-        : done ? "The sudoku is **solved**. Every digit appears once in every row, in every column and in every box."
-          : given ? "This digit was given from the start. You can only fill the empty squares."
-            : own ? `You've written a **${own}** here. To take it back, click on it again ${small ? "in the last row" : "on the right"}.`
-              : list.length ? `The digits that aren't in any of the three masks are possible here: **${listed(list)}**. You can click on one of them, or type it.` : "No digit is possible in this square, which means that at least one of your digits is **wrong**.");
+      show([["candidates", given ? "–" : list.length, !given && !list.length ? "is-bad" : ""], ["empty cells", left, left ? "" : "is-ok"]]);
+      ui.setCaption(clash ? `There is already a **${clash.d}** in ${listed(clash.why.map((w) => `this ${w}`))}, ruling it out here.`
+        : done ? "The sudoku is **solved**: every digit 1–9 appears once in each row, column and 3×3 box."
+          : given ? "This clue is fixed from the start. Select an empty cell to place a digit."
+            : own ? `You placed **${own}** here. Click it again ${small ? "in the bottom row" : "on the right"} to clear it.`
+              : list.length ? `Digits absent from all three masks are valid candidates here: **${listed(list)}**. Click one or type a digit.` : "No candidate remains for this cell, so at least one earlier placement is **inconsistent**.");
     }
     function choose(i) { chosen = i; clash = null; masks(false); }
     function write(d) {
@@ -1223,9 +1223,9 @@ def greedy_coins(coins, x):
     chart();
     player = film(fig, search(), 95, draw, tell);
     const tool = tools(ui);
-    const which = tool.toggle("Next square", [["few", "fewest digits"], ["first", "first empty"]], "few", (k) => { rule = k; chart(); replay(player, search()); });
+    const which = tool.toggle("Next cell", [["few", "fewest candidates"], ["first", "first empty"]], "few", (k) => { rule = k; chart(); replay(player, search()); });
     tool.button("New sudoku", () => { start((number + 1) % BOARDS.length); if (tab === "search") { chart(); replay(player, search()); } else masks(false); });
-    const clear = tool.button("Clear my digits", () => { mine = Array(81).fill(0); clash = null; masks(false); });
+    const clear = tool.button("Clear entries", () => { mine = Array(81).fill(0); clash = null; masks(false); });
     clear.hidden = true;
     player.playWhenVisible();
   });

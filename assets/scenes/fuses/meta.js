@@ -1,7 +1,7 @@
 (window.TiraScenes ||= []).push({
   id: "fuses",
   title: "Breadth-first search with fuses",
-  alt: "A snowy field at night with ten lanterns of ice, numbered from 0 to 9. Eleven fuses of the same length lie on the snow in loose curves and join the lanterns: 0–1, 0–2, 0–3, 1–4, 2–5, 3–6, 5–6, 5–7, 5–8, 6–8 and 7–8. Lantern 9 has none. At first everything is dark. Then lantern 0 is lit, and sparks run along its three fuses at the same speed, so the lanterns 1, 2 and 3 catch fire at the same moment. From there the fire goes on to 4, 5 and 6, and then to 7 and 8. The fuses 5–6 and 7–8 burn from both ends and go out in the middle. Each lantern glows in the colour of its distance and shows it as a number above it: 0 for node 0, 1 for 1, 2 and 3, 2 for 4, 5 and 6, and 3 for 7 and 8. Lantern 9 stays dark. At the end, a click on any lantern starts the fire there.",
+  alt: "A moonlit snowfield holding ten ice lanterns numbered 0 to 9, linked by eleven equal-length fuses curving across the snow: 0–1, 0–2, 0–3, 1–4, 2–5, 3–6, 5–6, 5–7, 5–8, 6–8 and 7–8, while lantern 9 sits isolated. Starting in darkness, lantern 0 ignites and sparks race along its three fuses at identical speed, lighting lanterns 1, 2 and 3 simultaneously. The wave advances to 4, 5 and 6, and then to 7 and 8, while fuses 5–6 and 7–8 burn inwards from both ends and fizzle out in the middle. Each lit lantern glows in a colour coding its distance and displays that distance above it: 0 at node 0, 1 at nodes 1, 2 and 3, 2 at nodes 4, 5 and 6, and 3 at nodes 7 and 8, with lantern 9 remaining dark. Finally, clicking any lantern restarts the fire from that node.",
   tall: (w) => Math.min(w * 0.5, 640),
   fi: {
     title: "Leveyshaku sytytyslankojen avulla",
@@ -17,12 +17,12 @@
     ],
   },
   steps: [
-    { say: "Every node is a lantern of ice, and every edge is a fuse. All of the fuses are equally long.", hold: 6 },
-    { say: "We light the lantern at node 0. The fire runs along all of its fuses at the same speed, which means that 1, 2 and 3 catch fire at the same moment.", hold: 9 },
-    { say: "They light their own fuses in turn. After two fuses, the fire has reached 4, 5 and 6.", hold: 8 },
-    { say: "There's also a fuse between 5 and 6. It burns from both ends and goes out in the middle, without leading us to anything new.", hold: 7.5 },
-    { say: "Two fires reach 8 at once. It doesn't matter which of them we take, since both ways are three fuses long.", hold: 7 },
-    { say: "The number above a lantern tells us how many fuses away it is. This is its **distance**, and a single search gives us all of them. No fuse leads to 9. It stays dark.", hold: 9 },
-    { say: "Click on any lantern to start the fire there.", hold: 8 },
+    { say: "Each node is an ice lantern and each edge is a fuse, all cut to the exact same length.", hold: 6 },
+    { say: "We light lantern 0. Sparks race along all three fuses at identical speed, so lanterns 1, 2 and 3 ignite simultaneously.", hold: 9 },
+    { say: "Each newly lit lantern ignites its own fuses in turn. Two fuse-lengths out, the wave reaches 4, 5 and 6.", hold: 8 },
+    { say: "A fuse also links 5 and 6. Burning inwards from both ends, it meets in the middle and fizzles out without discovering a new node.", hold: 7.5 },
+    { say: "Two sparks arrive at 8 together. Either route will do, as both are three fuses long.", hold: 7 },
+    { say: "The number floating above each lantern is its **distance** in hops, all found in one sweep. No fuse reaches 9, so it remains dark.", hold: 9 },
+    { say: "Click any lantern to start the fire from there.", hold: 8 },
   ],
 });

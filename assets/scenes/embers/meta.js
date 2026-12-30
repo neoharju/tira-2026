@@ -1,14 +1,14 @@
 (window.TiraScenes ||= []).push({
   id: "embers", opens: true,
   title: "The coldest page has to go",
-  alt: "Six stones lie in a row on black sand at night. Each of them is a page in the buffer pool and has its number on it. A page that has just been used glows bright yellow, and with every request that isn't for this page, it cools down over orange and red to black. First the pages 5 and 8, which were nearly cold, are used again and light up. Then page 7 is needed, which isn't in the pool. The coldest stone, page 1, is marked in blue and sinks into the sand, and page 7 falls into its place, glowing. After that, the pages 3 and 5 are used several times and always stay hot, while the pages 6 and 4 take the places of the coldest stones. Then ten new pages come, and each of them is used only once. In the end, none of the old pages is left. In the last step, we can click on a stone to use its page, or on the sand to ask for a new page.",
+  alt: "Six numbered stones rest in a row on black sand at night, each representing a page in a buffer pool. A freshly accessed page glows bright yellow and cools through orange and red towards black with every request directed elsewhere. First, nearly cold pages 5 and 8 are touched again and flare bright. Next, page 7 is requested and misses the pool: the coldest stone, page 1, highlights in blue and sinks into the sand, and a glowing page 7 drops into its slot. Pages 3 and 5 are then hit repeatedly and stay incandescent, while pages 6 and 4 evict the coldest slots. Finally, a scan brings in ten fresh pages touched only once each, sweeping every older page out of the pool. At the end, clicking a stone accesses its page again, while clicking the sand requests a page not currently in the pool.",
   steps: [
-    { say: "Our pool has room for six pages. Let's think of them as stones: a page glows after it has been used, and from then on it cools down.", hold: 6.5 },
-    { say: "Every request heats up its page again. Page 8 was almost cold, but now it's the hottest one of them all.", hold: 6 },
-    { say: "Page 7 isn't in the pool, so another page must make room for it. We take the coldest one, which is the **least recently used** page.", hold: 7 },
-    { say: "The pages 3 and 5 are needed again and again. Since they never get cold, they stay in the pool while the others come and go.", hold: 9.5 },
-    { say: "Now a scan reads ten other pages, but only once each. All of them arrive hot, and by the end, both of our useful pages are gone.", hold: 11 },
-    { say: "It's your turn: click on a stone to use this page again, or on the sand to ask for a page that isn't in the pool.", hold: 40 },
+    { say: "Our buffer pool holds six pages. Picture them as heated stones: each glows brightly when touched, then steadily cools.", hold: 6.5 },
+    { say: "Every hit reheats its page. Page 8 had nearly gone cold, yet one access makes it the hottest stone in the pool.", hold: 6 },
+    { say: "Page 7 misses the pool, so an existing page must yield its slot. We evict the coldest one: the **least recently used** page.", hold: 7 },
+    { say: "Pages 3 and 5 are accessed over and over. Because they never have time to cool, they remain resident while colder pages rotate out.", hold: 9.5 },
+    { say: "Now a sequential scan streams ten new pages through, touching each only once. Every one arrives white-hot — and by the finish, both of our genuinely hot pages have been evicted.", hold: 11 },
+    { say: "Click a stone to access its page again, or click the sand to request a page missing from the pool.", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.47, 600),
 });

@@ -97,7 +97,7 @@
   /* ============================================ chapter 23: which points are near? */
   register("vec-metrics", (fig) => {
     const W = 860, H = 400, BOX = [0, 0, W, H], O = [W / 2, H / 2], K = 300, R = 178, N = 4400;
-    const ui = frame(fig, { title: "Three ways to be near" });
+    const ui = frame(fig, { title: "Comparing three distance metrics" });
     const board = new Board(ui, W, H, { min: 600, grow: 1.15 });
     const show = facts(ui.stage);
     const plain = groups(29, N, W, H, [[0.17, 0.26, 70, 34, 0.5, 5], [0.44, 0.17, 80, 26, 0, 4], [0.76, 0.24, 62, 40, -0.4, 5], [0.9, 0.62, 40, 60, 0, 4], [0.62, 0.8, 95, 32, 0.1, 5], [0.3, 0.72, 60, 40, -0.6, 5], [0.08, 0.6, 30, 60, 0, 3], [0.55, 0.45, 60, 34, 0.7, 4]], 0.22).map(([x, y]) => [x - O[0], y - O[1]]);
@@ -129,17 +129,17 @@
       }
       shapes.push({ k: "arrow", t: "line", x: O[0], y: O[1], x2: X(q) - dir[0] * 13, y2: Y(q) - dir[1] * 13, c: "is-c5 is-bold", head: 10 });
       shapes.push({ k: "o", t: "dot", x: O[0], y: O[1], r: 3.5, c: "is-f is-c7", g: 0, z: 0 }, { k: "o0", t: "text", x: O[0] - 10, y: O[1] + 12, s: "0", c: "is-num", f: 12 });
-      shapes.push({ k: "q", t: "dot", x: X(q), y: Y(q), r: 12, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.6, say: "the query q" });
+      shapes.push({ k: "q", t: "dot", x: X(q), y: Y(q), r: 12, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.6, say: "query q" });
       board.draw(shapes, instant || !move);
-      show([["also in the Euclidean circle", `${top.filter((i) => near.has(i)).length}\u00a0of\u00a0${K}`, measure === "l2" || unit ? "is-ok" : ""]]);
-      ui.setCaption(unit ? "With all vectors of length 1, the three measures agree, right down to the order of the points. The circle around q, the cone and the line all cut off the same arc."
-        : measure === "l2" ? `The Euclidean distance is the familiar case: the ${K} points nearest to q (green) fill a circle around it. The other colours show how the rest compare, from yellow to blue.`
-          : measure === "cos" ? `For the cosine, only the direction counts. It doesn't matter how far out a point is: the best ${K} fill a cone.`
-            : `For the inner product, length counts as well. The best ${K} points lie far out in the direction of q, beyond a straight line. A point right next to q may not be one of them.`);
+      show([["overlap with Euclidean top-k", `${top.filter((i) => near.has(i)).length}\u00a0of\u00a0${K}`, measure === "l2" || unit ? "is-ok" : ""]]);
+      ui.setCaption(unit ? "When all vectors are unit-normalised, all three metrics yield the exact same ranking: the Euclidean circle, cosine cone, and inner-product half-plane cut off the identical arc."
+        : measure === "l2" ? `Under Euclidean distance, the ${K} nearest points to q (green) fill a circle around it; colour encodes rank for the remaining points, from yellow to blue.`
+          : measure === "cos" ? `Cosine similarity depends only on direction, ignoring length: the top ${K} points form a cone centred on q.`
+            : `Inner product rewards both alignment and magnitude: the top ${K} points lie beyond a hyperplane in the direction of q, so a point right next to q can lose to a longer one further out.`);
     }
     const tool = tools(ui);
-    tool.toggle("Measure", [["l2", "Euclidean"], ["cos", "cosine"], ["ip", "inner product"]], measure, (m) => { measure = m; draw(true); });
-    tool.toggle("Vectors", [["plain", "as they are"], ["unit", "all of length 1"]], "plain", (m) => { unit = m === "unit"; draw(true); });
+    tool.toggle("Metric", [["l2", "Euclidean"], ["cos", "cosine"], ["ip", "inner product"]], measure, (m) => { measure = m; draw(true); });
+    tool.toggle("Vectors", [["plain", "unnormalised"], ["unit", "unit length"]], "plain", (m) => { unit = m === "unit"; draw(true); });
     board.drag((key, x, y) => { q = [clamp(x, 14, W - 14) - O[0], clamp(y, 14, H - 14) - O[1]]; const l = len(q); if (l < 30) q = [(30 * q[0]) / l, (30 * q[1]) / l]; draw(false); });
     draw(false, true);
     board.follow(O[0] + q[0], true);                                   // a phone shows the part around q
@@ -148,7 +148,7 @@
   /* ------------------------------------------------------------ k-means */
   register("kmeans", (fig) => {
     const W = 860, H = 400, PW = 606, BOX = [0, 0, PW, H], N = 9000, ROUNDS = 10, r = rng(77);
-    const ui = frame(fig, { title: "k-means, round by round" }), caption = captions(ui);
+    const ui = frame(fig, { title: "k-means, iteration by iteration" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
     const tell = facts(ui.stage);
     const P = groups(12, N, PW, H, [[0.15, 0.2, 44, 26, 0.6, 5], [0.42, 0.24, 34, 30, 0, 4], [0.8, 0.17, 60, 24, -0.2, 6], [0.2, 0.68, 34, 48, 0.3, 6], [0.5, 0.62, 52, 26, -0.5, 6], [0.82, 0.56, 30, 34, 0, 4], [0.68, 0.87, 62, 20, 0.1, 5], [0.36, 0.9, 34, 16, 0, 3]], 0.03);
@@ -199,7 +199,7 @@
       for (let j = 1; j <= i; j++) { const q = film.frames[j]; if (q.step === "move") q.C.forEach((c, n) => { if (d2(c, q.old[n]) > 4) list.push({ k: `w${j}-${n}`, t: "line", x: q.old[n][0], y: q.old[n][1], x2: c[0], y2: c[1], c: `is-c${n} is-bold`, o: 0.8, start: [...q.old[n]], time: 0.8, ease: "io" }); }); }
       f.C.forEach((c, n) => list.push({ k: `c${n}`, t: "dot", x: c[0], y: c[1], r: 10.5, c: `is-f is-grab is-c${n}`, s: `${n + 1}`, f: 11.5, z: 1, g: f.step === "move" || !f.g ? 0.7 : 0.25, time: 0.8, ease: "io", say: `centroid ${n + 1}` }));
       // The mean squared distance, which never gets larger.
-      const L = film.loss, top = Math.max(...L) * 1.08, C = chart({ k: "h", x: CX, y: 78, w: CW, h: 252, xs: [0, ROUNDS], ys: [0, top], xt: [0, 2, 4, 6, 8, 10], yt: [], xname: "rounds" }), pts = L.slice(0, Math.max(1, f.at)).map((v, j) => [C.X(j), C.Y(v)]);
+      const L = film.loss, top = Math.max(...L) * 1.08, C = chart({ k: "h", x: CX, y: 78, w: CW, h: 252, xs: [0, ROUNDS], ys: [0, top], xt: [0, 2, 4, 6, 8, 10], yt: [], xname: "iterations" }), pts = L.slice(0, Math.max(1, f.at)).map((v, j) => [C.X(j), C.Y(v)]);
       list.push(...C.shapes, { k: "t1", t: "text", x: CX, y: 18, s: "mean squared distance", c: "is-strong", a: "start", f: 13 });
       if (f.at) {
         const v = L[f.at - 1], before = f.at > 1 ? L[f.at - 2] : v;
@@ -211,10 +211,10 @@
       }
       board.draw(list, instant);
       if (f.step === "end") record[k] = film.best;
-      tell([["round", String(f.round)], ["points that changed colour", comma(f.moved)]]);
+      tell([["iteration", String(f.round)], ["reassigned points", comma(f.moved)]]);
       const from = show(L[0]), to = show(L[L.length - 1]);
-      caption(f.step !== "end" ? "The points take the colour of their nearest centroid, then the centroids move to the mean of their points. Since this may change which centroid is nearest, we start again."
-        : `After ${f.round} rounds, ${f.moved ? "the" : "nothing changes any more. The"} mean squared distance ${from === to ? `is still ${to}` : `is down from ${from} to ${to}`}. ${film.before === Infinity ? "Another start might do better. You can also drag the centroids to where you'd put them yourself." : to === show(film.best) ? "None of the earlier starts did better." : `An earlier start did better, with ${show(film.best)}.`}`);
+      caption(f.step !== "end" ? "Each point is assigned to its nearest centroid, then each centroid moves to the mean of its cluster. Because assignments may change, the process repeats."
+        : `After ${f.round} iterations, ${f.moved ? "the" : "assignments converge; the"} mean squared distance ${from === to ? `remains ${to}` : `drops from ${from} to ${to}`}. ${film.before === Infinity ? "A different initialisation may find a lower minimum — or drag the centroids yourself." : to === show(film.best) ? "No earlier initialisation achieved a lower objective." : `An earlier initialisation reached a better objective (${show(film.best)}).`}`);
     }
     start = [[300, 60], [350, 120], [90, 90], [470, 60], [260, 300], [540, 330]];
     const player = new Player(fig, { frames: make(), interval: 1150, apply: draw });
@@ -225,7 +225,7 @@
       again(C, phase === "end");
     });
     const tool = tools(ui);
-    tool.button("Another start", () => again(random(), true), "is-primary");
+    tool.button("Random restart", () => again(random(), true), "is-primary");
     tool.slider("Centroids", { min: 2, max: 8, value: k, format: String }, (v) => { k = v; again(random(), false); });
     player.playWhenVisible();
   });
@@ -233,7 +233,7 @@
   /* -------------------------------------------------- the inverted file */
   register("ivf-probe", (fig) => {
     const W = 860, H = 400, PW = 606, BOX = [0, 0, PW, H], N = 7000, LISTS = 40, K = 100, MOST = 12;
-    const ui = frame(fig, { title: "Reading only the nearest lists" });
+    const ui = frame(fig, { title: "Probing the nearest inverted lists" });
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
     const P = groups(31, N, PW, H, [[0.16, 0.24, 46, 30, 0.5, 5], [0.47, 0.18, 60, 24, 0, 5], [0.8, 0.26, 44, 40, 0.3, 5], [0.27, 0.62, 50, 34, -0.5, 6], [0.58, 0.55, 40, 40, 0, 5], [0.86, 0.7, 36, 46, 0, 5], [0.5, 0.87, 74, 20, 0, 4], [0.1, 0.85, 30, 24, 0, 3]], 0.16);
     // The lists: some rounds of k-means, then each point goes into the list of its nearest centroid.
@@ -285,16 +285,16 @@
       C.forEach((c, i) => L.push({ k: `c${i}`, t: "dot", x: c[0], y: c[1], r: open[i] ? 5.5 : 3.6, c: open[i] ? "is-f is-c5" : "is-f is-c7", g: open[i] ? 0.3 : 0, z: 0.3, o: open[i] ? 1 : 0.7 }));
       L.push({ k: "near", t: "dot", x: q[0], y: q[1], r: radius + 3, c: "is-ring", g: 0, z: 0 });
       T.forEach(([, i], j) => { const ok = open[list[i]]; L.push({ k: `t${j}`, t: "dot", x: P[i][0], y: P[i][1], r: ok ? 2.4 : 3, c: `${ok ? "is-ok" : "is-bad"} is-f`, g: ok ? 0.06 : 0.14, z: 0.2 }); });
-      L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11.5, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
+      L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11.5, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "query q" });
       // The chart: how many lists are enough?
       const A = chart({ k: "h", x: CX, y: 90, w: CW, h: 230, xs: [1, MOST], ys: [0, 1], xt: [1, 4, 8, 12], yt: [0, 0.5, 1], yf: (v) => `${v * 100}\u202f%`, xname: "nprobe" }), line = (k) => range(MOST, (i) => [A.X(i + 1), A.Y(stat[i + 1][k])]);
       L.push(...A.shapes, ...curve("rec", line(0), "is-ok is-line is-bold", { g: 0.1 }), ...curve("read", line(1), "is-c0 is-line is-bold", { g: 0.1 }));
-      L.push({ k: "tq", t: "text", x: CX - 34, y: 12, a: "start", s: `averages of ${QUERIES} queries`, f: 12.5 });
+      L.push({ k: "tq", t: "text", x: CX - 34, y: 12, a: "start", s: `mean over ${QUERIES} queries`, f: 12.5 });
       L.push({ k: "tr", t: "text", x: CX - 34, y: 38, a: "start", s: `recall@${K}`, c: "is-ok is-strong", f: 13 }, { k: "vr", t: "text", x: W - 16, y: 38, a: "end", s: pct(100 * stat[n][0]), c: "is-ok is-num", f: 15 });
       L.push({ k: "ts", t: "text", x: CX - 34, y: 62, a: "start", s: "points read", c: "is-c0 is-strong", f: 13 }, { k: "vs", t: "text", x: W - 16, y: 62, a: "end", s: pct(100 * stat[n][1]), c: "is-c0 is-num", f: 15 });
       L.push({ k: "pr", t: "dot", x: A.X(n), y: A.Y(stat[n][0]), r: 6, c: "is-ok is-f", g: 0.3 }, { k: "ps", t: "dot", x: A.X(n), y: A.Y(stat[n][1]), r: 6, c: "is-c0 is-f", g: 0.2 });
       board.draw(L, instant);
-      ui.setCaption(`We've read ${n === 1 ? "just one list" : `the ${n} nearest lists`}, with ${comma(read)} of the ${comma(N)} points, and found **${hit === K ? "all" : hit} of the ${K} nearest** (green). ${hit === K ? "There's nothing left to find in the other lists." : `The ${K - hit === 1 ? "last one (red) is" : `other ${K - hit} (red) are`} on the wrong side of a border.`}`);
+      ui.setCaption(`Probing ${n === 1 ? "only the nearest list" : `the ${n} nearest lists`} scans ${comma(read)} of ${comma(N)} points and recovers **${hit === K ? "all" : hit} of the ${K} nearest** (green). ${hit === K ? "No true neighbours remain in the unprobed lists." : `The remaining ${K - hit === 1 ? "neighbour (red) lies" : `${K - hit} (red) lie`} across a Voronoi boundary.`}`);
     }
     board.drag((key, x, y) => { q = [clamp(x, 4, PW - 4), clamp(y, 4, H - 4)]; draw(true); });
     tools(ui).slider("nprobe", { min: 1, max: MOST, value: n, format: (v) => `${v} of ${LISTS}` }, (v) => { n = v; draw(false); });
@@ -306,7 +306,7 @@
      left half of the array, so with each depth the colours sort themselves into smaller and smaller cells. */
   register("kdtree", (fig) => {
     const W = 860, H = 416, PH = 356, BOX = [0, 0, W, PH], N = 3000, LEAF = 12, K = 30, SY = PH + 22, SH = 20;
-    const ui = frame(fig, { title: "A k-d tree at work" }), caption = captions(ui);
+    const ui = frame(fig, { title: "Building and querying a k-d tree" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
     const show = facts(ui.stage);
     const P = groups(5, N, W, PH, [[0.2, 0.3, 90, 50, 0.4, 5], [0.55, 0.65, 110, 50, -0.3, 6], [0.84, 0.3, 60, 60, 0, 4]], 0.45, 5);
@@ -385,15 +385,15 @@
         if (f.t !== "ask" && f.t !== "end") L.push({ k: "box", t: "area", x, y, w, h, r: 2, c: f.t === "skip" ? "is-bad is-soft" : "is-cur is-line", g: 0, z: 0, time: 0.45, ease: "io" }, { k: "bar", t: "area", x: sx(n.lo) - 1, y: SY - 5, w: sx(n.hi) - sx(n.lo) + 2, h: SH + 10, r: 3, c: f.t === "skip" ? "is-bad is-line" : "is-cur is-line", g: 0, z: 0, time: 0.45, ease: "io" });
         if (f.r) L.push({ k: "ring", t: "dot", x: q[0], y: q[1], r: f.r, c: "is-ok is-ring", g: 0.2, z: 0, time: 0.45 });
         if (f.t === "skip" || f.t === "other") { const m = f.n; L.push(m.axis ? { k: "gap", t: "line", x: q[0], y: q[1], x2: q[0], y2: m.v, c: f.t === "skip" ? "is-bad is-bold" : "is-ok is-bold" } : { k: "gap", t: "line", x: q[0], y: q[1], x2: m.v, y2: q[1], c: f.t === "skip" ? "is-bad is-bold" : "is-ok is-bold" }); }
-        L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
+        L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "query q" });
       }
       board.draw(L, instant);
       const done = (f.read || []).length;
       show(build ? [["points", comma(N)], ["depth", `${f.d}`], ["cells", comma(2 ** f.d)]] : [["distances computed", comma(done), "is-ok"], ["points skipped", comma((f.skipped || []).reduce((a, [lo, hi]) => a + hi - lo, 0))]]);
-      caption(build ? `We split the points in half at the median of x, each half at the median of y, and so on, until no cell has more than ${LEAF}. The strip at the bottom is the array. Every cell is one piece of it.`
-        : f.t === "end" ? `These really are the ${K} nearest points, although we've computed only ${comma(done)} of the ${comma(N)} distances. You can drag q to see how much this depends on where we search.`
-          : f.r ? `The circle goes through the ${K}th best point so far. If a split lies outside, so do all points behind it and we can skip them. Otherwise we have to look there as well.`
-            : `Now let's look for the ${K} points nearest to q. We go straight down to the cell of q, compute the distances to all of its points and leave the other side of every split for later.`);
+      caption(build ? `We recursively partition points at the median along x, then y, and so on until each leaf holds at most ${LEAF} points. The strip below shows the underlying array: every cell is a contiguous slice.`
+        : f.t === "end" ? `We obtain the exact ${K} nearest neighbours while evaluating only ${comma(done)} of ${comma(N)} distances. Drag q to see how strongly pruning depends on query location.`
+          : f.r ? `The circle passes through the ${K}th-nearest candidate so far. Whenever a split plane lies outside this circle, its entire subtree can be pruned; otherwise we must descend into it.`
+            : `Searching for the ${K} nearest points to q: we descend straight to q's leaf, evaluate all points in it, and defer the opposite side of each split for backtracking.`);
     }
     const player = new Player(fig, { frames: make(), interval: 950, apply: draw });
     board.drag((key, x, y) => { q = [clamp(x, 4, W - 4), clamp(y, 4, PH - 4)]; steps = search(q); player.touched = true; player.pause(); player.setFrames(make()); player.go(player.frames.length - 1, true); });
@@ -406,7 +406,7 @@
      enough for both. */
   register("fma-accumulators", (fig) => {
     const W = 860, H = 404, N = 16, LAT = 4, MOST = 64;
-    const ui = frame(fig, { title: "Dependency chains in the FMA unit" }), caption = captions(ui);
+    const ui = frame(fig, { title: "FMA dependency chains and accumulators" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const TONE = [0, 5, 2, 6, 1, 3, 4, 7];
     const PLANS = [[1, 524], [2, 269], [4, 162], [8, 165]].map(([k, ns]) => {
@@ -425,13 +425,13 @@
       // The unit: four steps, and a new FMA can come in while the others are still inside.
       L.push({ k: "pipe", t: "area", x: PX, y: PY - 33, w: 4 * PW, h: 66, r: 16, c: "is-c5", g: 0, z: 0.4 });
       range(3).forEach((j) => L.push({ k: `pl${j}`, t: "line", x: PX + (j + 1) * PW, y: PY - 24, x2: PX + (j + 1) * PW, y2: PY + 24, c: "is-hair is-dash" }));
-      L.push({ k: "pn", t: "text", x: PX + 2 * PW, y: PY - 48, s: "FMA unit: latency 4 cycles, one start per cycle", c: "is-strong", f: 13 });
-      L.push({ k: "qn", t: "text", x: 8, y: PY - 48, a: "start", s: started < N ? "remaining FMAs" : "no FMAs left", c: "is-strong", f: 13 });
+      L.push({ k: "pn", t: "text", x: PX + 2 * PW, y: PY - 48, s: "FMA pipeline: 4-cycle latency, 1 issue/cycle", c: "is-strong", f: 13 });
+      L.push({ k: "qn", t: "text", x: 8, y: PY - 48, a: "start", s: started < N ? "queued FMAs" : "queue empty", c: "is-strong", f: 13 });
       L.push({ k: "sn", t: "text", x: BX, y: 13, a: "start", s: plural(k, "sum"), c: "is-strong", f: 13 });
       // The result goes back to the entrance.
       const wait = started < N && t < end && started >= k && at[started - k] + LAT > t + 1;
       L.push({ k: "back", t: "path", d: `M${BX + BW / 2} ${PY + 85}L${BX + BW / 2} ${PY + 89}Q${BX + BW / 2} ${PY + 97} ${BX + BW / 2 - 8} ${PY + 97}L${PX - 7} ${PY + 97}Q${PX - 15} ${PY + 97} ${PX - 15} ${PY + 89}L${PX - 15} ${PY + 24}`, c: wait ? "is-bad is-dash" : "is-dash", o: wait ? 1 : 0.6, head: 9 });
-      L.push({ k: "bt", t: "text", x: PX + 2, y: PY + 80, a: "start", s: "input of the next FMA in the chain", c: wait ? "is-bad" : "", f: 12.5 });
+      L.push({ k: "bt", t: "text", x: PX + 2, y: PY + 80, a: "start", s: "result feeds next FMA in chain", c: wait ? "is-bad" : "", f: 12.5 });
       // The sums, with a place for each of their FMAs.
       const sums = range(k, (j) => top + j * (bh + 3) + bh / 2), place = (i) => { const w = (BW - 28) / per; return [BX + 28 + (Math.floor(i / k) + 0.5) * w, sums[i % k], w - 1.5, Math.min(bh - 6, 22)]; };
       sums.forEach((y, j) => L.push({ k: `s${k}-${j}`, t: "area", x: BX - 4, y: y - bh / 2, w: BW + 6, h: bh, r: 5, c: "bd-flat is-soft is-line", g: 0, z: 0 }, { k: `sl${k}-${j}`, t: "text", x: BX + 11, y, s: `s${j}`, c: `is-code is-c${TONE[j]}`, f: Math.min(14, bh) }));
@@ -442,7 +442,7 @@
         else { const [x, y, w, h] = place(n); L.push({ k: key, t: "cell", x, y, w, h, r: 2, c, g: 0, z: 0.2, time: instant ? 0 : 0.34, ease: "io" }); }
       });
       // One line of cycles for each number of sums.
-      L.push({ k: "h1", t: "text", x: X0, y: 216, a: "start", s: "cycles in which an FMA starts", c: "is-strong", f: 13 }, { k: "h2", t: "text", x: W - 8, y: 216, a: "end", s: "measured with 4096 values", c: "is-strong", f: 13 });
+      L.push({ k: "h1", t: "text", x: X0, y: 216, a: "start", s: "FMA issue cycle", c: "is-strong", f: 13 }, { k: "h2", t: "text", x: W - 8, y: 216, a: "end", s: "measured (4,096 floats)", c: "is-strong", f: 13 });
       PLANS.forEach((q, r) => {
         const y = RY(r), on = r === f.r, upto = on ? t : r < f.r ? q.end : -1;
         L.push({ k: `hit${r}`, t: "area", x: 0, y: y - 19, w: W, h: 38, r: 8, c: on ? "is-soft is-c5 is-pick" : "is-bare is-pick", g: 0, z: 0, say: plural(q.k, "sum") });
@@ -454,10 +454,10 @@
       if (t < end) L.push({ k: "now", t: "line", x: X0 + (t + 0.5) * CW, y: RY(f.r) - 17, x2: X0 + (t + 0.5) * CW, y2: RY(f.r) + 17, c: "is-cur", g: 0.3, ...step });
       board.draw(L, instant);
       if (tool) tool.set(String(k));
-      caption(["With a single sum, the 16 FMAs for 128 values form one long chain. An FMA can't start until the previous one has finished, leaving three of the four places in the unit empty.",
-        "Two sums split the chain in two, with the even-numbered FMAs adding to s0 and the others to s1. Since the unit can work on both halves at once, only two places remain empty.",
-        "With four sums, s0 is ready just in time for FMA 4. An FMA can start in every cycle, which keeps the unit full.",
-        "Eight FMAs could now run at once, but the unit has only four places. The measured time doesn't improve either, since the core can't load enough values for its second unit."][f.r]);
+      caption(["With one accumulator, all 16 FMAs for 128 floats form a single dependency chain: each must wait 4 cycles for the previous result, leaving three pipeline stages idle.",
+        "Two accumulators split the chain in half (even FMAs into s0, odd into s1), keeping two pipeline stages busy while two stay idle.",
+        "With four accumulators, s0 finishes just in time for FMA 4, allowing one issue per cycle and saturating the pipeline.",
+        "Eight accumulators expose more parallelism than the 4-stage pipeline needs; measured runtime stops improving because memory loads cannot feed the second FMA unit."][f.r]);
     }
     const player = new Player(fig, { frames, interval: 170, apply: draw });
     const jump = (r) => { player.touched = true; player.pause(); player.go(first[r], true); player.play(); };
@@ -469,7 +469,7 @@
   /* ------------------------------------------------ product quantization */
   register("pq-adc", (fig) => {
     const W = 860, H = 442, PARTS = 4, K = 8, N = 520, PW = 197, GAP = 24, PY = 38, PH = 150, UX = 14, UY = (UX * PH) / PW;
-    const ui = frame(fig, { title: "From 8 numbers to 12 bits" }), caption = captions(ui);
+    const ui = frame(fig, { title: "Product quantisation: 8 floats to 12 bits" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const left = (j) => j * (PW + GAP), X = (j, v) => left(j) + (v / UX) * PW, Y = (v) => PY + PH - (v / UY) * PH;
     // The part of the training vectors that each plane shows, and k-means on it.
@@ -513,8 +513,8 @@
           C.forEach((p, e) => L.push({ k: `c${j}-${e}`, t: "dot", x: X(j, p[0]), y: Y(p[1]), r: after("code") && e === c ? 10.5 : 8, c: `is-f is-c${e}`, s: `${e}`, f: 11, g: after("code") && e === c ? 0.3 : 0, z: 0.5, ...(name === "book" ? { delay: 0.05 * e } : {}) }));
         }
         if (after("code")) L.push({ k: `sn${j}`, t: "line", x: at[0], y: at[1], x2: X(j, C[c][0]), y2: Y(C[c][1]), c: "is-c1 is-dash", start: [...at] });
-        L.push({ k: `x${j}`, t: "dot", x: at[0], y: at[1], r: 9, s: "x", f: 12, c: "is-f is-c1 is-grab", z: 0.9, g: after("code") ? 0 : 0.35, o: after("code") ? 0.85 : 1, say: `part ${j} of x` });
-        if (after("query")) L.push({ k: `q${j}`, t: "dot", x: X(j, q[j][0]), y: Y(q[j][1]), r: 9.5, s: "q", f: 12, c: "is-f is-c5 is-grab", z: 1, g: 0.4, say: `part ${j} of the query` });
+        L.push({ k: `x${j}`, t: "dot", x: at[0], y: at[1], r: 9, s: "x", f: 12, c: "is-f is-c1 is-grab", z: 0.9, g: after("code") ? 0 : 0.35, o: after("code") ? 0.85 : 1, say: `subvector ${j} of x` });
+        if (after("query")) L.push({ k: `q${j}`, t: "dot", x: X(j, q[j][0]), y: Y(q[j][1]), r: 9.5, s: "q", f: 12, c: "is-f is-c5 is-grab", z: 1, g: 0.4, say: `subvector ${j} of query q` });
         // The code of the part, and the table of the distances from q to all of the centroids.
         if (after("code")) L.push({ k: `k${j}`, t: "cell", x: x0 + PW / 2, y: 207, w: 40, h: 27, r: 6, c: `is-f is-c${c}`, s: `${c}`, f: 15, g: name === "code" ? 0.3 : 0, ...(now("code") ? { start: [X(j, C[c][0]), Y(C[c][1]), 20, 20], delay: 0.35, time: 0.6, ease: "io" } : {}) });
         if (after("query")) table[j].forEach((v, e) => { const on = after("sum") && e === c; L.push({ k: `t${j}-${e}`, t: "cell", x: x0 + (e + 0.5) * w, y: 246, w: w - 2, h: on ? 30 : 25, r: 4, c: on || !after("sum") ? `is-f is-c${e}` : `is-c${e}`, s: `${v}`, f: v > 99 ? 10 : 12, g: on ? 0.3 : 0, o: !after("sum") || on ? 1 : 0.75, ...(now("query") ? { start: [X(j, C[e][0]), Y(C[e][1]), 16, 16], delay: 0.04 * e, time: 0.7, ease: "io" } : {}) }); });
@@ -523,8 +523,8 @@
       {
         const all = [x, ...others].map((v, n) => { const k = encode(v), parts = k.map((c, j) => table[j][c]); return { n, v, k, parts, sum: parts.reduce((a, b) => a + b, 0), exact: true2(v) }; });
         const list = after("more") ? all.slice().sort((a, b) => a.sum - b.sum || a.n - b.n) : all, most = Math.max(...all.map((e) => Math.max(e.sum, e.exact))), scale = 410 / Math.max(120, most), B0 = 180, rh = 25, shown = after("more") ? 6 : after("sum") ? 1 : 0;
-        L.push({ k: "h0", t: "text", x: 38, y: 284, a: "start", s: after("code") ? "in memory" : "in memory: x and five other vectors", c: "is-strong", f: 12.5 });
-        if (shown) L.push({ k: "h1", t: "text", x: B0, y: 284, a: "start", s: "sum of the 4 table entries (line: true squared distance)", c: "is-strong", f: 12.5 });
+        L.push({ k: "h0", t: "text", x: 38, y: 284, a: "start", s: after("code") ? "stored codes" : "in memory: x and five other vectors", c: "is-strong", f: 12.5 });
+        if (shown) L.push({ k: "h1", t: "text", x: B0, y: 284, a: "start", s: "sum of 4 table lookups (tick: true squared distance)", c: "is-strong", f: 12.5 });
         list.forEach((e, row) => {
           const y = 304 + rh * row, id = NAMES[e.n], fresh = name === "sum" ? now("sum") : now("more") && e.n > 0;
           L.push({ k: `n${id}`, t: "text", x: 14, y, s: id, c: `is-strong ${e.n ? "" : "is-c1"}`, f: 14 });
@@ -543,12 +543,12 @@
       let swaps = 0;                                                       // pairs that the sums put into the wrong order
       list.forEach((e, n) => { for (const o of list.slice(n + 1)) swaps += e.exact > o.exact; });
       const off = one.sum - one.exact, verdict = Math.abs(off) < Math.max(3, 0.1 * one.exact) ? "quite close" : `${Math.abs(off) > 0.5 * one.exact ? "far" : "somewhat"} too ${off > 0 ? "high" : "low"}`;
-      caption(name === "cut" ? "Let's cut the 8 numbers of x into 4 parts of 2, so that we can draw each part as a point in a plane. The small dots are the same parts of many other vectors."
-        : name === "book" ? "Now we run k-means on these dots, with 8 centroids per plane. The result is four small codebooks."
-          : name === "code" ? `We then throw the 8 numbers of x away and only keep the numbers of its nearest centroids, **${code.join(" ")}**. This code takes up just 12 bits.`
-            : name === "query" ? "When a query q comes along, we compute its squared distances to all of the centroids and put them in a table (rounded here). We only have to do this once per query."
-              : name === "sum" ? `To estimate the distance to x, we add up the four entries that its code points to and get **${one.sum}**. This is ${verdict}: the true squared distance is ${Math.round(one.exact)}.`
-                : `The other five vectors take only four lookups each. The estimates aren't exact, ${swaps > 3 ? "and" : "but"} the order of all six is ${swaps > 3 ? "only roughly " : swaps ? "almost " : ""}right. You can drag x and q in any of the planes.`);
+      caption(name === "cut" ? "We split the 8 coordinates of x into 4 two-dimensional subvectors so each can be plotted in a plane; grey dots show the same subvectors for the dataset."
+        : name === "book" ? "Running k-means with 8 centroids in each subspace produces four small codebooks."
+          : name === "code" ? `We discard the 8 original coordinates of x and store only its nearest centroid indices, **${code.join(" ")}** — just 12 bits in total.`
+            : name === "query" ? "Given a query q, we precompute its squared distances to every centroid in each subspace (rounded here) into lookup tables, once per query."
+              : name === "sum" ? `To approximate the distance to x, we sum the four table entries indexed by its code, getting **${one.sum}** — ${verdict} compared with the true squared distance of ${Math.round(one.exact)}.`
+                : `Scoring the other five vectors takes just four table lookups each. The estimates are approximate, ${swaps > 3 ? "and" : "but"} the six-item ranking is ${swaps > 3 ? "only roughly " : swaps ? "nearly " : ""}correct. Drag x or q in any subspace.`);
     }
     const HOLD = [3.2, 2, 2.7, 3, 2.8, 1];                                  // enough time for each caption
     const player = new Player(fig, { frames: FILM.map((name, n) => ({ name, hold: HOLD[n] })), interval: 3000, apply: (f, i, instant) => draw(f.name, i, instant) });
@@ -563,7 +563,7 @@
   /* ---------------------------------------------------------- fast scan */
   register("fast-scan", (fig) => {
     const W = 860, H = 436, M = 4, LW = 24.4, GAP = 14, X0 = 60, BASE = 416, SCALE = 0.27;
-    const ui = frame(fig, { title: "32 lookups at once" }), caption = captions(ui);
+    const ui = frame(fig, { title: "Fast scan: 32 lookups per shuffle" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 680, grow: 1.15 });
     const show = facts(ui.stage);
     const r = rng(23), X = (i) => X0 + (i + 0.5) * LW + (i >= 16 ? GAP : 0);
@@ -579,7 +579,7 @@
       name("n0", 40, "table"); name("n1", rowC, "codes"); if (t !== "compare") name("n2", rowV, "values"); name("n3", BASE - 40, "sums");
       // The register with the table: the same 16 bytes in both halves.
       for (const h of [0, 1]) {
-        L.push({ k: `half${h}`, t: "text", x: X(16 * h + 7.5), y: 11, s: `${h ? "high" : "low"} half${loaded ? `: table of part ${j}` : " of the register"}`, f: 12 });
+        L.push({ k: `half${h}`, t: "text", x: X(16 * h + 7.5), y: 11, s: `${h ? "high" : "low"} half${loaded ? `: subspace ${j} table` : " of register"}`, f: 12 });
         T.forEach((v, c) => {
           const x = X(16 * h + c), used = t === "shuffle" && codes[j].slice(16 * h, 16 * h + 16).includes(c);
           L.push({ k: `i${h}-${c}`, t: "text", x, y: 62, s: `${c}`, c: "is-tick", f: 10 });
@@ -603,9 +603,9 @@
       board.draw(L, instant);
       const shuffles = t === "start" ? 0 : t === "load" ? j : j + 1, good = total.filter((v) => v < limit).length;
       show([["lookups", String(32 * shuffles)], ["shuffle instructions", String(shuffles), "is-ok"]]);
-      caption(t === "compare" ? `Only ${good} of the 32 sums are below ${limit}, the worst result in the heap so far. We can forget about the other ${32 - good} vectors.`
-        : j ? "We do the same for the other three parts, with a new table and new codes each time. A short blue piece means that the vector is close to the query in this part."
-          : "There are 32 vectors, one per column. With the table of part 0 in both halves of a register, a single `vpshufb` looks up the distances for all 32 codes. We add them to the sums.");
+      caption(t === "compare" ? `Only ${good} of the 32 distance sums fall below ${limit}, the current heap threshold; the other ${32 - good} candidates can be discarded immediately.`
+        : j ? "We repeat for the remaining three subspaces, loading a fresh table and code block each time. Short blue bars indicate close matches in that subspace."
+          : "Each column is one of 32 candidate vectors. Duplicating subspace 0's 16-entry table into both halves of a 256-bit register lets a single `vpshufb` perform all 32 lookups at once.");
     }
     const player = new Player(fig, { frames: FILM.map((f) => ({ ...f, hold: f.t === "start" || f.t === "compare" ? 1.6 : f.j ? 0.7 : 1.4 })), interval: 2000, apply: draw });
     player.playWhenVisible();
@@ -614,7 +614,7 @@
   /* ------------------------------------------------------------- SimHash */
   register("simhash", (fig) => {
     const W = 860, H = 420, O = [196, 208], R = 176, SETS = 700, B0 = 430, BW = W - B0 - 8, SIZES = [4, 8, 16, 32, 64, 128, 256];
-    const ui = frame(fig, { title: "Estimating an angle with random lines" });
+    const ui = frame(fig, { title: "SimHash: estimating angles with random lines" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const r = rng(17);
     let a = -0.42, b = -1.28, size = 3, lines = [], turn = 0;
@@ -638,7 +638,7 @@
       const arc = range(17, (i) => { const from = a, d = ((b - a) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI; return tip(from + (d * i) / 16, 52); });
       L.push(...curve("arc", arc, "is-strong is-line", { o: 0.9 }));
       const mid = arc[8], ml = Math.hypot(mid[0] - O[0], mid[1] - O[1]) || 1;
-      for (const [k, v, c, s] of [["a", a, "is-c5", "a"], ["b", b, "is-c0", "b"]]) { const e = tip(v, lens[k] - 13), t = tip(v, lens[k]); L.push({ k: `s${k}`, t: "line", x: O[0], y: O[1], x2: e[0], y2: e[1], c: `${c} is-wide`, head: 12, g: 0.25 }); L.push({ k: `t${k}`, t: "dot", x: t[0], y: t[1], r: 12, s, f: 14, c: `is-f is-grab ${c}`, z: 1, g: 0.4, say: `arrow ${s}` }); }
+      for (const [k, v, c, s] of [["a", a, "is-c5", "a"], ["b", b, "is-c0", "b"]]) { const e = tip(v, lens[k] - 13), t = tip(v, lens[k]); L.push({ k: `s${k}`, t: "line", x: O[0], y: O[1], x2: e[0], y2: e[1], c: `${c} is-wide`, head: 12, g: 0.25 }); L.push({ k: `t${k}`, t: "dot", x: t[0], y: t[1], r: 12, s, f: 14, c: `is-f is-grab ${c}`, z: 1, g: 0.4, say: `vector ${s}` }); }
       if (th > 0.55) L.push({ k: "th", t: "text", x: O[0] + ((mid[0] - O[0]) / ml) * 78, y: O[1] + ((mid[1] - O[1]) / ml) * 78, s: deg(th), c: "is-num is-strong is-over", f: 15 });
       L.push({ k: "o", t: "dot", x: O[0], y: O[1], r: 4, c: "is-f is-c7", g: 0, z: 0.2 });
 
@@ -655,14 +655,14 @@
       const wide = Math.max(1, Math.min(9, Math.floor(((Math.PI / n / SPAN) * HW) / 4.2))), most = Math.max(...range(n + 1, (h) => hs.filter((v) => v === h).length)), up = Math.min(4.2, 132 / Math.ceil(most / wide));
       hs.forEach((h, i) => { const c = heap.get(h) || 0; heap.set(h, c + 1); x[i] = (AX((Math.PI * h) / n) + (h === 0 ? c % wide : h === n ? -(c % wide) : (c % wide) - (wide - 1) / 2) * 4.2) / W; y[i] = (HY - 4 - Math.floor(c / wide) * up) / H; });
       cloud.set({ x, y, c: hs.map((h) => (h === ham ? 0 : 1)), delay: Float32Array.from({ length: SETS }, (_, i) => (i % 97) / 97) }, { time: instant ? 0.1 : 1, instant });
-      row("hh", 204, `estimates from ${SETS} other sets of ${n} lines`, "");
+      row("hh", 204, `estimates across ${SETS} random trials (${n} lines)`, "");
       L.push({ k: "ax", t: "line", x: HX, y: HY, x2: HX + HW, y2: HY, c: "is-axis" });
       [0, 45, 90, 135, 180].forEach((d) => L.push({ k: `d${d}`, t: "text", x: AX((d * Math.PI) / 180), y: HY + 14, s: `${d}°`, c: "is-tick", a: d === 0 ? "start" : d === 180 ? "end" : "middle" }));
       L.push({ k: "true", t: "line", x: AX(th), y: 222, x2: AX(th), y2: HY + 4, c: "is-ok is-bold", g: 0.2 }, { k: "tt", t: "text", x: AX(th) + (th > 2 ? -8 : 8), y: 226, a: th > 2 ? "end" : "start", s: `true angle ${deg(th)}`, c: "is-ok is-num", f: 12.5 });
-      L.push({ k: "est", t: "line", x: AX(est), y: HY + 24, x2: AX(est), y2: HY + 38, c: "is-bad is-bold", head: 0 }, { k: "et", t: "text", x: clamp(AX(est) + 8, HX, HX + HW - 90), y: HY + 33, a: "start", s: `our estimate ${share}`, c: "is-bad is-num", f: 12.5 });
+      L.push({ k: "est", t: "line", x: AX(est), y: HY + 24, x2: AX(est), y2: HY + 38, c: "is-bad is-bold", head: 0 }, { k: "et", t: "text", x: clamp(AX(est) + 8, HX, HX + HW - 90), y: HY + 33, a: "start", s: `estimate ${share}`, c: "is-bad is-num", f: 12.5 });
       board.draw(L, instant);
       const nice = Number.isInteger((1800 * ham) / n);                     // is the estimate exact with one digit?
-      ui.setCaption(`${ham ? `${ham === 1 ? `Only the red line separates the arrows and gives us a single different bit out of ${n}` : ham === n ? `All ${n} lines separate the arrows, which makes every bit different` : `The ${ham} red lines separate the arrows and give us ${ham} different bits out of ${n}`}. Our estimate is 180°\u00a0·\u00a0${ham}\u00a0/\u00a0${n}\u00a0${nice ? "=" : "≈"}\u00a0**${share}**.` : "No line separates the arrows and the two hashes are equal. Our estimate is **0°**."} ${n <= 8 ? "With so few lines, this can be far off." : n >= 128 ? "With this many lines, we're rarely far off." : "The dots on the right show other tries with new lines."}`);
+      ui.setCaption(`${ham ? `${ham === 1 ? `One red line separates the vectors, producing a single differing bit out of ${n}` : ham === n ? `All ${n} lines separate the vectors, so every bit differs` : `${ham} red lines separate the vectors, producing ${ham} differing bits out of ${n}`}. The angle estimate is 180°\u00a0·\u00a0${ham}\u00a0/\u00a0${n}\u00a0${nice ? "=" : "≈"}\u00a0**${share}**.` : "No line separates the vectors, so both hashes match and the estimate is **0°**."} ${n <= 8 ? "With so few lines, variance is high." : n >= 128 ? "With this many lines, estimates concentrate tightly around the true angle." : "The histogram on the right shows the distribution over independent random trials."}`);
     }
     const tool = tools(ui);
     tool.button("New lines", () => { fresh(); draw(false); }, "is-primary");
@@ -773,7 +773,7 @@
   /* -------------------------------------------------- the layers of HNSW */
   register("hnsw-layers", (fig) => {
     const W = 860, H = 430, FW = 610, FH = 330, N = 620, EF = 12, K = 8;
-    const ui = frame(fig, { title: "A search through three layers" });
+    const ui = frame(fig, { title: "Hierarchical search across HNSW layers" });
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
     const show = facts(ui.stage);
     const P = groups(18, N, FW, FH, [[0.14, 0.24, 52, 34, 0.4, 5], [0.42, 0.72, 60, 34, 0, 6], [0.5, 0.2, 50, 28, 0, 5], [0.84, 0.3, 48, 40, 0, 6], [0.8, 0.82, 56, 28, 0, 5], [0.12, 0.8, 40, 30, 0, 4]], 0.14, 8);
@@ -843,18 +843,18 @@
       fell.forEach((e) => { const a = at(P[e.v], e.l + 1), b = at(P[e.v], e.l); L.push({ k: `f${e.l}`, t: "line", x: a[0], y: a[1], x2: b[0], y2: b[1], c: "is-cur is-bold is-dash", g: 0.1, start: a, time: 0.5, ease: "in" }); });
       if (f.t !== "end") { const [x, y] = at(P[f.v], f.l); L.push({ k: "me", t: "dot", x, y, r: 7.5, c: "is-cur is-f", g: 0.8, z: 1, time: f.t === "fall" ? 0.5 : 0.45, ease: f.t === "fall" ? "in" : "io" }); }
       for (const l of [2, 1]) { const [x, y] = at(q, l); L.push({ k: `q${l}`, t: "dot", x, y, r: 5, c: "is-c0 is-ring", g: 0, z: 0 }); }
-      L.push({ k: "q", t: "dot", x: A[0], y: A[1], r: 12, c: "is-c0 is-ring is-grab", z: 0, g: 0.45, say: "the query q" }, { k: "qt", t: "text", x: A[0] + 22, y: A[1] + 1, s: "q", c: "is-c0 is-strong", f: 15 });
+      L.push({ k: "q", t: "dot", x: A[0], y: A[1], r: 12, c: "is-c0 is-ring is-grab", z: 0, g: 0.45, say: "query q" }, { k: "qt", t: "text", x: A[0] + 22, y: A[1] + 1, s: "q", c: "is-c0 is-strong", f: 15 });
       board.draw(L, instant);
       show([["distances computed", `${f.count} of ${N}`, f.t === "end" ? "is-ok" : ""]]);
       ui.setCaption(say(f));
     }
     function say({ t, l, hit, count }) {
-      if (t === "start") return `Layer 0 contains all of the ${N} nodes, but only ${inLayer[2].length} of them are on layer 2, joined by long links. The search starts at the top. The query q is at the same place on every layer.`;
-      if (t === "step") return `On layer ${l}, the search moves greedily from neighbour to neighbour towards q.`;
-      if (t === "stuck") return l === G.top ? `No neighbour on layer ${l} is nearer to q. This isn't the end, since there are more nodes and shorter links on the next layer.` : `On layer ${l}, the search can't get any nearer to q either.`;
-      if (t === "fall") return `The search goes down to layer ${l} and continues from the same node.`;
-      if (t === "beam") return `On this layer, a beam search with ef = ${EF} takes a closer look at the neighbourhood.`;
-      return `With only ${count} distances, the search has found **${hit} of the ${K} nearest nodes** (green). It never looked at most of the ${N} nodes. You can drag q to another place.`;
+      if (t === "start") return `Layer 0 holds all ${N} nodes, while layer 2 holds just ${inLayer[2].length} linked by long-range edges. Search begins at the top; the dashed needle marks q across all layers.`;
+      if (t === "step") return `On layer ${l}, greedy search steps from neighbour to neighbour towards q.`;
+      if (t === "stuck") return l === G.top ? `No neighbour on layer ${l} lies closer to q, so we descend to the denser next layer with shorter links.` : `Greedy search reaches a local minimum on layer ${l} as well.`;
+      if (t === "fall") return `The search drops down to layer ${l}, continuing from the same entry node.`;
+      if (t === "beam") return `On layer 0, a beam search with ef = ${EF} thoroughly explores the local neighbourhood.`;
+      return `Evaluating just ${count} distances recovers **${hit} of the ${K} nearest nodes** (green), leaving most of the ${N} nodes untouched. Drag q to test another query.`;
     }
     const player = new Player(fig, { frames: make(), interval: 1250, say, apply: draw });
     board.drag((key, x, y) => { q = from(x, y); player.touched = true; player.setFrames(make()); player.go(frames.length - 1, true); });
@@ -864,7 +864,7 @@
   /* -------------------------------------------------------- greedy search */
   register("greedy-graph", (fig) => {
     const W = 860, H = 400, N = 520, CELL = 10, NX = W / CELL, NY = H / CELL;
-    const ui = frame(fig, { title: "A greedy search for the nearest point" });
+    const ui = frame(fig, { title: "Greedy routing on a proximity graph" });
     const board = new Board(ui, W, H, { min: 620, grow: 1.15 });
     const show = facts(ui.stage);
     const P = groups(11, N, W, H, TOWNS, 0.12, 8), start = nearest(P, [70, 210]);
@@ -906,31 +906,31 @@
       L.push({ k: "st", t: "text", x: S[0], y: S[1] - 17, s: "start", c: "is-strong is-over", f: 13 });
       if (end) L.push({ k: "near", t: "dot", x: T[0], y: T[1], r: 11, c: "is-ok is-ring", g: 0.4, z: 0 });
       L.push({ k: "me", t: "dot", x: P[v][0], y: P[v][1], r: 8, c: `is-f ${end ? (good ? "is-ok" : "is-bad") : "is-cur"}`, g: 0.7, z: 0.9, time: 0.5, ease: "io" });
-      L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11.5, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
+      L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11.5, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "query q" });
       board.draw(L, instant);
       if (!held) board.follow(end ? (P[v][0] + q[0]) / 2 : P[v][0], instant);
       const { share } = painted(kind);
-      show([["steps", String(i)], ["distances", String(work[i])], ["places of q where it works", pct(100 * share), share > 0.5 ? "is-ok" : ""]]);
+      show([["steps", String(i)], ["distances", String(work[i])], ["query regions succeeding", pct(100 * share), share > 0.5 ? "is-ok" : ""]]);
       ui.setCaption(say(f));
     }
     function say({ v, i, end }) {
-      if (!i && !end) return "The search starts at a fixed point and always moves to the neighbour that is nearest to q. Only the points inside the circle are nearer to q than the search itself.";
-      if (!end) return "Every step brings the search nearer to q, leaving fewer and fewer points inside the circle.";
-      if (v === nearestToQ) return `No point lies inside the circle any more. After ${plural(i, "step")}, we've found **the nearest point**. This works for every q in the green places.`;
+      if (!i && !end) return "Greedy search starts at a fixed entry node and repeatedly moves to the neighbour closest to q. Only points inside the circle are closer to q than the current node.";
+      if (!end) return "Each hop shrinks the circle around q, eliminating more candidates.";
+      if (v === nearestToQ) return `No points remain inside the circle: after ${plural(i, "step")}, we have found the **exact nearest neighbour**. Every query in the green regions succeeds.`;
       const count = P.filter((p) => d2(p, q) < d2(P[v], q) - 1e-9).length;
-      return `None of the neighbours lies inside the circle, and the search stops at a **local minimum**. But ${count === 1 ? "one point (blue) is" : `${count} points (blue) are`} nearer to q. The same happens to every q in the red places.`;
+      return `No neighbour lies inside the circle, trapping the search at a **local minimum** while ${count === 1 ? "one point (blue) lies" : `${count} points (blue) lie`} closer to q. The same happens in all red regions.`;
     }
     grow(true);
     const player = new Player(fig, { frames: make(), interval: 900, say, apply: draw });
     board.drag((key, x, y) => { q = [clamp(x, 6, W - 6), clamp(y, 6, H - 6)]; player.touched = held = true; const f = make(); player.setFrames(f); player.go(f.length - 1, true); held = false; });
-    tools(ui).toggle("Links", [["near", "3 nearest"], ["small", "small world"]], kind, (k) => { kind = k; player.touched = true; player.setFrames(make()); grow(false); if (reduced.matches) player.go(player.frames.length - 1, true); else setTimeout(() => { if (player.i === 0 && !player.playing) player.play(); }, 1900); });
+    tools(ui).toggle("Graph", [["near", "3-nearest"], ["small", "small world"]], kind, (k) => { kind = k; player.touched = true; player.setFrames(make()); grow(false); if (reduced.matches) player.go(player.frames.length - 1, true); else setTimeout(() => { if (player.i === 0 && !player.playing) player.play(); }, 1900); });
     player.playWhenVisible();
   });
 
   /* ---------------------------------------------------------- beam search */
   register("beam-search", (fig) => {
     const W = 860, H = 416, PW = 560, N = 440, MOST = 16, QUERIES = 400;
-    const ui = frame(fig, { title: "A beam search and its two lists" });
+    const ui = frame(fig, { title: "Beam search with candidate and result queues" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const P = groups(9, N, PW, H, TOWNS.map(([a, b, c, d, t, s]) => [a, b, 0.75 * c, d, t, s]), 0.12, 8), G = linkNearest(P, 3, shuffle(range(N), rng(5))), start = nearest(P, [PW / 2, H / 2]), of = (v) => G.links[v];
     // The average over many queries near the points, for each ef.
@@ -959,14 +959,14 @@
       const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what);
       for (const f of F) {
         const full = f.res.length === ef, good = f.fresh.filter((e) => e[1]).length;
-        f.cap = f.t === "start" ? "The start is the first result (green). It's a candidate as well (orange ring), since we haven't looked at its neighbours yet."
-          : f.t === "stop" ? "The nearest candidate lies outside the circle, farther away than the worst result. This is where the search stops."
-          : f.t === "end" ? `${f.res[0][1] === truth ? `We've found **the nearest point** with ${plural(seenAll, "distance")}. ${ef > 1 ? "A smaller ef would get by with fewer of them, but the search would get stuck more often." : "With ef = 1, this doesn't happen often."}` : `We've **missed the nearest point** (red ring). A larger ef would look at more nodes and get stuck less often.`} The curves show the averages of ${QUERIES} queries.`
-          : !f.fresh.length ? (first("none") ? "This candidate has no new neighbours. We only take it off the list." : "This candidate has no new neighbours either.")
-          : !full ? (first("room") ? "We expand the nearest candidate. There's still room for all of its new neighbours in the list of results." : "There's still room for the new neighbours of the next candidate as well.")
-          : first("full") ? `We expand the nearest candidate and look at its new neighbours. The list of results is ${seen.has("room") ? "now " : ""}full. The circle goes through the worst of them, and only a nearer node can still get in.`
-          : !good ? "All of the new neighbours lie outside the circle, too far away for the results."
-          : "Every nearer node pushes the worst one out of the results, and the circle gets smaller.";
+        f.cap = f.t === "start" ? "The entry node initialises the result list (green) and enters the candidate queue (orange ring) to have its neighbours expanded."
+          : f.t === "stop" ? "The closest unexpanded candidate lies outside the circle — further than the worst current result — so the search terminates."
+          : f.t === "end" ? `${f.res[0][1] === truth ? `We find the **nearest point** in ${plural(seenAll, "distance")}. ${ef > 1 ? "A smaller ef does less work but gets trapped more often." : "At ef = 1 (greedy search), this succeeds far less reliably."}` : `We **miss the nearest point** (red ring). Increasing ef explores more nodes and raises recall.`} The chart plots averages over ${QUERIES} queries.`
+          : !f.fresh.length ? (first("none") ? "All neighbours of this candidate are already visited, so we simply pop it." : "No unvisited neighbours here either.")
+          : !full ? (first("room") ? "We expand the nearest candidate; the result list still has room for all of its unvisited neighbours." : "The result list still has room for this candidate's unvisited neighbours.")
+          : first("full") ? `Expanding the nearest candidate: the result list is ${seen.has("room") ? "now " : ""}full. The circle marks the worst kept result; only closer nodes can displace it.`
+          : !good ? "Every unvisited neighbour lies outside the circle, too far to enter the result list."
+          : "Each closer neighbour evicts the worst result, tightening the search radius.";
       }
     }
     const LX = 592, RW = 122, RX2 = 738, ROW = 14.6, RY = (i) => 44 + ROW * i, dist = (e) => Math.round(Math.sqrt(e[0]));
@@ -979,7 +979,7 @@
       for (const v of new Set([...inRes, ...inCand])) { const p = P[v]; if (inCand.has(v)) L.push({ k: `cr${v}`, t: "dot", x: p[0], y: p[1], r: 7.5, c: "is-c0 is-ring", g: 0, z: 0 }); if (inRes.has(v)) L.push({ k: `rs${v}`, t: "dot", x: p[0], y: p[1], r: 4.6, c: "is-ok is-f", g: 0.12, z: 0.3 }); }
       if (t !== "end") L.push({ k: "me", t: "dot", x: P[c[1]][0], y: P[c[1]][1], r: 7.5, c: t === "stop" ? "is-f is-bad" : "is-f is-cur", g: 0.6, z: 0.9, time: 0.35, ease: "io" });
       else L.push({ k: "goal", t: "dot", x: P[truth][0], y: P[truth][1], r: 12, c: hit ? "is-ok is-ring" : "is-bad is-ring", g: 0.4, z: 0 });
-      L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "the query q" });
+      L.push({ k: "q", t: "dot", x: q[0], y: q[1], r: 11, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.5, say: "query q" });
 
       // The two lists, nearest first. A row is a distance and a bar.
       const scale = (RW - 34) / Math.max(120, Math.sqrt(Math.max(...cand.map((e) => e[0]), ...res.map((e) => e[0]), c[0])));
@@ -987,18 +987,18 @@
         const y = RY(row), w = Math.max(3, Math.sqrt(e[0]) * scale), come = now.has(e[1]) && t === "expand" && !instant ? { start: [P[e[1]][0], P[e[1]][1], 8, 8], delay: 0.35, time: 0.45, ease: "io" } : {};
         L.push({ k: `${k}b${e[1]}`, t: "cell", x: x + 32 + w / 2, y, w, h: ROW - 4, r: 2.5, c: `is-f ${cls}`, g: 0, o: 0.92, ...come }, { k: `${k}n${e[1]}`, t: "text", x: x + 26, y, a: "end", s: String(dist(e)), c: "is-num", f: 11.5, ...(come.start ? { delay: 0.7 } : {}) });
       });
-      L.push({ k: "h1", t: "text", x: LX, y: 10, a: "start", s: `results: at most ${ef}`, c: "is-ok is-strong", f: 13 }, { k: "h2", t: "text", x: RX2, y: 10, a: "start", s: "candidates", c: "is-c0 is-strong", f: 13 });
+      L.push({ k: "h1", t: "text", x: LX, y: 10, a: "start", s: `results (max ${ef})`, c: "is-ok is-strong", f: 13 }, { k: "h2", t: "text", x: RX2, y: 10, a: "start", s: "candidates", c: "is-c0 is-strong", f: 13 });
       range(ef).forEach((j) => { if (j >= res.length) L.push({ k: `slot${j}`, t: "cell", x: LX + RW / 2, y: RY(j), w: RW, h: ROW - 4, r: 2.5, c: "is-slot", s: "" }); });
       if (full) L.push({ k: "worst", t: "area", x: LX - 3, y: RY(ef - 1) - ROW / 2 + 0.5, w: RW + 6, h: ROW - 1, r: 4, c: "is-ok is-line", g: 0, z: 0 });
       list("r", LX, res, "is-ok", MOST);
       list("c", RX2, cand, "is-c0", MOST);
-      if (cand.length > MOST) L.push({ k: "more", t: "text", x: RX2 + 26, y: RY(MOST), a: "end", s: `and ${cand.length - MOST}`, f: 11 });
+      if (cand.length > MOST) L.push({ k: "more", t: "text", x: RX2 + 26, y: RY(MOST), a: "end", s: `+${cand.length - MOST} more`, f: 11 });
 
       // How the average changes with ef.
       const C = chart({ k: "h", x: LX + 32, y: 322, w: W - LX - 40, h: 58, xs: [1, MOST], ys: [0, 1], xt: [1, 4, 8, 12, 16], yt: [0, 1], yf: (v) => `${100 * v}\u202f%`, xname: "" }), line = (j, m) => range(MOST, (e) => [C.X(e + 1), C.Y(stat[e + 1][j] / m)]);
       L.push(...C.shapes, ...curve("c0", line(0, 1), "is-ok is-line is-bold"), ...curve("c1", line(1, 80), "is-c5 is-line is-bold"));
       L.push({ k: "p0", t: "dot", x: C.X(ef), y: C.Y(stat[ef][0]), r: 5.5, c: "is-ok is-f", g: 0.3 }, { k: "p1", t: "dot", x: C.X(ef), y: C.Y(stat[ef][1] / 80), r: 5.5, c: "is-c5 is-f", g: 0.2 });
-      L.push({ k: "t0", t: "text", x: LX, y: 300, a: "start", s: `${pct(100 * stat[ef][0])} find the nearest`, c: "is-ok is-strong", f: 12.5 }, { k: "t1", t: "text", x: W - 6, y: 300, a: "end", s: `${Math.round(stat[ef][1])} distances`, c: "is-c5 is-strong", f: 12.5 }, { k: "tx", t: "text", x: LX, y: 394, a: "start", s: "ef", c: "is-strong", f: 12.5 });
+      L.push({ k: "t0", t: "text", x: LX, y: 300, a: "start", s: `${pct(100 * stat[ef][0])} recall@1`, c: "is-ok is-strong", f: 12.5 }, { k: "t1", t: "text", x: W - 6, y: 300, a: "end", s: `${Math.round(stat[ef][1])} distances`, c: "is-c5 is-strong", f: 12.5 }, { k: "tx", t: "text", x: LX, y: 394, a: "start", s: "ef", c: "is-strong", f: 12.5 });
       board.draw(L, instant);
       ui.setCaption(f.cap);
     }
@@ -1012,7 +1012,7 @@
   /* ---------------------------------------------- choosing the neighbours */
   register("select-heuristic", (fig) => {
     const W = 860, H = 408, PW = 566, BOX = [0, 0, PW, H], CAND = 30;
-    const ui = frame(fig, { title: "The neighbours of a new point" });
+    const ui = frame(fig, { title: "HNSW neighbour selection heuristic" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     // A dense group on the right of p, some smaller groups around it, and no two points on top of each other.
     const P = [], r = rng(12), put = (n, x, y, sx, sy, free) => { for (let got = 0, tries = 0; got < n && tries < 4000; tries++) { const q = [x + sx * gauss(r), y + sy * gauss(r)]; if (q[0] < 12 || q[0] > PW - 12 || q[1] < 12 || q[1] > H - 12 || d2(q, [262, 208]) < free ** 2 || P.some((e) => d2(e, q) < 19 ** 2)) continue; P.push(q); got++; } };
@@ -1054,13 +1054,13 @@
       f.kept.forEach((v) => L.push({ k: `l${v}`, t: "line", x: p[0], y: p[1], x2: P[v][0], y2: P[v][1], c: `is-c${tone(v)} is-wide`, g: 0.2, start: [...p], time: 0.45, ease: "io" }));
       const group = new Set((f.group || []).map((e) => e[0])), gone = new Map(f.out);
       list.forEach((v, rank) => { const k = f.kept.includes(v), g = gone.has(v), now = f.c === v || group.has(v); L.push({ k: `d${v}`, t: "dot", x: P[v][0], y: P[v][1], r: k ? 10.5 : now ? 8.5 : 7.5, s: k || now || rank < 9 ? `${rank + 1}` : "", f: k ? 11.5 : 9.5, c: k ? `is-f is-c${tone(v)}` : g ? `is-c${tone(gone.get(v))}` : "is-f is-c7", g: now ? 0.45 : 0, z: k ? 0.7 : 0.2, o: g ? (now ? 1 : 0.75) : 1 }); });
-      L.push({ k: "p", t: "dot", x: p[0], y: p[1], r: 13, s: "p", f: 14.5, c: "is-f is-cur is-grab", z: 1, g: 0.55, say: "the new point p" });
+      L.push({ k: "p", t: "dot", x: p[0], y: p[1], r: 13, s: "p", f: 14.5, c: "is-f is-cur is-grab", z: 1, g: 0.55, say: "new node p" });
 
       // The links of the new node, and what the chapter has measured with each of the two rules.
-      L.push({ k: "h1", t: "text", x: RX, y: 12, a: "start", s: `links of p: ${f.kept.length} of at most ${m}`, c: "is-strong", f: 13 });
+      L.push({ k: "h1", t: "text", x: RX, y: 12, a: "start", s: `edges of p: ${f.kept.length} / ${m}`, c: "is-strong", f: 13 });
       range(m).forEach((j) => { const v = f.kept[j], x = RX + 15 + 32 * j; L.push(v == null ? { k: `slot${j}`, t: "cell", x, y: 42, w: 28, h: 28, r: 6, c: "is-slot", s: "" } : { k: `t${v}`, t: "cell", x, y: 42, w: 28, h: 28, r: 6, c: `is-f is-c${tone(v)}`, s: `${list.indexOf(v) + 1}`, f: 13, g: 0, ...(f.c === v && f.t === "keep" && !instant ? { start: [P[v][0], P[v][1], 18, 18], time: 0.6, ease: "io" } : {}) }); });
       L.push({ k: "h2", t: "text", x: RX, y: 82, a: "start", s: `skipped: ${plural(f.out.length, "candidate")}`, f: 13, o: f.out.length ? 1 : 0.6 });
-      L.push({ k: "h3", t: "text", x: RX, y: 176, a: "start", s: "recall@10, measured with 100,000", c: "is-strong", f: 13 }, { k: "h4", t: "text", x: RX, y: 194, a: "start", s: "vectors and M = 16", c: "is-strong", f: 13 });
+      L.push({ k: "h3", t: "text", x: RX, y: 176, a: "start", s: "recall@10 (100,000 vectors,", c: "is-strong", f: 13 }, { k: "h4", t: "text", x: RX, y: 194, a: "start", s: "M = 16)", c: "is-strong", f: 13 });
       RECALL.forEach(([name, a, b], j) => {
         const y0 = 226 + 88 * j, BW = W - RX - 66;
         L.push({ k: `rn${j}`, t: "text", x: RX, y: y0, a: "start", s: name, f: 12.5 });
@@ -1074,14 +1074,14 @@
       const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what), rank = (v) => list.indexOf(v) + 1;
       for (const f of F) {
         const n = f.group ? f.group.length : 0, who = f.group ? [...new Set(f.group.map((e) => rank(e[1])))] : [], those = n === 1 ? `candidate ${rank(f.group[0][0])}` : `the next ${n} candidates`;
-        f.cap = f.t === "start" ? `A beam search has found ${CAND} candidates for the neighbours of the new point p. They're numbered by their distance from p.`
-          : f.t === "end" && rule === "nearest" ? `All ${f.kept.length} links go to the nearest points, most of which lie on the same side of p. From here, a search has no direct way to the other groups.`
-          : f.t === "end" ? `The ${f.kept.length} links of p go in different directions. ${f.kept.length < m ? "In the plane, there's hardly room for more than 5 such neighbours, but in 128 dimensions there is." : "You can drag p or compare this with the other rule."}`
-          : rule === "nearest" ? "The obvious rule is to link p with the nearest candidates, one after another."
-          : f.t === "keep" && f.kept.length === 1 ? "The nearest candidate is always kept. Everything in the coloured part of the plane is nearer to this neighbour than to p."
-          : f.t === "keep" ? (first("keep") ? `Candidate ${rank(f.c)} is nearer to p than to any of the neighbours. Since it lies in another direction, we **keep** it.` : `We **keep** candidate ${rank(f.c)} as well, since none of the neighbours is nearer to it than p.`)
-          : first("skip") ? `${those[0].toUpperCase()}${those.slice(1)} ${n === 1 ? "is" : "are"} nearer to ${who.length === 1 ? `neighbour ${who[0]}` : "one of the neighbours"} than to p. Since a search can get there through ${who.length === 1 ? "this neighbour" : "the neighbours"}, we **skip** ${n === 1 ? "it" : "them"}.`
-          : `We **skip** ${those}, since a search can get there through ${who.length === 1 ? `neighbour ${who[0]}` : "the neighbours"}.`;
+        f.cap = f.t === "start" ? `Beam search returns ${CAND} candidate neighbours for the new node p, numbered in order of distance from p.`
+          : f.t === "end" && rule === "nearest" ? `All ${f.kept.length} edges connect to the nearest cluster on one side of p, leaving no direct bridge to the other clusters.`
+          : f.t === "end" ? `The ${f.kept.length} selected edges spread across distinct directions. ${f.kept.length < m ? "In 2D there is rarely room for more than 5 such neighbours, whereas in 128 dimensions there is plenty." : "Drag p or switch rules to compare."}`
+          : rule === "nearest" ? "The simple rule connects p directly to its M nearest candidates."
+          : f.t === "keep" && f.kept.length === 1 ? "The closest candidate is always selected. Every point in the shaded half-plane lies closer to this neighbour than to p."
+          : f.t === "keep" ? (first("keep") ? `Candidate ${rank(f.c)} is closer to p than to any chosen neighbour, covering a new direction — so we **keep** it.` : `We **keep** candidate ${rank(f.c)} as well, as it is closer to p than to any chosen neighbour.`)
+          : first("skip") ? `${those[0].toUpperCase()}${those.slice(1)} ${n === 1 ? "lies" : "lie"} closer to ${who.length === 1 ? `neighbour ${who[0]}` : "an existing neighbour"} than to p, so routing can reach ${n === 1 ? "it" : "them"} via ${who.length === 1 ? "that neighbour" : "those neighbours"} — we **skip** ${n === 1 ? "it" : "them"}.`
+          : `We **skip** ${those}, already reachable via ${who.length === 1 ? `neighbour ${who[0]}` : "existing neighbours"}.`;
       }
     }
     const player = new Player(fig, { frames: make(), interval: 1500, apply: draw });
@@ -1103,7 +1103,7 @@
       { name: "brute force", c: "is-c2", knob: "", pts: [[0, 1.0, 937]] },
     ];
     const W = 860, H = 404, X0 = 62, CW = 520, Y0 = 16, CH = 330, LAST = 0.0005, PX = 624;
-    const ui = frame(fig, { title: "The time for a given recall" });
+    const ui = frame(fig, { title: "Speed–recall trade-off" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     // The axis is stretched near 1: each step to the right halves the share of missed neighbours or so.
     const u = (v) => Math.log(0.4 / Math.max(LAST, 1 - v)) / Math.log(0.4 / LAST), X = (v) => X0 + CW * u(v), back = (x) => 1 - 0.4 * Math.exp((-(x - X0) / CW) * Math.log(0.4 / LAST));
@@ -1125,30 +1125,30 @@
         q.pts.forEach((e, j) => { const on = e === picks[i]; L.push({ k: `d${i}-${j}`, t: "dot", x: pts[j][0], y: pts[j][1], r: on ? 9 : e[1] >= need - 1e-9 ? 4.5 : 3.5, c: `${q.c} is-f`, g: on ? 0.6 : 0, z: on ? 0.7 : 0.2, o: e[1] >= need - 1e-9 ? 1 : 0.6 }); });
       });
       L.push({ k: "need", t: "line", x: nx, y: Y0 + 14, x2: nx, y2: Y0 + CH, c: "is-line is-cur", g: 0.2, time: instant ? 0 : 0.35, ease: "io" });
-      L.push({ k: "grip", t: "cell", x: clamp(nx, X0 + 26, X0 + CW - 10), y: Y0 + CH + 15, w: 52, h: 22, r: 11, c: "is-f is-cur is-grab", s: need === 1 ? "1.000" : need.toFixed(3), f: 12.5, z: 1, g: 0.3, say: "the recall that you need", time: instant ? 0 : 0.35, ease: "io" });
+      L.push({ k: "grip", t: "cell", x: clamp(nx, X0 + 26, X0 + CW - 10), y: Y0 + CH + 15, w: 52, h: 22, r: 11, c: "is-f is-cur is-grab", s: need === 1 ? "1.000" : need.toFixed(3), f: 12.5, z: 1, g: 0.3, say: "target recall@10", time: instant ? 0 : 0.35, ease: "io" });
       // What the best setting of each method costs.
-      L.push({ k: "h", t: "text", x: PX, y: 14, a: "start", s: "time per query, best setting", c: "is-strong", f: 13 });
+      L.push({ k: "h", t: "text", x: PX, y: 14, a: "start", s: "best latency per query", c: "is-strong", f: 13 });
       SERIES.forEach((q, i) => {
         const e = picks[i], y = 46 + 84 * i, BW = W - PX - 6, w = e ? Math.max(3, (BW * e[2]) / 937) : 3;
         L.push({ k: `n${i}`, t: "text", x: PX, y, a: "start", s: q.name, c: `is-strong ${q.c}`, f: 13 });
-        L.push({ k: `v${i}`, t: "text", x: PX, y: y + 21, a: "start", s: e ? `${e[2]} µs${q.knob ? `  with ${q.knob} = ${e[0]}` : ""}` : "never gets there", c: e ? "is-num" : "is-bad", f: 13.5 });
+        L.push({ k: `v${i}`, t: "text", x: PX, y: y + 21, a: "start", s: e ? `${e[2]} µs${q.knob ? ` (${q.knob} = ${e[0]})` : ""}` : "not reached", c: e ? "is-num" : "is-bad", f: 13.5 });
         if (e) L.push({ k: `b${i}`, t: "cell", x: PX + w / 2, y: y + 43, w, h: 14, r: 3, c: `is-f ${q.c}`, g: 0.1 });
       });
       board.draw(L, instant);
       const [a, b, , d] = picks, fast = picks.filter(Boolean).sort((p, q) => p[2] - q[2])[0];
-      ui.setCaption(`For a recall of at least ${need === 1 ? "1.000" : need}, the fastest index takes **${fast[2]} µs** per query, while brute force takes ${Math.round(d[2] / fast[2])} times as long. ${!b && a ? "The graph built with efConstruction = 100 never gets there." : "In the red part of the chart, the recall is too low. Note that its axis is stretched near 1."}`);
+      ui.setCaption(`At recall@10 ≥ ${need === 1 ? "1.000" : need}, the fastest index answers in **${fast[2]} µs** per query — ${Math.round(d[2] / fast[2])}× faster than brute force. ${!b && a ? "The graph built with efConstruction = 100 never reaches this recall." : "The red region falls below the target recall; note the logarithmic stretch near 1."}`);
     }
     const set = (v) => { need = v; draw(false); };
     board.drag((key, x) => { const v = clamp(back(x), 0.6, 1), s = STEPS.reduce((a, b) => (Math.abs(u(b) - u(v)) < Math.abs(u(a) - u(v)) ? b : a)); if (slider) slider.set(STEPS.indexOf(s)); set(s); });
-    slider = tools(ui).slider("Recall needed", { min: 0, max: STEPS.length - 1, value: STEPS.indexOf(need), format: (v) => (STEPS[v] === 1 ? "1.000" : String(STEPS[v])) }, (v) => set(STEPS[v]));
+    slider = tools(ui).slider("Target recall", { min: 0, max: STEPS.length - 1, value: STEPS.indexOf(need), format: (v) => (STEPS[v] === 1 ? "1.000" : String(STEPS[v])) }, (v) => set(STEPS[v]));
     draw(true);
   });
 
   /* ---------------------------------------------------------- prefetching */
   register("prefetch-timeline", (fig) => {
     // A model: six vectors, a load takes `lat` cycles, a distance takes 9 cycles, and one load can start in each cycle.
-    const N = 6, WORK = 9, W = 860, H = 398, X0 = 14, BW = 700, ROWS = ["no prefetching", "prefetch the next vector", "prefetch all six vectors first"], TONE = [5, 0, 2, 6, 1, 3], RH = 15;
-    const ui = frame(fig, { title: "Six vectors with and without prefetching" });
+    const N = 6, WORK = 9, W = 860, H = 398, X0 = 14, BW = 700, ROWS = ["no prefetching", "prefetch next vector", "prefetch all six vectors"], TONE = [5, 0, 2, 6, 1, 3], RH = 15;
+    const ui = frame(fig, { title: "Hiding memory latency by prefetching" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     let lat = 40;
     const plans = () => {
@@ -1177,12 +1177,12 @@
         const late = run ? { delay: (end / total) * T } : {};
         L.push({ k: `e${r}`, t: "line", x: X(end), y: y0 - 8, x2: X(end), y2: y0 + N * RH - 2, c: r ? "is-ok is-line" : "is-bad is-line", g: 0.1, ...late });
         L.push({ k: `c${r}`, t: "text", x: W - 6, y: y0 + 26, a: "end", s: `${end} cycles`, c: `is-num ${r === 2 ? "is-ok" : ""}`, f: 16, ...late });
-        if (r) L.push({ k: `s${r}`, t: "text", x: W - 6, y: y0 + 50, a: "end", s: `${first.toFixed(1)} times faster`, c: r === 2 ? "is-ok" : "", f: 13, ...late });
+        if (r) L.push({ k: `s${r}`, t: "text", x: W - 6, y: y0 + 50, a: "end", s: `${first.toFixed(1)}× faster`, c: r === 2 ? "is-ok" : "", f: 13, ...late });
       });
       const mid = (RY(0) + RY(2) + N * RH - 10) / 2, tall = RY(2) - RY(0) + N * RH + 6;
       if (run) L.push({ k: `now-${runs}`, t: "cell", x: X0 + BW, y: mid, w: 1.6, h: tall, r: 0, c: "is-f is-cur", g: 0.2, start: [X0, mid, 1.6, tall], time: T, ease: "lin" });
       board.draw(L, !run);
-      ui.setCaption(`Grey is waiting for a vector, and colour is computing its distance. If all six loads start first, the waits overlap and this model gets by with **${P[2].end} cycles rather than ${P[0].end}**.`);
+      ui.setCaption(`Grey bars show memory stalls; coloured bars show distance computation. Issuing all six prefetches upfront overlaps their latencies, cutting total time from **${P[0].end} to ${P[2].end} cycles**.`);
     }
     const tool = tools(ui);
     tool.button("Run", () => draw(true), "is-primary");

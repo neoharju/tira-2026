@@ -1,7 +1,7 @@
 (window.TiraScenes ||= []).push({
   id: "sticks",
   title: "Topological order with pick-up sticks",
-  alt: "Six glass sticks with the numbers 0 to 5 lie on dark ice at night, one on top of another, as in the game of pick-up sticks. Stick 3 lies on 0 and 4, stick 0 lies on 1, stick 4 lies on 1 and 2, stick 1 lies on 2, and stick 2 lies on 5. Only a stick with no other one on it glows. At first that's 3. It rises, flies to the right and lies down there, and now 0 and 4 glow. Then 0 goes, and after it 4, 1, 2 and 5, always as soon as nothing lies on them. On the right they lie side by side in the order 3, 0, 4, 1, 2, 5. Thin arrows of light go from each stick to the ones that it lay on, and all of them point to the right. Then we see three other sticks that lie on each other in a ring: 0 on 1, 1 on 2, and 2 on 0. None of them glows, and a light runs round between them. At the end there's a pile of nine sticks, and a click takes away a stick that's free.",
+  alt: "Six glass sticks numbered 0 to 5 rest across one another on dark ice at night, like a pile of pick-up sticks: 3 rests on 0 and 4, 0 on 1, 4 on 1 and 2, 1 on 2, and 2 on 5. Only sticks with nothing resting on them glow. At first only 3 glows; it lifts off, glides to the right and settles there, lighting up 0 and 4. Next 0 departs, followed by 4, 1, 2 and 5 as each becomes free, lining up on the right in the order 3, 0, 4, 1, 2, 5. Thin arrows of light connect each stick to those that lay beneath it, every arrow pointing right. Next, three other sticks interlock in a ring — 0 on 1, 1 on 2, and 2 on 0 — so none glows while a pulse loops endlessly around them. Finally, a fresh heap of nine sticks appears, and clicking removes any free stick.",
   tall: (w) => Math.min(w * 0.5, 640),
   fi: {
     title: "Topologinen järjestys mikadotikuilla",
@@ -17,12 +17,12 @@
     ],
   },
   steps: [
-    { say: "Do you know pick-up sticks? We can only take a stick if nothing lies on it. At the moment, this is only true for 3.", hold: 7.5 },
-    { say: "We take the 3. Nothing else lay on 0 and 4, and now both of them are free.", hold: 6.5 },
-    { say: "Next we take the 0. Stick 1 still has to wait, since the 4 lies on it too.", hold: 6.5 },
-    { say: "The rest goes in the same way: first 4, then 1 and 2, and finally 5.", hold: 8 },
-    { say: "This is a **topological order**. An arrow always goes from a stick to one that was below it, and all of the arrows point to the right.", hold: 9 },
-    { say: "But look at these three. 0 lies on 1, 1 lies on 2, and 2 lies on 0, which means that none of them is ever free. A graph with such a **cycle** has no topological order.", hold: 10 },
-    { say: "Now it's your turn: click on the sticks that are free until nothing is left. There's more than one right order.", hold: 9 },
+    { say: "Think of pick-up sticks: we may lift a stick only when nothing rests on top of it. Right now, stick 3 is the lone candidate.", hold: 7.5 },
+    { say: "We lift 3 away. Nothing else pinned down 0 or 4, so both are now free.", hold: 6.5 },
+    { say: "Next we take 0. Stick 1 still has to wait its turn, because 4 is resting on it too.", hold: 6.5 },
+    { say: "The rest unwinds the same way: 4 goes next, then 1, then 2, and finally 5.", hold: 8 },
+    { say: "That gives us a **topological order**. Every arrow runs from a stick to one that lay beneath it, and every single arrow points to the right.", hold: 9 },
+    { say: "Now look at these three: 0 pins 1, 1 pins 2, and 2 pins 0, so none is ever free. Any graph containing a **cycle** has no topological order.", hold: 10 },
+    { say: "Over to you: click the glowing free sticks until the pile clears. There's more than one valid order.", hold: 9 },
   ],
 });

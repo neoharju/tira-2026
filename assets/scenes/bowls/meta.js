@@ -1,14 +1,14 @@
 (window.TiraScenes ||= []).push({
   id: "bowls", opens: true,
   title: "A ring of fires",
-  alt: "Sixteen stone bowls stand in a ring on a wet stone floor at night. A golden light goes round the ring and lights a fire in one bowl after the other. Next to it stands the counter tail, which grows by 1 with every fire. In the second step, a drop of turquoise light follows with the counter head and puts the fires out, with a small cloud of steam each time, so that a burning arc of six fires wanders round the ring. In the third step, the drop stands still, all 16 bowls burn, and the golden light waits with tail 25 and head 9. In the fourth step, the golden light stands still, and the drop puts out all fires until both counters are 25. In the fifth step, tail grows before the fire burns. The drop comes at once, finds a bowl without a fire, which lights up in red, and the fire begins to burn only after the drop has left. In the last step, a click stops one of the two lights or lets it go on.",
+  alt: "Sixteen stone bowls stand in a circle on wet flagstones at night. A golden light circuits the ring, kindling one bowl after another while its counter tail increments with each flame. Next, a turquoise drop trails behind with its counter head, dousing each fire in a puff of steam so that an arc of six lit bowls travels round the ring. When the drop pauses, all 16 bowls blaze and the golden light halts at tail 25, head 9. When the golden light pauses instead, the drop quenches every flame until both counters read 25. In the next step, tail advances before the flame is lit; the drop rushes in immediately, hits an unlit bowl that flashes red, and the fire catches only after it has gone. Finally, clicking either light pauses or resumes it.",
   steps: [
-    { say: "A fire is a value. One thread, the producer, goes round the ring and lights one bowl after the other, and **tail** counts all of the fires that it has lit so far.", hold: 7.5 },
-    { say: "Another thread, the consumer, follows and puts the fires out, counting them with **head**. The arc that burns contains the values which nobody has taken yet.", hold: 11.5 },
-    { say: "The consumer has stopped. Having come all the way round, the producer meets a fire that still burns: the ring is full, and it must wait.", hold: 9.5 },
-    { say: "Now it's the producer that has stopped. The consumer catches up until both counters are equal, which means that the ring is empty.", hold: 13 },
-    { say: "The order matters. If the producer moves tail before the fire really burns, the consumer trusts the counter and comes too early.", hold: 8.5 },
-    { say: "Click on one of the two lights to stop it, or to let it go on. Neither of them ever changes the counter of the other one.", hold: 40 },
+    { say: "Each flame is a queued item. The producer thread circuits the ring, lighting bowls in turn while **tail** counts every fire it has kindled.", hold: 7.5 },
+    { say: "The consumer follows behind, quenching each flame and tracking them with **head**. The lit arc holds every item waiting to be read.", hold: 11.5 },
+    { say: "The consumer has stalled. Looping all the way round, the producer runs into a bowl still alight: the ring is full, so it must wait.", hold: 9.5 },
+    { say: "Now the producer stops instead. The consumer catches up until both counters match, signalling that the ring is empty.", hold: 13 },
+    { say: "Memory ordering matters. If the producer advances tail before the flame actually catches, the consumer trusts the counter and arrives to an empty bowl.", hold: 8.5 },
+    { say: "Click either light to pause or resume it. Notice that neither thread ever writes to the other's counter.", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.5, 640),
 });

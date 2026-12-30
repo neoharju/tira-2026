@@ -45,7 +45,7 @@
   register("store-buffer", (fig) => {
     const W = 872, H = 384, PW = 268, PX = { A: 16, B: W - 16 - PW }, LY = 84, LH = 36, SY = 218, MY = 334, MX = { x: 360, y: 536 }, RX = 304, TONE = { A: "is-c5", B: "is-c0" }, OTHER = { A: "B", B: "A" };
     let fences = "none", program = "puzzle", counts = null, fresh = false;
-    const ui = frame(fig, { title: "Two cores and their store buffers" });
+    const ui = frame(fig, { title: "Store buffering and memory fences" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     const st = (v) => ({ op: "st", v, text: `${v} = 1` }), ld = (r, v) => ({ op: "ld", v, r, text: `${r} = ${v}` }), FENCE = { op: "fence", text: "full fence" };
     function prog(c) {
@@ -53,15 +53,15 @@
       const f = fences === "both" || fences === c;
       return c === "A" ? [st("x"), ...(f ? [FENCE] : []), ld("a", "y")] : [st("y"), ...(f ? [FENCE] : []), ld("b", "x")];
     }
-    const start = () => ({ pc: { A: 0, B: 0 }, buf: { A: null, B: null }, mem: { x: null, y: null }, reg: { a: null, b: null }, now: null, say: program === "own" ? "Core A writes `x` and then reads the same variable again, while core B only reads it. You decide which core goes on." : "Both variables are 0. Each core writes 1 into one of them and then reads the other one. You decide which core goes on." });
+    const start = () => ({ pc: { A: 0, B: 0 }, buf: { A: null, B: null }, mem: { x: null, y: null }, reg: { a: null, b: null }, now: null, say: program === "own" ? "Core A writes `x` and immediately reads it back, while core B only reads `x`. Step either core or flush a buffer." : "Both variables start at 0. Each core writes 1 to one variable and reads the other. Step either core or flush a store buffer." });
     function step(s, who) {
       const c = who.toUpperCase();
       if (who !== c) {   // the oldest store of this core goes to the memory
         const v = s.buf[c];
         if (!v) return false;
         s.mem[v] = c; s.buf[c] = null; s.now = { c, op: "drain", v };
-        s.say = s.reg[OTHER[c].toLowerCase()] == null ? `The store of core ${c} reaches the memory, where core ${OTHER[c]} can see it from now on.`
-          : first(s, "late") ? `The store of core ${c} reaches the memory, **too late** for core ${OTHER[c]}, which has already read \`${v}\`.` : `The store of core ${c} follows, which is too late as well.`;
+        s.say = s.reg[OTHER[c].toLowerCase()] == null ? `Core ${c}'s store flushes to main memory, becoming visible to core ${OTHER[c]}.`
+          : first(s, "late") ? `Core ${c}'s store reaches main memory—**too late** for core ${OTHER[c]}, which has already read \`${v}\`.` : `Core ${c}'s store flushes next, also too late.`;
       } else {
         const I = prog(c)[s.pc[c]];
         if (!I) return false;
@@ -69,24 +69,24 @@
         if (I.op === "st") {
           const two = s.buf[OTHER[c]] && s.mem.x == null && s.mem.y == null;
           s.buf[c] = I.v;
-          s.say = two ? `Core ${c} does the same with \`${I.v}\`. Both stores are waiting now, and the memory hasn't changed at all.` : `Core ${c} leaves its store in its **own buffer** and goes on with the next line. In memory, \`${I.v}\` is still 0.`;
+          s.say = two ? `Core ${c} buffers its store to \`${I.v}\` as well. Both stores sit in private buffers while main memory remains untouched.` : `Core ${c} places its store into its **store buffer** and moves on; in main memory, \`${I.v}\` is still 0.`;
         }
         else if (I.op === "fence") {
           const v = s.buf[c];
           if (v) { s.mem[v] = c; s.buf[c] = null; s.now.v = v; }
-          s.say = v ? `The **full fence** makes core ${c} wait until its buffer is empty. By then, \`${v}\` is 1 in memory, where everyone can see it.` : `The buffer of core ${c} is already empty, and the fence has nothing to wait for.`;
+          s.say = v ? `The **full fence** stalls core ${c} until its store buffer drains, making \`${v} = 1\` visible in main memory.` : `Core ${c}'s store buffer is already empty, so the fence finishes immediately.`;
         } else {
           const own = s.buf[c] === I.v, one = own || s.mem[I.v] != null;
           s.reg[I.r] = one ? 1 : 0; s.now.own = own;
-          s.say = own ? `Core ${c} looks into its own buffer first and finds the 1 there. In memory, \`${I.v}\` is still 0.`
-            : one ? `Core ${c} reads \`${I.v}\` from memory and gets 1.`
-            : s.buf[OTHER[c]] === I.v ? `Core ${c} reads \`${I.v}\` from memory and gets 0. The 1 is still in the **buffer of core ${OTHER[c]}**, where only ${OTHER[c]} can see it.`
-            : `Core ${c} reads \`${I.v}\` and gets 0, since core ${OTHER[c]} hasn't written anything yet.`;
+          s.say = own ? `Core ${c} forwards the value from its own store buffer, reading 1 even though \`${I.v}\` is still 0 in memory.`
+            : one ? `Core ${c} reads \`${I.v}\` from main memory and sees 1.`
+            : s.buf[OTHER[c]] === I.v ? `Core ${c} reads \`${I.v}\` from main memory and gets 0—the 1 is still trapped in **core ${OTHER[c]}'s store buffer**.`
+            : `Core ${c} reads \`${I.v}\` and gets 0, as core ${OTHER[c]} hasn't written yet.`;
         }
         s.pc[c]++;
       }
       const { a, b } = s.reg, both = a === 0 && b === 0;
-      if (both && who === c) s.say = "**Both cores have read 0**, although no order of these lines allows it. A store was still waiting in its buffer when the other core read the memory.";
+      if (both && who === c) s.say = "**Both cores read 0**—an outcome impossible under any sequential interleaving. Each store sat in its private buffer when the other core loaded from memory.";
       return true;
     }
     // A thousand runs. In each step, one of the events that are possible now happens.
@@ -134,7 +134,7 @@
       }
       // The four results.
       const top = counts ? Math.max(...counts) : 1, res = s.reg.a != null && s.reg.b != null ? 2 * s.reg.a + s.reg.b : -1;
-      list.push({ k: "tn", t: "text", x: W / 2, y: 53, s: counts ? "1,000 random orders" : "the four results", c: "is-strong", f: 13 });
+      list.push({ k: "tn", t: "text", x: W / 2, y: 53, s: counts ? "1,000 random schedules" : "possible outcomes", c: "is-strong", f: 13 });
       range(4).forEach((i) => {
         const y = 84 + i * 34, bad = i === 0, n = counts ? counts[i] : 0;
         list.push({ k: `h${i}`, t: "area", x: RX, y: y - 15, w: W - 2 * RX, h: 30, r: 10, c: i === res ? (bad ? "is-bad" : "is-cur") : "is-soft", o: i === res ? 1 : 0.45 }, { k: `ht${i}`, t: "text", x: RX + 12, y, s: `a = ${i >> 1}, b = ${i & 1}`, a: "start", c: `is-code ${bad ? "is-bad" : ""}`, f: 12.5 });
@@ -149,16 +149,16 @@
     const example = () => (program === "own" ? ["A", "A", "B", "a"] : fences === "A" ? ["B", "B", "A", "A", "A", "b"] : fences === "both" ? ["A", "B", "A", "B", "A", "B"] : ["A", "B", "A", "B", "a", "b"]);
     board.pick((key) => { if (key.startsWith("st")) w.go(key[2].toLowerCase()); else if (key[0] === "i") w.go(key[1]); });
     const tool = tools(ui);
-    w.button(tool, "Core A goes on", "A"); w.button(tool, "Core B goes on", "B");
-    w.button(tool, "The store of A leaves", "a"); w.button(tool, "The store of B leaves", "b");
-    tool.button("1,000 random orders", () => {
+    w.button(tool, "Step core A", "A"); w.button(tool, "Step core B", "B");
+    w.button(tool, "Flush A's buffer", "a"); w.button(tool, "Flush B's buffer", "b");
+    tool.button("1,000 random schedules", () => {
       counts = random(); fresh = true;
       w.player.pause(); draw(w.player.frames[w.player.i], 0, false);
-      ui.setCaption(program === "own" ? "Core A reads 1 in all of the orders, since it looks into its own buffer first. (These orders are random, and a real CPU gives us other numbers.)" : counts[0] ? `Both cores read 0 in ${comma(counts[0])} of the 1,000 orders. (These orders are random, and a real CPU gives us other numbers.)` : "With a full fence in **both** cores, the two zeros never appear.");
+      ui.setCaption(program === "own" ? "Core A reads 1 in every schedule thanks to store-buffer forwarding. (Toy simulation—real hardware frequencies differ.)" : counts[0] ? `Both cores read 0 in ${comma(counts[0])} of 1,000 schedules. (Toy simulation—real hardware frequencies differ.)` : "With a full fence on **both** cores, the (0, 0) outcome never occurs.");
     });
     const change = () => { counts = null; w.run(example()); };
-    tool.toggle("Full fence", [["none", "none"], ["both", "in both cores"], ["A", "only in core A"]], fences, (v) => { fences = v; program = "puzzle"; P.set("puzzle"); change(); });
-    const P = tool.toggle("Program", [["puzzle", "the puzzle"], ["own", "a core reads its own store"]], program, (v) => { program = v; change(); });
+    tool.toggle("Full fence", [["none", "none"], ["both", "both cores"], ["A", "core A only"]], fences, (v) => { fences = v; program = "puzzle"; P.set("puzzle"); change(); });
+    const P = tool.toggle("Program", [["puzzle", "store buffering"], ["own", "store forwarding"]], program, (v) => { program = v; change(); });
     w.run(example(), false);
     w.player.playWhenVisible();
   });
@@ -167,7 +167,7 @@
   register("happens-before", (fig) => {
     const W = 872, H = 404, TOP = 62, END = 384, BH = 40;
     let three = false, rel = true, acq = true, loadY = 232;
-    const ui = frame(fig, { title: "What one thread knows about another" });
+    const ui = frame(fig, { title: "Release–acquire synchronisation" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     /* The events of all threads, in the order of the time. */
     function events() {
@@ -176,7 +176,7 @@
         { k: "w", c: "A", y: 96, s: "value = 42" }, { k: "s1", c: "A", y: 154, s: `f.store(true, ${word(rel, "release")})` }, { k: "l1", c: "B", y: 196, s: `f.load(${word(acq, "acquire")})`, got: "true" },
         { k: "s2", c: "B", y: 252, s: "g.store(true, release)" }, { k: "l2", c: "C", y: 294, s: "g.load(acquire)", got: "true" }, { k: "r", c: "C", y: 354, s: "read value" }];
       const late = loadY > 178, y = Math.max(92, Math.min(276, loadY));
-      return [{ k: "w", c: "A", y: 100, s: "value = 42" }, { k: "s1", c: "A", y: 178, s: `ready.store(true, ${word(rel, "release")})` }, { k: "l1", c: "B", y, s: `ready.load(${word(acq, "acquire")})`, got: late ? "true" : "false" }, { k: "r", c: "B", y: y + 74, s: late ? "read value" : "don't read value", off: !late }].sort((a, b) => a.y - b.y);
+      return [{ k: "w", c: "A", y: 100, s: "value = 42" }, { k: "s1", c: "A", y: 178, s: `ready.store(true, ${word(rel, "release")})` }, { k: "l1", c: "B", y, s: `ready.load(${word(acq, "acquire")})`, got: late ? "true" : "false" }, { k: "r", c: "B", y: y + 74, s: late ? "read value" : "skip value", off: !late }].sort((a, b) => a.y - b.y);
     }
     const X = () => (three ? { A: 158, B: 436, C: 714 } : { A: 226, B: 626 }), WIDE = () => (three ? 226 : 268);
     function draw(f, _, instant) {
@@ -202,21 +202,21 @@
         const out = e.k === "r" ? (e.off ? "" : race ? "42 or 0" : "42") : e.got;
         if (on && out) list.push({ k: `o${e.k}`, t: "cell", x: x[e.c] + bw / 2 - 4, y: e.y - BH / 2, w: out.length * 9 + 20, h: 25, r: 12, s: out, c: `is-f ${bad ? "is-bad" : out === "false" ? "is-c7" : e.k === "r" ? "is-ok" : "is-c5"}`, g: now ? 0.6 : 0, z: 1 });
       });
-      if (race) { const p = ev("w"), q = ev("r"); list.push({ k: "race", t: "line", x: x.A - bw / 2 - 2, y: p.y + 8, x2: x[last] - bw / 2 + 24, y2: q.y + BH / 2 + 2, q: [x.A - bw / 2 - 40, q.y + 30], c: "is-bad is-dash", start: [x.A - bw / 2 - 2, p.y + 8], time: 0.6 }, { k: "racet", t: "text", x: three ? 296 : 330, y: q.y - (three ? 24 : 15), s: "a data race", c: "is-bad", f: 14 }); }
+      if (race) { const p = ev("w"), q = ev("r"); list.push({ k: "race", t: "line", x: x.A - bw / 2 - 2, y: p.y + 8, x2: x[last] - bw / 2 + 24, y2: q.y + BH / 2 + 2, q: [x.A - bw / 2 - 40, q.y + 30], c: "is-bad is-dash", start: [x.A - bw / 2 - 2, p.y + 8], time: 0.6 }, { k: "racet", t: "text", x: three ? 296 : 330, y: q.y - (three ? 24 : 15), s: "data race", c: "is-bad", f: 14 }); }
       board.draw(list, instant);
       ui.setCaption(say(f));
     }
     function say(f) {
       const E = events(), done = (k) => E.findIndex((e) => e.k === k) < f, late = three || loadY > 178, sync = late && rel && acq;
-      if (!f) return three ? "Thread A sends a flag to B, which then sends another one to C. The buttons change the store of A and the load of B." : "The producer writes a value and then sets a flag. If the consumer finds the flag set, it reads the value. (You can drag the load up and down.)";
-      if (!done("l1")) return `${three ? "Thread A" : "The producer"} writes the value before it sets the flag. So far, nobody else knows about this.`;
-      if (!late) return "**The load comes too early.** It reads `false`, and the consumer leaves the value alone. There's only an arrow if the load reads the `true` that the producer has stored.";
-      if (three && done("r")) return sync ? "The two arrows form a **chain**. C knows what A has written, although these two threads never use the same flag."
-        : `The chain is **broken**, because ${rel ? "the load of B" : "the store of A"} is relaxed. C knows what B has done, but not what A has done. The write and the read of \`value\` have no order.`;
-      if (three) return sync ? "B has read the flag, and the store of A **synchronizes with** this load. B now knows everything that A did before the store."
-        : `B has read the flag. However, since ${!rel && !acq ? "both operations are" : rel ? "its load is" : "the store of A is"} relaxed, this tells B nothing else about A.`;
-      return sync ? "The load has read the `true` of the release store. Everything above this store **happens before** everything below the load, and the consumer can only read 42."
-        : `The load has read \`true\`, but ${!rel && !acq ? "both operations are" : rel ? "the load is" : "the store is"} relaxed. **Nothing orders** the write and the read of \`value\`, which is a data race.`;
+      if (!f) return three ? "Thread A signals B, which then signals C. Toggle A's store and B's load to see when synchronisation chains across threads." : "The producer writes a payload and publishes a flag; the consumer reads the payload only if the flag is set. Drag the load up or down to shift its timing.";
+      if (!done("l1")) return `${three ? "Thread A" : "The producer"} writes \`value\` before setting the flag; no other thread has observed it yet.`;
+      if (!late) return "**The load executes too early**, reading `false`, so the consumer skips `value`. Synchronisation only occurs when an acquire load actually reads the release store's `true`.";
+      if (three && done("r")) return sync ? "The two synchronises-with edges **chain transitively**: C is guaranteed to see A's write, even though A and C never touch the same atomic flag."
+        : `The chain is **broken** because ${rel ? "B's load" : "A's store"} is relaxed. C sees B's work, not A's—leaving \`value\` unordered.`;
+      if (three) return sync ? "B reads `true`, so A's release store **synchronises with** B's acquire load. Everything A did beforehand is now visible to B."
+        : `B reads \`true\`, yet because ${!rel && !acq ? "both operations are" : rel ? "its load is" : "A's store is"} relaxed, no happens-before edge forms.`;
+      return sync ? "The acquire load observes the release store's `true`. Everything above the store **happens before** everything below the load, so the consumer must read 42."
+        : `The load reads \`true\`, yet ${!rel && !acq ? "both operations are" : rel ? "the load is" : "the store is"} relaxed. **Nothing orders** the write and read of \`value\`—a data race.`;
     }
     const frames = () => range(events().length + 1);
     const player = new Player(fig, { frames: frames(), interval: 1250, say, apply: draw });
@@ -233,7 +233,7 @@
   register("ring-indexes", (fig) => {
     const W = 872, H = 402, N = 64, CX = 176, CY = 152, R = 98, HOME = { P: 500, C: 752 }, YL = { P: 104, C: 182 }, BY = 348, TONE = { P: "is-c5", C: "is-c0" };
     let cap = 8, copies = true, pace = "same", film;
-    const ui = frame(fig, { title: "Looks at the index of the other side" });
+    const ui = frame(fig, { title: "SPSC ring buffer: cached remote indices" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     const show = facts(ui.stage);
     /* Both sides at work. Each of the two indexes has its own cache line, and `at` says which core used the line last. */
@@ -268,16 +268,16 @@
       if (now.who === "C" && now.ok) { const i = s.head - 1, [x, y] = spot(i, R - 48); list.push({ k: `v${i}`, t: "cell", x, y, w: size - 12, h: size - 12, r: size / 4, s: cap > 16 ? "" : i + 1, f: 11, c: `is-f ${TONE.C}`, o: 0, ...glide }); }
       const [tx, ty] = spot(s.tail, R + size / 2 + 18), [hx, hy] = spot(s.head, R - size / 2 - 17);
       list.push({ k: "tail", t: "cell", x: tx, y: ty, w: 40, h: 22, r: 11, s: "tail", f: 12, c: `is-f ${TONE.P}`, g: 0.3, z: 0.9, ...glide }, { k: "head", t: "cell", x: hx, y: hy, w: 42, h: 22, r: 11, s: "head", f: 12, c: `is-f ${TONE.C}`, g: 0.3, z: 0.9, ...glide });
-      list.push({ k: "full", t: "text", x: CX, y: CY - 8, s: `${s.tail - s.head} of ${cap}`, c: "is-num", f: 15 }, { k: "full2", t: "text", x: CX, y: CY + 11, s: "are full", f: 12 });
+      list.push({ k: "full", t: "text", x: CX, y: CY - 8, s: `${s.tail - s.head} of ${cap}`, c: "is-num", f: 15 }, { k: "full2", t: "text", x: CX, y: CY + 11, s: "occupied", f: 12 });
       // The two cores and the two cache lines.
-      for (const c of ["P", "C"]) list.push({ k: `core${c}`, t: "area", x: HOME[c] - 108, y: 24, w: 216, h: 208, r: 18, c: now.who === c ? TONE[c] : "is-soft", ...glide }, { k: `cn${c}`, t: "text", x: HOME[c], y: 46, s: `core of the ${c === "P" ? "producer" : "consumer"}`, c: `is-strong ${TONE[c]}`, f: 13 });
+      for (const c of ["P", "C"]) list.push({ k: `core${c}`, t: "area", x: HOME[c] - 108, y: 24, w: 216, h: 208, r: 18, c: now.who === c ? TONE[c] : "is-soft", ...glide }, { k: `cn${c}`, t: "text", x: HOME[c], y: 46, s: `${c === "P" ? "producer" : "consumer"} core`, c: `is-strong ${TONE[c]}`, f: 13 });
       const lines = { P: [["tail", s.tail], ["seen head", s.seenHead]], C: [["head", s.head], ["seen tail", s.seenTail]] };
       for (const l of ["P", "C"]) {
         const x = HOME[s.at[l]], y = YL[l], away = s.at[l] !== l;
         list.push({ k: `l${l}`, t: "cell", x, y, w: 184, h: 52, r: 12, c: TONE[l], g: away ? 0.8 : 0, z: 0.4, ...glide });
         lines[l].forEach(([name, v], j) => { if (j && !copies) return; const at = copies ? x - 45 + j * 90 : x; list.push({ k: `ln${l}${j}`, t: "text", x: at, y: y - 12, s: name, f: 11.5, c: "is-code", ...glide }, { k: `lv${l}${j}`, t: "text", x: at, y: y + 10, s: v, c: `is-num ${j ? "" : TONE[l]}`, f: 15, ...glide }); });
       }
-      list.push({ k: "ln", t: "text", x: (HOME.P + HOME.C) / 2, y: 250, s: "the two cache lines, each on the core that used it last", f: 12.5 });
+      list.push({ k: "ln", t: "text", x: (HOME.P + HOME.C) / 2, y: 250, s: "the two cache lines, each on whichever core touched it last", f: 12.5 });
       // Each operation as a tile: it shines if it had to look at the other index.
       const most = Math.max(film[film.length - 1].ops.P.length, film[film.length - 1].ops.C.length), X0 = 118, dx = (W - 24 - X0) / most;
       ["P", "C"].forEach((c, r) => {
@@ -285,32 +285,32 @@
         list.push({ k: `on${c}`, t: "text", x: X0 - 14, y, s: c === "P" ? "producer" : "consumer", a: "end", c: `is-strong ${TONE[c]}`, f: 13 });
         range(film[film.length - 1].ops[c].length).forEach((i) => { const o = s.ops[c][i]; list.push({ k: `o${c}${i}`, t: "cell", x: X0 + (i + 0.5) * dx, y, w: Math.max(3, dx - 2.4), h: 24, r: Math.min(4, dx / 3), c: o && o.look ? `is-f ${TONE[c]} bd-flat` : "is-slot bd-flat", o: o ? 1 : 0.35, g: o && o.look ? 0.4 : 0, z: o && o.look ? 0.5 : 0.1, ...glide }); });
       });
-      list.push({ k: "ont", t: "text", x: X0, y: BY - 28, s: "all operations, bright if they looked at the other index", a: "start", f: 12.5 });
+      list.push({ k: "ont", t: "text", x: X0, y: BY - 28, s: "operations (highlighted when reading the remote index)", a: "start", f: 12.5 });
       board.draw(list, instant);
-      show([["operations", s.ops.P.length + s.ops.C.length], ["looks at the other index", s.looks.P + s.looks.C, "is-cur"], ["moves of a cache line", s.moves]]);
+      show([["operations", s.ops.P.length + s.ops.C.length], ["remote index reads", s.looks.P + s.looks.C, "is-cur"], ["cache-line transfers", s.moves]]);
       ui.setCaption(say(s));
     }
     function say(s) {
       const now = s.now || {}, P = now.who === "P", looks = s.looks.P + s.looks.C;
-      if (!now.who) return copies ? "Each side keeps a copy of the other index in its own cache line. Since the real index can only be **larger**, an old copy does no harm." : "In the ring of the textbook, every `push` and every `pop` reads both indexes.";
-      if (s.got >= N) return !copies ? `Every operation has looked at both indexes, which makes **${looks} looks** for 64 values.`
-        : pace === "C" ? "Since the consumer is faster, the ring soon stays **empty**. From then on, the consumer must look at the real `tail` for every value, and its copy saves little."
-        : pace === "P" ? "Since the producer is faster, the ring soon stays **full**. From then on, the producer must look at the real `head` for every value, and its copy saves little."
-        : `With the copies, the 64 values required only **${looks} looks** at the other index. Without them, there would be 128.`;
-      if (now.first && !now.ok) return `This time, the ring **really is** ${P ? "full, and the producer" : "empty, and the consumer"} must try again.`;
-      if (now.first) return P ? `According to its copy, the ring is **full**. The producer must look at the real \`head\`, which has reached ${s.head} in the meantime.` : `According to its copy, the ring is **empty**. The consumer must look at the real \`tail\`, which has reached ${s.tail} in the meantime.`;
-      return !copies ? "Since every operation reads the index of the other side, the two cache lines keep **moving between the cores**."
-        : !looks ? "So far, the copies tell both sides all that they need to know, and nobody touches the cache line of the other side."
-        : "Most of the time, the old copy is good enough. A side only looks at the real index when the ring **seems** to be full or empty.";
+      if (!now.who) return copies ? "Each side caches the remote index in its own cache line. Because the true index only advances **monotonically**, a stale copy can never cause an out-of-bounds access." : "In the naive ring buffer, every `push` and `pop` reads both indices directly.";
+      if (s.got >= N) return !copies ? `Every operation read both indices—**${looks} remote reads** across 64 items.`
+        : pace === "C" ? "Because the consumer outpaces the producer, the ring stays **empty**; the consumer must re-read the true `tail` on every poll, so caching saves little."
+        : pace === "P" ? "Because the producer outpaces the consumer, the ring stays **full**; the producer must re-read the true `head` on every attempt, so caching saves little."
+        : `With cached indices, transferring 64 items needed only **${looks} remote reads** instead of 128.`;
+      if (now.first && !now.ok) return `This time the ring **genuinely is** ${P ? "full, so the producer" : "empty, so the consumer"} must retry.`;
+      if (now.first) return P ? `By its cached copy, the ring looks **full**. The producer refreshes from the true \`head\`, which has meanwhile advanced to ${s.head}.` : `By its cached copy, the ring looks **empty**. The consumer refreshes from the true \`tail\`, which has meanwhile advanced to ${s.tail}.`;
+      return !copies ? "Because every operation touches the remote index, both cache lines **ping-pong between cores**."
+        : !looks ? "So far, both cached copies suffice—neither core touches the other's cache line."
+        : "Most operations succeed from the stale local copy; a core reads the remote index only when the ring **appears** full or empty.";
     }
     let player = null;
     film = simulate();
     player = new Player(fig, { frames: film, interval: 420, say, apply: draw });
     const again = () => { film = simulate(); player.setFrames(film); player.play(); };
     const tool = tools(ui);
-    tool.toggle("Each side", [["copy", "keeps a copy"], ["look", "looks every time"]], "copy", (v) => { copies = v === "copy"; again(); });
+    tool.toggle("Remote index", [["copy", "cached locally"], ["look", "read every time"]], "copy", (v) => { copies = v === "copy"; again(); });
     tool.toggle("Slots", [["4", "4"], ["8", "8"], ["16", "16"], ["32", "32"]], "8", (v) => { cap = +v; again(); });
-    tool.toggle("Faster", [["same", "neither"], ["P", "the producer"], ["C", "the consumer"]], "same", (v) => { pace = v; again(); });
+    tool.toggle("Faster side", [["same", "balanced"], ["P", "producer"], ["C", "consumer"]], "same", (v) => { pace = v; again(); });
     player.playWhenVisible();
   });
 
@@ -318,12 +318,12 @@
   register("queue-turns", (fig) => {
     const W = 872, H = 412, CW = 128, X = (i) => 212 + i * 170, CY = 208, TONE = { A: "is-c5", B: "is-c1", C: "is-c0", D: "is-c3" }, NAME = { A: "Producer A", B: "Producer B", C: "Consumer C", D: "Consumer D" }, PROD = ["A", "B"], CONS = ["C", "D"];
     let turns = true, example = "stop";
-    const ui = frame(fig, { title: "A queue with turns" });
+    const ui = frame(fig, { title: "Bounded MPMC queue: per-slot turns" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     // What the producers and the consumers do again and again, with turns and with flags.
-    const FILL = ["The producers fill the cells one by one. The turn only moves on when the value **is really there**.", "Ticket by ticket, the producers fill the cells and set the flags to “full”."];
-    const EMPTY = ["The consumers take the values in the order of the tickets. They leave every cell with the turn of its **next producer**.", "The consumers take the values in the order of the tickets and set the flags back to “free”."];
-    const start = () => ({ tail: 0, head: 0, cells: range(4, (i) => ({ turn: i, full: false, v: null })), at: { A: null, B: null, C: null, D: null }, n: { A: 0, B: 0 }, note: null, out: [], lost: [], now: null, say: "Two counters hand out the tickets, one for the producers and one for the consumers. A thread with the ticket t uses the cell t mod 4. You decide who goes on." });
+    const FILL = ["Producers fill slots in ticket order; each turn advances only once the value **is written**.", "Producers claim tickets in order, write values, and set each flag to “full”."];
+    const EMPTY = ["Consumers dequeue in ticket order, advancing each slot's turn to its **next producer**.", "Consumers dequeue in ticket order and reset each flag to “free”."];
+    const start = () => ({ tail: 0, head: 0, cells: range(4, (i) => ({ turn: i, full: false, v: null })), at: { A: null, B: null, C: null, D: null }, n: { A: 0, B: 0 }, note: null, out: [], lost: [], now: null, say: "Two atomic counters issue producer and consumer tickets; ticket t maps to slot t mod 4. Step any thread." });
     function step(s, who) {
       const push = PROD.includes(who), t = s.at[who];
       s.note = null; s.out = s.out.slice(-7);
@@ -333,16 +333,16 @@
         if (!ok) { s.note = { who, i, text: push ? "full" : "empty" }; }
         if (ok) { s.at[who] = ticket; if (push) s.tail++; else s.head++; }
         const wrong = !turns && ok && push && PROD.some((p) => p !== who && s.at[p] != null && s.at[p] % 4 === i);
-        const name = NAME[who], others = s.cells.some((q) => q.v) ? ", although other cells already contain values" : "";
-        if (turns) s.say = ok && push ? first(s, "ticket") ? `${name} reads ticket ${ticket} and finds the turn ${c.turn} in cell ${i}. The two numbers agree, and the ticket **belongs to this producer**.`
-            : ticket > 3 && first(s, "round") ? `${name} reads ticket ${ticket}, which leads to cell ${i} again. The turn there is ${c.turn} by now, so the cell is free **for this very ticket**.` : FILL[0]
-          : ok ? first(s, "value") ? `${name} reads ticket ${ticket} and finds the turn ${c.turn} in cell ${i}. This is one more than the ticket, which means that the **value is there**.` : EMPTY[0]
-          : push ? `${name} would get ticket ${ticket}, but cell ${i} still has the turn ${c.turn}. The **last round isn't over** in this cell, and the answer is “full”.`
-          : `${name} needs the turn ${need} in cell ${i}, which still has the turn ${c.turn}. The answer is “empty”${others}.`;
-        else s.say = wrong ? `${name} gets ticket ${ticket}. The flag of cell ${i} says “free”, although the producer with ticket ${ticket - 4} **hasn't written its value yet**.`
-          : ok && push ? first(s, "ticket") ? `${name} gets ticket ${ticket}. The flag of cell ${i} says “free”, and the producer is allowed to write its value there.` : FILL[1]
-          : ok ? first(s, "value") ? `${name} gets ticket ${ticket}. The flag of cell ${i} says “full”, which means that there's a value.` : EMPTY[1]
-          : push ? `The flag of cell ${i} says “full”, and so does the answer. ${name} must come back later.` : `${name} finds that the flag of cell ${i} is still “free”. The answer is “empty”${others}.`;
+        const name = NAME[who], others = s.cells.some((q) => q.v) ? ", even though other slots already hold values" : "";
+        if (turns) s.say = ok && push ? first(s, "ticket") ? `${name} claims ticket ${ticket} and sees turn ${c.turn} in slot ${i}. They match, so this slot **belongs to this producer**.`
+            : ticket > 3 && first(s, "round") ? `${name} claims ticket ${ticket}, wrapping back to slot ${i}. Its turn has reached ${c.turn}, so the slot is free **for this exact ticket**.` : FILL[0]
+          : ok ? first(s, "value") ? `${name} claims ticket ${ticket} and sees turn ${c.turn} in slot ${i}—one past the ticket, signalling the **value is ready**.` : EMPTY[0]
+          : push ? `${name} would take ticket ${ticket}, but slot ${i} is still at turn ${c.turn}—the **previous lap hasn't finished**, so the queue reports “full”.`
+          : `${name} needs turn ${need} in slot ${i}, which is still at turn ${c.turn}—so the queue reports “empty”${others}.`;
+        else s.say = wrong ? `${name} claims ticket ${ticket}. Slot ${i}'s flag reads “free”, even though the producer with ticket ${ticket - 4} **hasn't written yet**.`
+          : ok && push ? first(s, "ticket") ? `${name} claims ticket ${ticket}. Slot ${i}'s flag reads “free”, permitting a write.` : FILL[1]
+          : ok ? first(s, "value") ? `${name} claims ticket ${ticket}. Slot ${i}'s flag reads “full”, so a value awaits.` : EMPTY[1]
+          : push ? `Slot ${i}'s flag reads “full”, so ${name} gets “full” and must retry later.` : `${name} finds slot ${i}'s flag still “free”, returning “empty”${others}.`;
         return true;
       }
       const i = t % 4, c = s.cells[i];
@@ -352,15 +352,15 @@
         const lost = c.v, late = s.cells.some((q, j) => j !== i && q.v && q.turn > t + 1);   // others have overtaken this producer
         c.v = { id: v, by: who }; c.full = true; if (turns) c.turn = t + 1;
         s.now = { who, i, wrote: v };
-        s.say = lost ? `${NAME[who]} writes into cell ${i} as well, and the value ${lost.id} is lost. The flag only said that the cell is free, but not **for whom**.`
-          : turns && late ? `${NAME[who]} finally writes its value. Cell ${i} gets the turn ${t + 1}, and the consumer with ticket ${t} can go on.`
+        s.say = lost ? `${NAME[who]} overwrites slot ${i}, **losing ${lost.id}**. A boolean flag only says the slot is free—not **whose turn** it is.`
+          : turns && late ? `${NAME[who]} finally writes its value, setting slot ${i}'s turn to ${t + 1} so consumer ticket ${t} can proceed.`
           : !turns ? FILL[1] : !first(s, "write") ? FILL[0]
-          : `${NAME[who]} writes its value into cell ${i} and then sets the turn to ${t + 1}. This is the **signal** for the consumer with ticket ${t}.`;
+          : `${NAME[who]} writes into slot ${i} and advances its turn to ${t + 1}, **signalling** consumer ticket ${t}.`;
       } else {
         s.out.push({ ...c.v, c: who });
         s.now = { who, i, took: c.v && c.v.id };
         s.say = !turns ? EMPTY[1] : !first(s, "take") ? EMPTY[0]
-          : `${NAME[who]} takes the value and sets the turn to ${t + 4}. This is the ticket of the producer that uses the cell in the **next round**.`;
+          : `${NAME[who]} dequeues the value and advances the turn to ${t + 4}—the ticket of the **next lap's producer**.`;
         c.v = null; c.full = false; if (turns) c.turn = t + 4;
       }
       s.at[who] = null;
@@ -374,12 +374,12 @@
       // The cells.
       s.cells.forEach((c, i) => {
         const x = X(i), lit = now.i === i, bad = !turns && s.lost.length && lit && now.wrote;
-        list.push({ k: `cn${i}`, t: "text", x: x - CW / 2 + 4, y: CY - 57, s: `cell ${i}`, a: "start", f: 12 }, { k: `c${i}`, t: "cell", x, y: CY, w: CW, h: 92, r: 16, c: bad ? "is-bad is-thick" : "is-slot", g: bad ? 0.9 : 0, z: 0 });
+        list.push({ k: `cn${i}`, t: "text", x: x - CW / 2 + 4, y: CY - 57, s: `slot ${i}`, a: "start", f: 12 }, { k: `c${i}`, t: "cell", x, y: CY, w: CW, h: 92, r: 16, c: bad ? "is-bad is-thick" : "is-slot", g: bad ? 0.9 : 0, z: 0 });
         const changed = lit && (now.wrote || now.took);
         list.push({ k: `t${i}`, t: "cell", x: x, y: CY + 29, w: CW - 22, h: 24, r: 8, s: turns ? `turn ${c.turn}` : c.full ? "full" : "free", f: 12.5, c: `is-mono ${changed ? "is-cur" : ""}`, g: changed ? 0.6 : 0, z: 0.3 });
         if (c.v) list.push({ k: `v${c.v.id}`, t: "cell", x, y: CY - 14, w: 66, h: 38, r: 10, s: c.v.id, f: 15, c: `is-f ${TONE[c.v.by]}`, g: lit && now.wrote ? 0.8 : 0, z: 0.8, start: [x, 118] });
       });
-      if (s.lost.length) { const v = s.lost[s.lost.length - 1], x = X(now.i == null ? 0 : now.i); list.push({ k: `v${v.id}`, t: "cell", x: x - 18, y: CY + 70, w: 50, h: 28, r: 9, s: v.id, c: "is-bad is-f", o: 0.9, g: 0.7, z: 1 }, { k: "lost", t: "text", x: x + 16, y: CY + 70, s: "is lost", a: "start", c: "is-bad", f: 13 }); }
+      if (s.lost.length) { const v = s.lost[s.lost.length - 1], x = X(now.i == null ? 0 : now.i); list.push({ k: `v${v.id}`, t: "cell", x: x - 18, y: CY + 70, w: 50, h: 28, r: 9, s: v.id, c: "is-bad is-f", o: 0.9, g: 0.7, z: 1 }, { k: "lost", t: "text", x: x + 16, y: CY + 70, s: "lost", a: "start", c: "is-bad", f: 13 }); }
       // The threads: at home, or at the cell of their ticket.
       const place = Object.fromEntries(["A", "B", "C", "D"].map((who) => [who, s.at[who] != null ? s.at[who] % 4 : s.note && s.note.who === who ? s.note.i : now.who === who && (now.wrote || now.took) ? now.i : -1]));
       for (const who of ["A", "B", "C", "D"]) {
@@ -392,7 +392,7 @@
         if (i < 0) list.push({ k: `hm${who}`, t: "text", x: x + (second ? 26 : -26), y, s: push ? "producer" : "consumer", a: second ? "start" : "end", f: 12.5 });
       }
       // What came out.
-      list.push({ k: "on", t: "text", x: W - 16, y: 342, s: s.out.length ? "came out" : "", a: "end", f: 12.5 });
+      list.push({ k: "on", t: "text", x: W - 16, y: 342, s: s.out.length ? "dequeued" : "", a: "end", f: 12.5 });
       s.out.forEach((v, j) => { const x = W - 34 - (s.out.length - 1 - j) * 44, fresh = j === s.out.length - 1 && now.took; list.push({ k: `v${v.id}`, t: "cell", x, y: 370, w: 38, h: 28, r: 8, s: v.id, f: 12.5, c: `is-f ${TONE[v.by]}`, o: x < 680 ? 0 : 1, g: fresh ? 0.6 : 0, z: 0.5 }); });
       board.draw(list, instant);
       ui.setCaption(s.say);
@@ -400,10 +400,10 @@
     const w = walk(fig, { start, step, draw, interval: 1700 });
     const LIST = () => (example === "fill" ? ["A", "A", "B", "B", "A", "A", "B", "B", "A", "C", "C", "A", "A", "D", "D"] : turns ? ["A", "B", "B", "B", "B", "B", "B", "C", "B", "A", "C", "C", "B", "B"] : ["A", "B", "B", "B", "B", "B", "B", "C", "B", "B", "A"]);
     const tool = tools(ui);
-    for (const who of ["A", "B", "C", "D"]) w.button(tool, `${NAME[who]} goes on`, who);
+    for (const who of ["A", "B", "C", "D"]) w.button(tool, `Step ${NAME[who]}`, who);
     const again = () => w.run(LIST());
-    tool.toggle("Each cell has", [["turn", "a turn"], ["flag", "only a flag"]], "turn", (v) => { turns = v === "turn"; again(); });
-    tool.toggle("Example", [["stop", "A stops in the middle"], ["fill", "the queue fills"]], example, (v) => { example = v; again(); });
+    tool.toggle("Per-slot state", [["turn", "turn counter"], ["flag", "boolean flag"]], "turn", (v) => { turns = v === "turn"; again(); });
+    tool.toggle("Scenario", [["stop", "A stalls mid-push"], ["fill", "queue fills"]], example, (v) => { example = v; again(); });
     w.run(LIST(), false);
     w.player.playWhenVisible();
   });
@@ -412,27 +412,27 @@
   register("aba-stack", (fig) => {
     const W = 872, H = 408, NY = 192, NX = { X: 272, Y: 424, Z: 576, W: 728 }, NW = 92, TONE = { A: "is-c5", B: "is-c0", C: "is-c3" };
     let epochs = false;
-    const ui = frame(fig, { title: "A stack whose address comes back" });
+    const ui = frame(fig, { title: "Lock-free stack: the ABA problem" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     /* The states of the example. `at`: what is at each address, `next`: the pointers, `free`: the addresses that nobody uses. */
     function film() {
       const s = { head: "X", next: { X: "Y", Y: "Z", Z: null, W: null }, val: { X: 1, Y: 2, Z: 3, W: null }, free: [], wait: [], a: null, who: null, ok: null, inside: [], say: "" }, out = [];
       const put = (o, say) => { Object.assign(s, o); s.say = say; out.push(structuredClone(s)); };
       const e = epochs;
-      put({}, e ? "With **epochs**, which we'll meet later in this chapter, a removed node isn't freed at once. It must wait until all threads that may still know it have left." : "The stack contains three nodes. A box is a block of memory, and its name stands for the address.");
-      put({ who: "A", a: { head: "X", next: "Y", at: 1 }, inside: e ? ["A"] : [] }, "Thread A wants to take the first value. It reads that `head` is X and that the next node is Y, and then it **loses its core**.");
-      put({ who: "B", head: "Y", next: { ...s.next, X: null }, free: e ? [] : ["X"], wait: e ? ["X"] : [], val: { ...s.val, X: e ? 1 : null } }, e ? "Thread B takes X out of the stack. Since A is still inside, X **can't be freed** and must wait." : "In the meantime, thread B takes X out of the stack and frees it.");
-      put({ who: "C", head: "Z", next: { ...s.next, Y: null }, free: e ? [] : ["X", "Y"], wait: e ? ["X", "Y"] : [], val: { ...s.val, Y: e ? 2 : null } }, e ? "Thread C takes Y, which must wait as well." : "Thread C does the same with Y.");
+      put({}, e ? "With **epoch reclamation** (introduced later in this chapter), removed nodes aren't freed immediately—they wait until every concurrent thread has exited." : "The stack holds three nodes. Each box is a heap allocation labelled with its memory address.");
+      put({ who: "A", a: { head: "X", next: "Y", at: 1 }, inside: e ? ["A"] : [] }, "Thread A starts popping. It reads `head = X` and `X->next = Y`, then gets **preempted**.");
+      put({ who: "B", head: "Y", next: { ...s.next, X: null }, free: e ? [] : ["X"], wait: e ? ["X"] : [], val: { ...s.val, X: e ? 1 : null } }, e ? "Thread B pops X. Because A is still inside an epoch, X is **retired rather than freed**." : "Meanwhile, thread B pops X and frees its memory.");
+      put({ who: "C", head: "Z", next: { ...s.next, Y: null }, free: e ? [] : ["X", "Y"], wait: e ? ["X", "Y"] : [], val: { ...s.val, Y: e ? 2 : null } }, e ? "Thread C pops Y, which is also deferred on the retire list." : "Thread C pops Y and frees it too.");
       const n = e ? "W" : "X";
-      put({ who: "B", head: n, next: { ...s.next, [n]: "Z" }, val: { ...s.val, [n]: 4 }, free: e ? [] : ["Y"] }, e ? "Thread B pushes the value 4. X isn't free, and the new node gets a **different address**, W." : "Thread B pushes the value 4. The allocator hands out the block that this thread has just freed, and the new node has the **address X again**.");
+      put({ who: "B", head: n, next: { ...s.next, [n]: "Z" }, val: { ...s.val, [n]: 4 }, free: e ? [] : ["Y"] }, e ? "Thread B pushes 4. Because X hasn't been freed, the allocator returns a **fresh address**, W." : "Thread B pushes 4. The allocator recycles the block just freed, handing back the **same address X**.");
       if (e) {
-        put({ who: "A", ok: false }, "Thread A goes on. `head` is W rather than X, the compare-exchange **fails**, and A must look again.");
-        put({ who: "A", ok: null, a: { head: "W", next: "Z", at: 2 } }, "In the second round, A finds W and Z.");
-        put({ who: "A", ok: true, head: "Z", next: { ...s.next, W: null }, wait: ["X", "Y", "W"], a: s.a }, "The compare-exchange succeeds, and A gets the value 4. Only Z is left, as it should be.");
-        put({ who: null, inside: [], wait: [], free: ["X", "Y", "W"], ok: null, a: null, val: { ...s.val, X: null, Y: null, W: null } }, "As soon as A has left, nobody can hold X, Y or W any more, and all three of them are **freed**.");
+        put({ who: "A", ok: false }, "Thread A resumes. `head` is now W rather than X, so its CAS **fails** and A retries.");
+        put({ who: "A", ok: null, a: { head: "W", next: "Z", at: 2 } }, "On its retry, A observes `head = W` and `W->next = Z`.");
+        put({ who: "A", ok: true, head: "Z", next: { ...s.next, W: null }, wait: ["X", "Y", "W"], a: s.a }, "The CAS succeeds, returning 4 and leaving Z at the top of the stack.");
+        put({ who: null, inside: [], wait: [], free: ["X", "Y", "W"], ok: null, a: null, val: { ...s.val, X: null, Y: null, W: null } }, "Once A exits its epoch, no thread can hold references to X, Y, or W, so all three are **safely freed**.");
       } else {
-        put({ who: "A", ok: true }, "Thread A goes on. `head` is X, just as expected, and the compare-exchange **succeeds**. It only compares the address and doesn't notice that this is another node.");
-        put({ who: "A", head: "Y", next: { ...s.next, X: null }, ok: true, val: { ...s.val, X: null }, free: ["Y", "X"] }, "Now `head` points to Y, which was **freed long ago**. The node Z still exists, but nothing in the stack leads to it any more.");
+        put({ who: "A", ok: true }, "Thread A resumes. `head` is X again, so its CAS **succeeds**—comparing only addresses, it cannot tell this is a different node.");
+        put({ who: "A", head: "Y", next: { ...s.next, X: null }, ok: true, val: { ...s.val, X: null }, free: ["Y", "X"] }, "Now `head` points to Y, which was **freed long ago**, while Z is permanently leaked from the stack.");
       }
       return out;
     }
@@ -445,8 +445,8 @@
         list.push({ k: `a${n}`, t: "text", x, y: y - 44, s: `address ${n}`, c: "is-code", f: 12 });
         list.push({ k: `v${n}`, t: "text", x, y: y - (free ? 0 : 7), s: free ? "free" : `value ${s.val[n]}`, c: free ? "" : "is-strong", f: 13.5 });
         if (!free) list.push({ k: `p${n}`, t: "text", x, y: y + 13, s: s.next[n] ? `next: ${s.next[n]}` : waits ? "" : "next: –", c: "is-code", f: 11.5 });
-        if (waits) list.push({ k: `w${n}`, t: "text", x, y: y + 44, s: "waits", c: "is-cur", f: 12.5 });
-        if (lost) list.push({ k: "lost", t: "text", x, y: y + 44, s: "lost", c: "is-bad", f: 13 });
+        if (waits) list.push({ k: `w${n}`, t: "text", x, y: y + 44, s: "retired", c: "is-cur", f: 12.5 });
+        if (lost) list.push({ k: "lost", t: "text", x, y: y + 44, s: "leaked", c: "is-bad", f: 13 });
       }
       // The pointers.
       const link = (k, a, b, c) => { const x1 = NX[a] + NW / 2 + 3, x2 = NX[b] - NW / 2 - 4, far = Math.abs(NX[a] - NX[b]) > 160, back = NX[b] < NX[a]; return { k, t: "line", x: far || back ? NX[a] : x1, y: far || back ? NY - 57 : NY, x2: far || back ? NX[b] - (back ? -14 : 14) : x2, y2: far || back ? NY - 56 : NY, q: far || back ? [(NX[a] + NX[b]) / 2, NY - 112] : [(x1 + x2) / 2, NY], c, head: 9 }; };
@@ -455,21 +455,21 @@
       list.push({ k: "hn", t: "text", x: hx, y: NY - 38, s: "head", c: "is-code", f: 13 }, { k: "h", t: "cell", x: hx, y: NY, w: 66, h: 44, r: 11, s: s.head || "–", f: 16, c: bad ? "is-bad is-mono" : "is-c1 is-mono", g: bad ? 0.8 : 0.2, z: 0.5 });
       if (s.head) { const x2 = NX[s.head] - NW / 2 - 5, far = s.head !== "X"; list.push({ k: "hl", t: "line", x: hx + 36, y: NY + (far ? 8 : 0), x2: far ? NX[s.head] - 12 : x2, y2: far ? NY + 33 : NY, q: far ? [(hx + NX[s.head]) / 2 - 10, NY + (s.head === "Y" ? 96 : s.head === "W" ? 138 : 122)] : [(hx + x2) / 2, NY], c: bad ? "is-bad is-bold is-dash" : "is-c1 is-bold", head: 10, g: bad ? 0.8 : 0.2 }); }
       // The threads, and the note of A.
-      [["A", 90], ["B", 420], ["C", 640]].forEach(([w, x]) => { const on = s.who === w; list.push({ k: `t${w}`, t: "dot", x, y: 44, r: 18, s: w, f: 14, c: `is-f ${TONE[w]}`, o: on ? 1 : 0.4, g: on ? 0.9 : 0, z: on ? 0.9 : 0.2 }, { k: `tn${w}`, t: "text", x: x + 28, y: 44, s: w === "A" && s.a && s.who !== "A" ? "thread A sleeps" : `thread ${w}`, a: "start", c: on ? "is-strong" : "", f: 13 }); if (s.inside.includes(w)) list.push({ k: `in${w}`, t: "cell", x: x + 184, y: 44, w: 92, h: 24, r: 12, s: "is inside", f: 12, c: "is-cur", z: 0.4 }); });
-      list.push({ k: "note", t: "area", x: 32, y: 300, w: 510, h: 84, r: 16, c: s.a ? "is-c5" : "is-soft" }, { k: "notet", t: "text", x: 50, y: 321, s: "what thread A has read", a: "start", c: "is-strong is-c5", f: 13 });
+      [["A", 90], ["B", 420], ["C", 640]].forEach(([w, x]) => { const on = s.who === w; list.push({ k: `t${w}`, t: "dot", x, y: 44, r: 18, s: w, f: 14, c: `is-f ${TONE[w]}`, o: on ? 1 : 0.4, g: on ? 0.9 : 0, z: on ? 0.9 : 0.2 }, { k: `tn${w}`, t: "text", x: x + 28, y: 44, s: w === "A" && s.a && s.who !== "A" ? "thread A stalled" : `thread ${w}`, a: "start", c: on ? "is-strong" : "", f: 13 }); if (s.inside.includes(w)) list.push({ k: `in${w}`, t: "cell", x: x + 184, y: 44, w: 92, h: 24, r: 12, s: "in epoch", f: 12, c: "is-cur", z: 0.4 }); });
+      list.push({ k: "note", t: "area", x: 32, y: 300, w: 510, h: 84, r: 16, c: s.a ? "is-c5" : "is-soft" }, { k: "notet", t: "text", x: 50, y: 321, s: "thread A's local snapshot", a: "start", c: "is-strong is-c5", f: 13 });
       if (s.a) {
         [["head", s.a.head, 110], ["next", s.a.next, 228]].forEach(([n, v, x]) => list.push({ k: `an${n}`, t: "text", x: x - 24, y: 356, s: n, a: "end", c: "is-code", f: 12.5 }, { k: `av${n}${s.a.at}`, t: "cell", x: x + 4, y: 356, w: 44, h: 32, r: 9, s: v, f: 14.5, c: "is-c5 is-mono", z: 0.6, start: [n === "head" ? hx : NX[s.a.head], NY], hop: 10 }));
-        if (s.ok != null) list.push({ k: "cas", t: "text", x: 288, y: 346, s: s.ok ? "compare-exchange: succeeds" : "compare-exchange: fails", a: "start", c: s.ok ? (epochs ? "is-ok" : "is-bad") : "is-cur", f: 14 }, { k: "cas2", t: "text", x: 288, y: 367, s: s.ok ? (epochs ? "head was still W" : "the same address, but another node") : "head is another address now", a: "start", f: 12.5 });
+        if (s.ok != null) list.push({ k: "cas", t: "text", x: 288, y: 346, s: s.ok ? "CAS succeeds" : "CAS fails", a: "start", c: s.ok ? (epochs ? "is-ok" : "is-bad") : "is-cur", f: 14 }, { k: "cas2", t: "text", x: 288, y: 367, s: s.ok ? (epochs ? "head was still W" : "same address, different node") : "head moved to a new address", a: "start", f: 12.5 });
       }
       // What the stack really is.
       const chain = []; let n = s.head; while (n && chain.length < 5 && !s.free.includes(n)) { chain.push(n); n = s.next[n]; }
-      list.push({ k: "rt", t: "text", x: 580, y: 321, s: "the stack now", a: "start", c: "is-strong", f: 13 }, { k: "r", t: "text", x: 580, y: 356, s: bad ? "Y, which is free" : chain.length ? chain.join(" → ") : "empty", a: "start", c: `is-num ${bad ? "is-bad" : ""}`, f: 16 });
+      list.push({ k: "rt", t: "text", x: 580, y: 321, s: "stack state", a: "start", c: "is-strong", f: 13 }, { k: "r", t: "text", x: 580, y: 356, s: bad ? "Y (freed!)" : chain.length ? chain.join(" → ") : "empty", a: "start", c: `is-num ${bad ? "is-bad" : ""}`, f: 16 });
       board.draw(list, instant);
       ui.setCaption(s.say);
     }
     const player = new Player(fig, { frames: film(), interval: 2300, apply: draw });
     const tool = tools(ui);
-    tool.toggle("Free a node", [["now", "at once"], ["epoch", "with epochs"]], "now", (v) => { epochs = v === "epoch"; player.setFrames(film()); player.play(); });
+    tool.toggle("Reclamation", [["now", "immediate free"], ["epoch", "epoch-based"]], "now", (v) => { epochs = v === "epoch"; player.setFrames(film()); player.play(); });
     player.playWhenVisible();
   });
 
@@ -477,7 +477,7 @@
   register("every-order", (fig) => {
     const W = 872, H = 418, TX = 26, TW = 820, TY = 36, TH = 38, OPS = { A: [["w", "x"], ["r", "y"]], B: [["w", "y"], ["r", "x"]] }, TONE = { A: "is-c5", B: "is-c0" };
     let seq = false, fewer = false, tree;
-    const ui = frame(fig, { title: "All executions of the puzzle" });
+    const ui = frame(fig, { title: "Stateless model checking: execution tree" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     const show = facts(ui.stage);
     const text = (c, [kind, v], got) => (kind === "w" ? `${v} = 1` : `${v === "y" ? "a" : "b"} = ${v}${got == null ? "" : ` → ${got}`}`);
@@ -541,11 +541,11 @@
       range(4).forEach((i) => {
         const q = steps[i], x = TX + 88 + i * 124, y = Y0 + 40;
         list.push({ k: `st${i}`, t: "cell", x: x - 26, y, w: 114, h: 34, r: 10, s: q ? `${q.c}:  ${text(q.c, q.op, q.got)}` : "", f: 12.5, c: q ? `is-mono ${q.old ? "is-bad" : TONE[q.c]}` : "is-slot", g: q && i === steps.length - 1 ? 0.5 : 0, z: q ? 0.5 : 0 });
-        if (q && q.old) list.push({ k: `so${i}`, t: "text", x: x - 26, y: y + 27, s: "an old value", c: "is-bad", f: 11.5 });
+        if (q && q.old) list.push({ k: `so${i}`, t: "text", x: x - 26, y: y + 27, s: "stale value", c: "is-bad", f: 11.5 });
       });
       const knows = { A: { x: 0, y: 0 }, B: { x: 0, y: 0 } }, stores = { x: 1, y: 1 };
       steps.forEach((q) => { if (q.op[0] === "w") { stores[q.op[1]] = 2; knows[q.c][q.op[1]] = 1; } else if (q.got) knows[q.c][q.op[1]] = 1; });
-      list.push({ k: "kt", t: "text", x: 536, y: Y0, s: "the stores, and the last one that each thread knows", a: "start", c: "is-strong", f: 13 });
+      list.push({ k: "kt", t: "text", x: 536, y: Y0, s: "stores and latest seen by each thread", a: "start", c: "is-strong", f: 13 });
       ["x", "y"].forEach((v, r) => {
         const y = Y0 + 40 + r * 56;
         list.push({ k: `kv${v}`, t: "text", x: 556, y, s: v, c: "is-code", f: 14 });
@@ -556,27 +556,27 @@
       const count = [0, 0, 0]; tree.leaves.slice(0, seen).forEach((l) => count[l.res]++);
       range(3).forEach((i) => { const x = TX + 12 + i * 160, y = Y0 + 122; list.push({ k: `rd${i}`, t: "dot", x, y, r: 9, c: `is-f ${RES[i]}`, g: 0, o: count[i] ? 1 : 0.35 }, { k: `rt${i}`, t: "text", x: x + 18, y, s: WORD[i], a: "start", f: 13 }, { k: `rn${i}`, t: "text", x: x + 98, y, s: count[i], a: "start", c: "is-num", f: 14 }); });
       board.draw(list, instant);
-      show([["executions in this tree", tree.leaves.length], ["seen so far", seen, "is-cur"]]);
+      show([["executions in tree", tree.leaves.length], ["explored", seen, "is-cur"]]);
       ui.setCaption(say(f));
     }
     function say(f) {
       const n = tree.leaves.length, zeros = tree.leaves.filter((l) => l.res === 0).length, full = f.d === 4;
-      if (f.leaf < 0) return "At every branch, the checker must choose which thread goes next, or which value a load returns. A path from the top to the bottom is **one execution**.";
-      if (full && f.leaf === n - 1) return seq ? `With \`seq_cst\`, a load always returns the last store. Only **${n} executions** remain, and in none of them do both threads read 0.`
-        : fewer ? `These **${n} executions** give the same results as all 20. The others only change the order of steps that have nothing to do with each other.`
-        : `The checker has seen **all ${n} executions**. In ${zeros} of them, both threads read 0.`;
-      if (f.leaf > 2) return "In this way, the checker tries all of the choices. Every leaf at the bottom is an execution, and its colour shows the result.";
-      if (!full) return f.leaf ? "The checker returns to the **last choice** that has another answer, and runs the program again from the beginning." : "In the first execution, thread A runs to its end before thread B begins.";
-      if (tree.leaves[f.leaf].res === 0) return "**Both threads read 0**, which is what we were looking for. The checker could stop here, but we let it go on until it has seen everything.";
-      return f.leaf ? "In this way, the checker tries all of the choices. Every leaf at the bottom is an execution, and its colour shows the result."
-        : seq ? "Thread B reads `x`. With `seq_cst`, it must get the last store, and the checker has **no choice** here."
-        : "Thread B reads `x`, and the checker has a choice. Since nobody has told B about the store, the new value 1 and the old value 0 are **both allowed**.";
+      if (f.leaf < 0) return "At each branch, the model checker chooses which thread steps next or which value a load observes. Every root-to-leaf path is **one execution**.";
+      if (full && f.leaf === n - 1) return seq ? `Under \`seq_cst\`, every load reads the latest store: only **${n} executions** remain, and none yields (0, 0).`
+        : fewer ? `These **${n} executions** cover the exact same outcomes as all 20—pruning orders that only swap independent steps.`
+        : `The checker has explored **all ${n} executions**; in ${zeros} of them, both threads read 0.`;
+      if (f.leaf > 2) return "Continuing depth-first, the checker explores every remaining branch; each leaf's colour marks its outcome.";
+      if (!full) return f.leaf ? "The checker backtracks to the **most recent choice** with an unexplored branch and replays from the root." : "In the first execution, thread A runs to completion before thread B starts.";
+      if (tree.leaves[f.leaf].res === 0) return "**Both threads read 0**—the exact bug we're hunting. A checker could stop here, but we let it finish the full tree.";
+      return f.leaf ? "Continuing depth-first, the checker explores every remaining branch; each leaf's colour marks its outcome."
+        : seq ? "Thread B reads `x`. Under `seq_cst`, it must observe the latest store, leaving **no branching choice**."
+        : "Thread B reads `x`, creating a branch: with no synchronisation, both the new value 1 and the stale 0 are **legal**.";
     }
     tree = build();
     const player = new Player(fig, { frames: film(), interval: 900, say, apply: draw });
     const again = () => { tree = build(); player.setFrames(film()); player.play(); };
     const tool = tools(ui);
-    const F = tool.toggle("Orders", [["all", "all of them"], ["fewer", "only different ones"]], "all", (v) => { fewer = v === "fewer"; again(); });
+    const F = tool.toggle("Schedules", [["all", "all"], ["fewer", "pruned"]], "all", (v) => { fewer = v === "fewer"; again(); });
     tool.toggle("Memory order", [["relaxed", "relaxed"], ["seq", "seq_cst"]], "relaxed", (v) => { seq = v === "seq"; if (seq) { fewer = true; F.set("fewer"); } again(); });
     player.playWhenVisible();
   });
@@ -586,7 +586,7 @@
     const W = 872, H = 424, X0 = 84, X1 = W - 14, BY = 148, BH = 100, RY = 188, RH = 196, AY = RY + RH + 6, STEPS = 24, LOCK = 4, SEEDS = [1, 33, 57, 36, 18];
     const PAL = ["var(--vz-c5)", "var(--vz-c1)", "var(--vz-c3)", "var(--vz-c2)", "var(--vz-c6)", "var(--vz-c7)"];
     let way = "equal", P = 8, seed = 0, tree, run, soft = false, wait = 0;
-    const ui = frame(fig, { title: "Three ways to share the work" });
+    const ui = frame(fig, { title: "Work sharing vs work stealing" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const cloud = new Points(board, [0, 0, W, H], { palette: PAL, size: 1.75, arc: 0.12 });
@@ -694,7 +694,7 @@
       for (let k = 0; k < n; k++) { const on = done && run.at[k] < now; x[k] = on ? rows.x[k] : bars.x[k]; y[k] = on ? rows.y[k] : bars.y[k]; delay[k] = on ? Math.min(1, Math.max(0, (run.at[k] - before) / (now - before))) : 0; }
       cloud.set({ x, y, c: bars.c, delay }, { time: f ? 0.75 : 1, instant });
       // The children of the root.
-      list.push({ k: "bt", t: "text", x: X0, y: 26, s: "the 500 children of the root, and the number of nodes below each one", a: "start", c: "is-strong", f: 13 });
+      list.push({ k: "bt", t: "text", x: X0, y: 26, s: "500 subtrees under the root (height = subtree size)", a: "start", c: "is-strong", f: 13 });
       const tall = tree.order.filter((i) => tree.size[i] > most / 60);
       list.push({ k: "shape", t: "path", d: tall.map((i) => { const cx = X0 + ((i + 0.5) / 500) * (X1 - X0), wide = 0.8 + 3.4 * Math.sqrt(tree.size[i] / most), top = BY - (tree.size[i] / most) * BH; return `M${cx - wide} ${BY}V${top}H${cx + wide}V${BY}Z`; }).join(""), c: "is-fill is-c7", o: 0.9 }, { k: "base", t: "line", x: X0, y: BY + 2, x2: X1, y2: BY + 2, c: "is-axis" });
       const high = tall.filter((i) => tree.size[i] > most / 9), px = (i) => X0 + ((i + 0.5) / 500) * (X1 - X0);
@@ -719,34 +719,34 @@
         const left = !right && free === next && X(best) + 300 > xe;     // both labels are in one row, so the second one goes to the other side of its line
         if (P > 1) list.push({ k: "bestl", t: "line", x: X(best), y: RY - 6, x2: X(best), y2: AY, c: "is-ok is-dash" });
         list.push({ k: "endl", t: "line", x: xe, y: RY - 6, x2: xe, y2: AY, c: "is-cur is-bold", g: 0.5 }, { k: "endt", t: "text", x: right ? xe + 14 : xe - 14, y: P > 1 ? ly : rowY(0) + h + 18, s: `${comma(T)} steps`, a: right ? "start" : "end", c: "is-strong", f: 15 });
-        const text = "the best possible:", wide = xe + 170 < X1;
+        const text = "ideal bound:", wide = xe + 170 < X1;
         if (P > 1 && right) list.push({ k: "endb", t: "text", x: xe + 14, y: ly + 21, s: wide ? `${text} ${comma(best)}` : text, a: "start", c: "is-ok", f: 12.5 }, ...(wide ? [] : [{ k: "endc", t: "text", x: xe + 14, y: ly + 38, s: comma(best), a: "start", c: "is-ok", f: 12.5 }]));
         else if (P > 1) list.push({ k: "endb", t: "text", x: X(best) + (left ? -9 : 9), y: rowY(free) + h / 2, s: `${text} ${comma(best)}`, a: left ? "end" : "start", c: "is-ok is-over", f: 12.5 });
       }
       board.draw(list, instant);
-      show([["steps", comma(f ? now : 0)], ...(way === "steal" ? [["steals", comma(run.steals.filter((q) => q.at < now).length)]] : []), ...(end ? [["the workers were busy", `${Math.round((100 * n) / (P * T))}%`], ["times faster than one worker", (n / T).toFixed(2), "is-cur"]] : [])]);
+      show([["steps", comma(f ? now : 0)], ...(way === "steal" ? [["steals", comma(run.steals.filter((q) => q.at < now).length)]] : []), ...(end ? [["worker utilisation", `${Math.round((100 * n) / (P * T))}%`], ["speedup vs 1 worker", (n / T).toFixed(2), "is-cur"]] : [])]);
       ui.setCaption(say(f));
     }
     function say(f) {
       const n = tree.n, end = f === STEPS;
-      if (way === "equal") return !f ? `The tree has ${comma(n)} nodes. In the first way, every worker simply gets an **equal part** of the 500 children.`
-        : P < 2 ? "A single worker does all of the work." : end ? `One worker had **${comma(run.all)} nodes** in its part, while all others were waiting. Nobody could have known this before the work began.`
-        : "All workers begin at the same time, but their parts are anything but equal.";
-      if (way === "central") return !f ? "In the second way, all tasks are in **one list** with a lock."
-        : P < 2 ? "A single worker never has to wait for the lock." : "Only one worker at a time can use the list, and the others **must wait** (orange). In this model, the lock is held for a quarter of the time that a node takes.";
-      return !f ? "In the third way, every worker has a **deque** of its own. At the beginning, the root is the only task, and worker 1 has it."
-        : P < 2 ? "A single worker has nobody to steal from."
-        : end ? `All workers are busy **almost until the end**. There were ${comma(run.steals.length)} steals, which leaves ${100 - Math.round((100 * run.steals.length) / n)}% of the nodes with the worker that found them.`
-        : "A worker takes the **newest** task of its own deque. If there is none, it steals the **oldest** task of a random other worker, as the arrows show.";
+      if (way === "equal") return !f ? `This irregular tree contains ${comma(n)} nodes. Static partitioning gives each worker an **equal slice** of the 500 top-level subtrees.`
+        : P < 2 ? "A single worker processes the entire tree." : end ? `One unlucky worker hit a **${comma(run.all)}-node** slice while everyone else sat idle—impossible to predict upfront.`
+        : "All workers start together, yet their subtrees turn out wildly unbalanced.";
+      if (way === "central") return !f ? "With a **central locked queue**, every worker pulls tasks from one shared list."
+        : P < 2 ? "With one worker, there is zero lock contention." : "Only one worker can hold the lock at a time; everyone else **stalls** (orange). In this model, lock overhead is a quarter of a task's cost.";
+      return !f ? "With **work stealing**, each worker keeps a local deque; initially only worker 1 holds the root."
+        : P < 2 ? "With one worker, there is nobody to steal from."
+        : end ? `Workers stay busy **almost to the end**. Only ${comma(run.steals.length)} steals occurred, leaving ${100 - Math.round((100 * run.steals.length) / n)}% of nodes on the worker that spawned them.`
+        : "Each worker pops the **newest** task locally; when idle, it steals the **oldest** (largest) task from a random peer (arrows).";
     }
     function plant() { tree = grow(SEEDS[seed]); places(); }
     plant(); work();
     const player = new Player(fig, { frames: range(STEPS + 1), interval: 330, say, apply: draw });
     const again = () => { work(); clearTimeout(wait); soft = true; player.setFrames(range(STEPS + 1)); soft = false; wait = setTimeout(() => { if (player.i === 0 && !player.playing) player.play(); }, 750); };
     const tool = tools(ui);
-    tool.toggle("Share the work", [["equal", "equal parts"], ["central", "one list with a lock"], ["steal", "work stealing"]], way, (v) => { way = v; again(); });
+    tool.toggle("Strategy", [["equal", "static split"], ["central", "central lock"], ["steal", "work stealing"]], way, (v) => { way = v; again(); });
     tool.slider("Workers", { min: 1, max: 16, value: P }, (v) => { P = v; again(); });
-    tool.button("Another tree", () => { seed = (seed + 1) % SEEDS.length; plant(); again(); });
+    tool.button("New tree", () => { seed = (seed + 1) % SEEDS.length; plant(); again(); });
     player.playWhenVisible();
   });
 
@@ -754,59 +754,59 @@
   register("steal-deque", (fig) => {
     const W = 872, H = 412, N = 8, SW = 66, SX = (i) => W / 2 + (i - (N - 1) / 2) * SW, SY = 290, PW = 252, PY = 18, PH = 166, LY = 65, LH = 31, TONE = { o: "is-c5", t: "is-c0" }, NAME = { o: "owner", t: "thief" };
     let fence = false, example = "two";
-    const ui = frame(fig, { title: "An owner and a thief at one deque" });
+    const ui = frame(fig, { title: "Chase–Lev deque: owner pop vs steal" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     const LINES = { o: ["b = bottom − 1", "bottom = b", "t = top", "take slot b"], t: ["t = top", "b = bottom", "v = slot t", "top = t + 1"] };
-    const start = () => ({ top: 2, bottom: example === "one" ? 3 : 4, buf: null, slots: { 2: "a", ...(example === "two" ? { 3: "b" } : {}) }, o: { pc: 0 }, t: { pc: 0 }, out: [], next: example === "one" ? 1 : 2, how: null, now: null, say: `The deque contains ${example === "one" ? "a single value, in slot 2" : "two values, in the slots 2 and 3"}. The owner takes values at \`bottom\`, and a thief at \`top\`. You decide who goes on.` });
+    const start = () => ({ top: 2, bottom: example === "one" ? 3 : 4, buf: null, slots: { 2: "a", ...(example === "two" ? { 3: "b" } : {}) }, o: { pc: 0 }, t: { pc: 0 }, out: [], next: example === "one" ? 1 : 2, how: null, now: null, say: `The deque holds ${example === "one" ? "one item, in slot 2" : "two items, in slots 2 and 3"}. The owner pops from \`bottom\` while thieves steal from \`top\`. Step either thread.` });
     const take = (s, who, i) => { const v = s.slots[i], twice = s.out.some((q) => q.v === v); s.out.push({ v, who, i, twice }); if (twice) s.out.forEach((q) => { if (q.v === v) q.twice = true; }); return twice; };
     function step(s, who) {
       const { o, t } = s;
       s.how = who === "o" ? null : s.how;
-      if (who === "d") { if (s.buf == null) return false; s.bottom = s.buf; s.buf = null; s.now = { who: "o", op: "drain" }; s.say = `The store leaves the buffer. From now on, the thief can see that \`bottom\` is ${s.bottom}.`; return true; }
+      if (who === "d") { if (s.buf == null) return false; s.bottom = s.buf; s.buf = null; s.now = { who: "o", op: "drain" }; s.say = `The buffered store drains to memory, making \`bottom = ${s.bottom}\` visible to thieves.`; return true; }
       if (who === "p") {
         if (o.pc || s.bottom >= N - 2 || s.buf != null) return false;
         const v = "abcdefghij"[s.next++]; s.slots[s.bottom] = v; s.bottom++; s.now = { who: "o", op: "push", i: s.bottom - 1 };
-        s.say = `The owner writes the value ${v} into slot ${s.bottom - 1} before it stores \`bottom = ${s.bottom}\`. No thief looks at this slot until \`bottom\` has moved.`; return true;
+        s.say = `The owner writes ${v} into slot ${s.bottom - 1} before publishing \`bottom = ${s.bottom}\`; no thief touches that slot beforehand.`; return true;
       }
       if (who === "o") {
         const seen = s.buf != null ? s.buf : s.bottom;
-        if (o.pc === 0) { o.b = seen - 1; o.t = null; o.pc = 1; s.now = { who, op: "b" }; s.say = seen > s.top ? `The owner wants the **newest** value. Since \`bottom\` is ${seen}, this is the one in slot ${o.b}.` : `The owner reads \`bottom = ${seen}\` and tries slot ${o.b}. It doesn't know yet that the deque is empty.`; }
+        if (o.pc === 0) { o.b = seen - 1; o.t = null; o.pc = 1; s.now = { who, op: "b" }; s.say = seen > s.top ? `The owner claims the **newest** item: with \`bottom = ${seen}\`, that sits in slot ${o.b}.` : `The owner computes \`b = ${seen} − 1 = ${o.b}\`—it hasn't noticed yet that the deque is empty.`; }
         else if (o.pc === 1) {
-          if (fence) { s.bottom = o.b; s.say = `The owner stores \`bottom = ${o.b}\`. The **full fence** makes it wait until this store has reached the memory, where a thief can see it.`; }
-          else { s.buf = o.b; s.say = `The owner stores \`bottom = ${o.b}\`, but this store is still in its **store buffer**. In memory, \`bottom\` is ${s.bottom}.`; }
+          if (fence) { s.bottom = o.b; s.say = `The owner stores \`bottom = ${o.b}\` followed by a **full fence**, flushing the store to memory before loading \`top\`.`; }
+          else { s.buf = o.b; s.say = `The owner stores \`bottom = ${o.b}\`, which stays trapped in its **store buffer**; main memory still sees \`bottom = ${s.bottom}\`.`; }
           o.pc = 2; s.now = { who, op: "store" };
         } else if (o.pc === 2) {
           o.t = s.top; o.pc = 3; s.now = { who, op: "t" }; s.how = o.t < o.b ? 0 : o.t === o.b ? 1 : 2;
-          s.say = o.t < o.b ? `The owner reads \`top = ${o.t}\`, which is smaller than ${o.b}. There are other values in front of slot ${o.b}, and no thief **should be able** to reach it.` : o.t === o.b ? `The owner reads \`top = ${o.t}\`. This is the **last value**, and a thief may be after it too.` : `The owner reads \`top = ${o.t}\`, which is larger than ${o.b}. The deque is already **empty**.`;
+          s.say = o.t < o.b ? `The owner reads \`top = ${o.t} < ${o.b}\`: other items lie ahead of slot ${o.b}, so no thief **should** reach it.` : o.t === o.b ? `The owner reads \`top = ${o.t} == ${o.b}\`—this is the **last item**, so a thief may race for it.` : `The owner reads \`top = ${o.t} > ${o.b}\`: the deque is already **empty**.`;
         } else {
           s.now = { who, op: "take", i: o.b }; s.how = o.t < o.b ? 0 : o.t === o.b ? 1 : 2;
-          if (o.t < o.b) { const twice = take(s, "o", o.b); s.say = twice ? `The owner takes the value ${s.slots[o.b]} **as well**, and the same task runs twice.` : `The owner takes the value ${s.slots[o.b]}. With another value in front of it, this requires no compare-exchange.`; }
+          if (o.t < o.b) { const twice = take(s, "o", o.b); s.say = twice ? `The owner pops ${s.slots[o.b]} **as well**—the same task now executes twice!` : `The owner pops ${s.slots[o.b]} with no CAS needed, since another item sits ahead of it.`; }
           else {
             if (s.buf != null) { s.bottom = s.buf; s.buf = null; }
             const won = o.t === o.b && s.top === o.t;
             if (won) { take(s, "o", o.b); s.top++; }
             s.bottom = o.b + 1;
-            s.say = o.t > o.b ? "There's nothing to take, and the owner puts `bottom` back." : won ? `The owner moves \`top\` from ${o.t} to ${o.t + 1} with a compare-exchange. The value **belongs to it**, and it puts \`bottom\` back.` : `The compare-exchange of the owner **fails**, since \`top\` isn't ${o.t} any more. A thief has the value, and the owner puts \`bottom\` back.`;
+            s.say = o.t > o.b ? "Nothing remains to pop, so the owner restores `bottom`." : won ? `The owner wins the CAS advancing \`top\` from ${o.t} to ${o.t + 1}, claims the item, and restores \`bottom\`.` : `The owner's CAS **fails** because \`top\` moved past ${o.t}—a thief won the item, so the owner restores \`bottom\`.`;
           }
           o.pc = 0;
         }
         return true;
       }
-      if (t.pc === 0) { t.t = s.top; t.b = t.v = null; t.pc = 1; s.now = { who, op: "t" }; s.say = first(s, "thief") ? `The thief begins at the other end, where \`top\` is ${t.t}.` : `The thief comes back, and \`top\` is ${t.t} now.`; }
+      if (t.pc === 0) { t.t = s.top; t.b = t.v = null; t.pc = 1; s.now = { who, op: "t" }; s.say = first(s, "thief") ? `The thief starts at the opposite end, loading \`top = ${t.t}\`.` : `The thief retries, loading \`top = ${t.t}\`.`; }
       else if (t.pc === 1) {
         t.b = s.bottom; s.now = { who, op: "b" };
-        if (t.t >= t.b) { t.pc = 0; s.say = `The thief reads \`bottom = ${t.b}\`. Since this isn't larger than \`top\`, there's nothing to steal.`; }
+        if (t.t >= t.b) { t.pc = 0; s.say = `The thief loads \`bottom = ${t.b}\` (not greater than \`top\`), so there's nothing to steal.`; }
           else {
             t.pc = 2;
-            s.say = s.buf == null ? `The thief reads \`bottom = ${t.b}\`, which means that there's a value in slot ${t.t}.`
-              : t.t < s.buf ? `The thief reads \`bottom = ${t.b}\`, since the ${s.buf} is still hidden in the buffer of the owner. For slot ${t.t}, this makes no difference.`
-              : `In memory, \`bottom\` is **still ${t.b}**. The thief finds a value in slot ${t.t}, and nothing tells it that the owner is about to take the same one.`;
+            s.say = s.buf == null ? `The thief loads \`bottom = ${t.b}\`, confirming an item sits in slot ${t.t}.`
+              : t.t < s.buf ? `The thief loads \`bottom = ${t.b}\` because ${s.buf} is still buffered on the owner—harmless for slot ${t.t}.`
+              : `In memory, \`bottom\` is **still ${t.b}**. The thief sees an item in slot ${t.t}, unaware the owner is popping that exact slot.`;
           }
-      } else if (t.pc === 2) { t.v = s.slots[t.t]; t.pc = 3; s.now = { who, op: "v", i: t.t }; s.say = `The thief reads the value ${t.v}. It isn't clear yet whether it may keep this value.`; }
+      } else if (t.pc === 2) { t.v = s.slots[t.t]; t.pc = 3; s.now = { who, op: "v", i: t.t }; s.say = `The thief speculatively reads ${t.v}, not yet knowing whether its CAS will claim it.`; }
       else {
         const won = s.top === t.t; s.now = { who, op: "take", i: t.t };
-        if (won) { s.top++; const twice = take(s, "t", t.t); s.say = twice ? `The thief takes the value ${t.v}, which the owner has **already taken**. The same task runs twice.` : `The thief moves \`top\` from ${t.t} to ${t.t + 1} with a compare-exchange, and the value ${t.v} belongs to it.`; }
-        else s.say = `The compare-exchange of the thief **fails**, since \`top\` isn't ${t.t} any more. It must throw its value away.`;
+        if (won) { s.top++; const twice = take(s, "t", t.t); s.say = twice ? `The thief's CAS succeeds, stealing ${t.v}—which the owner **already popped**. The same task runs twice!` : `The thief wins the CAS advancing \`top\` from ${t.t} to ${t.t + 1} and claims ${t.v}.`; }
+        else s.say = `The thief's CAS **fails** because \`top\` is no longer ${t.t}, so it discards ${t.v}.`;
         t.pc = 0;
       }
       return true;
@@ -816,7 +816,7 @@
       // The two threads, with the line that comes next and what each line has read.
       for (const who of ["t", "o"]) {
         const x = px[who], q = s[who], got = who === "o" ? [q.b, q.pc >= 2 || (q.pc === 0 && q.t != null) ? q.b : null, q.t, null] : [q.t, q.b, q.v, null];
-        list.push({ k: `p${who}`, t: "area", x, y: PY, w: PW, h: PH, r: 16, c: "is-soft" }, { k: `pn${who}`, t: "text", x: x + 16, y: PY + 19, s: who === "t" ? "thief: steal" : `owner: pop${fence ? ", with the fence" : ", without the fence"}`, a: "start", c: `is-strong ${TONE[who]}`, f: 13.5 });
+        list.push({ k: `p${who}`, t: "area", x, y: PY, w: PW, h: PH, r: 16, c: "is-soft" }, { k: `pn${who}`, t: "text", x: x + 16, y: PY + 19, s: who === "t" ? "thief: steal" : `owner: pop${fence ? " (fenced)" : " (unfenced)"}`, a: "start", c: `is-strong ${TONE[who]}`, f: 13.5 });
         LINES[who].forEach((text, j) => {
           const y = LY + j * LH, next = q.pc === j, seen = got[j];
           list.push({ k: `l${who}${j}`, t: "cell", x: x + 84, y, w: 136, h: 25, r: 7, s: text, f: 12, c: `is-mono ${next ? `${TONE[who]} is-pick` : "is-slot"}`, g: next ? 0.3 : 0, z: next ? 0.4 : 0.1 });
@@ -828,8 +828,8 @@
       if (s.buf != null) list.push({ k: "buf", t: "cell", x: sx, y: sy, w: 112, h: 24, r: 7, s: `bottom = ${s.buf}`, f: 12, c: `is-mono is-f ${TONE.o} is-pick`, g: 0.6, z: 0.8, start: [px.o + 84, LY + LH], hop: 6 });
       // What the owner sees: the three cases of the text.
       const cx = W / 2;
-      list.push({ k: "ct", t: "text", x: cx, y: PY + 19, s: "what the owner sees", c: "is-strong", f: 13 });
-      [["t < b", "take the value"], ["t = b", "the last one: both try to move top"], ["t > b", "empty: put bottom back"]].forEach(([a, b], j) => { const y = LY + 8 + j * 36, on = s.how === j; list.push({ k: `c${j}`, t: "area", x: cx - 152, y: y - 15, w: 304, h: 30, r: 9, c: on ? "is-c5" : "is-soft", o: on ? 1 : 0.5 }, { k: `ca${j}`, t: "text", x: cx - 138, y, s: a, a: "start", c: "is-code", f: 12.5 }, { k: `cb${j}`, t: "text", x: cx - 86, y, s: b, a: "start", c: on ? "is-strong" : "", f: 12.5 }); });
+      list.push({ k: "ct", t: "text", x: cx, y: PY + 19, s: "owner's case analysis", c: "is-strong", f: 13 });
+      [["t < b", "take item (no CAS)"], ["t = b", "last item: CAS on top"], ["t > b", "empty: restore bottom"]].forEach(([a, b], j) => { const y = LY + 8 + j * 36, on = s.how === j; list.push({ k: `c${j}`, t: "area", x: cx - 152, y: y - 15, w: 304, h: 30, r: 9, c: on ? "is-c5" : "is-soft", o: on ? 1 : 0.5 }, { k: `ca${j}`, t: "text", x: cx - 138, y, s: a, a: "start", c: "is-code", f: 12.5 }, { k: `cb${j}`, t: "text", x: cx - 86, y, s: b, a: "start", c: on ? "is-strong" : "", f: 12.5 }); });
       // The slots and the two indexes.
       const inside = (i) => i >= s.top && i < s.bottom;
       range(N).forEach((i) => list.push({ k: `s${i}`, t: "cell", x: SX(i), y: SY, w: SW - 8, h: 50, r: 11, c: "is-slot", z: 0 }, { k: `sn${i}`, t: "text", x: SX(i), y: SY - 36, s: i, c: "is-tick", f: 11.5 }));
@@ -839,7 +839,7 @@
       // What came out.
       for (const who of ["t", "o"]) {
         const mine = s.out.filter((q) => q.who === who), x0 = who === "t" ? 32 : W - 32, d = who === "t" ? 1 : -1, y = 384;
-        list.push({ k: `on${who}`, t: "text", x: x0 - d * 14, y: y - 34, s: `the ${NAME[who]} has`, a: who === "t" ? "start" : "end", c: `is-strong ${TONE[who]}`, f: 13 });
+        list.push({ k: `on${who}`, t: "text", x: x0 - d * 14, y: y - 34, s: `${NAME[who]} got`, a: who === "t" ? "start" : "end", c: `is-strong ${TONE[who]}`, f: 13 });
         if (!mine.length) list.push({ k: `oe${who}`, t: "text", x: x0 - d * 14, y, s: "nothing", a: who === "t" ? "start" : "end", f: 12.5 });
         mine.forEach((q, j) => { const both = q.twice && s.out.find((r) => r.v === q.v) !== q, fresh = q === s.out[s.out.length - 1] && now.op === "take"; list.push({ k: both ? `w${q.v}` : `v${q.v}`, t: "cell", x: x0 + d * (8 + j * 52), y, w: 44, h: 34, r: 9, s: q.v, f: 15, c: q.twice ? "is-bad is-f" : `is-f ${TONE[who]}`, g: q.twice ? 0.9 : fresh ? 0.6 : 0, z: 0.8, start: [SX(q.i), SY], hop: 12 }); });
       }
@@ -850,8 +850,8 @@
     const LIST = () => (example === "one" ? ["t", "t", "t", "o", "o", "o", "o", "t"] : ["o", "o", "o", "t", "t", "t", "t", "t", "t", "t", "t", "o"]);
     board.pick((key) => { if (key === "buf") w.go("d"); else if (key[0] === "l") w.go(key[1]); });
     const tool = tools(ui), again = () => w.run(LIST());
-    w.button(tool, "The thief goes on", "t"); w.button(tool, "The owner goes on", "o"); w.button(tool, "The store leaves the buffer", "d"); w.button(tool, "The owner pushes a value", "p");
-    tool.toggle("Example", [["two", "two values"], ["one", "one value left"]], example, (v) => { example = v; again(); });
+    w.button(tool, "Step thief", "t"); w.button(tool, "Step owner", "o"); w.button(tool, "Flush store buffer", "d"); w.button(tool, "Owner pushes item", "p");
+    tool.toggle("Scenario", [["two", "two items"], ["one", "last item"]], example, (v) => { example = v; again(); });
     tool.toggle("Full fence", [["no", "without"], ["yes", "with"]], "no", (v) => { fence = v === "yes"; again(); });
     w.run(LIST(), false);
     w.player.playWhenVisible();
@@ -861,33 +861,33 @@
   register("epoch-clock", (fig) => {
     const W = 872, H = 412, CX = W / 2, CY = 98, CR = 62, NX = [152, 268, 384], NY = 334, TONE = { R: "is-c5", S: "is-c2", W: "is-c0" }, HOME = { R: [16, 20], S: [W - 250, 20] }, TX = (i) => 562 + (i % 8) * 38, TY = (i) => 326 + Math.floor(i / 8) * 46;
     let need = 2, example = "slow";
-    const ui = frame(fig, { title: "The clock of the epochs" });
+    const ui = frame(fig, { title: "Epoch-based memory reclamation" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     const show = facts(ui.stage);
-    const start = () => ({ epoch: 5, slot: { R: null, S: null }, phase: 0, holds: null, asleep: false, bad: false, list: ["A", "B", "C"], wait: [], freed: [], made: 0, now: null, say: "Two readers and a writer share a list. A reader that comes in writes the current epoch into its slot. You decide who goes on." });
+    const start = () => ({ epoch: 5, slot: { R: null, S: null }, phase: 0, holds: null, asleep: false, bad: false, list: ["A", "B", "C"], wait: [], freed: [], made: 0, now: null, say: "Two readers and a writer share a linked list. Each entering reader announces the global epoch in its slot. Step any thread or try advancing the epoch." });
     const stops = (s) => ["R", "S"].filter((r) => s.slot[r] != null && s.slot[r] !== s.epoch);
     function step(s, who) {
       s.now = { who };
       if (who === "R") {
-        if (s.slot.R == null) { s.slot.R = s.epoch; s.holds = s.list[1]; s.phase = 1; s.bad = false; s.asleep = example === "asleep"; s.say = `R comes in and writes ${s.epoch} into its slot. It now holds the node ${s.holds}${s.asleep ? ", but then it **falls asleep**" : ""}.`; }
-        else if (s.phase === 1) { s.phase = 2; s.asleep = false; s.bad = s.freed.includes(s.holds); s.say = s.bad ? `R reads the node ${s.holds}, whose memory has **already been given back**. Waiting for a single epoch isn't enough.` : `R reads the node ${s.holds}.${s.wait.some((w) => w.n === s.holds) ? " This node has left the list, but its memory is **still there**." : ""}`; }
-        else { s.slot.R = null; s.holds = null; s.phase = 0; s.bad = false; s.say = "R leaves and no longer holds a node."; }
+        if (s.slot.R == null) { s.slot.R = s.epoch; s.holds = s.list[1]; s.phase = 1; s.bad = false; s.asleep = example === "asleep"; s.say = `Reader R enters, announcing epoch ${s.epoch} and holding node ${s.holds}${s.asleep ? "—then **stalls**" : ""}.`; }
+        else if (s.phase === 1) { s.phase = 2; s.asleep = false; s.bad = s.freed.includes(s.holds); s.say = s.bad ? `Reader R dereferences node ${s.holds}, which was **already freed**—waiting only one epoch is unsafe!` : `Reader R safely reads node ${s.holds}.${s.wait.some((w) => w.n === s.holds) ? " It was unlinked from the list, yet its memory remains intact." : ""}`; }
+        else { s.slot.R = null; s.holds = null; s.phase = 0; s.bad = false; s.say = "Reader R exits its epoch and drops its reference."; }
       } else if (who === "S") {
-        if (s.slot.S == null) { s.slot.S = s.epoch; s.say = `S comes in and writes ${s.epoch} into its slot.`; } else { s.slot.S = null; s.say = "S leaves."; }
+        if (s.slot.S == null) { s.slot.S = s.epoch; s.say = `Reader S enters, announcing epoch ${s.epoch}.`; } else { s.slot.S = null; s.say = "Reader S exits."; }
       } else if (who === "W") {
         if (s.wait.length >= 16) return false;
         const i = (1 + s.made) % 3, old = s.list[i], fresh = "DEFGHIJKLMNOPQTUV"[s.made % 17];
         s.made++; s.list[i] = fresh; s.wait.push({ n: old, e: s.epoch }); s.now.n = old; s.now.fresh = fresh;
-        s.say = first(s, "write") ? `W replaces the node ${old} by a new one. Since a reader may still hold ${old}, this node goes into the **waiting room**, together with the epoch ${s.epoch}.`
-          : s.wait.length > 2 ? "W goes on replacing nodes, and the waiting room **fills up**." : `The node ${old} is replaced as well and goes into the waiting room with the epoch ${s.epoch}.`;
+        s.say = first(s, "write") ? `Writer W unlinks node ${old} and retires it to the **retire list** tagged with epoch ${s.epoch}, since a reader may still hold it.`
+          : s.wait.length > 2 ? "Writer W keeps retiring nodes, causing the retire list to **pile up**." : `Writer W replaces node ${old}, retiring it at epoch ${s.epoch}.`;
       } else {
         const q = stops(s);
-        if (q.length) { s.now.stop = q[0]; s.say = `The clock must stay at ${s.epoch}, since the slot of ${q[0]} still says ${s.slot[q[0]]}.${s.asleep ? ` As long as ${q[0]} is asleep, **no node at all** can be freed, not even one that ${q[0]} has never seen.` : ""}`; }
+        if (q.length) { s.now.stop = q[0]; s.say = `The epoch is stuck at ${s.epoch} because reader ${q[0]} still announces ${s.slot[q[0]]}.${s.asleep ? ` While ${q[0]} stays stalled, **no retired node** can be freed—even nodes ${q[0]} never saw.` : ""}`; }
         else {
           s.epoch++;
           const out = s.wait.filter((w) => w.e + need <= s.epoch).map((w) => w.n);
           s.wait = s.wait.filter((w) => w.e + need > s.epoch); s.freed.push(...out); s.now.out = out;
-          s.say = `${s.slot.R != null || s.slot.S != null ? `Everyone inside has seen the epoch ${s.epoch - 1}` : "Nobody is inside"}, and the clock moves on to ${s.epoch}.${out.length ? ` ${out.length > 1 ? `The nodes ${out.join(", ")} are` : `The node ${out[0]} is`} **finally freed**.` : s.wait.length ? ` The node ${s.wait[0].n} must still wait for the epoch ${s.wait[0].e + need}.` : ""}`;
+          s.say = `${s.slot.R != null || s.slot.S != null ? `Every active reader has observed epoch ${s.epoch - 1}` : "No reader is active"}, so the global epoch advances to ${s.epoch}.${out.length ? ` ${out.length > 1 ? `Nodes ${out.join(", ")} are` : `Node ${out[0]} is`} **reclaimed**.` : s.wait.length ? ` Node ${s.wait[0].n} must wait until epoch ${s.wait[0].e + need}.` : ""}`;
         }
       }
       return true;
@@ -899,21 +899,21 @@
       range(8).forEach((i) => { const e = 5 + i + 8 * Math.floor((s.epoch - 5) / 8), a = (i / 8) * 2 * Math.PI - Math.PI / 2, on = e === s.epoch; list.push({ k: `ct${i}`, t: "text", x: CX + (CR - 15) * Math.cos(a), y: CY + (CR - 15) * Math.sin(a), s: e, c: on ? "is-cur is-num" : "is-tick", f: on ? 15 : 11 }); });
       { const a = ((s.epoch - 5) / 8) * 2 * Math.PI - Math.PI / 2; list.push({ k: "hand", t: "dot", x: CX + (CR + 1) * Math.cos(a), y: CY + (CR + 1) * Math.sin(a), r: 7, c: "is-f is-cur", g: 0.9, z: 0.8 }); }
       list.push({ k: "ce", t: "text", x: CX, y: CY - 4, s: s.epoch, c: "is-strong", f: 27 }, { k: "cn", t: "text", x: CX, y: CY + 17, s: "epoch", f: 12 });
-      list.push({ k: "why", t: "text", x: CX, y: CY + CR + 27, s: stop.length ? `the clock can't move: ${stop[0]} has ${s.slot[stop[0]]}` : "the clock can move", c: stop.length ? "is-bad" : "is-ok", f: 13.5 });
+      list.push({ k: "why", t: "text", x: CX, y: CY + CR + 27, s: stop.length ? `blocked: ${stop[0]} still at ${s.slot[stop[0]]}` : "epoch can advance", c: stop.length ? "is-bad" : "is-ok", f: 13.5 });
       // The readers and their slots.
       for (const r of ["R", "S"]) {
         const [x, y] = HOME[r], v = s.slot[r], bad = r === "R" && s.bad, late = stop.includes(r);
         list.push({ k: `p${r}`, t: "area", x, y, w: 234, h: 92, r: 16, c: bad ? "is-bad" : "is-soft" }, { k: `d${r}`, t: "dot", x: x + 30, y: y + 30, r: 17, s: r, f: 14, c: `is-f ${TONE[r]}`, g: now.who === r ? 0.9 : 0, o: r === "R" && s.asleep ? 0.5 : 1, z: 0.8 }, { k: `n${r}`, t: "text", x: x + 58, y: y + 30, s: `reader ${r}`, a: "start", c: "is-strong", f: 13.5 });
         list.push({ k: `s${r}`, t: "cell", x: x + 182, y: y + 30, w: 82, h: 32, r: 10, s: v == null ? "outside" : v, f: v == null ? 12.5 : 15, c: v == null ? "is-slot" : `${late ? "is-bad" : TONE[r]} is-mono`, g: now.who === r && v != null ? 0.6 : late ? 0.4 : 0, z: v == null ? 0 : 0.6 });
-        list.push({ k: `h${r}`, t: "text", x: x + 16, y: y + 69, s: bad ? `reads ${s.holds}, which is freed` : r === "R" && s.asleep ? `is asleep and holds ${s.holds}` : r === "R" && s.holds ? `holds ${s.holds}` : v == null ? "holds nothing" : "is inside", a: "start", c: bad ? "is-bad" : "", f: 12.5 });
+        list.push({ k: `h${r}`, t: "text", x: x + 16, y: y + 69, s: bad ? `reads ${s.holds} (use-after-free!)` : r === "R" && s.asleep ? `stalled holding ${s.holds}` : r === "R" && s.holds ? `holds ${s.holds}` : v == null ? "idle" : "active", a: "start", c: bad ? "is-bad" : "", f: 12.5 });
       }
       // The list.
-      list.push({ k: "lp", t: "area", x: 16, y: 246, w: 456, h: 146, r: 18, c: "is-soft" }, { k: "lt", t: "text", x: 34, y: 268, s: "the list", a: "start", c: "is-strong", f: 13 }, { k: "hd", t: "text", x: 54, y: NY, s: "head", c: "is-code", f: 13 });
+      list.push({ k: "lp", t: "area", x: 16, y: 246, w: 456, h: 146, r: 18, c: "is-soft" }, { k: "lt", t: "text", x: 34, y: 268, s: "linked list", a: "start", c: "is-strong", f: 13 }, { k: "hd", t: "text", x: 54, y: NY, s: "head", c: "is-code", f: 13 });
       NX.forEach((x, i) => list.push({ k: `la${i}`, t: "line", x: i ? NX[i - 1] + 38 : 76, y: NY, x2: x - 39, y2: NY, c: "is-c1", head: 8 }));
       s.list.forEach((n, i) => list.push({ k: `n-${n}`, t: "cell", x: NX[i], y: NY, w: 70, h: 44, r: 12, s: n, f: 16, c: now.fresh === n ? "is-c1 is-f" : "is-c1", g: now.fresh === n ? 0.6 : 0, z: 0.5, start: [NX[i], NY + 62] }));
       // The writer and its waiting room.
-      list.push({ k: "wp", t: "area", x: 490, y: 246, w: W - 506, h: 146, r: 18, c: "is-soft" }, { k: "dW", t: "dot", x: 518, y: 274, r: 17, s: "W", f: 14, c: `is-f ${TONE.W}`, g: now.who === "W" || now.who === "C" ? 0.9 : 0, z: 0.8 }, { k: "nW", t: "text", x: 546, y: 274, s: "writer W, with its waiting room", a: "start", c: "is-strong", f: 13.5 });
-      if (!s.wait.length && !(s.holds && s.freed.includes(s.holds))) list.push({ k: "wn", t: "text", x: 546, y: 326, s: "nobody waits", a: "start", f: 12.5 });
+      list.push({ k: "wp", t: "area", x: 490, y: 246, w: W - 506, h: 146, r: 18, c: "is-soft" }, { k: "dW", t: "dot", x: 518, y: 274, r: 17, s: "W", f: 14, c: `is-f ${TONE.W}`, g: now.who === "W" || now.who === "C" ? 0.9 : 0, z: 0.8 }, { k: "nW", t: "text", x: 546, y: 274, s: "writer W — retire list", a: "start", c: "is-strong", f: 13.5 });
+      if (!s.wait.length && !(s.holds && s.freed.includes(s.holds))) list.push({ k: "wn", t: "text", x: 546, y: 326, s: "retire list empty", a: "start", f: 12.5 });
       s.wait.forEach((w, i) => list.push({ k: `n-${w.n}`, t: "cell", x: TX(i), y: TY(i), w: 32, h: 28, r: 8, s: w.n, f: 13, c: w.n === s.holds ? `is-f ${TONE.R}` : "is-c0", g: now.n === w.n ? 0.7 : 0, z: 0.6, hop: 14 }, { k: `we${w.n}`, t: "text", x: TX(i), y: TY(i) + 22, s: w.e, c: "is-tick", f: 11 }));
       // The node that R holds, wherever it is.
       if (s.holds) {
@@ -922,15 +922,15 @@
         list.push({ k: "hold", t: "line", x: 132, y: 114, x2: to[0], y2: to[1], q: i >= 0 ? [150, 240] : [220, 262], c: `is-dash ${gone ? "is-bad" : TONE.R}`, head: 9, g: gone ? 0.8 : 0.3 });
       }
       board.draw(list, instant);
-      show([["epoch", s.epoch], ["nodes that wait", s.wait.length, s.wait.length > 5 ? "is-bad" : ""], ["nodes that were freed", s.freed.length]]);
+      show([["epoch", s.epoch], ["retired nodes", s.wait.length, s.wait.length > 5 ? "is-bad" : ""], ["reclaimed nodes", s.freed.length]]);
       ui.setCaption(s.say);
     }
     const w = walk(fig, { start, step, draw, interval: 1900 });
     const LIST = () => (example === "asleep" ? ["R", "W", "S", "C", "S", "W", "W", "C", "W", "W", "S", "W", "W", "W", "C"] : need === 1 ? ["R", "W", "S", "C", "R"] : ["R", "W", "S", "C", "S", "S", "C", "R", "R", "C"]);
     const tool = tools(ui), again = () => w.run(LIST());
-    w.button(tool, "R goes on", "R"); w.button(tool, "S comes or goes", "S"); w.button(tool, "W replaces a node", "W"); w.button(tool, "W tries to move the clock", "C");
-    tool.toggle("A node waits for", [["2", "two epochs"], ["1", "one epoch"]], "2", (v) => { need = +v; again(); });
-    tool.toggle("Reader R", [["slow", "is slow"], ["asleep", "falls asleep"]], "slow", (v) => { example = v; again(); });
+    w.button(tool, "Step R", "R"); w.button(tool, "Toggle S", "S"); w.button(tool, "W replaces node", "W"); w.button(tool, "Advance epoch", "C");
+    tool.toggle("Grace period", [["2", "2 epochs"], ["1", "1 epoch"]], "2", (v) => { need = +v; again(); });
+    tool.toggle("Reader R", [["slow", "slow"], ["asleep", "stalled"]], "slow", (v) => { example = v; again(); });
     w.run(LIST(), false);
     w.player.playWhenVisible();
   });
@@ -939,7 +939,7 @@
   register("version-read", (fig) => {
     const W = 872, H = 424, PW = 254, PY = 18, LY = 64, LH = 28, TONE = { R: "is-c5", W: "is-c0" };
     let check = true, example = "leaf";
-    const ui = frame(fig, { title: "A reader that looks at the version twice" });
+    const ui = frame(fig, { title: "Optimistic reads with version counters" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     const show = facts(ui.stage);
     const LINES = {
@@ -947,26 +947,26 @@
       child: { R: ["p = parent version", "c = child for 40", "v = child version", "parent still p ?", "look for 40 in it"], W: ["lock both nodes", "move 30 and 40", "30 to the parent", "unlock both nodes"] },
     };
     const VAL = { 10: "a", 20: "b", 25: "x", 30: "c", 40: "d" };
-    const start = () => ({ r: { pc: 0, got: {}, tries: 1, out: null, state: "" }, w: 0, v: 4, pv: 8, keys: [10, 20, 30, 40, null, null], old: [], split: 0, now: null, say: example === "leaf" ? "The reader looks for the key 30, while the writer wants to insert the key 25. You decide who goes on." : "The reader looks for the key 40, while the writer splits the node that contains this key. You decide who goes on." });
+    const start = () => ({ r: { pc: 0, got: {}, tries: 1, out: null, state: "" }, w: 0, v: 4, pv: 8, keys: [10, 20, 30, 40, null, null], old: [], split: 0, now: null, say: example === "leaf" ? "The reader searches for key 30 while the writer inserts key 25. Step either thread." : "The reader searches for key 40 while the writer splits the leaf holding it. Step either thread." });
     const again = (s, why) => { s.r.pc = 0; s.r.got = {}; s.r.tries++; s.r.out = null; s.r.state = ""; s.say = why; };
     function reader(s) {
       const { r } = s, g = r.got;
       if (r.state === "ok" || r.state === "bad") return false;
       s.now = { who: "R", pc: r.pc };
       if (example === "leaf") {
-        if (r.pc === 0) { if (s.v % 2) { s.say = `The version is ${s.v}, which is odd. A writer is inside, and the reader **must wait**.`; return true; } g[0] = s.v; r.pc = 1; s.say = r.tries > 1 ? `The reader begins again with the version, which is ${s.v} this time.` : `The reader begins with the version. Since ${s.v} is an **even** number, no writer is inside.`; }
-        else if (r.pc === 1) { const i = s.keys.findIndex((k) => k == null || k >= 30); g[1] = i; r.pc = 2; s.say = `The reader searches the keys and ${s.keys[i] === 30 ? "finds 30" : "stops"} at place ${i}.`; }
+        if (r.pc === 0) { if (s.v % 2) { s.say = `Version ${s.v} is odd: a writer is active, so the reader **spins**.`; return true; } g[0] = s.v; r.pc = 1; s.say = r.tries > 1 ? `The reader restarts, reading even version ${s.v}.` : `The reader reads version ${s.v}. Because it's **even**, no writer is currently inside.`; }
+        else if (r.pc === 1) { const i = s.keys.findIndex((k) => k == null || k >= 30); g[1] = i; r.pc = 2; s.say = `The reader searches the keys and ${s.keys[i] === 30 ? "locates 30" : "stops"} at slot ${i}.`; }
         else if (r.pc === 2) {
           const k = s.keys[g[1]]; g[2] = VAL[k] || "?"; r.out = g[2]; r.pc = 3; r.state = "guess";
-          if (!check) { r.state = k === 30 && !s.old.includes(g[1]) ? "ok" : "bad"; r.pc = 4; s.say = r.state === "ok" ? "The reader returns the value c. This is the right one, but the reader **can't be sure** of it." : `The reader returns the value ${g[2]}, which **belongs to the key ${k}**. Without the second look, nothing tells the reader that a writer was there.`; }
-          else s.say = `The reader reads the value ${g[2]} at place ${g[1]}. Until it has looked at the version again, this is **only a guess**.${k !== 30 ? ` (In fact, the value belongs to the key ${k}.)` : ""}`;
-        } else { g[3] = s.v; if (s.v !== g[0]) again(s, `The version is ${s.v} rather than ${g[0]}, so a writer **was there**. The reader throws its result away and starts again.`); else { r.state = "ok"; r.pc = 4; s.say = `The version is still ${s.v}. No writer was there in the meantime, and the value ${r.out} **is right**.`; } }
+          if (!check) { r.state = k === 30 && !s.old.includes(g[1]) ? "ok" : "bad"; r.pc = 4; s.say = r.state === "ok" ? "The reader returns `c`—correct by luck, with **no validation**." : `The reader returns \`${g[2]}\`, which actually **belongs to key ${k}**! Without rechecking the version, the torn read goes undetected.`; }
+          else s.say = `The reader speculatively reads \`${g[2]}\` from slot ${g[1]}. Until it validates the version, this is **untrusted**.${k !== 30 ? ` (In fact, it belongs to key ${k}.)` : ""}`;
+        } else { g[3] = s.v; if (s.v !== g[0]) again(s, `Version changed from ${g[0]} to ${s.v}: a writer **intervened**, so the reader discards its guess and restarts.`); else { r.state = "ok"; r.pc = 4; s.say = `Version is still ${s.v}: no writer interfered, confirming \`${r.out}\` is **valid**.`; } }
       } else {
-        if (r.pc === 0) { if (s.pv % 2) { s.say = `The version of the parent is ${s.pv}, which is odd. A writer is inside, and the reader **must wait**.`; return true; } g[0] = s.pv; r.pc = 1; s.say = `The reader begins${r.tries > 1 ? " again" : ""} with the version of the parent, which is ${s.pv}.`; }
-        else if (r.pc === 1) { if (s.pv !== g[0]) { again(s, `The version of the parent is ${s.pv} rather than ${g[0]}, and the reader must start again.`); return true; } g[1] = s.split > 1 ? "N" : "L"; r.pc = 2; s.say = `According to the parent, the key 40 is in the child ${g[1]}. The version of the parent is still ${s.pv}, so this pointer is right.`; }
-        else if (r.pc === 2) { if (s.v % 2) { s.say = `The version of the child is ${s.v}, which is odd. A writer is inside, and the reader **must wait**.`; return true; } g[2] = g[1] === "N" ? 0 : s.v; r.pc = check ? 3 : 4; s.say = `The reader reads the version of the child, which is ${g[2]}.${g[1] === "L" && s.split ? " However, this is the version **after** the split." : ""}`; }
-        else if (r.pc === 3) { if (s.pv !== g[0]) again(s, `The version of the parent is ${s.pv} rather than ${g[0]}, so the child **may have been split**. The reader must start again.`); else { g[3] = s.pv; r.pc = 4; s.say = "The parent hasn't changed. The version therefore belongs to the **right child**."; } }
-        else { const there = g[1] === "N" || !s.split; if (g[1] === "L" && s.v !== g[2]) { again(s, `The version of the child is ${s.v} rather than ${g[2]}, and the reader must start again.`); return true; } r.out = there ? "d" : "none"; r.state = there ? "ok" : "bad"; r.pc = 5; s.say = there ? `The reader **finds the key 40** in the child ${g[1]}, whose version is still the same.` : "The key 40 **isn't in this child**, and the reader claims that it doesn't exist. The version was right, but it belonged to the wrong child."; }
+        if (r.pc === 0) { if (s.pv % 2) { s.say = `Parent version ${s.pv} is odd: a writer is active, so the reader **spins**.`; return true; } g[0] = s.pv; r.pc = 1; s.say = `The reader ${r.tries > 1 ? "restarts and " : ""}reads parent version ${s.pv}.`; }
+        else if (r.pc === 1) { if (s.pv !== g[0]) { again(s, `Parent version changed from ${g[0]} to ${s.pv}; the reader restarts.`); return true; } g[1] = s.split > 1 ? "N" : "L"; r.pc = 2; s.say = `The parent routes key 40 to child ${g[1]}; parent version is still ${s.pv}, validating the child pointer.`; }
+        else if (r.pc === 2) { if (s.v % 2) { s.say = `Child version ${s.v} is odd: a writer is active, so the reader **spins**.`; return true; } g[2] = g[1] === "N" ? 0 : s.v; r.pc = check ? 3 : 4; s.say = `The reader reads child version ${g[2]}.${g[1] === "L" && s.split ? " Crucially, that's the version **after** the split." : ""}`; }
+        else if (r.pc === 3) { if (s.pv !== g[0]) again(s, `Parent version changed from ${g[0]} to ${s.pv}, so child ${g[1]} **may have split**—the reader restarts.`); else { g[3] = s.pv; r.pc = 4; s.say = "Parent version is unchanged, confirming we hold the **right child**."; } }
+        else { const there = g[1] === "N" || !s.split; if (g[1] === "L" && s.v !== g[2]) { again(s, `Child version changed from ${g[2]} to ${s.v}; the reader restarts.`); return true; } r.out = there ? "d" : "none"; r.state = there ? "ok" : "bad"; r.pc = 5; s.say = there ? `The reader **finds key 40** in child ${g[1]} with an unchanged version.` : "Key 40 **isn't in child L**, so the reader falsely reports it missing—it validated the version of the wrong child!"; }
       }
       return true;
     }
@@ -975,16 +975,16 @@
       if (s.w >= n) return false;
       s.now = { who: "W", pc: s.w };
       if (example === "leaf") {
-        if (s.w === 0) { s.v = 5; s.say = "The writer begins by making the version **odd**, which tells everyone that a writer is inside."; }
-        else if (s.w === 1) { s.keys[4] = 40; s.old = [3]; s.now.at = 4; s.say = "To make room for the new key, the writer moves the larger keys one place to the right."; }
-        else if (s.w === 2) { s.keys[3] = 30; s.old = [2]; s.now.at = 3; s.say = "To make room for the new key, the writer moves the larger keys one place to the right."; }
-        else if (s.w === 3) { s.keys[2] = 25; s.old = []; s.now.at = 2; s.say = `The writer puts the key 25 and its value into place 2${s.r.got[1] === 2 ? ", which is **where the reader found 30**" : ""}.`; }
-        else { s.v = 6; s.say = "The version is **even** again, and the insert is done."; }
+        if (s.w === 0) { s.v = 5; s.say = "The writer increments the version to an **odd** value, locking out concurrent validations."; }
+        else if (s.w === 1) { s.keys[4] = 40; s.old = [3]; s.now.at = 4; s.say = "To open slot 2, the writer shifts larger keys right."; }
+        else if (s.w === 2) { s.keys[3] = 30; s.old = [2]; s.now.at = 3; s.say = "To open slot 2, the writer shifts larger keys right."; }
+        else if (s.w === 3) { s.keys[2] = 25; s.old = []; s.now.at = 2; s.say = `The writer stores key 25 and its value into slot 2${s.r.got[1] === 2 ? "—**the exact slot the reader picked for 30**" : ""}.`; }
+        else { s.v = 6; s.say = "The writer increments the version back to **even**, completing the insert."; }
       } else {
-        if (s.w === 0) { s.pv = 9; s.v = 5; s.say = "The writer makes both versions **odd**, that of the parent and that of the child."; }
-        else if (s.w === 1) { s.split = 1; s.say = "The keys 30 and 40 move into a new node N."; }
-        else if (s.w === 2) { s.split = 2; s.say = "The parent gets the key 30 and a pointer to the new node."; }
-        else { s.pv = 10; s.v = 6; s.say = "Both versions are **even** again, and the split is done."; }
+        if (s.w === 0) { s.pv = 9; s.v = 5; s.say = "The writer sets both parent and child versions **odd** to lock them."; }
+        else if (s.w === 1) { s.split = 1; s.say = "Keys 30 and 40 move into a new sibling node N."; }
+        else if (s.w === 2) { s.split = 2; s.say = "The writer installs separator key 30 and a pointer to N in the parent."; }
+        else { s.pv = 10; s.v = 6; s.say = "Both versions turn **even** again, completing the split."; }
       }
       s.w++;
       return true;
@@ -997,13 +997,13 @@
         list.push({ k: `p${who}`, t: "area", x, y: PY, w: PW, h: 178, r: 16, c: "is-soft" }, { k: `pn${who}`, t: "text", x: x + 16, y: PY + 20, s: who === "R" ? "reader" : "writer", a: "start", c: `is-strong ${TONE[who]}`, f: 13.5 });
         lines.forEach((text, j) => {
           const off = who === "R" && !check && j === 3, next = j === pc && !off, seen = who === "R" ? r.got[j] : null;
-          list.push({ k: `l${who}${example}${j}`, t: "cell", x: x + 90, y: LY + j * LH, w: 148, h: 23, r: 7, s: off ? "no second look" : text, f: 11.5, c: `is-mono ${off ? "is-ghost" : next ? `${TONE[who]} is-pick` : "is-slot"}`, g: next ? 0.3 : 0, z: next ? 0.4 : 0.1 });
+          list.push({ k: `l${who}${example}${j}`, t: "cell", x: x + 90, y: LY + j * LH, w: 148, h: 23, r: 7, s: off ? "skip validation" : text, f: 11.5, c: `is-mono ${off ? "is-ghost" : next ? `${TONE[who]} is-pick` : "is-slot"}`, g: next ? 0.3 : 0, z: next ? 0.4 : 0.1 });
           if (seen != null) list.push({ k: `g${j}`, t: "text", x: x + 176, y: LY + j * LH, s: `→ ${seen}`, a: "start", c: "is-num", f: 13 });
         });
       }
       // The answer of the reader.
-      const cx = W / 2, st = r.state, LOOK = { guess: ["is-c3", "only a guess"], ok: ["is-ok", "the right answer"], bad: ["is-bad", "a wrong answer"] }[st] || ["is-slot", "no answer yet"];
-      list.push({ k: "at", t: "text", x: cx, y: PY + 20, s: `the answer for the key ${example === "leaf" ? 30 : 40}`, c: "is-strong", f: 13.5 }, { k: "aw", t: "cell", x: cx, y: 92, w: 112, h: 58, r: 15, s: r.out || "", f: r.out === "none" ? 16 : 24, c: `${LOOK[0]} ${st && st !== "guess" ? "is-f" : ""}`, g: st ? 0.8 : 0, z: st ? 0.7 : 0 }, { k: "as", t: "text", x: cx, y: 142, s: LOOK[1], c: LOOK[0] === "is-slot" ? "" : LOOK[0], f: 13 }, { k: "an", t: "text", x: cx, y: 166, s: r.tries > 1 ? "in the second round" : "in the first round", f: 12 });
+      const cx = W / 2, st = r.state, LOOK = { guess: ["is-c3", "speculative"], ok: ["is-ok", "valid result"], bad: ["is-bad", "wrong result"] }[st] || ["is-slot", "no result yet"];
+      list.push({ k: "at", t: "text", x: cx, y: PY + 20, s: `lookup for key ${example === "leaf" ? 30 : 40}`, c: "is-strong", f: 13.5 }, { k: "aw", t: "cell", x: cx, y: 92, w: 112, h: 58, r: 15, s: r.out || "", f: r.out === "none" ? 16 : 24, c: `${LOOK[0]} ${st && st !== "guess" ? "is-f" : ""}`, g: st ? 0.8 : 0, z: st ? 0.7 : 0 }, { k: "as", t: "text", x: cx, y: 142, s: LOOK[1], c: LOOK[0] === "is-slot" ? "" : LOOK[0], f: 13 }, { k: "an", t: "text", x: cx, y: 166, s: r.tries > 1 ? "attempt 2" : "attempt 1", f: 12 });
       // A node: its version, and its places.
       const KW = example === "leaf" ? 64 : 52;
       const node = (k, x, y, keys, version, name, vals) => {
@@ -1014,7 +1014,7 @@
         return (i) => x0 + (i + 0.5) * KW;
       };
       if (example === "leaf") {
-        const y = 266, at = node("leaf", cx, y, s.keys, s.v, "a leaf", true), i = r.got[1];
+        const y = 266, at = node("leaf", cx, y, s.keys, s.v, "leaf", true), i = r.got[1];
         list.push({ k: "kn", t: "text", x: cx - 3 * KW - 24, y: y + 14, s: "keys", a: "end", f: 12.5 }, { k: "vl", t: "text", x: cx - 3 * KW - 24, y: y + 52, s: "values", a: "end", f: 12.5 });
         s.keys.forEach((key, j) => {
           const x = at(j), old = s.old.includes(j), hot = now.at === j;
@@ -1025,7 +1025,7 @@
         });
         if (i != null) list.push({ k: "ptr", t: "cell", x: at(i), y: y + 113, w: 54, h: 24, r: 12, s: `i = ${i}`, f: 12.5, c: `is-f ${TONE.R}`, g: 0.4, z: 0.7 }, { k: "ptl", t: "line", x: at(i), y: y + 100, x2: at(i), y2: y + 91, c: TONE.R, head: 7 });
       } else {
-        const py = 246, y = 368, split = s.split, atp = node("par", cx, py, [null, null, null, null], s.pv, "the parent"), xl = 178, xn = cx, xq = W - 178;
+        const py = 246, y = 368, split = s.split, atp = node("par", cx, py, [null, null, null, null], s.pv, "parent"), xl = 178, xn = cx, xq = W - 178;
         const atl = node("L", xl, y, [null, null, null, null], s.v, "child L"), atq = node("Q", xq, y, [null, null, null, null], 2, "child Q");
         const key = (k, x, yy, on, start) => list.push({ k: `k${k}`, t: "cell", x, y: yy + 14, w: KW - 14, h: 26, r: 7, s: k, c: k === 40 ? "is-c5" : "is-c1", g: on ? 0.6 : 0, z: 0.5, start: start || [x, yy + 14] });
         list.push({ k: "k50", t: "cell", x: atp(split > 1 ? 1 : 0), y: py + 14, w: KW - 14, h: 26, r: 7, s: 50, c: "is-c1", z: 0.5 });
@@ -1036,16 +1036,16 @@
         edge("eL", atp(0) - KW / 2, xl, g === "L" ? "is-c5 is-bold" : "is-c7"); if (split > 1) edge("eN", atp(0) + KW / 2, xn, g === "N" ? "is-c5 is-bold" : "is-c7"); edge("eQ", atp(split > 1 ? 1 : 0) + KW / 2, xq, "is-c7");
       }
       board.draw(list, instant);
-      show([["rounds of the reader", r.tries], ["writes of the reader", 0, "is-cur"]]);
+      show([["reader attempts", r.tries], ["reader writes", 0, "is-cur"]]);
       ui.setCaption(s.say);
     }
     const w = walk(fig, { start, step, draw, interval: 1800 });
     const LIST = () => (example === "leaf" ? ["R", "R", "W", "W", "W", "W", "W", "R", "R", "R", "R", "R", "R"] : ["R", "R", "W", "W", "W", "W", "R", "R", "R", "R", "R", "R", "R"]);
     board.pick((key) => { if (key[0] === "l") w.go(key[1]); });
     const tool = tools(ui), rerun = () => w.run(LIST());
-    w.button(tool, "The reader goes on", "R"); w.button(tool, "The writer goes on", "W");
-    tool.toggle("Example", [["leaf", "an insert into a leaf"], ["child", "a split of the child"]], example, (v) => { example = v; rerun(); });
-    tool.toggle("The second look", [["on", "with"], ["off", "without"]], "on", (v) => { check = v === "on"; rerun(); });
+    w.button(tool, "Step reader", "R"); w.button(tool, "Step writer", "W");
+    tool.toggle("Scenario", [["leaf", "leaf insert"], ["child", "node split"]], example, (v) => { example = v; rerun(); });
+    tool.toggle("Validation", [["on", "on"], ["off", "off"]], "on", (v) => { check = v === "on"; rerun(); });
     w.run(LIST(), false);
     w.player.playWhenVisible();
   });
@@ -1054,7 +1054,7 @@
   register("history-search", (fig) => {
     const W = 872, H = 428, X0 = 82, HA = 44, HB = 72, TOP = 116, TH = 288, DEEP = 8;
     let k = 5, memory = false, fits = false;
-    const ui = frame(fig, { title: "The search for an order" });
+    const ui = frame(fig, { title: "Linearisability checking and memoisation" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     const show = facts(ui.stage);
     const dx = () => (W - X0 - 14) / (k + 1), x = (i) => X0 + i * dx(), y = (i, j) => TOP + (TH * (j + 0.5)) / 2 ** i;
@@ -1085,7 +1085,7 @@
         // Two states after each round: the last write was the even number (above), or the odd one (below).
         const E = TOP + TH * 0.34, O = TOP + TH * 0.72, to = f.go != null ? f.go : k, back = f.back || 0, S = (a, y1, b, y2, bow = 0) => { const m = (a + b) / 2; return `M${a.toFixed(1)} ${y1}C${m.toFixed(1)} ${y1 + bow} ${m.toFixed(1)} ${y2 + bow} ${b.toFixed(1)} ${y2}`; };
         list.push({ k: "ev", t: "text", x: X0 - 12, y: E, s: "start", a: "end", f: 12 });
-        list.push({ k: "en", t: "text", x: X0 + 2, y: TOP + 8, s: "above: the even number was written last", a: "start", f: 12 }, { k: "on", t: "text", x: X0 + 2, y: TOP + TH - 12, s: "below: the odd number was written last", a: "start", f: 12 });
+        list.push({ k: "en", t: "text", x: X0 + 2, y: TOP + 8, s: "top: even value written last", a: "start", f: 12 }, { k: "on", t: "text", x: X0 + 2, y: TOP + TH - 12, s: "bottom: odd value written last", a: "start", f: 12 });
         range(k).forEach((i) => {
           const went = i < to, odd = f.found ? i === k - 1 : back > 0 && i >= k - back, live = went && (f.go === i + 1 || f.found);
           list.push({ k: `m${i}`, t: "path", d: S(x(i), E, x(i + 1), E), c: went ? (f.found && i < k - 1 ? "is-ok is-bold" : live && !f.found ? "is-cur is-bold" : "is-bad") : "is-hair", g: live ? 0.6 : 0, o: went ? 1 : 0.7 });
@@ -1096,7 +1096,7 @@
         const rr = Math.min(8, d / 5);
         range(k + 1).forEach((i) => { const on = i <= to, now = f.go === i && !f.fail; list.push({ k: `e${i}`, t: "dot", x: x(i), y: E, r: rr, c: on ? (f.found && i < k ? "is-ok is-f" : now ? "is-cur is-f" : "is-bad is-f") : "is-slot", g: now ? 0.9 : 0, z: 0.6 }); if (i) { const od = f.found ? i === k : back > 0 && i > k - back; list.push({ k: `q${i}`, t: "dot", x: x(i), y: O, r: rr, c: od ? (f.found ? "is-ok is-f" : "is-bad is-f") : "is-slot", g: od && (f.found || i === k - back + 1) ? 0.9 : 0, z: 0.6 }); } });
         done = f.found ? 2 * k + 4 : f.fail ? 2 * k + 1 : f.go != null ? 2 * f.go : 2 * k + 4 + 4 * (back - 1);
-        const rd = (key, yy, on, ok) => { if (on) list.push({ k: key, t: "text", x: x(k) + rr + 8, y: yy, s: d > 66 ? (ok ? "fits" : "doesn't fit") : ok ? "✓" : "✗", a: "start", c: ok ? "is-ok" : "is-bad", f: 12.5 }); };
+        const rd = (key, yy, on, ok) => { if (on) list.push({ k: key, t: "text", x: x(k) + rr + 8, y: yy, s: d > 66 ? (ok ? "matches" : "mismatch") : ok ? "✓" : "✗", a: "start", c: ok ? "is-ok" : "is-bad", f: 12.5 }); };
         rd("re", E, f.fail || f.found || back > 0, false); rd("ro", O, f.found || back > 0, fits);
       } else {
         const L = f.leaf, deep = Math.min(k, DEEP), now = L < n ? L : -1, visited = [], open = [], path = [];
@@ -1109,31 +1109,31 @@
         list.push({ k: "open", t: "path", d: open.join("") || "M0 0L0 0", c: "is-hair", o: k > 5 ? 0.6 : 1 }, { k: "seen", t: "path", d: visited.join("") || "M0 0L0 0", c: "is-bad", o: k > 5 ? 0.45 : 0.7 }, { k: "path", t: "path", d: path.join("") || "M0 0L0 0", c: "is-cur is-bold", g: path.length ? 0.7 : 0, o: path.length ? 1 : 0 });
         list.push({ k: "ev", t: "text", x: X0 - 12, y: y(0, 0), s: "start", a: "end", f: 12 }, { k: "root", t: "dot", x: X0, y: y(0, 0), r: 7, c: "is-cur is-f", g: 0.3, z: 0.6 });
         if (k <= 5) range(k, (i) => range(2 ** (i + 1)).forEach((j) => { const size = n / 2 ** (i + 1), on = j * size < L, r = Math.min(12, TH / 2 ** (i + 1) / 2.6), label = k <= 3; list.push({ k: `d${i}-${j}`, t: label ? "cell" : "dot", x: x(i + 1), y: y(i + 1, j), r: label ? 8 : Math.max(2.5, r * 0.8), w: 30, h: 22, s: label ? 2 * i + (j % 2 ? 1 : 2) : "", f: 12, c: on ? (label ? "is-bad" : "is-bad is-f") : "is-slot", g: on && i === k - 1 && j === L - 1 ? 0.9 : 0, z: 0.5 }); }));
-        if (L > 0) list.push({ k: "no", t: "text", x: x(k) + (k <= 3 ? 26 : 14), y: k <= 5 ? y(k, L - 1) : TOP + (TH * L) / n - 8, s: d > 66 ? "doesn't fit" : "✗", a: "start", c: "is-bad", f: 12.5 });
+        if (L > 0) list.push({ k: "no", t: "text", x: x(k) + (k <= 3 ? 26 : 14), y: k <= 5 ? y(k, L - 1) : TOP + (TH * L) / n - 8, s: d > 66 ? "mismatch" : "✗", a: "start", c: "is-bad", f: 12.5 });
         done = steps(L);
       }
       board.draw(list, instant);
-      show([["rounds", k], ["steps of the search", comma(done), "is-cur"], ["paths in the whole tree", comma(n)]]);
+      show([["rounds", k], ["search steps", comma(done), "is-cur"], ["total paths", comma(n)]]);
       ui.setCaption(say(f));
     }
     function say(f) {
       const n = 2 ** k;
-      if (f.found) return `The search has found an order after **${2 * k + 4} steps**. The green points mark the moment at which every operation takes effect: in the last round, ${2 * k} is written before ${2 * k - 1}.`;
-      if (fits) return "The read must return the last value that was written, which depends on the order of the **last round**. The search tries both orders.";
-      if (memory) return f.back === k ? `With the memo, the search takes only **${6 * k} steps**. There are merely two states after every round, and none of them is searched twice.`
-        : f.back === 1 ? "The other order of the last round doesn't fit either. From now on, the search remembers these states as **dead ends**."
-        : f.back ? "The search tries the other order of this round. After one more write, it arrives at a state that it **already knows** (yellow), and stops there."
-        : "The search chooses one order for every round until it comes to the read.";
-      return f.leaf === n ? `The search has tried **all ${comma(n)} paths**, which took ${comma(steps(n))} steps. Nobody ever wrote 99, so no order can explain this history.`
-        : f.leaf ? "The read **doesn't fit**, and the search goes back to the last round that has another order."
-        : "In every round, two writes overlap, and either of them can be the first. The search must **choose** an order for each round before it comes to the read.";
+      if (f.found) return `Found a valid linearisation in **${2 * k + 4} steps**. Green dots mark each operation's linearisation point: in the last round, ${2 * k} takes effect before ${2 * k - 1}.`;
+      if (fits) return "The final read must return the last written value, which depends only on the **last round's** order. The checker tests both.";
+      if (memory) return f.back === k ? `With memoisation, the search finishes in just **${6 * k} steps**—only two distinct states exist after each round, and neither is explored twice.`
+        : f.back === 1 ? "The alternate order of the last round fails too; from here on, the checker caches explored states as **dead ends**."
+        : f.back ? "Trying the alternate order of this round reaches a previously cached **dead-end state** (yellow) after one step, pruning the subtree."
+        : "The search picks one ordering per round until it reaches the final read.";
+      return f.leaf === n ? `Exhausted **all ${comma(n)} paths** in ${comma(steps(n))} steps. Because 99 was never written, no linearisation exists.`
+        : f.leaf ? "The final read **fails to match**, so the checker backtracks to the last round with an untried order."
+        : "In each round, two writes overlap so either may linearise first. Without memoisation, the checker branches over every round before reaching the final read.";
     }
     const player = new Player(fig, { frames: film(), interval: 520, say, apply: draw });
     const again = () => { player.setFrames(film()); player.play(); };
     const tool = tools(ui);
     tool.slider("Rounds", { min: 1, max: 20, value: k }, (v) => { k = v; again(); });
-    tool.toggle("Dead ends", [["no", "are forgotten"], ["yes", "are remembered"]], "no", (v) => { memory = v === "yes"; again(); });
-    tool.toggle("The last read", [["no", "is impossible"], ["yes", "fits"]], "no", (v) => { fits = v === "yes"; again(); });
+    tool.toggle("Memoise dead ends", [["no", "off"], ["yes", "on"]], "no", (v) => { memory = v === "yes"; again(); });
+    tool.toggle("Final read", [["no", "impossible"], ["yes", "valid"]], "no", (v) => { fits = v === "yes"; again(); });
     player.playWhenVisible();
   });
 })();

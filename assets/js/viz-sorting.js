@@ -15,7 +15,7 @@
      The visits are bars over the hours, and a line goes from event to event. Below, the bars of the guests who are there
      now lie on each other. The height of this pile is the number of guests. */
   V.register("restaurant", (fig) => {
-    const ui = V.frame(fig, { title: t("Counting the guests event by event", "Montako asiakasta on ravintolassa yhtä aikaa?"), split: true });
+    const ui = V.frame(fig, { title: t("Counting simultaneous guests event by event", "Montako asiakasta on ravintolassa yhtä aikaa?"), split: true });
     const board = new Board(ui, 840, 336, { min: 600 });
     const program = new Program(ui, {
       cpp: `
@@ -77,27 +77,27 @@ for time, type in events:  §for
     function frames() {
       run = simulate();
       const { events, best, result } = run, F = [], seen = {};
-      F.push({ what: "start", hold: 5, cap: t("Each bar is the visit of one guest. The number of guests can only change at the **ends of these bars**, when somebody arrives or leaves.", "Jokainen palkki on yhden asiakkaan vierailu. Asiakkaiden määrä muuttuu vain **palkkien päissä**, kun joku saapuu tai lähtee.") });
-      F.push({ what: "list", hold: 5, cap: t("The list `events` therefore contains just these ten moments, sorted by time. An arrival adds 1, whereas a departure takes 1 away.", "Siksi listassa `events` on vain nämä kymmenen tapahtumaa aikajärjestyksessä. Saapuminen kasvattaa laskuria yhdellä, ja lähtö pienentää sitä yhdellä.") });
-      let cap = t("Every arrival adds a bar to the pile at the bottom. Its height is the number of guests who are there at this moment.", "Viiva siirtyy tapahtumasta toiseen."), at = null;
+      F.push({ what: "start", hold: 5, cap: t("Each bar spans one guest's visit. The headcount can change only at the **endpoints**, when someone arrives or leaves.", "Jokainen palkki on yhden asiakkaan vierailu. Asiakkaiden määrä muuttuu vain **palkkien päissä**, kun joku saapuu tai lähtee.") });
+      F.push({ what: "list", hold: 5, cap: t("We therefore sort just these ten endpoint events by time: an arrival adds 1 to `guests`, while a departure subtracts 1.", "Siksi listassa `events` on vain nämä kymmenen tapahtumaa aikajärjestyksessä. Saapuminen kasvattaa laskuria yhdellä, ja lähtö pienentää sitä yhdellä.") });
+      let cap = t("Each arrival stacks a bar onto the profile below, whose height tracks the number of guests currently present.", "Viiva siirtyy tapahtumasta toiseen."), at = null;
       events.forEach((e, k) => {
         const ties = events.filter((q) => q.time === e.time), clash = ties.some((q) => q.type === 1) && ties.some((q) => q.type === 2);
         let hold = 1.3, own = null;
-        if (k === 0) { own = t(`Every arrival adds a bar to the pile at the bottom. Its height is the number of guests who are there at this moment.`, `${big(clock(e.time))} ${name(e.g)} saapuu, joten muuttujan \`counter\` arvoksi tulee 1.`); hold = 3.4; }
-        else if (clash && !seen.clash && e.type === 1) { own = t(`At ${clock(e.time)}, one guest arrives and another one leaves. Since the arrival comes first in the list, both of them are counted for a moment.`, `${big(clock(e.time))} joku saapuu ja joku toinen lähtee. Saapuminen on listassa ensin, joten hetken aikaa molemmat lasketaan mukaan.`); hold = 6; seen.clash = true; }
-        else if (e.type === 2 && !seen.leave) { own = t(`When a guest leaves, the pile gets lower again. Meanwhile, \`result\` keeps the largest height so far.`, `${big(clock(e.time))} ${name(e.g)} lähtee, joten \`counter\` pienenee yhdellä. Suurin määrä tähän mennessä oli ${e.result}, ja se säilyy muuttujassa \`result\`.`); hold = 5; seen.leave = true; }
-        else if (k === best.k && seen.leave) { own = t(`Now there are ${e.guests} guests, more than ever before. This is the new value of \`result\`.`, `Nyt asiakkaita on ${e.guests}. Määrä on suurin tähän mennessä, joten muuttujan \`result\` arvoksi tulee ${e.guests}.`); hold = 4; }
+        if (k === 0) { own = t(`Each arrival stacks a bar onto the profile below, whose height tracks the number of guests currently present.`, `${big(clock(e.time))} ${name(e.g)} saapuu, joten muuttujan \`counter\` arvoksi tulee 1.`); hold = 3.4; }
+        else if (clash && !seen.clash && e.type === 1) { own = t(`At ${clock(e.time)}, one guest arrives just as another departs. Because arrivals sort before departures at the same timestamp, both count simultaneously for an instant.`, `${big(clock(e.time))} joku saapuu ja joku toinen lähtee. Saapuminen on listassa ensin, joten hetken aikaa molemmat lasketaan mukaan.`); hold = 6; seen.clash = true; }
+        else if (e.type === 2 && !seen.leave) { own = t(`When a guest departs, the stack drops by one, while \`result\` retains the peak seen so far.`, `${big(clock(e.time))} ${name(e.g)} lähtee, joten \`counter\` pienenee yhdellä. Suurin määrä tähän mennessä oli ${e.result}, ja se säilyy muuttujassa \`result\`.`); hold = 5; seen.leave = true; }
+        else if (k === best.k && seen.leave) { own = t(`We reach ${e.guests} simultaneous guests — a new maximum, updating \`result\`.`, `Nyt asiakkaita on ${e.guests}. Määrä on suurin tähän mennessä, joten muuttujan \`result\` arvoksi tulee ${e.guests}.`); hold = 4; }
         if (own) { if (e.time !== at) F.push({ what: "glide", done: k, at: e.time, hold: 1.1, cap }); cap = own; }
-        else if (!seen.leave) cap = t("Every arrival adds a bar to the pile at the bottom. Its height is the number of guests who are there at this moment.", "Jokainen saapuminen lisää alla olevaan pinoon yhden palkin. Pinon korkeus on paikalla olevien asiakkaiden määrä.");
-        else if (k > best.k) cap = t(`From here on, there are never more than ${plural(result, "guest")} at once, so \`result\` doesn't change any more.`, `Tämän jälkeen asiakkaita ei ole koskaan enempää kuin ${result}, joten \`result\` ei enää muutu.`);
-        else cap = t("Nothing changes between two events, so we can jump directly from one to the next.", "Kahden tapahtuman välillä mikään ei muutu, joten voimme siirtyä suoraan tapahtumasta seuraavaan.");
+        else if (!seen.leave) cap = t("Each arrival stacks a bar onto the profile below, whose height tracks the number of guests currently present.", "Jokainen saapuminen lisää alla olevaan pinoon yhden palkin. Pinon korkeus on paikalla olevien asiakkaiden määrä.");
+        else if (k > best.k) cap = t(`From this point on, occupancy never exceeds ${plural(result, "guest")}, so \`result\` stays unchanged.`, `Tämän jälkeen asiakkaita ei ole koskaan enempää kuin ${result}, joten \`result\` ei enää muutu.`);
+        else cap = t("Occupancy is constant between consecutive events, so the sweep jumps directly from one event to the next.", "Kahden tapahtuman välillä mikään ei muutu, joten voimme siirtyä suoraan tapahtumasta seuraavaan.");
         if (!own && e.time !== at) F.push({ what: "glide", done: k, at: e.time, hold: 1.1, cap });
         F.push({ what: "event", done: k + 1, at: e.time, hold, cap });
         at = e.time;
       });
       const { from, to, who } = best;
-      F.push({ what: "end", done: events.length, cap: result === 1 ? t("The answer is **1**. No two guests were ever there at the same time.", "Vastaus on **1**. Ketkään kaksi asiakasta eivät olleet ravintolassa yhtä aikaa.")
-        : t(`The answer is **${result}**. ${big(names(who))} are all there ${from === to ? `at ${clock(from)}` : `between ${from} and ${to} o'clock`}.`, `Vastaus on **${result}**. ${big(names(who))} ovat ravintolassa yhtä aikaa ${from === to ? clock(from) : `aikavälillä ${from}–${to}`}.`) });
+      F.push({ what: "end", done: events.length, cap: result === 1 ? t("The peak is **1**: no two visits overlap.", "Vastaus on **1**. Ketkään kaksi asiakasta eivät olleet ravintolassa yhtä aikaa.")
+        : t(`The peak is **${result}**: ${names(who)} overlap ${from === to ? `at ${clock(from)}` : `between ${from} and ${to} o'clock`}.`, `Vastaus on **${result}**. ${big(names(who))} ovat ravintolassa yhtä aikaa ${from === to ? clock(from) : `aikavälillä ${from}–${to}`}.`) });
       return F;
     }
 
@@ -208,36 +208,36 @@ for i in range(1, n):  §for
       let swaps = 0, still = false;       // still: the number before this one stayed where it was
       const snap = (more) => F.push({ items: [...items], swaps, all, ...more });
       const sign = (j) => (j === 0 ? "" : items[j - 1].v > items[j].v ? ">" : items[j - 1].v === items[j].v ? "=" : "<");
-      snap({ sorted: 0, hold: 6, cap: all ? t(`Each red arc connects two numbers in the wrong order, which is known as an **inversion**. This list has ${all} of them.`, `Punainen kaari yhdistää kaksi lukua, jotka ovat väärässä järjestyksessä. Tällainen pari on **inversio**, ja tässä listassa niitä on ${all}.`) : t("This list is already in order, so there are no arcs to be seen.", "Kaaria ei ole, koska lista on valmiiksi järjestyksessä.") });
+      snap({ sorted: 0, hold: 6, cap: all ? t(`Each red arc links an out-of-order pair — an **inversion**. This array starts with ${all} inversions.`, `Punainen kaari yhdistää kaksi lukua, jotka ovat väärässä järjestyksessä. Tällainen pari on **inversio**, ja tässä listassa niitä on ${all}.`) : t("The array is already sorted, so no inversions remain.", "Kaaria ei ole, koska lista on valmiiksi järjestyksessä.") });
       for (let i = 1; i < n; i++) {
         const x = items[i], moves = larger(items, i).length, a = items[i - 1].v;
-        let j = i, cap = moves ? t(`The ${x.v} moves to the left until it meets a number that isn't larger.`, `Luku ${x.v} siirtyy vasemmalle, kunnes sen vasen naapuri ei ole enää suurempi.`)
-          : still ? t("Again, the left neighbour isn't larger, so nothing has to change.", "Vasen naapuri ei ole tässäkään suurempi, joten mitään ei tarvitse muuttaa.")
-            : t(`The left neighbour of the ${x.v} isn't larger, so the ${x.v} can stay where it is.`, `Luvun ${x.v} vasen naapuri ei ole suurempi, joten luku pysyy paikallaan.`);
+        let j = i, cap = moves ? t(`Key ${x.v} shifts left until its predecessor is no longer larger.`, `Luku ${x.v} siirtyy vasemmalle, kunnes sen vasen naapuri ei ole enää suurempi.`)
+          : still ? t("Again the left neighbour is no larger, so no swap is needed.", "Vasen naapuri ei ole tässäkään suurempi, joten mitään ei tarvitse muuttaa.")
+            : t(`The left neighbour of ${x.v} is no larger, so ${x.v} stays put.`, `Luvun ${x.v} vasen naapuri ei ole suurempi, joten luku pysyy paikallaan.`);
         if (!short && i > 3) {
           const from = larger(items, i);
           items.splice(i, 1); items.splice(i - moves, 0, x); swaps += moves;
-          cap = t("From here on, we move each number to its place in a single step. This still takes one swap for every larger number on its left.", "Tästä eteenpäin jokainen luku siirtyy paikalleen yhdellä askeleella. Vaihtoja tarvitaan silti yksi jokaista vasemmalla olevaa suurempaa lukua kohti.");
+          cap = t("From here on, each key slides into position in one step, still performing one swap for every larger element to its left.", "Tästä eteenpäin jokainen luku siirtyy paikalleen yhdellä askeleella. Vaihtoja tarvitaan silti yksi jokaista vasemmalla olevaa suurempaa lukua kohti.");
           snap({ line: "swap", i, j: i - moves, lift: x.id, sorted: i + 1, sign: sign(i - moves), gone: from.map((p) => [p, i]), hold: i === 4 ? 5 : 1.4, cap });
           continue;
         }
         still = !moves;
-        const first = i === 1 ? t(`A single number is always in order. We therefore begin with the second one, ${x.v}, and compare it with its left neighbour. `, `Yksi luku on aina järjestyksessä. Otamme seuraavan luvun ${x.v} ja vertaamme sitä vasempaan naapuriin. `) + (moves ? t(`The ${a} is larger, so the two are swapped.`, `Luku ${a} on suurempi, joten luvut vaihtavat paikkaa.`) : t(`The ${a} isn't larger, so nothing has to change.`, `Luku ${a} ei ole suurempi, joten mitään ei tarvitse muuttaa.`)) : cap;
-        const twin = (more) => { if (sign(j) !== "=" || seen.twin) return more; seen.twin = true; return { ...more, line: "stop", hold: 5, cap: t(`The left neighbour is also a ${x.v}, and therefore not larger. Equal numbers **never swap places**.`, `Vasen naapuri on myös ${x.v}, joten se ei ole suurempi. Yhtä suuret luvut **eivät koskaan vaihda paikkaa**.`) }; };
+        const first = i === 1 ? t(`A single element is trivially sorted, so we start at index 1 (${x.v}) and compare it with its left neighbour. `, `Yksi luku on aina järjestyksessä. Otamme seuraavan luvun ${x.v} ja vertaamme sitä vasempaan naapuriin. `) + (moves ? t(`Since ${a} > ${x.v}, we swap them.`, `Luku ${a} on suurempi, joten luvut vaihtavat paikkaa.`) : t(`Since ${a} ≤ ${x.v}, nothing moves.`, `Luku ${a} ei ole suurempi, joten mitään ei tarvitse muuttaa.`)) : cap;
+        const twin = (more) => { if (sign(j) !== "=" || seen.twin) return more; seen.twin = true; return { ...more, line: "stop", hold: 5, cap: t(`The left neighbour is also ${x.v}, so we stop: equal keys **never cross**, making insertion sort stable.`, `Vasen naapuri on myös ${x.v}, joten se ei ole suurempi. Yhtä suuret luvut **eivät koskaan vaihda paikkaa**.`) }; };
         snap(twin({ line: moves ? "take" : "stay", i, j, lift: x.id, sorted: moves ? i : i + 1, sign: sign(j), hold: i === 1 ? 6 : short && n < 8 ? 2.4 : 1.4, cap: first }));
         while (j > 0 && items[j - 1].v > items[j].v) {
           [items[j - 1], items[j]] = [items[j], items[j - 1]];
           j -= 1; swaps += 1;
           const ready = j === 0 || items[j - 1].v <= items[j].v, one = !seen.swap;
           seen.swap = true;
-          snap(twin({ line: "swap", i, j, lift: x.id, sorted: ready ? i + 1 : i, sign: sign(j), gone: [[j, j + 1]], hold: one ? 6 : ready ? 1.8 : 1.2, cap: one ? t("This swap has removed exactly **one arc**. For all of the other pairs, nothing has changed.", "Luvut vaihtoivat paikkaa, ja samalla katosi tasan **yksi kaari**. Kaikkien muiden parien järjestys on ennallaan.") : cap }));
+          snap(twin({ line: "swap", i, j, lift: x.id, sorted: ready ? i + 1 : i, sign: sign(j), gone: [[j, j + 1]], hold: one ? 6 : ready ? 1.8 : 1.2, cap: one ? t("Swapping adjacent elements eliminates exactly **one inversion**, leaving the relative order of every other pair untouched.", "Luvut vaihtoivat paikkaa, ja samalla katosi tasan **yksi kaari**. Kaikkien muiden parien järjestys on ennallaan.") : cap }));
         }
       }
       const every = (n * (n - 1)) / 2;
-      snap({ sorted: n, end: true, cap: !all ? t("Comparing every number with its left neighbour was enough. There was **nothing to swap**.", "Jokaista lukua verrattiin kerran vasempaan naapuriin, eikä **yhtään vaihtoa** tarvittu.")
-        : all === every ? t(`Here every pair is an inversion. This makes ${nb(`${n} · ${n - 1} / 2`)} = **${every} swaps**, and no other list with ${n} numbers needs more.`, `Käänteisessä järjestyksessä jokainen pari on inversio. Pareja on ${nb(`${n} · ${n - 1} / 2 = ${every}`)}, joten vaihtoja tarvitaan **${every}**. Mikään muu ${n} luvun lista ei vaadi enempää.`)
-          : which === "almost" ? t(`Only ${all} pairs were in the wrong order, so **${all} swaps** were enough. For a list like this, insertion sort is very fast.`, `Vain ${all} paria oli väärässä järjestyksessä, joten **${all} vaihtoa** riitti. Lisäysjärjestäminen on tällaiselle listalle hyvin nopea.`)
-            : t(`Every swap has removed one inversion, and now there are none left. This took exactly **${plural(all, "swap")}**.`, `Kaaria ei ole enää, joten lista on järjestyksessä. Inversioita oli ${all}, ja vaihtoja tarvittiin yhtä monta eli **${all}**.`) });
+      snap({ sorted: n, end: true, cap: !all ? t("One linear scan confirms the array is sorted, with **zero swaps**.", "Jokaista lukua verrattiin kerran vasempaan naapuriin, eikä **yhtään vaihtoa** tarvittu.")
+        : all === every ? t(`Every pair is inverted — the worst case of ${nb(`${n} · ${n - 1} / 2`)} = **${every} swaps** for ${n} elements.`, `Käänteisessä järjestyksessä jokainen pari on inversio. Pareja on ${nb(`${n} · ${n - 1} / 2 = ${every}`)}, joten vaihtoja tarvitaan **${every}**. Mikään muu ${n} luvun lista ei vaadi enempää.`)
+          : which === "almost" ? t(`With only ${all} inversions, insertion sort finishes in **${all} swaps** — nearly linear time on almost-sorted input.`, `Vain ${all} paria oli väärässä järjestyksessä, joten **${all} vaihtoa** riitti. Lisäysjärjestäminen on tällaiselle listalle hyvin nopea.`)
+            : t(`Each swap resolved one inversion, leaving none behind after exactly **${plural(all, "swap")}**.`, `Kaaria ei ole enää, joten lista on järjestyksessä. Inversioita oli ${all}, ja vaihtoja tarvittiin yhtä monta eli **${all}**.`) });
       return F;
     }
 
@@ -260,7 +260,7 @@ for i in range(1, n):  §for
       items.forEach(({ v, id }, p) => {
         const up = id === lift, u = (v - 1) / (cap - 1), h = tall(v), y = BASE - h / 2 - (up ? 9 : 0);
         L.push({ k: `l${id}`, t: "line", x: X(p), y: TOP, x2: X(p), y2: BASE - h - 3, c: "is-hair is-grid" }, { k: `o${id}`, t: "dot", x: X(p), y: TOP, r: 3.5, v: u, g: 0, z: 0.1 });
-        L.push({ k: `e${id}`, t: "cell", x: X(p), y, w, h, r: 8, v: u, s: v, f: size, c: "is-grab", g: up ? 0.3 : 0, z: up ? 0.9 : 0.2, hop: up ? 24 : 0, say: t(`the number ${v}`, `luku ${v}`) });
+        L.push({ k: `e${id}`, t: "cell", x: X(p), y, w, h, r: 8, v: u, s: v, f: size, c: "is-grab", g: up ? 0.3 : 0, z: up ? 0.9 : 0.2, hop: up ? 24 : 0, say: t(`value ${v}`, `luku ${v}`) });
       });
       // One token for each swap. It comes from the arc that has disappeared.
       range(swaps, (m) => {
@@ -281,7 +281,7 @@ for i in range(1, n):  §for
     }
 
     player = film(fig, frames(), 620, draw);
-    kind = tools(ui).toggle(t("List", "Lista"), [["text", t("Six numbers", "Kuusi lukua")], ["almost", t("Almost sorted", "Melkein järjestyksessä")], ["opposite", t("Opposite order", "Käänteinen järjestys")], ["random", t("Random", "Satunnainen")]], "text", (key) => {
+    kind = tools(ui).toggle(t("List", "Lista"), [["text", t("Six numbers", "Kuusi lukua")], ["almost", t("Almost sorted", "Melkein järjestyksessä")], ["opposite", t("Reversed", "Käänteinen järjestys")], ["random", t("Random", "Satunnainen")]], "text", (key) => {
       which = key;
       list = LISTS[key] || shuffle(range(12, (v) => v + 1), rng(seed++));
       replay(player, frames());
@@ -360,32 +360,32 @@ for i in range(n):
         }
         return steps;
       }
-      const twin = (more, q, v) => { if (!q.twin || seen.twin) return more; seen.twin = true; return { hold: 5.4, cap: t(`Here the two numbers are equal. The one on the **left** goes first, which means that equal numbers keep their order.`, `Molemmat luvut ovat ${v}. **Vasemman** osan luku otetaan ensin, joten yhtä suuret luvut pysyvät alkuperäisessä järjestyksessään.`) }; };
-      const rest = (more, q) => { if (q.both || seen.rest) return more; seen.rest = true; return { hold: 4, cap: t("One of the two parts is empty now. The rest of the other one moves up **without any comparison**.", "Toinen osista on nyt tyhjä, joten toisen osan loput luvut siirtyvät ylös **ilman vertailua**.") }; };
+      const twin = (more, q, v) => { if (!q.twin || seen.twin) return more; seen.twin = true; return { hold: 5.4, cap: t(`On a tie, we take from the **left** half first, preserving relative order and making merge sort stable.`, `Molemmat luvut ovat ${v}. **Vasemman** osan luku otetaan ensin, joten yhtä suuret luvut pysyvät alkuperäisessä järjestyksessään.`) }; };
+      const rest = (more, q) => { if (q.both || seen.rest) return more; seen.rest = true; return { hold: 4, cap: t("Once one half is exhausted, the remaining elements from the other copy straight up **with no further comparisons**.", "Toinen osista on nyt tyhjä, joten toisen osan loput luvut siirtyvät ylös **ilman vertailua**.") }; };
       const words = (cap) => (q, i, L, R) => {
-        if (i === 0 && !seen.merge) { seen.merge = true; return { hold: 6.4, cap: t(`Since both parts are sorted, the smallest number must be at the front of one of them. A single comparison tells us which one.`, `Molemmat osat ovat järjestyksessä, joten pienin luku on oman osansa ensimmäinen. Vertaamme lukuja ${L[0].v} ja ${R[0].v}, ja ${Math.min(L[0].v, R[0].v)} siirtyy ylös.`) }; }
+        if (i === 0 && !seen.merge) { seen.merge = true; return { hold: 6.4, cap: t(`Because both halves are sorted, the overall minimum must sit at the front of one of them — a single comparison selects it.`, `Molemmat osat ovat järjestyksessä, joten pienin luku on oman osansa ensimmäinen. Vertaamme lukuja ${L[0].v} ja ${R[0].v}, ja ${Math.min(L[0].v, R[0].v)} siirtyy ylös.`) }; }
         return rest(twin({ hold: 1.6, cap }, q, list[q.win]), q);
       };
-      const NEXT = t("From now on, we always compare the two numbers at the front, and the smaller one moves up.", "Sitten verrataan jäljellä olevista luvuista ensimmäisiä, ja pienempi siirtyy taas ylös."), LAST = t("The last merge joins the two sorted halves.", "Viimeinen lomitus yhdistää järjestetyt puoliskot.");
-      snap({ hold: 4.4, cap: t("These eight numbers aren't in order yet. **Merge sort** starts by dividing the list into two halves.", "Nämä kahdeksan lukua eivät ole järjestyksessä. **Lomitusjärjestäminen** jakaa listan ensin kahteen puoliskoon.") });
+      const NEXT = t("At each step we compare the two front elements and promote the smaller one.", "Sitten verrataan jäljellä olevista luvuista ensimmäisiä, ja pienempi siirtyy taas ylös."), LAST = t("The final merge combines the two sorted halves.", "Viimeinen lomitus yhdistää järjestetyt puoliskot.");
+      snap({ hold: 4.4, cap: t("**Merge sort** begins by splitting the unsorted eight-element list into two halves.", "Nämä kahdeksan lukua eivät ole järjestyksessä. **Lomitusjärjestäminen** jakaa listan ensin kahteen puoliskoon.") });
       if (order === "levels") {
-        divide(0, 0, 8, t("Each half is a shorter list, which we can sort in the same way.", "Kumpikin puolisko on lyhyempi lista, joten sen voi järjestää samalla tavalla."), 3.4);
-        divide(1, 0, 8, t("This means that the halves are divided as well.", "Siksi myös puoliskot jaetaan puoliskoihin."), 2.4);
-        divide(2, 0, 8, t("At this point, every part consists of a single element. Such a list is always in order.", "Nyt jokaisessa osassa on vain yksi alkio, ja yhden alkion lista on aina järjestyksessä."), 4);
-        snap({ steps: [0, 2, 4, 6].flatMap((first) => merge(2, first, null, true)), quick: true, hold: 5, cap: t("Now we can start merging. In each pair, we compare the two numbers, and the smaller one moves up first.", "Seuraavaksi osat lomitetaan. Jokaisessa parissa verrataan kahta lukua, ja pienempi siirtyy ylös ensin.") });
+        divide(0, 0, 8, t("We apply the same split recursively to each half.", "Kumpikin puolisko on lyhyempi lista, joten sen voi järjestää samalla tavalla."), 3.4);
+        divide(1, 0, 8, t("Splitting continues down another level.", "Siksi myös puoliskot jaetaan puoliskoihin."), 2.4);
+        divide(2, 0, 8, t("Every subarray now holds a single element and is trivially sorted.", "Nyt jokaisessa osassa on vain yksi alkio, ja yhden alkion lista on aina järjestyksessä."), 4);
+        snap({ steps: [0, 2, 4, 6].flatMap((first) => merge(2, first, null, true)), quick: true, hold: 5, cap: t("Now we merge bottom-up: comparing each pair promotes the smaller element first.", "Seuraavaksi osat lomitetaan. Jokaisessa parissa verrataan kahta lukua, ja pienempi siirtyy ylös ensin.") });
         merge(1, 0, words(NEXT));
-        merge(1, 4, words(t("The other two parts are merged in the same way.", "Kaksi muuta osaa lomitetaan samalla tavalla.")));
+        merge(1, 4, words(t("The right two subarrays merge in the same way.", "Kaksi muuta osaa lomitetaan samalla tavalla.")));
         merge(0, 0, words(LAST));
       } else {
-        const HALF = t("Every call divides its part, sorts the left half and then the right half.", "Jokainen kutsu jakaa oman osansa, järjestää vasemman puoliskon ja sitten oikean puoliskon."), PAIR = t("Once both halves of a part are in order, they are merged.", "Kun osan molemmat puoliskot ovat järjestyksessä, ne lomitetaan.");
+        const HALF = t("Each recursive call splits its subarray, sorts the left half, then sorts the right half.", "Jokainen kutsu jakaa oman osansa, järjestää vasemman puoliskon ja sitten oikean puoliskon."), PAIR = t("Once both halves are sorted, we merge them.", "Kun osan molemmat puoliskot ovat järjestyksessä, ne lomitetaan.");
         (function sort(r, first) {
-          divide(r, first, size(r), r === 0 ? t("In the code, the left half is sorted completely before we begin with the right half.", "Koodi järjestää vasemman puoliskon kokonaan, ennen kuin se siirtyy oikeaan puoliskoon.") : r === 1 && first ? t("With the left half in order, we can turn to the right half.", "Vasen puolisko on nyt järjestyksessä, joten seuraavaksi on oikean puoliskon vuoro.") : HALF, r === 0 || (r === 1 && first) ? 4 : 2);
+          divide(r, first, size(r), r === 0 ? t("In recursive execution, we finish sorting the entire left half before touching the right half.", "Koodi järjestää vasemman puoliskon kokonaan, ennen kuin se siirtyy oikeaan puoliskoon.") : r === 1 && first ? t("With the left half sorted, recursion moves on to the right half.", "Vasen puolisko on nyt järjestyksessä, joten seuraavaksi on oikean puoliskon vuoro.") : HALF, r === 0 || (r === 1 && first) ? 4 : 2);
           if (r < 2) { sort(r + 1, first); sort(r + 1, first + size(r) / 2); }
           if (r === 2) { const steps = merge(2, first, null, true); snap({ steps, quick: true, hold: 2, cap: PAIR }); } else merge(r, first, words(r ? PAIR : LAST));
         })(0, 0);
       }
-      snap({ end: true, cap: order === "levels" ? t(`On each of the ${nb("log₂ 8 = 3")} levels with merges, all 8 numbers moved up once. This is how we arrive at a running time of **${nb("O(n log n)")}**.`, `Lista on järjestyksessä. Lomituksia tehtiin ${nb("log₂ 8 = 3")} tasolla, ja jokaisella tasolla kaikki 8 lukua siirtyivät kerran ylös. Siksi aikaa kuluu **${nb("O(n log n)")}**.`)
-        : t("The list is in order. We've seen exactly the same merges as level by level, only in a different order.", "Lista on järjestyksessä. Lomitukset ovat samat kuin taso kerrallaan edettäessä, ja vain niiden järjestys on toinen.") });
+      snap({ end: true, cap: order === "levels" ? t(`Across all ${nb("log₂ 8 = 3")} merge levels, each of the 8 elements moves once per level, giving **${nb("O(n log n)")}** total work.`, `Lista on järjestyksessä. Lomituksia tehtiin ${nb("log₂ 8 = 3")} tasolla, ja jokaisella tasolla kaikki 8 lukua siirtyivät kerran ylös. Siksi aikaa kuluu **${nb("O(n log n)")}**.`)
+        : t("The array is sorted: recursive execution performs the exact same merges as level-by-level order, just depth-first.", "Lista on järjestyksessä. Lomitukset ovat samat kuin taso kerrallaan edettäessä, ja vain niiden järjestys on toinen.") });
       return F;
     }
 
@@ -411,7 +411,7 @@ for i in range(n):
       board.draw(L, instant);
       board.follow(now && !f.quick ? X(now.row - 1, f.at[now.win][1]) : 330, instant);
       const sum = (q) => q.reduce((x, y) => x + y, 0);
-      show([[t("comparisons in total", "vertailuja yhteensä"), sum(f.comps)], [t("moves in total", "siirtoja yhteensä"), sum(f.moves)]]);
+      show([[t("total comparisons", "vertailuja yhteensä"), sum(f.comps)], [t("total moves", "siirtoja yhteensä"), sum(f.moves)]]);
       program.set(...(now ? (f.quick ? ["if", "left", "right"] : ["if", now.side]) : []));
       ui.setCaption(f.cap);
     }
@@ -419,7 +419,7 @@ for i in range(n):
     player = film(fig, frames(), 620, draw);
     const T = tools(ui);
     T.toggle(t("Order", "Järjestys"), [["levels", t("Level by level", "Taso kerrallaan")], ["calls", t("As in the code", "Kuten koodissa")]], "levels", (key) => { order = key; replay(player, frames()); });
-    T.button(t("Other numbers", "Muut luvut"), () => {
+    T.button(t("New numbers", "Muut luvut"), () => {
       const random = rng(100 + seed++);
       do list = range(N, () => 1 + Math.floor(9 * random())); while (new Set(list).size !== 7);      // two of the numbers are equal
       replay(player, frames());
@@ -432,7 +432,7 @@ for i in range(n):
      The first partition goes round by round, and the bar below the columns shows its four zones. After this, each step is one
      level of the recursion: all of its parts are divided, and they become the next row below. */
   V.register("quicksort", (fig) => {
-    const ui = V.frame(fig, { title: t("Dividing a list with a pivot", "Miten jakoalkio jakaa listan?"), split: true });
+    const ui = V.frame(fig, { title: t("Three-way partitioning in quicksort", "Miten jakoalkio jakaa listan?"), split: true });
     const W = 840, board = new Board(ui, W, 302, { min: 620 }), show = fig.clientWidth < 560 ? facts(ui.stage) : null;
     const program = new Program(ui, {
       cpp: `
@@ -461,7 +461,7 @@ while i < greater:  §while
         i += 1  §equal`,
     });
     const LEFT = 34, WIDE = 704, BASE = 140, BAR = 171, ROWS = 194, DEEP = 106;
-    const TONE = { less: "is-c5", equal: "is-done", open: "", greater: "is-c0" }, NAME = { less: t("smaller", "pienemmät"), equal: t("equal", "samat"), open: t("not looked at yet", "ei vielä käsitelty"), greater: t("larger", "suuremmat") }, ROOM = { less: t(56, 76), equal: t(42, 50), open: t(106, 118), greater: t(48, 78) };
+    const TONE = { less: "is-c5", equal: "is-done", open: "", greater: "is-c0" }, NAME = { less: t("smaller", "pienemmät"), equal: t("equal", "samat"), open: t("unseen", "ei vielä käsitelty"), greater: t("larger", "suuremmat") }, ROOM = { less: t(56, 76), equal: t(42, 50), open: t(106, 118), greater: t(48, 78) };
     let n = 16, kind = "random", rule = "random", mine = null, seed = 16, run = null, player = null;
 
     const make = () => {
@@ -504,34 +504,34 @@ while i < greater:  §while
     function frames() {
       run = sort();
       const { parts, levels, comparisons } = run, [top] = parts, p = top.pivot.v, F = [], seen = {}, items = list.map((v, id) => ({ v, id })), long = n > 50;
-      const LINE = t(" We compare every element with it, using the dashed line at its height.", " Viiva näyttää sen korkeuden, ja jokaista alkiota verrataan siihen.");
-      F.push({ items: [...items], zones: { less: 0, i: 0, greater: n }, marks: true, level: 0, count: 0, hold: 6, cap: (mine != null ? t(`You chose the ${p} as the **pivot**.`, `Valitsit alkion ${p} **jakoalkioksi** (pivot).`) : rule === "first" ? t(`We take the first element as the **pivot**. Here it's the ${p}.`, `Ensimmäinen alkio on **jakoalkio** (pivot), joten tässä se on ${p}.`) : t(`The **pivot** is chosen at random. Here it's the ${p}.`, `Yksi alkio valitaan satunnaisesti **jakoalkioksi** (pivot). Tässä se on ${p}.`)) + LINE });
-      const COMMON = t("In every round, the element at `i` goes to its zone, which leaves us with one element less to look at.", "Jokaisella kierroksella kohdassa `i` oleva alkio siirtyy omaan osaansa, ja vielä käsittelemätön osa lyhenee.");
+      const LINE = t(" We partition every element against its dashed threshold.", " Viiva näyttää sen korkeuden, ja jokaista alkiota verrataan siihen.");
+      F.push({ items: [...items], zones: { less: 0, i: 0, greater: n }, marks: true, level: 0, count: 0, hold: 6, cap: (mine != null ? t(`You selected ${p} as the **pivot**.`, `Valitsit alkion ${p} **jakoalkioksi** (pivot).`) : rule === "first" ? t(`Taking the first element selects ${p} as the **pivot**.`, `Ensimmäinen alkio on **jakoalkio** (pivot), joten tässä se on ${p}.`) : t(`We choose a random **pivot**: ${p}.`, `Yksi alkio valitaan satunnaisesti **jakoalkioksi** (pivot). Tässä se on ${p}.`)) + LINE });
+      const COMMON = t("Each iteration places `items[i]` into its partition, shrinking the unseen region by one.", "Jokaisella kierroksella kohdassa `i` oleva alkio siirtyy omaan osaansa, ja vielä käsittelemätön osa lyhenee.");
       top.rounds.forEach((q, k) => {
-        const own = !seen[q.zone] && { less: t(`The ${q.x.v} is smaller than the pivot. It goes to the zone on the left, which is now one element longer.`, `${q.x.v} on pienempi kuin jakoalkio, joten se siirtyy vasemmanpuoleiseen osaan. Osa on nyt yhden alkion pidempi.`),
-          greater: t(`The ${q.x.v} is larger than the pivot and swaps places with the last element that we haven't looked at. Since this brings a new element to \`i\`, the index stays where it is.`, `${q.x.v} on suurempi kuin jakoalkio, joten se vaihtaa paikkaa viimeisen vielä käsittelemättömän alkion kanssa. Kohdassa \`i\` on nyt uusi alkio, joten \`i\` pysyy paikallaan.`),
-          equal: t(`The ${q.x.v} is equal to the pivot. It can stay where it is, and \`i\` moves on.`, `${q.x.v} on yhtä suuri kuin jakoalkio. Se pysyy paikallaan, ja \`i\` siirtyy eteenpäin.`) }[q.zone];
+        const own = !seen[q.zone] && { less: t(`Since ${q.x.v} is smaller than the pivot, we swap it into the left zone and advance both \`less\` and \`i\`.`, `${q.x.v} on pienempi kuin jakoalkio, joten se siirtyy vasemmanpuoleiseen osaan. Osa on nyt yhden alkion pidempi.`),
+          greater: t(`Since ${q.x.v} exceeds the pivot, we swap it with the last unseen element and decrement \`greater\`, leaving \`i\` in place to inspect the newly arrived key.`, `${q.x.v} on suurempi kuin jakoalkio, joten se vaihtaa paikkaa viimeisen vielä käsittelemättömän alkion kanssa. Kohdassa \`i\` on nyt uusi alkio, joten \`i\` pysyy paikallaan.`),
+          equal: t(`Since ${q.x.v} equals the pivot, it stays in the middle zone and \`i\` advances.`, `${q.x.v} on yhtä suuri kuin jakoalkio. Se pysyy paikallaan, ja \`i\` siirtyy eteenpäin.`) }[q.zone];
         if (long && k % 14 && k < n - 1) return;
         seen[q.zone] = true;
         F.push({ items: q.items, zones: q, marks: k < n - 1, now: long ? null : q.x.id, line: q.zone, level: 0, count: q.count, hold: long ? 0.8 : own ? { less: 5, greater: 7, equal: 4.4 }[q.zone] : k < 6 ? 1.3 : 0.9, cap: (!long && own) || COMMON });
       });
       const same = top.greater - top.less, state = [...top.after];
-      F.push({ items: [...state], zones: top, split: true, level: 0, count: top.count, hold: 6, cap: t(`We've looked at all of the elements. ${same > 1 ? `The ${same} turquoise ones are now in their **final places**` : "The pivot is now in its **final place**"}, with smaller elements to the left and larger ones to the right.`, `Käsittelemätöntä osaa ei enää ole. ${same > 1 ? `${same} turkoosia alkiota ovat` : "Jakoalkio on"} nyt **lopullisella paikallaan**, koska kaikki vasemmalla olevat ovat pienempiä ja kaikki oikealla olevat suurempia.`) });
+      F.push({ items: [...state], zones: top, split: true, level: 0, count: top.count, hold: 6, cap: t(`Partitioning is complete: ${same > 1 ? `all ${same} turquoise keys now sit in their **final positions**` : "the pivot now sits in its **final position**"}, separating smaller elements on the left from larger ones on the right.`, `Käsittelemätöntä osaa ei enää ole. ${same > 1 ? `${same} turkoosia alkiota ovat` : "Jakoalkio on"} nyt **lopullisella paikallaan**, koska kaikki vasemmalla olevat ovat pienempiä ja kaikki oikealla olevat suurempia.`) });
       let count = top.count, steps = 0;
       const jumps = levels > 24 ? new Set([1, 2, 3, 4, 6, 9, 13, 18, 25, 35, 50, 70, 95, 125, 160, levels - 1]) : null;
       for (let level = 1; level < levels; level++) {
         for (const q of parts) if (q.level === level) { q.after.forEach((x, i) => { state[q.first + i] = x; }); count += q.count; }
         if (jumps && !jumps.has(level)) continue;
         steps += 1;
-        F.push({ items: [...state], level, count, hold: steps === 1 ? 5.4 : steps === 2 ? 4 : long ? 1 : 1.4, cap: steps === 1 ? t("The two outer zones are sorted in the same way. Each of them gets a pivot of its own, and the next row shows how it's divided.", "Kaksi uloimpaa osaa järjestetään samalla tavalla. Kumpikin saa oman jakoalkionsa, ja niistä tulee seuraava rivi.") : t("Every part with more than one element is divided again. The code deals with these parts one after the other, whereas we show each level in a single step.", "Jokainen osa, jossa on enemmän kuin yksi alkio, jaetaan uudelleen. Koodi käsittelee osat yksi kerrallaan, mutta tässä näytetään jokainen taso yhdellä askeleella.") });
+        F.push({ items: [...state], level, count, hold: steps === 1 ? 5.4 : steps === 2 ? 4 : long ? 1 : 1.4, cap: steps === 1 ? t("We recurse on the left and right zones, each choosing its own pivot on the next level.", "Kaksi uloimpaa osaa järjestetään samalla tavalla. Kumpikin saa oman jakoalkionsa, ja niistä tulee seuraava rivi.") : t("Every non-trivial subarray partitions again; while the code recurses depth-first, we advance one full level per step.", "Jokainen osa, jossa on enemmän kuin yksi alkio, jaetaan uudelleen. Koodi käsittelee osat yksi kerrallaan, mutta tässä näytetään jokainen taso yhdellä askeleella.") });
       }
       const ROWS_ = plural(levels, t("level", "taso"), t("levels", "tasoa")), few = new Set(list).size;
-      F.push({ items: [...state], end: true, level: levels - 1, count: comparisons, cap: mine != null ? t(`Your pivot had ${top.less} smaller and ${n - top.greater} larger elements. The whole sort took **${ROWS_}**.`, `Valitsemaasi jakoalkiota pienempiä alkioita oli ${top.less} ja suurempia ${n - top.greater}. Koko järjestämiseen tarvittiin **${ROWS_}**.`)
-        : kind === "few" ? t(`There are only ${few} different values here, and all elements equal to a pivot are done at once. The sort therefore takes only **${ROWS_}**.`, `Erilaisia arvoja on vain ${few}, ja kaikki jakoalkion kanssa yhtä suuret alkiot tulevat valmiiksi kerralla. Siksi tasoja on vain **${levels}**.`)
-        : rule === "first" && kind === "opposite" ? t(`Here the first element is always the largest one, which leaves one side empty every time. We end up with **${ROWS_}**, as many as there are elements.`, `Tässä ensimmäinen alkio on aina suurin, joten toinen puoli jää joka kerta tyhjäksi. Tasoja on **${levels}** eli yhtä monta kuin alkioita.`)
-          : rule === "first" && kind === "sorted" ? t(`In a sorted list, the first element is a bad pivot, since almost all of the others are larger. With **${ROWS_}**, there are far more comparisons than for random pivots.`, `Järjestetyssä listassa ensimmäinen alkio on huono jakoalkio, koska melkein kaikki muut ovat suurempia. Tasoja on **${levels}**, ja vertailujen määrä kasvaa paljon nopeammin kuin satunnaisilla jakoalkioilla.`)
-            : rule === "first" ? t(`The list is in order after **${ROWS_}**. As long as the list is random, the first element is as good a pivot as any other.`, `Lista on järjestyksessä, ja tasoja tarvittiin **${levels}**. Satunnaisessa listassa ensimmäinen alkio on yhtä hyvä jakoalkio kuin mikä tahansa muu.`)
-              : t(`The list is in order after **${ROWS_}**. A random pivot is rarely the smallest or the largest element, so the parts quickly get short.`, `Lista on järjestyksessä, ja tasoja tarvittiin **${levels}**. Satunnainen jakoalkio on harvoin pienin tai suurin, joten osat lyhenevät nopeasti.`) });
+      F.push({ items: [...state], end: true, level: levels - 1, count: comparisons, cap: mine != null ? t(`Your pivot split the array into ${top.less} smaller and ${n - top.greater} larger elements; the full sort finished in **${ROWS_}**.`, `Valitsemaasi jakoalkiota pienempiä alkioita oli ${top.less} ja suurempia ${n - top.greater}. Koko järjestämiseen tarvittiin **${ROWS_}**.`)
+        : kind === "few" ? t(`With only ${few} distinct values, three-way partitioning settles every duplicate of a pivot at once, finishing in just **${ROWS_}**.`, `Erilaisia arvoja on vain ${few}, ja kaikki jakoalkion kanssa yhtä suuret alkiot tulevat valmiiksi kerralla. Siksi tasoja on vain **${levels}**.`)
+        : rule === "first" && kind === "opposite" ? t(`Always picking the first element on reversed input selects the maximum every time, leaving one side empty and degenerating to **${ROWS_}** (quadratic work).`, `Tässä ensimmäinen alkio on aina suurin, joten toinen puoli jää joka kerta tyhjäksi. Tasoja on **${levels}** eli yhtä monta kuin alkioita.`)
+          : rule === "first" && kind === "sorted" ? t(`On sorted input, the first element is always the minimum, producing lopsided splits across **${ROWS_}** and quadratic comparisons.`, `Järjestetyssä listassa ensimmäinen alkio on huono jakoalkio, koska melkein kaikki muut ovat suurempia. Tasoja on **${levels}**, ja vertailujen määrä kasvaa paljon nopeammin kuin satunnaisilla jakoalkioilla.`)
+            : rule === "first" ? t(`Sorted in **${ROWS_}**: on random input, the first element is already a uniform random pivot.`, `Lista on järjestyksessä, ja tasoja tarvittiin **${levels}**. Satunnaisessa listassa ensimmäinen alkio on yhtä hyvä jakoalkio kuin mikä tahansa muu.`)
+              : t(`Sorted in **${ROWS_}**: random pivots rarely hit extreme values, so subarray sizes shrink logarithmically.`, `Lista on järjestyksessä, ja tasoja tarvittiin **${levels}**. Satunnainen jakoalkio on harvoin pienin tai suurin, joten osat lyhenevät nopeasti.`) });
       return F;
     }
 
@@ -548,7 +548,7 @@ while i < greater:  §while
       L.push({ k: "base", t: "line", x: edge(0), y: BASE + 1, x2: edge(n), y2: BASE + 1, c: "is-axis" });
       f.items.forEach(({ v, id }, i) => {
         const now = id === f.now, h = tall(v), c = TONE[zone[i]], hot = f.marks && !f.line && id === parts[0].pivot.id;
-        L.push({ k: `e${id}`, t: "cell", x: X(i), y: BASE - h / 2, w, h, r: small ? 6 : 0.8, s: small ? v : "", f: 13, c: `is-pick ${hot ? "is-done" : c || (small ? "" : "is-c7")}${c || !small ? " is-f" : ""}`, o: c || small || hot ? 1 : 0.55, g: now ? 0.3 : 0, z: now ? 0.8 : 0.18, hop: now ? 20 : 0, say: t(`the element ${v}`, `alkio ${v}`) });
+        L.push({ k: `e${id}`, t: "cell", x: X(i), y: BASE - h / 2, w, h, r: small ? 6 : 0.8, s: small ? v : "", f: 13, c: `is-pick ${hot ? "is-done" : c || (small ? "" : "is-c7")}${c || !small ? " is-f" : ""}`, o: c || small || hot ? 1 : 0.55, g: now ? 0.3 : 0, z: now ? 0.8 : 0.18, hop: now ? 20 : 0, say: t(`element ${v}`, `alkio ${v}`) });
       });
       if (small) range(n, (i) => L.push({ k: `x${i}`, t: "text", x: X(i), y: BASE + 12, s: i, f: 10.5, c: "is-tick" }));
       // The bar with the zones of the first partition. Each further row has the parts of one level.
@@ -586,7 +586,7 @@ while i < greater:  §while
     player = film(fig, frames(), 620, draw);
     const T = tools(ui), again = () => { list = make(); mine = null; replay(player, frames()); };
     T.toggle(t("Pivot", "Jakoalkio"), [["random", t("random", "satunnainen")], ["first", t("first element", "ensimmäinen")]], "random", (key) => { rule = key; mine = null; replay(player, frames()); });
-    T.toggle(t("List", "Lista"), [["random", t("random", "satunnainen")], ["sorted", t("sorted", "järjestetty")], ["opposite", t("opposite order", "käänteinen")], ["few", t("few different", "vain muutama eri arvo")]], "random", (key) => { kind = key; again(); });
+    T.toggle(t("List", "Lista"), [["random", t("random", "satunnainen")], ["sorted", t("sorted", "järjestetty")], ["opposite", t("reversed", "käänteinen")], ["few", t("few distinct", "vain muutama eri arvo")]], "random", (key) => { kind = key; again(); });
     T.toggle(t("Elements", "Alkioita"), [[16, "16"], [200, "200"]], 16, (size) => { n = size; again(); });
     // A click on a column makes it the pivot of the first partition.
     board.pick((key) => { mine = +key.slice(1); replay(player, frames()); });
@@ -598,7 +598,7 @@ while i < greater:  §while
      order has its own leaf. The order of the present cards is bright, and the ones that it can't be are grey.
      The second view counts the comparisons of the sorts of this chapter, next to the limit log₂(n!). */
   V.register("sort-tree", (fig) => {
-    const ui = V.frame(fig, { title: t("Sorting three cards with comparisons", "Montako vertailua järjestäminen vaatii?") });
+    const ui = V.frame(fig, { title: t("Decision tree and comparison lower bound", "Montako vertailua järjestäminen vaatii?") });
     const W = 860, board = new Board(ui, W, 344, { min: 640 });
     // Insertion sort for three cards. It writes down which two cards it compares, and whether the first one is smaller.
     const questions = (order) => {
@@ -627,23 +627,23 @@ while i < greater:  §while
     /* ---- the tree */
     function treeFilm() {
       const now = ORDERS.find((q) => same(q.cards, cards)), F = [], left = (s) => ORDERS.filter((q) => q.path.startsWith(now.path.slice(0, s))).length;
-      F.push({ s: 0, hold: 3.4, cap: t("Three cards have the numbers 1, 2 and 3 in some order. Before the first comparison, all **six orders** are still possible.", "Kolmessa kortissa on luvut 1, 2 ja 3 jossakin järjestyksessä. Ennen ensimmäistä vertailua kaikki **kuusi järjestystä** ovat mahdollisia.") });
+      F.push({ s: 0, hold: 3.4, cap: t("Three cards carry 1, 2, and 3 in an unknown permutation. Before any comparison, all **6 permutations** remain possible.", "Kolmessa kortissa on luvut 1, 2 ja 3 jossakin järjestyksessä. Ennen ensimmäistä vertailua kaikki **kuusi järjestystä** ovat mahdollisia.") });
       now.asked.forEach(({ who: [x, y], yes }, s) => {
         const [p, q] = [NAMES[x], NAMES[y]];
-        F.push({ s, ask: [x, y], hold: 1.8, cap: t(`Is \`${p}\` smaller than \`${q}\`? The answer will rule out some of the orders.`, `Algoritmi vertaa kortteja \`${p}\` ja \`${q}\`.`) });
+        F.push({ s, ask: [x, y], hold: 1.8, cap: t(`We test whether \`${p} < ${q}\`, splitting the remaining permutations between two branches.`, `Algoritmi vertaa kortteja \`${p}\` ja \`${q}\`.`) });
         const more = left(s + 1), gone = left(s) - more;
-        F.push({ s: s + 1, hold: s ? 2.6 : 4, cap: t(`The answer is **${yes ? "yes" : "no"}**, because the ${cards[x]} is ${yes ? "smaller" : "larger"} than the ${cards[y]}. `, `${cards[x]} on ${yes ? "pienempi" : "suurempi"} kuin ${cards[y]}, joten vastaus on **${yes ? "kyllä" : "ei"}**. `) + (more > 1 ? t(`This leaves us with ${more} possible orders.`, `Mahdollisia järjestyksiä on vielä ${more}, ja ${gone} karsiutui pois.`) : t("This leaves us with a single order.", "Jäljellä on vain yksi järjestys.")) });
+        F.push({ s: s + 1, hold: s ? 2.6 : 4, cap: t(`The answer is **${yes ? "yes" : "no"}** (${cards[x]} ${yes ? "<" : ">"} ${cards[y]}), `, `${cards[x]} on ${yes ? "pienempi" : "suurempi"} kuin ${cards[y]}, joten vastaus on **${yes ? "kyllä" : "ei"}**. `) + (more > 1 ? t(`narrowing the candidates to ${more} permutations.`, `Mahdollisia järjestyksiä on vielä ${more}, ja ${gone} karsiutui pois.`) : t("uniquely identifying the permutation.", "Jäljellä on vain yksi järjestys.")) });
       });
       const k = now.asked.length;
-      F.push({ s: 3, end: true, cap: k === 2 ? t("This time, **2 comparisons** were enough. But two answers can only tell four cases apart. With six orders, some of them need a third comparison.", "Tällä kertaa **2 vertailua** riitti. Kahdella vastauksella on kuitenkin vain neljä eri tulosta, ja järjestyksiä on kuusi. Siksi osa järjestyksistä vaatii kolmannen vertailun.")
-        : t("This order took **3 comparisons**. Two would never be enough for all of them, since two answers can only tell four cases apart.", "Jokaisella järjestyksellä on oma lehtensä, ja tähän päästiin **3 vertailulla**. Kaksi ei riitä kaikille, koska kahdella vastauksella on vain neljä eri tulosta.") });
+      F.push({ s: 3, end: true, cap: k === 2 ? t("This permutation took only **2 comparisons**, but two binary answers distinguish at most 4 leaves — with 6 permutations, some paths must take a third comparison.", "Tällä kertaa **2 vertailua** riitti. Kahdella vastauksella on kuitenkin vain neljä eri tulosta, ja järjestyksiä on kuusi. Siksi osa järjestyksistä vaatii kolmannen vertailun.")
+        : t("This permutation required **3 comparisons** — unavoidable in the worst case because two binary answers distinguish at most 4 of the 6 permutations.", "Jokaisella järjestyksellä on oma lehtensä, ja tähän päästiin **3 vertailulla**. Kaksi ei riitä kaikille, koska kahdella vastauksella on vain neljä eri tulosta.") });
       return F;
     }
 
     function drawTree(f, instant) {
       const now = ORDERS.find((q) => same(q.cards, cards)), L = [], s = Math.min(f.s, now.path.length), path = now.path.slice(0, s), alive = ORDERS.filter((q) => q.path.startsWith(path)), hot = f.ask || [];
       L.push({ k: "ct", t: "text", x: 24, y: 22, s: t("comparisons", "vertailuja"), a: "start", f: 13 }, { k: "cn", t: "text", x: 24, y: 48, s, a: "start", f: 26, c: "is-num" });
-      L.push({ k: "ot", t: "text", x: W - 24, y: 22, s: t("possible orders", "mahdollisia järjestyksiä"), a: "end", f: 13 }, { k: "on", t: "text", x: W - 24, y: 48, s: alive.length, a: "end", f: 26, c: `is-num ${alive.length === 1 ? "is-ok" : ""}` });
+      L.push({ k: "ot", t: "text", x: W - 24, y: 22, s: t("possible permutations", "mahdollisia järjestyksiä"), a: "end", f: 13 }, { k: "on", t: "text", x: W - 24, y: 48, s: alive.length, a: "end", f: 26, c: `is-num ${alive.length === 1 ? "is-ok" : ""}` });
       for (const [key, q] of NODES) {
         if (!key) continue;
         const up = NODES.get(key.slice(0, -1)), side = q.x < up.x ? -1 : 1, on = path.startsWith(key), last = on && key === path, yes = key.endsWith("0");
@@ -663,14 +663,14 @@ while i < greater:  §while
         const at = q.path.slice(0, f.s), node = NODES.get(at), leaf = !node.who, ok = q.path.startsWith(path), size = leaf ? 27 : 15, step = leaf ? 29 : 16.4, at0 = node.own.indexOf(q);
         const x = leaf ? node.x : node.x + (at0 - (node.own.length - 1) / 2) * 54, y = leaf ? node.y + 2 : node.y + 28;
         q.cards.forEach((v, j) => L.push({ k: `o${i}-${j}`, t: "cell", x: x + (j - 1) * step, y, w: size, h: size, r: leaf ? 7 : 4, s: v, f: leaf ? 14.5 : 11, ...(ok ? { v: (v - 1) / 2 } : { c: "is-c7" }), g: ok && leaf ? 0.12 : 0, z: ok ? 0.3 : 0.05, o: ok ? 1 : 0.5, delay: 0.03 * at0 }));
-        if (leaf) L.push({ k: `F${i}`, t: "area", x: x - 50, y: y - 20, w: 100, h: 40, r: 12, c: "is-soft is-pick", o: 0.01, say: t(`the order ${q.cards.join(", ")}`, `järjestys ${q.cards.join(", ")}`) });
+        if (leaf) L.push({ k: `F${i}`, t: "area", x: x - 50, y: y - 20, w: 100, h: 40, r: 12, c: "is-soft is-pick", o: 0.01, say: t(`order ${q.cards.join(", ")}`, `järjestys ${q.cards.join(", ")}`) });
       });
       // The cards. The two that are compared are lifted, and an arc connects them.
       if (hot.length) { const [x1, x2] = hot.map(cardX); L.push({ k: "arc", t: "line", x: x1, y: 65, x2, y2: 65, q: [(x1 + x2) / 2, 65 + 0.1 * Math.abs(x2 - x1)], c: "is-cur is-bold" }); }
       cards.forEach((v, i) => {
         const on = hot.includes(i);
         L.push({ k: `n${i}`, t: "text", x: cardX(i), y: 9, s: NAMES[i], f: 14.5, c: `is-code${on ? " is-cur" : ""}` });
-        L.push({ k: `card${v}`, t: "cell", x: held && held.v === v ? held.x : cardX(i), y: on ? 39 : 42, w: 62, h: 42, r: 10, v: (v - 1) / 2, s: v, f: 21, c: "is-grab", g: on || (held && held.v === v) ? 0.3 : 0.05, z: on || (held && held.v === v) ? 0.9 : 0.4, say: t(`card ${NAMES[i]}, the number ${v}`, `kortti ${NAMES[i]}, luku ${v}`) });
+        L.push({ k: `card${v}`, t: "cell", x: held && held.v === v ? held.x : cardX(i), y: on ? 39 : 42, w: 62, h: 42, r: 10, v: (v - 1) / 2, s: v, f: 21, c: "is-grab", g: on || (held && held.v === v) ? 0.3 : 0.05, z: on || (held && held.v === v) ? 0.9 : 0.4, say: t(`card ${NAMES[i]}, value ${v}`, `kortti ${NAMES[i]}, luku ${v}`) });
       });
       board.draw(L, instant);
       board.follow(f.ask || !f.s ? ROOT : NODES.get(path).x, instant);
@@ -727,15 +727,15 @@ while i < greater:  §while
       }
       return known[key];
     };
-    const SERIES = [["limit", t("the limit log₂(n!)", "raja log₂(n!)"), "is-bad"], ["merge", t("merge sort", "lomitusjärjestäminen"), "is-c1"], ["nlogn", "n log₂ n", "is-c7 is-dash"], ["quick", t("quicksort", "pikajärjestäminen"), "is-c0"], ["insertion", t("insertion sort", "lisäysjärjestäminen"), "is-c3"]];
+    const SERIES = [["limit", t("lower bound log₂(n!)", "raja log₂(n!)"), "is-bad"], ["merge", t("merge sort", "lomitusjärjestäminen"), "is-c1"], ["nlogn", "n log₂ n", "is-c7 is-dash"], ["quick", t("quicksort", "pikajärjestäminen"), "is-c0"], ["insertion", t("insertion sort", "lisäysjärjestäminen"), "is-c3"]];
     const PLOT = { x: 66, y: 34, w: 570, h: 262, top: 20000 };
 
     function chartFilm() {
       return [
-        { shown: ["limit"], hold: 7, cap: t("A list with n elements has n! orders. With bad luck, a comparison rules out only half of them. A sort that compares therefore needs at least **log₂(n!)** comparisons in the worst case.", "Listalla, jossa on n alkiota, on n! järjestystä. Huonolla onnella vertailu karsii niistä vain puolet, joten pahimmassa tapauksessa jokainen vertaileva järjestäminen tarvitsee vähintään **log₂(n!)** vertailua.") },
-        { shown: ["limit", "nlogn"], hold: 6, cap: t("The dashed line is n log₂ n. Since the limit grows at the same rate, no sort that only compares can work in O(n) time.", "Katkoviiva on n log₂ n. Raja kasvaa samaa vauhtia, joten mikään vain vertaileva järjestäminen ei toimi ajassa O(n).") },
-        { shown: ["limit", "nlogn", "merge"], hold: 6, cap: t("Merge sort comes very close to this limit. Its curve shows the average number of comparisons for random lists.", "Lomitusjärjestäminen pääsee hyvin lähelle rajaa. Käyrä näyttää, montako vertailua se tarvitsi satunnaisille listoille keskimäärin.") },
-        { shown: ["limit", "nlogn", "merge", "quick"], hold: 6, cap: t("Our quicksort compares every element that isn't smaller than the pivot **twice**, with `<` and with `>`. Since its parts aren't exact halves either, it needs about twice as many comparisons as merge sort.", "Pikajärjestäminen vertaa jakoalkioon **kahdesti** jokaista alkiota, joka ei ole sitä pienempi, ensin merkillä `<` ja sitten merkillä `>`. Osat eivät myöskään ole tarkkoja puoliskoja, joten vertailuja on noin kaksi kertaa niin paljon kuin lomitusjärjestämisessä.") },
+        { shown: ["limit"], hold: 7, cap: t("An n-element list has n! permutations. Because each comparison at best halves the remaining candidates, any comparison sort requires at least **⌈log₂(n!)⌉** comparisons in the worst case.", "Listalla, jossa on n alkiota, on n! järjestystä. Huonolla onnella vertailu karsii niistä vain puolet, joten pahimmassa tapauksessa jokainen vertaileva järjestäminen tarvitsee vähintään **log₂(n!)** vertailua.") },
+        { shown: ["limit", "nlogn"], hold: 6, cap: t("The dashed curve plots n log₂ n. By Stirling's approximation, log₂(n!) grows asymptotically as Θ(n log n), ruling out O(n) comparison sorting.", "Katkoviiva on n log₂ n. Raja kasvaa samaa vauhtia, joten mikään vain vertaileva järjestäminen ei toimi ajassa O(n).") },
+        { shown: ["limit", "nlogn", "merge"], hold: 6, cap: t("Merge sort hugs the lower bound closely; the curve shows its average comparison count on random inputs.", "Lomitusjärjestäminen pääsee hyvin lähelle rajaa. Käyrä näyttää, montako vertailua se tarvitsi satunnaisille listoille keskimäärin.") },
+        { shown: ["limit", "nlogn", "merge", "quick"], hold: 6, cap: t("Our three-way quicksort compares keys ≥ pivot **twice** (`<` and `>`), and random splits are less balanced than exact halves — roughly doubling its comparison count relative to merge sort.", "Pikajärjestäminen vertaa jakoalkioon **kahdesti** jokaista alkiota, joka ei ole sitä pienempi, ensin merkillä `<` ja sitten merkillä `>`. Osat eivät myöskään ole tarkkoja puoliskoja, joten vertailuja on noin kaksi kertaa niin paljon kuin lomitusjärjestämisessä.") },
         { shown: SERIES.map(([key]) => key), end: true },
       ];
     }
@@ -748,7 +748,7 @@ while i < greater:  §while
       };
       const limit = line("limit");
       L.push(...axes.shapes, { k: "under", t: "path", d: `M${limit.map(([px, py]) => `${px.toFixed(1)} ${py.toFixed(1)}`).join("L")}L${x + w} ${y + h}Z`, c: "is-fill is-bad" });
-      L.push({ k: "undert", t: "text", x: x + w * (Math.abs(n - 790) < 120 ? 0.56 : 0.79), y: y + h - 32, s: t("out of reach", "tänne ei pääse"), f: 13, c: "is-bad" });
+      L.push({ k: "undert", t: "text", x: x + w * (Math.abs(n - 790) < 120 ? 0.56 : 0.79), y: y + h - 32, s: t("unreachable", "tänne ei pääse"), f: 13, c: "is-bad" });
       SERIES.forEach(([key, name, c], i) => {
         if (!f.shown.includes(key)) return;
         const value = counts(key)[at], ty = 52 + 51 * i;
@@ -760,7 +760,7 @@ while i < greater:  §while
       board.draw(L, instant);
       board.follow(f.end ? W : 300, instant);
       const [limitN, mergeN, insertionN] = f.end ? ["limit", "merge", "insertion"].map((key) => counts(key)[at]) : [];
-      ui.setCaption(f.cap || t(`For ${comma(n)} elements, the limit is at **${comma(Math.ceil(limitN))}** comparisons. On average, merge sort needed only ${fixed(100 * (mergeN / Math.ceil(limitN) - 1), 1)} % more than that, whereas insertion sort needed ${comma(insertionN)} in all.`, `Kun alkioita on ${comma(n)}, jokainen vertaileva järjestäminen tarvitsee pahimmassa tapauksessa vähintään **${comma(Math.ceil(limitN))}** vertailua. Lomitusjärjestäminen tarvitsi keskimäärin ${comma(mergeN)} eli vain ${fixed(100 * (mergeN / Math.ceil(limitN) - 1), 1)} % enemmän, ja lisäysjärjestäminen ${comma(insertionN)}.`));
+      ui.setCaption(f.cap || t(`For ${comma(n)} elements, the information-theoretic lower bound is **${comma(Math.ceil(limitN))}** comparisons. Merge sort averages just ${fixed(100 * (mergeN / Math.ceil(limitN) - 1), 1)}% above it, whereas insertion sort takes ${comma(insertionN)}.`, `Kun alkioita on ${comma(n)}, jokainen vertaileva järjestäminen tarvitsee pahimmassa tapauksessa vähintään **${comma(Math.ceil(limitN))}** vertailua. Lomitusjärjestäminen tarvitsi keskimäärin ${comma(mergeN)} eli vain ${fixed(100 * (mergeN / Math.ceil(limitN) - 1), 1)} % enemmän, ja lisäysjärjestäminen ${comma(insertionN)}.`));
     }
 
     /* ---- both */
@@ -768,7 +768,7 @@ while i < greater:  §while
     player = film(fig, frames(), 900, (f, instant) => (view === "tree" ? drawTree : drawChart)(f, instant));
     const T = tools(ui), only = () => { shuffler.hidden = view !== "tree"; slider.input.parentNode.hidden = view === "tree"; };
     T.toggle("", [["tree", t("Three cards", "Kolme korttia")], ["chart", t("Longer lists", "Pidemmät listat")]], "tree", (key) => { view = key; held = null; only(); replay(player, frames()); });
-    shuffler = T.button(t("Shuffle the cards", "Sekoita kortit"), () => { const old = cards; while (same(old, cards)) cards = shuffle([1, 2, 3], rng(seed++)); replay(player, frames()); }, "is-primary");
+    shuffler = T.button(t("Shuffle cards", "Sekoita kortit"), () => { const old = cards; while (same(old, cards)) cards = shuffle([1, 2, 3], rng(seed++)); replay(player, frames()); }, "is-primary");
     const pickN = (value) => { n = 20 * Math.max(1, Math.min(50, Math.round(value / 20))); slider.set(n); if (view === "tree") return; player.touched = true; player.pause(); if (player.i < player.frames.length - 1) player.go(player.frames.length - 1); else drawChart(player.frames[player.i], false); };
     slider = T.slider(t("Length n", "Pituus n"), { min: 20, max: 1000, step: 20, value: 1000, format: comma }, pickN);
     only();
@@ -790,7 +790,7 @@ while i < greater:  §while
      have their own colours, and each step halves the open part between them. In a long list, one column stands for many
      elements, and the picture zooms into the open part until each element has its own column. */
   V.register("binary-search", (fig) => {
-    const ui = V.frame(fig, { title: t("The first number that is at least x", "Missä on ensimmäinen luku, joka on vähintään x?"), split: true });
+    const ui = V.frame(fig, { title: t("Lower-bound binary search: first element ≥ x", "Missä on ensimmäinen luku, joka on vähintään x?"), split: true });
     const W = 840, board = new Board(ui, W, 286, { min: 620 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: `
@@ -833,25 +833,25 @@ return low  §return`,
         view = size === VIEW ? [Math.round(from), Math.round(from) + size] : [from, from + size];
       };
       const add = (f) => F.push({ low, high, view, was: F.length ? F[F.length - 1].view : view, steps, ...f }), group = strideOf(view);
-      add({ lines: ["start"], hold: 7, cap: long ? t(`This list has **${comma(n)} elements**, so each column stands for ${comma(group)} of them. We're looking for the first element that reaches the dashed line at x.`, `Listassa on **${comma(n)} alkiota**, joten yksi pylväs vastaa ${comma(group)} alkiota. Katkoviiva näyttää luvun x, ja etsimme ensimmäistä alkiota, joka yltää siihen.`)
-        : t(`In a sorted list, the columns rise from left to right. We're looking for the first one that reaches the dashed line at x = ${X}.`, `Lista on järjestyksessä, joten pylväät nousevat. Katkoviiva näyttää luvun x = ${X}, ja etsimme ensimmäistä pylvästä, joka yltää siihen.`) });
+      add({ lines: ["start"], hold: 7, cap: long ? t(`This sorted array holds **${comma(n)} elements** (each bar aggregates ${comma(group)}). We seek the first element reaching the dashed threshold x.`, `Listassa on **${comma(n)} alkiota**, joten yksi pylväs vastaa ${comma(group)} alkiota. Katkoviiva näyttää luvun x, ja etsimme ensimmäistä alkiota, joka yltää siihen.`)
+        : t(`In a sorted array, values rise monotonically. We seek the first element at or above the dashed line x = ${X}.`, `Lista on järjestyksessä, joten pylväät nousevat. Katkoviiva näyttää luvun x = ${X}, ja etsimme ensimmäistä pylvästä, joka yltää siihen.`) });
       while (low < high) {
         const middle = low + ((high - low) >> 1), v = numbers[middle], less = v < x, slow = !long || steps < 2, left = high - low, V_ = comma(v), kind = less ? "less" : v === x && !long ? "same" : "high", first = !seen[kind];
         steps += 1; seen[kind] = true;
-        add({ middle, lines: slow ? ["middle"] : ["middle", less ? "less" : "high"], hold: slow ? (first ? 6.5 : 3.4) : 1.6, cap: !slow ? t("The picture zooms in on the part that is left, which gets half as long with every step.", "Kuva tarkentuu jäljellä olevaan osaan, joka lyhenee joka askeleella puoleen.")
-          : (left === 1 && steps > 1 ? t(`The last element is ${V_}. `, `Viimeinen alkio on ${V_}. `) : t(`The element in the middle is ${V_}. `, `Keskimmäinen alkio on ${V_}. `)) + (kind === "same" ? (first ? t("It's equal to x, but there might be another one before it, so the search goes on.", "Se on yhtä suuri kuin x, mutta sen edellä voi olla toinen samanlainen, joten hakua pitää jatkaa.") : t("It's equal to x.", "Se on yhtä suuri kuin x."))
-            : less ? (first ? t("It's smaller than x, and so is everything to its left.", "Se on pienempi kuin x, joten myös kaikki sen vasemmalla puolella olevat alkiot ovat liian pieniä.") : t("It's smaller than x.", "Se on pienempi kuin x."))
-              : first ? t("It's at least x, and so is everything to its right.", "Se on vähintään x, joten myös kaikki sen oikealla puolella olevat alkiot ovat vähintään x.") : t("It's at least x.", "Se on vähintään x.")) });
+        add({ middle, lines: slow ? ["middle"] : ["middle", less ? "less" : "high"], hold: slow ? (first ? 6.5 : 3.4) : 1.6, cap: !slow ? t("The view zooms into the active interval `[low, high)`, which halves at every iteration.", "Kuva tarkentuu jäljellä olevaan osaan, joka lyhenee joka askeleella puoleen.")
+          : (left === 1 && steps > 1 ? t(`The final candidate is ${V_}. `, `Viimeinen alkio on ${V_}. `) : t(`Probing the midpoint gives ${V_}. `, `Keskimmäinen alkio on ${V_}. `)) + (kind === "same" ? (first ? t("It equals x, yet an earlier copy could precede it, so we keep searching left.", "Se on yhtä suuri kuin x, mutta sen edellä voi olla toinen samanlainen, joten hakua pitää jatkaa.") : t("It equals x.", "Se on yhtä suuri kuin x."))
+            : less ? (first ? t("It is strictly less than x, ruling out it and everything to its left.", "Se on pienempi kuin x, joten myös kaikki sen vasemmalla puolella olevat alkiot ovat liian pieniä.") : t("It is smaller than x.", "Se on pienempi kuin x."))
+              : first ? t("It is at least x, so the answer cannot lie to its right.", "Se on vähintään x, joten myös kaikki sen oikealla puolella olevat alkiot ovat vähintään x.") : t("It is at least x.", "Se on vähintään x.")) });
         if (less) low = middle + 1; else high = middle;
         zoom();
         const rest = high - low, rests = rest === 0 ? t("no element is left", "yhtään alkiota ei ole enää jäljellä") : rest === 1 ? t("one element is left", "jäljellä on yksi alkio") : t(`${comma(rest)} elements are left`, `jäljellä on ${comma(rest)} alkiota`);
-        if (slow) add({ lines: [less ? "less" : "high"], hold: first ? 6 : 3.4, cap: (less ? t("We can move `low` to `middle + 1`", "Siksi `low` siirtyy kohtaan `middle + 1`") : t("We can move `high` to `middle`", "Siksi `high` siirtyy kohtaan `middle`")) + (long ? t(`. This single comparison has ruled out ${comma(left - rest)} elements.`, `. Yksi vertailu karsi ${comma(left - rest)} alkiota.`)
-          : !first || kind === "same" ? t(`, and ${rests}.`, `, ja ${rests}.`) : less ? t(`. Everything before \`low\` is smaller than x, and ${rests}.`, `. Kaikki alkiot ennen kohtaa \`low\` ovat pienempiä kuin x, ja ${rests}.`) : t(`. Everything from \`high\` on is at least x, and ${rests}.`, `. Kaikki alkiot kohdasta \`high\` alkaen ovat vähintään x, ja ${rests}.`)) });
+        if (slow) add({ lines: [less ? "less" : "high"], hold: first ? 6 : 3.4, cap: (less ? t("We advance `low` to `middle + 1`", "Siksi `low` siirtyy kohtaan `middle + 1`") : t("We tighten `high` to `middle`", "Siksi `high` siirtyy kohtaan `middle`")) + (long ? t(`, eliminating ${comma(left - rest)} elements in one comparison.`, `. Yksi vertailu karsi ${comma(left - rest)} alkiota.`)
+          : !first || kind === "same" ? t(`; ${rests}.`, `, ja ${rests}.`) : less ? t(`; every element before \`low\` is < x, and ${rests}.`, `. Kaikki alkiot ennen kohtaa \`low\` ovat pienempiä kuin x, ja ${rests}.`) : t(`; every element from \`high\` onward is ≥ x, and ${rests}.`, `. Kaikki alkiot kohdasta \`high\` alkaen ovat vähintään x, ja ${rests}.`)) });
       }
       const S = plural(steps, t("step", "askel"), t("steps", "askelta"));
-      add({ end: true, lines: ["return"], cap: low === n ? t(`After **${S}**, \`low\` and \`high\` have met at **${comma(n)}**, the length of the list. This means that all elements are smaller than ${X}.`, `Kun haku on tehnyt **${S}**, \`low\` ja \`high\` ovat samassa kohdassa **${comma(n)}**. Se on listan pituus, joten kaikki alkiot ovat pienempiä kuin ${X}.`)
-        : long ? t(`After **${S}**, \`low\` and \`high\` have met at index **${comma(low)}**. The search has looked at only ${steps} of the ${comma(n)} elements.`, `Kun haku on tehnyt **${S}**, \`low\` ja \`high\` ovat samassa kohdassa **${comma(low)}**. Haku katsoi vain ${steps} alkiota, vaikka listassa on ${comma(n)} alkiota.`)
-          : t(`After **${S}**, \`low\` and \`high\` have met at index **${low}**. There we find the first element that is at least ${X}.`, `Kun haku on tehnyt **${S}**, \`low\` ja \`high\` ovat samassa kohdassa **${low}**. Siinä on ensimmäinen alkio, joka on vähintään ${X}.`) });
+      add({ end: true, lines: ["return"], cap: low === n ? t(`After **${S}**, \`low\` and \`high\` meet at **${comma(n)}** (past the end), meaning every element is strictly less than ${X}.`, `Kun haku on tehnyt **${S}**, \`low\` ja \`high\` ovat samassa kohdassa **${comma(n)}**. Se on listan pituus, joten kaikki alkiot ovat pienempiä kuin ${X}.`)
+        : long ? t(`After **${S}**, \`low\` and \`high\` converge at index **${comma(low)}**, inspecting just ${steps} of ${comma(n)} elements.`, `Kun haku on tehnyt **${S}**, \`low\` ja \`high\` ovat samassa kohdassa **${comma(low)}**. Haku katsoi vain ${steps} alkiota, vaikka listassa on ${comma(n)} alkiota.`)
+          : t(`After **${S}**, \`low\` and \`high\` converge at index **${low}** — the first element ≥ ${X}.`, `Kun haku on tehnyt **${S}**, \`low\` ja \`high\` ovat samassa kohdassa **${low}**. Siinä on ensimmäinen alkio, joka on vähintään ${X}.`) });
       return F;
     }
     // One column for 1, 2, 4, 8 … elements, so that there are never more than 64 columns.
@@ -871,12 +871,12 @@ return low  §return`,
         const M = (i) => LEFT + (WIDE * i) / (n + 1), parts = [["l", 0, low, "is-c5"], ["o", low, high, ""], ["h", high, n, "is-c0"]];
         for (const [k, a, b, c] of parts) if (b > a) L.push({ k: `m${k}`, t: "area", x: M(a), y: 5, w: Math.max(2, M(b) - M(a) - 1), h: 10, r: 3, c: c ? `${c} bd-solid` : "" });
         for (const [k, i, side] of [["0", now.from, LEFT], ["1", now.to, LEFT + WIDE]]) L.push({ k: `z${k}`, t: "line", x: M(i), y: 18, x2: side, y2: 42, c: "is-hair" });
-        L.push({ k: "whole", t: "text", x: LEFT + WIDE + 12, y: 10, s: t("the whole list", "koko lista"), a: "start", f: 12 });
+        L.push({ k: "whole", t: "text", x: LEFT + WIDE + 12, y: 10, s: t("full array", "koko lista"), a: "start", f: 12 });
       }
       L.push({ k: "base", t: "line", x: LEFT, y: BASE + 1, x2: LEFT + WIDE, y2: BASE + 1, c: "is-axis" }, { k: "x", t: "line", x: LEFT - 6, y: lineY, x2: 727, y2: lineY, c: "is-c6 is-dash" });
       const column = (i, { x: cx, w }, o, more) => {
         const c = (Math.max(i, now.from) + Math.min(i + stride, n) - 1) / 2, zone = c < low ? "is-c5" : c >= high ? "is-c0" : "", lit = middle != null && middle >= i && middle < i + stride, found = end && low < n && low >= i && low < i + stride, h = tall(numbers[lit ? middle : i]);
-        L.push({ k: `e${i}`, t: "cell", x: cx, y: BASE - h / 2, w, h, r: Math.min(6, w / 3), s: small ? numbers[i] : "", f: 11, c: `is-pick ${found ? "is-ok" : lit ? "is-cur" : zone}${found || lit || zone ? " is-f" : ""}`, g: found || lit ? 0.3 : 0, z: found || lit ? 0.8 : zone ? 0.08 : 0.25, o: o != null ? o : zone && !end && !lit ? 0.5 : 1, say: t(`the element ${numbers[i]}`, `alkio ${numbers[i]}`), ...more });
+        L.push({ k: `e${i}`, t: "cell", x: cx, y: BASE - h / 2, w, h, r: Math.min(6, w / 3), s: small ? numbers[i] : "", f: 11, c: `is-pick ${found ? "is-ok" : lit ? "is-cur" : zone}${found || lit || zone ? " is-f" : ""}`, g: found || lit ? 0.3 : 0, z: found || lit ? 0.8 : zone ? 0.08 : 0.25, o: o != null ? o : zone && !end && !lit ? 0.5 : 1, say: t(`element ${numbers[i]}`, `alkio ${numbers[i]}`), ...more });
       };
       for (let i = Math.floor(now.from / stride) * stride; i < Math.min(n, now.to); i += stride) {
         const here = slot(now, i), old = i - (i % was.stride), from = slot(was, old), h = was.tall(numbers[old]);
@@ -944,7 +944,7 @@ return low  §return`,
      comparison, so the area of a block is its work. Heapsort and insertion sort get blocks with the area of their
      comparisons too. For the bad list without a counter, the picture has to shrink until 992 rows fit into it. */
   V.register("introsort", (fig) => {
-    const ui = V.frame(fig, { title: t("The levels of an introsort", "Mitä introsort tekee huonolle listalle?") });
+    const ui = V.frame(fig, { title: t("How introsort defends against worst-case pivots", "Mitä introsort tekee huonolle listalle?") });
     const N = 2000, LIMIT = 2 * Math.floor(Math.log2(N)), W = 860, board = new Board(ui, W, 350, { min: 640 }), show = facts(ui.stage);
     const LEFT = 74, SCALE = 774 / N, TOP = 28, DEEP = 315, PITCH = 15;
     let kind = "random", counter = true, run = null, player = null;
@@ -1034,20 +1034,20 @@ return low  §return`,
         for (; done < (f.zero || f.small ? levels : shown - 1); done++) for (const q of rows[done]) if (q.kind === "part") work += q.count;
         F.push({ rows: shown, count: work, pitch: Math.min(PITCH, DEEP / Math.max(shown, f.end ? all : f.heap ? end : 0)), at: end, ...f });
       };
-      const BEGIN = bad ? t("This list was built against this very sort: every pivot is one of the smallest elements in its part.", "Tämä lista on rakennettu juuri tätä algoritmia varten niin, että jokainen jakoalkio on osansa pienimpiä alkioita.") : t("The first bar is the whole list with its 2,000 elements.", "Ensimmäinen palkki on koko lista, jossa on 2 000 alkiota.");
-      add(1, { hold: 6, cap: `${BEGIN} ${counter ? t(`Introsort begins as a quicksort, with a counter that allows **${LIMIT} levels**.`, `Introsort alkaa pikajärjestämisenä, ja sen laskuri sallii **${LIMIT} tasoa**.`) : t("This time, there's no counter.", "Tässä algoritmilla ei ole laskuria.")}` });
-      add(2, { hold: 6, cap: bad ? t(`The first pivot cuts off only two elements. The next row still has ${comma(first[0])} of them, almost as many as the first one.`, `Ensimmäinen jakoalkio erottaa listasta vain kaksi alkiota. Seuraavalla rivillä on siis ${comma(first[0])} alkiota, ja se on melkein yhtä pitkä kuin ensimmäinen.`)
-        : (kind === "random" ? t("The pivot divides the list into two parts, which form the next row.", "Jakoalkio jakaa listan kahteen osaan, ja ne ovat seuraava rivi.") : t("The element in the middle of this list is the median, so the first cut is in the middle as well.", "Tämän listan keskimmäinen alkio on mediaani, joten myös ensimmäinen jako osuu keskelle.")) + (counter ? t(" The counter goes down by 1.", " Laskuri pienenee yhdellä.") : "") });
-      if (!bad) for (let r = 3; r <= levels; r++) add(r, { hold: r === 3 ? 3 : 1.2, cap: t("The parts get shorter from row to row. Once a part has at most 16 elements, the quicksort no longer divides it, and we only draw a small mark.", "Osat lyhenevät rivi riviltä. Osa, jossa on enintään 16 alkiota, on kuvassa vain pieni merkki, koska pikajärjestäminen ei enää jaa sitä.") });
-      else for (const r of counter ? [3, 4, 5, 7, 9, 11, 13, 15, 17, 19] : [3, 5, 10, 20, 35, 60, 100, 170, 280, 450, 700]) add(r, { hold: 1.2, cap: counter ? t("It goes on like this, with every row only two elements shorter than the one above it.", "Sama jatkuu, ja jokainen rivi on vain kaksi alkiota edellistä lyhyempi.") : t("There's nothing to stop the quicksort, although every row is only two elements shorter than the one above it.", "Mikään ei pysäytä pikajärjestämistä, ja jokainen rivi on vain kaksi alkiota edellistä lyhyempi.") });
+      const BEGIN = bad ? t("This adversarial input targets median-of-three pivot selection so every pivot lands near the minimum of its subarray.", "Tämä lista on rakennettu juuri tätä algoritmia varten niin, että jokainen jakoalkio on osansa pienimpiä alkioita.") : t("The top bar represents the full 2,000-element array.", "Ensimmäinen palkki on koko lista, jossa on 2 000 alkiota.");
+      add(1, { hold: 6, cap: `${BEGIN} ${counter ? t(`Introsort starts as quicksort with a depth budget of **${LIMIT} levels**.`, `Introsort alkaa pikajärjestämisenä, ja sen laskuri sallii **${LIMIT} tasoa**.`) : t("With the depth guard disabled, plain quicksort runs unchecked.", "Tässä algoritmilla ei ole laskuria.")}` });
+      add(2, { hold: 6, cap: bad ? t(`The first pivot peels off only two elements, leaving ${comma(first[0])} elements on the next level.`, `Ensimmäinen jakoalkio erottaa listasta vain kaksi alkiota. Seuraavalla rivillä on siis ${comma(first[0])} alkiota, ja se on melkein yhtä pitkä kuin ensimmäinen.`)
+        : (kind === "random" ? t("The pivot splits the array into two subarrays on the next level.", "Jakoalkio jakaa listan kahteen osaan, ja ne ovat seuraava rivi.") : t("Median-of-three selects the exact middle element, halving the array cleanly.", "Tämän listan keskimmäinen alkio on mediaani, joten myös ensimmäinen jako osuu keskelle.")) + (counter ? t(" The depth budget decrements by 1.", " Laskuri pienenee yhdellä.") : "") });
+      if (!bad) for (let r = 3; r <= levels; r++) add(r, { hold: r === 3 ? 3 : 1.2, cap: t("Subarrays shrink level by level; once a block holds at most 16 elements, quicksort stops recursing and leaves it for final insertion sort.", "Osat lyhenevät rivi riviltä. Osa, jossa on enintään 16 alkiota, on kuvassa vain pieni merkki, koska pikajärjestäminen ei enää jaa sitä.") });
+      else for (const r of counter ? [3, 4, 5, 7, 9, 11, 13, 15, 17, 19] : [3, 5, 10, 20, 35, 60, 100, 170, 280, 450, 700]) add(r, { hold: 1.2, cap: counter ? t("Each level shaves off just two elements, burning through the depth budget rapidly.", "Sama jatkuu, ja jokainen rivi on vain kaksi alkiota edellistä lyhyempi.") : t("With no depth limit, quicksort keeps peeling off two elements per level towards quadratic time.", "Mikään ei pysäytä pikajärjestämistä, ja jokainen rivi on vain kaksi alkiota edellistä lyhyempi.") });
       if (heap) {
         const rest = comma(heap.last - heap.first);
-        add(levels, { hold: 6, zero: true, cap: t(`After **${levels} levels**, the counter is at 0. With ${rest} elements left in a single part, something has clearly gone wrong.`, `Kun tasoja on **${levels}**, laskuri on nollassa. Yhdessä osassa on vielä ${rest} alkiota, joten jokin on mennyt pieleen.`) });
-        add(levels, { hold: 6, zero: true, heap: true, count: work + heap.count, cap: t("Now **heapsort** takes over the rest. It's a little slower than a good quicksort, but it never needs more than O(n log n) time.", "Nyt loput hoitaa **kekojärjestäminen**. Se on hieman hitaampi kuin hyvin toimiva pikajärjestäminen, mutta se vie jokaisella listalla ajan O(n log n).") });
-      } else if (!bad) add(levels, { hold: 6, small: true, cap: (kind === "opposite" ? t(`All of the cuts were in the middle. After **${levels} levels**, no part has more than 16 elements.`, `Kaikki jaot osuivat keskelle, joten jo **${levels} tason** jälkeen missään osassa ei ole yli 16 alkiota.`) : t(`After **${levels} levels**, no part has more than 16 elements.`, `Kun tasoja on **${levels}**, missään osassa ei ole enää yli 16 alkiota.`)) + (counter ? t(` The counter is still at ${LIMIT - levels}, so there's no need for heapsort.`, ` Laskuri on vielä luvussa ${LIMIT - levels}, joten kekojärjestämistä ei tarvita.`) : t(" For this list, the counter makes no difference.", " Tällä listalla laskurilla ei ole merkitystä.")) });
-      add(levels, { end: true, zero: !!heap, heap: !!heap, small: true, count, cap: !bad ? t(`At the end, insertion sort goes over the whole list once. The area of each block shows its comparisons, **${comma(count)}** in all.`, `Lopuksi lisäysjärjestäminen käy koko listan läpi kerran. Kunkin alueen pinta-ala vastaa sen vertailuja, ja yhteensä niitä oli **${comma(count)}**.`)
-        : heap ? t(`At the end, insertion sort goes over the whole list once. The area of each block shows its comparisons. There were about **${fixed(count / sorted("random", true).count, 1)} times** as many as for the random list.`, `Lopuksi lisäysjärjestäminen käy listan läpi kerran. Kunkin alueen pinta-ala vastaa sen vertailuja. Yhteensä niitä oli **${comma(count)}**, noin ${fixed(count / sorted("random", true).count, 1)} kertaa niin paljon kuin satunnaisella listalla.`)
-          : t(`After **${levels} levels**, the list is in order. This took **${comma(count)} comparisons**, or about n²/4. With the counter, the green strip at the top would have been enough.`, `Lista on järjestyksessä, kun tasoja on **${levels}**. Vertailuja tarvittiin **${comma(count)}** eli noin n²/4. Laskurin kanssa työtä on vain yläreunan vihreän kaistaleen verran.`) });
+        add(levels, { hold: 6, zero: true, cap: t(`After **${levels} levels**, the depth budget hits 0 with ${rest} elements still unpartitioned — a clear sign of pivot pathology.`, `Kun tasoja on **${levels}**, laskuri on nollassa. Yhdessä osassa on vielä ${rest} alkiota, joten jokin on mennyt pieleen.`) });
+        add(levels, { hold: 6, zero: true, heap: true, count: work + heap.count, cap: t("**Heapsort** takes over the remaining subarray: slightly higher constant factor than balanced quicksort, but strictly O(n log n) in the worst case.", "Nyt loput hoitaa **kekojärjestäminen**. Se on hieman hitaampi kuin hyvin toimiva pikajärjestäminen, mutta se vie jokaisella listalla ajan O(n log n).") });
+      } else if (!bad) add(levels, { hold: 6, small: true, cap: (kind === "opposite" ? t(`Every split landed cleanly in the middle, leaving all blocks ≤ 16 elements after **${levels} levels**.`, `Kaikki jaot osuivat keskelle, joten jo **${levels} tason** jälkeen missään osassa ei ole yli 16 alkiota.`) : t(`After **${levels} levels**, every block has at most 16 elements.`, `Kun tasoja on **${levels}**, missään osassa ei ole enää yli 16 alkiota.`)) + (counter ? t(` With ${LIMIT - levels} levels of budget left, heapsort is never triggered.`, ` Laskuri on vielä luvussa ${LIMIT - levels}, joten kekojärjestämistä ei tarvita.`) : t(" On this input, the depth guard makes no difference.", " Tällä listalla laskurilla ei ole merkitystä.")) });
+      add(levels, { end: true, zero: !!heap, heap: !!heap, small: true, count, cap: !bad ? t(`One final insertion-sort sweep finishes the nearly sorted array. Block area is proportional to comparison count — **${comma(count)}** in total.`, `Lopuksi lisäysjärjestäminen käy koko listan läpi kerran. Kunkin alueen pinta-ala vastaa sen vertailuja, ja yhteensä niitä oli **${comma(count)}**.`)
+        : heap ? t(`A final insertion-sort pass finishes the remaining small blocks. Total comparisons (**${comma(count)}**) stay within **${fixed(count / sorted("random", true).count, 1)}×** of a random input.`, `Lopuksi lisäysjärjestäminen käy listan läpi kerran. Kunkin alueen pinta-ala vastaa sen vertailuja. Yhteensä niitä oli **${comma(count)}**, noin ${fixed(count / sorted("random", true).count, 1)} kertaa niin paljon kuin satunnaisella listalla.`)
+          : t(`Quicksort finally finishes after **${levels} levels** and **${comma(count)} comparisons** (~n²/4). With the depth guard enabled, total work shrinks to the thin green strip at the top.`, `Lista on järjestyksessä, kun tasoja on **${levels}**. Vertailuja tarvittiin **${comma(count)}** eli noin n²/4. Laskurin kanssa työtä on vain yläreunan vihreän kaistaleen verran.`) });
       F.forEach((f, i) => { f.was = F[Math.max(0, i - 1)]; });
       return F;
     }
@@ -1077,11 +1077,11 @@ return low  §return`,
       }
       if (f.end && kind === "bad" && !counter) {        // the same list with the counter, in the same scale
         const less = sorted("bad", true).count, h = (less / N) * pitch, x = X(0) + 26;
-        L.push({ k: "strip", t: "area", x: X(0), y: TOP, w: SCALE * N, h, r: 2, c: "is-ok bd-solid" }, { k: "stripa", t: "line", x, y: TOP + 102, x2: x, y2: TOP + h + 5, head: 9, c: "is-ok" }, { k: "stript", t: "text", x: x - 6, y: TOP + 116, s: t("with the counter", "laskurin kanssa"), a: "start", f: 13, c: "is-ok" }, { k: "stripn", t: "text", x: x - 6, y: TOP + 138, s: comma(less), a: "start", f: 19, c: "is-num is-ok" });
+        L.push({ k: "strip", t: "area", x: X(0), y: TOP, w: SCALE * N, h, r: 2, c: "is-ok bd-solid" }, { k: "stripa", t: "line", x, y: TOP + 102, x2: x, y2: TOP + h + 5, head: 9, c: "is-ok" }, { k: "stript", t: "text", x: x - 6, y: TOP + 116, s: t("with depth guard", "laskurin kanssa"), a: "start", f: 13, c: "is-ok" }, { k: "stripn", t: "text", x: x - 6, y: TOP + 138, s: comma(less), a: "start", f: 19, c: "is-num is-ok" });
       }
       // The counter goes down along the left side. Without it, the levels are counted there.
       const step = [1, 5, 10, 50, 100, 200].find((q) => q * pitch >= 26) || 500, ticks = counter ? [20, 15, 10, 5, 0].map((c) => [LIMIT - c, c]) : range(Math.floor(Math.max(f.rows, DEEP / pitch) / step) + 1, (i) => [i ? i * step - 1 : 0, i ? i * step : 1]);
-      L.push({ k: "axis", t: "text", x: 58, y: 12, s: counter ? t("counter", "laskuri") : t("level", "taso"), a: "end", f: 12.5 });
+      L.push({ k: "axis", t: "text", x: 58, y: 12, s: counter ? t("budget", "laskuri") : t("level", "taso"), a: "end", f: 12.5 });
       for (const [r, text] of ticks) if (Math.abs(r - row) * pitch > 15 && Y(r) < TOP + DEEP + 6) L.push({ k: `t${text}`, t: "text", x: 52, y: Y(r + 0.5), s: comma(text), a: "end", f: 11, c: "is-tick" });
       L.push({ k: "pill", t: "cell", x: 43, y: Math.min(339, Y(row + 0.5)), w: 36, h: 20, r: 10, s: counter ? LIMIT - row : f.rows, f: 13, c: `${f.zero ? "is-bad" : "is-cur"} is-f`, g: 0.2, z: 0.7 });
       board.draw(L.filter(Boolean), instant);
@@ -1092,8 +1092,8 @@ return low  §return`,
 
     player = film(fig, frames(), 680, draw);
     const T = tools(ui);
-    T.toggle(t("List", "Lista"), [["random", t("random", "satunnainen")], ["sorted", t("sorted", "järjestetty")], ["opposite", t("opposite order", "käänteinen")], ["bad", t("bad", "huono")]], "random", (key) => { kind = key; replay(player, frames()); });
-    T.toggle(t("Counter", "Laskuri"), [[true, t("on", "käytössä")], [false, t("off", "pois")]], true, (key) => { counter = key; replay(player, frames()); });
+    T.toggle(t("List", "Lista"), [["random", t("random", "satunnainen")], ["sorted", t("sorted", "järjestetty")], ["opposite", t("reversed", "käänteinen")], ["bad", t("adversarial", "huono")]], "random", (key) => { kind = key; replay(player, frames()); });
+    T.toggle(t("Depth guard", "Laskuri"), [[true, t("on", "käytössä")], [false, t("off", "pois")]], true, (key) => { counter = key; replay(player, frames()); });
     if (reduced.matches) player.go(player.frames.length - 1, true);
     player.playWhenVisible();
   });
@@ -1104,7 +1104,7 @@ return low  §return`,
     const phone = fig.clientWidth < 560, W = phone ? 430 : 820, H = phone ? 390 : 370, K = 5;
     const FIRST = [3, 1, 0, 3, 5, 1, 1], rand = rng(51);
     let items = FIRST.slice(), player = null;
-    const ui = V.frame(fig, { title: t("Sorting by counting", "Miten voi järjestää vertailematta?"), split: true });
+    const ui = V.frame(fig, { title: t("Counting sort without comparisons", "Miten voi järjestää vertailematta?"), split: true });
     const board = new Board(ui, W, H, { min: phone ? 340 : 600 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: `
@@ -1133,27 +1133,27 @@ for x in range(k + 1):  §loop
     function make() {
       const a = items, n = a.length, F = [], counts = Array(K + 1).fill(0), stacks = range(K + 1, () => []), out = Array(n).fill(null);
       const snap = (p, more) => F.push({ p, a: a.slice(), counts: counts.slice(), stacks: stacks.map((s) => s.slice()), out: out.slice(), ...more });
-      snap("init", { code: ["init"], hold: 2.6, cap: t("All of these numbers are integers from 0 to 5. Rather than comparing them, we give every possible value a counter of its own.", "Jokainen luku on kokonaisluku väliltä 0–5. Vertailun sijaan luomme laskurin jokaiselle mahdolliselle arvolle.") });
+      snap("init", { code: ["init"], hold: 2.6, cap: t("All keys are small integers in 0..5. Instead of comparing elements, we allocate one counter bucket per possible value.", "Jokainen luku on kokonaisluku väliltä 0–5. Vertailun sijaan luomme laskurin jokaiselle mahdolliselle arvolle.") });
       a.forEach((x, idx) => {
         counts[x]++;
         stacks[x].push({ id: idx, v: x });
-        snap("count", { idx, x, code: ["count"], hold: idx < 2 ? 1.5 : 0.85, cap: idx === 0 ? t(`Each number goes straight to its counter, which goes up by 1. No two numbers are ever compared with each other.`, `Luetaan ${x} listasta: kasvatetaan suoraan kohtaa \`counts[${x}]\`. Alkioita ei vertailla keskenään.`) : t(`Each number goes straight to its counter, which goes up by 1. No two numbers are ever compared with each other.`, `Alkio ${x} menee suoraan lokeroon ${x}, joten \`counts[${x}]\` on nyt ${counts[x]}.`) });
+        snap("count", { idx, x, code: ["count"], hold: idx < 2 ? 1.5 : 0.85, cap: idx === 0 ? t(`Each key increments its own bucket directly — no two elements are ever compared.`, `Luetaan ${x} listasta: kasvatetaan suoraan kohtaa \`counts[${x}]\`. Alkioita ei vertailla keskenään.`) : t(`Each key increments its own bucket directly — no two elements are ever compared.`, `Alkio ${x} menee suoraan lokeroon ${x}, joten \`counts[${x}]\` on nyt ${counts[x]}.`) });
       });
-      snap("mid", { code: ["write"], hold: 2.4, cap: t("Now we know how often each value occurs. We go through the counters from left to right and write every value as many times as it was counted.", "Kaikki määrät on laskettu. Nyt käydään arvot 0–5 läpi ja kirjoitetaan kukin arvo `counts[x]` kertaa.") });
+      snap("mid", { code: ["write"], hold: 2.4, cap: t("With frequencies tallied, we scan the buckets from 0 to 5 and emit each value according to its count.", "Kaikki määrät on laskettu. Nyt käydään arvot 0–5 läpi ja kirjoitetaan kukin arvo `counts[x]` kertaa.") });
       let i = 0;
       for (let x = 0; x <= K; x++) {
         if (!counts[x]) {
-          snap("empty", { x, i, code: ["loop"], hold: 0.75, cap: t(`Now we know how often each value occurs. We go through the counters from left to right and write every value as many times as it was counted.`, `\`counts[${x}]\` on 0, joten arvo ${x} ohitetaan.`) });
+          snap("empty", { x, i, code: ["loop"], hold: 0.75, cap: t(`With frequencies tallied, we scan the buckets from 0 to 5 and emit each value according to its count.`, `\`counts[${x}]\` on 0, joten arvo ${x} ohitetaan.`) });
           continue;
         }
         while (stacks[x].length) {
           const tok = stacks[x].shift();
           out[i] = tok;
-          snap("put", { x, i, tok, code: ["loop", "put"], hold: i < 2 ? 1.4 : 0.8, cap: t(`Now we know how often each value occurs. We go through the counters from left to right and write every value as many times as it was counted.`, `Kirjoitetaan ${x} lokerosta ${x} paikkaan \`numbers[${i}]\`.`) });
+          snap("put", { x, i, tok, code: ["loop", "put"], hold: i < 2 ? 1.4 : 0.8, cap: t(`With frequencies tallied, we scan the buckets from 0 to 5 and emit each value according to its count.`, `Kirjoitetaan ${x} lokerosta ${x} paikkaan \`numbers[${i}]\`.`) });
           i++;
         }
       }
-      snap("end", { i, code: [], paper: true, hold: 5, cap: t(`The list is in order after **O(n + k)** time and without a single comparison. You can click on the numbers at the top to change them.`, `Järjestetty ajassa **O(n + k)** tekemättä **ainoatakaan vertailua**. Klikkaa ylintä solua muuttaaksesi sen arvoa.`) });
+      snap("end", { i, code: [], paper: true, hold: 5, cap: t(`Sorted in **O(n + k)** time with **zero comparisons**. Click any input cell at the top to change its value.`, `Järjestetty ajassa **O(n + k)** tekemättä **ainoatakaan vertailua**. Klikkaa ylintä solua muuttaaksesi sen arvoa.`) });
       return F;
     }
 
@@ -1221,7 +1221,7 @@ for x in range(k + 1):  §loop
       swap(player, make());
     });
     const T = tools(ui);
-    T.button(t("Other numbers", "Toiset luvut"), () => { items = range(7, () => Math.floor(rand() * (K + 1))); replay(player, make()); });
+    T.button(t("New numbers", "Toiset luvut"), () => { items = range(7, () => Math.floor(rand() * (K + 1))); replay(player, make()); });
     T.button(t("Example list", "Esimerkkilista"), () => { items = FIRST.slice(); replay(player, make()); });
     player.playWhenVisible();
   });
@@ -1232,7 +1232,7 @@ for x in range(k + 1):  §loop
     const phone = fig.clientWidth < 560, W = phone ? 430 : 820, H = phone ? 390 : 368;
     const SPEEDS = [4, 3, 7];
     let pages = 10, ownT = null, player = null;
-    const ui = V.frame(fig, { title: t("The smallest time that is enough", "Miten vastaus etsitään binäärihaulla?"), split: true });
+    const ui = V.frame(fig, { title: t("Binary search on the answer: minimum print time", "Miten vastaus etsitään binäärihaulla?"), split: true });
     const board = new Board(ui, W, H, { min: phone ? 340 : 600 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: `
@@ -1259,7 +1259,7 @@ return low  §ret`,
     function make() {
       let low = 0, high = pages * Math.min(...SPEEDS), steps = 0;
       const F = [];
-      F.push({ p: "init", low, high, mid: null, ready: null, maxT: high, steps: 0, code: ["init"], hold: 2.6, cap: t(`On its own, the fastest printer would need ${high} s for all ${pages} pages. The answer can't be larger than that.`, `Nopein tulostin (3 s/sivu) tulostaisi ${pages} sivua yksin ajassa ${high} s, joten vastaus on välillä **[0, ${high}]**.`) });
+      F.push({ p: "init", low, high, mid: null, ready: null, maxT: high, steps: 0, code: ["init"], hold: 2.6, cap: t(`Alone, the fastest printer (3 s/page) finishes ${pages} pages in ${high} s, giving an upper bound of **[0, ${high}]**.`, `Nopein tulostin (3 s/sivu) tulostaisi ${pages} sivua yksin ajassa ${high} s, joten vastaus on välillä **[0, ${high}]**.`) });
       while (low < high) {
         const mid = low + Math.floor((high - low) / 2), ready = produced(mid), ok = ready >= pages;
         steps++;
@@ -1268,12 +1268,12 @@ return low  §ret`,
           p: "check", low, high, mid, ready, ok, maxT: pages * Math.min(...SPEEDS), steps,
           code: ["mid", "count", ok ? "high" : "low"], hold: 2.5,
           cap: ok
-            ? t(`After ${mid} s, there are enough pages. The same is true for every longer time, so \`high\` moves here.`, `Aikana **t = ${mid} s** valmistuu ${parts.join(" + ")} = **${ready} ≥ ${pages}** sivua. Kaikki suuremmatkin ajat riittävät, joten \`high = ${mid}\`.`)
-            : t(`After ${mid} s, there aren't enough pages yet. The same is true for every shorter time, so \`low\` moves to the next second.`, `Aikana **t = ${mid} s** valmistuu vain ${parts.join(" + ")} = **${ready} < ${pages}** sivua. Aika ei riitä, joten \`low = ${mid + 1}\`.`),
+            ? t(`At **t = ${mid} s**, the printers produce ${parts.join(" + ")} = **${ready} ≥ ${pages}** pages. Every larger time also suffices, so we tighten \`high = ${mid}\`.`, `Aikana **t = ${mid} s** valmistuu ${parts.join(" + ")} = **${ready} ≥ ${pages}** sivua. Kaikki suuremmatkin ajat riittävät, joten \`high = ${mid}\`.`)
+            : t(`At **t = ${mid} s**, the printers produce only ${parts.join(" + ")} = **${ready} < ${pages}** pages. No shorter time can suffice, so we advance \`low = ${mid + 1}\`.`, `Aikana **t = ${mid} s** valmistuu vain ${parts.join(" + ")} = **${ready} < ${pages}** sivua. Aika ei riitä, joten \`low = ${mid + 1}\`.`),
         });
         if (ok) high = mid; else low = mid + 1;
       }
-      F.push({ p: "end", low, high, mid: low, ready: produced(low), ok: true, maxT: pages * Math.min(...SPEEDS), steps, code: ["ret"], paper: true, hold: 5, cap: t(`After only **${steps} checks**, \`low\` and \`high\` have met at **${low} seconds**. You can click on the axis to try any other time.`, `\`low\` ja \`high\` kohtaavat ajassa **${low} sekuntia** vain **${steps} tarkistuksella**. Klikkaa mitä tahansa aikaa alla testataksesi sitä.`) });
+      F.push({ p: "end", low, high, mid: low, ready: produced(low), ok: true, maxT: pages * Math.min(...SPEEDS), steps, code: ["ret"], paper: true, hold: 5, cap: t(`After just **${steps} probes**, \`low\` and \`high\` converge at **${low} seconds**. Click anywhere along the time axis to test another value.`, `\`low\` ja \`high\` kohtaavat ajassa **${low} sekuntia** vain **${steps} tarkistuksella**. Klikkaa mitä tahansa aikaa alla testataksesi sitä.`) });
       return F;
     }
 
@@ -1327,8 +1327,8 @@ return low  §ret`,
       board.draw(L, instant);
       program.set(...(f.code || []));
       const rdy = T0 != null ? produced(T0) : 0;
-      show([[t("interval", "väli"), `[${f.low}, ${f.high}]`], [t("tested t", "testattu t"), T0 == null ? "–" : `${T0} s`], [t("pages ready", "valmiita sivuja"), T0 == null ? "–" : `${rdy} / ${pages}`, T0 != null ? (rdy >= pages ? "is-ok" : "is-bad") : ""], [t("checks", "tarkistuksia"), f.steps]]);
-      ui.setCaption(ownT != null ? t(`After **${ownT} s**, the three printers have finished ${SPEEDS.map((s) => Math.floor(ownT / s)).join(" + ")} = **${rdy} pages**, which is ${rdy >= pages ? "enough" : "not enough yet"}.`, `Aikana **t = ${ownT} s** valmistuu ${SPEEDS.map((s) => Math.floor(ownT / s)).join(" + ")} = **${rdy} sivua**.`) : f.cap);
+      show([[t("interval", "väli"), `[${f.low}, ${f.high}]`], [t("tested t", "testattu t"), T0 == null ? "–" : `${T0} s`], [t("pages ready", "valmiita sivuja"), T0 == null ? "–" : `${rdy} / ${pages}`, T0 != null ? (rdy >= pages ? "is-ok" : "is-bad") : ""], [t("probes", "tarkistuksia"), f.steps]]);
+      ui.setCaption(ownT != null ? t(`At **t = ${ownT} s**, the three printers complete ${SPEEDS.map((s) => Math.floor(ownT / s)).join(" + ")} = **${rdy} pages** — ${rdy >= pages ? "enough" : "still short of the target"}.`, `Aikana **t = ${ownT} s** valmistuu ${SPEEDS.map((s) => Math.floor(ownT / s)).join(" + ")} = **${rdy} sivua**.`) : f.cap);
     }
 
     player = film(fig, make(), 1000, (f, instant) => { ownT = null; draw(f, instant); });

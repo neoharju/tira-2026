@@ -19,7 +19,7 @@
   /* 4,096 keys with 16 digits. In each step, a counter takes one key of its line. Both ways run on the same clock: on the left,
      there's one histogram in the memory, and on the right, there are four blocks with a histogram in their shared memory. */
   register("block-histograms", (fig) => {
-    const N = 4096, D = 16, BLOCKS = 4, EACH = N / BLOCKS, ui = frame(fig, { title: "Two ways to count the digits" });
+    const N = 4096, D = 16, BLOCKS = 4, EACH = N / BLOCKS, ui = frame(fig, { title: "GPU histograms: global vs shared memory" });
     const small = narrow(fig), W = small ? 430 : 860, H = 430, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x0: 6, pitch: 9.2, sm: 64, gap: 5, right: 159, size: 1.6, file: 1.7 } : { x0: 10, pitch: 23.2, sm: 107, gap: 8, right: 398, size: 2.3, file: 2.7 };
     const TOP = 34, HEAP = 330, BAND = 352, BASE = 408, LINE = 264, FOOT = 318;      // where the keys, the lines and the bars are
@@ -79,25 +79,25 @@
         const left = (side ? short : long) - t, at = side ? block.map((q) => Math.max(...q)).indexOf(short) : 0, d = (side ? block[at] : all).indexOf(side ? short : long);
         if (t >= 0 && left > 0) L.push({ k: `long${side}`, t: "text", x: side ? Math.max(G.right + at * (G.sm + G.gap) + 13, Math.min(G.right + at * (G.sm + G.gap) + G.sm - 13, little(at, d))) : big[0](d), y: line(0, side ? LINE : HEAP + 16, left)[1] - 11, s: comma(left), f: 12, c: "is-num", ...(t ? { from: left + (keys.same ? 256 : 14), time: 0.36 } : { delay: instant ? 0 : 1.2 }) });
       }
-      L.push({ k: "t0", t: "text", x: G.x0, y: 16, s: small ? "one histogram" : "one histogram for all threads", a: "start", c: "is-strong", f: small ? 12 : 13 }, { k: "t1", t: "text", x: G.right, y: 16, s: "one histogram for each block", a: "start", c: "is-strong", f: small ? 12 : 13 });
+      L.push({ k: "t0", t: "text", x: G.x0, y: 16, s: small ? "global histogram" : "single global histogram", a: "start", c: "is-strong", f: small ? 12 : 13 }, { k: "t1", t: "text", x: G.right, y: 16, s: "per-block histograms", a: "start", c: "is-strong", f: small ? 12 : 13 });
       board.draw(L, instant);
       const done = (list) => list.reduce((s, n) => s + taken(n, t), 0), merges = block.flat().filter(Boolean).length;      // atomic operations so far
-      show([["step", comma(Math.max(0, t))], [small ? "in the memory" : "atomic operations in the memory", small ? `${comma(done(all))} and ${f.added ? merges : 0}` : `${comma(done(all))} left, ${f.added ? merges : 0} right`], ...(small ? [] : [["in the shared memory", comma(done(block.flat()))]])]);
+      show([["step", comma(Math.max(0, t))], [small ? "global atomics" : "global-memory atomics", small ? `${comma(done(all))} vs ${f.added ? merges : 0}` : `${comma(done(all))} left, ${f.added ? merges : 0} right`], ...(small ? [] : [["shared-memory atomics", comma(done(block.flat()))]])]);
       ui.setCaption(words(f));
     }
     const words = (f) => {
       const { long, short } = keys, merges = keys.block.flat().filter(Boolean).length;
-      if (f.t < 0) return keys.same ? "Now all 4,096 keys have the same digit." : "The colour of a key is its digit. On the left, all threads share one histogram in the memory of the GPU. On the right, every block has a histogram of its own.";
-      if (f.t === 0) return keys.same ? "All keys want the same counter. On the left, they form a single long line, and on the right, there's a line in every block." : "A counter only takes one key at a time, and the others must wait in a line. The lines on the right are shorter, since a block only counts its own keys.";
-      if (f.t < short) return "In every step, a counter takes one key from its line. On the left, this happens in the memory of the GPU, and on the right in the **shared memory**.";
-      if (f.t === short) return `The blocks are done after ${comma(short)} steps. Until now, they've only used their **shared memory**.`;
-      if (f.t === short + 4) return keys.same ? `Now every block adds its counters to the ones in the memory. All of them but one are 0, which only leaves **${merges} atomic operations**.` : `Now every block adds its 16 counters to the ones in the memory. This only takes **${merges} atomic operations**.`;
-      if (f.t < long) return "On the left, the keys are still waiting, since every one of them requires an atomic operation in the memory of the GPU.";
-      return `The two histograms agree. The left one took 4,096 atomic operations in the memory of the GPU, and the right one **only ${merges}**.`;
+      if (f.t < 0) return keys.same ? "Now all 4,096 keys share the exact same digit." : "Each key is coloured by its digit. On the left, every thread updates one global histogram; on the right, each block builds a private histogram in shared memory.";
+      if (f.t === 0) return keys.same ? "All keys contend for the same counter: a single huge queue on the left, versus one per-block queue on the right." : "Each counter processes one atomic update at a time while colliding keys queue up. Queues on the right stay short because each block counts only its own keys.";
+      if (f.t < short) return "At each step, every counter drains one waiting key—in global GPU memory on the left, and in fast **shared memory** on the right.";
+      if (f.t === short) return `All four blocks finish after ${comma(short)} steps, having touched only **shared memory** so far.`;
+      if (f.t === short + 4) return keys.same ? `Each block now merges its histogram into global memory. All bins except one are zero, requiring just **${merges} global atomics**.` : `Each block now merges its 16 bins into global memory—only **${merges} global atomics** in total.`;
+      if (f.t < long) return "On the left, keys are still serialised behind global-memory atomics.";
+      return `Both histograms match identically: 4,096 global atomics on the left versus **just ${merges}** on the right.`;
     };
     player = film(fig, make(false), 400, draw, words);
     const T = tools(ui);
-    T.toggle("Keys", [["random", "Random"], ["same", "All the same"]], "random", (k) => replay(player, make(k === "same")));
+    T.toggle("Keys", [["random", "Uniform"], ["same", "All identical"]], "random", (k) => replay(player, make(k === "same")));
     if (reduced.matches) player.go(player.frames.findIndex((f) => f.paper), true); else player.playWhenVisible();
   });
 
@@ -105,7 +105,7 @@
   /* 16 lanes vote with the three bits of their digits. The square (i, j) is in the column of lane i and in the row of lane j,
      and it has the colour of the digit of lane j. It stays bright as long as lane j may have the same digit as lane i. */
   register("same-digit", (fig) => {
-    const ui = frame(fig, { title: "Lanes with the same digit" }), small = narrow(fig), W = small ? 430 : 860, board = new Board(ui, W, 430), show = facts(ui.stage);
+    const ui = frame(fig, { title: "Warp-level matching by digit" }), small = narrow(fig), W = small ? 430 : 860, board = new Board(ui, W, 430), show = facts(ui.stage);
     const LEFT = small ? 42 : 84, PITCH = (W - LEFT - 4) / 16, X = (i) => LEFT + (i + 0.5) * PITCH, Y = (j) => 88 + (j + 0.5) * 11, WORD = LEFT - (small ? 13 : 16), SLOT = (W - LEFT - 4) / 26.4;
     const GAPS = [4, 5, 3, 3, 3, 3, 2, 3], r = rng(7), bit = (d, b) => (d >> b) & 1, code = (d) => d.toString(2).padStart(3, "0");      // GAPS: places of other warps
     let digits = [3, 5, 3, 0, 7, 5, 3, 1, 0, 5, 3, 7, 2, 2, 5, 3], look = 6, S = null, player = null;
@@ -150,22 +150,22 @@
       if (end) for (let i = 0; i < n; i++) L.push({ k: `o${i}`, t: "cell", x: at(digits[i], S.before[i]), y: 368, w: SLOT - 3, h: small ? 18 : 24, r: small ? 3 : 5, v: digits[i] / 7, s: digits[i], f: small ? 10.5 : 13, z: 1, ...(f.k === "write" && !instant ? { start: [X(i), 32], time: 1.1, ease: "io", hop: 0 } : {}) });
       board.draw(L, instant);
       const d = digits[now], mates = range(n).filter((j) => same(now, j, f.votes));
-      show([["lane", now], ["digit", small ? code(d) : `${d} = ${code(d)}`], [f.votes < 3 ? "still possible" : small ? "same digit" : "lanes with this digit", f.votes < 3 || (small && mates.length > 5) ? plural(mates.length, "lane") : mates.join(" ")], ...(f.votes < 3 || small ? [] : [["place", f.k === "before" || end ? `${S.first[d]} + ${S.before[now]} = ${S.first[d] + S.before[now]}` : "?"]])]);
+      show([["lane", now], ["digit", small ? code(d) : `${d} = ${code(d)}`], [f.votes < 3 ? "candidates left" : small ? "same digit" : "matching lanes", f.votes < 3 || (small && mates.length > 5) ? plural(mates.length, "lane") : mates.join(" ")], ...(f.votes < 3 || small ? [] : [["output slot", f.k === "before" || end ? `${S.first[d]} + ${S.before[now]} = ${S.first[d] + S.before[now]}` : "?"]])]);
       ui.setCaption(WORDS[f.k](f));
     }
     const WORDS = {
-      start: () => "The squares in the column of a lane stand for the lanes that may have the same **digit**. At first, these are all 16 of them.",
-      vote: (f) => ["In the first vote, every lane gives its lowest bit. All of the lanes then get a number with the bits of the whole warp.", "In the second vote, the lanes give their middle bit.", "In the last vote, the lanes give their highest bit."][f.b],
-      keep: (f) => ["A lane with a 1 only keeps the lanes with a 1, and a lane with a 0 only those with a 0. The other squares go dark.", "Again, a lane only keeps the lanes that agree with it.", "Now every column has a single colour. These are the lanes with the same digit, and `warp_match_any` finds them all at once."][f.b],
-      before: () => "How many of these lanes come **before** the lane itself? They're the bright squares above its own row, which are now counted.",
-      write: () => "Every key goes to the place `next[digit] + before`. Keys with the same digit therefore get different places, **in the same order as before**.",
-      move: () => "Finally, the first lane of every digit moves `next[digit]` forward by the number of its lanes. This makes room for the next row of keys.",
+      start: () => "Each column's squares mark which lanes might share that lane's **digit**—initially all 16 lanes.",
+      vote: (f) => ["In ballot 0, every lane votes its least significant bit, broadcasting a bitmask across the warp.", "In ballot 1, lanes vote their middle bit.", "In ballot 2, lanes vote their most significant bit."][f.b],
+      keep: (f) => ["Each lane intersects its candidate mask with peers voting the same bit; mismatches drop out.", "Again, each lane retains only peers that match its middle bit.", "Every column is now monochrome—identifying all lanes with the same digit (just like `warp_match_any`)."][f.b],
+      before: () => "How many matching peers sit at **lower lane indices**? Counting bright squares above the diagonal gives each lane its intra-warp rank (`before`).",
+      write: () => "Each lane scatters its key to `next[digit] + before`, giving colliding digits distinct slots while **preserving input order**.",
+      move: () => "Finally, the leader lane for each digit advances `next[digit]` by its peer count, preparing for the next warp.",
     };
     player = film(fig, make(), 1000, draw, (f) => WORDS[f.k](f));
     const T = tools(ui);
     const change = (list) => { digits = list; swap(player, make()); };
     const field = T.text("Digits", { value: digits.join(""), max: 16, width: small ? 10.5 : 12, clean: (v) => v.replace(/[^0-7]/g, "") }, (v) => { if (v) change([...v].map(Number)); });
-    T.button("Random digits", () => { change(range(16, () => Math.floor(8 * r()))); field.set(digits.join("")); });
+    T.button("Randomise", () => { change(range(16, () => Math.floor(8 * r()))); field.set(digits.join("")); });
     board.pick((k) => { const i = +k.slice(1); look = i; change(digits.map((d, j) => (j === i ? (d + 1) % 8 : d))); field.set(digits.join("")); });
     board.hover((k, real) => { if (real === false || look === +k.slice(1)) return; look = +k.slice(1); draw(player.frames[player.i], true); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
@@ -181,10 +181,10 @@
      out, so the array still has this size, and the cache becomes smaller. A light to the memory needs three times as long as one
      to the cache. This is only a picture, and not a measured time. */
   register("random-access", (fig) => {
-    const ui = frame(fig, { title: "Random accesses on our GPU" }), small = narrow(fig), W = small ? 430 : 860, H = 430, board = new Board(ui, W, H), show = facts(ui.stage);
+    const ui = frame(fig, { title: "GPU random access and L2 cache footprint" }), small = narrow(fig), W = small ? 430 : 860, H = 430, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 8, w: 350, lane: 14, strip: 42, cache: 72, array: 134, h: 100, cols: 119, rows: 34 } : { x: 14, w: 440, lane: 20, strip: 56, cache: 92, array: 196, h: 176, cols: 104, rows: 42 }, HIGH = (G.h * CACHE) / 8, N = G.cols * G.rows, MID = G.x + G.w / 2, SIDE = G.x + G.w + 12;
     const chartBox = small ? { x: 30, y: 280, w: 388, h: 112 } : { x: 574, y: 44, w: 272, h: 312 };
-    const ax = chart({ ...chartBox, xs: [0.5, 1024], ys: [0.4, 100], logx: true, logy: true, xt: [0.5, 4, 32, 256], yt: small ? [1, 10, 100] : [0.5, 1, 2, 5, 10, 20, 50, 100], xf: size, xname: small ? "" : "size of the array", yname: small ? "billion operations in a second" : "billion operations in a second on our GPU" });
+    const ax = chart({ ...chartBox, xs: [0.5, 1024], ys: [0.4, 100], logx: true, logy: true, xt: [0.5, 4, 32, 256], yt: small ? [1, 10, 100] : [0.5, 1, 2, 5, 10, 20, 50, 100], xf: size, xname: small ? "" : "array size", yname: small ? "billion ops/s" : "billion ops/s on our GPU" });
     const memory = new Points(board, [0, 0, W, H], { palette: ["color-mix(in srgb, var(--vz-c5) 46%, var(--fig))", "color-mix(in srgb, var(--vz-c5) 72%, var(--fg))"], size: 1, arc: 0 });
     const lights = new Lines(board, [["var(--vz-ok)", 1.3], ["var(--vz-bad)", 1.3], ["var(--vz-cur)", 1.3]], { fade: 0.05, light: 0.16 }), ends = new Points(board, [0, 0, W, H], { palette: ["var(--vz-ok)", "var(--vz-bad)", "var(--vz-cur)"], size: small ? 4 : 5 });
     const lane = (l) => G.x + (l + 0.5) * (G.w / 32);
@@ -228,28 +228,28 @@
       const axes = ax.shapes.flatMap((q) => (small || q.k !== "ax-g0.5" ? [q] : [{ ...q, x2: ax.X(16) - 7 }, { ...q, k: "ax-g", x: ax.X(16) + 103 }]));      // this line has a gap for the words "atomic additions"
       L.push(...axes.filter((q) => !/^ax-x\d/.test(q.k) || q.k === "ax-xn" || Math.abs(q.x - hx) > 52), { k: "l2", t: "line", x: ax.X(CACHE), y: chartBox.y, x2: ax.X(CACHE), y2: chartBox.y + chartBox.h, c: "is-dash" }, { k: "l2t", t: "text", x: ax.X(CACHE) + 6, y: chartBox.y + (small ? 24 : 9), s: "L2 cache", a: "start", f: 11.5 });
       const line = ax.Y(BANDWIDTH / 4);      // 4 bytes for each load
-      L.push({ k: "order", t: "line", x: ax.X(CACHE), y: line, x2: chartBox.x + chartBox.w, y2: line, c: ordered ? "is-cur is-bold" : "is-dash", o: ordered ? 1 : 0.7 }, { k: "ordert", t: "text", x: chartBox.x + chartBox.w, y: line + (small ? 12 : -10), s: "loads in order", a: "end", c: ordered ? "is-cur" : "", f: 11.5 });
+      L.push({ k: "order", t: "line", x: ax.X(CACHE), y: line, x2: chartBox.x + chartBox.w, y2: line, c: ordered ? "is-cur is-bold" : "is-dash", o: ordered ? 1 : 0.7 }, { k: "ordert", t: "text", x: chartBox.x + chartBox.w, y: line + (small ? 12 : -10), s: "coalesced loads", a: "end", c: ordered ? "is-cur" : "", f: 11.5 });
       ["is-c5", "is-c1", "is-c0"].forEach((tone, j) => L.push(...curve(`c${j}`, RATES.map((q) => [ax.X(q[0]), ax.Y(q[j + 1])]), `${tone} is-bold`, { g: 0.12, o: ordered ? 0.35 : 1 }), { k: `v${j}`, t: "dot", x: ax.X(mb), y: ax.Y(f.rate[j + 1]), r: small ? 4 : 5, c: `${tone} is-f`, o: ordered ? 0.35 : 1, g: 0.3 }));
       // The names of the curves are at places that no line of the handle crosses.
       (small ? [["loads", 7.5, 5.2, 5], ["stores", 0.56, 4.7, 1], ["atomic", 0.56, 1.41, 0], ["additions", 0.56, 0.67, 0]] : [["loads", 4.5, 8.6, 5], ["stores", 0.56, 5.85, 1], ["atomic additions", 16, 0.465, 0]]).forEach(([name, a, b, tone], j) => L.push({ k: `cn${j}`, t: "text", x: ax.X(a), y: ax.Y(b), s: name, a: "start", c: `is-c${tone}`, f: 12, o: ordered ? 0.5 : 1 }));
-      L.push({ k: "now", t: "line", x: ax.X(mb), y: line + 22, x2: ax.X(mb), y2: small || mb < 16 ? chartBox.y + chartBox.h : ax.Y(f.rate[3]), c: "is-strong", w: 1.4 }, { k: "size", t: "cell", x: hx, y: chartBox.y + chartBox.h + 14, w: 56, h: 19, r: 6, s: size(mb), c: "is-cur is-f is-grab", f: 11.5, z: 1, say: `size of the array, ${size(mb)}` });
+      L.push({ k: "now", t: "line", x: ax.X(mb), y: line + 22, x2: ax.X(mb), y2: small || mb < 16 ? chartBox.y + chartBox.h : ax.Y(f.rate[3]), c: "is-strong", w: 1.4 }, { k: "size", t: "cell", x: hx, y: chartBox.y + chartBox.h + 14, w: 56, h: 19, r: 6, s: size(mb), c: "is-cur is-f is-grab", f: 11.5, z: 1, say: `array size: ${size(mb)}` });
       board.draw(L, instant);
       const share = Math.min(1, CACHE / mb), part = share === 1 ? "100 %" : share < 0.01 ? "0.3 %" : `${Math.round(100 * share)} %`;
-      const speed = ordered && mb <= CACHE ? null : ["loads in a second", `${ordered ? BANDWIDTH / 4 : f.rate[1].toFixed(1)} billion`];
-      show(small ? [speed || ["sectors", 4]] : [["sectors for 32 loads", ordered ? 4 : new Set(loads).size], ["in the cache", `${part} of the array`], speed].filter(Boolean));
+      const speed = ordered && mb <= CACHE ? null : ["throughput", `${ordered ? BANDWIDTH / 4 : f.rate[1].toFixed(1)}B loads/s`];
+      show(small ? [speed || ["sectors", 4]] : [["sectors per 32 loads", ordered ? 4 : new Set(loads).size], ["cached in L2", part], speed].filter(Boolean));
       ui.setCaption(say(f));
     }
     function say({ rate: [mb] }) {
-      return mode === "order" ? "When the values are next to each other, 32 of them are in only **4 sectors**. At 264 GB/s, this amounts to 66 billion values in a second."
-        : mb <= CACHE ? "The whole array is in the L2 cache, where every load (green) finds its sector."
-        : mb === 4 ? "A quarter of the loads (red) must now go on to the memory. This alone makes them **less than half as fast** on our GPU."
-        : mb < 256 ? "By now, only a small part of the array is in the cache, and most loads go on to the memory. (The cache and the array are drawn at the same scale.)"
-        : "The cache is tiny compared with this array, and almost all loads go to the memory. On our GPU, this is about **ten times slower**.";
+      return mode === "order" ? "When 32 lanes read contiguous values, they coalesce into just **4 sectors**. At 264 GB/s, that sustains 66 billion loads per second."
+        : mb <= CACHE ? "The entire array fits inside the L2 cache, so every random load (green) hits."
+        : mb === 4 ? "A quarter of random loads (red) now spill to global memory, cutting throughput by **more than half**."
+        : mb < 256 ? "Only a fraction of the array fits in L2 now, sending most loads to global memory. (Cache and array are drawn to the same scale.)"
+        : "The L2 cache is dwarfed by the array, so nearly every load hits global memory—roughly **ten times slower** on our GPU.";
     }
     player = film(fig, RATES.map((rate, i) => ({ rate, i, hold: 3 })), 1000, draw, say);
     const T = tools(ui), again = () => { player.pause(); player.touched = true; draw(player.frames[player.i], false); };
-    T.toggle("Places", [["random", "Random"], ["order", "In order"]], mode, (k) => { mode = k; again(); });
-    T.button("The next warp", () => { turn++; again(); });
+    T.toggle("Access pattern", [["random", "Random"], ["order", "Coalesced"]], mode, (k) => { mode = k; again(); });
+    T.button("Next warp", () => { turn++; again(); });
     board.drag((k, x) => { player.touched = true; player.pause(); const near = RATES.map((q, i) => [Math.abs(ax.X(q[0]) - x), i]).sort((a, b) => a[0] - b[0])[0][1]; if (near !== player.i) player.go(near); });
     if (reduced.matches) player.go(6, true); else player.playWhenVisible();
   });
@@ -262,7 +262,7 @@
      the tile first. The sort is stable, so each key goes to the same place on both sides. On a phone, one side is above the
      other, and the keys fly from left to right. */
   register("tile-order", (fig) => {
-    const ui = frame(fig, { title: "The 32 keys of a warp" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 440 : 430, board = new Board(ui, W, H), show = facts(ui.stage);
+    const ui = frame(fig, { title: "Radix scatter: direct vs tile-sorted" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 440 : 430, board = new Board(ui, W, H), show = facts(ui.stage);
     // `across` runs along a row of 32 keys, and `along` from the tile to the output.
     const G = small ? { wide: 180, tile: 8, side: 106, row: 136, out: 268, deep: 152 } : { wide: 416, tile: 32, side: 150, row: 208, out: 322, deep: 66 };
     const at = (s, across, along) => (small ? [along, 28 + s * 224 + across] : [s * 436 + 4 + across, along]), COLORS = 16;
@@ -322,31 +322,31 @@
         area("out", -2, G.out - 5, G.wide + 4, G.deep + 10, { c: "is-c5" });
         if (parts === 16) for (let d = 1; d < 16; d++) { const [a, b] = at(s, (d * G.wide) / 16, G.out - 5), [a2, b2] = at(s, (d * G.wide) / 16, G.out + G.deep + 5); L.push({ k: `p${s}-${d}`, t: "line", x: a, y: b, x2: a2, y2: b2, c: "is-hair is-c5", o: 0.6 }); }
         const top = small ? 11 + s * 224 : 12, left = small ? 8 : s * 436 + 4;
-        L.push({ k: `h${s}`, t: "text", x: left, y: top, s: s ? "the tile first" : "directly", a: "start", c: "is-strong", f: small ? 12.5 : 14 });
+        L.push({ k: `h${s}`, t: "text", x: left, y: top, s: s ? "tile-sorted first" : "direct scatter", a: "start", c: "is-strong", f: small ? 12.5 : 14 });
         L.push({ k: `n${s}`, t: "text", x: small ? 420 : left + G.wide, y: top, s: done ? `${sectors[s][f.now]} sectors` : "", a: "end", c: "is-num", f: small ? 12.5 : 14 });
         if (!small) {
-          L.push({ k: `tn${s}`, t: "text", x: left + mid - G.side / 2 - 14, y: G.tile + G.side - 8, s: s ? "shared memory" : "memory", a: "end", c: s ? "is-c2" : "is-c5" }, { k: `rn${s}`, t: "text", x: left, y: G.row - 18, s: "a warp", a: "start" });
+          L.push({ k: `tn${s}`, t: "text", x: left + mid - G.side / 2 - 14, y: G.tile + G.side - 8, s: s ? "shared memory" : "global memory", a: "end", c: s ? "is-c2" : "is-c5" }, { k: `rn${s}`, t: "text", x: left, y: G.row - 18, s: "warp", a: "start" });
           for (let d = 0; d < 16; d++) L.push({ k: `d${s}-${d}`, t: "text", x: at(s, ((d + 0.5) * G.wide) / 16, 0)[0], y: G.out + G.deep + 16, s: parts === 16 ? d : d % 5 ? "" : 17 * d, c: "is-tick" });
         }
       }
       board.draw(L, instant);
       const mean = [SECTORS[bits][0], SECTORS[bits][level + 1]].map((v) => v.toFixed(1));
-      show([["sectors on average", small ? `${mean[0]} and ${mean[1]}` : `${mean[0]} directly, ${mean[1]} after the sort`], ["best case", 4]]);
+      show([["mean sectors / warp", small ? `${mean[0]} vs ${mean[1]}` : `${mean[0]} direct, ${mean[1]} tile-sorted`], ["ideal", 4]]);
       ui.setCaption(say(f));
     }
     const say = (f) => WORDS[f.k](256 << level, [SECTORS[bits][0], SECTORS[bits][level + 1]].map((v) => v.toFixed(1)));
     const WORDS = {
-      start: (T) => `This is a tile with ${comma(T)} keys. A row of 32 keys belongs to one warp, and the colour of a key is its digit. The output has a part for every digit.`,
-      sort: () => "On the right, a block first sorts the tile by the digit in its shared memory. This sort is **stable**.",
-      take: () => "Now the warps store their keys, one row after the other.",
-      store: () => "On the left, a warp writes to many different sectors. On the right, neighbouring keys mostly have the same digit and **share a sector**.",
-      end: (T, mean) => `Both outputs are the same. For a key of 4 bytes, the memory must move ${mean[0]} bytes without the sort, and only **${mean[1]} bytes** with it.`,
+      start: (T) => `A tile of ${comma(T)} keys—each row of 32 keys belongs to one warp, coloured by digit. Output bins sit below.`,
+      sort: () => "On the right, the block first runs a **stable** sort over the tile in shared memory.",
+      take: () => "Now warps scatter their keys to global memory, one row at a time.",
+      store: () => "On the left, a warp scatters across many sectors. On the right, adjacent lanes hold identical digits and **coalesce into shared sectors**.",
+      end: (T, mean) => `Both outputs are identical, yet moving each 4-byte key costs ${mean[0]} bytes of memory traffic directly versus just **${mean[1]} bytes** when tile-sorted.`,
     };
     const best = (list) => list.findIndex((f) => f.paper);
     player = film(fig, make(), 420, draw, say);
     const T = tools(ui), change = () => { const list = make(); swap(player, list, best(list)); };
-    T.slider("Keys in the tile", { min: 0, max: 5, value: level, format: (v) => comma(256 << v) }, (v) => { level = v; change(); });
-    T.toggle("Digit", [[4, "4 bits"], [8, "8 bits"]], bits, (v) => { bits = v; change(); });
+    T.slider("Tile size", { min: 0, max: 5, value: level, format: (v) => comma(256 << v) }, (v) => { level = v; change(); });
+    T.toggle("Radix", [[4, "4 bits"], [8, "8 bits"]], bits, (v) => { bits = v; change(); });
     if (reduced.matches) player.go(best(player.frames), true); else player.playWhenVisible();
   });
 
@@ -358,7 +358,7 @@
   register("one-sweep", (fig) => {
     const N = 4096, TILES = 16, EACH = N / TILES, D = 8, small = narrow(fig), W = small ? 430 : 860;
     let view = "one", player = null;
-    const ui = frame(fig, { title: "The sweeps of a radix sort", tabs: [["one", "One sweep"], ["four", "Four sweeps"]], tab: view, onTab: (k) => { view = k; const list = make(); if (reduced.matches) swap(player, list); else { player.setFrames(list); player.touched = true; player.play(); } } });
+    const ui = frame(fig, { title: "One-sweep radix sort: decoupled look-back", tabs: [["one", "One pass"], ["four", "Four passes"]], tab: view, onTab: (k) => { view = k; const list = make(); if (reduced.matches) swap(player, list); else { player.setFrames(list); player.touched = true; player.play(); } } });
     const board = new Board(ui, W, 430), show = facts(ui.stage), cloud = new Points(board, [0, 0, W, 430], { palette: range(D, (d) => ramp(d / 7)), size: 1, arc: 0.12 });
     const value = shuffle(range(N), rng(4)), digit = (i, k) => (value[i] >> (3 * k)) & 7, sweeps = [range(N)];      // sweeps[k]: the keys in their order after k sweeps
     for (let k = 0; k < 4; k++) sweeps.push(range(N).map((p) => sweeps[k][p]).map((i, p) => [digit(i, k), p, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((q) => q[2]));
@@ -399,7 +399,7 @@
         for (let i = 0; i < N; i++) { x[i] = (PLOT.x + ((place[f.done][i] + 0.5) / N) * PLOT.w) / W; y[i] = (PLOT.y + (1 - (value[i] + 0.5) / N) * PLOT.h) / 430; c[i] = digit(i, f.color); big[i] = small ? 2.2 : 3; delay[i] = f.done ? Math.floor(place[f.done - 1][i] / EACH) / TILES : 0; }
         cloud.set({ x, y, c, size: big, delay }, { instant, time: 2.4 / pace });
         board.draw(four(f, instant), instant);
-        show([["sweeps", f.done], ["bits in order", 3 * f.done], ["bytes for each key", 4 + 8 * f.done]]);
+        show([["passes", f.done], ["bits sorted", 3 * f.done], ["bytes / key", 4 + 8 * f.done]]);
         ui.setCaption(say(f));
         return;
       }
@@ -427,7 +427,7 @@
       if (!small) L.push({ k: "nt", t: "text", x: 23, y: 27, s: "next", c: "is-c0", f: 12 }, { k: "nx", t: "cell", x: 23, y: 48, w: 34, h: 24, r: 6, s: Math.min(next, TILES), c: "is-c0 is-f", f: 14, g: S.took.includes(time) ? 0.5 : 0, z: 0.4 }, { k: "out", t: "text", x: 23, y: G.out + 6, s: "output", c: "is-strong", f: 12 });
       board.draw(L, instant);
       const done = range(TILES).filter((t) => time >= S.whole[t]), waits = range(TILES).filter((t) => S.look[t].at[time] && S.look[t].at[time].wait).length, looked = done.filter((t) => t);
-      show([small ? ["next tile", Math.min(next, TILES)] : ["tiles done", done.length], [small ? "looked at" : "tiles that a block looked at, on average", looked.length ? (looked.reduce((s, t) => s + S.read[t], 0) / looked.length).toFixed(1) : "–"], ["waiting", small ? waits : plural(waits, "block")]]);
+      show([small ? ["next tile", Math.min(next, TILES)] : ["tiles done", done.length], [small ? "look-backs" : "mean tiles inspected", looked.length ? (looked.reduce((s, t) => s + S.read[t], 0) / looked.length).toFixed(1) : "–"], ["stalled", small ? waits : plural(waits, "block")]]);
       ui.setCaption(say(f));
     }
     const eyed = (t, time) => S.look.some((q) => q.at[time] && q.at[time].wait && q.at[time].eye === t);      // somebody waits for the numbers of this tile
@@ -438,19 +438,19 @@
       return L;
     }
     const WORDS = {
-      take: "The histograms have told us where every digit begins in the output. The four blocks get their next tile from a counter in the memory.",
-      sort: "A block sorts its tile by the digit and writes down how many keys every digit has. The **thin frames** say that these numbers only belong to this tile.",
-      look: "For every digit, the block **looks back** and adds up the numbers of the tiles before, until a thick frame gives it the sum of everything up to there.",
-      write: "The block writes its own sums with thick frames. Its keys go to the output, right behind the keys of the tiles before it.",
-      wait: "Tile 6 takes longer than the others. The blocks behind it find an empty place, and **must wait** for its numbers.",
-      end: "All keys were only loaded and stored once. For 40 million keys, a thread looked at 4 tiles on average, and never at more than 25.",
+      take: "Global histograms give each digit's starting offset. The four blocks claim consecutive tiles via an atomic counter.",
+      sort: "Each block sorts its tile in shared memory and publishes its per-digit counts (**thin frames** mark tile-local totals).",
+      look: "For each digit, the block **looks back** across earlier tiles, summing local counts until it hits a **thick frame** holding a full inclusive prefix.",
+      write: "The block publishes its own inclusive prefixes (thick frames) and scatters its sorted keys straight into the output.",
+      wait: "Tile 6 runs slower than its peers; trailing blocks hit an empty descriptor and **spin-wait** for its counts.",
+      end: "Every key was loaded and stored just once per pass. On 40 million keys, a block inspects only 4 tiles on average—and never more than 25.",
     };
     const say = (f) => (f.k === "four" ? FOUR[f.done] : WORDS[f.say]), FOUR = [
-      "The height of a point is its key, and the colour is the lowest digit. We've already loaded all of the keys once to count their four digits.",
-      "After the first sweep, the lowest digits are in order. At first glance, the cloud looks the same as before, but **its colours are sorted**.",
-      "The second sweep sorts by the next digit. Since it's stable, the lowest 6 bits are now in order, and we see **64 flat lines**.",
-      "After three sweeps, only 8 lines are left. A line consists of all keys with the same highest digit.",
-      "Now the array is sorted. For every key, **36 bytes** were moved: 4 for the histograms and 8 in every one of the four sweeps.",
+      "Height plots key value; colour marks the lowest digit. An initial read pass has already built all four digit histograms.",
+      "After pass 1, keys are ordered by their lowest digit. The scatter plot still looks scrambled, yet **colours are now grouped**.",
+      "Pass 2 sorts stably by the next digit: the low 6 bits are now sorted, collapsing the cloud into **64 horizontal bands**.",
+      "After pass 3, only 8 bands remain—one per value of the top digit.",
+      "The array is fully sorted at a total cost of **36 bytes per key**: 4 for the initial histogram pass plus 8 per scatter pass.",
     ];
     player = film(fig, make(), 640, draw, say);
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
@@ -477,7 +477,7 @@
   register("merge-path", (fig) => {
     const small = narrow(fig), W = small ? 430 : 860, A = [1, 2, 3, 4, 5, 9, 14, 20, 21, 24, 26, 27], B = [6, 7, 8, 9, 10, 11, 12, 13, 17, 19, 23, 30], ALL = mergeSteps(A, B), TONE = range(4, (k) => `var(--vz-c${k})`);
     let view = "path", cuts = [6, 12, 18], focus = null, kind = "random", big = null, player = null, keys = null, reset = null;
-    const ui = frame(fig, { title: "The path of a merge", tabs: [["path", "The path"], ["many", "400 items"]], tab: view, onTab: (k) => { view = k; keys.el.hidden = k !== "many"; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); } });
+    const ui = frame(fig, { title: "Parallel merge path partitioning", tabs: [["path", "Merge path"], ["many", "400 elements"]], tab: view, onTab: (k) => { view = k; keys.el.hidden = k !== "many"; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); } });
     const board = new Board(ui, W, 430), show = facts(ui.stage), join = (list) => `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`, P = small ? 24 : 26, GX = small ? 48 : 64, GY = 62, X = (j) => GX + j * P, Y = (i) => GY + i * P;
     const lines = new Lines(board, [...range(20, (k) => [ramp(k / 19), 3]), ["var(--vz-grid)", 1]], { fade: 0.02, light: 0.2 }), dots = new Points(board, [0, 0, W, 430], { palette: ["var(--fg)"], size: small ? 4.5 : 5.5 });
 
@@ -538,11 +538,11 @@
         if (f.k === "path") return;
         L.push({ k: `h${k}`, t: "text", x, y: 118, s: `diagonal ${q.d}`, a: "start", c: `is-c${k + 1}`, f: 13.5, o: other ? 0.3 : 1 });
         q.steps.slice(0, seen).forEach((p, s) => { const y = 150 + 27 * s, last = searching && s === f.s - 1; L.push({ k: `hi${k}-${s}`, t: "text", x, y, s: `i = ${p.i}`, a: "start", c: "is-code", o: other ? 0.3 : 0.8 }, { k: `hc${k}-${s}`, t: "text", x: x + 50, y, s: `${A[p.i]} ${p.yes ? "\u2264" : ">"} ${B[q.d - p.i - 1]}`, a: "start", c: "is-num", f: 14, o: other ? 0.3 : last || !searching ? 1 : 0.6 }); });
-        if (after || (searching && f.s > q.steps.length)) L.push({ k: `hr${k}`, t: "text", x, y: 156 + 27 * q.steps.length, s: `${q.a} of a, ${q.b} of b`, a: "start", c: "is-strong", f: 13.5, o: other ? 0.3 : 1 });
+        if (after || (searching && f.s > q.steps.length)) L.push({ k: `hr${k}`, t: "text", x, y: 156 + 27 * q.steps.length, s: `${q.a} from a, ${q.b} from b`, a: "start", c: "is-strong", f: 13.5, o: other ? 0.3 : 1 });
       });
       board.draw(L, instant);
       const one = focus != null ? S[focus] : null, equal = new Set(range(4, (k) => ends[k + 1] - ends[k])).size === 1;
-      show(one ? [...(small ? [] : [["diagonal", one.d]]), ["items of a", one.a], ["items of b", one.b], ["comparisons", one.steps.length]] : [["parts", range(4, (k) => ends[k + 1] - ends[k]).join(" + ")], [small ? "comparisons" : "comparisons of the searches", total], [small ? "steps" : "steps of a thread", merging ? f.t : 0]]);
+      show(one ? [...(small ? [] : [["diagonal", one.d]]), ["from a", one.a], ["from b", one.b], ["comparisons", one.steps.length]] : [["slice sizes", range(4, (k) => ends[k + 1] - ends[k]).join(" + ")], [small ? "comparisons" : "search comparisons", total], [small ? "steps" : "steps per thread", merging ? f.t : 0]]);
       ui.setCaption(say(f));
       if (reset) reset.hidden = view !== "path" || equal;
     }
@@ -566,7 +566,7 @@
       lines.set({ ends, kind: kinds, from, to });
       board.clock(Math.max(0, f.t - 1) / 10); board.clock(f.t / 10, instant ? 0 : 0.6);
       dots.set({ x: big.S.map((q) => (Q.x + q.b * u) / W), y: big.S.map((q) => (Q.y + q.a * u) / 430), c: big.S.map(() => 0) }, { instant, time: 0.7 });
-      L.push(...[[0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0]].map((q, i) => ({ k: `f${i}`, t: "line", x: Q.x + q[0] * Q.s, y: Q.y + q[1] * Q.s, x2: Q.x + q[2] * Q.s, y2: Q.y + q[3] * Q.s, c: "is-grid" })), { k: "qa", t: "text", x: Q.x + 10, y: Q.y + Q.s + 14, s: "down: an item of a, right: an item of b", a: "start", f: small ? 11 : 12 }, { k: "qb", t: "text", x: Q.bx, y: 12, s: small ? "40 steps" : "40 steps for each of the 20 threads", a: "start", c: "is-strong", f: small ? 12 : 13 });
+      L.push(...[[0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0]].map((q, i) => ({ k: `f${i}`, t: "line", x: Q.x + q[0] * Q.s, y: Q.y + q[1] * Q.s, x2: Q.x + q[2] * Q.s, y2: Q.y + q[3] * Q.s, c: "is-grid" })), { k: "qa", t: "text", x: Q.x + 10, y: Q.y + Q.s + 14, s: "down: take from a; right: take from b", a: "start", f: small ? 11 : 12 }, { k: "qb", t: "text", x: Q.bx, y: 12, s: small ? "40 steps" : "40 steps for each of 20 threads", a: "start", c: "is-strong", f: small ? 12 : 13 });
       const high = Q.s / 20, w = Q.bw / 40;
       for (let k = 0; k < 20; k++) {
         const down = big.taken[k][f.t], right = 4 * f.t - down, y = Q.y + (k + 0.5) * high;
@@ -575,27 +575,27 @@
       }
       board.draw(L, instant);
       if (reset) reset.hidden = true;
-      show([["threads", 20], [small ? "steps" : "steps of each thread", 4 * f.t], [small ? "comparisons" : "comparisons of a search, at most", `${small ? "\u2264 " : ""}${big.most}`]]);
+      show([["threads", 20], [small ? "steps" : "steps per thread", 4 * f.t], [small ? "comparisons" : "max search comparisons", `${small ? "\u2264 " : ""}${big.most}`]]);
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (f.k === "many") return f.t === 0 ? "Here are two arrays with 400 items, and 19 diagonals. The threads have already found the points at which their parts of the path begin."
-        : f.t < 10 ? "All 20 threads make their steps at the same time. The bars show how many items they've taken from `a` (solid) and from `b` (hollow)."
-        : kind === "random" ? "All threads have made exactly **40 steps**, whatever the keys are." : kind === "equal" ? "With many equal keys, the path has long straight parts, since `a` comes first. Every thread still makes **40 steps**." : "All items of `a` are smaller. The path first goes down and then to the right, but every thread still makes **40 steps**.";
+      if (f.k === "many") return f.t === 0 ? "Two 400-element arrays partitioned by 19 diagonals; each thread has already located where its merge slice starts."
+        : f.t < 10 ? "All 20 threads merge concurrently. Bars track elements taken from `a` (solid) and `b` (hollow)."
+        : kind === "random" ? "Every thread completes exactly **40 steps**, regardless of the key distribution." : kind === "equal" ? "Heavy duplicates produce long straight segments (ties favour `a`), yet every thread still performs **40 steps**." : "Even when every element of `a` precedes `b`—forcing an L-shaped path—every thread still performs **40 steps**.";
       const { S, ends } = f, parts = range(4, (k) => ends[k + 1] - ends[k]), equal = new Set(parts).size === 1, one = focus != null && f.k === "found" ? S[focus] : null;
-      return one ? `After ${plural(one.d, "step")}, the merge has taken ${plural(one.a, "item")} of \`a\` and ${one.b} of \`b\`. The parts of the four threads now have ${join(parts)} steps.`
-        : f.k === "path" ? "A merge is a path through this grid. A step down takes the next item of `a`, and a step to the right takes the next item of `b`."
-        : f.k === "cut" ? `After ${ends[1]} steps, the path is always on the diagonal ${ends[1]}. The three diagonals therefore cut it into **four parts${equal ? " of the same length" : ""}**${equal ? "" : ", one for every thread"}.`
-        : f.k === "search" ? "To find out where their parts begin, the threads do a **binary search** on their diagonals. If `a[i] <= b[d - i - 1]`, the path is further down."
-        : f.k === "found" ? "Every thread now knows how many items of `a` and `b` come before its part. For this, it didn't need any other thread."
-        : f.t < Math.max(...parts) ? "The four threads merge their parts at the same time, with the simple loop. Solid cells come from `a`, and hollow ones from `b`."
-        : equal ? "All threads have made **6 steps**, although they took different numbers of items from `a` and `b`." : "The merge is done, but the threads didn't have the same amount of work, since the distances between their diagonals differ.";
+      return one ? `After ${plural(one.d, "step")}, the merge has consumed ${plural(one.a, "element")} of \`a\` and ${one.b} of \`b\`, splitting work into ${join(parts)} steps.`
+        : f.k === "path" ? "Merging traces a monotone path across this grid: stepping down consumes from `a`, stepping right consumes from `b`."
+        : f.k === "cut" ? `After ${ends[1]} steps, the path must cross diagonal ${ends[1]}. Three diagonals therefore partition it into **four ${equal ? "equal-length " : ""}slices**${equal ? "" : ", one per thread"}.`
+        : f.k === "search" ? "Each thread locates its slice boundary via **binary search** along its diagonal: if `a[i] <= b[d - i - 1]`, the path passes below."
+        : f.k === "found" ? "Every thread now knows its exact starting offsets in `a` and `b`—found independently with zero inter-thread communication."
+        : f.t < Math.max(...parts) ? "All four threads run a standard serial merge on their slices in parallel (solid cells from `a`, hollow from `b`)."
+        : equal ? "Every thread finishes in **6 steps**, even though each consumed a different mix of `a` and `b`." : "The merge finishes, though work is unbalanced because the diagonals aren't evenly spaced.";
     }
 
     player = film(fig, make(), 760, draw, say);
     const T = tools(ui);
-    keys = T.toggle("Keys", [["random", "Random"], ["equal", "Mostly equal"], ["less", small ? "a is smaller" : "All of a smaller"]], kind, (k) => { kind = k; if (reduced.matches) swap(player, make()); else replay(player, make()); });
-    reset = T.button("Equal parts", () => { cuts = [6, 12, 18]; focus = null; const list = make(); swap(player, list, list.findIndex((q) => q.k === "found")); });
+    keys = T.toggle("Distribution", [["random", "Uniform"], ["equal", "Heavy ties"], ["less", small ? "a < b" : "All a < b"]], kind, (k) => { kind = k; if (reduced.matches) swap(player, make()); else replay(player, make()); });
+    reset = T.button("Equal slices", () => { cuts = [6, 12, 18]; focus = null; const list = make(); swap(player, list, list.findIndex((q) => q.k === "found")); });
     keys.el.hidden = true; reset.hidden = true;
     let grab = 0;
     board.drag((k, x, y, phase) => {      // the diagonal follows the pointer, between its two neighbours
@@ -612,7 +612,7 @@
   /* 12 threads insert their pairs at the same time into a table with 8 buckets of 4 slots. In each round, all threads that aren't
      done look at one slot. If several of them want the same empty slot, the one that arrives first gets it. */
   register("table-insert", (fig) => {
-    const ui = frame(fig, { title: "12 threads and one hash table" }), small = narrow(fig), W = small ? 430 : 860, board = new Board(ui, W, small ? 420 : 400), show = facts(ui.stage);
+    const ui = frame(fig, { title: "Concurrent bucketed hash-table insert" }), small = narrow(fig), W = small ? 430 : 860, board = new Board(ui, W, small ? 420 : 400), show = facts(ui.stage);
     const PAIRS = [[33, 5], [43, 2], [57, 8], [57, 3], [10, 6], [17, 1], [20, 4], [12, 9], [11, 7], [16, 5], [22, 2], [18, 6]], OLD = [[13, 4], [25, 7], [29, 1]], N = PAIRS.length;
     const KEYS = [...new Set([...OLD, ...PAIRS].map((p) => p[0]))].sort((a, b) => a - b), tone = (key) => KEYS.indexOf(key) / (KEYS.length - 1), text = (p) => `${p[0]}, ${p[1]}`, r = rng(3);
     const G = small ? { per: 2, slot: 51.5, x: 4, row: [128, 198, 268, 338], w: 47, h: 24, token: 17, up: 22, back: 5 } : { per: 4, slot: 51, x: 14, row: [172, 286], w: 47, h: 32, token: 26, up: 36, back: 9 }, GAP = small ? 6 : 8;
@@ -658,7 +658,7 @@
       // The threads, and their pairs on the way through the table.
       PAIRS.forEach((p, t) => {
         const [hx, hy] = home(t), going = active.includes(t), s = f.at[t], up = f.k === "reach" || f.k === "result" ? f.place[t] : 0, won = f.k === "result" && f.won.includes(t), same = f.k === "result" && f.same.includes(t), back = f.k === "result" && going && !won && !same;
-        L.push({ k: `h${t}`, t: "cell", x: hx, y: hy, w: small ? 58 : 60, h: small ? 24 : 28, r: 7, v: tone(p[0]), s: text(p), f: 13, c: "is-pick", o: going ? 1 : 0.35, say: `thread with the pair ${text(p)}` });
+        L.push({ k: `h${t}`, t: "cell", x: hx, y: hy, w: small ? 58 : 60, h: small ? 24 : 28, r: 7, v: tone(p[0]), s: text(p), f: 13, c: "is-pick", o: going ? 1 : 0.35, say: `thread inserting (${text(p)})` });
         if (t === look) L.push({ k: "look", t: "cell", x: hx, y: hy, w: small ? 64 : 67, h: small ? 30 : 35, r: 10, c: "is-cur is-ring" });
         if (f.k === "start" || !going) return;
         const y = won || same ? Y(s) : Y(s) - G.up - up * (G.token + 2) - (back ? G.back : 0);
@@ -667,27 +667,27 @@
       });
       // All pairs of the table in the order of their keys.
       const now = f.table.filter(Boolean);
-      L.push({ k: "all", t: "text", x: small ? 6 : 16, y: small ? 382 : 350, s: "all pairs, sorted by their keys", a: "start", c: "is-strong", f: small ? 11.5 : 12.5 });
+      L.push({ k: "all", t: "text", x: small ? 6 : 16, y: small ? 382 : 350, s: "inserted pairs, sorted by key", a: "start", c: "is-strong", f: small ? 11.5 : 12.5 });
       KEYS.forEach((key, i) => {
         const p = now.find((q) => q[0] === key), wide = small ? 30 : 59.5;
         L.push({ k: `a${key}`, t: "cell", x: (small ? 20 : 43) + i * wide, y: small ? 405 : 378, w: wide - (small ? 2 : 7), h: small ? 22 : 28, r: small ? 5 : 7, ...(p ? { v: tone(key), s: small ? key : text(p) } : { c: "is-slot" }), f: small ? 12 : 13 });
       });
       board.draw(L, instant);
       const q = f.log[look], slot = q && `bucket ${q.slot >> 2}, slot ${q.slot % 4}`, finds = q && (f.k === "reach" ? "?" : q.finds ? text(q.finds) : "empty");
-      show(small ? [["thread", text(pair)], ["slot", q ? q.slot : "–"], ["finds", finds || "–"]] : [["thread with", text(pair)], ["looks at", slot || "–"], ["expects", q && q.expects ? "empty" : "–"], ["finds", finds || "–"]]);
+      show(small ? [["pair", text(pair)], ["slot", q ? q.slot : "–"], ["read", finds || "–"]] : [["inserting", text(pair)], ["probing", slot || "–"], ["CAS expects", q && q.expects ? "empty" : "–"], ["observed", finds || "–"]]);
       ui.setCaption(words(f));
     }
     function words(f) {
-      if (f.k === "start") return "All 12 threads start at the same moment with a key and a value. If two of them want the same slot, the left one arrives first.";
-      if (f.k === "end") return "Every key is in the table once. If the threads arrive in another order, some pairs end up in other slots, but they're always **the same 14 pairs**.";
-      if (f.k === "reach" && f.round === 1) return "The hash of a key gives us the first bucket of its path. Some threads find a pair there, and some come to the same empty slot.";
-      if (f.k === "result" && f.events.has("last")) { const lost = f.active.find((t) => !f.won.includes(t) && f.at[t] === 11), won = f.won[0]; return `The keys ${PAIRS[won][0]} and ${PAIRS[lost][0]} both want the last slot of bucket 2. Only **${PAIRS[won][0]}** gets it, while ${PAIRS[lost][0]} must go to the next bucket of its path.`; }
-      if (f.k === "result" && f.events.has("same")) return "Compare-and-swap ensures that only **one thread** gets an empty slot (orange). Two threads have the key 57, and the smaller value stays.";
-      return "The remaining threads go on along their paths, past the slots with other keys, until they find one that is **still empty**.";
+      if (f.k === "start") return "Twelve threads concurrently insert key–value pairs; when threads contend for the same slot, the leftmost wins.";
+      if (f.k === "end") return "Every unique key appears once. Different thread schedules place pairs in different slots, yet always produce **the exact same 14 pairs**.";
+      if (f.k === "reach" && f.round === 1) return "Each key hashes to its starting bucket. Some threads hit occupied slots while others collide on the same empty slot.";
+      if (f.k === "result" && f.events.has("last")) { const lost = f.active.find((t) => !f.won.includes(t) && f.at[t] === 11), won = f.won[0]; return `Keys ${PAIRS[won][0]} and ${PAIRS[lost][0]} race for bucket 2's final slot: **${PAIRS[won][0]}** wins the CAS, sending ${PAIRS[lost][0]} to the next bucket along its probe sequence.`; }
+      if (f.k === "result" && f.events.has("same")) return "Compare-and-swap guarantees only **one thread** claims each empty slot (orange). Two threads share key 57, keeping the smaller value.";
+      return "Unfinished threads continue probing past non-matching slots until they claim an **empty** one.";
     }
     player = film(fig, make(), 1000, draw, words);
     const T = tools(ui);
-    T.button("Another order", () => { order = shuffle(range(N), r); if (reduced.matches) swap(player, make()); else replay(player, make()); });
+    T.button("Shuffle schedule", () => { order = shuffle(range(N), r); if (reduced.matches) swap(player, make()); else replay(player, make()); });
     board.pick((k) => { look = +k.slice(1); draw(player.frames[player.i], true); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
@@ -704,7 +704,7 @@
      and the slots of a bucket are next to each other. A later insert never moves an older pair, so one table is enough for each
      size of the buckets: if it's less full, its last pairs aren't there yet. */
   register("search-lengths", (fig) => {
-    const SLOTS = 4096, MOST = Math.round(0.95 * SLOTS), ui = frame(fig, { title: "The searches of a warp" }), small = narrow(fig), W = small ? 430 : 860, H = 424, board = new Board(ui, W, H), show = facts(ui.stage);
+    const SLOTS = 4096, MOST = Math.round(0.95 * SLOTS), ui = frame(fig, { title: "Warp probing and bucket size" }), small = narrow(fig), W = small ? 430 : 860, H = 424, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 8, wide: 414, top: 22, base: 150, lane: 162, table: 200, high: 202, cols: 64 } : { x: 14, wide: 832, top: 22, base: 176, lane: 189, table: 250, high: 150, cols: 128 }, ROWS = SLOTS / G.cols, px = G.wide / G.cols, py = G.high / ROWS;
     const lane = (l) => G.x + (l + 0.5) * (G.wide / 32), blue = (share) => `color-mix(in srgb, var(--vz-c5) ${share}%, var(--fig))`;
     const field = new Points(board, [0, 0, W, H], { palette: [blue(20), blue(70)], size: small ? 2.3 : 3.1, arc: 0 }), lights = new Lines(board, range(32, (l) => [ramp(l / 31), 1.3]), { fade: 0.05, light: 0.14 });
@@ -756,26 +756,26 @@
       });
       if (unit > 6) for (let i = 1; i < long; i++) L.push({ k: `u${i}`, t: "line", x: G.x, y: G.base - i * unit, x2: G.x + G.wide, y2: G.base - i * unit, tone: "var(--fig)", c: "is-cur", w: 1.4, g: 0 });
       const table4 = `${comma(SLOTS / size)} ${size === 1 ? "slots" : "buckets"}`;
-      L.push({ k: "tt", t: "text", x: G.x, y: G.table + G.high + 13, s: size === 1 ? "the table: 4,096 slots" : `the table: ${table4} of ${size} slots`, a: "start", c: "is-strong" }, { k: "th", t: "text", x: G.x, y: 9, s: size === 1 ? "slots that each lane has loaded" : "buckets that each lane has loaded", a: "start", c: "is-strong" });
+      L.push({ k: "tt", t: "text", x: G.x, y: G.table + G.high + 13, s: size === 1 ? "table: 4,096 slots" : `table: ${table4} × ${size} slots`, a: "start", c: "is-strong" }, { k: "th", t: "text", x: G.x, y: 9, s: size === 1 ? "slots probed per lane" : "buckets probed per lane", a: "start", c: "is-strong" });
       if (f.end) L.push({ k: "lt", t: "text", x: G.x + G.wide, y: 9, s: plural(long, "step"), a: "end", c: "is-num", f: 14 });
       board.draw(L, instant);
       const at = LOADS[size][(full - 50) / 5], mean = at[0] + (at[1] - at[0]) * (missing / 100);
-      show([[small ? "average" : "average in a large table", small ? mean.toFixed(1) : `${mean.toFixed(1)} loads`], [small ? "longest" : "longest search of this warp", f.end || f.t === long ? long : "?"], [small ? "sectors" : "sectors that this warp has loaded", size === 8 && f.t ? `${sum(f.t)} to ${2 * sum(f.t)}` : sum(f.t)]]);
+      show([[small ? "mean" : "mean probes (large table)", small ? mean.toFixed(1) : `${mean.toFixed(1)} loads`], [small ? "max" : "longest warp probe", f.end || f.t === long ? long : "?"], [small ? "sectors" : "sectors loaded by warp", size === 8 && f.t ? `${sum(f.t)} to ${2 * sum(f.t)}` : sum(f.t)]]);
       ui.setCaption(say(f));
     }
     function say(f) {
       const { long, total } = W32, at = LOADS[size][(full - 50) / 5], mean = at[0] + (at[1] - at[0]) * (missing / 100);
-      return f.t === 0 ? (size === 8 ? "The 32 lanes search for one key each. A bucket with 8 slots takes up 64 bytes, and a step therefore loads one or two sectors." : `The 32 lanes of a warp search for one key each. In every step, a lane loads ${size === 1 ? "a single slot" : `a bucket with ${size} slots`}. The bright points are full slots.`)
-        : f.end ? `The warp needs **${plural(long, "step")}**, although a search only takes ${mean.toFixed(1)} loads on average. In the empty boxes, a lane was merely waiting.`
-        : f.t < long ? `A lane is done when it has found its key (green) or an empty slot (grey). The others go on with the next ${size === 1 ? "slot" : "bucket"} of their paths.` : `Now the last lane is done as well. All ${total} loads of this warp went to random places.`;
+      return f.t === 0 ? (size === 8 ? "Each of the 32 lanes looks up a key. An 8-slot bucket spans 64 bytes, so each probe fetches one or two 32-byte sectors." : `Each of the 32 lanes looks up a key, loading ${size === 1 ? "one slot" : `a ${size}-slot bucket`} per step. Bright dots mark occupied slots.`)
+        : f.end ? `The whole warp stalls for **${plural(long, "step")}**, even though the average lookup needs only ${mean.toFixed(1)} loads—hollow bars show idle waiting lanes.`
+        : f.t < long ? `A lane finishes on hitting its key (green) or an empty slot (grey), while remaining lanes probe their next ${size === 1 ? "slot" : "bucket"}.` : `The slowest lane finally finishes; all ${total} loads hit random locations across the table.`;
     }
     const sum = (t) => W32.searches.reduce((s, p) => s + Math.min(t, p.path.length), 0);
     player = film(fig, make(), 640, draw, say);
     const T = tools(ui), change = () => swap(player, make());
-    T.slider("Full", { min: 50, max: 95, step: 5, value: full, format: (v) => `${v} %` }, (v) => { full = v; change(); });
-    T.toggle("Slots", [1, 2, 4, 8].map((s) => [s, String(s)]), size, (v) => { size = v; change(); });
-    T.toggle("Missing", [[0, "0 %"], [50, "50 %"], [100, "100 %"]], missing, (v) => { missing = v; change(); });
-    T.button(small ? "The next 32 keys" : "Next 32 keys", () => { turn++; if (reduced.matches) change(); else replay(player, make()); });
+    T.slider("Load factor", { min: 50, max: 95, step: 5, value: full, format: (v) => `${v} %` }, (v) => { full = v; change(); });
+    T.toggle("Bucket size", [1, 2, 4, 8].map((s) => [s, String(s)]), size, (v) => { size = v; change(); });
+    T.toggle("Miss rate", [[0, "0 %"], [50, "50 %"], [100, "100 %"]], missing, (v) => { missing = v; change(); });
+    T.button("Next 32 keys", () => { turn++; if (reduced.matches) change(); else replay(player, make()); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
 
@@ -785,7 +785,7 @@
      that finds no place there after 4 tries goes to the large table directly. The L2 cache has room for 512 slots of this table.
      The bars are a model: the bytes that move, and the atomic operations of the keys that went to the large table directly. */
   register("group-tables", (fig) => {
-    const N = 4096, EACH = N / 4, PLACES = 32, ROOM = 512, SHADES = 64, ui = frame(fig, { title: "Two ways to count the groups" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 428 : 404, board = new Board(ui, W, H);
+    const N = 4096, EACH = N / 4, PLACES = 32, ROOM = 512, SHADES = 64, ui = frame(fig, { title: "GPU aggregation: sort vs hash tables" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 428 : 404, board = new Board(ui, W, H);
     const G = small ? { x: 8, wide: 414, top: 20, rows: 27, cols: 152, len: 98, low: 135, side: 96, gap: 10, table: 240, th: 8.5, big: [8, 265, 200], bars: 398, line: 19, b0: 52, ns: 181, most: 16 }
       : { x: 14, wide: 832, top: 22, rows: 19, cols: 216, len: 100, low: 148, side: 118.4, gap: 10, table: 281, th: 10, big: [546, 148, 300], bars: 367, line: 24, b0: 104, ns: 371, most: 16 };
     const palette = [...range(SHADES, (i) => ramp(i / (SHADES - 1))), "var(--vz-c2)", "var(--vz-cur)", "var(--vz-bad)", "color-mix(in srgb, var(--vz-c5) 26%, var(--fig))"], [SHARED, CACHE_, MEMORY, EMPTY] = range(4, (i) => SHADES + i), all = [0, 0, W, H];
@@ -829,12 +829,12 @@
       above.set(A, { instant, time: 1.2 }); below.set(B, { instant }); slots.set(T, { instant, time: 0.6 }); fly.set(F, { instant, time: 1.1 });
 
       const label = (k, x, y, s, more = {}) => L.push({ k, t: "text", x, y, s, a: "start", c: "is-strong", f: small ? 11.5 : 12.5, ...more });
-      label("t1", G.x, G.top - 11, "sort"); label("t2", G.x, G.low - 13, "small hash tables in four blocks"); label("t3", small ? 222 : G.big[0], small ? 270 : G.big[1] - 13, `the large table: ${comma(size)} slots`);
+      label("t1", G.x, G.top - 11, "sort-based aggregation"); label("t2", G.x, G.low - 13, "shared-memory hash tables (4 blocks)"); label("t3", small ? 222 : G.big[0], small ? 270 : G.big[1] - 13, `global table (${comma(size)} slots)`);
       // The pieces of the sorted array with their lengths.
       const X = (q) => G.x + Math.floor(q / G.rows) * pitch;
       if (n >= 2) {
         if (S.groups <= 2 * G.most) S.first.forEach(([g, q], i) => { const end = i + 1 < S.first.length ? S.first[i + 1][1] : N; L.push({ k: `p${g}`, t: "line", x: X(q) + 1.5, y: G.len, x2: X(end) - 1.5, y2: G.len, v: g / (S.groups - 1), w: 2.4 }, S.groups <= G.most && { k: `q${g}`, t: "text", x: (X(q) + X(end)) / 2, y: G.len + 11, s: end - q, c: "is-num", f: small ? 10.5 : 11.5 }); });
-        if (S.groups > G.most) label("p", G.x + G.wide / 2, G.len + 11, `${comma(S.first.length)} pieces`, { a: "middle", c: "is-num" });
+        if (S.groups > G.most) label("p", G.x + G.wide / 2, G.len + 11, `${comma(S.first.length)} runs`, { a: "middle", c: "is-num" });
       }
       range(4).forEach((b) => {
         L.push({ k: `b${b}`, t: "area", x: left(b) - 4, y: G.table - G.th / 2 - 3.5, w: G.side + 8, h: 2 * G.th + 7, r: 6, c: "is-c2" });
@@ -843,11 +843,11 @@
       const [bx, by, bw] = G.big, zoom = cell / (bw / 32);
       L.push({ k: "mem", t: "area", x: bx - 5, y: by - 5, w: bw + 10, h: bw / 2 + 10, r: 7, c: "is-c5" }, { k: "l2", t: "cell", x: bx + (bw * zoom) / 2, y: by + (bw * zoom) / 4, w: bw * zoom + 6, h: (bw / 2) * zoom + 6, r: 5, c: "is-cur is-ring", g: 0.15 });
       // How the keys were counted.
-      const know = n >= 2, list = [[SHARED, n ? N - S.direct : 0, "in the shared memory", "is-c2"], [CACHE_, know ? S.cache : 0, "in the L2 cache", "is-cur"], [MEMORY, know ? S.memory : 0, "in the memory", "is-bad"]];
+      const know = n >= 2, list = [[SHARED, n ? N - S.direct : 0, "in shared memory", "is-c2"], [CACHE_, know ? S.cache : 0, "in L2 cache", "is-cur"], [MEMORY, know ? S.memory : 0, "in global memory", "is-bad"]];
       list.forEach(([, count, name, tone], i) => { const x = small ? 222 : G.x + [0, 201, 361][i], y = small ? 294 + 20 * i : 320; L.push({ k: `ld${i}`, t: "dot", x: x + 5, y, r: 4.5, c: `${tone} is-f`, g: 0, o: count ? 1 : 0.45 }); label(`lt${i}`, x + 16, y, `${comma(count)} ${name}`, { c: count ? "is-strong" : "" }); });
-      label("room", small ? 222 : bx, small ? 360 : 320, small ? "blue frame: the L2 cache" : "blue frame: the L2 cache, with 512 slots", { c: "is-cur" });
+      label("room", small ? 222 : bx, small ? 360 : 320, small ? "blue frame: L2 cache" : "blue frame: L2 cache (512 slots)", { c: "is-cur" });
       // The model.
-      label("tm", G.x, G.bars - 19, "time for each key in our model");
+      label("tm", G.x, G.bars - 19, "modelled cost per key");
       const time = [n ? S.sort : 0, 0], parts = S.hash.map((t, i) => (n > i ? t : 0)), total = parts.reduce((a, b) => a + b, 0);
       time[1] = n ? total : 0;
       ["sort", small ? "hash" : "hash tables"].forEach((name, i) => {
@@ -861,12 +861,12 @@
     }
     function words(k) {
       const { groups, direct, size, sums, sort, hash } = S, total = hash.reduce((a, b) => a + b, 0);
-      if (k === "start") return `How often do the **${comma(groups)} groups** occur? At the top, we sort the keys. At the bottom, four blocks count them in hash tables.`;
-      if (k === "small") return `Every block has a table with ${PLACES} places in its shared memory. Keys that find a place there are counted in this table (green).`;
-      if (k === "direct") return `The other keys go directly to the large table, which is ${size <= ROOM ? "still in the L2 cache (blue)" : "partly in the L2 cache (blue) and partly in the memory (red)"}.`;
-      if (k === "sum") return `At the end, the blocks add their ${sums} counters to the large table. In the sorted array, we only need the lengths of the pieces.`;
-      if (total > sort) return "The large table doesn't fit into the L2 cache any more. In our model, **the sort** is better now, since it moves the keys in order.";
-      return direct < N / 10 ? `With so few groups, ${direct ? "nearly " : ""}all keys stay in the shared memory. In our model, **the hash tables** take less time than the sort.` : `${direct > N / 2 ? "Most" : "Many"} keys go directly to the large table, but this table is in the L2 cache. In our model, **the hash tables** are still better.`;
+      if (k === "start") return `Counting frequencies across **${comma(groups)} groups**: sort-and-run-length above versus block-level hash aggregation below.`;
+      if (k === "small") return `Each block maintains a ${PLACES}-slot hash table in shared memory; keys hitting there aggregate locally without leaving the SM (green).`;
+      if (k === "direct") return `Overflow keys spill directly to the global table, which sits ${size <= ROOM ? "entirely in L2 cache (blue)" : "partly in L2 cache (blue) and partly in global memory (red)"}.`;
+      if (k === "sum") return `Finally, blocks flush their ${sums} partial counts into the global table. In the sorted array, we simply read off run lengths.`;
+      if (total > sort) return "Once the global table spills out of L2, **sorting** wins in our model because sequential passes stay bandwidth-bound.";
+      return direct < N / 10 ? `With few groups, ${direct ? "nearly " : ""}all updates stay in shared memory, making **hash aggregation** much faster than sorting.` : `${direct > N / 2 ? "Most" : "Many"} keys spill to the global table, yet it remains L2-resident, so **hash aggregation** still wins.`;
     }
     player = film(fig, make(), 1000, draw, (f) => words(f.k));
     tools(ui).slider("Groups", { min: 2, max: 12, step: 1, value: bits, format: (v) => comma(2 ** v) }, (v) => { bits = v; swap(player, make()); });
@@ -878,7 +878,7 @@
      a sweep that sorts them by the part of the table. The L2 cache has room for 128 sectors, and the one that wasn't used for the
      longest time has to leave. All pairs of this example find a slot in their first bucket. */
   register("table-parts", (fig) => {
-    const N = 3072, SECTORS = 1024, ROOM = 128, STEP = 96, STEPS = N / STEP, ui = frame(fig, { title: "A large table and a small cache" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 414 : 358, board = new Board(ui, W, H);
+    const N = 3072, SECTORS = 1024, ROOM = 128, STEP = 96, STEPS = N / STEP, ui = frame(fig, { title: "Radix-partitioned hash table builds" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 414 : 358, board = new Board(ui, W, H);
     const G = small ? { wide: 414, at: [[8, 0], [8, 211]], top: 20, row: 1.9, table: 89, line: 2.5, chart: 175, high: 24, dot: 1.9 } : { wide: 402, at: [[14, 0], [444, 0]], top: 23, row: 3.1, table: 143, line: 4.1, chart: 289, high: 48, dot: 2.5 }, COL = G.wide / 16, all = [0, 0, W, H];
     const blue = (share) => `color-mix(in srgb, var(--vz-c5) ${share}%, var(--fig))`, tones = range(16, (j) => ramp(j / 15)), slots = new Points(board, all, { palette: [blue(18), blue(62)], size: G.dot, arc: 0 });
     const lines = new Lines(board, [["var(--vz-ok)", 1.1], ["var(--vz-bad)", 1.1]], { fade: 0.05, light: 0.14, order: true }), pairs = new Points(board, all, { palette: [...tones, ...tones.map((c) => `color-mix(in srgb, ${c} 42%, var(--fig))`)], size: G.dot, arc: 0.06 });
@@ -916,14 +916,14 @@
           if (f.k === "in" && step === f.t - 1) { const w = 0.3 * delay[k]; ends.push(inArray(side, place[i])[0], y0 + G.top + 24 * G.row + 3, ...p); kind.push(hit[i] ? 0 : 1); from.push(w); to.push(w + 0.5); }
         }
         const to4 = misses.slice(0, f.t).reduce((a, b) => a + b, 0);
-        L.push({ k: `t${side}`, t: "text", x: x0, y: y0 + 9, s: side ? "sorted by part first" : "in random order", a: "start", c: "is-strong", f: small ? 12 : 13 }, { k: `m${side}`, t: "text", x: x0 + G.wide, y: y0 + 9, s: `${comma(to4)} to the memory`, a: "end", c: f.t ? "is-bad is-strong" : "", f: small ? 12 : 13 });
+        L.push({ k: `t${side}`, t: "text", x: x0, y: y0 + 9, s: side ? "partitioned first" : "random order", a: "start", c: "is-strong", f: small ? 12 : 13 }, { k: `m${side}`, t: "text", x: x0 + G.wide, y: y0 + 9, s: `${comma(to4)} L2 misses`, a: "end", c: f.t ? "is-bad is-strong" : "", f: small ? 12 : 13 });
         L.push({ k: `a${side}`, t: "area", x: x0 - 4, y: y0 + G.top - 3, w: G.wide + 8, h: 24 * G.row + 6, r: 5, c: "" }, { k: `b${side}`, t: "area", x: x0 - 4, y: y0 + G.table - 4, w: G.wide + 8, h: 32 * G.line + 8, r: 5, c: "is-c5" });
         for (let p = 1; p < parts; p++) L.push({ k: `l${side}-${p}`, t: "line", x: x0 + (p * G.wide) / parts, y: y0 + G.table - 4, x2: x0 + (p * G.wide) / parts, y2: y0 + G.table + 32 * G.line + 4, c: "is-hair" });
         for (let s = 0; s < STEPS; s++) {
           const on = s < f.t, red = on ? (misses[s] / STEP) * G.high : 0, green = on ? G.high - red : 0, X0 = x0 + (s + 0.5) * wide;
           L.push({ k: `r${side}-${s}`, t: "cell", x: X0, y: base - red / 2, w: wide - 1.6, h: red, r: 1.5, c: "is-bad is-f", g: 0, start: [X0, base, wide - 1.6, 0] }, { k: `g${side}-${s}`, t: "cell", x: X0, y: base - red - green / 2, w: wide - 1.6, h: green, r: 1.5, c: "is-ok is-f", g: 0, start: [X0, base, wide - 1.6, 0] });
         }
-        L.push({ k: `x${side}`, t: "line", x: x0, y: base + 1.5, x2: x0 + G.wide, y2: base + 1.5, c: "is-grid" }, !small && { k: `xt${side}`, t: "text", x: x0, y: base + 13, s: "one bar for 96 pairs", a: "start", f: 12 });
+        L.push({ k: `x${side}`, t: "line", x: x0, y: base + 1.5, x2: x0 + G.wide, y2: base + 1.5, c: "is-grid" }, !small && { k: `xt${side}`, t: "text", x: x0, y: base + 13, s: "each bar = 96 pairs", a: "start", f: 12 });
       });
       slots.set({ x: X, y: Y, c: C }, { instant }); pairs.set({ x, y, c, delay }, { instant, time: f.k === "sweep" ? 1.4 : 0.5 }); lines.set({ ends, kind, from, to });
       board.clock(0); board.clock(1, instant ? 0 : 0.42 / (player ? player.speeds[player.speedIdx] : 1));
@@ -932,14 +932,14 @@
     }
     function words(k) {
       const [a, b] = S.map((s) => Math.round((100 * s.sum) / N));
-      if (k === "start") return `The same 3,072 pairs go into two tables with ${parts} parts. The L2 cache only has room for an eighth of a table.`;
-      if (k === "sweep") return "On the right, one sweep of a radix sort first brings the pairs into the order of their parts.";
-      if (k === "in") return "A pair either finds its sector in the L2 cache (green) or must go to the memory (red). The bright sectors are in the cache at the moment.";
-      if (parts < 8) return `In random order, ${a} % of the pairs went to the memory. After the sweep, it's still **${b} %**, since these parts don't fit into the cache.`;
-      return `Both tables are the same. In random order, ${a} % of the pairs went to the memory. After the sweep, every sector is only loaded once, which is **${b} %**.`;
+      if (k === "start") return `Inserting the same 3,072 pairs into two ${parts}-partition tables when L2 cache holds only one-eighth of the table.`;
+      if (k === "sweep") return "On the right, a single radix pass first groups pairs by target partition.";
+      if (k === "in") return "Each insert either hits L2 cache (green) or misses to global memory (red). Bright regions mark currently cached sectors.";
+      if (parts < 8) return `In random order, ${a} % of inserts miss L2. Even after partitioning, **${b} %** miss because each partition still exceeds the cache.`;
+      return `Both tables end up identical: random order suffers ${a} % L2 misses, whereas radix partitioning loads each sector once—just **${b} %** misses.`;
     }
     player = film(fig, make(), 460, draw, (f) => words(f.k));
-    tools(ui).toggle("Parts", [2, 4, 8, 16].map((p) => [p, String(p)]), parts, (v) => { parts = v; swap(player, make()); });
+    tools(ui).toggle("Partitions", [2, 4, 8, 16].map((p) => [p, String(p)]), parts, (v) => { parts = v; swap(player, make()); });
     if (reduced.matches) player.go(player.frames.findIndex((q) => q.paper), true); else player.playWhenVisible();
   });
 
@@ -954,7 +954,7 @@
   register("cuckoo-buckets", (fig) => {
     const small = narrow(fig), W = small ? 430 : 860, SLOTS = 4096, MOST = 500, LEVELS = 6, SETS = [[21920, 45], [26597, 107], [31438, 5], [39298, 104]];      // random numbers that give clear examples
     let view = "one", set = 0, many = null, look = null, last = null, player = null;
-    const ui = frame(fig, { title: "A cuckoo hash table with buckets", tabs: [["one", "One pair after the other"], ["many", "4,096 slots"]], tab: view, onTab: (k) => { view = k; look = null; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); } });
+    const ui = frame(fig, { title: "Bucketed cuckoo hashing", tabs: [["one", "Step-by-step"], ["many", "4,096 slots"]], tab: view, onTab: (k) => { view = k; look = null; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); } });
     const H = small ? [274, 412] : [318, 372], board = new Board(ui, W, H[0]), show = facts(ui.stage);
     const G = small ? { x: 8, step: 25.9, w: 22.5, h: 23, top: 96, dy: 27, hand: 20, chain: 256 } : { x: 14, step: 52, w: 44, h: 28, top: 108, dy: 33, hand: 24, chain: 296 }, X = (b) => G.x + (b + 0.5) * G.step, Y = (s) => G.top + (3 - s + 0.5) * G.dy;
     const F = small ? { x: 8, y: 14, buckets: 32, wide: 12.94, pitch: 2.95, line: 5, dot: 2.5 } : { x: 14, y: 16, buckets: 16, wide: 21.2, pitch: 4.9, line: 5, dot: 3.8 }, box = [0, 0, W, H[1]];
@@ -1025,35 +1025,35 @@
         L.push({ k: `g${c}`, t: "cell", x: X(b), y: G.top - (small ? 13 : 15), w: small ? 16 : 19, h: small ? 16 : 19, r: 9, v: tone(c), s: c + 1, f: small ? 11 : 12, z: 1 }, { k: `r${c}`, t: "cell", x: X(b), y: G.top + 2 * G.dy, w: G.w + 7, h: 4 * G.dy + 6, r: 8, c: "is-cur is-ring", o: goal ? 1 : 0.4, g: goal ? 0.25 : 0 });
         if (shown) L.push({ k: `w${c}`, t: "line", x: shown.x, y: G.hand + G.h / 2 + 1, x2: X(b), y2: G.top - (small ? 22 : 26), v: tone(c), c: goal ? "is-bold" : "is-dash", o: goal ? 1 : 0.6, ...(instant ? {} : { delay: 0.25 }) });
       });
-      where.forEach((p, key) => L.push({ k: `p${key}`, t: "cell", x: X(p.b), y: Y(p.s), w: G.w, h: G.h, r: 5, v: tone(p.c), s: key, f: small ? 12 : 14, c: "is-pick", g: 0.05, z: 0.4, time: 0.6, ease: "io", say: `pair with the key ${key}, in bucket ${p.b}` }));
+      where.forEach((p, key) => L.push({ k: `p${key}`, t: "cell", x: X(p.b), y: Y(p.s), w: G.w, h: G.h, r: 5, v: tone(p.c), s: key, f: small ? 12 : 14, c: "is-pick", g: 0.05, z: 0.4, time: 0.6, ease: "io", say: `key ${key} in bucket ${p.b}` }));
       if (f.hand) L.push({ k: `p${f.hand.key}`, t: "cell", x: f.hand.from == null ? W / 2 : X(f.hand.from), y: G.hand, w: G.w, h: G.h, r: 5, v: tone(f.hand.c), s: f.hand.key, f: small ? 12 : 14, g: 0.4, z: 0.9, time: 0.6, ease: "io", start: [W / 2, -20] });
       if (f.ask && shown) { const p = where.get(f.ask.key); L.push({ k: "ask", t: "cell", x: W / 2, y: G.hand, w: G.w, h: G.h, r: 5, s: f.ask.key, c: "is-cur", f: small ? 12 : 14 }, { k: "found", t: "cell", x: X(p.b), y: Y(p.s), w: G.w + 6, h: G.h + 6, r: 8, c: "is-ok is-ring", g: 0.4, z: 0.8 }); }
       if (f.k === "out" || f.k === "in") L.push({ k: "atom", t: "cell", x: X(f.b), y: Y(f.s), w: G.w + 6, h: G.h + 6, r: 8, c: "is-c0 is-ring", g: 0.5, z: 0.8, ...(instant ? {} : { delay: 0.45 }) });
       // The pairs of this insert, in the order in which they were in the hand.
       if (f.chain.length) {
         const w = small ? 27 : 44, d = small ? 44 : 74, x0 = small ? 74 : 118;
-        L.push({ k: "ct", t: "text", x: G.x, y: G.chain, s: "this insert", a: "start", f: small ? 11.5 : 12.5 });
+        L.push({ k: "ct", t: "text", x: G.x, y: G.chain, s: "eviction chain", a: "start", f: small ? 11.5 : 12.5 });
         f.chain.forEach((key, i) => { L.push({ k: `c${i}`, t: "cell", x: x0 + i * d + w / 2, y: G.chain, w, h: small ? 21 : 25, r: 5, s: key, f: small ? 12 : 13, c: i === f.chain.length - 1 && f.k !== "in" ? "is-cur" : "" }); if (i) L.push({ k: `d${i}`, t: "line", x: x0 + (i - 1) * d + w + 3, y: G.chain, x2: x0 + i * d - 4, y2: G.chain, head: 6 }); });
       }
       board.draw(L, instant);
-      show([["pairs", `${f.n} of 64`], f.ask ? [small ? "loads" : "loads for this search", f.ask.c + 1] : [small ? "moves" : "moves for this insert", f.moves], [small ? "average" : "moves for each insert, on average", (f.sum / Math.max(1, f.n)).toFixed(2)]]);
+      show([["occupancy", `${f.n} / 64`], f.ask ? [small ? "probes" : "probes for lookup", f.ask.c + 1] : [small ? "evictions" : "evictions this insert", f.moves], [small ? "mean" : "mean evictions / insert", (f.sum / Math.max(1, f.n)).toFixed(2)]]);
       const three = (key) => range(3, (c) => bucketOf(key, c, 16)), name = ["first", "second", "third"];
-      if (note) { const q = three(note.key); ui.setCaption(`The pair **${note.key}** is in its ${name[note.c]} bucket. The three possible buckets are ${q[0]}, ${q[1]} and ${q[2]}.`); return; }
+      if (note) { const q = three(note.key); ui.setCaption(`Key **${note.key}** sits in its ${name[note.c]} choice (candidate buckets: ${q[0]}, ${q[1]}, ${q[2]}).`); return; }
       ui.setCaption(say(f));
     }
     // The first insert is told step by step, and all later ones share their captions.
     function say(f) {
-      if (f.view === "one") return f.k === "start" ? `Every key has three possible buckets with 4 slots. So far, all ${f.n} pairs are in their first ones (blue).`
-        : f.k === "end" ? `A search for **${f.ask.key}** looks at its three buckets one after the other, and finds the key in the last one. No search needs more than three loads.`
-        : f.turn > 1 ? (f.moves > 2 ? "This time, a whole chain of pairs must move until one of them finds an empty slot." : "The next pairs are treated in the same way: a pair that has lost its slot goes on to the next one of its three buckets.")
-        : f.k === "new" ? `The new pair has the key **${f.hand.key}** and goes to the first of its three buckets.`
-        : f.k === "in" ? `In bucket ${f.b}, **${f.key}** finds an empty slot and can stay. This insert took ${plural(f.moves, "move")}.`
-        : f.moves > 1 ? `Bucket ${f.b} is full as well, and **${f.by}** takes the place of ${f.hand.key}.` : `Bucket ${f.b} is already full. The new pair therefore takes the place of **${f.hand.key}**, which must go on to its next bucket.`;
+      if (f.view === "one") return f.k === "start" ? `Every key hashes to three 4-slot buckets. So far, all ${f.n} keys sit in their first choice (blue).`
+        : f.k === "end" ? `Looking up **${f.ask.key}** checks its three candidate buckets in turn, finding it in the third. Every lookup takes at most three bucket loads.`
+        : f.turn > 1 ? (f.moves > 2 ? "Here a longer eviction chain cascades across buckets until an empty slot opens up." : "Subsequent keys follow the same rule: each displaced key moves to its next candidate bucket.")
+        : f.k === "new" ? `Incoming key **${f.hand.key}** tries the first of its three candidate buckets.`
+        : f.k === "in" ? `In bucket ${f.b}, **${f.key}** claims an empty slot, finishing after ${plural(f.moves, "eviction")}.`
+        : f.moves > 1 ? `Bucket ${f.b} is full too, so **${f.by}** displaces ${f.hand.key}.` : `Bucket ${f.b} is full, so the new key displaces **${f.hand.key}**, sending it to its next candidate bucket.`;
       const { full } = many.stops[f.j];
-      return f.j === many.stops.length - 1 ? `At ${full.toFixed(1)} %, a pair still has no place after 500 moves. We now need other hash functions or a larger table.`
-        : full < 60 ? "This table is larger. Until it's about 60 % full, nearly all pairs find an empty slot in their first bucket."
-        : full <= 95 ? "The fuller the table is, the more pairs must move. But up to 95 %, an insert takes **less than one move** on average."
-        : "Now a new pair sends many others through the table, and the average **goes up steeply**.";
+      return f.j === many.stops.length - 1 ? `At ${full.toFixed(1)} % load, an insert fails to settle within 500 evictions—requiring a rehash or larger table.`
+        : full < 60 ? "In this larger table, nearly every key lands directly in its first bucket up to ~60 % load."
+        : full <= 95 ? "Evictions grow with occupancy, yet even at 95 % load each insert averages **fewer than one eviction**."
+        : "Past 95 % load, eviction chains cascade rapidly and the mean **shoots upward**.";
     }
 
     const inField = (p) => { const b = p >> 2, col = b % F.buckets; return [F.x + col * F.wide + ((p & 3) + 0.5) * F.pitch, F.y + (Math.floor(b / F.buckets) + 0.5) * F.line]; };
@@ -1066,19 +1066,19 @@
       empty.set({ x: ex, y: ey, c: new Float32Array(SLOTS) }, { instant }); cloud.set({ x, y, c, size }, { instant, time: 0.7 });
       L.push({ k: "field", t: "area", x: F.x - 5, y: F.y - 5, w: wide + 9, h: high + 10, r: 6, c: "is-c5" });
       const ly = F.y + high + (small ? 18 : 20), lx = small ? [84, 142, 180, 218, 268, 318] : [92, 148, 184, 220, 268, 316].map((v) => v + 6);
-      L.push({ k: "lt", t: "text", x: F.x, y: ly, s: small ? "slot changed:" : "slot changed:", a: "start", f: 12 });
+      L.push({ k: "lt", t: "text", x: F.x, y: ly, s: "evictions:", a: "start", f: 12 });
       NAMES.forEach((s, l) => L.push({ k: `ld${l}`, t: "dot", x: lx[l] + 14, y: ly, r: 4, v: l / (LEVELS - 1), g: 0 }, { k: `ln${l}`, t: "text", x: lx[l] + 22, y: ly, s, a: "start", f: 12 }));
-      const ax = chart({ ...(small ? { x: 36, y: 238, w: 370, h: 128 } : { x: 436, y: 44, w: 396, h: 276 }), xs: [0, 100], ys: [0, 2], xt: [0, 25, 50, 75, 100], yt: [0, 0.5, 1, 1.5, 2], xf: (v) => `${v} %`, xname: "full slots", yname: "average moves for each insert" });
+      const ax = chart({ ...(small ? { x: 36, y: 238, w: 370, h: 128 } : { x: 436, y: 44, w: 396, h: 276 }), xs: [0, 100], ys: [0, 2], xt: [0, 25, 50, 75, 100], yt: [0, 0.5, 1, 1.5, 2], xf: (v) => `${v} %`, xname: "load factor", yname: "mean evictions per insert" });
       const pts = many.line.filter((p) => p[0] <= full + 0.01).map((p) => [ax.X(p[0]), ax.Y(Math.min(2, p[1]))]), now = Math.min(2, sum / Math.max(1, n));
       if (n) pts.push([ax.X((100 * n) / SLOTS), ax.Y(now)]);
-      L.push(...ax.shapes, ...MOVES.map(([p, m]) => ({ k: `m${p}`, t: "dot", x: ax.X(p), y: ax.Y(m), r: small ? 3.2 : 4, c: "is-c7", g: 0 })), { k: "mt", t: "text", x: ax.X(small ? 66 : 68), y: ax.Y(small ? 0.62 : 0.5), s: "4.2 million slots on our GPU", a: "end", f: 12 }, { k: "ml", t: "line", x: ax.X(small ? 67 : 69), y: ax.Y(small ? 0.55 : 0.45), x2: ax.X(79), y2: ax.Y(0.3), c: "is-hair" });
+      L.push(...ax.shapes, ...MOVES.map(([p, m]) => ({ k: `m${p}`, t: "dot", x: ax.X(p), y: ax.Y(m), r: small ? 3.2 : 4, c: "is-c7", g: 0 })), { k: "mt", t: "text", x: ax.X(small ? 66 : 68), y: ax.Y(small ? 0.62 : 0.5), s: "4.2M-slot table on our GPU", a: "end", f: 12 }, { k: "ml", t: "line", x: ax.X(small ? 67 : 69), y: ax.Y(small ? 0.55 : 0.45), x2: ax.X(79), y2: ax.Y(0.3), c: "is-hair" });
       L.push(...curve("own", pts, "is-cur is-bold", { g: 0.1 }), { k: "now", t: "dot", x: pts[pts.length - 1][0], y: pts[pts.length - 1][1], r: small ? 4.5 : 5.5, c: "is-cur is-f", g: 0.4, z: 1 });
       board.draw(L, instant);
-      show([["full", `${over ? full.toFixed(1) : full} %`], [small ? "average" : "moves for each insert, on average", (sum / Math.max(1, n)).toFixed(2)], small ? ["longest", longest] : ["longest insert", plural(longest, "move")]]);
+      show([["load", `${over ? full.toFixed(1) : full} %`], [small ? "mean" : "mean evictions / insert", (sum / Math.max(1, n)).toFixed(2)], small ? ["max", longest] : ["longest chain", plural(longest, "eviction")]]);
       ui.setCaption(say(f));
     }
     player = film(fig, make(), 500, draw, say);
-    tools(ui).button("Other keys", () => { set++; look = null; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); });
+    tools(ui).button("New keys", () => { set++; look = null; const list = make(); if (reduced.matches) swap(player, list); else replay(player, list); });
     board.pick((k) => { const key = +k.slice(1); player.pause(); look = look === key ? null : key; draw(player.frames[player.i], true); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });

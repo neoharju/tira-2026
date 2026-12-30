@@ -61,7 +61,7 @@
   /* The filter for one word of the bitmap. Each lane has a row of the column `day`. A row that is NULL has a number too, but it can be
      anything. The bit of a row is always directly below it. */
   register("warp-word", (fig) => {
-    const ui = frame(fig, { title: "From 32 rows to one word" });
+    const ui = frame(fig, { title: "Warp-level bitmap filtering" });
     const small = narrow(fig), N = small ? 16 : 32, W = small ? 430 : 860, H = small ? 370 : 366, MAX = 2555, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x: 74, p: 22, top: 40, foot: 190, r: 6, w: 18.5, h: 22, f: 12.5 } : { x: 100, p: 23.4, top: 40, foot: 186, r: 6.5, w: 19.5, h: 24, f: 13.5 };
     const ROW = { passed: G.foot + 42, valid: G.foot + 74, before: G.foot + 106, after: G.foot + 156 };
@@ -103,7 +103,7 @@
       text("ta", lx, ROW.before + 25, "and", { c: "is-code", f: small ? 11.5 : 13 });
       row("after", ROW.after, "selected", (i) => (step >= 4 ? +stays(i) : null), "is-c2 is-f");
       // What the reader can take: the two ends of the range, the rows, and the bits of the old word.
-      range(N, (i) => L.push({ k: `h${i}`, t: "area", x: X(i) - G.p / 2, y: G.top - 8, w: G.p, h: G.foot - G.top + 12, r: 3, c: "is-soft is-pick", o: 0.01, say: `row ${i}: day ${day[i]}${valid[i] ? "" : ", NULL"}` }, { k: `b${i}`, t: "area", x: X(i) - G.p / 2, y: ROW.before - G.h / 2 - 2, w: G.p, h: G.h + 4, r: 3, c: "is-soft is-pick", o: 0.01, say: `the old bit of row ${i}: ${+before[i]}` }));
+      range(N, (i) => L.push({ k: `h${i}`, t: "area", x: X(i) - G.p / 2, y: G.top - 8, w: G.p, h: G.foot - G.top + 12, r: 3, c: "is-soft is-pick", o: 0.01, say: `row ${i}: day ${day[i]}${valid[i] ? "" : ", NULL"}` }, { k: `b${i}`, t: "area", x: X(i) - G.p / 2, y: ROW.before - G.h / 2 - 2, w: G.p, h: G.h + 4, r: 3, c: "is-soft is-pick", o: 0.01, say: `prior selection bit of row ${i}: ${+before[i]}` }));
       const near = Math.max(0, 25 - (Y(low) - Y(high))) / 2;
       for (const [k, v, off] of [["hi", high, -near], ["lo", low, near]]) {
         L.push({ k: `k${k}`, t: "cell", x: G.x - (small ? 32 : 36), y: Y(v) + off, w: small ? 46 : 50, h: 22, r: 8, s: comma(v), f: small ? 12 : 13, c: "is-cur is-f", g: 0.1, z: 0.7 });
@@ -112,16 +112,16 @@
       board.draw(L, instant);
       last = f;
       const here = range(N), left = here.filter(stays).length;
-      show([["in the range", step >= 2 ? here.filter(inside).length : "?"], ["NULL", here.filter((i) => !valid[i]).length], ["rows that stay", step >= 4 ? `${left} of ${N}` : "?", "is-ok"]]);
+      show([["in range", step >= 2 ? here.filter(inside).length : "?"], ["NULL", here.filter((i) => !valid[i]).length], ["surviving rows", step >= 4 ? `${left} of ${N}` : "?", "is-ok"]]);
       ui.setCaption(note || say(f));
     }
     function say({ step }) {
       const left = range(N).filter(stays).length;
-      return [`A word of the bitmap has exactly as many bits as a warp has lanes. We therefore let a warp filter 32 rows at a time, with one row of the column \`day\` for every lane.${small ? " (You can see 16 of them.)" : ""}`,
-        "A single load of 128 bytes is enough for all lanes. The later a day, the higher it lies in the picture. A dashed point is NULL, for which the column could contain any number at all.",
-        `The comparison is the same in all lanes: the answer is yes for any day from ${comma(low)} to ${comma(high - 1)}.`,
-        "`__ballot_sync` collects the answers of all lanes in **one word**. The bit of a row stands right under it here, with the lowest bit on the left.",
-        `A row only stays if it has a 1 in all three words: its day is in the range, it isn't NULL, and no earlier filter has removed it. **${left ? `${word(left, true)} of ${N} rows ${left === 1 ? "stays" : "stay"}` : "No row stays"}.**`][step];
+      return [`A bitmap word holds 32 bits — matching the 32 lanes of a warp — so one warp filters 32 rows of \`day\` in parallel.${small ? " (16 lanes shown.)" : ""}`,
+        "A single coalesced 128-byte load feeds all lanes. Vertical height represents day value; dashed circles are NULL entries whose stored values are arbitrary.",
+        `Every lane evaluates the same range predicate: true for days from ${comma(low)} to ${comma(high - 1)}.`,
+        "`__ballot_sync` packs all 32 lane predicates into **one 32-bit word**, bit 0 on the left.",
+        `A row survives only if all three masks have a 1: in range, non-NULL, and kept by earlier filters. **${left ? `${word(left, true)} of ${N} rows ${left === 1 ? "survives" : "survive"}` : "No rows survive"}.**`][step];
     }
     const scenes = range(5, (step) => ({ step, hold: step === 4 ? 3 : 1.4 }));
     player = film(fig, scenes, 2300, draw, say);
@@ -129,8 +129,8 @@
     board.pick((k) => {
       const m = /^([hb])(\d+)$/.exec(k), i = m && +m[2];
       if (!m) return;
-      if (m[1] === "h") { valid[i] = !valid[i]; settle(valid[i] ? `Row ${i} has a value again, namely day ${comma(day[i])}. ${stays(i) ? "With a 1 in all three words, it stays." : inside(i) ? "It doesn't stay, however, since an earlier filter has already removed it." : "It doesn't stay, however, since this day isn't in the range."}` : `Row ${i} is NULL now. The column still contains a number for it, but with a 0 in \`valid\`, this number means nothing. The row doesn't stay.`); }
-      else { before[i] = !before[i]; settle(before[i] ? `The earlier filters have kept row ${i} this time. ${stays(i) ? "With a 1 in all three words, it stays." : valid[i] ? "It still doesn't stay, since its day isn't in the range." : "It still doesn't stay, since it's NULL."}` : `An earlier filter has removed row ${i}. Whatever its day may be, this 0 remains a 0: a filter can only remove rows and never brings them back.`); }
+      if (m[1] === "h") { valid[i] = !valid[i]; settle(valid[i] ? `Row ${i} is non-NULL again (day ${comma(day[i])}). ${stays(i) ? "All three bits are 1, so it survives." : inside(i) ? "It is still dropped because an earlier filter already cleared its bit." : "It is still dropped because its day lies outside the range."}` : `Row ${i} is now NULL. Its slot still holds a raw integer, but the 0 in \`valid\` masks it out so the row cannot survive.`); }
+      else { before[i] = !before[i]; settle(before[i] ? `Earlier filters now keep row ${i}. ${stays(i) ? "All three bits are 1, so it survives." : valid[i] ? "It is still dropped because its day lies outside the range." : "It is still dropped because it is NULL."}` : `An earlier filter dropped row ${i}. Whatever its day value, this 0 stays 0: filters only narrow the selection.`); }
     });
     board.drag((k, x, y, phase) => {
       if (phase === "start") { player.touched = true; player.pause(); return; }
@@ -150,7 +150,7 @@
     const r = rng(4711), rank = range(N, () => r()), null_ = range(N, () => r() < 0.22), turned = new Set();
     const shares = { words: 0.36, nulls: 0.8 };       // more rows for the NULL bits, so that a block has a word between its first and its last one
     let view = "words", share = shares.words, over = null, player = null, last = null, slider = null;
-    const ui = frame(fig, { title: "The new place of a row", tabs: [["words", "A sum per word"], ["rows", "A flag per row"], ["nulls", "The NULL bits"]], tab: view, onTab: (v) => { shares[view === "nulls" ? "nulls" : "words"] = share; view = v; share = shares[v === "nulls" ? "nulls" : "words"]; slider.set(100 * share); over = null; change(player, films[v]); } });
+    const ui = frame(fig, { title: "Stream compaction with bitmaps", tabs: [["words", "Word-level scan"], ["rows", "Row-level scan"], ["nulls", "Compacting NULL bits"]], tab: view, onTab: (v) => { shares[view === "nulls" ? "nulls" : "words"] = share; view = v; share = shares[v === "nulls" ? "nulls" : "words"]; slider.set(100 * share); over = null; change(player, films[v]); } });
     const board = new Board(ui, W, H), show = facts(ui.stage);
     const GAP = small ? 8 : 14, X0 = small ? 6 : 14, WIDE = W - 2 * X0, P = (WIDE - 3 * GAP) / N, TOP = small ? 34 : 36, TALL = small ? 34 : 40, OUT = small ? 286 : 296, F = small ? 12.5 : 13.5;
     const X = (i) => X0 + P * (i + 0.5) + GAP * Math.floor(i / PER), Q = WIDE / N, Z = (j) => X0 + Q * (j + 0.5), HUE = ["is-c5", "is-c1", "is-c0", "is-c6"], hue = (i) => HUE[Math.floor(i / PER)], mid = (w) => (X(w * PER) + X(w * PER + PER - 1)) / 2;
@@ -162,7 +162,7 @@
       const parts = { L, text, on, place, n, count, first, fresh, step };
       range(4, (w) => text(`w${w}`, mid(w), 14, f.view === "nulls" ? (w % 2 ? "" : `block ${w / 2}, rows ${w * PER} to ${(w + 2) * PER - 1}`) : `word ${w}`, { x: f.view === "nulls" && !(w % 2) ? (mid(w) + mid(w + 1)) / 2 : mid(w), c: f.view === "nulls" ? (w < 2 ? "is-c5" : "is-c0") : hue(w * PER) }));
       (f.view === "nulls" ? nulls : f.view === "words" ? words : rows)(parts, f, instant);
-      range(N, (i) => L.push({ k: `h${i}`, t: "area", x: X(i) - P / 2, y: TOP - 4, w: P, h: TALL + 8, r: 1, c: "is-soft is-pick", o: 0.01, say: `row ${i}, ${on[i] ? `selected, new place ${place[i]}` : "not selected"}` }));
+      range(N, (i) => L.push({ k: `h${i}`, t: "area", x: X(i) - P / 2, y: TOP - 4, w: P, h: TALL + 8, r: 1, c: "is-soft is-pick", o: 0.01, say: `row ${i}, ${on[i] ? `selected, output index ${place[i]}` : "filtered out"}` }));
       board.draw(L, instant);
       last = f;
     }
@@ -174,7 +174,7 @@
     function output({ L, text, on, place, n, fresh }, ready, delay = (i) => 0.1 * Math.floor(i / PER)) {
       const y = OUT + TALL / 2;
       L.push({ k: "out", t: "area", x: X0 - 3, y: OUT - 5, w: WIDE + 6, h: TALL + 10, r: 7, c: "is-soft" });
-      if (n < N) text("lo", W - X0, OUT - 17, ready ? plural(n, "row") : "the new column", { a: "end", c: "is-strong", f: F });
+      if (n < N) text("lo", W - X0, OUT - 17, ready ? plural(n, "row") : "compacted column", { a: "end", c: "is-strong", f: F });
       if (ready) range(N, (i) => { if (on[i]) L.push({ k: `o${i}`, t: "cell", x: Z(place[i]), y, w: Q - (small ? 1 : 1.3), h: TALL, r: 1.6, c: `${hue(i)} is-f is-thin`, g: 0, z: 0.35, o: over == null || over === i ? 1 : 0.5, start: [X(i), TOP + TALL / 2], time: 0.95, ease: "io", delay: fresh ? delay(i) : 0 }); });
     }
     // The way of the row that the reader points at.
@@ -200,25 +200,25 @@
       output(p, step >= 3);
       way(p, TOP + TALL + 5);
       if (over != null && on[over] && step >= 2) { const w = Math.floor(over / PER), k = place[over] - first[w]; text("sum", clamp(Z(place[over]), 70, W - 150), OUT - 18, nb(`${first[w]} + ${k} = ${first[w] + k}`), { f: small ? 15 : 18, c: "is-num is-cur is-strong is-over" }); }
-      show([["selected rows", `${n} of ${N}`], ["numbers written before the copy", step >= 2 ? 4 : 0, "is-ok"]]);
+      show([["selected rows", `${n} of ${N}`], ["offsets written", step >= 2 ? 4 : 0, "is-ok"]]);
       ui.setCaption(over != null ? point(p) : say(f));
     }
     function rows(p, f) {
       const { L, text, on, place, n, step, fresh } = p, C = small ? 96 : 102, BASE = small ? 222 : 232, RISE = (small ? 84 : 92) / Math.max(24, n);
       table(p);
       if (step >= 1) range(N, (i) => L.push({ k: `f${i}`, t: "cell", x: X(i), y: C, w: P - (small ? 1 : 1.3), h: 13, r: 1.4, c: on[i] ? `${hue(i)} is-f is-thin` : "is-c7 is-thin", o: on[i] ? 1 : 0.5, g: 0, start: [X(i), TOP + TALL / 2], time: 0.4, delay: fresh && step === 1 ? 0.004 * i : 0 }));
-      if (step >= 1) text("lf", X0, C + 19, "a flag per row", { a: "start", c: "is-tick", f: small ? 11.5 : 12 });
-      if (step >= 2) { range(N, (i) => { const h = Math.max(1, RISE * place[i]); L.push({ k: `s${i}`, t: "cell", x: X(i), y: BASE - h / 2, w: P - 0.5, h, r: 0.5, c: on[i] ? `${hue(i)} is-thin is-f bd-flat` : "is-c7 is-thin bd-flat", o: on[i] ? 0.9 : 0.4, g: 0, start: [X(i), BASE, P - 0.5, 0.5], time: 0.4, delay: fresh && step === 2 ? 0.006 * i : 0 }); }); text("ls", X0, BASE + 14, "a sum per row", { a: "start", c: "is-tick", f: small ? 11.5 : 12 }); }
+      if (step >= 1) text("lf", X0, C + 19, "one flag per row", { a: "start", c: "is-tick", f: small ? 11.5 : 12 });
+      if (step >= 2) { range(N, (i) => { const h = Math.max(1, RISE * place[i]); L.push({ k: `s${i}`, t: "cell", x: X(i), y: BASE - h / 2, w: P - 0.5, h, r: 0.5, c: on[i] ? `${hue(i)} is-thin is-f bd-flat` : "is-c7 is-thin bd-flat", o: on[i] ? 0.9 : 0.4, g: 0, start: [X(i), BASE, P - 0.5, 0.5], time: 0.4, delay: fresh && step === 2 ? 0.006 * i : 0 }); }); text("ls", X0, BASE + 14, "one sum per row", { a: "start", c: "is-tick", f: small ? 11.5 : 12 }); }
       output(p, step >= 3);
       way(p, TOP + TALL + 5);
-      show([["selected rows", `${n} of ${N}`], ["numbers written before the copy", step === 0 ? 0 : step === 1 ? N : 2 * N, step >= 2 ? "is-bad" : ""]]);
+      show([["selected rows", `${n} of ${N}`], ["values written", step === 0 ? 0 : step === 1 ? N : 2 * N, step >= 2 ? "is-bad" : ""]]);
       ui.setCaption(over != null ? point(p) : say(f));
     }
     const come = (n) => (n ? `${word(n, true)} selected ${n === 1 ? "row comes" : "rows come"}` : "No selected row comes");
     function point({ on, place, first }) {
-      if (!on[over]) return `Row ${over} isn't selected and therefore isn't copied. You can select it with a click.`;
+      if (!on[over]) return `Row ${over} is filtered out and not copied. Click it to toggle selection.`;
       const w = Math.floor(over / PER), k = place[over] - first[w];
-      return view === "words" ? `Row ${over} belongs to word ${w}. ${come(first[w])} before this word, and ${k ? word(k) : "none"} before the row in the word itself. This gives us the new place **${nb(`${first[w]} + ${k} = ${first[w] + k}`)}**.` : `${come(place[over])} before row ${over}. Its new place is therefore ${place[over]}.`;
+      return view === "words" ? `Row ${over} sits in word ${w}: ${come(first[w])} before this word, plus ${k ? word(k) : "none"} in lower bits of the same word, giving output index **${nb(`${first[w]} + ${k} = ${first[w] + k}`)}**.` : `${come(place[over])} before row ${over}, placing it at output index ${place[over]}.`;
     }
     /* The bits for the NULLs. A block has two words of the table here, and its rows go to two or more words of the new bitmap. */
     function nulls(p, f) {
@@ -226,7 +226,7 @@
       const cut = place[half], NW = 4, U = X, from = range(N).filter((i) => on[i]), meets = (w, a, b) => Math.max(a, w * PER) < Math.min(b, (w + 1) * PER), of = (w) => [meets(w, 0, cut), meets(w, cut, n)], ends = [[0, cut], [cut, n]].flatMap(([a, b]) => (a < b ? [Math.floor(a / PER), Math.floor((b - 1) / PER)] : []));       // the first and the last word of each block
       table(p, tone);
       range(N, (i) => { if (on[i]) L.push({ k: `v${i}`, t: "cell", x: X(i), y: V1, w: P - (small ? 1 : 1.3), h: 13, r: 1.4, c: null_[i] ? "is-ghost" : `${tone(i)} is-f is-thin`, g: 0, o: step >= 1 ? 0.35 : 1 }); });
-      text("lv", X0, V1 + 19, "the bits of valid", { a: "start", c: "is-tick", f: small ? 11.5 : 12 });
+      text("lv", X0, V1 + 19, "valid bits", { a: "start", c: "is-tick", f: small ? 11.5 : 12 });
       // The shared memory of the two blocks, with the words of the new bitmap that they write.
       [[0, cut, "is-c5"], [cut, n, "is-c0"]].forEach(([a, b, c], t) => {
         const y = S + (t ? bh + 9 : 0);
@@ -235,33 +235,33 @@
         range(w1 - w0 + 1, (q) => L.push({ k: `sm${t}-${w0 + q}`, t: "area", x: U((w0 + q) * PER) - P / 2 - 3, y: y - bh / 2 - 3, w: PER * P + 6, h: bh + 6, r: 6, c: `${c} is-soft`, o: 0.9 }));
         range(b - a, (j) => { const at = a + j, i = from[at]; L.push({ k: `sb${i}`, t: "cell", x: U(at), y, w: P - (small ? 1 : 1.3), h: bh, r: 1.4, c: null_[i] ? "is-ghost" : `${c} is-f is-thin`, g: 0, z: 0.3, o: step >= 2 ? 0.35 : 1, start: [X(i), V1], time: 0.8, ease: "io", delay: fresh && step === 1 ? 0.3 * t : 0 }); });
       });
-      if (step >= 1) text("lsm", W - X0, S + 2 * bh + 13, "the shared memory of the two blocks", { a: "end", c: "is-tick", f: small ? 11.5 : 12 });
+      if (step >= 1) text("lsm", W - X0, S + 2 * bh + 13, "shared memory of both blocks", { a: "end", c: "is-tick", f: small ? 11.5 : 12 });
       range(NW, (w) => {
         const [a, b] = of(w), both = a && b, any = a || b;
         L.push({ k: `n${w}`, t: "area", x: U(w * PER) - P / 2 - 3, y: B - bh / 2 - 3, w: PER * P + 6, h: bh + 6, r: 6, c: "is-soft" });
-        if (step >= 2 && any) text(`k${w}`, (U(w * PER) + U(w * PER + PER - 1)) / 2, B + bh / 2 + 17, ends.includes(w) ? (both && !small ? "atomic or, twice" : "atomic or") : "store", { c: ends.includes(w) ? "is-c3" : "is-strong", f: small ? 12 : 13 });
+        if (step >= 2 && any) text(`k${w}`, (U(w * PER) + U(w * PER + PER - 1)) / 2, B + bh / 2 + 17, ends.includes(w) ? (both && !small ? "atomic OR (×2)" : "atomic OR") : "store", { c: ends.includes(w) ? "is-c3" : "is-strong", f: small ? 12 : 13 });
         if (step >= 2 && both) L.push({ k: `at${w}`, t: "area", x: U(w * PER) - P / 2 - 5, y: B - bh / 2 - 5, w: PER * P + 10, h: bh + 10, r: 8, c: "is-line is-c3" });
       });
       if (step >= 2) range(N, (i) => { if (on[i]) { const at = place[i], t = i < half ? 0 : 1; L.push({ k: `o${i}`, t: "cell", x: U(at), y: B, w: P - (small ? 1 : 1.3), h: bh, r: 1.4, c: null_[i] ? "is-ghost" : `${tone(i)} is-f is-thin`, g: 0, z: 0.35, start: [U(at), S + (t ? bh + 9 : 0)], time: 0.6, ease: "io", delay: fresh && step === 2 ? 0.25 * t : 0 }); } });
       const mixed = range(NW).filter((w) => of(w)[0] && of(w)[1]).length, between = range(NW).filter((w) => (of(w)[0] || of(w)[1]) && !ends.includes(w));
-      show([["selected rows", `${n} of ${N}`], ["atomic operations", step >= 2 ? sum([[0, cut], [cut, n]].map(([a, b]) => (a < b ? Math.min(2, Math.floor((b - 1) / PER) - Math.floor(a / PER) + 1) : 0))) : "?"], ["with one per row", n]]);
-      ui.setCaption(over == null ? say(f) : on[over] ? `Row ${over} moves to place ${place[over]}, and its bit therefore goes to word ${Math.floor(place[over] / PER)} of the new bitmap. Since the row ${null_[over] ? "is NULL, this bit is a 0" : "has a value, this bit is a 1"}.` : `Row ${over} isn't selected, so its bit stays behind. You can select it with a click.`);
+      show([["selected rows", `${n} of ${N}`], ["atomic operations", step >= 2 ? sum([[0, cut], [cut, n]].map(([a, b]) => (a < b ? Math.min(2, Math.floor((b - 1) / PER) - Math.floor(a / PER) + 1) : 0))) : "?"], ["if one per row", n]]);
+      ui.setCaption(over == null ? say(f) : on[over] ? `Row ${over} compacts to index ${place[over]}, placing its bit in word ${Math.floor(place[over] / PER)} of the new bitmap (${null_[over] ? "0 for NULL" : "1 for valid"}).` : `Row ${over} is filtered out, so its bit is dropped. Click it to toggle selection.`);
     }
     function say({ view: v, step }) {
-      if (v === "words") return [`Four words of the bitmap stand for ${N} rows, of which only the bright ones are selected. We want to copy these rows into a new column without any gaps.${small ? " (A word has only 16 rows here.)" : ""}`,
-        "The number of selected rows in a word is simply the number of its ones. `__popc` counts them for us without writing anything.",
-        "Adding these numbers up, the scan tells us how many selected rows come before any given word. We write nothing except these **four sums**.",
-        "The new place of a row is the sum of its word plus the number of ones below its own bit. This allows all rows to move at once, and they even keep their order."][step];
-      if (v === "rows") return ["These are the same rows again. This time we try the simple version and deal with every row on its own.",
-        `It writes a flag for all ${N} rows: a 1 if the row stays and a 0 if it doesn't.`,
-        "The scan then writes a sum for every row, telling us how many selected rows come before it.",
-        `The places are the same as before, but finding them took **${2 * N} numbers** rather than 4. For 60 million rows, this amounts to 480 MB, compared to 7.5 MB with one sum per word.`][step];
+      if (v === "words") return [`Four bitmap words cover ${N} rows; bright bars are selected. We want to compact them into a dense output column without gaps.${small ? " (16 rows per word shown.)" : ""}`,
+        "Each word's selected count is just its popcount — `__popc` computes it in registers with zero memory writes.",
+        "An exclusive prefix sum over those counts gives the starting output index for each word — only **four offsets** are written.",
+        "Each row's destination is its word offset plus the popcount of lower bits in its word, letting every row scatter in parallel while preserving order."][step];
+      if (v === "rows") return ["The same rows, now compacted using the naive row-by-row scan.",
+        `First, it materialises an explicit 0/1 flag for all ${N} rows.`,
+        "Next, a full prefix sum writes an output index for every single row.",
+        `The output is identical, but computing destinations wrote **${2 * N} integers** instead of 4 — 480 MB for 60 million rows versus 7.5 MB with word-level offsets.`][step];
       // The words of the new bitmap: the first and the last one of each block, one that both blocks have, and one that is neither of these.
       const place = scan(range(N, chosen).map(Number)), n = place[N], cut = place[N / 2], at = (i) => Math.floor(i / PER), ends = [[0, cut], [cut, n]].flatMap(([a, b]) => (a < b ? [at(a), at(b - 1)] : []));
       const shared = cut > 0 && cut < n && at(cut - 1) === at(cut), between = range(at(Math.max(0, n - 1))).find((w) => !ends.includes(w));
-      return [`Two blocks share the rows this time, with ${N / 2} for each. Whenever a row moves, its bit in \`valid\` must move as well. The dashed ones are NULL.`,
-        "Both blocks collect their new bits in shared memory first, already in the position that they will have in the new words.",
-        !n ? "No row is selected, so there's nothing to write." : `Both blocks then write whole words. The first and the last one need an atomic \`or\`, as they may contain bits of the neighbour${shared ? " (yellow frame)" : ""}.${between == null ? "" : ` For word ${between}, an ordinary store is enough.`}`][step];
+      return [`Two thread blocks split the input (${N / 2} rows each). Compacting a column must also compact its \`valid\` bitmap; dashed entries are NULL.`,
+        "Each block assembles its output bitmap words in shared memory, aligned to the final global bit offsets.",
+        !n ? "No rows are selected, so nothing is written." : `Each block then flushes whole words to global memory. Only its first and last words need an atomic \`OR\` to avoid clobbering a neighbour${shared ? " (yellow border)" : ""}.${between == null ? "" : ` Interior word ${between} uses a plain store.`}`][step];
     }
     const films = { words: range(4, (step) => ({ view: "words", step, hold: step === 3 ? 3 : 1.4 })), rows: range(4, (step) => ({ view: "rows", step, hold: step === 3 ? 3 : 1.4 })), nulls: range(3, (step) => ({ view: "nulls", step, hold: step === 2 ? 3.4 : 1.8 })) };
     player = film(fig, films.words, 2100, draw, say);
@@ -278,7 +278,7 @@
     const N = 16, LONG = 5, SEARCH = 4, r = rng(4702);
     const TEXT = ["the lamp came late but it was worth the wait", "good chair for the kitchen and easy to clean", "my old one was better than this", "the colour is not the one in the picture", "it works as it should and i would buy it again", "strong table with only one small scratch", "nobody told me that the legs are so short", "a nice gift for my sister"];
     let view = "strings", long = 500, lens = [], old = [], over = null, player = null, last = null;
-    const ui = frame(fig, { title: "Strings of very different lengths", tabs: [["strings", "A thread per string"], ["pieces", "8 characters per thread"]], tab: view, onTab: (v) => { view = v; over = null; change(player, films[v]()); } });
+    const ui = frame(fig, { title: "Copying variable-length strings", tabs: [["strings", "One thread per string"], ["pieces", "8 characters per thread"]], tab: view, onTab: (v) => { view = v; over = null; change(player, films[v]()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 424 : 404, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12.5 : 13.5;
     const A = small ? { x: 34, w: 386, rib: 34, rh: 20, y: 74, p: 11.4, h: 8.4, low: 290 } : { x: 64, w: 782, rib: 34, rh: 22, y: 76, p: 11.4, h: 8.6, low: 292 };
     const tone = (i) => ramp(((i * 7) % N) / (N - 1)), Y = (l) => A.y + A.p * (l + 0.5), FOOT = A.y + A.p * N;
@@ -300,12 +300,12 @@
 
     function draw(f, instant) {
       const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), q = plan(), most = Math.max(...lens), S = A.w / q.total, RX = (c) => A.x + S * c, now = !instant && !(last && last.view === f.view && last.step === f.step && !f.fresh);
-      text("lr", small ? 4 : A.x, 13, `the new text, with ${comma(q.total)} characters`, { c: "is-strong" });
+      text("lr", small ? 4 : A.x, 13, `compacted buffer (${comma(q.total)} characters)`, { c: "is-strong" });
       const cut = f.view === "pieces" && f.step >= 1;
       lens.forEach((n, i) => L.push({ k: `s${i}`, t: "area", x: RX(q.first[i]) + 0.5, y: A.rib - A.rh / 2, w: Math.max(0.6, S * n - 1), h: A.rh, r: 3, c: "bd-solid", tone: tone(i), o: over == null || over.has(i) ? 1 : 0.35 }));
       if (cut) q.pieces.slice(1).forEach((p, i) => L.push({ k: `c${i}`, t: "line", x: RX(p.a), y: A.rib - A.rh / 2 - 1, x2: RX(p.a), y2: A.rib + A.rh / 2 + 1, c: "is-c1", tone: "var(--fig)", w: 1.4, g: 0 }));
       range(N, (l) => { if (l % (small ? 5 : 3) === 0) text(`l${l}`, A.x - 9, Y(l), String(l), { a: "end", c: "is-tick", f: small ? 11 : 11.5 }); L.push({ k: `t${l}`, t: "line", x: A.x, y: Y(l), x2: A.x + A.w, y2: Y(l), c: "is-hair is-grid" }); });
-      text("ll", A.x, A.y - 9, f.view === "strings" ? "16 lanes with one string each" : "16 lanes take the pieces in turn", { f: small ? 12 : 13 });
+      text("ll", A.x, A.y - 9, f.view === "strings" ? "16 lanes, one string each" : "16 lanes consuming 8-char chunks", { f: small ? 12 : 13 });
       if (f.view === "strings") strings(f, L, text, q, most, now); else pieces(f, L, text, q, most, now);
       board.draw(L, instant);
       last = f;
@@ -321,7 +321,7 @@
       // How many lanes are busy in each step.
       const top = A.low + 34, base = H - 22, U = (k) => base - ((base - top) * k) / N, ends = [...lens].sort((a, b) => a - b), pts = [[0, N]];
       ends.forEach((n, i) => { pts.push([n, N - i], [n, N - i - 1]); });
-      text("lb", A.x, top - 18, "busy lanes per step", { c: "is-strong", f: small ? 12 : 13 });
+      text("lb", A.x, top - 18, "active lanes per step", { c: "is-strong", f: small ? 12 : 13 });
       for (const v of [0, 8, 16]) { text(`y${v}`, A.x - 9, U(v), String(v), { a: "end", c: "is-tick", f: small ? 11 : 11.5 }); L.push({ k: `g${v}`, t: "line", x: A.x, y: U(v), x2: A.x + A.w, y2: U(v), c: v ? "is-hair is-grid" : "is-axis" }); }
       if (run) {
         pts.push([most, 0]);
@@ -331,7 +331,7 @@
       for (let s = tick; s <= most - tick * 0.4; s += tick) text(`x${s}`, X(s), base + 13, comma(s), { a: "middle", c: "is-tick", f: small ? 11 : 11.5 });
       text("xe", A.x + A.w, base + 13, comma(most), { a: "end", c: "is-num", f: 13 });
       const busy = sum(lens) / (N * most);
-      show([["steps", run ? comma(most) : "?"], ["busy lanes", run ? percent(busy) : "?", run && busy < 0.5 ? "is-bad" : ""]]);
+      show([["steps", run ? comma(most) : "?"], ["lane utilisation", run ? percent(busy) : "?", run && busy < 0.5 ? "is-bad" : ""]]);
       ui.setCaption(say(f));
     }
     function pieces(f, L, text, q, most, now) {
@@ -349,30 +349,30 @@
       if (f.step >= 1) L.push({ k: "me", t: "area", x: RX2(p.a, q) - 2, y: A.rib - A.rh / 2 - 4, w: Math.max(5, (A.w / q.total) * 8 + 3), h: A.rh + 8, r: 3, c: "is-line is-cur" });
       if (f.step >= 3) L.push({ k: "me2", t: "area", x: X(q.begin[p.round]) - 1, y: Y(p.lane) - A.p / 2 - 1, w: q.need[p.round] * cw + 1, h: A.p + 2, r: 3, c: "is-line is-cur" });
       if (f.step >= 1) {
-        text("lo", ox, y0, small ? "two words of the old text" : "the old text: two words with 8 characters", { c: "is-strong", f: small ? 12 : 13 });
-        text("ln", nx, y0, small ? "the new text" : `the new text: ${comma(p.a)} to ${comma(Math.min(q.total, p.a + 8) - 1)}`, { c: "is-strong", f: small ? 12 : 13 });
+        text("lo", ox, y0, small ? "two source words" : "source text: two 8-byte words", { c: "is-strong", f: small ? 12 : 13 });
+        text("ln", nx, y0, small ? "output chunk" : `output chunk: ${comma(p.a)}–${comma(Math.min(q.total, p.a + 8) - 1)}`, { c: "is-strong", f: small ? 12 : 13 });
         range(8, (c) => L.push({ k: `n${c}s`, t: "cell", x: nx + px * (c + 0.5), y: rowOf(0), w: px - 2, h: ch, r: 4, c: "is-slot", g: 0 }));
         p.parts.slice(0, 2).forEach((part, j) => {
           const k = part.from - q.first[part.i], source = old[part.i] + k, shift = source % 8, y = rowOf(j), n = part.to - part.from;
           range(16, (c) => { const mine = c >= shift && c < shift + n, own = c - shift + k; L.push({ k: `o${j}-${c}`, t: "cell", x: ox + px * (c + 0.5) + (c > 7 ? (small ? 4 : 10) : 0), y, w: px - 2, h: ch, r: 4, s: show_(letter(part.i, own)), f: small ? 12 : 13.5, ...(mine ? { tone: tone(part.i), c: "is-f is-mono" } : { c: "is-mono is-c7", o: 0.55 }), g: 0, z: mine ? 0.4 : 0 }); });
           range(n, (c) => L.push({ k: `n${me}-${j}-${c}`, t: "cell", x: nx + px * (part.from - p.a + c + 0.5), y: rowOf(0), w: px - 2, h: ch, r: 4, s: show_(letter(part.i, k + c)), f: small ? 12 : 13.5, tone: tone(part.i), c: "is-f is-mono", g: 0, z: 0.5, start: [ox + px * (shift + c + 0.5) + (shift + c > 7 ? (small ? 4 : 10) : 0), y], time: 0.8, ease: "io", hop: 10, delay: instantOf(f, now) ? 0.25 * j : 0 }));
-          if (!small) text(`sh${j}`, ox + 16 * px + 26, y, shift ? `shift by ${plural(shift, "character")}` : "no shift", { c: "is-c7", f: 13 });
+          if (!small) text(`sh${j}`, ox + 16 * px + 26, y, shift ? `shift by ${shift}` : "aligned", { c: "is-c7", f: 13 });
         });
       }
-      if (f.step >= 3) q.pieces.forEach((s, i) => L.push({ k: `h${i}`, t: "area", x: X(q.begin[s.round]), y: Y(s.lane) - A.p / 2, w: q.need[s.round] * cw, h: A.p, r: 0, c: "is-soft is-pick", o: 0.01, say: `lane ${s.lane}, characters ${s.a} to ${s.a + 7}` }));
-      show([["steps", f.step >= 3 ? q.steps : f.step === 2 ? SEARCH : "?"], ["busy lanes", f.step >= 3 ? percent(q.busy) : "?", "is-ok"], ["with a thread per string", nb(`${comma(most)} steps`)]]);
+      if (f.step >= 3) q.pieces.forEach((s, i) => L.push({ k: `h${i}`, t: "area", x: X(q.begin[s.round]), y: Y(s.lane) - A.p / 2, w: q.need[s.round] * cw, h: A.p, r: 0, c: "is-soft is-pick", o: 0.01, say: `lane ${s.lane}, characters ${s.a}–${s.a + 7}` }));
+      show([["steps", f.step >= 3 ? q.steps : f.step === 2 ? SEARCH : "?"], ["lane utilisation", f.step >= 3 ? percent(q.busy) : "?", "is-ok"], ["one thread per string", nb(`${comma(most)} steps`)]]);
       if (f.piece == null) { ui.setCaption(say(f)); return; }
       const parts = p.parts.length, shift = (old[p.parts[0].i] + p.parts[0].from - q.first[p.parts[0].i]) % 8;
-      ui.setCaption(`Lane ${p.lane} writes characters ${comma(p.a)} to ${comma(Math.min(q.total, p.a + 8) - 1)}. ${parts > 1 ? `They come from ${word(parts)} strings, which takes ${word(parts)} steps.` : "They all come from the same string, so one step is enough."}${shift ? " As they begin in the middle of a word, a shift joins two words of the old text." : ""}`);
+      ui.setCaption(`Lane ${p.lane} writes characters ${comma(p.a)}–${comma(Math.min(q.total, p.a + 8) - 1)}. ${parts > 1 ? `They span ${word(parts)} source strings, taking ${word(parts)} steps.` : "All come from one source string, taking a single step."}${shift ? " Because the source is unaligned, a shift splices two 8-byte words." : ""}`);
     }
     function say(f) {
       const q = plan(), most = Math.max(...lens), busy = sum(lens) / (N * most);
-      if (f.view === "strings") return !f.step ? `These ${N} strings make up the new text${long > 120 ? ", with one of them much longer than the others" : ""}. We simply give every lane a string to copy.`
-        : `A lane copies one character per step. The short strings are finished early, but the warp carries on until the longest one is done. On average, ${busy < 0.5 ? "only " : ""}**${percent(busy)}** of the lanes were busy.`;
-      return [`Let's divide the characters of the new text rather than its strings. The scan has already told us how many there are: ${comma(q.total)}.`,
-        `We cut the text into ${comma(q.pieces.length)} pieces of 8 characters. The lanes take them in turn.`,
-        "A lane must first find the string to which its first character belongs. A binary search in the offsets takes only a few steps for this.",
-        `From now on, a lane copies up to 8 characters in a step. The warp is done after **${plural(q.steps, "step")}** rather than ${comma(most)}. At the bottom, you can follow one of the threads.`][f.step];
+      if (f.view === "strings") return !f.step ? `These ${N} strings form the output buffer${long > 120 ? ", with one far longer than the rest" : ""}. Assign one lane to each string.`
+        : `Each lane copies one character per step. Short strings finish early and sit idle (red) while waiting for the longest string, leaving ${busy < 0.5 ? "only " : ""}**${percent(busy)}** average lane utilisation.`;
+      return [`Instead of partitioning by strings, we partition the output characters directly — the prefix sum already gives the total length, ${comma(q.total)}.`,
+        `We slice the output into ${comma(q.pieces.length)} fixed 8-character chunks, distributed round-robin across the lanes.`,
+        "Each lane locates its starting string with a short binary search over the prefix-sum offsets.",
+        `Thereafter, each lane copies up to 8 characters per step, finishing in **${plural(q.steps, "step")}** instead of ${comma(most)}. Click or hover a cell to inspect that lane's alignment below.`][f.step];
     }
     const instantOf = (f, now) => now, show_ = (c) => (c === " " ? "\u00b7" : c), RX2 = (c, q) => A.x + (A.w / q.total) * c;
     // The piece that is shown at the beginning: the first one after the first round that has two strings.
@@ -393,7 +393,7 @@
     const ROWS = 60e6, HEADER = 96 / 1024, WAY = { day: [0, 2555], product: [0, 2 ** 28 - 1], quantity: [1, 50], price: [100, 99999], discount: [0, 10] };
     const largest = Object.fromEntries(NAMES.map((n) => [n, WAY[n][1]]));
     let packed = false, column = "price", player = null, last = null, slider = null, toggle = null;
-    const ui = frame(fig, { title: "The way from the host to the cores" });
+    const ui = frame(fig, { title: "Host-to-GPU link vs device memory" });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 442 : 430, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12.5 : 13.5;
     const need = (n) => (n === "day" ? 0.14 : bits(Math.max(0, largest[n] - WAY[n][0])) + HEADER), wide = (n) => (packed ? need(n) : 32), mega = (n) => (ROWS * wide(n)) / 8e6, all = () => sum(NAMES.map(mega));
     const link = () => all() / MEASURED.link, memory = () => all() / MEASURED.memory, DOT = 240;             // MB divided by GB in a second gives ms
@@ -415,7 +415,7 @@
       else { host.set({ ...A, size: size.map((s) => 0.42 * s), at: leave, was: { c: A.c, size } }, { instant: true }); gpu.set({ ...B, size, at: come, was: { c: B.c, size: none } }, { instant: true }); if (!quick && step === 1) { board.clock(0, 0); board.clock(1, seconds); } else board.clock(1, 0); }
       // The two boxes, and the two pipes with the same scale.
       L.push({ k: "host", t: "area", x: G.host[0], y: G.host[1], w: G.host[2], h: G.host[3], r: 12, c: "is-soft" }, { k: "gpu", t: "area", x: G.gpu[0], y: G.gpu[1], w: G.gpu[2], h: G.gpu[3], r: 12, c: "is-soft" });
-      text("th", G.host[0] + 2, small ? 11 : 20, "the host", { c: "is-strong" }); text("tg", G.gpu[0] + 2, small ? 11 : 20, "the GPU", { c: "is-strong" });
+      text("th", G.host[0] + 2, small ? 11 : 20, "host", { c: "is-strong" }); text("tg", G.gpu[0] + 2, small ? 11 : 20, "GPU", { c: "is-strong" });
       const under = G.y + TH / 2 + (small ? 14 : 18);
       text("tm1", G.tab + 2.5 * ST, under, "memory", { a: "middle", f: small ? 12 : 13 }); text("tm2", G.mem + 2.5 * ST, under, "memory", { a: "middle", f: small ? 12 : 13 });
       const x1 = G.tab + 5 * ST + 5, x2 = G.mem - 6, x3 = G.mem + 5 * ST + 4, x4 = G.core - 6;
@@ -423,7 +423,7 @@
       if (step === 1 && !quick) L.push({ k: "p1f", t: "line", x: x1, y: G.y, x2, y2: G.y, c: "is-cur is-flow", w: Math.max(2.4, THIN), g: 0.1 });
       L.push({ k: "p2", t: "area", x: x3, y: G.y - THICK / 2, w: x4 - x3, h: THICK, r: 4, c: step === 2 ? "is-cur is-soft" : "is-soft" });
       const rate = (k, x, y, s, m) => text(k, x, y, nb(s), { a: "middle", c: "is-num", f: small ? 12.5 : 15, ...m });
-      rate("r1", small ? (x1 + x2) / 2 : (G.host[0] + G.host[2] + G.gpu[0]) / 2, G.y - (small ? 17 : 20), `${fixed(MEASURED.link, 1)} GB/s`); if (!small) text("n1", (G.host[0] + G.host[2] + G.gpu[0]) / 2, G.y + 20, "the link, PCI Express", { a: "middle" });
+      rate("r1", small ? (x1 + x2) / 2 : (G.host[0] + G.host[2] + G.gpu[0]) / 2, G.y - (small ? 17 : 20), `${fixed(MEASURED.link, 1)} GB/s`); if (!small) text("n1", (G.host[0] + G.host[2] + G.gpu[0]) / 2, G.y + 20, "PCI Express link", { a: "middle" });
       if (small) { rate("r2", (x3 + x4) / 2 - 5, G.y - 19, String(MEASURED.memory), { c: "is-num is-over" }); rate("r3", (x3 + x4) / 2 - 5, G.y - 4, "GB/s", { c: "is-num is-over" }); }
       else rate("r2", (x3 + x4) / 2, G.y, `${MEASURED.memory} GB/s`, { c: "is-num is-over" });
       // The table on its way: a few points of each column, and at the end a wave through the thick pipe.
@@ -443,14 +443,14 @@
         range(32, (b) => L.push({ k: `b${n}${b}`, t: "cell", x: ROW.x + ROW.p * (b + 0.5), y, w: ROW.p - (small ? 1.4 : 2.4), h: ROW.h, r: 2.5, c: b < full && !(n === "day" && packed) ? `${COLUMN[n]} is-f is-thin` : n === "day" && packed && b === 0 ? COLUMN[n] : "is-slot", g: 0, z: b < full ? 0.25 : 0, o: b < full ? 1 : 0.7 }));
         text(`v${n}`, ROW.x + 32 * ROW.p + 10, y, nb(`${fixed(w, packed ? 2 : 0)}${small ? "" : " bits"}`), { c: "is-num", f: small ? 12.5 : 14 });
         if (!small) text(`m${n}`, W - 14, y, nb(`${comma(mega(n))} MB`), { a: "end", c: "is-num", f: 14 });
-        L.push({ k: `h${n}`, t: "area", x: 2, y: y - ROW.step / 2, w: W - 4, h: ROW.step, r: 5, c: `${on ? "is-soft" : "is-soft"} is-pick`, o: on ? 0.35 : 0.01, say: `${n}, ${fixed(w, 2)} bits for a row` });
+        L.push({ k: `h${n}`, t: "area", x: 2, y: y - ROW.step / 2, w: W - 4, h: ROW.step, r: 5, c: `${on ? "is-soft" : "is-soft"} is-pick`, o: on ? 0.35 : 0.01, say: `${n}: ${fixed(w, 2)} bits per row` });
       });
       L.push({ k: "sum", t: "line", x: ROW.x + 32 * ROW.p + 6, y: ROW.y + ROW.step * 4 + 15, x2: W - 10, y2: ROW.y + ROW.step * 4 + 15, c: "is-axis" });
       text("sb", ROW.x + 32 * ROW.p + 10, ROW.y + ROW.step * 4 + 29, nb(`${fixed(sum(NAMES.map(wide)), packed ? 1 : 0)}${small ? "" : " bits"}`), { c: "is-num is-strong", f: small ? 13 : 15 });
       if (!small) text("sm", W - 14, ROW.y + ROW.step * 4 + 29, nb(`${comma(all())} MB`), { a: "end", c: "is-num is-strong", f: 15 });
       board.draw(L, instant);
       last = f;
-      show([["all columns", nb(`${comma(all())} MB`)], ["over the link", ms(t1), t1 > 100 ? "is-bad" : ""], ["from the memory", ms(t2)], ["the whole query", nb(`${fixed(MEASURED.query, 2)} ms`), "is-ok"]]);
+      show([["table size", nb(`${comma(all())} MB`)], ["over PCIe", ms(t1), t1 > 100 ? "is-bad" : ""], ["from GPU memory", ms(t2)], ["full query", nb(`${fixed(MEASURED.query, 2)} ms`), "is-ok"]]);
       ui.setCaption(f.note || say(f));
       if (slider) { slider.el.hidden = !packed; slider.el.firstChild.textContent = `Largest ${column}`; slider.input.setAttribute("aria-label", `Largest ${column}`); toggle.set(packed); }
     }
@@ -460,12 +460,12 @@
       if (f.note) return f.note;
       const was = packed;
       packed = f.packed ?? packed;
-      const t1 = ms(link()), t2 = ms(memory()), s = (packed ? [`Once the columns are packed, a row takes up only ${fixed(sum(NAMES.map(wide)), 1)} bits rather than 160. This shrinks the whole table to ${comma(all())} MB.`,
-        `Through the same link, the packed columns need only **${t1}**. (The picture is again 30 times slower.)`,
-        `From the memory of the GPU, it takes only another **${t2}** to reach the cores. The link remains by far the slowest part of the way.`]
-        : ["Our table has 60 million rows with five columns of 32 bits. A point stands for one MB, and the two pipes are drawn to the same scale.",
-          `Before the cores can do anything, all columns must cross the link. This takes **${t1}**. (The picture is 30 times slower.)`,
-          `The memory of the GPU is ${Math.round(MEASURED.memory / MEASURED.link)} times as fast as the link, so the rest of the way takes only **${t2}**. Most of the 160 bits of a row aren't even needed.`])[f.step];
+      const t1 = ms(link()), t2 = ms(memory()), s = (packed ? [`Bit-packing shrinks each row from 160 bits down to ${fixed(sum(NAMES.map(wide)), 1)} bits, reducing the table to ${comma(all())} MB.`,
+        `Over the same PCIe link, transferring the packed columns takes only **${t1}** (shown 30× slower than real time).`,
+        `Reading from GPU memory to the cores takes just **${t2}** more — the host-to-device link remains the bottleneck.`]
+        : ["Sixty million rows across five 32-bit columns. Each dot represents 1 MB, and the two pipes are drawn to scale.",
+          `Before the GPU can begin, every column must cross PCIe, taking **${t1}** (shown 30× slower than real time).`,
+          `Device memory is ${Math.round(MEASURED.memory / MEASURED.link)}× faster than PCIe, so feeding the cores takes only **${t2}**. Most of those 160 bits per row are wasted zero padding.`])[f.step];
       packed = was;
       return s;
     }
@@ -473,9 +473,9 @@
     // Both forms of the table, one after the other.
     const tour = () => { packed = false; const a = film_(); packed = true; const b = film_(); packed = false; return [...a, ...b]; };
     player = film(fig, tour(), 1000, (f, instant) => { if (f.packed != null) packed = f.packed; draw(f, instant); }, say);
-    const ui2 = tools(ui), text = (n) => { const w = need(n); return n === "day" ? "Since the sales are sorted by day, a block almost always contains only a single day. Its width is then 0, leaving nothing but the header." : `With values from ${comma(WAY[n][0])} to ${comma(largest[n])}, the column \`${n}\` takes up ${nb(`${bits(Math.max(0, largest[n] - WAY[n][0]))} bits`)} per row, plus ${nb("0.09 bits")} for the headers. The whole table now amounts to ${nb(`${comma(all())} MB`)}.`; };
+    const ui2 = tools(ui), text = (n) => { const w = need(n); return n === "day" ? "Because sales are sorted by day, nearly every block holds a single day: bit width is 0, storing only the block header." : `With values from ${comma(WAY[n][0])} to ${comma(largest[n])}, \`${n}\` needs ${nb(`${bits(Math.max(0, largest[n] - WAY[n][0]))} bits`)} per row plus ${nb("0.09 bits")} of header overhead, bringing the table to ${nb(`${comma(all())} MB`)}.`; };
     const told = (note) => { packed = true; const F = film_(); F[2].note = note; swap(player, F); };       // the last step with a sentence about one column
-    toggle = ui2.toggle("Columns", [[false, "32 bits"], [true, "packed"]], false, (v) => { packed = v; change(player, film_()); });
+    toggle = ui2.toggle("Layout", [[false, "32-bit"], [true, "packed"]], false, (v) => { packed = v; change(player, film_()); });
     const pos = (v) => Math.log2(Math.max(1, v)), at = (v) => (Math.abs(v - pos(largest[column])) < 0.06 ? largest[column] : clamp(Math.round(2 ** v), WAY[column][0], 2 ** 31 - 1));
     slider = ui2.slider("Largest value", { min: 0, max: 31, step: 0.1, value: pos(largest.price), format: (v) => comma(at(v)) }, (v) => { largest[column] = at(v); told(text(column)); });
     slider.el.hidden = true;
@@ -490,7 +490,7 @@
   register("lane-streams", (fig) => {
     const LANES = 32;
     let view = "streams", b = 17, player = null, last = null, slider = null;
-    const ui = frame(fig, { title: "Unpacking with 32 lanes", tabs: [["streams", "A stream per lane"], ["rows", "One after the other"], ["sums", "Differences"]], tab: view, onTab: (v) => { view = v; slider.el.hidden = v === "sums"; if (v !== "sums") clear(); change(player, films[v]()); } });
+    const ui = frame(fig, { title: "Bit-unpacking across 32 lanes", tabs: [["streams", "Per-lane streams"], ["rows", "Row-major packed"], ["sums", "Delta chains"]], tab: view, onTab: (v) => { view = v; slider.el.hidden = v === "sums"; if (v !== "sums") clear(); change(player, films[v]()); } });
     const small = narrow(fig), SEEN = small ? 4 : 8, W = small ? 430 : 860, H = small ? 424 : 416, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12.5 : 13.5;
     const GX = small ? 62 : 86, LP = (W - GX - 4) / SEEN, BIT = (LP - 8) / 64, X0 = (l) => GX + l * LP, TOP = 28, REG = 82, GRID = 128, ROOM = H - GRID - 14, tone = (i) => ramp(i / 31);
     const line = () => Math.min(small ? 13 : 14.5, ROOM / Math.max(1, b));
@@ -529,8 +529,8 @@
         L.push({ k: `s${l}`, t: "cell", x: x + 32 * BIT, y: TOP, w: 64 * BIT - (small ? 10 : 16), h: 26, r: 6, c: "is-slot", g: 0 });
         if (taken) L.push({ k: `o${l}-${fast ? "f" : taken}`, t: "cell", x: x + 32 * BIT, y: TOP, w: 64 * BIT - (small ? 10 : 16), h: 26, r: 6, s: `row ${LANES * (taken - 1) + l}`, f: small ? 12 : 13, tone: tone(taken - 1), c: "is-f", g: 0, z: 0.5, ...(fast || f.part === "load" ? {} : { start: [x + (BIT * b) / 2, REG, Math.max(2, BIT * b), 20], time, ease: "io", delay: now ? 0.02 * l : 0 }) });
       });
-      if (!b) text("none", W / 2 + GX / 2, GRID + 60, "there are no words", { a: "middle", f: 16, c: "is-strong" });
-      show([["numbers per lane", `${taken} of 32`], ["loads per lane", loaded, "is-ok"], ["bits in the register", nb(`${had}`)]]);
+      if (!b) text("none", W / 2 + GX / 2, GRID + 60, "no payload words", { a: "middle", f: 16, c: "is-strong" });
+      show([["values per lane", `${taken} of 32`], ["loads per lane", loaded, "is-ok"], ["buffered bits", nb(`${had}`)]]);
       ui.setCaption(say(f));
     }
     function rows(f, L, text, now) {
@@ -548,7 +548,7 @@
         if (on.length && b) piecesOf(r * b, b).forEach(([j, at, m], q) => { if (Math.floor(j / SEEN) >= LINES) return; const [px, py] = xy(j, at, m); L.push({ k: `a${l}-${q}`, t: "line", x: px, y: py - LH / 2 + 2, x2: x, y2: REG + 4, c: n > 1 ? "is-bad" : "is-cur", w: 1.6, g: 0, o: 0.85 }); });
       });
       const all = range(LANES, need), few = Math.min(...all), most = Math.max(...all);
-      show([["loads per lane", b ? (few === most ? comma(32 * few) : `${32 * few} or ${32 * most}`) : 0, "is-bad"], ["with a stream per lane", b, "is-ok"]]);
+      show([["loads per lane", b ? (few === most ? comma(32 * few) : `${32 * few} or ${32 * most}`) : 0, "is-bad"], ["with per-lane streams", b, "is-ok"]]);
       ui.setCaption(say(f));
     }
 
@@ -567,33 +567,33 @@
       }
       board.clock(f.to, now ? f.time : 0);
       const PX = (i, [x]) => x + (PW * (i + 0.5)) / 1024, PY = (i, [, y]) => y + PH * (1 - (0.04 + (0.92 * column[i]) / MAX)), ME = 11;
-      [[PA, "32 short chains: the row 32 places before"], [PB, "one long chain: the row just before"]].forEach(([[x, y], s], i) => { L.push({ k: `p${i}`, t: "area", x, y, w: PW, h: PH, r: 8, c: "is-soft" }); text(`t${i}`, x + 2, y - 14, s, { a: "start", c: "is-strong", f: small ? 12.5 : 14 }); });
-      if (f.to >= 32) { const own = range(32, (i) => LANES * i + ME); own.slice(1).forEach((i, j) => { const x = PX(own[j], PA), y = PY(own[j], PA), x2 = PX(i, PA), y2 = PY(i, PA); L.push({ k: `own${j}`, t: "line", x, y: y - 4, x2, y2: y2 - 4, q: [(x + x2) / 2 - 3, Math.min(y, y2) - (small ? 14 : 24)], c: "is-cur", w: 1.8, g: 0.04, start: [x, y - 4], time: 0.3, delay: now && f.to === 32 ? f.time + 0.03 * j : 0 }); }); text("lo", PX(own[15], PA) - (small ? 14 : 20), PY(own[15], PA) - (small ? 20 : 36), `the sums of lane ${ME}`, { c: "is-cur is-over", f: small ? 12 : 13.5 }); }
+      [[PA, "32 parallel chains (stride 32)"], [PB, "single serial chain (stride 1)"]].forEach(([[x, y], s], i) => { L.push({ k: `p${i}`, t: "area", x, y, w: PW, h: PH, r: 8, c: "is-soft" }); text(`t${i}`, x + 2, y - 14, s, { a: "start", c: "is-strong", f: small ? 12.5 : 14 }); });
+      if (f.to >= 32) { const own = range(32, (i) => LANES * i + ME); own.slice(1).forEach((i, j) => { const x = PX(own[j], PA), y = PY(own[j], PA), x2 = PX(i, PA), y2 = PY(i, PA); L.push({ k: `own${j}`, t: "line", x, y: y - 4, x2, y2: y2 - 4, q: [(x + x2) / 2 - 3, Math.min(y, y2) - (small ? 14 : 24)], c: "is-cur", w: 1.8, g: 0.04, start: [x, y - 4], time: 0.3, delay: now && f.to === 32 ? f.time + 0.03 * j : 0 }); }); text("lo", PX(own[15], PA) - (small ? 14 : 20), PY(own[15], PA) - (small ? 20 : 36), `lane ${ME}'s prefix chain`, { c: "is-cur is-over", f: small ? 12 : 13.5 }); }
       const steps = Math.min(f.to, 1024);
       [[PA, Math.min(steps, 32), 32], [PB, steps, 1024]].forEach(([[x, y], s, all], i) => text(`n${i}`, x + PW - 12, y + PH - (small ? 16 : 22), `${comma(s)} of ${comma(all)} steps`, { c: `is-num is-strong is-over ${s === all ? "is-ok" : ""}`, f: small ? 13 : 16, ...(now && f.to ? { from: Math.min(f.was, all), time: f.time, ease: "lin" } : {}) }));
-      show([["additions one after the other", `32 or ${comma(1024)}`]]);
+      show([["sequential additions", `32 vs ${comma(1024)}`]]);
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (f.view === "sums") return ["This column of 1,024 rows is sorted, and its block stores nothing but differences. Every value is therefore a sum that we first need to compute. A colour stands for a lane.",
-        `${small ? "At the top" : "On the left"}, the difference is to the row 32 places before, which belongs to the same lane. Every step therefore completes a row in **all lanes at once**, while the other side gains a single row.`,
-        "With the difference to the row just before, every sum must wait for the previous one. This leaves us with a single long chain of **1,024 steps**."][f.i];
+      if (f.view === "sums") return ["This sorted 1,024-row block stores only deltas, so decoding requires prefix sums. Each colour represents a warp lane.",
+        `${small ? "At the top" : "On the left"}, each delta is relative to 32 rows earlier (the same lane). Every step advances **all 32 lanes in parallel**, while the serial layout completes one row.`,
+        "Storing deltas against the immediately preceding row creates a single dependency chain of **1,024 sequential steps**."][f.i];
       if (f.view === "rows") {
-        if (!b) return "With a width of 0, there are no words in this order either.";
+        if (!b) return "At bit width 0, no payload words are needed in this layout either.";
         const loads = range(LANES, (l) => piecesOf(l * b, b).length), few = Math.min(...loads), most = Math.max(...loads);
-        if (f.done) return `Over all 32 steps, a lane needs ${few === most ? plural(32 * few, "load") : `${32 * few} or ${32 * most} loads`}. ${32 * most === b ? "With 32 bits per number, a stream of its own would need just as many." : `With a stream of its own, **${b}** would be enough.`}${b > 16 ? "" : " On top of that, several lanes load the same word."}`;
-        return f.i < 0 ? `This is the order that we know from week 37, with row 1 directly behind row 0. Number r therefore begins at bit ${b} · r.`
-          : !f.i ? `Every lane goes to its own number. ${loads.slice(0, SEEN).some((n) => n > 1) ? "Some of these numbers (red) stretch across two words and therefore take two loads." : "With this width, none of these numbers stretches across two words."}`
-          : "The next number of a lane is 32 rows further on. Whatever else was in the word that it has just loaded is of no use to this lane.";
+        if (f.done) return `Across 32 rows, each lane issues ${few === most ? plural(32 * few, "load") : `${32 * few} or ${32 * most} loads`}. ${32 * most === b ? "At 32 bits per value, per-lane streams need the same count." : `Per-lane streams require only **${b}**.`}${b > 16 ? "" : " Worse, multiple lanes repeatedly fetch the same word."}`;
+        return f.i < 0 ? `This is the sequential bit-packed layout from earlier: row r begins at bit offset ${b} · r.`
+          : !f.i ? `Each lane fetches its own value. ${loads.slice(0, SEEN).some((n) => n > 1) ? "Values straddling a 32-bit boundary (red) require two loads." : "At this width, no value crosses a 32-bit boundary."}`
+          : "A lane's next value lies 32 rows ahead, so the remaining bits in the word it just fetched go unused.";
       }
-      if (!b) return "With a width of 0, all rows of the block have the same value. It's already in the header, so there's nothing to load.";
+      if (!b) return "At bit width 0, every row in the block shares the base value stored in the header — zero payload loads.";
       const left = 32 * loadsFor(f.i) - f.i * b;
-      if (f.done) return `All lanes have their 32 numbers after **${plural(b, "load")}**. Since the width is the same everywhere, they always need a new word in the same step, which makes it a single load of 128 bytes.`;
-      if (f.fast) return "The same two steps repeat from here on. Whenever the registers don't hold enough bits for another number, **all lanes** load their next word together.";
-      if (f.part === "load") return !f.i ? "All lanes start by loading their first word. Since these 32 words lie next to each other in memory, this is **a single load** for the warp."
-        : left ? `Only ${plural(left, "bit")} ${left === 1 ? "is" : "are"} left now, but a number takes up ${b}. All lanes therefore load their next word and put it behind the rest.` : "The registers are empty, so all lanes load their next word.";
-      return !f.i ? `Lane l has a stream of its own with rows l, l + 32, l + 64 and so on. A number takes up ${plural(b, "bit")} here and has one colour. You can see ${word(SEEN)} of the 32 lanes.`
-        : b === 32 ? "With 32 bits per number, the whole register is the number that we want." : `The lowest ${b === 1 ? "bit" : `${b} bits`} of the register ${b === 1 ? "is" : "are"} the number that we want. A shift moves the remaining bits down.`;
+      if (f.done) return `All lanes unpack 32 values in just **${plural(b, "load")}**. Because every lane shares the same bit width, reloads happen in lockstep as single coalesced 128-byte transactions.`;
+      if (f.fast) return "The same loop repeats: whenever the 64-bit bit-buffers drop below the width of a value, **all lanes** fetch their next word together.";
+      if (f.part === "load") return !f.i ? "All lanes fetch their first 32-bit word. Because the 32 words are contiguous in memory, this is **one coalesced load** for the warp."
+        : left ? `Only ${plural(left, "bit")} ${left === 1 ? "remains" : "remain"}, short of the ${b} needed. Every lane loads its next word and appends it above the leftover bits.` : "The bit-buffers are empty, so all lanes load their next word.";
+      return !f.i ? `Lane l reads its own striped stream: rows l, l + 32, l + 64, …. Each value occupies ${plural(b, "bit")} (colour-coded). Showing ${word(SEEN)} of 32 lanes.`
+        : b === 32 ? "At 32 bits per value, the entire loaded word is the decoded value." : `Masking the lowest ${b === 1 ? "bit" : `${b} bits`} extracts the next value; a right shift advances the remaining bits.`;
     }
     const films = {
       streams: () => (!b ? [{ view: "streams", i: 32, hold: 2 }] : [{ view: "streams", i: 0, hold: 3.4 }, ...range(32).flatMap((i) => { const load = 32 * loadsFor(i) - i * b < b; return i < 3 ? [load && { view: "streams", i, part: "load", hold: 3 }, { view: "streams", i: i + 1, hold: 2.4 }] : [load && { view: "streams", i, part: "load", fast: true, hold: 0.42 }, { view: "streams", i: i + 1, fast: true, hold: i === 3 ? 0.42 : 0.42 }]; }), { view: "streams", i: 32, done: true, hold: 5 }].filter(Boolean)),
@@ -611,7 +611,7 @@
   register("lane-conflicts", (fig) => {
     const N = 32, HALF = 65536;
     let view = "cas", groups = 25, seed = 5, me = null, over = null, lanes = [], player = null, last = null;
-    const ui = frame(fig, { title: "Lanes that need the same sum", tabs: [["cas", "64 bits"], ["halves", "Two halves of 32 bits"]], tab: view, onTab: (v) => { view = v; over = null; change(player, films[v]()); } });
+    const ui = frame(fig, { title: "Atomic contention on shared sums", tabs: [["cas", "64-bit CAS loop"], ["halves", "Split 32-bit atomics"]], tab: view, onTab: (v) => { view = v; over = null; change(player, films[v]()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 402 : 396, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12.5 : 13.5;
     const PER = small ? 16 : 32, G = small ? { x: 8, p: 25.9, w: 23, h: 21, y: 34, f: 11 } : { x: 74, p: 24.4, w: 22, h: 24, y: 40, f: 11.5 };
     const X = (l) => G.x + G.p * ((l % PER) + 0.5), seen = () => lanes.slice(0, PER);        // on the phone, only the first 16 lanes, and the sums are for these
@@ -659,9 +659,9 @@
         const have = sum(seen().filter((q, l) => q.g === g && t.turn[l] <= f.r).map((q) => q.v)), w = sp - (sp > 30 ? 8 : 4);
         L.push({ k: `s${g}`, t: "cell", x: sx(g), y: SY, w, h: 30, r: 6, s: w > 20 ? num(have) : "", f: w > 36 ? (small ? 12.5 : 14) : w > 26 ? 11.5 : 10.5, tone: t.tone(g), c: "is-c1 is-mono is-thick", g: 0, z: 0.3, o: over == null || lanes[over].g === g ? 1 : 0.3 });
       });
-      text("ls", small ? 8 : G.x, SY + 28, `the sums of ${plural(t.keys.length, "group")} in shared memory`, { a: "start", f: small ? 12 : 13 });
+      text("ls", small ? 8 : G.x, SY + 28, `shared-memory sums for ${plural(t.keys.length, "group")}`, { a: "start", f: small ? 12 : 13 });
       const lost = sum(seen().map((q, l) => Math.min(f.r, t.turn[l] - 1)));
-      show([["rounds", f.r ? `${r}` : "?"], ["attempts that failed", lost, lost ? "is-bad" : ""]]);
+      show([["rounds", f.r ? `${r}` : "?"], ["failed CAS retries", lost, lost ? "is-bad" : ""]]);
       ui.setCaption(over != null ? tell(over, t) : say(f));
     }
     function halves(f, L, text, t, { now, sx, sp, SY }) {
@@ -684,27 +684,27 @@
         L.push({ k: `su${g}`, t: "cell", x: sx(g), y: S1, w, h: 26, r: 6, s: w > 24 ? (have ? num(u) : "0") : "", f: small ? 11.5 : 13, tone: shade(g, true), c: "is-c1 is-mono is-thick", g: 0, z: 0.3, o: pale }, { k: `sl${g}`, t: "cell", x: sx(g), y: S2, w, h: 26, r: 6, s: lowf ? (bare ? low[i].replace(/\D/g, "") : low[i]) : "", f: lowf || 11, tone: shade(g), c: "is-c1 is-mono is-thick", g: 0, z: 0.3, o: pale });
       });
       const mine = seen().filter((p) => p.g === q.g), u = sum(mine.map((p) => upper(p.v))), l = sum(mine.map((p) => lower(p.v)));
-      text("ls", small ? 8 : G.x, SY + 28, f.r >= 3 ? nb(`the sum of this group: 65,536 · ${u < 0 ? `(${num(u)})` : u} + ${comma(l)} = ${nice(HALF * u + l)}`) : "two sums of 32 bits per group", { a: "start", f: small ? (f.r >= 3 ? 12 : 12) : f.r >= 3 ? 15 : 13, c: f.r >= 3 ? "is-num is-ok" : "" });
-      show([["additions per lane", 2, "is-ok"], ["attempts that failed", 0], ["rows that are always safe", comma(HALF)]]);
+      text("ls", small ? 8 : G.x, SY + 28, f.r >= 3 ? nb(`group sum: 65,536 · ${u < 0 ? `(${num(u)})` : u} + ${comma(l)} = ${nice(HALF * u + l)}`) : "two 32-bit accumulators per group", { a: "start", f: small ? (f.r >= 3 ? 12 : 12) : f.r >= 3 ? 15 : 13, c: f.r >= 3 ? "is-num is-ok" : "" });
+      show([["atomics per lane", 2, "is-ok"], ["failed retries", 0], ["overflow-free rows", comma(HALF)]]);
       ui.setCaption(over != null && f.r < 3 ? tell(over, t) : say(f, chosen));
     }
     function say(f, l = Math.min(me, PER - 1)) {
       const { turn } = table(), all = Math.max(...turn.slice(0, PER));
       if (f.view === "halves") {
         const v = lanes[l].v, own = sum(seen().filter((p) => p.g === lanes[l].g).map((p) => p.v));
-        return ["These are the same lanes with the same values. This time we avoid sums of 64 bits altogether.",
-          `A lane splits its value into an upper and a lower half. In lane ${l}, for example, ${nice(v)} turns into ${num(upper(v))} and ${comma(lower(v))}.`,
-          "Shared memory can add numbers of 32 bits by itself, with one instruction per half. All lanes add their halves at once, and none of them needs to try again.",
-          `At the end, the block joins the two sums of a group again: for the group of lane ${l}, we get **${nice(own)}**. A lower half is at most 65,535, so even 65,536 rows can't overflow its sum.`][f.r];
+        return ["The same lanes and values, now avoiding 64-bit CAS loops altogether.",
+          `Each lane splits its value into upper and lower halves — lane ${l}'s ${nice(v)} becomes ${num(upper(v))} and ${comma(lower(v))}.`,
+          "Shared memory supports native 32-bit atomic add directly in hardware: every lane updates both halves with zero retries.",
+          `At the end, the block recombines each group's two sums, yielding **${nice(own)}** for lane ${l}'s group. Since each lower half is at most 65,535, up to 65,536 rows cannot overflow a 32-bit accumulator.`][f.r];
       }
-      if (!f.r) return `Every lane has a value that belongs to a group, shown by its colour. All of these values must be added to the sums at the bottom.${small ? " (You can see 16 of the 32 lanes.)" : ""}`;
-      if (f.done) { const lost = sum(seen().map((q, l) => turn[l] - 1)); return lost ? `This took **${plural(all, "round")}**, since ${all === PER ? "all" : word(all)} lanes ${all === PER ? "have" : "share"} the same group. Meanwhile, ${plural(lost, "attempt")} ${lost === 1 ? "was" : "were"} made for nothing.` : "A single round was enough, since no two of these lanes have the same group."; }
-      return f.r === 1 ? "All lanes read their sum, add their value and try to swap the result in. Only one lane per sum succeeds (green). For the others (red), the sum has changed since they read it."
-        : "The lanes that failed read the new sum and try again. Once more, only one of them per sum gets through.";
+      if (!f.r) return `Each lane holds a value for a group (indicated by colour) to be accumulated into the shared-memory sums below.${small ? " (16 of 32 lanes shown.)" : ""}`;
+      if (f.done) { const lost = sum(seen().map((q, l) => turn[l] - 1)); return lost ? `Completing the warp took **${plural(all, "round")}** because ${all === PER ? "all" : word(all)} lanes ${all === PER ? "hit" : "collide on"} the same group, wasting ${plural(lost, "retry", "retries")}.` : "One round sufficed because every lane targeted a distinct group."; }
+      return f.r === 1 ? "Every lane reads its group's sum, adds its value, and attempts a 64-bit compare-and-swap. Only one lane per group succeeds (green); the rest (red) observe a stale value and must retry."
+        : "Failed lanes reload the updated sum and retry CAS — again, only one lane per conflicting group gets through.";
     }
     function tell(l, t) {
       const q = lanes[l], same = seen().filter((p) => p.g === q.g).length;
-      return `Lane ${l} adds ${num(q.v)} to the sum of group ${q.g}. ${same > 1 ? `It shares this group with ${word(same - 1)} other ${same === 2 ? "lane" : "lanes"}${view === "cas" ? ` and gets through in round ${t.turn[l]}` : ""}.` : `No other lane needs this sum${view === "cas" ? ", so the first attempt succeeds" : ""}.`}`;
+      return `Lane ${l} adds ${num(q.v)} to group ${q.g}. ${same > 1 ? `It collides with ${word(same - 1)} other ${same === 2 ? "lane" : "lanes"}${view === "cas" ? ` and succeeds in round ${t.turn[l]}` : ""}.` : `No other lane targets this group${view === "cas" ? ", so it succeeds immediately" : ""}.`}`;
     }
     const films = {
       cas: () => { const t = table(), n = Math.max(...t.turn.slice(0, seen().length)); return [{ view: "cas", r: 0, hold: 3 }, ...range(n, (i) => ({ view: "cas", r: i + 1, hold: i === 0 ? 5 : i < 3 ? 1.6 : n > 12 ? 0.3 : 1 })), { view: "cas", r: n, done: true, hold: 4 }]; },
@@ -723,9 +723,9 @@
      The large table has the next power of two from 2 · groups as its number of slots, with 24 bytes for each. The two squares on the
      right are to scale. */
   register("group-ways", (fig) => {
-    const ui = frame(fig, { title: "Three ways to group 20 million rows" });
+    const ui = frame(fig, { title: "Three strategies for GPU grouping" });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 452 : 398, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
-    const G = MEASURED.groups, ROOM = 1920, CACHE = 65536, WAYS = [["large", "one large table", "is-c5"], ["small", "small tables first", "is-c1"], ["sort", "sort", "is-c0"]];
+    const G = MEASURED.groups, ROOM = 1920, CACHE = 65536, WAYS = [["large", "global hash table", "is-c5"], ["small", "block tables first", "is-c1"], ["sort", "sort", "is-c0"]];
     const C = chart({ k: "c", x: small ? 34 : 40, y: small ? 56 : 58, w: small ? 384 : 560, h: small ? 228 : 296, xs: [25, 4e6], ys: [1, 100], logx: true, logy: true, xt: small ? [100, 1e4, 1e6] : [100, 1e3, 1e4, 1e5, 1e6], yt: [1, 2, 5, 10, 20, 50, 100], xf: (v) => (v === 1e6 ? "1 million" : comma(v)), xname: "groups" });
     const [CX, CY, CW, CH] = [C.X(25), C.Y(100), C.X(4e6) - C.X(25), C.Y(1) - C.Y(100)];
     let g = 25, player = null, last = null;
@@ -739,25 +739,25 @@
       text("ms", CX - (small ? 26 : 32), CY - 42, "ms for 20 million rows", { c: "is-tick", f: 12 });
       // Up to where all groups fit into the small table of a block, and up to where the large table fits into the L2 cache.
       L.push({ k: "a1", t: "area", x: CX, y: CY, w: C.X(ROOM) - CX, h: CH, r: 0, tone: "var(--vz-c1)", c: "bd-solid", o: 0.16 }, { k: "a2", t: "area", x: C.X(ROOM), y: CY, w: C.X(CACHE) - C.X(ROOM), h: CH, r: 0, tone: "var(--vz-c5)", c: "bd-solid", o: 0.1 });
-      text("n1", CX + 8, CY + 13, small ? "all groups fit into" : "all groups fit into", { c: "is-c1 is-over" }); text("n1b", CX + 8, CY + 29, "the table of a block", { c: "is-c1 is-over" });
-      text("n2", C.X(ROOM) + 8, CY + 13, "the large table", { c: "is-c5 is-over" }); text("n2b", C.X(ROOM) + 8, CY + 29, small ? "fits into the L2" : "fits into the L2 cache", { c: "is-c5 is-over" });
+      text("n1", CX + 8, CY + 13, small ? "all groups fit in" : "all groups fit in", { c: "is-c1 is-over" }); text("n1b", CX + 8, CY + 29, "shared-memory table", { c: "is-c1 is-over" });
+      text("n2", C.X(ROOM) + 8, CY + 13, "global table", { c: "is-c5 is-over" }); text("n2b", C.X(ROOM) + 8, CY + 29, small ? "fits in L2" : "fits in L2 cache", { c: "is-c5 is-over" });
       WAYS.forEach(([way, name, c]) => {
         const pts = G.map((v, i) => [C.X(v), C.Y(MEASURED[way][i])]), y = C.Y(at(way, g)), won = way === best;
         L.push(...curve(`c${way}`, pts, c, { w: won ? 3 : 2, g: won ? 0.07 : 0, o: won ? 1 : 0.75, z: 0.2 }));
         pts.forEach(([px, py], i) => L.push({ k: `m${way}${i}`, t: "dot", x: px, y: py, r: small ? 2.4 : 2.8, c: `${c} is-f`, g: 0, z: 0.25, o: won ? 1 : 0.75 }));
         L.push({ k: `p${way}-${g}`, t: "dot", x, y, r: won ? 7 : 5, c: `${won ? "is-ok" : c} is-f`, g: won ? 0.25 : 0, z: 0.8, delay: now ? 0.75 : 0 });
       });
-      text("wl", C.X(38), C.Y(21.5) - 4, "one large table", { c: "is-c5 is-over" }); text("ws", CX + 6, C.Y(1.14) - 13, "small tables first", { c: "is-c1 is-over" }); text("wo", CX + 6, C.Y(10.5) + 14, "sort", { c: "is-c0 is-over" });
+      text("wl", C.X(38), C.Y(21.5) - 4, "global hash table", { c: "is-c5 is-over" }); text("ws", CX + 6, C.Y(1.14) - 13, "block tables first", { c: "is-c1 is-over" }); text("wo", CX + 6, C.Y(10.5) + 14, "sort", { c: "is-c0 is-over" });
       // The line with the number of groups.
       const label = comma(g), lw = 18 + (small ? 7.4 : 8) * label.length, lx = clamp(x, CX + lw / 2 - (small ? 10 : 14), CX + CW - lw / 2 + 4);
       L.push({ k: "line", t: "line", x, y: CY - 4, x2: x, y2: CY + CH, c: "is-cur", w: 1.6, g: 0, ...glide }, { k: "knob", t: "cell", x: lx, y: CY - 16, w: lw, h: 22, r: 8, s: label, f: small ? 12 : 13, c: "is-cur is-f", g: 0.08, z: 0.9, ...glide });
       L.push({ k: "grab", t: "area", x: small ? x - 24 : CX - 6, y: CY - 28, w: small ? 48 : CW + 12, h: CH + 28, r: 4, c: "is-soft is-grab", o: 0.01, grip: [x, CY + CH / 2], say: `${label} groups` });
       // On the right (phone: below), the two tables. Both squares are to scale.
       const P = small ? { x: 34, y: 348, w: 170, sx: 250, top: 344, big: 104 } : { x: 640, y: 58, w: 212, sx: 640, top: 158, big: 196 }, side = (mb) => (P.big * Math.sqrt(mb)) / Math.sqrt(192), mb = (24 * slots(g)) / 2 ** 20, cs = side(3), ts = Math.max(1.5, side(mb));
-      text("bt", P.x, P.y - 14, "the table of a block", { c: "is-strong" });
+      text("bt", P.x, P.y - 14, "block hash table", { c: "is-strong" });
       L.push({ k: "bar0", t: "area", x: P.x, y: P.y, w: P.w, h: 18, r: 4, c: "is-soft" }, { k: "bar1", t: "area", x: P.x, y: P.y, w: Math.max(2, P.w * Math.min(1, g / ROOM)), h: 18, r: 4, c: "bd-solid", tone: "var(--vz-c1)", o: 0.85, ...glide });
       text("bs", P.x, P.y + 34, g <= ROOM ? `${label} of 1,920 slots` : `full: only 1,920 slots`, { f: small ? 12 : 13 });
-      text("st", small ? 250 : P.x, small ? P.y - 14 : P.top - 14, small ? `large table: ${size(g)}` : "the large table", { c: "is-strong" });
+      text("st", small ? 250 : P.x, small ? P.y - 14 : P.top - 14, small ? `global table: ${size(g)}` : "global hash table", { c: "is-strong" });
       L.push({ k: "table", t: "area", x: P.sx, y: P.top, w: ts, h: ts, r: Math.min(3, ts / 4), c: "bd-solid", tone: "var(--vz-c5)", o: 0.6, ...glide }, { k: "cache", t: "area", x: P.sx, y: P.top, w: cs, h: cs, r: 2, c: "is-line is-c2" });
       if (!small) text("tb", ts > 90 ? P.sx + 12 : P.sx + (ts > cs ? ts + 10 : 0), ts > 90 ? P.top + ts - 18 : P.top + Math.max(cs + 18, ts - 8), size(g), { c: `is-num is-over ${ts > 90 ? "is-strong" : "is-c5"}`, f: 16 });
       const inside = ts > cs + (small ? 62 : 116); text("cs", P.sx + (inside ? cs : Math.max(cs, ts)) + 8, P.top + (small ? 8 : 12), small ? "L2, 3 MB" : "L2 cache, 3 MB", { c: `${inside ? "" : "is-c2 "}is-over is-strong`, f: small ? 12 : 13 });
@@ -769,9 +769,9 @@
     }
     function say({ g }) {
       const best = [...WAYS].sort((a, b) => at(a[0], g) - at(b[0], g))[0][0];
-      return g <= ROOM ? `As all ${comma(g)} groups fit into the small table of a block, **small tables first** is the fastest way by far.${g <= 1000 ? " In one large table, all threads would wait for the same few groups." : ""}`
-        : g <= CACHE ? `A block's table has no room for ${comma(g)} groups, so ${g > 2 * ROOM ? "most" : "many"} rows go on to the large table. Fortunately, atomic operations are still fast there: this table fits into the **L2 cache**.`
-          : `The large table no longer fits into the L2 cache, and most atomic operations now go to memory. A **sort** always moves the same number of bytes ${best === "sort" ? "and is now the fastest way" : "and has almost caught up"}.`;
+      return g <= ROOM ? `All ${comma(g)} groups fit inside each block's shared-memory table, making **block tables first** fastest by far.${g <= 1000 ? " A single global table suffers severe atomic contention on the few hot groups." : ""}`
+        : g <= CACHE ? `With ${comma(g)} groups overflowing shared memory, ${g > 2 * ROOM ? "most" : "many"} updates spill to the global hash table — yet atomics stay fast while the table fits in **L2 cache**.`
+          : `The global hash table now spills out of L2 into device memory, slowing random atomics. **Sorting** streams a fixed volume of bytes regardless of cardinality ${best === "sort" ? "and takes the lead" : "and has nearly caught up"}.`;
     }
     const slider = tools(ui).slider("Groups", { min: Math.log2(25), max: Math.log2(4e6), step: 0.01, value: Math.log2(25), format: () => comma(g) }, (v) => { g = groupsAt(CX + (CW * (v - Math.log2(25))) / Math.log2(4e6 / 25)); jump(); });
     const jump = () => { player.touched = true; player.pause(); draw({ g }, true); };
@@ -787,7 +787,7 @@
     const SLOTS = 64, ROWS = 28, OFTEN = "K", OTHER = [..."ABCDFGHAIJLMFNPQRSTUVWXYZBC"], ASK = [..."KBTOGELR"];
     const HOME = { A: 35, B: 38, C: 33, D: 15, E: 21, F: 38, G: 25, H: 16, I: 14, J: 42, K: 19, L: 55, M: 57, N: 24, O: 19, P: 0, Q: 21, R: 23, S: 24, T: 22, U: 5, V: 46, W: 44, X: 10, Y: 46, Z: 28 };
     let view = "rows", often = 10, player = null, last = null, data = null;
-    const ui = frame(fig, { title: "A slot per row or a slot per key", tabs: [["rows", "A slot per row"], ["keys", "A slot per key"]], tab: view, onTab: (v) => { view = v; change(player, film_()); } });
+    const ui = frame(fig, { title: "Hash-join layout: per row vs per key", tabs: [["rows", "Slot per row"], ["keys", "Slot per key"]], tab: view, onTab: (v) => { view = v; change(player, film_()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 384 : 352, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const LINE = small ? 32 : 64, SP = small ? 13.3 : 13.3, X0 = (W - LINE * SP) / 2, SH = small ? 24 : 30, SY = (s) => (small ? 148 + 50 * Math.floor(s / LINE) : 158), SX = (s) => X0 + SP * ((s % LINE) + 0.5);
     const KX = small ? { x: 24, p: 48, y: 34, w: 34, h: 28 } : { x: 124, p: 52, y: 34, w: 38, h: 32 }, RP = small ? 15 : 25, RX = (i) => (small ? 5 : 128) + RP * (i + 0.5), RW = small ? 13.6 : 21, LY = small ? 288 : 254, RY = small ? 356 : 322;
@@ -812,13 +812,13 @@
     function draw(f, instant) {
       const d = data, L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "end", f: F, ...m }), rowsView = view === "rows", now = !instant && !(last && last.view === view && last.n === f.n && last.ask === f.ask && last.list === f.list), asked = f.ask == null ? -1 : f.ask, cur = f.one != null ? f.one : asked < ASK.length ? asked : -1, lab = small ? 5 : 112;
       // The keys of the large table that look for their partners.
-      if (small) text("tl", lab, 10, "keys of the large table", { a: "start", c: "is-strong" }); else text("tl", lab, KX.y, "large table", { c: "is-strong" });
+      if (small) text("tl", lab, 10, "probe keys (large table)", { a: "start", c: "is-strong" }); else text("tl", lab, KX.y, "probe keys", { c: "is-strong" });
       ASK.forEach((k, j) => {
         const x = KX.x + KX.p * (j + 0.5), me = j === cur, done = f.one != null || j <= asked;
-        L.push({ k: `q${j}`, t: "cell", x, y: KX.y, w: KX.w, h: KX.h, r: 7, s: k, f: small ? 14 : 16, tone: tone(k), c: `${me ? "is-f" : "is-c1"} is-mono is-thick`, g: me ? 0.12 : 0, z: me ? 0.8 : 0.3, o: cur < 0 || me ? 1 : 0.55 }, { k: `p${j}`, t: "area", x: x - KX.p / 2 + 2, y: KX.y - KX.h / 2 - 4, w: KX.p - 4, h: KX.h + 30, r: 6, c: "is-soft is-pick", o: 0.01, say: `search for the key ${k}` });
+        L.push({ k: `q${j}`, t: "cell", x, y: KX.y, w: KX.w, h: KX.h, r: 7, s: k, f: small ? 14 : 16, tone: tone(k), c: `${me ? "is-f" : "is-c1"} is-mono is-thick`, g: me ? 0.12 : 0, z: me ? 0.8 : 0.3, o: cur < 0 || me ? 1 : 0.55 }, { k: `p${j}`, t: "area", x: x - KX.p / 2 + 2, y: KX.y - KX.h / 2 - 4, w: KX.p - 4, h: KX.h + 30, r: 6, c: "is-soft is-pick", o: 0.01, say: `probe key ${k}` });
         if (done) text(`n${j}`, x, KX.y + KX.h / 2 + (small ? 11 : 13), String(d.walks[j].length), { a: "middle", c: `is-num ${d.walks[j].length > 5 ? "is-bad" : "is-ok"}`, f: small ? 13 : 14 });
       });
-      if (!small) text("tn", lab, KX.y + KX.h / 2 + 13, "slots read", { c: "is-tick", f: 12 });
+      if (!small) text("tn", lab, KX.y + KX.h / 2 + 13, "slots probed", { c: "is-tick", f: 12 });
       // The slots. In the second view, a slot has the key and the way to its rows.
       range(SLOTS, (s) => L.push({ k: `s${s}`, t: "cell", x: SX(s), y: SY(s), w: SP - 1.4, h: SH, r: 3, c: "is-slot", g: 0 }));
       if (!(!rowsView && f.list)) range(small ? 4 : 8, (i) => { const s = i * (small ? 16 : 8); text(`ts${s}`, SX(s), SY(s) + SH / 2 + 10, String(s), { a: "middle", c: "is-tick", f: 11 }); });
@@ -832,7 +832,7 @@
         const [x, y, w, h] = rowsView && inside ? [SX(d.place[i]), SY(d.place[i]), SP - 1.4, SH] : listed ? [RX(d.at[i]), LY, RW, small ? 22 : 24] : [RX(i), RY, RW, small ? 22 : 24];
         L.push({ k: `r${i}`, t: "cell", x, y, w, h, r: 3.5, s: k, f: small ? 11 : rowsView && inside ? 11 : 13, tone: tone(k), c: "is-f", g: 0, z: 0.4, o: (rowsView || listed || !inside ? 1 : 0.45) * shade(k), ...(fresh ? { time: 0.45, ease: "io", hop: 10 } : now && listed && !(last && last.list) ? { time: 0.9, ease: "io", delay: 0.012 * i } : {}) });
       });
-      if (small) text("tr", lab, RY + 23, "rows of the small table", { a: "start", c: "is-strong" }); else text("tr", lab, RY, "small table", { c: "is-strong" });
+      if (small) text("tr", lab, RY + 23, "build-side rows", { a: "start", c: "is-strong" }); else text("tr", lab, RY, "build table", { c: "is-strong" });
       if (!rowsView) {
         const seen = [...new Set(d.rows.slice(0, f.n))];
         seen.forEach((k) => {
@@ -843,10 +843,10 @@
             L.push({ k: `b${k}`, t: "line", x, y, x2, y2: y, tone: tone(k), c: "is-c1", w: 2, g: 0, o: shade(k), delay: now && !last.list ? 0.9 : 0 }, { k: `a${k}`, t: "line", x: SX(s), y: SY(s) + SH / 2 + 2, x2: x + 2, y2: y - 2, q: [SX(s), y - 30], tone: tone(k), c: "is-c1", w: me ? 2.4 : 1.2, head: me ? 8 : 5, g: me ? 0.08 : 0, o: me ? 1 : cur < 0 ? 0.55 : 0.12, start: [SX(s), SY(s) + SH / 2 + 2], delay: now && !last.list ? 0.9 : 0 });
           }
         });
-        if (listed) { if (small) text("tr2", lab, LY + 24, "the list, ordered by the slots", { a: "start", c: "is-strong" }); else text("tr2", lab, LY, "list", { c: "is-strong" }); }
+        if (listed) { if (small) text("tr2", lab, LY + 24, "grouped payload list", { a: "start", c: "is-strong" }); else text("tr2", lab, LY, "payload list", { c: "is-strong" }); }
       }
       // The longest run of full slots.
-      if (f.list && cur < 0 && d.run.n > 1) { const { from, to, n } = d.run; if (Math.floor(from / LINE) === Math.floor(to / LINE)) L.push(...bracket_("run", SX(from) - SP / 2, SX(to) + SP / 2, SY(from) - SH / 2 - 5, `the longest run: ${n} slots`, rowsView && n > 9 ? "is-bad" : "is-ok")); }
+      if (f.list && cur < 0 && d.run.n > 1) { const { from, to, n } = d.run; if (Math.floor(from / LINE) === Math.floor(to / LINE)) L.push(...bracket_("run", SX(from) - SP / 2, SX(to) + SP / 2, SY(from) - SH / 2 - 5, `longest cluster: ${n} slots`, rowsView && n > 9 ? "is-bad" : "is-ok")); }
       // A search: from the key to its slot, and then from slot to slot.
       if (path.length) {
         const x = KX.x + KX.p * (cur + 0.5), slow = path.length > 9 ? 0.09 : 0.16, top = (s) => SY(s) - SH / 2 - 3, hit = d.rows.includes(ASK[cur]);
@@ -858,20 +858,20 @@
       board.draw(L, instant);
       last = { ...f, view };
       const done = f.one != null ? [d.walks[f.one].length] : d.walks.slice(0, Math.min(ASK.length, asked + 1)).map((p) => p.length);
-      show([["longest run", f.list ? plural(d.run.n, "slot") : "?", f.list && d.run.n > 9 ? "is-bad" : ""], [f.one != null ? "slots for this search" : "slots per search", done.length ? (f.one != null ? done[0] : fixed(sum(done) / done.length, 1)) : "?", done.length && sum(done) / done.length > 5 ? "is-bad" : "is-ok"]]);
+      show([["longest cluster", f.list ? plural(d.run.n, "slot") : "?", f.list && d.run.n > 9 ? "is-bad" : ""], [f.one != null ? "slots probed" : "mean slots probed", done.length ? (f.one != null ? done[0] : fixed(sum(done) / done.length, 1)) : "?", done.length && sum(done) / done.length > 5 ? "is-bad" : "is-ok"]]);
       ui.setCaption(say(f));
     }
     const bracket_ = (k, x1, x2, y, s, c) => { const m = clamp((x1 + x2) / 2, 80, W - 80); return [{ k: `${k}m`, t: "line", x: x1, y, x2, y2: y, c, w: 2, g: 0 }, { k: `${k}a`, t: "line", x: x1, y, x2: x1, y2: y + 5, c, w: 2, g: 0 }, { k: `${k}b`, t: "line", x: x2, y, x2, y2: y + 5, c, w: 2, g: 0 }, { k: `${k}t`, t: "text", x: m, y: y - 11, s, c: `${c} is-over is-strong`, f: F }]; };
     function say(f) {
       const d = data, rowsView = view === "rows", asked = f.one ?? f.ask ?? -1, cur = asked < ASK.length ? asked : -1, k = ASK[cur], n = cur >= 0 ? d.walks[cur].length : 0, there = d.size[k] || 0, mean = fixed(sum(d.walks.map((p) => p.length)) / ASK.length, 1);
-      if (asked < 0 && !f.list) return rowsView ? `The small table has ${ROWS} rows, ${word(often)} of them with the key ${OFTEN}. A row goes to the slot given by its hash value, or to the next empty one if this slot is already full.` : "This time, a slot belongs to a key rather than to a row. If the key of a row is already there, the row merely increases the counter of this slot.";
-      if (asked < 0) return !rowsView ? `The rows themselves lie in a separate list, and a slot knows where its own rows begin. This leaves the table with ${plural(Object.keys(d.size).length, "full slot")} and a longest run of ${d.run.n}.`
-        : often > 2 ? `All ${word(often)} rows with ${OFTEN} want the same slot and end up in the ones behind it. Other rows then find their slots full as well, giving us an unbroken run of **${plural(d.run.n, "full slot")}**.` : `No key has more than two rows now. Even the longest run consists of only **${plural(d.run.n, "full slot")}**.`;
-      if (cur < 0) return rowsView ? `These ${word(ASK.length)} searches read **${mean} slots** on average. None of them can stop before an empty slot, since another row with the same key might still follow.` : `The same ${word(ASK.length)} searches read only **${mean} slots** on average. The runs are short, and a search can stop as soon as it finds its key.`;
-      if (f.one == null && cur > 2) return rowsView ? "The remaining keys fare no better. Whether or not a key exists in the small table, only an empty slot can end its search." : "For the remaining keys, a search ends at its own key or at an empty slot, whichever comes first.";
-      if (!rowsView) return there ? `The search for ${k} may stop as soon as it finds the key, here after ${plural(n, "slot")}. ${there === 1 ? "Its row is" : `Its ${word(there)} rows lie next to each other`} in the list.` : `${k} isn't in the small table. We know this at the first empty slot, after reading ${plural(n, "slot")}.`;
-      if (!there) return n > 1 ? `${k} isn't in the small table at all, but its slot is full. We only find out at the next empty slot, after reading **${plural(n, "slot")}**.` : `${k} isn't in the small table. Since its slot is empty, we know this at once.`;
-      return k === OFTEN && there > 1 ? `The search for ${k} finds all ${word(there)} rows but can't know that there are no more of them. It must go on to the next empty slot, for a total of **${plural(n, "slot")}**.` : `The small table contains ${k} ${there === 1 ? "only once" : "twice"}. Even so, the search begins at slot ${HOME[k]} and can't stop before the next empty one, after **${plural(n, "slot")}**.`;
+      if (asked < 0 && !f.list) return rowsView ? `The build table has ${ROWS} rows, ${word(often)} sharing key ${OFTEN}. Each row inserts into its hashed slot, probing linearly on collisions.` : "Now each slot stores a distinct key rather than a row; duplicate keys simply increment that slot's count.";
+      if (asked < 0) return !rowsView ? `Rows are stored contiguously in a separate payload array, indexed from each key's slot. Only ${plural(Object.keys(d.size).length, "slot")} are occupied, with a longest cluster of ${d.run.n}.`
+        : often > 2 ? `All ${word(often)} copies of ${OFTEN} hash to the same slot and spill across neighbours, colliding with other keys to form a **${d.run.n}-slot cluster**.` : `No key occurs more than twice, keeping the longest cluster down to **${plural(d.run.n, "slot")}**.`;
+      if (cur < 0) return rowsView ? `These ${word(ASK.length)} probes inspect **${mean} slots** on average: none can terminate before hitting an empty slot, in case another duplicate lies further along.` : `The same ${word(ASK.length)} probes inspect only **${mean} slots** on average: clusters stay short, and every hit stops immediately upon finding its key.`;
+      if (f.one == null && cur > 2) return rowsView ? "The remaining probes fare no better: whether present or absent, a probe must scan until an empty slot." : "Each remaining probe stops at either its matching key or an empty slot — whichever comes first.";
+      if (!rowsView) return there ? `Probing ${k} stops as soon as the key is found (${plural(n, "slot")}); ${there === 1 ? "its matching row sits" : `all ${word(there)} matching rows sit contiguously`} in the payload list.` : `Key ${k} is absent, confirmed at the first empty slot after ${plural(n, "probe")}.`;
+      if (!there) return n > 1 ? `Key ${k} is absent, yet its home slot is occupied — we only discover the miss after scanning **${plural(n, "slot")}** to the next empty one.` : `Key ${k} is absent; its home slot is empty, so we stop immediately.`;
+      return k === OFTEN && there > 1 ? `Probing ${k} finds all ${word(there)} copies, but cannot know no more exist until hitting an empty slot — **${plural(n, "slot")}** in total.` : `Key ${k} appears ${there === 1 ? "once" : "twice"}, yet probing from slot ${HOME[k]} must still continue to the next empty slot (**${plural(n, "slot")}**).`;
     }
     player = film(fig, film_(), 1000, draw, say);
     tools(ui).slider(`Rows with ${OFTEN}`, { min: 1, max: 20, value: often }, (v) => { often = v; const F = film_(); swap(player, F, F.length - 1); });
@@ -885,7 +885,7 @@
   register("join-passes", (fig) => {
     const N = 16, BASE = [2, 0, 3, 1, 0, 4, 2, 0, 12, 1, 0, 3, 0, 2, 0, 1], BIG = 8;
     let view = "rows", big = 12, over = null, player = null, last = null;
-    const ui = frame(fig, { title: "The pairs of a join, evenly divided", tabs: [["rows", "A thread per row"], ["pairs", "A thread per pair"]], tab: view, onTab: (v) => { view = v; over = null; change(player, films[v]()); } });
+    const ui = frame(fig, { title: "Load-balancing join output", tabs: [["rows", "One thread per row"], ["pairs", "One thread per pair"]], tab: view, onTab: (v) => { view = v; over = null; change(player, films[v]()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 410 : 404, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const X0 = small ? 6 : 112, P = small ? 24.2 : 41.5, X = (i) => X0 + P * (i + 0.5), CW = small ? 22 : 37, CH = small ? 22 : 26, Y1 = small ? 48 : 42, Y2 = small ? 104 : 94, YF = small ? 152 : 144, YM = small ? 182 : 180, MH = small ? 20 : 22, YC = small ? 216 : 212, TALL = small ? 168 : 176, AW = W - X0 - 8;
     const hue = ramp, counts = () => BASE.map((n, i) => (i === BIG ? big : n));
@@ -901,15 +901,15 @@
       const T = total(), L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "end", f: F, ...m }), lab = X0 - 12, now = !instant && !(last && last.view === view && last.step === f.step && last.part === f.part), rowsView = view === "rows";
       const me = !rowsView && (f.step === 1 || f.step === 2 || over != null) ? pick() : null, look = me != null ? search(me) : null, seen = look ? (f.step === 1 && over == null ? look.seen.slice(0, f.part) : look.seen) : [], found = look && (f.step === 2 || over != null || f.part >= look.seen.length);
       // The rows with their number of partners, and the places.
-      if (!small) { text("l1", lab, Y1, "partners", { c: "is-strong" }); text("l0", lab, Y1 - 25, "row", { c: "is-tick", f: 12 }); if (f.step >= 2 || !rowsView) text("l2", lab, Y2, "place", { c: "is-strong" }); }
-      else { text("l1", X0, Y1 - 34, "rows and their numbers of partners", { a: "start", c: "is-strong" }); if (f.step >= 2 || !rowsView) text("l2", X0, Y2 - 19, "the place of a row's first pair", { a: "start", c: "is-strong" }); }
+      if (!small) { text("l1", lab, Y1, "matches", { c: "is-strong" }); text("l0", lab, Y1 - 25, "row", { c: "is-tick", f: 12 }); if (f.step >= 2 || !rowsView) text("l2", lab, Y2, "offset", { c: "is-strong" }); }
+      else { text("l1", X0, Y1 - 34, "rows and match counts", { a: "start", c: "is-strong" }); if (f.step >= 2 || !rowsView) text("l2", X0, Y2 - 19, "output offset of each row", { a: "start", c: "is-strong" }); }
       range(N, (i) => {
         const has = count[i] > 0, on = f.step >= 1 || !rowsView, shade = me == null || !found || look.row === i ? 1 : 0.4;
         text(`r${i}`, X(i), Y1 - (small ? 18 : 25), String(i), { a: "middle", c: found && look.row === i ? "is-num is-cur" : "is-tick", f: small ? 11 : 12 });
         L.push({ k: `c${i}`, t: "cell", x: X(i), y: Y1, w: CW, h: CH, r: 5, s: on ? String(count[i]) : "", f: small ? 12.5 : 14, ...(has ? { tone: tones[i], c: `is-f ${on ? "" : "bd-flat"}` } : { c: "" }), g: 0, z: 0.3, o: (has ? (on ? 1 : 0.3) : 0.7) * shade, delay: now && f.step === 1 && rowsView ? 0.03 * i : 0 });
         if (f.step >= 2 || !rowsView) L.push({ k: `p${i}`, t: "cell", x: X(i), y: Y2, w: CW, h: CH - 2, r: 5, s: String(place[i]), f: small ? 12.5 : 14, c: `is-mono ${found && look.row === i ? "is-cur is-thick" : ""}`, ...(has && !(found && look.row === i) ? { tone: tones[i], c: "is-c1 is-mono" } : {}), g: 0, z: 0.3, o: me == null || seen.some(([q]) => q === i) || found && look.row === i ? 1 : 0.45, delay: now && f.step === 2 && rowsView ? 0.07 * i : 0 });
       });
-      if ((f.step >= 2 || !rowsView) && !(me != null && small)) text("tt", small ? W - 6 : W - 4, small ? Y2 + 24 : Y2, small ? `the last sum: ${T} pairs` : `${T} pairs`, { c: "is-num is-ok", f: small ? 13 : 14, delay: now && f.step === 2 && rowsView ? 1.1 : 0 });
+      if ((f.step >= 2 || !rowsView) && !(me != null && small)) text("tt", small ? W - 6 : W - 4, small ? Y2 + 24 : Y2, small ? `total output: ${T} pairs` : `${T} pairs`, { c: "is-num is-ok", f: small ? 13 : 14, delay: now && f.step === 2 && rowsView ? 1.1 : 0 });
       // The memory for the result. It exists when the last sum is known.
       const MW = Math.min(small ? 20 : 26, AW / T), MX = (i) => X0 + MW * (i + 0.5), memory = !rowsView || f.step >= 2, written = rowsView ? f.step >= 3 : f.step >= 3 || f.step === 0 && f.done;
       // The lanes stand below the rows, and the time runs down. In the first view, a lane has the partners of its row. In the second
@@ -943,34 +943,34 @@
         seen.forEach(([q, yes], n) => { L.push({ k: `d${i}-${n}`, t: "dot", x: X(q), y: y + 1, r: small ? 7 : 8, s: String(n + 1), f: small ? 10.5 : 11, ...(yes ? { c: "is-ok is-f" } : { tone: "var(--vz-c7)", c: "is-f" }), g: 0, z: 0.6 }); if (n) { const p = seen[n - 1][0]; L.push({ k: `j${i}-${n}`, t: "line", x: X(p) + Math.sign(q - p) * 9, y: y + 3, x2: X(q) - Math.sign(q - p) * 9, y2: y + 3, q: [(X(p) + X(q)) / 2, y + 17], c: "is-cur", w: 1.6, g: 0 }); } });
         if (found) {
           const k = i - place[look.row];
-          text("fo", small ? W / 2 : clamp(X(look.row), X0 + 190, W - 190), YF + (small ? 6 : 0), nb(`${i} − ${place[look.row]} = ${k}`) + `: partner ${k} of row ${look.row}`, { a: "middle", c: "is-num is-over is-cur is-strong", f: small ? 13.5 : 16 });
+          text("fo", small ? W / 2 : clamp(X(look.row), X0 + 190, W - 190), YF + (small ? 6 : 0), nb(`${i} − ${place[look.row]} = ${k}`) + `: match ${k} of row ${look.row}`, { a: "middle", c: "is-num is-over is-cur is-strong", f: small ? 13.5 : 16 });
         }
       }
       if (!rowsView) range(T, (i) => { const [x, y, w, h] = spot(i); L.push({ k: `h${i}`, t: "area", x: MX(i) - MW / 2, y: YM - MH / 2 - 3, w: MW, h: MH + 6, r: 2, c: "is-soft is-pick", o: 0.01, say: `pair ${i}` }, { k: `e${i}`, t: "area", x: x - w / 2 - 1, y: y - h / 2 - 9, w: w + 3, h: h + 12, r: 2, c: "is-soft is-pick", o: 0.01, say: `lane ${i % N}, pair ${i}` }); });
       board.draw(L, instant);
       last = { ...f, view };
       const busy = rowsView ? T / (N * T1) : T / (N * rounds), known = f.step >= 3 || !rowsView;
-      show([["pairs", memory ? T : "?"], rowsView ? ["steps of the warp", known ? T1 : "?"] : ["pairs per lane", rounds > 1 && T % N ? `${rounds - 1} or ${rounds}` : rounds], ["busy lanes", known ? percent(busy) : "?", busy < 0.5 ? "is-bad" : "is-ok"]]);
-      ui.setCaption(over != null && !rowsView ? `For pair ${me}, the four steps of the binary search lead to row ${look.row} with the place ${place[look.row]}. The thread therefore writes partner ${me - place[look.row]} of this row.` : say(f));
+      show([["output pairs", memory ? T : "?"], rowsView ? ["warp steps", known ? T1 : "?"] : ["pairs per lane", rounds > 1 && T % N ? `${rounds - 1} or ${rounds}` : rounds], ["lane utilisation", known ? percent(busy) : "?", busy < 0.5 ? "is-bad" : "is-ok"]]);
+      ui.setCaption(over != null && !rowsView ? `For output pair ${me}, the 4-step binary search locates row ${look.row} (offset ${place[look.row]}), so this thread emits match ${me - place[look.row]} of that row.` : say(f));
     }
     function say(f) {
       const T = total(), most = Math.max(...count), rounds = Math.ceil(T / N), slow = count[BIG] === most ? BIG : count.indexOf(most);
-      if (view === "rows") return ["Sixteen lanes take one row of the large table each and look for its partners in the small one.",
-        `In the first pass, a lane merely counts the partners of its row. Six rows have none at all, ${big > 4 ? "while" : "and"} row ${BIG} has ${big}.`,
-        `A scan turns these numbers into places. Its last sum tells us how much memory the result requires: **${T} pairs**.`,
-        `In the second pass, the lanes write the pairs of their rows. All of them must wait for row ${slow}, leaving only **${percent(T / (N * most))}** of the lanes busy.`][f.step];
+      if (view === "rows") return ["Sixteen lanes each take one probe row and look up its matches in the build table.",
+        `Pass 1 only counts matches per row: six rows have none, ${big > 4 ? "while" : "and"} row ${BIG} has ${big}.`,
+        `An exclusive prefix sum turns counts into output offsets; the total gives the exact allocation needed: **${T} pairs**.`,
+        `In pass 2, each lane writes its row's matches. Every other lane stalls waiting for row ${slow}, dropping warp utilisation to **${percent(T / (N * most))}**.`][f.step];
       const i = pick(), row = owner(i);
-      if (f.step === 1) return f.part ? `A binary search finds this row. If the place in the middle isn't larger than ${i} (green), we go on to the right, and otherwise to the left.` : `Let's look at thread ${i}. Its pair belongs to the last row whose place isn't larger than ${i}.`;
-      if (f.step === 2) return `The search ends at row ${row}. ${place[row - 1] === place[row] ? `(Row ${row - 1} has the same place, but without any partners it owns no pair.) ` : ""}The pairs of row ${row} begin at number ${place[row]}, so this one is partner ${i - place[row]}.`;
-      return !f.step ? `This time, we start a thread for every one of the ${T} pairs, shared evenly by the lanes. However, such a thread knows nothing but the number of its pair.`
-        : `All threads do this at once. After ${word(rounds)} ${rounds === 1 ? "round" : "rounds"}, the result is complete, with **${percent(T / (N * rounds))}** of the lanes busy.`;
+      if (f.step === 1) return f.part ? `Binary search locates the owner row: if the midpoint offset is ≤ ${i} (green), search right; otherwise search left.` : `Consider thread ${i}: its output pair belongs to the last row whose offset is ≤ ${i}.`;
+      if (f.step === 2) return `The search lands on row ${row}. ${place[row - 1] === place[row] ? `(Row ${row - 1} shares the same offset because it has zero matches.) ` : ""}Row ${row}'s output begins at index ${place[row]}, so this thread emits match ${i - place[row]}.`;
+      return !f.step ? `Now we launch one thread per output pair (${T} total), distributed evenly across lanes. Each thread initially knows only its output index.`
+        : `All threads run in parallel and finish in ${word(rounds)} ${rounds === 1 ? "round" : "rounds"}, achieving **${percent(T / (N * rounds))}** lane utilisation.`;
     }
     const films = {
       rows: () => [{ step: 0, hold: 2.4 }, { step: 1, hold: 3.6 }, { step: 2, hold: 4.2 }, { step: 3, hold: 4 + 0.24 * big }],
       pairs: () => [{ step: 0, hold: 4 }, ...range(search(pick()).seen.length + 1, (n) => ({ step: 1, part: n, hold: n ? 2.6 : 2.8 })), { step: 2, hold: 5 }, { step: 3, hold: 6 }],
     };
     player = film(fig, films.rows(), 1000, draw, say);
-    tools(ui).slider(`Partners of row ${BIG}`, { min: 1, max: 40, value: big }, (v) => { big = v; over = null; renew(); swap(player, films[view]()); });
+    tools(ui).slider(`Matches for row ${BIG}`, { min: 1, max: 40, value: big }, (v) => { big = v; over = null; renew(); swap(player, films[view]()); });
     pointing(board, () => player, /^[he]\d+$/, (k) => { over = k == null ? null : +k.slice(1); draw(over == null ? player.frames[player.i] : { step: 3, done: true }, true); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
@@ -982,7 +982,7 @@
     const STRINGS = ["a small green lamp", "lamp shade", "clam", "part 7", "wooden table", "", "the lam", "p for a lamp"], TEXT = STRINGS.join(""), N = TEXT.length, BEGIN = scan(STRINGS.map((s) => s.length)), S = STRINGS.length;
     const WORDS = ["lamp", "green", "a", "wooden table"], owner = (p) => { let i = 0; for (let q = 0; q < S; q++) if (BEGIN[q] <= p) i = q; return i; };
     let find = WORDS[0], player = null, last = null, D = null;
-    const ui = frame(fig, { title: "Searching all strings at once" });
+    const ui = frame(fig, { title: "Batch substring search on the GPU" });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 424 : 344, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     // One line of text, and on the phone two: the second one begins with the string "wooden table".
     const CUT = small ? BEGIN[4] : N, PX = small ? 11.15 : 12.3, X0 = (W - PX * (small ? CUT : N)) / 2, line = (p) => (p >= CUT ? 1 : 0), X = (p) => X0 + PX * (p - (p >= CUT ? CUT : 0) + 0.5), Xm = (p, l) => X0 + PX * (p - (l ? CUT : 0));
@@ -1019,12 +1019,12 @@
           if (b > a) { L.push({ k: `r${i}`, t: "line", x: xa + 1, y: yb, x2: xb - 1, y2: yb, tone: tone(i), c: "is-c1", w: 3, g: 0, o: dim }); text(`f${i}`, clamp((xa + xb) / 2, 22, W - 22), yb + (small ? 13 : 16), `${D.before[b]}−${D.before[a]}`, { c: "is-num is-over", f: small ? 12 : 14, o: dim }); }
           L.push({ k: `a${i}`, t: "cell", x: small && i === 5 ? mid + 4 : mid, y: yb + (small ? 34 : 46), w: small ? 20 : 26, h: small ? 20 : 26, r: 6, s: String(+(n > 0)), f: small ? 12 : 14, c: `is-mono ${n ? "is-ok is-f" : ""}`, g: n ? 0.1 : 0, z: 0.4, o: dim, delay: now && step === 5 && one == null ? 0.5 + 0.06 * i : 0 });
         });
-        text(`sl${l}`, small ? X0 : X0, small ? foot + 63 : foot + 88, step === 4 ? "the number of ones before each place" : "is the word in the string?", { a: "start", c: step === 4 ? "" : "is-strong", f: small ? 12 : 13, o: small && !l ? 0 : 1 });
+        text(`sl${l}`, small ? X0 : X0, small ? foot + 63 : foot + 88, step === 4 ? "prefix sum of matches" : "string contains pattern?", { a: "start", c: step === 4 ? "" : "is-strong", f: small ? 12 : 13, o: small && !l ? 0 : 1 });
       });
       if (step >= 5) STRINGS.forEach((s, i) => { const l = BEGIN[i] >= CUT ? 1 : 0, x = Xm(BEGIN[i], l), w = Math.max(14, PX * s.length); L.push({ k: `p${i}`, t: "area", x: s.length ? x : x - 7, y: YL(l) - 14, w, h: small ? 190 : 210, r: 4, c: "is-soft is-pick", o: 0.01, say: `string ${i}: ${s || "empty"}` }); });
       board.draw(L, instant);
       last = f;
-      show([["the word begins at", step >= 3 ? plural(D.before[N], "place") : "?"], ["over a border", step >= 5 ? D.over.length : "?", D.over.length ? "is-c3" : ""], ["strings with the word", step >= 5 ? `${D.strings.filter((q) => q.n > 0).length} of ${S}` : "?", "is-ok"]]);
+      show([["matches in buffer", step >= 3 ? plural(D.before[N], "position") : "?"], ["cross-boundary", step >= 5 ? D.over.length : "?", D.over.length ? "is-c3" : ""], ["matching strings", step >= 5 ? `${D.strings.filter((q) => q.n > 0).length} of ${S}` : "?", "is-ok"]]);
       ui.setCaption(say(f));
     }
     // One thread: its two words, and the 8 characters that begin at each of its places.
@@ -1035,12 +1035,12 @@
       text("zl", Z.x - 10, Z.y, small ? "loaded" : `thread ${D.t} loads`, { a: "end", c: "is-strong", o: pale });
       range(16, (c) => { const p = a + c; L.push({ k: `z${c}`, t: "cell", x: zx(c), y: Z.y, w: Z.w, h: Z.h, r: 4, s: glyph(TEXT[p]), f: Z.f, ...(p < N ? { tone: tone(owner(p)), c: "is-f is-mono" } : { c: "is-slot" }), g: 0, z: 0.4, o: pale, ...(now && step === 1 && p < N ? { start: [X(p), 18, PX - 1, 20], time: 0.7, ease: "io", delay: 0.02 * c } : {}) }); });
       if (step < 2) return;
-      text("zw", Z.x - 10, Z.head, "word", { a: "end", c: "is-strong", o: pale });
+      text("zw", Z.x - 10, Z.head, "pattern", { a: "end", c: "is-strong", o: pale });
       range(long ? D.len : 8, (c) => L.push({ k: `w${c}`, t: "cell", x: zx(c), y: Z.head, w: Z.w, h: Z.h, r: 4, s: glyph(find[c]), f: Z.f, c: c < D.len ? "is-mono is-cur is-thick" : "is-slot", g: 0, z: 0.3, o: pale }));
       range(8, (k) => {
         const y = Z.y0 + Z.lp * k, p = a + k, ok = p < N && D.hit[p], half = p < N && D.part[p], d = now && step === 2 ? 0.3 + 0.42 * k : 0;
         if (p >= N) return;
-        text(`zp${k}`, Z.x - 10, y, small ? String(p) : `place ${p}`, { a: "end", c: ok ? "is-num is-ok" : "is-tick", f: small ? 11.5 : 12.5, delay: d, o: pale });
+        text(`zp${k}`, Z.x - 10, y, small ? String(p) : `pos ${p}`, { a: "end", c: ok ? "is-num is-ok" : "is-tick", f: small ? 11.5 : 12.5, delay: d, o: pale });
         range(long && half ? D.len : 8, (c) => { const q = p + c, used = c < D.len, same = used && TEXT[q] === find[c]; if (q < N) L.push({ k: `y${k}-${c}`, t: "cell", x: zx(c), y, w: Z.w, h: Z.lp - 3.5, r: 3.5, s: glyph(TEXT[q]), f: small ? 12 : 13, ...(used ? { c: `is-mono ${ok ? "is-ok is-f" : same ? "is-ok" : ""}` } : { c: "is-mono is-off" }), g: 0, z: used ? 0.2 : 0, o: (used ? 1 : 0.4) * pale, delay: d }); });
         const [bx, by] = ZB(k);
         L.push({ k: `x${k}`, t: "cell", x: bx, y: by, w: small ? 19 : 22, h: Z.lp - 3.5, r: 4, s: String(+ok), f: small ? 12 : 13, c: `is-mono ${ok ? "is-ok is-f" : ""}`, g: ok ? 0.12 : 0, z: 0.4, delay: d ? d + 0.25 : 0, o: pale });
@@ -1050,20 +1050,20 @@
       const len = D.len, w = `\`${find}\``;
       if (f.one != null) {
         const s = STRINGS[f.one], { a, b, n } = D.strings[f.one];
-        if (!s) return "This string is empty and can't contain the word.";
-        if (b <= a) return `"${s}" has only ${plural(s.length, "character")}, which is too short for a word with ${len}.`;
-        return `In "${s}", the word could begin at ${a === b - 1 ? `place ${a} only` : `any place from ${a} to ${b - 1}`}. We count ${plural(D.before[a], "one")} before the first mark and ${D.before[b]} before the second: the word ${n ? "**is** in this string" : "isn't in this string"}.`;
+        if (!s) return "This string is empty and cannot contain the pattern.";
+        if (b <= a) return `"${s}" has only ${plural(s.length, "character")}, shorter than the ${len}-character pattern.`;
+        return `In "${s}", a valid match can start at ${a === b - 1 ? `position ${a} only` : `positions ${a}–${b - 1}`}. The prefix sum reads ${D.before[a]} at the start and ${D.before[b]} at the limit, so the pattern ${n ? "**occurs** in this string" : "does not occur here"}.`;
       }
-      return [`Eight strings lie next to each other in one long text, all with a colour of their own. We look for the word ${w} at every place of this text, no matter where a string ends.`,
-        `A thread takes care of 8 places, such as ${8 * D.t} to ${Math.min(N, 8 * D.t + 8) - 1} for thread ${D.t}. Since a match may begin at the last of them, it loads 16 characters.`,
-        `A shift gives us the 8 characters that begin at any of these places. ${len > 8 ? `The word has ${len}, so we compare the first 8 and check the other ${len - 8} only if these agree.` : len === 8 ? "A single comparison is then enough." : `After a mask has removed the last ${8 - len} (pale), a single comparison is enough.`}`,
-        `All threads work in the same way and write a bit for every place. The word begins at **${word(D.before[N])} ${D.before[N] === 1 ? "place" : "places"}** of the text.`,
-        "As with the rows that stay, a scan then tells us how many ones come before a place.",
-        `A string has two marks: its first place, and the place behind the last possible match. If their numbers differ, the word is in it.${D.over.length ? ` The ${D.over.length === 1 ? "yellow match crosses a border and doesn't" : `${word(D.over.length)} yellow matches cross a border and don't`} count.` : ""}`][f.step];
+      return [`Eight strings are concatenated into one flat buffer (colour-coded by string). We test for ${w} at every byte offset, ignoring string boundaries for now.`,
+        `Each thread handles 8 starting positions (thread ${D.t} covers ${8 * D.t}–${Math.min(N, 8 * D.t + 8) - 1}) and loads 16 bytes so even the last offset has a full 8-byte window.`,
+        `Shifting extracts the 8-byte window at each offset. ${len > 8 ? `Since the pattern has ${len} bytes, we test the first 8 and check the remaining ${len - 8} only on a prefix match.` : len === 8 ? "A single 64-bit comparison decides each offset." : `Masking out the trailing ${8 - len} bytes (pale) lets a single 64-bit comparison decide each offset.`}`,
+        `All threads write a match bit for every position, finding **${word(D.before[N])} ${D.before[N] === 1 ? "match" : "matches"}** across the buffer.`,
+        "A prefix sum over the match bitmap counts how many matches precede each byte offset.",
+        `Each string checks two prefix-sum indices: its start and its last valid match start. A non-zero difference proves a match inside the string.${D.over.length ? ` The ${D.over.length === 1 ? "yellow match straddles a string boundary and is" : `${word(D.over.length)} yellow matches straddle string boundaries and are`} automatically excluded.` : ""}`][f.step];
     }
     const F_ = () => [{ step: 0, hold: 3 }, { step: 1, hold: 4.6 }, { step: 2, hold: 7.4 }, { step: 3, hold: 4 }, { step: 4, hold: 4 }, { step: 5, hold: 6 }];
     player = film(fig, F_(), 1000, draw, say);
-    tools(ui).toggle("Word", WORDS.map((w) => [w, w]), find, (w) => { find = w; search(); change(player, F_(), player.i >= 4 ? 5 : Math.min(2, player.i)); });
+    tools(ui).toggle("Pattern", WORDS.map((w) => [w, w]), find, (w) => { find = w; search(); change(player, F_(), player.i >= 4 ? 5 : Math.min(2, player.i)); });
     pointing(board, () => player, /^p\d+$/, (k) => draw(k == null ? player.frames[player.i] : { step: 5, one: +k.slice(1) }, true));
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
@@ -1075,7 +1075,7 @@
   register("fused-query", (fig) => {
     const STEPS = [["unpack", 416, 1200], ["filters", 510, 15], ["copy", 147, 36], ["words", 0, 0], ["join", 0, 0], ["groups", 0, 0]], MS = MEASURED.operators, ALL = sum(STEPS.map(([, a, b]) => a + b)), ONE = 58;
     let view = "many", player = null, last = null, cloud = null;
-    const ui = frame(fig, { title: "From six kernels to a single one", tabs: [["many", "Six kernels"], ["one", "One kernel"]], tab: view, onTab: (v) => { view = v; change(player, films[v]()); } });
+    const ui = frame(fig, { title: "Operator fusion: six kernels vs one", tabs: [["many", "Six kernels"], ["one", "One kernel"]], tab: view, onTab: (v) => { view = v; change(player, films[v]()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 470 : 416, board = new Board(ui, W, H), F = small ? 12 : 13;
     const P = small ? 71 : 142, BX = (i) => (small ? 2 : 4) + P * (i + 0.5), BW = small ? 64 : 124, BY = small ? 28 : 34, BH = small ? 40 : 46, MY = small ? 186 : 196, MH = small ? 26 : 30, SCALE = small ? 0.021 : 0.042;
     // The points of the counter: one for each megabyte, in columns.
@@ -1109,7 +1109,7 @@
       const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "middle", f: F, ...m }), now = !instant && !(last && last.view === view && last.i === f.i && last.part === f.part), many = view === "many";
       if (!cloud) cloud = new Points(board, box, { palette: [...range(6, tone), "var(--vz-c2)"], size: small ? 3.9 : 4, arc: 0.12 });
       L.push({ k: "mem", t: "area", x: 4, y: MY - MH / 2, w: W - 8, h: MH, r: 7, c: "bd-solid", tone: "var(--vz-c7)", o: 0.2 });
-      text("mt", W / 2, MY, small ? "the memory of the GPU" : "the memory of the GPU", { c: "is-strong is-over" });
+      text("mt", W / 2, MY, small ? "GPU global memory" : "GPU global memory", { c: "is-strong is-over" });
       const mb = many ? sum(STEPS.slice(0, f.i + (f.part === "end" ? 1 : 0)).map(([, a, b]) => a + b)) : f.i > 0 ? ONE : 0, was = many ? sum(STEPS.slice(0, f.part === "end" ? f.i : f.i).map(([, a, b]) => a + b)) : 0;
       const time = many ? (f.i >= 5 && f.part === "end" ? MEASURED.all : sum(MS.slice(0, f.i + (f.part === "end" ? 1 : 0)))) : f.i > 0 ? MEASURED.query : 0, before = many ? sum(MS.slice(0, f.i)) : 0;
       if (many) STEPS.forEach(([name, a, b], i) => {
@@ -1120,7 +1120,7 @@
       });
       else warp(f, L, text, now);
       // The two bars: what went through the memory, and the time. Both have the same scale in both views.
-      text("c1", CX, CY - 14, many ? "between the memory and the cores" : "between the memory and the cores", { a: "start", c: "is-strong" });
+      text("c1", CX, CY - 14, many ? "global memory traffic" : "global memory traffic", { a: "start", c: "is-strong" });
       text("c2", CX + TW, CY - 14, nb(`${comma(mb)} MB`), { a: "end", c: `is-num ${many ? "is-strong" : "is-ok"}`, f: small ? 15 : 18, ...(now && mb !== was ? { from: was, time: f.run || 1.4, ease: "lin" } : {}) });
       L.push({ k: "cb", t: "area", x: CX - 2, y: CY - 2, w: TW + 4, h: CH + 4, r: 5, c: "is-soft" }, { k: "tb", t: "area", x: CX - 2, y: TY, w: TW + 4, h: small ? 14 : 16, r: 5, c: "is-soft" });
       text("t1", CX, TY - 13, "time", { a: "start", c: "is-strong" });
@@ -1161,14 +1161,14 @@
       });
     }
     function say(f) {
-      if (view === "one") return f.i > 0 ? `The kernel reads only **${ONE} MB** and writes nothing but the 25 sums. The whole query takes **${fixed(MEASURED.query, 2)} ms**, compared to ${fixed(MEASURED.all, 1)} ms with six kernels.`
-        : f.g == null ? `A single kernel does everything now. A warp takes 32 rows at a time through the whole query, with every lane keeping its row in registers.${small ? " (You can see 16 of the 32 lanes.)" : ""}`
-        : f.g > 1 ? "The price and the quantity are loaded only if at least one of the 32 rows still needs them. Otherwise, the warp simply goes on to the next ones."
-        : GROUPS[f.g].slice(0, LANES).some((v) => v.product) ? "From the header, the warp already knows that all days are right. A row with the wrong discount or product drops out, and only the remaining ones reach the sum." : "No row has the right product this time. The warp doesn't even load the price and the quantity but turns to the next 32 rows.";
-      if (f.i === 5) return `Together, the kernels move about **2,300 MB**, and the query takes **${fixed(MEASURED.all, 1)} ms**. The last three steps are so small that we haven't even counted their megabytes.`;
-      return { unpack: f.part === "end" ? `It reads only 416 MB but writes 1,200 MB of unpacked numbers. This step alone takes ${fixed(MS[0], 1)} ms, more than half of the whole time.` : "The first kernel unpacks the five columns. A point stands for a megabyte, and the wider an arrow, the more of them pass through it.",
-        filters: "The filters read the days and the discounts all over again. What they write is tiny by comparison: two bitmaps.", copy: "The copy needs the other three columns, but only the parts in which a row is selected.",
-        words: "The search for the word merely reads the names of the 200,000 products.", join: "The join has little to read, as only 2.3 million rows are left." }[STEPS[f.i][0]];
+      if (view === "one") return f.i > 0 ? `The fused kernel reads only **${ONE} MB** and writes just the 25 group sums, finishing in **${fixed(MEASURED.query, 2)} ms** versus ${fixed(MEASURED.all, 1)} ms for six kernels.`
+        : f.g == null ? `A single fused kernel now runs the entire query: each warp pipelines 32 rows at a time through all predicates, keeping intermediates in registers.${small ? " (16 of 32 lanes shown.)" : ""}`
+        : f.g > 1 ? "Price and quantity are loaded only when at least one of the 32 rows survives both filters; otherwise the warp moves straight on."
+        : GROUPS[f.g].slice(0, LANES).some((v) => v.product) ? "The block header already certifies the day range. Rows failing the discount or product filter drop out, and only survivors touch the accumulator." : "No row matches the product filter in this warp, so price and quantity are never even loaded.";
+      if (f.i === 5) return `Altogether the six kernels transfer roughly **2,300 MB** of memory traffic in **${fixed(MEASURED.all, 1)} ms** (the final three stages move too few megabytes to register on this scale).`;
+      return { unpack: f.part === "end" ? `It reads 416 MB of packed input but materialises 1,200 MB of unpacked columns — taking ${fixed(MS[0], 1)} ms, over half the total runtime.` : "The first kernel unpacks all five columns to global memory. Each dot represents 1 MB, and arrow width scales with traffic.",
+        filters: "The filter kernels re-read day and discount from memory, writing compact bitmaps.", copy: "Compaction reads the remaining three columns, copying only the selected rows.",
+        words: "The substring search scans only the 200,000 product names.", join: "With only 2.3 million rows remaining, the hash join moves comparatively little data." }[STEPS[f.i][0]];
     }
     const films = {
       many: () => STEPS.flatMap(([, a], i) => (a ? [{ i, part: "run", hold: i ? 1.6 : 3.4 }, { i, part: "end", run: 1.6, hold: i ? 3.4 : 4.4 }] : [{ i, part: "end", run: 0.5, hold: i === 5 ? 6 : 1.9 }])),
@@ -1195,7 +1195,7 @@
     const span = () => { const a = first(low), b = first(high); return a >= b ? [0, 0] : [Math.floor(a / 1024), Math.floor((b - 1) / 1024) + 1]; };
     const megabytes = (n) => { const per = (q) => sum(Object.values(q)); return (headers ? HEADER * BLOCKS + n * per(ask ? BYTES : FULL) : 5 * HEADER * BLOCKS + 128 * change_ + (ask ? n : BLOCKS) * (per(ask ? BYTES : FULL) - 4 * HEADER)) / 1e6; };
 
-    const ui = frame(fig, { title: "Blocks that the kernel can skip" });
+    const ui = frame(fig, { title: "Skipping blocks with header metadata" });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 440 : 426, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const X0 = small ? 64 : 84, BW = W - X0 - 8, SC = small ? 1.9 : 2, GAP = 6, X = (b) => X0 + (BW * b) / BLOCKS, TOP = 40, XD = (d) => X(first(d) / 1024), dayAt = (x) => { const share = clamp((x - X0) / BW, 0, 1) * until[DAYS]; let d = 0; while (d < DAYS && until[d] < share) d++; return d; };
     const tall = (n) => Math.max(1.8, SC * BITS[n]), gap = (n) => (n === "day" ? 11 : GAP), bandY = {}; ORDER.reduce((y, n) => { bandY[n] = y; return y + tall(n) + gap(n); }, TOP);
@@ -1234,27 +1234,27 @@
       }
       // One block.
       const show_ = f.step >= 2;
-      text("bt", FX, FY - (small ? 12 : 14), small ? "one block, 1,024 rows" : "one block with 1,024 rows", { a: "start", c: "is-strong", f: small ? 12 : 14 });
-      if (show_) text("bs", FX + 32 * SX, FY - (small ? 12 : 14), "23 rows stay", { c: "is-ok", f: small ? 12 : 13, delay: now && f.step === 2 ? 8 : 0 });
+      text("bt", FX, FY - (small ? 12 : 14), small ? "one block (1,024 rows)" : "one block of 1,024 rows", { a: "start", c: "is-strong", f: small ? 12 : 14 });
+      if (show_) text("bs", FX + 32 * SX, FY - (small ? 12 : 14), "23 rows survive", { c: "is-ok", f: small ? 12 : 13, delay: now && f.step === 2 ? 8 : 0 });
       if (!small) { text("s0", FX - 10, FY + SY / 2 + 2, "step 1", { c: "is-tick", f: 12 }); text("s1", FX - 10, FY + SY * 31.5 - 2, "32", { c: "is-tick", f: 12 }); }
       ORDER.forEach((name, c) => {
         const times = name === "day" ? (headers ? 0 : 32) : name === "discount" || name === "product" || !ask ? 32 : useful.length;
         text(`h${name}`, LX + LP * (c + 0.5) - (small ? 3 : 4), FY - (small ? (c % 2 ? 26 : 12) : 14), name, { a: "middle", c: `is-code ${COLUMN[name]}`, f: small ? 11 : 12 });
         if (!small) text(`u${name}`, LX + LP * (c + 0.5) - 4, FY + SY * 32 + 10, show_ ? `${times}` : "", { a: "middle", c: "is-num is-strong", f: 13 });
       });
-      if (!small) text("lt", LX - 12, FY + SY * 32 + 10, "steps that load it", { f: 12.5 });
+      if (!small) text("lt", LX - 12, FY + SY * 32 + 10, "steps loading column", { f: 12.5 });
       board.draw(L, instant);
       last = f.step;
       const mb = megabytes(n), steps = 32 * (headers ? n : BLOCKS);
-      show([["blocks in the range", comma(n)], ["steps of 32 rows", f.step >= 1 ? comma(steps) : "?", headers || f.step < 1 ? "" : "is-bad"], ["read", f.step >= 1 ? nb(`${comma(Math.round(mb))} of 416 MB`) : "?", f.step < 1 ? "" : mb < 200 ? "is-ok" : "is-bad"]]);
+      show([["matching blocks", comma(n)], ["warp steps (32 rows)", f.step >= 1 ? comma(steps) : "?", headers || f.step < 1 ? "" : "is-bad"], ["data read", f.step >= 1 ? nb(`${comma(Math.round(mb))} of 416 MB`) : "?", f.step < 1 ? "" : mb < 200 ? "is-ok" : "is-bad"]]);
       ui.setCaption(note || say(f));
     }
     function say({ step }) {
       const [b0, b1] = span(), n = b1 - b0;
-      return [headers ? `The sales are sorted by day, and the header of a block tells us which days it contains. The kernel therefore starts with all ${comma(BLOCKS)} headers, which take up only 0.7 MB.` : "The sales are sorted by day, and the headers would tell us which days a block contains. This time, the kernel ignores them.",
-        headers ? `Only **${plural(n, "block")}** ${n === 1 ? "contains" : "contain"} a day in the range. The kernel skips all the others without loading anything else from them.` : `Only **${plural(n, "block")}** ${n === 1 ? "contains" : "contain"} a day in the range, but without the headers, the kernel goes through all ${comma(BLOCKS)} of them.`,
-        "A warp goes through such a block in 32 steps of 32 rows. The discount removes most of them and the join most of the rest (grey), until only the green ones are left.",
-        `${ask ? `The price and the quantity are loaded only in the ${useful.length} steps that still have a row left.` : "All columns are loaded in every step, even if none of its rows is left."} All in all, the kernel reads **${comma(Math.round(megabytes(n)))} of 416 MB**.`][step];
+      return [headers ? `Sales are sorted by day, and each block header records its day range. The kernel inspects all ${comma(BLOCKS)} headers first — just 0.7 MB in total.` : "Sales are sorted by day, and block headers record each block's day range — but here the kernel ignores them.",
+        headers ? `Only **${plural(n, "block")}** ${n === 1 ? "overlaps" : "overlap"} the query range; the kernel skips every other block without touching its columns.` : `Only **${plural(n, "block")}** ${n === 1 ? "overlaps" : "overlap"} the query range, yet without header pruning the kernel scans all ${comma(BLOCKS)} blocks.`,
+        "A warp sweeps each surviving block in 32 steps of 32 rows. The discount filter removes most rows and the join removes most of the rest (grey), leaving only the green survivors.",
+        `${ask ? `Price and quantity are fetched only in the ${useful.length} steps that have at least one surviving row.` : "Every column is loaded on every step, even when no row survives."} In total, the kernel reads **${comma(Math.round(megabytes(n)))} of 416 MB**.`][step];
     }
     const scenes = [{ step: 0, hold: 4.4 }, { step: 1, hold: 4.4 }, { step: 2, hold: 11 }, { step: 3, hold: 5 }];
     player = film(fig, scenes, 1000, draw, say);
@@ -1263,20 +1263,20 @@
     function switched() {
       const [b0, b1] = span(), n = b1 - b0, mb = Math.round(megabytes(n)), h = headers, a = ask, base = (headers = ask = true, megabytes(n)); headers = h; ask = a;
       const more = Math.round(megabytes(n) - base);
-      settle(h && a ? null : !h && !a ? `The kernel now reads everything, all ${comma(mb)} MB of it. Even at full speed, the memory needs ${fixed(mb / MEASURED.memory, 1)} ms for this.`
-        : !h ? `Without the headers, the warps must look at the days of all ${comma(BLOCKS)} blocks. That's only ${more} MB more but ${n ? `${fixed(BLOCKS / n, BLOCKS / n < 3 ? 1 : 0)} times as many steps` : "a large number of steps"}${year() ? `, and the query takes ${fixed(MEASURED.blind, 1)} ms rather than ${fixed(MEASURED.query, 2)} ms` : ""}.`
-          : `A warp now loads all columns in every step, whether or not a lane needs them. That's only ${more} MB more: a word contains the numbers of several steps, so most of them were loaded anyway.`);
+      settle(h && a ? null : !h && !a ? `The kernel now reads all ${comma(mb)} MB unconditionally — even at peak memory bandwidth that alone takes ${fixed(mb / MEASURED.memory, 1)} ms.`
+        : !h ? `Without header pruning, warps inspect the day column across all ${comma(BLOCKS)} blocks: only ${more} MB extra, yet ${n ? `${fixed(BLOCKS / n, BLOCKS / n < 3 ? 1 : 0)}× as many warp steps` : "far more warp steps"}${year() ? `, slowing the query from ${fixed(MEASURED.query, 2)} ms to ${fixed(MEASURED.blind, 1)} ms` : ""}.`
+          : `Each warp now fetches every column on every step regardless of survivors. That adds only ${more} MB because packed words span multiple steps and were mostly fetched anyway.`);
     }
     const ui2 = tools(ui);
-    ui2.toggle("Look at the headers", [[true, "yes"], [false, "no"]], headers, (v) => { headers = v; switched(); });
-    ui2.toggle("Ask before every column", [[true, "yes"], [false, "no"]], ask, (v) => { ask = v; switched(); });
+    ui2.toggle("Check block headers", [[true, "yes"], [false, "no"]], headers, (v) => { headers = v; switched(); });
+    ui2.toggle("Guard column loads", [[true, "yes"], [false, "no"]], ask, (v) => { ask = v; switched(); });
     board.drag((k, x, y, phase) => {
       if (phase === "start") { player.touched = true; player.pause(); return; }
       if (phase === "end") return;
       const d = dayAt(x);
       if (k.startsWith("lo")) low = clamp(d, 0, high - 1); else high = clamp(d, low + 1, DAYS);
       const [b0, b1] = span(), n = b1 - b0;
-      settle(`${plural(n, "block")} ${n === 1 ? "contains" : "contain"} a day from ${comma(low)} to ${comma(high - 1)}, which is ${percent(n / BLOCKS, n / BLOCKS < 0.1 ? 1 : 0)} of all blocks. The kernel reads **${comma(Math.round(megabytes(n)))} MB**.`);
+      settle(`${plural(n, "block")} ${n === 1 ? "overlaps" : "overlap"} days ${comma(low)}–${comma(high - 1)} (${percent(n / BLOCKS, n / BLOCKS < 0.1 ? 1 : 0)} of all blocks), requiring **${comma(Math.round(megabytes(n)))} MB** of reads.`);
     });
     if (reduced.matches) player.go(scenes.length - 1, true); else player.playWhenVisible();
   });
@@ -1293,9 +1293,9 @@
       [1, "100 − discount", "−", "r1 = 100 - discount[row];", () => 100 - ROW.discount], [0, "r0 × r1", "×", "r0 = r0 * r1;", (r) => r[0] * r[1]], [1, "price × quantity", "×", "r1 = price[row] * quantity[row];", () => ROW.price * ROW.quantity], [0, "r0 × r1", "×", "r0 = r0 * r1;", (r) => r[0] * r[1]],
     ];
     const regs = [[null, null]]; STEPS.forEach(([to, , , , f]) => { const r = [...regs[regs.length - 1]]; r[to] = f(r); regs.push(r); });
-    const N = STEPS.length, WAYS = [["kernels", "11 kernels", "is-bad", 0, MEASURED.kernels], ["interpreter", "an interpreter", "is-c3", 0, MEASURED.interpreter], ["compiled", "a compiled kernel", "is-ok", MEASURED.compiler, MEASURED.compiled]];
+    const N = STEPS.length, WAYS = [["kernels", "11 kernels", "is-bad", 0, MEASURED.kernels], ["interpreter", "interpreter", "is-c3", 0, MEASURED.interpreter], ["compiled", "JIT-compiled kernel", "is-ok", MEASURED.compiler, MEASURED.compiled]];
     let view = "kernels", runs = 4, rows = 60e6, player = null, last = null, note = null;
-    const ui = frame(fig, { title: "Three ways to run a query", tabs: WAYS.map(([k, name]) => [k, name[0].toUpperCase() + name.slice(1)]), tab: view, onTab: (v) => { view = v; change(player, film_()); } });
+    const ui = frame(fig, { title: "Three ways to evaluate an expression", tabs: WAYS.map(([k, name]) => [k, name[0].toUpperCase() + name.slice(1)]), tab: view, onTab: (v) => { view = v; change(player, film_()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 566 : 428, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const total = ([, , , once, each], r, n = rows) => once + (each * r * n) / 60e6, best = (r) => [...WAYS].sort((a, b) => total(a, r) - total(b, r))[0];
     const time = (t) => nb(t >= 1000 ? `${fixed(t / 1000, t < 9950 ? 1 : 0)} s` : `${fixed(t, t < 9.95 ? 1 : 0)} ms`), million = (n) => (n >= 1e9 ? "1 billion" : `${comma(Math.round(n / 1e6))} million`);
@@ -1326,7 +1326,7 @@
     function kernels(f, L, text, { at, done, now }) {
       const p = (LW - 8) / N, X = (q) => 4 + p * (q + 0.5), KY = BOX + (small ? 18 : 26), MY = BOX + (small ? 96 : 130), kw = p - (small ? 4 : 4.5);
       L.push({ k: "mem", t: "area", x: 2, y: MY - (small ? 20 : 28), w: LW - 4, h: small ? 58 : 84, r: 8, c: "bd-solid", tone: "var(--vz-c7)", o: 0.16 });
-      text("mt", LW / 2, MY + (small ? 26 : 40), `the memory: every kernel writes ${comma(Math.round((rows * 8) / 1e6))} MB`, { a: "middle", c: "is-strong", f: F });
+      text("mt", LW / 2, MY + (small ? 26 : 40), `global memory: each kernel writes ${comma(Math.round((rows * 8) / 1e6))} MB`, { a: "middle", c: "is-strong", f: F });
       range(N, (q) => {
         const did = q < at, me = q === at - 1 && !done;
         L.push({ k: `k${q}`, t: "cell", x: X(q), y: KY, w: kw, h: small ? 24 : 32, r: 7, s: sign(q), f: small ? 11.5 : 14, c: me ? "is-cur is-f" : did ? "is-cur" : "", g: me ? 0.14 : 0, z: 0.5, o: did ? 1 : 0.6 });
@@ -1350,7 +1350,7 @@
     function interpreter(f, L, text, { i, at, done, r, now }) {
       list(L, text, at, done, false);
       const x = small ? 326 : 398, w = small ? 168 : 210, y0 = BOX + (small ? 18 : 24), dy = small ? 30 : 36;
-      ["read the step", "find the operation", "calculate"].forEach((s, q) => { const on = at > 0 && !done; L.push({ k: `o${q}`, t: "cell", x, y: y0 + dy * q, w, h: small ? 23 : 27, r: 8, s, f: small ? 12 : 13.5, c: on ? (q < 2 ? "is-c3" : "is-ok") : "", g: 0, z: 0.4, o: on ? 1 : 0.7 }); if (on && now) L.push({ k: `of${at}-${q}`, t: "area", x: x - w / 2 - 2, y: y0 + dy * q - (small ? 13.5 : 15.5), w: w + 4, h: small ? 27 : 31, r: 9, c: "is-line is-cur", delay: 0.12 * q, g: 0.08 }); if (q < 2) L.push({ k: `oa${q}`, t: "line", x, y: y0 + dy * q + (small ? 12 : 14), x2: x, y2: y0 + dy * (q + 1) - (small ? 12 : 14), head: 6, g: 0 }); });
+      ["fetch instruction", "dispatch op", "execute"].forEach((s, q) => { const on = at > 0 && !done; L.push({ k: `o${q}`, t: "cell", x, y: y0 + dy * q, w, h: small ? 23 : 27, r: 8, s, f: small ? 12 : 13.5, c: on ? (q < 2 ? "is-c3" : "is-ok") : "", g: 0, z: 0.4, o: on ? 1 : 0.7 }); if (on && now) L.push({ k: `of${at}-${q}`, t: "area", x: x - w / 2 - 2, y: y0 + dy * q - (small ? 13.5 : 15.5), w: w + 4, h: small ? 27 : 31, r: 9, c: "is-line is-cur", delay: 0.12 * q, g: 0.08 }); if (q < 2) L.push({ k: `oa${q}`, t: "line", x, y: y0 + dy * q + (small ? 12 : 14), x2: x, y2: y0 + dy * (q + 1) - (small ? 12 : 14), head: 6, g: 0 }); });
       const xr = x + w / 2 + (small ? 4 : 8);
       L.push({ k: "back", t: "path", d: `M${xr - 6} ${y0 + 2 * dy}H${xr + 4}Q${xr + 10} ${y0 + 2 * dy} ${xr + 10} ${y0 + 2 * dy - 6}V${y0 + 6}Q${xr + 10} ${y0} ${xr + 4} ${y0}H${xr - 4}`, head: 7, c: "" });
       registers(L, text, r, at, done, small ? 262 : 320, y0 + 3 * dy + (small ? 4 : 2));
@@ -1373,7 +1373,7 @@
       const C = chart({ k: "c", ...CXS, xs: [0, 20], ys: [0, top], xt: [0, 5, 10, 15, 20], yt: [], xname: "" });
       L.push(...C.shapes);
       yt.forEach((v, q) => L.push({ k: `yg${q}`, t: "line", x: CXS.x, y: C.Y(v), x2: CXS.x + CXS.w, y2: C.Y(v), c: "is-hair is-grid" }, { k: `yt${q}`, t: "text", x: CXS.x - 7, y: C.Y(v), s: comma(+(v / (top >= 2000 ? 1000 : 1)).toFixed(1)), a: "end", c: "is-tick", f: small ? 11 : 12 }));
-      text("yn", small ? CXS.x - 38 : CXS.x - 34, CXS.y - (small ? 14 : 18), `${top >= 2000 ? "seconds" : "ms"} for all runs, ${million(rows)} rows`, { c: "is-strong", f: small ? 12 : 13 });
+      text("yn", small ? CXS.x - 38 : CXS.x - 34, CXS.y - (small ? 14 : 18), `${top >= 2000 ? "s" : "ms"} total (${million(rows)} rows)`, { c: "is-strong", f: small ? 12 : 13 });
       if (runs < 16) text("xn", CXS.x + CXS.w, CXS.y + CXS.h + (small ? 29 : 33), "runs", { a: "end", f: small ? 12 : 12.5 });
       const win = best(runs), HW = small ? 34 : 38, right = CXS.x + CXS.w, foot = CXS.y + CXS.h, high = C.Y(Math.max(...WAYS.map((w) => total(w, runs)).filter((v) => v <= top))), taken = [];
       // The names stand next to their lines, where nothing goes through them. Several places are tried, and the usual one (at r0 runs, above or below) comes first.
@@ -1402,13 +1402,13 @@
     }
     function say(f) {
       const at = Math.min(f.i, N), done = f.i > N, run = (w) => `**${time((w[4] * rows) / 60e6)}**`;
-      if (view === "kernels") return !at ? `Every one of the ${N} steps is a kernel of its own here. It reads its numbers from memory and writes a whole new column of ${comma(Math.round((rows * 8) / 1e6))} MB.`
-        : done ? `Our row ends up with the value ${value(regs[N][0])}, after ${N} trips to memory and back. In this way, a run takes ${run(WAYS[0])}.` : "We follow a single row through the formula. Whatever a kernel computes goes to memory, only to be loaded again by the next one.";
-      if (view === "interpreter") return !at ? `An interpreter is a single kernel. Its lanes go through the list of ${N} steps and keep all results in two registers.`
-        : done ? `Since nothing goes to memory between two steps, a run takes only ${run(WAYS[1])}. What remains is the cost of reading the list, over and over again for every row.` : "At every step, a lane must first find out which operation the list asks for. Only then can it compute anything.";
-      return f.part === "text" ? "The program turns every step of the list into a line of C++. Together with the rest of the kernel, these lines form an ordinary string."
-        : f.part === "run" ? `NVRTC compiles this string while the program is running. That takes about ${fixed(MEASURED.compiler, 0)} ms, no matter how many rows there are.`
-        : done ? `A run takes only ${run(WAYS[2])}, roughly the time that the memory needs to deliver the four columns. A better kernel could hardly be any faster.` : "The result is machine code for this one formula. Since nothing is left of the list, a lane simply computes one step after another.";
+      if (view === "kernels") return !at ? `Each of the ${N} operations runs as its own kernel, reading inputs from global memory and materialising a ${comma(Math.round((rows * 8) / 1e6))} MB intermediate column.`
+        : done ? `Our row produces ${value(regs[N][0])} after ${N} round trips to global memory, taking ${run(WAYS[0])} per run.` : "Tracking one row through the expression tree: every intermediate result is written to global memory only to be read back by the next kernel.";
+      if (view === "interpreter") return !at ? `A bytecode interpreter executes all ${N} instructions inside one fused kernel, keeping intermediate values in two registers.`
+        : done ? `Eliminating intermediate memory traffic cuts each run to ${run(WAYS[1])}. The remaining overhead is instruction fetch and dispatch repeated for every row.` : "On every step, each lane decodes the next opcode from the instruction array and branches to the corresponding operation.";
+      return f.part === "text" ? "The host emits C++ source for every expression step and embeds it into a kernel template string."
+        : f.part === "run" ? `NVRTC compiles that CUDA source at runtime — a fixed ${fixed(MEASURED.compiler, 0)} ms overhead, independent of table size.`
+        : done ? `Each run now takes only ${run(WAYS[2])} — essentially the memory-bandwidth limit for streaming four columns.` : "The result is specialised machine code for this expression: with dispatch overhead gone, each lane executes the arithmetic straight through.";
     }
     function film_() {
       const steps = range(N, (i) => ({ i: i + 1, hold: i < 3 ? 1.5 : 0.7 }));
@@ -1418,7 +1418,7 @@
     const ui2 = tools(ui);
     function settle() {
       const w = best(runs), k = Math.ceil(WAYS[2][3] / ((WAYS[1][4] - WAYS[2][4]) * (rows / 60e6)) + 1e-9);
-      note = `With ${million(rows)} rows and ${plural(runs, "run")}, ${w[0] === "kernels" ? "the 11 kernels are" : `${w[1].replace(/^an? /, "the ")} is`} the fastest way, with a total of ${time(total(w, runs))}. The compiler pays off ${k > 1 ? `from run ${comma(k)} on` : "in the very first run"}.`;
+      note = `For ${million(rows)} rows over ${plural(runs, "run")}, ${w[0] === "kernels" ? "the 11 kernels are" : `the ${w[1]} is`} fastest at ${time(total(w, runs))} total. Runtime compilation amortises ${k > 1 ? `from run ${comma(k)} onwards` : "on the very first run"}.`;
       const F2 = film_(); swap(player, F2, F2.length - 1); note = null;
     }
     ui2.slider("Runs", { min: 1, max: 20, value: runs }, (v) => { runs = v; settle(); });

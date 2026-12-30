@@ -1,7 +1,7 @@
 (window.TiraScenes ||= []).push({
   id: "lanterns",
   title: "A heap of sky lanterns",
-  alt: "Ten paper lanterns hang in a blue winter night over a frozen lake, and they are a binary heap. Each lantern has a flame inside and a number on its paper, and its colour goes from blue for 1 to yellow for 9. The places form a tree with four rows, and thin threads tie each place to the two places below it. Row by row the numbers are 1, then 3 and 5, then 4, 5, 8 and 9, and then 7, 8 and 5. In the second step a new lantern with the number 2 is lit on the ice and rises to the next free place in the last row. Then it changes places with the 5 above it and with the 3 above that, and it stays below the 1. After that the 1 flies away into the night, and the last lantern, a 5, rises through the middle to the empty place at the top. It is too heavy there, so it sinks: first the 2 and then the 3 change places with it. In the next step a soft light goes from the last row to the top, row by row. At the end a click on the top lantern takes it away, and a click into the sky sends up a new one.",
+  alt: "Ten paper lanterns float in a blue winter night above a frozen lake, arranged as a binary heap. Each lantern holds a flame and bears a number, coloured from blue for 1 to yellow for 9. Their positions form a four-row tree, with thin threads tying each slot to the two beneath it. Row by row the numbers are 1; 3 and 5; 4, 5, 8 and 9; and 7, 8 and 5. In the second step, a new lantern numbered 2 is lit on the ice and rises to the next free slot in the bottom row. It then swaps places with the 5 above it and the 3 above that, settling beneath the 1. Next, the 1 drifts away into the night sky, and the last lantern — a 5 — rises through the middle to fill the vacant top slot. Too heavy for the summit, it sinks: first the 2 and then the 3 swap places with it. In the following step, a soft pulse of light climbs row by row from the bottom to the top. At the end, clicking the top lantern removes it, and clicking the sky launches a new one.",
   tall: (w) => Math.min(w * 0.5, 640),
   fi: {
     title: "Keko on parvi taivaslyhtyjä",
@@ -18,13 +18,13 @@
     ],
   },
   steps: [
-    { say: "Every lantern carries a number, and small numbers are light. No lantern is heavier than the two below it, which means that the lightest one is always at the top.", hold: 8 },
-    { say: "A new lantern with the number 2 comes in and gets the next free place in the last row.", hold: 6 },
-    { say: "It's lighter than the 5 above it, and the two change places. The same happens with the 3. Now there's only the 1 above it, which is even lighter.", hold: 8.5 },
-    { say: "We always take the lantern at the top, since it has the smallest number. It flies away into the night.", hold: 6.5 },
-    { say: "The last lantern has to fill the gap. It's a 5, and that's far too heavy for this place.", hold: 6 },
-    { say: "The 5 sinks, and each time the lighter one of the two lanterns below it rises. After two swaps, everything is in order again.", hold: 8 },
-    { say: "There are never more swaps than rows, and even a million lanterns only take up 20 rows. This makes a heap so fast.", hold: 7 },
-    { say: "Take the top one yourself, or click into the sky to send up a new one.", hold: 8 },
+    { say: "Every lantern carries a number, and smaller numbers are lighter. Because no lantern is heavier than the two below it, the lightest one always floats at the top.", hold: 8 },
+    { say: "A new lantern numbered 2 enters the heap, claiming the next free slot on the bottom row.", hold: 6 },
+    { say: "It's lighter than the 5 above it, so the two swap places, and it does the same with the 3. Above it now sits only the 1, which is lighter still.", hold: 8.5 },
+    { say: "We always extract the top lantern, as it holds the smallest number. Off it floats into the night sky.", hold: 6.5 },
+    { say: "The final lantern rises to plug the gap. It's a 5 — far too heavy for the summit.", hold: 6 },
+    { say: "So the 5 sinks, trading places each time with the lighter of the two lanterns below it. Two swaps later, heap order is restored.", hold: 8 },
+    { say: "Swaps never exceed the row count, and even a million lanterns fit into 20 rows. That's why a heap is so fast.", hold: 7 },
+    { say: "Pop the top lantern yourself, or click the night sky to launch a new one.", hold: 8 },
   ],
 });

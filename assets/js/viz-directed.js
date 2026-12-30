@@ -48,7 +48,7 @@
     const at = small ? fiveAt(70, 56, 270, 144) : fiveAt(150, 60, 350, 164);
     const make = (edges) => graph({ at, edges, r: R, f: small ? 18 : 20, directed: true, name });
     const G = make(FIVE), H = make(turnedRound(FIVE));
-    const ui = frame(fig, { title: t("Everything that we can reach from a node", "Mihin solmusta pääsee?") });
+    const ui = frame(fig, { title: t("Reachability in a directed graph", "Mihin solmusta pääsee?") });
     const board = new Board(ui, W, FI ? ROW - 26 : ROW + 34, { min: 0 }), show = small ? facts(ui.stage) : () => {};
     let from = 0, turned = false, run = 0, timer = 0, stop = () => {};
 
@@ -74,12 +74,12 @@
     function say(far) {
       const v = name(from), yes = range(5).filter((u) => far[u] > 0), n = yes.length, all = list(yes.map(name)), many = n > 1 ? "s" : "";
       if (turned) return n
-        ? t(`All of the edges are **turned round** now, and the light from node ${v} reaches the node${many} ${all}. In the original graph, ${n > 1 ? "these are exactly the nodes" : "this is the only node"} from which we can get to node ${v}.`, `Kaikki kaaret on nyt **käännetty**, ja valo kulkee solmusta ${v} ${n > 1 ? "solmuihin" : "solmuun"} ${all}. Alkuperäisessä verkossa ${n > 1 ? "näistä solmuista" : "tästä solmusta"} pääsee siis solmuun ${v}.`)
-        : t(`All of the edges are **turned round** now, and none of them leaves node ${v}. This means that no edge leads to node ${v} in the original graph.`, `Kaikki kaaret on nyt **käännetty**, eikä solmusta ${v} lähde yhtään kaarta. Alkuperäisessä verkossa solmuun ${v} ei siis johda yhtään kaarta.`);
-      const no = range(5).filter((u) => far[u] < 0), more = run < 2 ? t(" You can also start at another node.", " Voit valita myös muita solmuja.") : "";
+        ? t(`All edges are now **reversed**, and from node ${v} we reach node${many} ${all}. In the original graph, ${n > 1 ? "these are precisely the nodes" : "this is the only node"} that can reach node ${v}.`, `Kaikki kaaret on nyt **käännetty**, ja valo kulkee solmusta ${v} ${n > 1 ? "solmuihin" : "solmuun"} ${all}. Alkuperäisessä verkossa ${n > 1 ? "näistä solmuista" : "tästä solmusta"} pääsee siis solmuun ${v}.`)
+        : t(`All edges are now **reversed**, and none leaves node ${v}; hence no edge enters node ${v} in the original graph.`, `Kaikki kaaret on nyt **käännetty**, eikä solmusta ${v} lähde yhtään kaarta. Alkuperäisessä verkossa solmuun ${v} ei siis johda yhtään kaarta.`);
+      const no = range(5).filter((u) => far[u] < 0), more = run < 2 ? t(" Select another node to change the source.", " Voit valita myös muita solmuja.") : "";
       return n
-        ? t(`The light can only follow the arrows. From node ${v}, ${no.length ? `it reaches the node${many} ${all}, but there's no way to ${no.length > 1 ? "the nodes" : "node"} ${list(no.map(name))}` : "it reaches all of the others"}.${more}`, `Valo voi kulkea vain nuolten suuntaan. Solmusta ${v} se pääsee ${n > 1 ? "solmuihin" : "solmuun"} ${all}${no.length ? `, mutta ei solmuun ${list(no.map(name))}` : ", eli kaikkiin muihin solmuihin"}.${more}`)
-        : t(`No edge leaves node ${v}, which means that there's no way out of it.`, `Solmusta ${v} ei lähde yhtään kaarta, joten siitä ei pääse muihin solmuihin.`);
+        ? t(`Traversal follows edge directions only. From node ${v}, ${no.length ? `we reach node${many} ${all}, while ${no.length > 1 ? "nodes" : "node"} ${list(no.map(name))} ${no.length > 1 ? "remain" : "remains"} unreachable` : "every other node is reachable"}.${more}`, `Valo voi kulkea vain nuolten suuntaan. Solmusta ${v} se pääsee ${n > 1 ? "solmuihin" : "solmuun"} ${all}${no.length ? `, mutta ei solmuun ${list(no.map(name))}` : ", eli kaikkiin muihin solmuihin"}.${more}`)
+        : t(`Node ${v} has outdegree 0, so no other node is reachable from it.`, `Solmusta ${v} ei lähde yhtään kaarta, joten siitä ei pääse muihin solmuihin.`);
     }
     // First only the chosen node is bright, and then the light leaves it.
     function light(after = 0.2) {
@@ -94,7 +94,7 @@
     board.hover((key, moved = true) => { if (moved && key[0] === "n") choose(+key.slice(1)); });
     board.pick((key) => { from = +key.slice(1); light(); });
     const T = tools(ui);
-    T.button(t("Turn round all edges", "Käännä kaikki kaaret"), () => {
+    T.button(t("Reverse all edges", "Käännä kaikki kaaret"), () => {
       clearTimeout(timer);
       stop();
       run++;
@@ -115,7 +115,7 @@
     const inside = FIVE.filter(([a, b]) => KIND[a] === KIND[b]);
     pool.set(areas(at, [[2], [0, 1, 3], [4]]));
     board.draw([...G.edges(), ...G.drift((e, a, b) => (KIND[a] === KIND[b] ? false : "")), ...G.way("w", inside, () => ({ c: `is-c1 is-bold is-flow`, start: null, time: 0 })), ...G.nodes((v) => ({ c: `is-c${KIND[v]}`, g: 0.08 }))], true);
-    ui.setCaption(t("Since the nodes 0, 1 and 3 are on a cycle, we can get from any of them to the other two. No edge leads to node 2, and none leaves node 4, which makes them components of their own.", "Solmut 1, 2 ja 4 ovat syklillä, joten jokaisesta niistä pääsee kahteen muuhun. Solmuun 3 ei johda yhtään kaarta, ja solmusta 5 ei lähde yhtään kaarta."));
+    ui.setCaption(t("Nodes 0, 1 and 3 lie on a directed cycle, so each can reach the other two. Node 2 has indegree 0 and node 4 has outdegree 0, making each a singleton component.", "Solmut 1, 2 ja 4 ovat syklillä, joten jokaisesta niistä pääsee kahteen muuhun. Solmuun 3 ei johda yhtään kaarta, ja solmusta 5 ei lähde yhtään kaarta."));
   }
 
   /* ------------------------------------------------ only one way out */
@@ -185,7 +185,7 @@
     const { next, dist, size, angle, part, parts } = rivers(SPOTS.map((q) => q[3]));
     const X = new Float64Array(MANY), Y = new Float64Array(MANY);
     for (let v = 0; v < MANY; v++) { const [a, x, y, hole] = SPOTS[part[v]], r = STEP * (hole + dist[v]), b = angle[v] + (a * Math.PI) / 180; X[v] = x + r * Math.cos(b); Y[v] = y + r * Math.sin(b); }
-    const ui = frame(fig, { title: "Where all 10,000 numbers end up" });
+    const ui = frame(fig, { title: "Functional graph of all 10,000 numbers" });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     // The streams: the colour says how far it is to the circle, and the width how many numbers flow through.
     const TONES = 6, WIDE = 5, land = new Lines(board, range(TONES * WIDE, (i) => [ramp((Math.floor(i / WIDE) + 0.4) / TONES), [0.8, 1.2, 2, 3.2, 5][i % WIDE]]));
@@ -235,14 +235,14 @@
       for (let i = lo; i <= f.i; i++) L.push({ k: `w${i}`, t: "cell", x: X0 + (i - lo) * w, y: ROW, w: w - 6, h: 32, r: 8, s: String(walk[i]), f: small ? 15 : 16, c: `is-mono ${i === f.i ? "is-cur is-f" : i >= f.first ? "is-ok" : ""}`, start: [X0 + (i - lo) * w + 20, ROW], time: Math.max(0.09, pace), ease: "out", g: i === f.i ? 0.1 : 0, z: 0.3 });
       if (hot >= 0) L.push({ k: "hr", t: "dot", x: X[hot], y: Y[hot], r: 4.5, c: "is-ring", g: 0, time: 0.01 }, { k: "hc", t: "cell", x: Math.max(26, Math.min(W - 26, X[hot])), y: Y[hot] + (Y[hot] < 34 ? 24 : -22), w: 48, h: 23, r: 7, s: String(hot), f: 13.5, c: "is-mono", g: 0, z: 1, time: 0.01 });
       board.draw(L, instant);
-      show([["steps before the circle", f.first], ["numbers in the circle", parts[k].circle.length], ["numbers that end there", comma(parts[k].all.length)]]);
+      show([["steps to cycle", f.first], ["cycle length", parts[k].circle.length], ["basin size", comma(parts[k].all.length)]]);
       ui.setCaption(say(f, k));
     }
     function say(f, k) {
-      const c = parts[k].circle, long = c.length > 1, ring = [...c, c[0]].join(" → "), all = parts[k].all.length, many = all === 1 ? "No other number leads there." : `${comma(all)} of the 10,000 numbers end up ${long ? "in this circle" : `at ${c[0]}`}.`;
-      if (f.i < f.first) return `A line leads from every number to the one that comes after it. We start at ${start} and follow the light.`;
-      if (!f.first) return long ? `${start} is itself a part of the circle ${ring}. ${many}` : `The number after ${start} is again ${start}. ${many}`;
-      return `After **${plural(f.first, "step")}**, the light arrives at ${long ? `the circle ${ring}` : `${c[0]} and stays there`}. ${many} You can click on any place in the picture.`;
+      const c = parts[k].circle, long = c.length > 1, ring = [...c, c[0]].join(" → "), all = parts[k].all.length, many = all === 1 ? "No other state leads here." : `${comma(all)} of the 10,000 states end up ${long ? "in this cycle" : `at the fixed point ${c[0]}`}.`;
+      if (f.i < f.first) return `Each four-digit state has a single outgoing edge to its successor. We start at ${start} and follow the trajectory.`;
+      if (!f.first) return long ? `${start} lies directly on the cycle ${ring}. ${many}` : `${start} maps directly to itself (a fixed point). ${many}`;
+      return `After **${plural(f.first, "step")}**, the trajectory enters ${long ? `the cycle ${ring}` : `the fixed point ${c[0]}`}. ${many} Click anywhere on the map to choose another starting state.`;
     }
     player = film(fig, film1(), 120, draw, (f) => say(f, part[walk[f.i]]));
     const T = tools(ui), field = T.text("Number", { value: "1234", max: 4, width: 4.5, clean: (v) => v.replace(/\D/g, "") }, (v) => { if (v !== "") go(+v, true); });
@@ -262,7 +262,7 @@
   /* Two walkers on a path that leads into a circle, like the letter ρ. A longer path goes up and down in columns on the left. The nodes of the path are 0 … tail - 1. */
   register("walkers", (fig) => {
     const small = narrow(fig), W = small ? 420 : 640, H = 378, GAP = small ? 40 : 48, SIDE = small ? 47 : 62, FLOOR = H - 22, WIDE = small ? 52 : 77, MOST = small ? 86 : 118;
-    const ui = frame(fig, { title: "The length of a circle", split: true });
+    const ui = frame(fig, { title: "Measuring a cycle with two pointers", split: true });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: `
@@ -366,21 +366,21 @@ def cycle_length(next, start):
       if (!(counting && f.node === f.slow)) walker("slow", f.slow, met ? "is-ok" : "is-cur", f.p === "met" ? "" : "slow", same ? -8 : 0, same ? 5 : 1.5);
       if (counting) walker("node", f.node, "is-ok", f.node === f.slow ? "node == slow" : "node"); else walker("fast", f.fast, met ? "is-ok" : "is-c0", f.p === "met" ? "slow == fast" : "fast", same && !met ? 8 : 0);
       board.draw(L, instant);
-      show([["rounds", f.k], ["steps of slow", f.k], ["steps of fast", f.p === "slow" ? 2 * f.k - 2 : f.p === "half" ? 2 * f.k - 1 : 2 * f.k], ["length", counting ? f.length : "–", f.p === "end" ? "is-ok" : ""]]);
+      show([["rounds", f.k], ["slow steps", f.k], ["fast steps", f.p === "slow" ? 2 * f.k - 2 : f.p === "half" ? 2 * f.k - 1 : 2 * f.k], ["length", counting ? f.length : "–", f.p === "end" ? "is-ok" : ""]]);
       program.set(...(f.p === "slow" ? [f.first ? "slow1" : "slow"] : f.p === "half" || f.p === "fast" ? [f.first ? "fast1" : "fast"] : f.p === "met" ? ["both"] : f.p === "go" ? [f.length === 1 ? "one" : "go"] : f.p === "end" ? ["end"] : []));
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (f.p === "start") return `Both walkers start at node 0. In every round, \`slow\` takes one step and \`fast\` takes two.`;
-      if (f.p === "met") return `After **${plural(f.k, "round")}**, both walkers stand on the same node.`;
-      if (f.p === "go") return "To find the length of the circle, we go round it once more and count the steps.";
-      if (f.p === "end") return `The circle has the length **${ring}**. The program only had to remember the four variables \`slow\`, \`fast\`, \`node\` and \`length\`.`;
-      return S.inside(f.slow) && S.inside(f.fast) ? "Both walkers are in the circle now. Since `fast` comes only **one step closer** to `slow` in every round, it can't jump over it." : "`fast` is the first one to arrive at the circle, and goes round it until `slow` has arrived as well.";
+      if (f.p === "start") return `Both pointers start at node 0. Each round, \`slow\` advances by one step and \`fast\` advances by two.`;
+      if (f.p === "met") return `After **${plural(f.k, "round")}**, the two pointers meet on the same cycle node.`;
+      if (f.p === "go") return "To determine the cycle length, we hold `slow` fixed and step `node` once round the cycle.";
+      if (f.p === "end") return `The cycle has length **${ring}**, found in constant space using only \`slow\`, \`fast\`, \`node\` and \`length\`.`;
+      return S.inside(f.slow) && S.inside(f.fast) ? "Both pointers are now on the cycle. Since `fast` closes the gap to `slow` by **one step** each round, it cannot overtake it without meeting." : "`fast` enters the cycle first and loops round it until `slow` arrives as well.";
     }
     player = film(fig, steps1(), 200, draw, say);
     const T = tools(ui), change = () => { clearTimeout(timer); swap(player, steps1(), reduced.matches ? 1e9 : 0); if (!reduced.matches) timer = setTimeout(() => player.play(), 900); };
-    T.slider("Path before the circle", { min: 0, max: 20, value: 4 }, (v) => { tail = v; change(); });
-    T.slider("Circle", { min: 1, max: 24, value: 12 }, (v) => { ring = v; change(); });
+    T.slider("Tail length", { min: 0, max: 20, value: 4 }, (v) => { tail = v; change(); });
+    T.slider("Cycle length", { min: 1, max: 24, value: 12 }, (v) => { ring = v; change(); });
     player.playWhenVisible();
   });
 
@@ -398,7 +398,7 @@ def cycle_length(next, start):
     const small = narrow(fig), plain = FI && mode !== "line", W = small ? 420 : 640, R = small ? 19 : 22, GAP = small ? 66 : 96, X0 = (W - 5 * GAP) / 2, MID = small ? 118 : 128, H = 2 * MID;
     const CELL = small ? 10 : 7.6, PER = small ? 3 : 6, SPACE = small ? 14 : 12, FX = (W - PER * 12 * CELL - (PER - 1) * SPACE) / 2, TALL = 10 * CELL + 30;
     const DRAWN = sixAt(small ? 78 : 140, MID - 60, small ? 264 : 360, 120);
-    const ui = frame(fig, { title: plain ? "Suunnattu syklitön verkko" : t("Looking for a topological order", "Mihin järjestykseen solmut voi asettaa?") });
+    const ui = frame(fig, { title: plain ? "Suunnattu syklitön verkko" : t("Topological ordering", "Mihin järjestykseen solmut voi asettaa?") });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     const backward = (order) => { const p = places(order); return SIX.filter(([a, b]) => p[a] > p[b]); };
     // The orders have the numbers 0 to 719, sorted like the words in a dictionary.
@@ -413,7 +413,7 @@ def cycle_length(next, start):
       const L = [], p = places(order), bad = (a, b) => row && p[a] > p[b];
       const G = graph({ at: pos, edges: arcs(SIX, pos, GAP, mix), r: R, f: small ? 16 : 18, directed: true, curved: true, name });
       L.push(...G.edges((e, a, b) => (bad(a, b) ? { c: "is-bad is-bold is-flow", g: 0.12 } : "")), ...G.drift((e, a, b) => (bad(a, b) ? false : "")));
-      L.push(...G.nodes((v) => ({ c: `${row ? "is-grab" : ""} ${v === held ? "is-cur is-f" : ""}`, g: v === held ? 0.25 : 0, z: v === held ? 0.9 : 0.4, say: t(`node ${name(v)}, at place ${p[v] + 1} of 6`, `solmu ${name(v)}, paikka ${p[v] + 1}/6`) })));
+      L.push(...G.nodes((v) => ({ c: `${row ? "is-grab" : ""} ${v === held ? "is-cur is-f" : ""}`, g: v === held ? 0.25 : 0, z: v === held ? 0.9 : 0.4, say: t(`node ${name(v)}, position ${p[v] + 1} of 6`, `solmu ${name(v)}, paikka ${p[v] + 1}/6`) })));
       if (all) {
         range(6, (v) => { const [x, y] = spot(120 * v); L.push({ k: `f${v}`, t: "dot", x: x + 5.5 * CELL, y: y + 9.5 * CELL + 15, r: 8.5, s: name(v), f: 11, g: 0, z: 0.2 }); });
         const [x, y] = spot(rank(order));
@@ -423,17 +423,17 @@ def cycle_length(next, start):
     }
     function tell() {
       const back = backward(order), n = back.length;
-      if (plain && !row) show([["solmuja", 6], ["kaaria", SIX.length]]); else show([[t("edges that point backwards", "taaksepäin osoittavia kaaria"), row ? n : "–", !row ? "" : n ? "is-bad" : "is-ok"], ...(plain ? [] : [[t("topological orders", "topologisia järjestyksiä"), t("2 of 720", "2/720")]])]);
+      if (plain && !row) show([["solmuja", 6], ["kaaria", SIX.length]]); else show([[t("backward edges", "taaksepäin osoittavia kaaria"), row ? n : "–", !row ? "" : n ? "is-bad" : "is-ok"], ...(plain ? [] : [[t("topological orders", "topologisia järjestyksiä"), t("2 of 720", "2/720")]])]);
       ui.setCaption(say(row, order));
     }
     function say(row, order) {
       const back = backward(order), n = back.length, edges = back.map(([a, b]) => `${name(a)} → ${name(b)}`);
-      if (!row) return plain ? "Kaaret eivät muodosta sykliä, joten verkolla on ainakin yksi topologinen järjestys." : t("The edge from 3 to 0 means that step 3 must come before step 0. We're looking for an order of the six steps in which every edge points forwards.", "Kaari solmusta 4 solmuun 1 tarkoittaa, että solmun 4 täytyy olla järjestyksessä ennen solmua 1.");
-      if (all) return t("Every point is one of the 720 orders, with a block for each of the six first nodes. The more edges point backwards, the redder the point. Only **two orders** have no such edge.", "Jokainen piste on yksi 720 järjestyksestä, ja sen alla on järjestyksen ensimmäinen solmu. Piste on sitä punaisempi, mitä useampi kaari osoittaa taaksepäin. Vain **kahdessa järjestyksessä** tällaisia kaaria ei ole.");
-      if (n) return n === 1 ? t(`The edge ${edges[0]} points backwards, which means that this isn't a topological order.`, `Tässä järjestyksessä kaari ${edges[0]} osoittaa taaksepäin, joten järjestys ei ole topologinen.`) : t(`In this order, **${n} edges** point backwards: ${list(edges)}.`, `Tässä järjestyksessä **${n} kaarta** osoittaa taaksepäin: ${list(edges)}.`);
+      if (!row) return plain ? "Kaaret eivät muodosta sykliä, joten verkolla on ainakin yksi topologinen järjestys." : t("An edge 3 → 0 requires node 3 to precede node 0. We seek a linear ordering of the six nodes in which every edge points forwards.", "Kaari solmusta 4 solmuun 1 tarkoittaa, että solmun 4 täytyy olla järjestyksessä ennen solmua 1.");
+      if (all) return t("Each dot represents one of the 720 permutations, grouped by its starting node; deeper red indicates more backward edges. Only **two orderings** have none.", "Jokainen piste on yksi 720 järjestyksestä, ja sen alla on järjestyksen ensimmäinen solmu. Piste on sitä punaisempi, mitä useampi kaari osoittaa taaksepäin. Vain **kahdessa järjestyksessä** tällaisia kaaria ei ole.");
+      if (n) return n === 1 ? t(`Edge ${edges[0]} points backwards, so this ordering is not topological.`, `Tässä järjestyksessä kaari ${edges[0]} osoittaa taaksepäin, joten järjestys ei ole topologinen.`) : t(`In this ordering, **${n} edges** point backwards: ${list(edges)}.`, `Tässä järjestyksessä **${n} kaarta** osoittaa taaksepäin: ${list(edges)}.`);
       return order[1] === GOOD[1][1]
-        ? t("This is the other topological order. Since there's no edge between the nodes 0 and 4, they can change places.", "Tämä on toinen topologinen järjestys. Solmut 1 ja 5 voivat vaihtaa paikkaa, koska niiden välillä ei ole kaarta.")
-        : t("This is a **topological order**: every edge points from the left to the right. You can drag the nodes to other places.", "Tämä on **topologinen järjestys**: kaikki kaaret kulkevat vasemmalta oikealle. Solmuja voi siirtää muihin paikkoihin.");
+        ? t("This is the second valid topological order: because nodes 0 and 4 are incomparable, either may come first.", "Tämä on toinen topologinen järjestys. Solmut 1 ja 5 voivat vaihtaa paikkaa, koska niiden välillä ei ole kaarta.")
+        : t("This is a **topological order**: every edge runs left to right. Drag any node to test another permutation.", "Tämä on **topologinen järjestys**: kaikki kaaret kulkevat vasemmalta oikealle. Solmuja voi siirtää muihin paikkoihin.");
     }
     // All nodes go to their places, and the lines follow them. A node that the reader holds stays in the hand.
     function fly(seconds, instant) {
@@ -504,8 +504,8 @@ def cycle_length(next, start):
   // The list `order` is the result and the queue at the same time. Each edge that is used makes a number smaller by 1.
   function kahn(fig) {
     const small = narrow(fig), W = small ? 420 : 640, H = small ? 366 : 374, R = small ? 20 : 23, BOX = small ? 40 : 46, X0 = (W - 6 * BOX) / 2 + (small ? 30 : 34), ROW = H - 86;
-    const VIEW = [["dag", "Six steps"], ["cycle", "With a cycle"], ["many", "60 steps"]], AT = sixAt(small ? 70 : 130, 50, small ? 280 : 380, small ? 112 : 116);
-    const ui = frame(fig, { title: "Steps that wait for others", split: true, tabs: VIEW, tab: "dag", onTab: (v) => { view = v; open(); } });
+    const VIEW = [["dag", "Six nodes"], ["cycle", "With a cycle"], ["many", "60 tasks"]], AT = sixAt(small ? 70 : 130, 50, small ? 280 : 380, small ? 112 : 116);
+    const ui = frame(fig, { title: "Kahn's topological sort", split: true, tabs: VIEW, tab: "dag", onTab: (v) => { view = v; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: `
@@ -599,18 +599,18 @@ def topological_order(graph):
       if (f.i >= 0 && !(inPython() && f.p === "end")) L.push(...pointer(inPython() ? "node" : "i", place(Math.min(f.i, 5) + (f.i > 5 ? 0.9 : 0)), ROW + BOX / 2 + 14, "is-cur"));
       board.draw(L, instant);
       program.set(...({ count: ["count"], first: ["first"], take: ["loop"], edge: f.fresh.length ? ["edge", "push"] : ["edge"], end: ["end"] }[f.p] || []));
-      show([["nodes in the list", `${f.order.length} of 6`, stuck ? "is-bad" : all ? "is-ok" : ""], ["used edges", `${f.used.size} of ${G.edges().length}`]]);
+      show([["ordered nodes", `${f.order.length} of 6`, stuck ? "is-bad" : all ? "is-ok" : ""], ["processed edges", `${f.used.size} of ${G.edges().length}`]]);
       ui.setCaption(say(f));
     }
     function say(f) {
       const them = (xs) => `node${xs.length > 1 ? "s" : ""} ${list(xs)}`;
-      if (f.p === "start") return "The edge from 3 to 0 means that step 3 must come before step 0. In other words, node 0 is waiting for node 3.";
-      if (f.p === "count") return "We start by going through all of the edges and counting, for every node, **how many others it's waiting for**.";
-      if (f.p === "first") return "Node 3 isn't waiting for any other node, which makes it the first one in the list.";
-      if (f.p === "end") return f.order.length === 6 ? "All six nodes are in the list, and every edge points from the left to the right. We've found a topological order." : "The loop has reached the end of the list, which contains only **2 of the 6 nodes**. The nodes 1, 2 and 4 are waiting for each other in a cycle, and node 5 is waiting for node 2.";
-      if (f.i) return "The loop goes through the rest of the list in the same way. As soon as a number reaches 0, its node goes to the end of the list.";
-      const free = f.free.length > 1 ? `The ${them(f.free)} were only waiting for this one, and go to the end of the list.` : `Node ${f.free[0]} was only waiting for this one, and goes to the end of the list.`;
-      return `The loop starts with node **3** and follows its edges. ${free}${f.still.length ? ` Node ${f.still[0]} still has to wait for another one.` : ""}`;
+      if (f.p === "start") return "An edge 3 → 0 means task 3 must precede task 0, so node 0 waits on one prerequisite.";
+      if (f.p === "count") return "We first sweep all edges to compute each node's indegree—**how many prerequisites** it waits on.";
+      if (f.p === "first") return "Node 3 has indegree 0, so it seeds the output queue `order`.";
+      if (f.p === "end") return f.order.length === 6 ? "All six nodes are placed, and every edge runs left to right: we have a valid topological order." : "The queue is exhausted with only **2 of the 6 nodes** placed. Nodes 1, 2 and 4 deadlock in a cycle, blocking node 5 downstream.";
+      if (f.i) return "We process the rest of `order` in the same way: whenever a node's remaining indegree drops to 0, we append it to the queue.";
+      const free = f.free.length > 1 ? `This frees ${them(f.free)}, appending them to \`order\`.` : `This frees node ${f.free[0]}, appending it to \`order\`.`;
+      return `Starting from node **3**, we follow its outgoing edges and decrement \`waiting\`. ${free}${f.still.length ? ` Node ${f.still[0]} still awaits another prerequisite.` : ""}`;
     }
 
     /* Sixty steps, and some workers who can do one step in each round. The film shows for each round who does what, which
@@ -651,13 +651,13 @@ def topological_order(graph):
       L.push({ k: "wn", t: "text", x: W / 2 - (workers / 2) * 26 - 8, y: BAY, s: "workers", a: "end", f: 13 });
       range(workers, (w) => { if (f.run[w] != null) L.push({ k: `ws${w}`, t: "dot", x: W / 2 + (w - (workers - 1) / 2) * 26, y: BAY, r: 7, c: "is-slot", g: 0, z: 0 }); });
       board.draw(L, instant);
-      show([["rounds", f.round], ["finished steps", `${f.done.size} of 60`, f.end ? "is-ok" : ""], ["steps that wait for a worker", f.ready.length]]);
+      show([["rounds", f.round], ["completed", `${f.done.size} of 60`, f.end ? "is-ok" : ""], ["ready queue", f.ready.length]]);
       ui.setCaption(sayMany(f));
     }
     function sayMany(f) {
-      if (!f.end) return "The number in a node is again `waiting`. In every round, each of the workers takes the next step from the list and finishes it.";
+      if (!f.end) return "Each node displays its remaining `waiting` count. In each round, idle workers execute up to one ready task apiece.";
       const least = rounds(60).length;
-      return `With **${plural(workers, "worker")}**, all steps are finished after ${f.round} rounds. ${f.round > least ? `Even with 60 workers, it would take ${least} rounds,` : "More workers wouldn't make it any faster,"} since there's a path of ${least} steps in which every step waits for the one before it.`;
+      return `With **${plural(workers, "worker")}**, all 60 tasks finish in ${f.round} rounds. ${f.round > least ? `Even with unlimited workers, completion requires ${least} rounds` : "Additional workers cannot shorten the schedule"} because the critical path has length ${least}.`;
     }
     function open() {
       const many = view === "many";
@@ -671,7 +671,7 @@ def topological_order(graph):
     player = film(fig, steps1(), 900, (f, instant) => (f.round == null ? draw : drawMany)(f, instant), (f) => (f.round == null ? say : sayMany)(f));
     const T = tools(ui);
     T.slider("Workers", { min: 1, max: 8, value: 4 }, (v) => { workers = v; if (view === "many") swap(player, steps2()); });
-    T.button("Another graph", () => { seed++; open(); });
+    T.button("New graph", () => { seed++; open(); });
     T.box.hidden = true;
     inPython(() => { if (view !== "many") draw(player.frames[player.i], true); });
     player.playWhenVisible();
@@ -682,7 +682,7 @@ def topological_order(graph):
     if (mode === "kahn") { kahn(fig); return; }
     const small = narrow(fig), W = small ? 420 : 640, H = small ? 336 : 346, R = small ? 20 : 23, BOX = small ? 42 : 48, X0 = (W - 6 * BOX) / 2 + (small ? 30 : 34), ROW = H - 46;
     const AT = sixAt(small ? 48 : 76, 50, small ? 212 : 330, small ? 112 : 118), TX = small ? 356 : 550, TW = small ? 96 : 122, FLOOR = small ? 200 : 206, DEEP = small ? 28 : 29;
-    const ui = frame(fig, { title: t("The order in which the nodes are finished", "Missä järjestyksessä solmut valmistuvat?"), split: true, tabs: [["dag", t("Without a cycle", "Ei sykliä")], ["cycle", t("With a cycle", "Verkossa sykli")]], tab: "dag", onTab: (v) => { view = v; replay(player, search()); } });
+    const ui = frame(fig, { title: t("Topological sort via DFS finish order", "Missä järjestyksessä solmut valmistuvat?"), split: true, tabs: [["dag", t("Acyclic", "Ei sykliä")], ["cycle", t("With cycle", "Verkossa sykli")]], tab: "dag", onTab: (v) => { view = v; replay(player, search()); } });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: `
@@ -814,19 +814,19 @@ order.reverse()  §turn`,
       board.draw(L, instant);
       program.set(...({ start: ["start"], enter: ["enter"], old: f.stack.length > 1 ? ["two"] : ["two", "call"], finish: ["finish"], cycle: ["one"], full: ["turn"], turned: ["turn", "end"] }[f.p]));
       const yes = f.p === "cycle" ? FI : !FI;
-      show([[t("calls of `visit`", "kutsuja").replace(/`/g, ""), f.calls], [t("calls on the stack", "kutsuja pinossa"), f.stack.length], [t("possible", "self.cycle"), inPython() ? (yes ? "True" : "False") : String(yes), f.p === "cycle" ? "is-bad" : ""]]);
+      show([[t("calls to `visit`", "kutsuja").replace(/`/g, ""), f.calls], [t("stack depth", "kutsuja pinossa"), f.stack.length], [t("possible", "self.cycle"), inPython() ? (yes ? "True" : "False") : String(yes), f.p === "cycle" ? "is-bad" : ""]]);
       ui.setCaption(say(f));
     }
     function say(f) {
       const all = f.stack.length, v = f.stack[all - 1];
-      if (f.p === "start") return t("At first, every node has the state 0. We start with the call for node 0.", "Aluksi jokaisen solmun tila on 0. Ensimmäinen haku alkaa solmusta 1.");
-      if (!FI && f.later && f.p !== "full" && f.p !== "turned") return "The remaining calls work in the same way. If a node already has the state **2**, everything behind it is in the list, and its call ends at once.";
-      if (f.p === "enter") return t(f.order.length ? "The search goes on along the next edge." : "The search follows the edges as far as it can. A node with the state **1** isn't finished yet, and all of these nodes are on the call stack.", "Haku etenee kaaria pitkin niin pitkälle kuin mahdollista. Kun solmun tila on **1**, sen käsittely on kesken, ja solmu on kutsupinossa.");
-      if (f.p === "finish") return t("Once everything behind a node is finished, the node itself gets the state **2** and goes to the end of the list.", "Kun kaikki solmusta lähtevät kaaret on käyty läpi, solmun tilaksi tulee **2** ja solmu lisätään listan loppuun.");
+      if (f.p === "start") return t("Initially every node has state 0 (unvisited). We begin the depth-first search at node 0.", "Aluksi jokaisen solmun tila on 0. Ensimmäinen haku alkaa solmusta 1.");
+      if (!FI && f.later && f.p !== "full" && f.p !== "turned") return "Subsequent calls proceed identically. A node already in state **2** has all descendants recorded in `order`, so `visit` returns immediately.";
+      if (f.p === "enter") return t(f.order.length ? "The search advances along the next outgoing edge." : "DFS descends along outgoing edges. Nodes in state **1** are active—currently on the call stack.", "Haku etenee kaaria pitkin niin pitkälle kuin mahdollista. Kun solmun tila on **1**, sen käsittely on kesken, ja solmu on kutsupinossa.");
+      if (f.p === "finish") return t("Once all outgoing neighbours are finished, the node transitions to state **2** and is appended to `order`.", "Kun kaikki solmusta lähtevät kaaret on käyty läpi, solmun tilaksi tulee **2** ja solmu lisätään listan loppuun.");
       if (f.p === "old") return `Solmun ${name(v)} tila on jo 2. Kaikki sen jälkeen tulevat solmut ovat listalla, joten kutsu päättyy heti.`;
-      if (f.p === "cycle") { const a = name(f.stack[all - 2]), b = name(v); return t(`Node ${b} still has the state **1**, which means that its call hasn't ended yet. There must be a path from ${b} to ${a}, and the edge ${a} → ${b} closes a **cycle**.`, `Solmun ${b} tila on **1**, eli sen käsittely on vielä kesken. Solmusta ${b} on siis polku solmuun ${a}, ja kaari ${a} → ${b} sulkee **syklin**. Topologista järjestystä ei ole.`); }
-      if (f.p === "full") return t("All nodes are in the list now. Every edge points backwards, since the node at its end was finished first. We therefore turn the list round.", "Kaikki solmut ovat nyt listalla. Jokainen kaari osoittaa taaksepäin, koska kaaren loppusolmu on valmistunut aiemmin. Siksi lista käännetään ympäri.");
-      return t("Now every edge points from the left to the right, and the list is a **topological order**.", "Nyt jokainen kaari osoittaa vasemmalta oikealle, ja lista on **topologinen järjestys**.");
+      if (f.p === "cycle") { const a = name(f.stack[all - 2]), b = name(v); return t(`Node ${b} is still in state **1** (active on the stack), so a path runs from ${b} to ${a}; edge ${a} → ${b} is a back edge closing a **cycle**.`, `Solmun ${b} tila on **1**, eli sen käsittely on vielä kesken. Solmusta ${b} on siis polku solmuun ${a}, ja kaari ${a} → ${b} sulkee **syklin**. Topologista järjestystä ei ole.`); }
+      if (f.p === "full") return t("All nodes are now recorded in finish order. Because every edge's target finished before its source, all edges point backwards—so we reverse `order`.", "Kaikki solmut ovat nyt listalla. Jokainen kaari osoittaa taaksepäin, koska kaaren loppusolmu on valmistunut aiemmin. Siksi lista käännetään ympäri.");
+      return t("Reversing the finish order makes every edge point left to right, yielding a valid **topological order**.", "Nyt jokainen kaari osoittaa vasemmalta oikealle, ja lista on **topologinen järjestys**.");
     }
     player = film(fig, search(), 900, draw, say);
     inPython(() => draw(player.frames[player.i], true));
@@ -845,7 +845,7 @@ order.reverse()  §turn`,
   // The nodes stand in a topological order, and each of them passes its number on to the next ones.
   function countPaths(fig) {
     const small = narrow(fig), W = small ? 420 : 640, R = small ? 18 : 22, GAP = small ? 62 : 94, X0 = small ? 86 : 104, MID = small ? 108 : 116, CELL = MID + (small ? 50 : 58), H = CELL + 32, ORDER = GOOD[0], PLACE = places(ORDER);
-    const ui = frame(fig, { title: "The number of paths to every node", split: true, tabs: [["paths", "Number of paths"], ["longest", "Longest path"]], tab: "paths", onTab: (v) => { view = v; first = -1; mode.set(use = "show"); mode.el.children[2].hidden = view === "longest"; program.show(view); open(); } });
+    const ui = frame(fig, { title: "Dynamic programming on a DAG", split: true, tabs: [["paths", "Path count"], ["longest", "Longest path"]], tab: "paths", onTab: (v) => { view = v; first = -1; mode.set(use = "show"); mode.el.children[2].hidden = view === "longest"; program.show(view); open(); } });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), at = range(6, (v) => [X0 + GAP * PLACE[v], MID]);
     const program = new Program(ui, {
       cpp: { paths: `
@@ -927,14 +927,14 @@ for node in topological_order(graph):  §flow
     }
     // While the reader adds an edge, the caption asks for its two ends.
     const asking = () => use === "edge" && (asked || first >= 0);
-    const ask = () => (first < 0 ? "At which node should the edge begin? If the two nodes already have an edge, it disappears." : `And where should it end? It can only lead to a node on the right side of node ${first}, which rules out a cycle.`);
+    const ask = () => (first < 0 ? "Select the source node for the new edge (picking an existing edge removes it)." : `Select the target node—it must lie to the right of node ${first} to keep the graph acyclic.`);
     function say(f) {
       const long = view === "longest";
-      if (f.p === "start") return long ? "At first, the longest path to every node has 0 edges, since it consists only of the node itself." : `There's one path from node ${start} to itself, namely the one without any edges. Node ${start} therefore begins with 1.`;
-      if (f.p === "flow") return long ? "Every node sends its number **plus 1** along its edges. A node keeps the largest number that arrives, and the edge that brought it stays bright." : "The loop goes from the left to the right, and every node **adds its number to the next ones**. Since all edges to a node come from the left, its number is complete when the loop arrives there.";
-      if (f.p === "long") return f.path.length > 1 ? `Following the bright edges backwards from node ${end}, we find the longest path: ${arrows(f.path)}. It has **${plural(f.path.length - 1, "edge")}**.` : `No edge leads to node ${end}, which means that its longest path has no edges.`;
+      if (f.p === "start") return long ? "Initially every node has a longest path of 0 edges (the trivial path containing only itself)." : `There is one trivial zero-edge path from node ${start} to itself, so we initialise \`paths[${start}] = 1\`.`;
+      if (f.p === "flow") return long ? "Each node propagates its value **plus 1** along outgoing edges; each neighbour keeps the maximum, highlighting the winning predecessor edge." : "Sweeping in topological order, each node **pushes its path count** to its outgoing neighbours. Because every incoming edge arrives from the left, a node's count is final before it is processed.";
+      if (f.p === "long") return f.path.length > 1 ? `Tracing the highlighted predecessor edges back from node ${end} recovers a longest path: ${arrows(f.path)} (**${plural(f.path.length - 1, "edge")}**).` : `Node ${end} has indegree 0, so its longest incoming path has 0 edges.`;
       const n = f.all.length;
-      return n ? `There ${n === 1 ? "is" : "are"} **${plural(n, "path")}** from node ${start} to node ${end}. You can click on another node to see the paths to it.` : `There's no path from node ${start} to node ${end}.`;
+      return n ? `There ${n === 1 ? "is" : "are"} **${plural(n, "path")}** from node ${start} to node ${end}. Click any node to inspect the paths reaching it.` : `No directed path leads from node ${start} to node ${end}.`;
     }
     function open() { replay(player, steps1()); }
     // Shows the new numbers, and then the paths to the end node.
@@ -956,7 +956,7 @@ for node in topological_order(graph):  §flow
         again();
       }
     });
-    const T = tools(ui), mode = T.toggle("A click on a node", [["show", "shows its paths"], ["start", "makes it the start"], ["edge", "adds an edge"]], "show", (v) => { use = v; first = -1; asked = true; player.touched = true; player.pause(); draw(player.frames[player.i], true); });
+    const T = tools(ui), mode = T.toggle("Click a node to", [["show", "inspect paths"], ["start", "set start"], ["edge", "toggle edge"]], "show", (v) => { use = v; first = -1; asked = true; player.touched = true; player.pause(); draw(player.frames[player.i], true); });
     player.playWhenVisible();
   }
 
@@ -1040,7 +1040,7 @@ def count_paths(self, x, y):
   // The sums are the nodes and the coins are the edges, so a path from 0 to the target is a sequence of coins.
   register("coin-dag", (fig) => {
     const small = narrow(fig), W = small ? 420 : 640, MID = small ? 104 : 118, CELL = MID + (small ? 46 : 52), ROW = CELL + (small ? 52 : 58), H = ROW + 28, COINS = [1, 3, 4], KIND = { 1: "is-c0", 3: "is-c1", 4: "is-c2" }, HIGH = small ? { 1: 0, 3: 40, 4: 68 } : { 1: 0, 3: 46, 4: 80 };
-    const ui = frame(fig, { title: t("Every path is a way to pay", "Kolikot verkon kaarina") }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
+    const ui = frame(fig, { title: t("Coin change as paths in a DAG", "Kolikot verkon kaarina") }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     let target = 6, player = null, G = null, GAP = 0, R = 0, X0 = 0, edges = [];
 
     // The real calculation: the number of ways for a sum comes from the sums before the last coin.
@@ -1082,12 +1082,12 @@ def count_paths(self, x, y):
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (f.p === "start") return t("Every sum is a node, and the coins 1, 3 and 4 are the edges. There's one way to pay the sum 0, which is to take no coin at all.", "Jokainen summa on solmu, ja kolikot 1, 3 ja 4 ovat kaaria. Summasta 0 pääsee siis summiin 1, 3 ja 4. Summan 0 voi muodostaa yhdellä tavalla: ilman kolikoita.");
-      if (f.p === "way") return t(f.n === 1 ? `There's only one path from 0 to ${target}, and only one way to pay this sum.` : `Every path from 0 to ${target} is one way to pay the sum ${target}, and there are **${comma(f.n)}** of them. The coins below belong to the bright path.`, `Polku ${f.path.join(" → ")} tarkoittaa ${f.coins.length > 1 ? "kolikoita" : "kolikkoa"} **${f.coins.join(", ")}**. Summan ${target} voi muodostaa ${f.n === 1 ? "vain yhdellä tavalla" : `${comma(f.n)} tavalla`}.`);
+      if (f.p === "start") return t("Each partial sum is a node, and denominations 1, 3 and 4 form directed edges. There is one way to make sum 0: the empty selection.", "Jokainen summa on solmu, ja kolikot 1, 3 ja 4 ovat kaaria. Summasta 0 pääsee siis summiin 1, 3 ja 4. Summan 0 voi muodostaa yhdellä tavalla: ilman kolikoita.");
+      if (f.p === "way") return t(f.n === 1 ? `Only one path runs from 0 to ${target}, giving a single coin sequence for this sum.` : `Each path from 0 to ${target} corresponds to an ordered coin sequence—**${comma(f.n)}** in total. The coins below trace the highlighted path.`, `Polku ${f.path.join(" → ")} tarkoittaa ${f.coins.length > 1 ? "kolikoita" : "kolikkoa"} **${f.coins.join(", ")}**. Summan ${target} voi muodostaa ${f.n === 1 ? "vain yhdellä tavalla" : `${comma(f.n)} tavalla`}.`);
       const kinds = f.from, sum = kinds.map((c) => f.ways[f.sum - c]);
       return kinds.length === 1
-        ? t("For a small sum, the last coin can only be 1. The number of ways is therefore the same as for the sum before it.", `Summan ${f.sum} viimeinen kolikko voi olla vain 1, joten tapoja on yhtä monta kuin summassa ${f.sum - 1}.`)
-        : t("From the sum 3 on, there are several choices for the last coin. We **add up the numbers** that arrive along the edges.", `Summan ${f.sum} viimeinen kolikko voi olla ${kinds.length === 2 ? "1 tai 3" : "1, 3 tai 4"}, joten tapoja on ${sum.join(" + ")} = **${f.ways[f.sum]}**.`);
+        ? t("For sums below 3, the final coin must be 1, so the count simply copies the preceding node.", `Summan ${f.sum} viimeinen kolikko voi olla vain 1, joten tapoja on yhtä monta kuin summassa ${f.sum - 1}.`)
+        : t("From sum 3 onwards, multiple denominations can end the sequence, so we **sum the counts** arriving along all incoming edges.", `Summan ${f.sum} viimeinen kolikko voi olla ${kinds.length === 2 ? "1 tai 3" : "1, 3 tai 4"}, joten tapoja on ${sum.join(" + ")} = **${f.ways[f.sum]}**.`);
     }
     player = film(fig, steps1(), 900, draw, say);
     tools(ui).slider(t("Sum", "Summa"), { min: 1, max: small ? 10 : 12, value: 6 }, (v) => { target = v; swap(player, steps1()); });
@@ -1162,7 +1162,7 @@ def count_paths(self, x, y):
   register("scc", (fig, { mode }) => {
     const small = narrow(fig), W = small ? 420 : 640, H = small ? 262 : 312, R = small ? 20 : 24, BIG = small ? 35 : 43, AT = small ? sevenAt(56, 58, 296, 146) : sevenAt(104, 70, 420, 172), LETTERS = ["B", "A", "D", "C"];
     const TITLE = { graph: "Mihin solmusta pääsee?", components: "Vahvasti yhtenäiset komponentit", condense: "Komponentit solmuina" };
-    const ui = frame(fig, { title: FI ? TITLE[mode] || TITLE.condense : "Groups with a way back", tabs: FI || mode ? null : [["small", "Seven nodes"], ["web", "The web in 1999"]], tab: "small", onTab: (v) => { web = v === "web"; open(); } });
+    const ui = frame(fig, { title: FI ? TITLE[mode] || TITLE.condense : "Strongly connected components", tabs: FI || mode ? null : [["small", "Seven nodes"], ["web", "The web in 1999"]], tab: "small", onTab: (v) => { web = v === "web"; open(); } });
     const board = new Board(ui, W, H, { min: 0 });
     if (mode === "graph") {
       const G = graph({ at: AT, edges: SEVEN, r: R, f: small ? 17 : 19, directed: true, name });
@@ -1234,16 +1234,16 @@ def count_paths(self, x, y):
     }
     function say(f) {
       const groups = C.groups.filter((g) => g.length > 1), alone = C.groups.filter((g) => g.length === 1).flat().sort((a, b) => a - b);
-      if (first >= 0) return `Where should the new edge from node ${first} lead?`;
-      if (f.p === "graph") return "In this graph, we can get from node 1 to node 4, for example, but there's no way back.";
-      if (f.p === "lit") return groups.length ? `On the bright edges, we can go round in a circle. ${groups.length > 1 ? "Nodes of the same colour" : `The nodes ${list(groups[0])}`} can all reach each other.` : "";
+      if (first >= 0) return `Select the target node for the new edge from node ${first}.`;
+      if (f.p === "graph") return "In a directed graph, reachability is asymmetric: node 1 can reach node 4, for example, with no path back.";
+      if (f.p === "lit") return groups.length ? `The highlighted edges form directed cycles: ${groups.length > 1 ? "nodes of the same colour" : `nodes ${list(groups[0])}`} are mutually reachable.` : "";
       if (f.p === "areas") {
         if (FI) return "Komponentit ovat A = {1, 2}, B = {3, 6, 7}, C = {4} ja D = {5}. Komponentin sisällä jokaisesta solmusta pääsee kaikkiin muihin solmuihin.";
-        const what = added && added.fewer ? `The new edge ${added.a} → ${added.b} closes a cycle, which has joined some of the components into one.` : added ? `The new edge ${added.a} → ${added.b} doesn't close a cycle, and the components are still the same.` : "";
-        return what || `These are the **strongly connected components**.${alone.length ? ` The node${alone.length > 1 ? "s" : ""} ${list(alone)} ${alone.length > 1 ? "are components" : "is a component"} of ${alone.length > 1 ? "their" : "its"} own.` : ""} A click on two nodes adds a new edge.`;
+        const what = added && added.fewer ? `Adding edge ${added.a} → ${added.b} closes a cycle, merging components into a larger one.` : added ? `Adding edge ${added.a} → ${added.b} creates no new cycle, leaving the components unchanged.` : "";
+        return what || `These are the **strongly connected components**.${alone.length ? ` ${alone.length > 1 ? "Nodes" : "Node"} ${list(alone)} ${alone.length > 1 ? "form singleton components" : "forms a singleton component"}.` : ""} Click two nodes to add a new edge.`;
       }
-      if (f.p === "one") return t("Every component has become a single node. The edges inside of the components are gone, while all of the others remain.", "Nyt jokainen komponentti on yksi solmu. Komponenttien sisäiset kaaret ovat kadonneet, ja muut kaaret ovat jäljellä.");
-      return C.count === 1 ? "There's only one component, which leaves us with a single node." : t("The graph of the components has **no cycle**. We can therefore put its nodes into a topological order, in which every edge points from the left to the right.", "Komponenteista muodostuva verkko on **syklitön**. Siksi solmut voi asettaa topologiseen järjestykseen, jossa kaikki kaaret kulkevat vasemmalta oikealle.");
+      if (f.p === "one") return t("Each component contracts to a single supernode: internal edges vanish, while edges between distinct components remain.", "Nyt jokainen komponentti on yksi solmu. Komponenttien sisäiset kaaret ovat kadonneet, ja muut kaaret ovat jäljellä.");
+      return C.count === 1 ? "The entire graph is strongly connected, contracting to a single node." : t("The resulting **condensation graph is acyclic**, so its supernodes admit a topological order with all edges running left to right.", "Komponenteista muodostuva verkko on **syklitön**. Siksi solmut voi asettaa topologiseen järjestykseen, jossa kaikki kaaret kulkevat vasemmalta oikealle.");
     }
     let id = 0;
     function film5() {
@@ -1288,20 +1288,20 @@ def count_paths(self, x, y):
         L.push({ ...l, k: `s${wave}-${a}-${i}`, c: "is-cur is-flow", w: 1.6, o: 0.42, g: 0.12, start: [p[0], p[1]], time: 0.8, ease: "io", delay: late + 0.02 * i }, { ...l, k: `r${wave}-${a}-${i}`, c: "is-drift is-flow" });
       });
       const other = LOW + (small ? 46 : 54), lit4 = on.includes(3);
-      const box = { core: [MX, 2 * CORE], in: [MX - CORE - GAP - WING / 2, WING], out: [MX + CORE + GAP + WING / 2, WING] }, TEXT = { core: ["56 million", "the component"], in: ["44 million", small ? "have a way in" : "have a way into it"], out: ["44 million", small ? "it leads here" : "it leads to them"] };
+      const box = { core: [MX, 2 * CORE], in: [MX - CORE - GAP - WING / 2, WING], out: [MX + CORE + GAP + WING / 2, WING] }, TEXT = { core: ["56 million", "giant SCC"], in: ["44 million", small ? "lead into SCC" : "can reach the SCC"], out: ["44 million", small ? "reached by SCC" : "reachable from SCC"] };
       for (const k of ["in", "core", "out"]) {
         const [x, w] = box[k], c = KINDS[PARTS.indexOf(k)], lit = on.includes(PARTS.indexOf(k));
         L.push({ k, t: k === "core" ? "dot" : "cell", x, y: MY, r: k === "core" ? CORE + 4 : 8, w, h: 2 * CORE, c: "is-pick is-bare", g: 0, z: 0, say: `${TEXT[k][0]} pages, ${TEXT[k][1]}` });
         L.push({ k: `${k}1`, t: "text", x, y: LOW, s: TEXT[k][0], f: small ? 14 : 17, c: `is-strong ${lit ? c : ""}`, o: lit ? 1 : 0.75 }, { k: `${k}2`, t: "text", x, y: LOW + (small ? 17 : 20), s: TEXT[k][1], f: small ? 12 : 13.5, o: lit ? 1 : 0.75 });
       }
-      L.push({ k: "rest", t: "cell", x: MX, y: other + 1, w: small ? 300 : 340, h: 26, r: 8, c: "is-pick is-bare", g: 0, z: 0, say: "The other pages" }, { k: "rest1", t: "text", x: MX, y: other, s: small ? "the others have no way in or out" : "the others have no way in either direction", f: small ? 12 : 13.5, c: lit4 ? "is-strong" : "", o: lit4 ? 1 : 0.8 });
+      L.push({ k: "rest", t: "cell", x: MX, y: other + 1, w: small ? 300 : 340, h: 26, r: 8, c: "is-pick is-bare", g: 0, z: 0, say: "The other pages" }, { k: "rest1", t: "text", x: MX, y: other, s: small ? "others: no path to or from SCC" : "remaining pages: no path to or from the SCC", f: small ? 12 : 13.5, c: lit4 ? "is-strong" : "", o: lit4 ? 1 : 0.8 });
       board.draw(L, !again);
-      show([["pages", "about 200 million"], ["one point", "100,000 pages"]]);
+      show([["pages", "~200 million"], ["each dot", "100,000 pages"]]);
       ui.setCaption({
-        in: "From the pages on the left side, we can get into the **strongly connected component** in the middle, and from there to the right side. There's no way back, however.",
-        core: "Any of the 56 million pages in the component can reach all of the others. There's also a way to the right side, but none to the left side.",
-        out: "The component leads to the pages on the right side, but there's no way back from there.",
-        rest: "From the remaining pages, there's no way into the component, and it doesn't lead to them either.",
+        in: "Pages in the IN region can reach the **giant strongly connected component** in the centre and, through it, the OUT region—but there is no path back.",
+        core: "Every one of the 56 million pages in the giant SCC can reach all others in the core, as well as the OUT region, but none in IN.",
+        out: "Pages in the OUT region are reachable from the giant SCC, yet no path leads back to the core.",
+        rest: "The remaining pages (tendrils, tubes and disconnected components) neither reach the giant SCC nor are reachable from it.",
       }[part]);
     }
     function from(key) { if (!PARTS.includes(key) || key === part) return; part = key; wave++; onWeb(true); }
@@ -1323,7 +1323,7 @@ def count_paths(self, x, y):
         swap(player, film5(), 2);
       });
       T = tools(ui);
-      T.button("Again", () => { added = null; find([...SEVEN]); first = -1; swap(player, film5(), 2); });
+      T.button("Reset", () => { added = null; find([...SEVEN]); first = -1; swap(player, film5(), 2); });
     }
     player.playWhenVisible();
   });
@@ -1333,7 +1333,7 @@ def count_paths(self, x, y):
   register("kosaraju", (fig) => {
     const small = narrow(fig), W = small ? 420 : 640, H = FI ? (small ? 294 : 316) : small ? 364 : 392, R = small ? 20 : 23, BOX = small ? 40 : 46, X0 = small ? 126 : (W - 7 * BOX) / 2 + 42, ROW = small ? 234 : 252, LOW = ROW + (small ? 78 : 86);
     const AT = small ? sevenAt(50, 60, 300, 118) : sevenAt(76, 64, 484, 126);
-    const ui = frame(fig, { title: t("Finding the components with two searches", "Kaksi hakua löytää komponentit"), split: true, tabs: FI ? null : [["small", "Seven nodes"], ["many", "300 nodes"]], tab: "small", onTab: (v) => { many = v === "many"; open(); } });
+    const ui = frame(fig, { title: t("Kosaraju's two-pass algorithm", "Kaksi hakua löytää komponentit"), split: true, tabs: FI ? null : [["small", "Seven nodes"], ["many", "300 nodes"]], tab: "small", onTab: (v) => { many = v === "many"; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage), pool = new Pool(board, TONES, { width: 2 * R + (small ? 20 : 24) }), WALL = R + (small ? 10 : 12);
     const CODE = {
       cpp: `
@@ -1505,28 +1505,28 @@ def components(graph):
     }
     const arrow = ([a, b]) => `${name(a)} → ${name(b)}`;
     function sayMany(f) {
-      if (f.p === "start" || f.p === "first" || f.p === "listed") return "The first search goes through the whole graph. The bars below are the nodes in the order in which they're finished.";
-      if (f.p === "turn") return turning ? "We turn round the list and all of the edges." : "We turn round the list, while the edges stay as they are.";
-      if (f.wrong) return `Since the edges weren't turned round, the searches only find ${f.count} groups, the largest of which has ${f.most} nodes. But the graph has ${net.size.length} components, none of which has more than ${Math.max(...net.size)} nodes.`;
-      if (f.p === "done") return `There are ${f.count} components. ${f.groups} of them have two or more nodes, while every grey node is a component of its own.`;
-      return "Every search of the second part finds one component. The program then moves on to the next node in the list that doesn't have one yet.";
+      if (f.p === "start" || f.p === "first" || f.p === "listed") return "The first DFS traverses the entire graph; the bars below record nodes in finish order.";
+      if (f.p === "turn") return turning ? "We reverse both the finish-order list and all edge directions." : "We reverse the finish-order list while leaving the edges unreversed.";
+      if (f.wrong) return `Without reversing the edges, the second pass merges components into just ${f.count} groups (largest: ${f.most} nodes), whereas the graph actually has ${net.size.length} SCCs (largest: ${Math.max(...net.size)}).`;
+      if (f.p === "done") return `Found all ${f.count} strongly connected components: ${f.groups} contain two or more nodes, and each grey node is a singleton component.`;
+      return "Each search in the second pass peels off one SCC; we then advance to the next unassigned node in reversed finish order.";
     }
     function say(f) {
       const first = name(f.order[f.pos] ?? f.order[0]);
-      if (f.p === "start") return t("The first search gives us the order in which the nodes are finished.", "Ensimmäinen vaihe selvittää, missä järjestyksessä solmujen käsittely päättyy.");
-      if (f.p === "enter" || f.p === "finish") return t("The search follows the edges as far as it can. When a node is finished, it goes to the end of the list.", "Syvyyshaku etenee kaaria pitkin niin pitkälle kuin mahdollista. Kun solmun käsittely päättyy, solmu lisätään listan loppuun.");
-      if (f.p === "reverse") return t(`Node ${first} was finished last, which means that **no edge leads into its component** from another one. We turn the list round and start with this node.`, `Solmu ${first} lisättiin listalle viimeisenä, joten sen komponenttiin **ei johda kaaria** muista komponenteista. Nyt lista käännetään, ja solmu ${first} on listalla ensimmäisenä.`);
-      if (f.p === "turn") return turning ? t(`We also turn round all of the edges. The components remain the same, but **no edge leaves the component** of node ${first} any more.`, `Toinen vaihe käyttää **käänteistä verkkoa**. Komponentit ovat samat, mutta solmun ${first} komponentista ei enää lähde kaaria muihin komponentteihin.`) : t(`This time, the edges stay as they are, and we can still get from node ${first} to all of the others.`, `Kaaria ei käännetä, joten solmusta ${first} pääsee edelleen kaikkiin muihin solmuihin.`);
-      if (f.p === "new" || f.p === "find") return t(f.count ? `Node ${first} doesn't have a component yet, and the next search starts from there.` : `Node ${first} doesn't have a component yet, so we start a search from there. Everything that it finds gets the number 0.`, `Solmussa ${first} ei ole vielä käyty, joten siitä alkaa uusi haku. ${turning ? "Kaikki sen löytämät solmut kuuluvat samaan komponenttiin." : "Se käy läpi kaikki solmut, joihin solmusta pääsee."}`);
-      if (f.p === "skip") return t("The next node in the list already has a component.", `Solmussa ${first} on jo käyty, joten siirrytään seuraavaan solmuun.`);
+      if (f.p === "start") return t("The first pass runs DFS to record nodes in finish order.", "Ensimmäinen vaihe selvittää, missä järjestyksessä solmujen käsittely päättyy.");
+      if (f.p === "enter" || f.p === "finish") return t("DFS explores along outgoing edges and appends each node to `order` as soon as it finishes.", "Syvyyshaku etenee kaaria pitkin niin pitkälle kuin mahdollista. Kun solmun käsittely päättyy, solmu lisätään listan loppuun.");
+      if (f.p === "reverse") return t(`Node ${first} finished last, so **no edge enters its component** from outside. Reversing \`order\` puts it first.`, `Solmu ${first} lisättiin listalle viimeisenä, joten sen komponenttiin **ei johda kaaria** muista komponenteista. Nyt lista käännetään, ja solmu ${first} on listalla ensimmäisenä.`);
+      if (f.p === "turn") return turning ? t(`We also reverse every edge. Reversal preserves the SCCs, while ensuring **no edge leaves** node ${first}'s component.`, `Toinen vaihe käyttää **käänteistä verkkoa**. Komponentit ovat samat, mutta solmun ${first} komponentista ei enää lähde kaaria muihin komponentteihin.`) : t(`Leaving edges unreversed lets node ${first} still reach every other node in the graph.`, `Kaaria ei käännetä, joten solmusta ${first} pääsee edelleen kaikkiin muihin solmuihin.`);
+      if (f.p === "new" || f.p === "find") return t(f.count ? `Node ${first} is unassigned, so we launch the next search from it.` : `Node ${first} is unassigned, so we launch the first second-pass search from it; every node it reaches receives component 0.`, `Solmussa ${first} ei ole vielä käyty, joten siitä alkaa uusi haku. ${turning ? "Kaikki sen löytämät solmut kuuluvat samaan komponenttiin." : "Se käy läpi kaikki solmut, joihin solmusta pääsee."}`);
+      if (f.p === "skip") return t("The next node in `order` already belongs to a component, so we skip it.", `Solmussa ${first} on jo käyty, joten siirrytään seuraavaan solmuun.`);
       if (f.p === "closed") {
         const c = f.count - 1, own = (v) => f.comp[v] === c, E = (turning ? turnedRound(SEVEN) : SEVEN), into = E.filter(([a, b]) => own(b) && f.comp[a] < 0), out = E.filter(([a, b]) => own(a) && !own(b)), who = list(f.last.map(name)), more = f.last.length > 1;
-        if (!turning) return t("Since the edges weren't turned round, the search also gets from one component into the others. **All nodes receive the same number.**", "Kun kaaria ei käännetä, haku pääsee komponentista toiseen. Siksi **kaikki solmut** tulevat samaan komponenttiin.");
-        if (!c) return t(`The search has found the nodes ${who}. The edges ${list(into.map(arrow))} now lead into this component, and **there's no way out of it**.`, `Haku löysi solmut ${who}. Kaaret ${list(into.map(arrow))} johtavat nyt tähän komponenttiin, joten **siitä ei pääse muualle**.`);
+        if (!turning) return t("Without reversing edges, the search leaks across component boundaries and assigns **every node the same component**.", "Kun kaaria ei käännetä, haku pääsee komponentista toiseen. Siksi **kaikki solmut** tulevat samaan komponenttiin.");
+        if (!c) return t(`This search captures nodes ${who}. In the reversed graph, edges ${list(into.map(arrow))} point into this component, so **the search cannot escape it**.`, `Haku löysi solmut ${who}. Kaaret ${list(into.map(arrow))} johtavat nyt tähän komponenttiin, joten **siitä ei pääse muualle**.`);
         const ends = [...new Set(out.map((e) => e[1]))].sort((a, b) => a - b), two = out.length > 1;
-        return t(`${more ? `The nodes ${who} are the next component.` : `Node ${who} is a component of its own.`} From there, we only get to ${ends.length > 1 ? "nodes that already have" : "a node that already has"} a component.`, `${more ? `Solmut ${who} muodostavat seuraavan komponentin.` : `Solmu ${who} on yksinään komponentti.`} ${two ? "Siitä lähtee kaaria" : "Siitä lähtee kaari"} ${ends.length > 1 ? "solmuihin" : "solmuun"} ${list(ends.map(name))}, mutta ${ends.length > 1 ? "niissä" : "siinä"} on jo käyty.`);
+        return t(`${more ? `Nodes ${who} form the next SCC.` : `Node ${who} forms a singleton SCC.`} Its outgoing edges lead only to ${ends.length > 1 ? "nodes already assigned to earlier components" : "a node already assigned to an earlier component"}.`, `${more ? `Solmut ${who} muodostavat seuraavan komponentin.` : `Solmu ${who} on yksinään komponentti.`} ${two ? "Siitä lähtee kaaria" : "Siitä lähtee kaari"} ${ends.length > 1 ? "solmuihin" : "solmuun"} ${list(ends.map(name))}, mutta ${ends.length > 1 ? "niissä" : "siinä"} on jo käyty.`);
       }
-      return turning ? t("The list now contains the component of every node. For this, each of the two searches has looked at every edge only once.", "Verkossa on neljä vahvasti yhtenäistä komponenttia. Kumpikin haku käy läpi jokaisen kaaren vain kerran.") : t("This result is wrong: the graph has four strongly connected components.", "Tulos on väärä, koska verkossa on neljä vahvasti yhtenäistä komponenttia.");
+      return turning ? t("Every node now has its component ID. Across both passes, each edge was inspected only once per pass.", "Verkossa on neljä vahvasti yhtenäistä komponenttia. Kumpikin haku käy läpi jokaisen kaaren vain kerran.") : t("This output is incorrect: the graph actually has four strongly connected components.", "Tulos on väärä, koska verkossa on neljä vahvasti yhtenäistä komponenttia.");
     }
 
     /* 300 nodes. An edge is a thin line with a thick end, and the list is a row of 300 small bars. Some of the edges go in
@@ -1610,7 +1610,7 @@ def components(graph):
     }
     function drawMany(f, instant) {
       if (f.p === "turn" && !instant) stop = during(1.5, (u) => paintMany(f, u)); else paintMany(f, 1, instant);
-      show([["nodes", N], ["edges", net.edges.length], ["components", f.back ? f.count : "–"], ["largest one", f.back ? f.most : "–"]]);
+      show([["nodes", N], ["edges", net.edges.length], ["components", f.back ? f.count : "–"], ["largest SCC", f.back ? f.most : "–"]]);
       ui.setCaption(sayMany(f));
     }
     function paintMany(f, u, instant) {
@@ -1651,14 +1651,14 @@ def components(graph):
       replay(player, many ? runMany() : run());
     }
     const T = tools(ui);
-    T.toggle(t("Edges", "Kaaret"), [["yes", t("turned round", "käännetty")], ["no", t("not turned round", "ei käännetty")]], "yes", (v) => {
+    T.toggle(t("Edges", "Kaaret"), [["yes", t("reversed", "käännetty")], ["no", t("unreversed", "ei käännetty")]], "yes", (v) => {
       turning = v === "yes";
       program.show(v);
       const F = many ? runMany() : run(), at = F.findIndex((f) => f.p === "turn");
       swap(player, F, reduced.matches ? F.length - 1 : at);
       if (!reduced.matches) player.play();
     });
-    const fresh = T.button("Another graph", () => { if (!many) return; seed += 7; net = null; replay(player, runMany()); });
+    const fresh = T.button("New graph", () => { if (!many) return; seed += 7; net = null; replay(player, runMany()); });
     fresh.hidden = true;
     player = film(fig, run(), 760, draw, (f) => (many ? sayMany : say)(f));
     inPython(() => draw(player.frames[player.i], true));
@@ -1694,7 +1694,7 @@ def components(graph):
     const small = narrow(fig), W = small ? 420 : 640, H = small ? 460 : 400, TALL = small ? 20 : 21, GAP = 8, DOT = 5, wide = (s) => Math.round((small ? 6.9 : 7.5) * s.length + (small ? 10 : 12));
     const PLACES = small ? [[339, 35], [85, 377], [81, 211], [325, 419], [83, 80], [160, 67], [270, 436], [228, 175], [177, 382], [334, 298], [223, 369], [284, 316], [231, 333], [169, 192], [313, 159], [258, 48], [170, 352], [80, 340]]
       : [[160, 206], [88, 369], [153, 58], [248, 76], [526, 206], [104, 197], [567, 87], [66, 39], [258, 343], [549, 333], [190, 240], [383, 316], [346, 78], [325, 324], [134, 225], [409, 98], [483, 330], [491, 84]];
-    const ui = frame(fig, { title: "Names that don't cover each other", tabs: [["map", "The map"], ["graph", "The graph"]], tab: "map", onTab: (v) => { view = v; open(); } });
+    const ui = frame(fig, { title: "Map labelling as 2-SAT", tabs: [["map", "Map"], ["graph", "Implication graph"]], tab: "map", onTab: (v) => { view = v; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
 
     // The land lies below everything else, and the signs above it. They are elements of the page, so that they can turn in space.
@@ -1746,11 +1746,11 @@ def components(graph):
         L.push({ k: `a${run}-${i}`, t: "line", x: p.x + (9 * (qx - p.x)) / l1, y: p.y + (9 * (qy - p.y)) / l1, x2: q.x - (11 * (q.x - qx)) / l2, y2: q.y - (11 * (q.y - qy)) / l2, q: [qx, qy], head: 10, c: `${bad2 ? "is-bad" : "is-cur"} is-bold is-flow`, start: [p.x, p.y], time: 0.4, ease: "io", g: 0.2 });
       });
       towns.forEach((p, v) => L.push({ k: `d${v}`, t: "dot", x: p.x, y: p.y, r: 4.6, c: `is-f ${red.has(v) ? "is-bad" : marked.has(v) ? (no ? "is-bad" : "is-cur") : "is-town"}`, g: marked.has(v) ? 0.25 : 0, z: 0.3 }));
-      towns.forEach((p, v) => { const [l, r] = box(v, p.side); L.push({ k: `s${v}`, t: "cell", x: (l + r) / 2, y: p.y, w: r - l, h: TALL, c: "is-pick is-bare", g: 0, z: 0, say: `${p.name}, name on the ${p.side ? "right" : "left"}${red.has(v) ? ", overlaps" : ""}` }); });
+      towns.forEach((p, v) => { const [l, r] = box(v, p.side); L.push({ k: `s${v}`, t: "cell", x: (l + r) / 2, y: p.y, w: r - l, h: TALL, c: "is-pick is-bare", g: 0, z: 0, say: `${p.name}, label on the ${p.side ? "right" : "left"}${red.has(v) ? ", overlaps" : ""}` }); });
       towns.forEach((p, v) => L.push({ k: `v${v}`, t: "dot", x: p.x, y: p.y, r: 12, c: "is-grab is-bare", g: 0, z: 0, say: `village ${p.name}, ${Math.round(p.x)}, ${Math.round(p.y)}` }));
       board.draw(L, instant);
       const left = towns.filter((p) => !p.side).length;
-      show([["names", towns.length], ["overlaps", bad.length, bad.length ? "is-bad" : "is-ok"], ["on the left", left], ["on the right", towns.length - left], ["turned over", turnedOver ?? "–"]]);
+      show([["labels", towns.length], ["overlaps", bad.length, bad.length ? "is-bad" : "is-ok"], ["left", left], ["right", towns.length - left], ["flipped", turnedOver ?? "–"]]);
       return bad;
     }
 
@@ -1803,7 +1803,7 @@ def components(graph):
       first = v;
       no = true;
       draw(false);
-      ui.setCaption(`There's no solution any more. A path leads from “${towns[v].name} on the ${sideName(towns[v].side)}” to “${towns[v].name} on the ${sideName(1 - towns[v].side)}” and back again, which rules out **both sides**.`);
+      ui.setCaption(`No valid placement remains: implication paths link “${towns[v].name} on the ${sideName(towns[v].side)}” to “${towns[v].name} on the ${sideName(1 - towns[v].side)}” and back, ruling out **both sides**.`);
     }
     // The reader has clicked a name. It goes to its other side, and the path shows what this forces.
     async function force(v) {
@@ -1814,7 +1814,7 @@ def components(graph):
         const from = new Map([[start, -1]]);
         for (const c of from.keys()) for (const u of next[c]) if (!from.has(u)) from.set(u, c);
         const back = (c) => { const up = from.get(c); return up < 0 ? [] : [...(up < n ? back(up) : []), [up % n, c % n]]; }, steps = [...from.keys()].filter((c) => c >= n).map((c) => [c - n, back(c)]);
-        turn(steps, () => { draw(false); const others = steps.slice(1).map((q) => q[0]); ui.setCaption(others.length ? `${name1} is on the ${goal} now. This has forced ${plural(others.length, "other name")} to turn over: ${naming(others)}.` : `${name1} is on the ${goal} now, and none of the other names had to turn over.`); });
+        turn(steps, () => { draw(false); const others = steps.slice(1).map((q) => q[0]); ui.setCaption(others.length ? `Placing ${name1} on the ${goal} forces ${plural(others.length, "other label")} to flip: ${naming(others)}.` : `Placing ${name1} on the ${goal} requires no other labels to flip.`); });
         return;
       }
       // The path comes back to the name, but to its other side. Everything on it turns over, and then back again.
@@ -1832,7 +1832,7 @@ def components(graph):
       marked = new Set(path);
       no = true;
       draw(false);
-      ui.setCaption(`${name1} can't be on the ${goal}. By way of ${naming([...new Set(path.slice(1, -1))])}, this choice would force the name to be on the ${sideName(before[v])}.`);
+      ui.setCaption(`${name1} cannot sit on the ${goal}: via ${naming([...new Set(path.slice(1, -1))])}, that choice forces ${name1} back onto the ${sideName(before[v])}.`);
       if (!calm()) { await wait(1.3); if (own !== run) return; }
       before.forEach((s, u) => flip(u, s));
       draw(false);
@@ -1846,9 +1846,9 @@ def components(graph):
       more.disabled = false;
       PLACES.forEach(([x, y], i) => plant(TREES[i], x, y));
       draw(true);
-      ui.setCaption("All of the names are on the right side of their villages, with some of them covering each other.");
+      ui.setCaption("Initially every label sits to the right of its village, causing several overlaps.");
     }
-    const solved = (turned) => (turned.length ? `${plural(turned.length, "name has", "names have")} turned over, and none of them overlap any more. A click moves a name to its other side, which can force others to do the same.` : "None of the names overlap, and everything can stay as it is.");
+    const solved = (turned) => (turned.length ? `Flipped ${plural(turned.length, "label")}, resolving all overlaps. Click any label to force it to the opposite side and watch implications propagate.` : "No labels overlap, so the placement is already valid.");
     function choose() { settle(solved); }
     const point = (c) => { if (player.i < 2) player.go(4); node = c; drawChoices(player.frames[player.i], false); };
     board.pick((key) => { const v = +key.slice(1); if (view === "map") force(v); else { player.pause(); point(v === node ? -1 : v); } });
@@ -1862,12 +1862,12 @@ def components(graph):
       p.y = Math.max(TALL / 2 + 3, Math.min(H - TALL / 2 - 3, y + held[1]));
       move(p);
       const bad = draw(true);
-      if (phase === "end") settle((turned) => (turned.length ? `${plural(turned.length, "name has", "names have")} turned over, and none of them overlap any more.` : "None of the names had to turn over."));
-      else ui.setCaption(bad.length ? `${plural(bad.length, "pair")} of names overlap${bad.length === 1 ? "s" : ""} here.` : "None of the names overlap here.");
+      if (phase === "end") settle((turned) => (turned.length ? `Flipped ${plural(turned.length, "label")} to eliminate all overlaps.` : "No labels needed to flip."));
+      else ui.setCaption(bad.length ? `${plural(bad.length, "pair")} of labels overlap${bad.length === 1 ? "s" : ""} here.` : "No overlaps at this position.");
     });
     const T = tools(ui);
-    T.button("Choose the sides", choose);
-    const more = T.button("Add a village", (b) => {
+    T.button("Solve placements", choose);
+    const more = T.button("Add village", (b) => {
       const name1 = TREES[towns.length], n = wide(name1), rand = rng(100 + seed++);
       let best = null, most = -1;
       for (let i = 0; i < 60 && !(best && i > 14); i++) { const x = n + 14 + (W - 2 * n - 28) * rand(), y = 16 + (H - 32) * rand(), d = Math.min(...towns.map((p) => Math.hypot(p.x - x, 1.6 * (p.y - y)))); if (!land.wet(x, y) && d > most) { most = d; best = [Math.round(x), Math.round(y)]; } }
@@ -1875,9 +1875,9 @@ def components(graph):
       const messy = pairs().length > 0, p = plant(name1, ...best);
       if (!calm()) p.signs[1].animate([{ transform: "translateY(-26px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2,.7,.3,1)" });
       b.disabled = towns.length === TREES.length;
-      settle((turned) => `The new village is called ${name1}. ${turned.length ? `${plural(turned.length, "name has", "names have")} turned over${messy ? ", and none of them overlap any more" : " to make room for it"}.` : "None of the names had to turn over."}`);
+      settle((turned) => `Added ${name1}. ${turned.length ? `Flipped ${plural(turned.length, "label")}${messy ? ", resolving all overlaps" : " to accommodate it"}.` : "No existing labels needed to flip."}`);
     });
-    T.button("Again", () => reset());
+    T.button("Reset", () => reset());
 
     /* The graph of the nine villages in the chapter. A row of the map stands above the part of the graph that belongs to it:
        `Maple*` is the name on the left side, and `*Maple` the one on the right side. */
@@ -1909,16 +1909,16 @@ def components(graph):
       }
       board.draw(L, instant);
       show([["nodes", 18], ["edges", rules.length], ["components", f.p === "parts" || late ? PART.count : "–"]]);
-      ui.setCaption(bad ? `A path leads from ${word(node)} to ${word(node ^ 1)}: ${bad.map(word).join(" → ")}. This means that ${NINE[node >> 1][0]} **can't be on the ${sideName(node % 2)}**.`
-        : reach ? `${word(node)} forces ${reach.some((d) => d > 0) ? list(range(18).filter((c) => reach[c] > 0).map(word)) : "nothing else"}. Since there's no path to ${word(node ^ 1)}, this side is possible.`
+      ui.setCaption(bad ? `An implication path runs from ${word(node)} to ${word(node ^ 1)}: ${bad.map(word).join(" → ")}, so ${NINE[node >> 1][0]} **cannot sit on the ${sideName(node % 2)}**.`
+        : reach ? `Choosing ${word(node)} implies ${reach.some((d) => d > 0) ? list(range(18).filter((c) => reach[c] > 0).map(word)) : "no other placements"}. Because no path reaches ${word(node ^ 1)}, this side is feasible.`
         : STORY.find((q) => q.p === f.p).cap);
     }
     const STORY = [
-      { p: "map", hold: 1.3, cap: "This is the map from the text, with all of the names on the right side. The star is the village: *Maple is on the right side of its village, and Maple* on the left side." },
-      { p: "nodes", hold: 1, cap: "Every village gets two nodes, one for each side of its name." },
-      { p: "edges", hold: 1.6, cap: "*Maple and Alder* would cover each other. Therefore, *Maple forces *Alder, and Alder* forces Maple*. Every such pair gives us two edges." },
-      { p: "parts", hold: 1.7, cap: "The nodes are now in the order of their components. The small numbers come from the function `components`, and no edge ever leads to a smaller number." },
-      { p: "choice", hold: 1, cap: "For every village, the program chooses the side whose **component comes later**. In this case, these are the two columns on the right, and no edge leads out of them." },
+      { p: "map", hold: 1.3, cap: "The nine-village map from the text, with every label initially on the right. The asterisk marks the village: *Maple places the label right of Maple, and Maple* places it left." },
+      { p: "nodes", hold: 1, cap: "Each village splits into two literal nodes—one for placing its label left, one for placing it right." },
+      { p: "edges", hold: 1.6, cap: "Because *Maple and Alder* overlap, choosing *Maple forces *Alder, and choosing Alder* forces Maple*. Each conflicting pair adds two contrapositive implication edges." },
+      { p: "parts", hold: 1.7, cap: "The implication graph is now laid out in topological order of its strongly connected components, numbered by `components`; no edge ever points to a smaller component." },
+      { p: "choice", hold: 1, cap: "For each village, we pick the side whose **component appears later** in topological order—here the two rightmost columns, from which no edge escapes." },
     ];
     function open() {
       stopAll();

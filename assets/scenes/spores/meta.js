@@ -1,13 +1,13 @@
 (window.TiraScenes ||= []).push({
   id: "spores", opens: true,
   title: "Light in a net of mushrooms",
-  alt: "A forest floor at night, with 260 mushrooms and 900 thin strands between them. Six of the mushrooms are large and have very many strands. At first, only one small mushroom on the left glows. In the second step, light runs along the strands from every mushroom that has just begun to glow. The strands to mushrooms that already glow turn red, and at the end, all mushrooms glow after 1,800 looks along an edge. In the third step, the dark mushrooms search for a glowing neighbour along their own strands, one after the other, and this takes 3,373 looks. In the fourth step, there are two rounds of the first kind and then four of the second kind, with only 550 looks. In the last step, the search begins at a mushroom that you click on.",
+  alt: "A forest floor at night covered with 260 mushrooms linked by 900 thin strands, six of them large hubs with dense webs of connections. Initially only one small mushroom on the left glows. In the second step, light pushes outward along every strand leaving the newly lit frontier; strands hitting already-lit mushrooms flash red, lighting the whole network after 1,800 edge checks. In the third step, unvisited dark mushrooms pull instead, scanning their own strands in turn for a glowing neighbour, which costs 3,373 edge checks. In the fourth step, two push rounds followed by four pull rounds illuminate every mushroom in just 550 edge checks. In the final step, clicking any mushroom starts the search from there.",
   steps: [
-    { say: "The mushrooms are nodes, and the strands between them are the edges of a network. A few nodes have very many neighbours. How does the first light reach all others?", hold: 7.5 },
-    { say: "With push, every node of the frontier looks along all of its edges. After two rounds, most of them lead to nodes that already have their light, which is shown in red.", hold: 11 },
-    { say: "With pull, the dark nodes look for a neighbour in the frontier. At the beginning, hardly any of them has one, so they search their whole lists for nothing.", hold: 14 },
-    { say: "We therefore push for two rounds and then change to pull. By this time, most dark nodes do have a neighbour in the frontier, and they stop at the first one.", hold: 10 },
-    { say: "Click on a mushroom to start the search there. How many edges do we save by changing the direction?", hold: 40 },
+    { say: "Each mushroom is a node and the strands are edges, with a few giant hubs linked to almost everywhere. How cheaply can light reach the whole network?", hold: 7.5 },
+    { say: "In a push step, every frontier node checks all of its outgoing edges. Two rounds in, most edges hit mushrooms already lit — shown here in red.", hold: 11 },
+    { say: "In a pull step, each dark node scans its neighbours for one in the frontier. Early on, almost none exist, so dark nodes inspect their whole adjacency lists in vain.", hold: 14 },
+    { say: "The hybrid cure: push for two rounds, then switch to pull. By then nearly every dark node touches the frontier and stops at the very first hit.", hold: 10 },
+    { say: "Click any mushroom to start the search there. How many edge checks does switching direction save?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.52, 670),
 });

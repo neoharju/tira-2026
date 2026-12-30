@@ -1,6 +1,6 @@
 (window.TiraScenes ||= []).push({
   id: "river", title: "A flow graph is a river",
-  alt: "A landscape with five lakes at night, seen from above. Lake 0 lies highest, on the left, and lake 4 on the right opens into the sea. Six river beds join the lakes. A bed is as wide as the capacity of its edge, and its banks have one step for each unit. First all beds are dry. Then 4 units of water run from 0 over 1 and 2 to 4. After that, 3 units run from 0 to 2, and 1 sends 3 of its units over 3 instead of 2. At the end a green line crosses the two rivers that are full to the brim, from 1 to 3 and from 2 to 4.",
+  alt: "An aerial night view of five lakes linked by six riverbeds. Lake 0 sits highest on the left, while lake 4 on the right opens onto the sea. Each riverbed's width matches its edge capacity, with one terraced step along its banks per unit. All beds begin dry. First, 4 units of water flow from 0 via 1 and 2 to 4. Next, 3 units flow directly from 0 to 2, forcing 1 to reroute 3 of its own units via 3 instead of 2. Finally, a green line slices across the two channels filled to capacity: 1 to 3 and 2 to 4.",
   tall: (w) => (w < 560 ? w * 1.58 : Math.min(w * 0.52, 660)),
   fi: {
     title: "Virtausverkko on joki",
@@ -14,10 +14,10 @@
     ],
   },
   steps: [
-    { say: "Water wants to get from lake 0 down to the sea at 4. Every bed is as wide as its **capacity**, with one step on its banks for each unit. For now, all of them are dry.", hold: 6 },
-    { say: "We open the way over 1 and 2. Only 4 units get through, since the bed from 2 to the sea is so narrow. It's full to the brim now.", hold: 9 },
-    { say: "Now 3 units run from 0 straight to 2. Behind 2 there's no room for them, and 1 has to send 3 of its own units over 3 instead. Watch the river from 1 to 2 shrink.", hold: 10 },
-    { say: "7 units reach the sea, and that's the **maximum flow**. The green line crosses only two rivers. Since both of them are full, nothing more can get across. This is a **minimum cut**.", hold: 8 },
-    { say: "Click on a bed to make it wider. The water finds its new way, and the green line moves with it.", hold: 8 },
+    { say: "Water wants to reach the sea at 4 from lake 0. Each bed's width is its **capacity** (one step per unit), and all start dry.", hold: 6 },
+    { say: "We send flow via 1 and 2. Only 4 units fit, bottlenecked by the narrow channel from 2 to the sea, which is now brimming.", hold: 9 },
+    { say: "Next, 3 units head straight from 0 to 2. With no room beyond 2, lake 1 reroutes 3 of its own units via 3 instead — watch the river from 1 to 2 narrow.", hold: 10 },
+    { say: "Seven units reach the sea: that's the **maximum flow**. The green line crosses just two rivers, both full to the brim, proving no more can pass — a **minimum cut**.", hold: 8 },
+    { say: "Click any riverbed to widen it. The flow reroutes automatically, and the green cut shifts with it.", hold: 8 },
   ],
 });

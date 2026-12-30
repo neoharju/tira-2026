@@ -24,7 +24,7 @@
     for (let u = 0; u < N; u++) offset.push(offset[u] + ARCS.filter((a) => a[0] === u).length);
     const free = offset.slice();
     for (const [u] of ARCS) place.push(free[u]++);
-    const ui = frame(fig, { title: "From a list of arcs to three arrays" });
+    const ui = frame(fig, { title: "Building a compressed sparse row (CSR) graph" });
     const board = new Board(ui, W, H, { min: 660 });
     let chosen = 2;
     const F = [{ p: "start", hold: 2.6 }, ...ARCS.map((_, i) => ({ p: "count", i, hold: i ? 0.7 : 2 })), { p: "sum", hold: 3.2 }, ...ARCS.map((_, i) => ({ p: "place", i, hold: i < 2 ? 2.4 : 1 })), { p: "read" }];
@@ -72,12 +72,12 @@
       ui.setCaption(say(f));
     }
     function say(f) {
-      const now = ARCS[f.i || 0], a = offset[chosen], b = offset[chosen + 1], more = "You can click on another node to see its arcs.";
-      if (f.p === "start") return "The arcs are given in an arbitrary order. We want the arcs of a node to be neighbours, and the first step is to count how many of them every node has.";
-      if (f.p === "count") return f.i ? "The other arcs are counted in the same way." : `This arc starts at node ${now[0]} and adds 1 to \`offset[${now[0] + 1}]\`. All of the counts are one place to the right of their nodes.`;
-      if (f.p === "sum") return "The prefix sum turns the counts into positions. From now on, the arcs of node `u` begin at `offset[u]`, and every node has its own range in `target` and `weight`.";
-      if (f.p === "place") return f.i ? "The other arcs are stored at the next free position of their start nodes, one after the other." : `We go through the arcs once more. This one starts at node ${now[0]}, whose next free position is ${place[0]}. We store it there and add 1 to \`next[${now[0]}]\`.`;
-      return b - a > 1 ? `The arcs of node ${chosen} occupy the indices from \`offset[${chosen}]\` = ${a} to \`offset[${chosen + 1}] - 1\` = ${b - 1}. ${more}` : `Node ${chosen} has a single arc at index \`offset[${chosen}]\` = ${a}, since the next range begins at \`offset[${chosen + 1}]\` = ${b}. ${more}`;
+      const now = ARCS[f.i || 0], a = offset[chosen], b = offset[chosen + 1], more = "Click any vertex to inspect its slice.";
+      if (f.p === "start") return "Edges arrive in arbitrary order. To pack each vertex's outgoing edges contiguously, we first count out-degrees.";
+      if (f.p === "count") return f.i ? "Remaining edges increment their source vertex's shifted degree count." : `Edge (${now[0]} → ${now[1]}) increments \`offset[${now[0] + 1}]\`; counts are stored shifted one slot right.`;
+      if (f.p === "sum") return "An exclusive prefix sum turns degree counts into start indices: vertex `u`'s adjacency slice now begins at `offset[u]` in `target` and `weight`.";
+      if (f.p === "place") return f.i ? "Each remaining edge writes into its source vertex's next cursor slot." : `In a second pass, edge (${now[0]} → ${now[1]}) writes to \`next[${now[0]}]\` = ${place[0]} and advances the cursor.`;
+      return b - a > 1 ? `Vertex ${chosen}'s outgoing edges sit contiguously at indices \`offset[${chosen}]\` = ${a} through \`offset[${chosen + 1}] - 1\` = ${b - 1}. ${more}` : `Vertex ${chosen} has a single outgoing edge at index \`offset[${chosen}]\` = ${a} (next slice starts at \`offset[${chosen + 1}]\` = ${b}). ${more}`;
     }
     const player = new Player(fig, { frames: F, interval: 900, say: (f) => say(f), apply: (f, i, instant) => draw(f, instant) });
     board.pick((key) => { if (!/^n\d$/.test(key)) return; chosen = +key.slice(1); player.pause(); player.touched = true; if (player.i === F.length - 1) draw(F[F.length - 1], false); else player.go(F.length - 1, false); });
@@ -90,7 +90,7 @@
     // The keys of the heap stand on an axis at their distance, so the smallest one is always the leftmost.
     const P = [[56, 126], [272, 46], [272, 206], [490, 126], [702, 46], [810, 160]], BELOW = [1, 0, 1, 1, 0, 1], ARCS = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 1], [2, 3], [3, 4], [4, 5]], length = [4, 1, 1, 6, 2, 5, 3, 2];
     const N = P.length, R = 19, W = 868, H = 396, AX = 58, AW = 770, AY = 334;
-    const ui = frame(fig, { title: "Dijkstra's algorithm with old keys" });
+    const ui = frame(fig, { title: "Dijkstra's algorithm with lazy heap deletion" });
     const board = new Board(ui, W, H, { min: 660 });
     const show = facts(ui.stage);
     let F = [], top = 10;
@@ -125,11 +125,11 @@
         L.push({ k: `w${e}`, t: "cell", x: g.mid[0], y: g.mid[1], w: 27, h: 21, r: 6, s: String(length[e]), f: 13, c: `is-pick${q ? (q.good ? " is-cur" : " is-bad") : ""}`, g: 0, z: 0.2, say: `the arc from ${u} to ${v} has length ${length[e]}` });
       });
       // The axis with the heap, and the keys that came out of it.
-      L.push({ k: "ax", t: "line", x: AX - 24, y: AY, x2: W - 14, y2: AY, c: "is-axis" }, { k: "axn", t: "text", x: W - 14, y: AY + 17, a: "end", s: "distance", f: 12 }, { k: "hn", t: "text", x: 8, y: AY - 84, a: "start", s: "keys in the heap", c: "is-strong", f: 13 });
+      L.push({ k: "ax", t: "line", x: AX - 24, y: AY, x2: W - 14, y2: AY, c: "is-axis" }, { k: "axn", t: "text", x: W - 14, y: AY + 17, a: "end", s: "distance", f: 12 }, { k: "hn", t: "text", x: 8, y: AY - 84, a: "start", s: "priority-queue entries", c: "is-strong", f: 13 });
       const step = top > 20 ? 5 : top > 12 ? 2 : 1;
       for (let d = 0; d <= top; d += step) if (X(d) < W - 90) L.push({ k: `ax${d}`, t: "text", x: X(d), y: AY + 14, s: String(d), c: "is-tick" });
       if (now) L.push({ k: "front", t: "line", x: X(now.d), y: AY - 70, x2: X(now.d), y2: AY, c: `${f.p === "skip" ? "is-bad" : "is-ok"} is-dash`, g: 0.1 });
-      L.push({ k: "on", t: "text", x: 8, y: H - 18, a: "start", s: "settled", c: "is-strong", f: 13 }, { k: "sn", t: "text", x: 470, y: H - 18, a: "start", s: "old, skipped", c: "is-strong", f: 13 });
+      L.push({ k: "on", t: "text", x: 8, y: H - 18, a: "start", s: "settled", c: "is-strong", f: 13 }, { k: "sn", t: "text", x: 470, y: H - 18, a: "start", s: "stale (skipped)", c: "is-strong", f: 13 });
       const level = {};
       const dot = (k, x, y, c, more) => L.push({ k: `key${k.id}`, t: "dot", x, y, r: 13, s: String(k.v), f: 13, c, ...more });
       [...f.heap].sort((a, b) => a.d - b.d || a.v - b.v).forEach((k) => { const h = (level[k.d] = (level[k.d] || 0) + 1) - 1; dot(k, X(k.d), AY - 17 - 28 * h, k.old ? "is-bad is-ghost" : "is-cur is-f", { start: P[k.from], g: k.old ? 0 : 0.2, z: 0.5, time: 0.55, ease: "io" }); });
@@ -143,7 +143,7 @@
       board.draw(L, instant);
       board.follow(now ? P[now.v][0] : f.p === "end" ? 560 : 0, instant);
       const old = f.heap.filter((k) => k.old).length;
-      show([["keys pushed", f.pushed], ["in the heap", f.heap.length], ["old keys among them", old, old ? "is-bad" : ""]]);
+      show([["heap pushes", f.pushed], ["heap size", f.heap.length], ["stale entries", old, old ? "is-bad" : ""]]);
       ui.setCaption(f.cap);
     }
     // The captions of a run. Only the first step of its kind gets a long one.
@@ -151,17 +151,17 @@
       const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what), and = (q) => (q.length > 1 ? `Nodes ${q.map((e) => e.v).join(" and ")} are` : `Node ${q[0].v} is`);
       for (const f of F) {
         const v = f.key && f.key.v;
-        if (f.p === "start") f.cap = "The number next to a node is the shortest distance from node 0 that we've found so far. At first, the heap only contains the key of node 0 itself.";
+        if (f.p === "start") f.cap = "Labels show tentative shortest distances from source 0. Initially, the min-heap holds only `(0, node 0)`. Click any edge weight to alter it.";
         else if (f.p === "pop") {
           const tie = f.heap.find((q) => q.d === f.key.d && q.v > v);
-          f.cap = first("pop") ? `We take out the only key. The distance of node ${v} is final, and the node is now **settled**.` : first("reason") ? `Node ${v} has the smallest key. Any other way to this node would lead through a larger key, which means that its distance is final as well.` : `Node ${v} has the smallest key and is settled.${tie ? ` Node ${tie.v} has the same distance, but the smaller node comes first.` : ""}`;
-        } else if (f.p === "skip") f.cap = first("skip") ? `This is the old key of node ${v}. Since we've already settled this node with a shorter distance, the key is simply **skipped**.` : `This key of node ${v} is old as well and is skipped.`;
+          f.cap = first("pop") ? `Popping the sole entry settles source node ${v} at distance 0.` : first("reason") ? `Node ${v} has the minimum tentative distance. Because edge weights are non-negative, no unvisited path can improve it, so node ${v} is **settled**.` : `Node ${v} is popped and settled.${tie ? ` Node ${tie.v} ties in distance, broken by smaller vertex ID.` : ""}`;
+        } else if (f.p === "skip") f.cap = first("skip") ? `Stale entry for node ${v}: its distance was already finalised via a shorter path, so we simply **discard** it.` : `Another stale heap entry for node ${v} — discarded on pop.`;
         else if (f.p === "relax") {
           const good = f.tries.filter((q) => q.good), late = good.filter((q) => q.was < Infinity), fresh = good.filter((q) => q.was === Infinity);
-          if (!good.length) f.cap = `The arcs of node ${v} don't lead to a shorter way, and no key is pushed.`;
-          else if (late.length) f.cap = first("late") ? `The way to node ${late[0].v} becomes shorter if it goes through node ${v}. We push a second key for node ${late[0].v} and **leave the old one in the heap**.` : `The way to node ${late[0].v} becomes shorter as well. Its old key also stays in the heap.`;
-          else f.cap = first("relax") ? `We relax the arcs of node ${v}. ${and(fresh)} reached for the first time, and ${fresh.length > 1 ? "their keys go" : "its key goes"} into the heap.` : `${and(fresh)} reached for the first time.`;
-        } else f.cap = `The heap is empty, and all of the distances are final. ${f.gone.length ? `Of the ${f.pushed} keys that we pushed, ${f.gone.length} ${f.gone.length > 1 ? "were" : "was"} old.` : "This time, there were no old keys at all."}`;
+          if (!good.length) f.cap = `Outgoing edges from node ${v} yield no shorter paths, so nothing is pushed.`;
+          else if (late.length) f.cap = first("late") ? `Relaxing through node ${v} improves node ${late[0].v}'s distance. Rather than running decrease-key, we push a fresh entry and **leave the stale one in the heap**.` : `Node ${late[0].v}'s distance improves too, pushing a fresh entry while leaving its stale entry behind.`;
+          else f.cap = first("relax") ? `Relaxing outgoing edges from node ${v}: ${and(fresh)} discovered for the first time and pushed to the heap.` : `${and(fresh)} discovered and pushed to the heap.`;
+        } else f.cap = `Heap empty; all shortest distances are final. ${f.gone.length ? `Of ${f.pushed} pushes, ${f.gone.length} ${f.gone.length > 1 ? "were" : "was"} stale and skipped lazily.` : "Zero stale entries occurred in this run."}`;
       }
     }
     F = run();
@@ -175,7 +175,7 @@
   register("dary-heap", (fig) => {
     // The same keys in two heaps, and the same operation on one clock. A step is one level.
     const KEYS = [12, 58, 57, 42, 40, 55, 2, 16, 43, 45, 25, 3, 44, 21, 17, 10, 20, 4, 1, 49, 51], W = 868, H = 384, X0 = [4, 446], HW = 418;
-    const ui = frame(fig, { title: "Taking out the smallest key" });
+    const ui = frame(fig, { title: "Sift-down in binary versus d-ary heaps" });
     const board = new Board(ui, W, H, { min: 700 });
     const up = (d, i) => Math.floor((i - 1) / d);
     function make(d) {
@@ -205,7 +205,7 @@
       const L = [];
       trees.forEach((t, s) => {
         const x0 = X0[s], st = t.states[Math.min(i, t.states.length - 1)], end = i >= t.states.length - 1, levels = Math.max(0, Math.min(i - 1, t.moves)), id = `${s}-${t.d}`;
-        L.push({ k: `h${s}`, t: "text", x: x0 + 4, y: 14, a: "start", s: `${t.d} children for each key`, c: "is-strong", f: 14 });
+        L.push({ k: `h${s}`, t: "text", x: x0 + 4, y: 14, a: "start", s: `${t.d}-ary heap (${t.d} children/node)`, c: "is-strong", f: 14 });
         for (let c = 1; c < t.n; c++) { const [a, b] = t.place[up(t.d, c)], [x, y] = t.place[c], on = st.at >= 0 && up(t.d, c) === st.at && !end; L.push({ k: `l${id}-${c}`, t: "line", x: x0 + a, y: b + 12, x2: x0 + x, y2: y - 12, c: on ? "is-cur" : "", o: c === t.n - 1 && i ? 0 : on ? 1 : 0.6 }); }
         if (st.at >= 0 && !end && st.kids.length) { const [a, y] = t.place[st.kids[0]], b = t.place[st.kids[st.kids.length - 1]][0]; L.push({ k: `g${s}`, t: "area", x: x0 + a - t.w / 2 - 3, y: y - 16, w: b - a + t.w + 6, h: 32, r: 9, c: "is-cur", g: 0, z: 0, start: [x0 + t.place[st.at][0] - 16, t.place[st.at][1] - 16, 32, 32] }); }
         st.a.forEach((v, j) => {
@@ -230,15 +230,15 @@
     }
     function say(i) {
       const [a, b] = trees, last = i === steps() - 1;
-      if (!i) return `Both heaps contain the same ${KEYS.length} keys. On the right, a node has ${b.d} children rather than 2, which means that this heap has fewer levels.`;
-      if (i === 1) return "We take out the smallest key and move the last one to the top. It doesn't belong there and must now find its way down.";
-      if (last) return b.d === 4 ? "Both heaps need the same number of comparisons. But since every level must wait for the one above it, the heap with fewer levels is faster." : "The heap on the right needs more comparisons. However, 8 keys fit into a cache line, and AVX-512 can compare all of them at once.";
-      if (i > b.moves) return "On the right, the key has already found its place. On the left, it's still on the way down.";
-      return "On every level, we look for the smallest child. If this child is smaller than our key, the two change places.";
+      if (!i) return `Both heaps store the same ${KEYS.length} keys. Increasing branching factor to ${b.d} on the right makes the tree shallower.`;
+      if (i === 1) return "Extracting the minimum moves the last leaf to the root, which must now sift down to restore the heap invariant.";
+      if (last) return b.d === 4 ? "Both heaps perform the same total comparisons, yet because each level depends on the previous swap, the shallower 4-ary heap has a shorter critical path." : "An 8-ary heap performs more total comparisons, yet all 8 children fit in one cache line — letting AVX-512 find their minimum in parallel.";
+      if (i > b.moves) return "Sift-down has already completed on the shallower right heap while the binary heap is still descending.";
+      return "At each level, we find the minimum child and swap downward if it is smaller than the sifting key.";
     }
     const frames = () => range(steps(), (i) => ({ i, hold: [2.2, 1.8, 1.8][i] || 1.1 }));
     const player = new Player(fig, { frames: frames(), interval: 1500, say: (f) => say(f.i), apply: (f, i, instant) => draw(f.i, instant) });
-    tools(ui).toggle("Children on the right", [["4", "4"], ["8", "8"]], "4", (v) => { trees = [make(2), make(+v)]; player.setFrames(frames()); player.play(); });
+    tools(ui).toggle("Right branching factor", [["4", "4"], ["8", "8"]], "4", (v) => { trees = [make(2), make(+v)]; player.setFrames(frames()); player.play(); });
     draw(0, true);
     player.playWhenVisible();
   });
@@ -247,7 +247,7 @@
   register("heap8-simd", (fig) => {
     // Three rounds of "swap and take the minimum". In round r, lane j meets lane j ^ FAR[r].
     const FAR = [4, 2, 1], NAMES = ["the two halves", "the quarters", "neighbouring lanes"], W = 868, H = 388, X = (j) => 164 + 89 * j, R = [84, 158, 232, 306], YB = 362, YP = 18;
-    const ui = frame(fig, { title: "The smallest of 8 children" });
+    const ui = frame(fig, { title: "Branchless 8-way minimum with AVX-512" });
     const board = new Board(ui, W, H, { min: 700 });
     let keys = [7, 4, 9, 6, 2, 8, 5, 3], root = 14, rows = [];
     const F = [{ p: "load", hold: 1.6 }, ...FAR.flatMap((_, r) => [{ p: "swap", r, hold: r ? 1 : 1.7 }, { p: "min", r, hold: r ? 0.9 : 1.3 }]), { p: "mask", hold: 1.7 }, { p: "end" }];
@@ -258,7 +258,7 @@
       L.push({ k: "lp", t: "text", x: 112, y: YP, a: "end", s: "parent", c: "is-strong", f: 13 }, { k: "l0", t: "text", x: 112, y: R[0], a: "end", s: "8 children", c: "is-strong", f: 13 });
       for (let j = 0; j < 8; j++) L.push({ k: `pl${j}`, t: "line", x: X(3.5) + (j - 3.5) * 7, y: YP + 15, x2: X(j), y2: R[0] - 35, c: end && j === win ? "is-ok is-bold" : "", o: end && j === win ? 1 : 0.55, g: end && j === win ? 0.3 : 0 }, { k: `ix${j}`, t: "text", x: X(j), y: R[0] - 23, s: `child ${j}`, f: 11 });
       R.forEach((y, r) => L.push({ k: `rg${r}`, t: "area", x: X(0) - 44, y: y - 17, w: X(7) - X(0) + 88, h: 34, r: 9, c: r === done || (f.p === "swap" && r === f.r + 1) ? "is-cur" : "", o: r <= done + (f.p === "swap" ? 1 : 0) ? 1 : 0.5, g: 0, z: 0 }));
-      ["", "smaller of 2", "smallest of 4", "smallest of 8"].forEach((s, r) => { if (r) L.push({ k: `l${r}`, t: "text", x: 112, y: R[r], a: "end", s, c: "is-strong", f: 13, o: r <= done ? 1 : 0.45 }); });
+      ["", "min of 2", "min of 4", "min of 8"].forEach((s, r) => { if (r) L.push({ k: `l${r}`, t: "text", x: 112, y: R[r], a: "end", s, c: "is-strong", f: 13, o: r <= done ? 1 : 0.45 }); });
       // The lines of a round: the straight one is the lane itself, the other one comes from the swapped copy.
       FAR.forEach((far, r) => {
         const seen = r < done || (f.p === "swap" && r === f.r);
@@ -288,16 +288,16 @@
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (f.p === "load") return "All 8 children of a node fit into one register. But the minimum instruction compares two registers, while our keys are all in the same one.";
-      if (f.p === "swap") return ["We therefore make a copy whose halves have changed places. Every key (blue) can now be compared with the one that is 4 lanes away (orange).", "In the second round, the quarters change places.", "In the last round, neighbouring lanes change places."][f.r];
-      if (f.p === "min") return ["In every lane, the smaller of the two keys remains. The two halves of the register are now equal.", "Every lane now contains the smallest of 4 children.", "All of the lanes contain the same key now, namely the smallest of the 8 children."][f.r];
-      if (f.p === "mask") return "We know the smallest key, but not which child it belongs to. A comparison with the original register gives us a mask with a 1 in the right lane.";
-      return "`std::countr_zero` counts the zeros in front of the 1, which gives us the index of the smallest child. This child moves up, and its parent takes its place.";
+      if (f.p === "load") return "All 8 children load into a single 512-bit vector register. Because vector minimum operates lane-wise across two registers, we reduce horizontally via shuffles.";
+      if (f.p === "swap") return ["Round 1 permutes the two 4-lane halves, pairing every key (blue) with the lane 4 positions away (orange).", "Round 2 swaps adjacent 2-lane quarters.", "Round 3 swaps neighbouring odd/even lanes."][f.r];
+      if (f.p === "min") return ["Lane-wise minimum retains the smaller of each pair, making both 4-lane halves identical.", "Every lane now holds the minimum of its 4-lane group.", "All 8 lanes now broadcast the **global minimum** across all 8 children."][f.r];
+      if (f.p === "mask") return "Comparing the broadcast minimum against the original vector produces an 8-bit mask with a 1 at the winning lane.";
+      return "`std::countr_zero` extracts the winning child's index directly; if smaller than the parent, it swaps upward.";
     }
     start();
     const player = new Player(fig, { frames: F, interval: 1700, say: (f) => say(f), apply: (f, i, instant) => draw(f, instant) });
     const rand = rng(11);
-    tools(ui).button("Other keys", () => { keys = shuffle(range(60, (i) => i + 2), rand).slice(0, 8); root = Math.max(...keys) - Math.floor(rand() * 6) + 3; start(); player.setFrames(F); player.play(); });
+    tools(ui).button("Randomise keys", () => { keys = shuffle(range(60, (i) => i + 2), rand).slice(0, 8); root = Math.max(...keys) - Math.floor(rand() * 6) + 3; start(); player.setFrames(F); player.play(); });
     draw(F[0], true);
     player.playWhenVisible();
   });
@@ -306,7 +306,7 @@
   register("versioned", (fig) => {
     const N = 8, LAST = 4294967295, W = 868, H = 316, X = (j) => 206 + 88 * j, YV = 122, YD = 158, YR = 256;
     let tab = "one";
-    const ui = frame(fig, { title: "Distances with a version", tabs: [["one", "8 nodes"], ["many", "Many short queries"]], tab: "one", onTab: (t) => { tab = t; open(); } });
+    const ui = frame(fig, { title: "O(1) array reset using query version stamps", tabs: [["one", "8 nodes"], ["many", "Short-query benchmark"]], tab: "one", onTab: (t) => { tab = t; open(); } });
     const board = new Board(ui, W, H, { min: 660 });
     const show = facts(ui.stage);
     // First view: what the arrays hold, and what a search reads. Each step changes the state a little.
@@ -316,23 +316,23 @@
       const snap = (more) => out.push({ q, writes, node: node.map((e) => ({ ...e })), ...more });
       const set = (j, d, say) => { node[j] = { v: q, d }; writes++; snap({ at: j, say, hold: out.length < 3 ? 1.5 : 1 }); };
       const next = (n, say, hold) => { q = n; writes = 1; snap({ fresh: true, say, hold }); };
-      const REACH = "The query only writes to the nodes that it reaches. All of the others keep their old version.", STALE = "The next query starts at node 3. The distances of nodes that it doesn't reach stay in memory, where nobody reads them.";
-      next(1, "Every node has a distance and a **version**, namely the number of the query that wrote it. This is query 1. No version is 1 yet, so all of the distances count as ∞.", 2.4);
-      set(0, 0, "The query starts at node 0. We write the distance 0 together with the number of the query.");
+      const REACH = "The search updates only vertices it actually visits; unvisited vertices retain stale versions.", STALE = "Query 2 starts at node 3; distances from query 1 stay in memory untouched and unread.";
+      next(1, "Each vertex stores a distance and a **version** (the query ID that wrote it). At query 1, no version matches 1, so every entry reads as ∞.", 2.4);
+      set(0, 0, "Starting at node 0 writes distance 0 tagged with query ID 1.");
       set(1, 4, REACH);
       set(3, 7, REACH);
-      next(2, "Before the next query, we merely add 1 to the counter. The old distances are still there, but since their version is 1 rather than 2, they count as ∞ again.", 3);
+      next(2, "Starting query 2 merely increments the query counter: old entries (version 1 ≠ 2) immediately read as ∞ with zero array writes.", 3);
       set(3, 0, STALE);
       set(5, 2, STALE);
-      next(LAST, "Many queries later, the counter has reached the largest number that fits into 32 bits. Nodes 0 and 1 still contain the distances of query 1.", 2.4);
-      next(0, "With the next query, the counter returns to 0. This is also the version of the nodes that were never written, and their distance 0 looks like a result of this query.", 2.8);
-      next(1, "One query later, the counter is 1 again, and even the distances of the very first query look new. The answer can now be wrong, and we must prevent this.", 3);
+      next(LAST, "After billions of queries, the 32-bit version counter reaches `UINT32_MAX`; nodes 0 and 1 still hold stale data from query 1.", 2.4);
+      next(0, "One more increment wraps the counter to 0 — colliding with never-written entries and falsely treating their initial 0 distances as valid.", 2.8);
+      next(1, "On the next query, the counter wraps back to 1, resurrecting stale distances from query 1. We must clear the version array once on wrap-around.", 3);
       return out;
     })();
     function draw(f, instant) {
       const L = [], wrap = steps.indexOf(f) > 7;
-      L.push({ k: "qn", t: "text", x: 152, y: 34, a: "end", s: "number of this query", c: "is-strong", f: 13 }, { k: `q${f.q}${wrap}`, t: "cell", x: 162 + (f.q > 9 ? 80 : 33), y: 34, w: f.q > 9 ? 160 : 66, h: 40, r: 9, s: comma(f.q), f: 19, c: `${wrap ? "is-bad" : "is-cur"} is-f`, g: f.fresh ? 0.3 : 0.05, z: 0.6 });
-      for (const [k, y, s] of [["lv", YV, "version"], ["ld", YD, "distance"], ["lr", YR, "a search reads"]]) L.push({ k, t: "text", x: 152, y, a: "end", s, c: "is-strong", f: 13 });
+      L.push({ k: "qn", t: "text", x: 152, y: 34, a: "end", s: "current query ID", c: "is-strong", f: 13 }, { k: `q${f.q}${wrap}`, t: "cell", x: 162 + (f.q > 9 ? 80 : 33), y: 34, w: f.q > 9 ? 160 : 66, h: 40, r: 9, s: comma(f.q), f: 19, c: `${wrap ? "is-bad" : "is-cur"} is-f`, g: f.fresh ? 0.3 : 0.05, z: 0.6 });
+      for (const [k, y, s] of [["lv", YV, "version"], ["ld", YD, "distance"], ["lr", YR, "effective value"]]) L.push({ k, t: "text", x: 152, y, a: "end", s, c: "is-strong", f: 13 });
       f.node.forEach((e, j) => {
         const fits = e.v === f.q, bad = fits && wrap, at = f.at === j, c = bad ? "is-bad" : fits ? "is-ok" : "";
         L.push({ k: `n${j}`, t: "text", x: X(j), y: 91, s: `node ${j}`, f: 12 });
@@ -342,7 +342,7 @@
       });
       board.draw(L, instant);
       board.follow(f.at ? X(f.at) : 0, instant);
-      show([["writes to start this query", f.fresh || f.writes ? 1 : 0, "is-ok"], ["without versions", N, "is-bad"]]);
+      show([["init writes (versioned)", f.fresh || f.writes ? 1 : 0, "is-ok"], ["init writes (plain fill)", N, "is-bad"]]);
       ui.setCaption(f.say);
     }
     // Second view: the same short queries with both arrays on one clock. A step has room for 10 writes.
@@ -361,20 +361,20 @@
     function race(t, instant) {
       const L = [], st = [0, 1].map((w) => state(w, t));
       st.forEach((s, w) => {
-        L.push({ k: `h${w}`, t: "text", x: PX[w], y: 14, a: "start", s: w ? "with versions" : "write ∞ to all nodes first", c: "is-strong", f: 14 }, { k: `c${w}`, t: "text", x: PX[w] + COLS * S, y: 14, a: "end", s: plural(s.q, "query", "queries"), c: `is-num${w ? " is-ok" : ""}`, f: 16 });
+        L.push({ k: `h${w}`, t: "text", x: PX[w], y: 14, a: "start", s: w ? "with version stamps" : "reset all nodes to ∞", c: "is-strong", f: 14 }, { k: `c${w}`, t: "text", x: PX[w] + COLS * S, y: 14, a: "end", s: plural(s.q, "query", "queries"), c: `is-num${w ? " is-ok" : ""}`, f: 16 });
         s.by.forEach((p, i) => {
           const c = i % COLS, r = Math.floor(i / COLS), now = p === s.q && s.sweep < 0, wipe = s.sweep >= 0 && Math.floor(i / PER) === s.sweep;
           L.push({ k: `z${w}-${i}`, t: "cell", x: PX[w] + S * (c + 0.5), y: 40 + S * (r + 0.5) + 6, w: 17, h: 17, r: 4, c: wipe ? "is-bad is-f" : now ? "is-ok is-f" : p >= 0 ? "is-c7" : "is-slot", o: now || wipe ? 1 : p >= 0 ? 0.55 : 1, g: wipe || now ? 0.12 : 0, z: now ? 0.4 : 0.1 });
         });
       });
-      L.push({ k: "key1", t: "text", x: PX[0], y: 268, a: "start", s: "red: a node is set to ∞", c: "is-bad", f: 12 }, { k: "key2", t: "text", x: PX[1], y: 268, a: "start", s: "grey: old distances that nobody reads", f: 12 }, { k: "key3", t: "text", x: PX[1] + COLS * S, y: 268, a: "end", s: "green: this query", c: "is-ok", f: 12 });
+      L.push({ k: "key1", t: "text", x: PX[0], y: 268, a: "start", s: "red: reset to ∞", c: "is-bad", f: 12 }, { k: "key2", t: "text", x: PX[1], y: 268, a: "start", s: "grey: stale (ignored)", f: 12 }, { k: "key3", t: "text", x: PX[1] + COLS * S, y: 268, a: "end", s: "green: active query", c: "is-ok", f: 12 });
       board.draw(L, instant);
       board.follow(t < 30 ? 0 : W, instant);
-      show([["writes so far", comma(t * PER)], ["queries on the left", st[0].q], ["queries on the right", st[1].q, "is-ok"]]);
+      show([["writes so far", comma(t * PER)], ["queries (full reset)", st[0].q], ["queries (versioned)", st[1].q, "is-ok"]]);
       ui.setCaption(tell(t));
     }
-    const tell = (t) => (!t ? `Both sides answer the same short queries. Such a query only needs the distances of ${2 * PER} nodes, although there are ${COLS * ROWS} of them.` : t < STEPS ? "On the left, all of the nodes must be set to ∞ before every query. On the right, a new query only needs a new number."
-      : `With versions, we've answered **${state(1, t).q}** queries rather than ${state(0, t).q}. In this model, clearing the distances takes ten times as long as a search, as on our road network.`);
+    const tell = (t) => (!t ? `Both arrays answer identical short queries that visit only ${2 * PER} of ${COLS * ROWS} vertices.` : t < STEPS ? `Left: every query must first sweep all ${COLS * ROWS} entries back to ∞. Right: starting a query costs a single counter increment.`
+      : `Version stamping completed **${state(1, t).q}** queries versus ${state(0, t).q} with full resets — a 10× gap when clearing dominates short queries, as on road networks.`);
     const frames = () => (tab === "one" ? steps : range(STEPS + 1, (t) => ({ t, hold: t ? 0.075 : 1.2 })));
     const player = new Player(fig, { frames: steps, interval: 1700, say: (f) => f.say || tell(f.t), apply: (f, i, instant) => { if (f.say) draw(f, instant); else race(f.t, instant); } });
     function open() { player.setFrames(frames()); player.play(); }

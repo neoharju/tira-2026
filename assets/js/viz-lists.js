@@ -12,7 +12,7 @@
      The lines of the function are the rows, and the numbers of the list are the columns. Each run of a line puts one
      brick into its row. At the end, a copy of each brick falls into one long bar: 2n + 2 bricks are always there. */
   V.register("count-steps", (fig) => {
-    const ui = V.frame(fig, { title: t("Counting the steps of a function", "Montako askelta funktio suorittaa?"), split: true });
+    const ui = V.frame(fig, { title: t("Counting elementary steps of a function", "Montako askelta funktio suorittaa?"), split: true });
     const W = 840, X0 = 188, board = new Board(ui, W, 336, { min: 600 });
     const program = new Program(ui, {
       cpp: `
@@ -42,30 +42,30 @@ def count_even(numbers):
     function film() {
       const n = list.length, k = list.filter(even).length, F = [], seen = {};
       const step = (line, at, cap, hold) => { runs.push({ line, at }); F.push({ line, at, done: runs.length, cap, hold }); };
-      const more = t("The other rounds are no different: two steps for an odd number and three for an even one.", "Sama toistuu jokaisen luvun kohdalla. Parittomaan lukuun kuluu kaksi askelta ja parilliseen kolme.");
+      const more = t("Every remaining iteration follows the same pattern: two steps for an odd value, three for an even one.", "Sama toistuu jokaisen luvun kohdalla. Parittomaan lukuun kuluu kaksi askelta ja parilliseen kolme.");
       runs = [];
-      F.push({ done: 0, at: -1, hold: 3.4, cap: t("This function counts the even numbers in a list. Every time one of its lines runs, we count one **step**.", "Funktio laskee, montako parillista lukua listassa on. Aina kun jokin sen riveistä suoritetaan, laskemme yhden **askeleen**.") });
-      step("zero", -1, t("The first line runs only once, before the loop begins.", "Ensimmäinen rivi suoritetaan kerran ennen silmukkaa."), 2.2);
+      F.push({ done: 0, at: -1, hold: 3.4, cap: t("This function counts the even numbers in a list. Each time a line executes, we count one **elementary step**.", "Funktio laskee, montako parillista lukua listassa on. Aina kun jokin sen riveistä suoritetaan, laskemme yhden **askeleen**.") });
+      step("zero", -1, t("The initialisation executes once, before the loop begins.", "Ensimmäinen rivi suoritetaan kerran ennen silmukkaa."), 2.2);
       list.forEach((x, i) => {
         const fresh = !seen[even(x)] && i < 3, wait = fresh ? 2 : 0.55;
         // The first round of each kind has a text of its own.
         const cap = !fresh ? more : even(x)
-          ? i ? t(`The number ${x} is even. This time the line inside the \`if\` runs as well, giving us three steps.`, `Luku ${x} on parillinen. Nyt myös ehdon sisällä oleva rivi suoritetaan, ja kierrokseen kuluu kolme askelta.`)
-            : t(`The first number, ${x}, is even. The line inside the \`if\` therefore runs as well, giving us three steps for this round.`, `Ensimmäinen luku ${x} on parillinen. Myös ehdon sisällä oleva rivi suoritetaan, joten kierrokseen kuluu kolme askelta.`)
-          : i ? t(`The number ${x} is odd. This time the line inside the \`if\` is skipped, leaving us with two steps.`, `Luku ${x} on pariton. Nyt ehdon sisällä oleva rivi jää väliin, ja kierrokseen kuluu vain kaksi askelta.`)
-            : t(`The first number, ${x}, is odd. The line inside the \`if\` is skipped, leaving us with two steps for this round.`, `Ensimmäinen luku ${x} on pariton. Ehdon sisällä oleva rivi jää väliin, joten kierrokseen kuluu kaksi askelta.`);
+          ? i ? t(`${x} is even, so the \`if\` body executes as well — three steps for this iteration.`, `Luku ${x} on parillinen. Nyt myös ehdon sisällä oleva rivi suoritetaan, ja kierrokseen kuluu kolme askelta.`)
+            : t(`The first element, ${x}, is even, so the \`if\` body executes as well — three steps for this iteration.`, `Ensimmäinen luku ${x} on parillinen. Myös ehdon sisällä oleva rivi suoritetaan, joten kierrokseen kuluu kolme askelta.`)
+          : i ? t(`${x} is odd, so the \`if\` body is skipped — two steps for this iteration.`, `Luku ${x} on pariton. Nyt ehdon sisällä oleva rivi jää väliin, ja kierrokseen kuluu vain kaksi askelta.`)
+            : t(`The first element, ${x}, is odd, so the \`if\` body is skipped — two steps for this iteration.`, `Ensimmäinen luku ${x} on pariton. Ehdon sisällä oleva rivi jää väliin, joten kierrokseen kuluu kaksi askelta.`);
         step("for", i, cap, wait);
         step("if", i, cap, wait);
         if (even(x)) step("add", i, cap, wait);
         seen[even(x)] = true;
       });
-      step("return", n, t("After the loop, only the last line is left. It runs once, just like the first one.", "Silmukan jälkeen viimeinen rivi suoritetaan kerran."), 2.2);
+      step("return", n, t("Once the loop terminates, the `return` statement executes once.", "Silmukan jälkeen viimeinen rivi suoritetaan kerran."), 2.2);
       const all = comma(runs.length), low = 2 * n + 2, high = 3 * n + 2;
       F.push({ done: runs.length, at: n, end: true, cap: k === 0
-        ? t(`Without any even numbers, the line inside the \`if\` never runs. The function can't get by with fewer than these ${nb("2n + 2")} steps.`, `Mikään luvuista ei ole parillinen, joten ehdon sisällä olevaa riviä ei suoriteta kertaakaan. Askelia on ${nb("2n + 2 =")}\u00a0**${low}**, eikä niitä voi olla vähempää.`)
+        ? t(`With no even numbers, the \`if\` body never executes; the function cannot finish in fewer than ${nb("2n + 2")} steps.`, `Mikään luvuista ei ole parillinen, joten ehdon sisällä olevaa riviä ei suoriteta kertaakaan. Askelia on ${nb("2n + 2 =")}\u00a0**${low}**, eikä niitä voi olla vähempää.`)
         : k === n
-          ? t(`With nothing but even numbers, the line inside the \`if\` runs in every round. The function never takes more than these ${nb("3n + 2")} steps.`, `Kaikki luvut ovat parillisia, joten ehdon sisällä oleva rivi suoritetaan joka kerta. Askelia on ${nb("3n + 2 =")}\u00a0**${high}**, eikä niitä voi olla enempää.`)
-          : t(`The turquoise steps are there for every list of this length, ${nb("2n + 2")} of them. Only the green ones depend on the numbers themselves: one for each even number.`, `Yhteensä askelia on **${all}**. Turkooseja askelia on aina ${nb(`2n + 2 = ${low}`)}, ja jokainen parillinen luku tuo lisää yhden vihreän.`) });
+          ? t(`With all even numbers, the \`if\` body executes on every iteration; the function never exceeds ${nb("3n + 2")} steps.`, `Kaikki luvut ovat parillisia, joten ehdon sisällä oleva rivi suoritetaan joka kerta. Askelia on ${nb("3n + 2 =")}\u00a0**${high}**, eikä niitä voi olla enempää.`)
+          : t(`The ${nb("2n + 2")} turquoise steps occur for every input of length n; only the green steps depend on the values — one per even element.`, `Yhteensä askelia on **${all}**. Turkooseja askelia on aina ${nb(`2n + 2 = ${low}`)}, ja jokainen parillinen luku tuo lisää yhden vihreän.`) });
       return F;
     }
 
@@ -117,7 +117,7 @@ def count_even(numbers):
     }
     player = new V.Player(fig, { frames: film(), interval: 700, apply(f, i, instant) { draw(f, instant && !(player && player.soft)); } });
     const T = tools(ui);
-    kind = T.toggle(t("Numbers", "Luvut"), [["mixed", t("Some are even", "Osa parillisia")], ["even", t("All are even", "Kaikki parillisia")], ["none", t("None is even", "Ei parillisia")]], "mixed", (key) => change(KINDS[key].slice(0, list.length)));
+    kind = T.toggle(t("Numbers", "Luvut"), [["mixed", t("Mixed", "Osa parillisia")], ["even", t("All even", "Kaikki parillisia")], ["none", t("None even", "Ei parillisia")]], "mixed", (key) => change(KINDS[key].slice(0, list.length)));
     T.slider(t("Length n", "Pituus n"), { min: 1, max: 12, value: 6 }, (n) => { const key = ["mixed", "even", "none"].find((q) => list.every((x, i) => x === KINDS[q][i])) || "mixed"; change(range(n, (i) => (i < list.length ? list[i] : KINDS[key][i]))); });
     board.pick((key) => { const i = +key.slice(1); change(list.map((x, j) => (i === j ? other(x) : x))); });
     player.playWhenVisible();
@@ -142,12 +142,12 @@ def count_even(numbers):
     return nb(`${v.toLocaleString(V.lang === "fi" ? "fi-FI" : "en-US")} ${v === 1 ? t(en1, fi1) : t(en, fi)}`);
   }
   V.register("complexity", (fig) => {
-    const ui = V.frame(fig, { title: t("How long five algorithms take", "Kuinka kauan pitää odottaa?") });
+    const ui = V.frame(fig, { title: t("Running times of five complexity classes", "Kuinka kauan pitää odottaa?") });
     const board = new Board(ui, 860, 392, { min: 620 });
     const NS = range(25, (i) => [1, 2, 5][i % 3] * 10 ** (1 + Math.floor(i / 3)));                      // 10, 20, 50, 100, … 10⁹
     const CX = 116, CY = 36, CW = 300, CH = 312, LX = 508, LW = 338, LAST = 27.4;                       // the chart, the lanes, and the last power of ten on the axis of time
     const X = (n) => CX + (CW * Math.log10(n)) / 9, Y = (sec) => CY + CH - (CH * Math.log10(sec * 1e9)) / LAST;
-    const TIMES = [[1e-9, "1 ns"], [1e-6, "1 µs"], [1e-3, "1 ms"], [1, t("1 second", "sekunti")], [3600, t("1 hour", "tunti")], [YEAR, t("1 year", "vuosi")], [80 * YEAR, t("a human life", "ihmisikä")], [13.8e9 * YEAR, t("age of the universe", "universumin ikä")]];
+    const TIMES = [[1e-9, "1 ns"], [1e-6, "1 µs"], [1e-3, "1 ms"], [1, t("1 second", "sekunti")], [3600, t("1 hour", "tunti")], [YEAR, t("1 year", "vuosi")], [80 * YEAR, t("human lifetime", "ihmisikä")], [13.8e9 * YEAR, t("age of the universe", "universumin ikä")]];
     let at = NS.indexOf(1e6), run = 0, timer = 0, slider = null;
 
     const axes = [
@@ -167,7 +167,7 @@ def count_even(numbers):
       L.push({ k: "now", t: "line", x: X(n), y: CY - 10, x2: X(n), y2: CY + CH, c: "is-cur" });
       CLASSES.forEach(([, c], i) => L.push({ k: `d${i}`, t: "dot", x: X(n), y: Y(times[i]), r: 6, c: `${c} is-f`, g: 0.25, z: 0.4 }));
       L.push({ k: "n", t: "cell", x: Math.max(CX + 50, Math.min(CX + CW - 50, X(n))), y: CY - 20, w: 142, h: 26, r: 13, s: `n = ${comma(n)}`, f: 13.5, c: "is-cur is-f is-grab", g: 0.1, z: 0.5 });
-      L.push({ k: "ct", t: "text", x: LX, y: CY - 20, s: t("time since the start", "aikaa kulunut"), a: "start", f: 13 });
+      L.push({ k: "ct", t: "text", x: LX, y: CY - 20, s: t("elapsed time", "aikaa kulunut"), a: "start", f: 13 });
       L.push({ k: going ? `clock${run}` : "clock", t: "text", x: LX + LW, y: CY - 20, s: `${fixed(going ? limit : 0, 1)} s`, a: "end", f: 16, c: "is-num", ...(going ? { from: 0, time: limit } : {}) });
       CLASSES.forEach(([name, c], i) => {
         const y = CY + 20 + 64 * i, by = y + 24, sec = times[i], share = Math.min(1, limit / sec), w = LW * share;
@@ -184,11 +184,11 @@ def count_even(numbers):
     }
     function caption(n, times) {
       const N = comma(n), [, , nlog, square, cube] = times;
-      if (cube < 0.3) return t(`At n = ${N}, all five algorithms are done before you can blink. For an input this small, it doesn't matter which one we take.`, `Kun n = ${N}, kaikki viisi algoritmia ovat valmiita silmänräpäyksessä. Näin pienellä syötteellä ei ole väliä, minkä niistä valitsemme.`);
-      const real = t("The bars fill in real time, with a nanosecond for each step.", "Palkit täyttyvät oikeassa ajassa, ja jokainen askel kestää nanosekunnin.");
-      if (square < 0.3) return `${real} ${t(`At n = ${N}, only the one with n³ steps is slow enough for us to see it grow.`, `Kun n = ${N}, vain se algoritmi, joka suorittaa n³ askelta, on niin hidas, että sen ehtii nähdä. Aikaa kuluu **${howLong(cube)}**.`)}`;
-      if (square <= 10) return `${real} ${t(`With n² steps, the answer still comes while we watch. With n³ steps, it's hours or even days away.`, `Kun askelia on n², vastaus saadaan ajassa ${howLong(square)}. Kun askelia on n³, aikaa kuluu **${howLong(cube)}**.`)}`;
-      return `${real} ${t(`Up to ${nb("n log n")}, the answer comes while we watch. With n² steps, we'd have to wait for **${howLong(square)}**. With n³ steps, there's no point in waiting.`, `Kun askelia on ${nb("n log n")}, vastaus saadaan ajassa ${howLong(nlog)}. Kun askelia on n², aikaa kuluu **${howLong(square)}**, ja kun niitä on n³, **${howLong(cube)}**.`)}`;
+      if (cube < 0.3) return t(`At n = ${N}, all five complexity classes finish instantaneously. At this input size, asymptotic growth makes no practical difference.`, `Kun n = ${N}, kaikki viisi algoritmia ovat valmiita silmänräpäyksessä. Näin pienellä syötteellä ei ole väliä, minkä niistä valitsemme.`);
+      const real = t("The bars advance in real time at one nanosecond per step.", "Palkit täyttyvät oikeassa ajassa, ja jokainen askel kestää nanosekunnin.");
+      if (square < 0.3) return `${real} ${t(`At n = ${N}, only the cubic O(n³) algorithm is slow enough to observe in progress.`, `Kun n = ${N}, vain se algoritmi, joka suorittaa n³ askelta, on niin hidas, että sen ehtii nähdä. Aikaa kuluu **${howLong(cube)}**.`)}`;
+      if (square <= 10) return `${real} ${t(`An O(n²) algorithm still finishes while we watch, whereas O(n³) stretches into hours or days.`, `Kun askelia on n², vastaus saadaan ajassa ${howLong(square)}. Kun askelia on n³, aikaa kuluu **${howLong(cube)}**.`)}`;
+      return `${real} ${t(`Up through ${nb("O(n log n)")}, results arrive almost immediately. By contrast, O(n²) takes **${howLong(square)}**, and O(n³) is completely intractable.`, `Kun askelia on ${nb("n log n")}, vastaus saadaan ajassa ${howLong(nlog)}. Kun askelia on n², aikaa kuluu **${howLong(square)}**, ja kun niitä on n³, **${howLong(cube)}**.`)}`;
     }
     function race(instant) { clearTimeout(timer); run++; draw(true, instant === true); }
     function choose(i) {
@@ -200,8 +200,8 @@ def count_even(numbers):
       timer = setTimeout(race, 500);
     }
     const T = tools(ui);
-    T.button(t("Start the clock", "Käynnistä kello"), race, "is-primary");
-    slider = T.slider(t("Size of the input n", "Syötteen koko n"), { min: 0, max: NS.length - 1, value: at, format: (i) => comma(NS[i]) }, choose);
+    T.button(t("Start clock", "Käynnistä kello"), race, "is-primary");
+    slider = T.slider(t("Input size n", "Syötteen koko n"), { min: 0, max: NS.length - 1, value: at, format: (i) => comma(NS[i]) }, choose);
     board.drag((key, x) => { const e = (9 * (x - CX)) / CW, i = NS.reduce((best, n, j) => (Math.abs(Math.log10(n) - e) < Math.abs(Math.log10(NS[best]) - e) ? j : best), 0); choose(i); });
     draw(false, true);
     V.onPaper(() => { if (!run) race(true); });
@@ -213,7 +213,7 @@ def count_even(numbers):
      parts, and Karatsuba's method leaves one of the four out. Up to 16 digits the parts are cells. Then they are points,
      which know their place at each level, so they fly apart in the same way. */
   V.register("karatsuba", (fig) => {
-    const ui = V.frame(fig, { title: t("The school method and Karatsuba's method", "Neljä kertolaskua vai kolme?") });
+    const ui = V.frame(fig, { title: t("Grade-school multiplication vs Karatsuba's algorithm", "Neljä kertolaskua vai kolme?") });
     const S = 312, LX = 52, RX = 440, Y = 70, LEVELS = 7, board = new Board(ui, 800, 392, { min: 600 });
     const show = facts(ui.stage);
     const QUARTERS = { left: [0, 1, 2, 3], right: [0, 1, 3] };             // 0 1 above, 2 3 below: the products of 4 · 5, 4 · 6, 7 · 5 and 7 · 6
@@ -251,7 +251,7 @@ def count_even(numbers):
     function draw(f, instant) {
       const { k } = f, n = 2 ** k, cell = S / n, gap = [0, 8, 6, 4, 2.6][k] || 0, L = [];
       const counts = { left: 4 ** k, right: 3 ** k }, was = { left: 4 ** last, right: 3 ** last };
-      for (const [side, x0, name] of [["left", LX, t("School method", "Koulussa opittu tapa")], ["right", RX, t("Karatsuba's method", "Karatsuban menetelmä")]]) {
+      for (const [side, x0, name] of [["left", LX, t("Grade-school method", "Koulussa opittu tapa")], ["right", RX, t("Karatsuba's algorithm", "Karatsuban menetelmä")]]) {
         const many = counts[side], count = was[side] !== many;
         L.push({ k: `${side}-name`, t: "text", x: x0, y: 16, s: name, a: "start", f: 14, c: "is-strong" }, { k: `${side}-many`, t: "text", x: x0 + S, y: 16, s: plural(many, t("product", "tulo"), t("products", "tuloa")), a: "end", f: 15, c: "is-num", ...(count ? { from: was[side], time: 0.9, ease: "out" } : {}) });
         L.push({ k: `${side}-box`, t: "area", x: x0 - 5, y: Y - 5, w: S + 10, h: S + 10, r: 10 });
@@ -276,18 +276,18 @@ def count_even(numbers):
       board.draw(L, instant);
       scatter(k, instant);
       const up = "⁰¹²³⁴⁵⁶⁷"[k];
-      show([[t("digits", "numeroita"), n], [`4${up} =`, comma(4 ** k)], [`3${up} =`, comma(3 ** k)], [t("share", "osuus"), `${Math.round(100 * (3 / 4) ** k)} %`]]);
+      show([[t("digits", "numeroita"), n], [`4${up} =`, comma(4 ** k)], [`3${up} =`, comma(3 ** k)], [t("ratio", "osuus"), `${Math.round(100 * (3 / 4) ** k)} %`]]);
       board.follow(560, instant);
       ui.setCaption(f.cap);
       last = k;
     }
-    const again = t("Whenever the number of digits doubles, the school method needs **four times** as many products. For Karatsuba's method, it's only **three times** as many.", "Aina kun numeroiden määrä kaksinkertaistuu, koulussa opittu tapa tarvitsee **neljä kertaa** niin monta kertolaskua, mutta Karatsuban menetelmä vain **kolme kertaa** niin monta.");
+    const again = t("Each time the digit count doubles, grade-school multiplication requires **four times** as many sub-products, whereas Karatsuba's algorithm requires only **three times** as many.", "Aina kun numeroiden määrä kaksinkertaistuu, koulussa opittu tapa tarvitsee **neljä kertaa** niin monta kertolaskua, mutta Karatsuban menetelmä vain **kolme kertaa** niin monta.");
     const frames = [
-      { k: 0, hold: 1.7, cap: t("Each square is one product of two digits. As long as both numbers have only one digit, there's nothing to save.", "Jokainen neliö on kahden numeron tulo. Jos luvuissa on vain yksi numero, säästettävää ei ole.") },
-      { k: 1, hold: 4.4, cap: t("For 47 · 56, the school method needs four products. Karatsuba's method gets by with three: the product of the two sums replaces **both** turquoise ones.", "Laskussa 47 · 56 koulussa opittu tapa tarvitsee neljä tuloa. Karatsuban menetelmä tarvitsee kolme, koska summien tulo korvaa **molemmat** turkoosit tulot.") },
-      { k: 2, hold: 3, cap: t("With 4 digits, the halves have two digits each. We compute their three products in the same way, leaving a quarter of each of them empty as well.", "Kun numeroita on 4, puolikkaissa on kaksi numeroa. Kolme tuloa lasketaan samalla tavalla, joten jokaisesta jää taas neljäsosa tyhjäksi.") },
+      { k: 0, hold: 1.7, cap: t("Each square represents one single-digit product. With one-digit operands, there is nothing to save.", "Jokainen neliö on kahden numeron tulo. Jos luvuissa on vain yksi numero, säästettävää ei ole.") },
+      { k: 1, hold: 4.4, cap: t("For 47 · 56, grade-school multiplication computes four products. Karatsuba needs only three, because one product of sums replaces **both** turquoise cross-terms.", "Laskussa 47 · 56 koulussa opittu tapa tarvitsee neljä tuloa. Karatsuban menetelmä tarvitsee kolme, koska summien tulo korvaa **molemmat** turkoosit tulot.") },
+      { k: 2, hold: 3, cap: t("With 4 digits, each half has 2 digits; applying Karatsuba recursively leaves a quarter of each sub-problem empty as well.", "Kun numeroita on 4, puolikkaissa on kaksi numeroa. Kolme tuloa lasketaan samalla tavalla, joten jokaisesta jää taas neljäsosa tyhjäksi.") },
       { k: 3, hold: 2.2, cap: again }, { k: 4, cap: again }, { k: 5, cap: again }, { k: 6, cap: again },
-      { k: 7, cap: t(`At 128 digits, Karatsuba's method needs only **13 %** of the products. The longer the numbers get, the smaller this share becomes.`, `Kun numeroita on 128, vasemmalla on ${comma(4 ** 7)} tuloa ja oikealla ${comma(3 ** 7)}. Se on enää **13 %**, ja osuus pienenee jokaisella kaksinkertaistuksella.`) },
+      { k: 7, cap: t(`At 128 digits, Karatsuba requires just **13 %** of the grade-school products, and this fraction shrinks with every doubling.`, `Kun numeroita on 128, vasemmalla on ${comma(4 ** 7)} tuloa ja oikealla ${comma(3 ** 7)}. Se on enää **13 %**, ja osuus pienenee jokaisella kaksinkertaistuksella.`) },
     ];
     const player = new V.Player(fig, { frames, interval: 1500, apply: (f, i, instant) => draw(f, instant) });
     player.playWhenVisible();
@@ -297,7 +297,7 @@ def count_even(numbers):
      Two rows of memory. The list begins in the first one, with room for 8 elements and other data behind it. When it is
      full, it moves to the second one, which has 16 free places. Each operation is a few steps of a film that goes on. */
   V.register("list-memory", (fig) => {
-    const ui = V.frame(fig, { title: t("Elements that have to move", "Mitkä alkiot pitää siirtää?") });
+    const ui = V.frame(fig, { title: t("Shifting elements in a contiguous array", "Mitkä alkiot pitää siirtää?") });
     const X0 = 90, STEP = 47, SIZE = 40, ROOM = [8, 16], board = new Board(ui, 860, 326, { min: 620 });
     const show = facts(ui.stage), X = (j) => X0 + (j + 0.5) * STEP, Y = (row) => 108 + 148 * row, address = (row, j) => 100 * (row + 1) + t(4, 1) * j;     // an int has 4 bytes, and the Finnish page has one address for each element
     const START = { row: 0, items: [1, 2, 3, 4].map((v) => ({ id: v, v })), next: 5 };
@@ -320,38 +320,38 @@ def count_even(numbers):
       const where = new Map(old.map((q, j) => [q.id, { ...q, j, row }])), arcs = [];
       let moved = 0;
       const step = (cap, ms, more = {}) => F.push({ now: [...where.values()].map((q) => ({ ...q })), row, op, arcs: arcs.map((a) => [...a]), moved, end, cap, ms, ...more });
-      const easy = (v) => t(`At the end of the list, the next place is free. We can store the ${v} there without moving anything, which takes only **O(1)** time.`, `Listan lopussa seuraava paikka on vapaa. Luku ${v} voidaan tallentaa sinne siirtämättä mitään, joten aikaa kuluu vain **O(1)**.`);
+      const easy = (v) => t(`The slot at the back of the list is free, so appending ${v} requires no shifting — strictly **O(1)** time.`, `Listan lopussa seuraava paikka on vapaa. Luku ${v} voidaan tallentaa sinne siirtämättä mitään, joten aikaa kuluu vain **O(1)**.`);
       const many = (k) => plural(k, t("element", "alkio"), t("elements", "alkiota")), k = adds ? n - i : n - 1 - i;
       if (row !== from.row) {
         moved = n;
         for (const q of where.values()) q.c = "is-done";
-        step(t(`The list is full, and the memory behind it is taken. All of the elements therefore have to **move to a larger piece** of memory.`, `Lista on täynnä, ja sen jälkeinen paikka on muussa käytössä. Siksi lista saa uuden muistialueen, jossa on ${ROOM[row]} paikkaa, ja **kaikki ${n} alkiota** siirretään sinne.`), 4200, { flight: true });
+        step(t(`The buffer is full and adjacent memory is already occupied, so the entire array must **reallocate and copy** into a larger contiguous block.`, `Lista on täynnä, ja sen jälkeinen paikka on muussa käytössä. Siksi lista saa uuden muistialueen, jossa on ${ROOM[row]} paikkaa, ja **kaikki ${n} alkiota** siirretään sinne.`), 4200, { flight: true });
         for (const q of where.values()) q.c = "";
       }
       if (adds) {
         where.set(v, { ...fresh, j: i, row, up: true, c: "is-ok" });
-        const text = k ? t(`We want to add the ${v} at index ${i}, but this place is taken. All elements from there on must make room, starting with the last one.`, `Luku ${v} lisätään indeksiin ${i}. Siitä alkaen alkioiden pitää väistyä, ja viimeinen siirtyy ensin.`) : (row !== from.row ? t(`Now there's a free place at the end for the ${v}.`, `Nyt listan lopussa on vapaa paikka luvulle ${v}.`) : easy(v));
+        const text = k ? t(`Inserting ${v} at index ${i} requires shifting every element from index ${i} onwards one slot to the right, starting from the back.`, `Luku ${v} lisätään indeksiin ${i}. Siitä alkaen alkioiden pitää väistyä, ja viimeinen siirtyy ensin.`) : (row !== from.row ? t(`Now the back slot is free for ${v}.`, `Nyt listan lopussa on vapaa paikka luvulle ${v}.`) : easy(v));
         step(text, k ? 2600 : 1700);
         for (let j = n - 1; j >= i; j--) { const q = where.get(old[j].id); for (const p of where.values()) if (p.c === "is-cur") p.c = "is-done"; q.j = j + 1; q.c = "is-cur"; arcs.push([j, j + 1]); moved++; step(text, j === n - 1 ? 900 : 520); }
         for (const p of where.values()) if (p.c === "is-cur") p.c = "is-done";
         where.get(v).up = false;
         const full = end.items.length === 16;
-        step(full ? t("The list is full again. For the next element, it would have to move to a piece with 32 places, which doesn't fit into this figure.", "Lista on taas täynnä. Seuraavaa alkiota varten se pitäisi siirtää alueelle, jossa on 32 paikkaa, eikä se mahdu tähän kuvaan.")
-          : row !== from.row ? (k ? t(`This time, the whole list had to move before the elements from index ${i} on could make room. All of this takes O(n) time.`, `Ensin piti siirtää koko lista ja sitten vielä ${many(k)} uuden alkion tieltä. Aikaa kuluu O(n).`) : t(`For once, adding an element at the end took O(n) time, because the whole list had to move. But now there's plenty of room for the next ones.`, `Tällä kertaa aikaa kului O(n), koska ensin piti siirtää koko lista. Nyt seuraaville alkioille on ${16 - n - 1} vapaata paikkaa.`))
+        step(full ? t("The buffer is full again; the next insertion would trigger reallocation to 32 slots, beyond this figure's scale.", "Lista on taas täynnä. Seuraavaa alkiota varten se pitäisi siirtää alueelle, jossa on 32 paikkaa, eikä se mahdu tähän kuvaan.")
+          : row !== from.row ? (k ? t(`This insertion had to reallocate the entire array first, then shift elements from index ${i} onwards — O(n) work.`, `Ensin piti siirtää koko lista ja sitten vielä ${many(k)} uuden alkion tieltä. Aikaa kuluu O(n).`) : t(`This append cost O(n) time due to reallocation, but the larger buffer now leaves ample spare capacity for future appends.`, `Tällä kertaa aikaa kului O(n), koska ensin piti siirtää koko lista. Nyt seuraaville alkioille on ${16 - n - 1} vapaata paikkaa.`))
           : k === 0 ? easy(v)
-          : k === n ? t(`At the beginning of the list, **every single element** has to make room. There's no slower place to add something: this takes O(n) time.`, `Listan alussa **kaikki ${n} alkiota** piti siirtää. Aikaa kuluu O(n).`)
-            : t(`How much has to move depends on the place. The closer we get to the beginning of the list, the more elements have to make room.`, `Yhden alkion lisäämiseksi piti siirtää ${k === 1 ? "yhtä muuta alkiota" : `${k} muuta alkiota`}. Listan lopussa siirtoja ei olisi tarvittu.`), 2800, { last: true });
+          : k === n ? t(`Inserting at index 0 forces **every existing element** to shift right — the worst case, costing O(n) time.`, `Listan alussa **kaikki ${n} alkiota** piti siirtää. Aikaa kuluu O(n).`)
+            : t(`Shift count scales linearly with distance from the end: the closer to the front we insert, the more elements must move.`, `Yhden alkion lisäämiseksi piti siirtää ${k === 1 ? "yhtä muuta alkiota" : `${k} muuta alkiota`}. Listan lopussa siirtoja ei olisi tarvittu.`), 2800, { last: true });
       } else {
-        const gone = where.get(old[i].id), last = t("The last element can simply go. All the others stay where they are, which means that this takes **O(1)** time.", "Listan viimeinen alkio voidaan vain poistaa. Muut alkiot pysyvät paikoillaan, joten aikaa kuluu **O(1)**.");
+        const gone = where.get(old[i].id), last = t("Removing the final element leaves no gap; nothing shifts, so popping from the back takes **O(1)** time.", "Listan viimeinen alkio voidaan vain poistaa. Muut alkiot pysyvät paikoillaan, joten aikaa kuluu **O(1)**.");
         Object.assign(gone, { up: true, c: "is-bad" });
-        const text = k ? t(`Removing the element at index ${i} leaves a gap. To close it, we move the elements behind it back, one after the other.`, `Indeksistä ${i} poistettu alkio jättää aukon. Sen jälkeiset alkiot siirtyvät taaksepäin yksi kerrallaan.`) : last;
+        const text = k ? t(`Erasing index ${i} opens a gap; every subsequent element shifts left by one slot to keep the array contiguous.`, `Indeksistä ${i} poistettu alkio jättää aukon. Sen jälkeiset alkiot siirtyvät taaksepäin yksi kerrallaan.`) : last;
         step(text, k ? 2300 : 1300);
         where.delete(gone.id);
         for (let j = i + 1; j < n; j++) { const q = where.get(old[j].id); for (const p of where.values()) if (p.c === "is-cur") p.c = "is-done"; q.j = j - 1; q.c = "is-cur"; arcs.push([j, j - 1]); moved++; step(text, j === i + 1 ? 900 : 520); }
         for (const p of where.values()) if (p.c === "is-cur") p.c = "is-done";
         step(k === 0 ? last
-          : k === n - 1 ? t(`At the beginning of the list, **all the other elements** have to move back. This takes O(n) time.`, `Listan alussa **kaikkia ${k} muuta alkiota** piti siirtää taaksepäin. Aikaa kuluu O(n).`)
-            : t(`Here, too, it depends on the place. The fewer elements there are behind the gap, the fewer have to move.`, `Aukon täyttämiseksi piti siirtää ${k === 1 ? "yhtä alkiota" : `${k} alkiota`} yhden paikan taaksepäin. Listan lopussa siirtoja ei olisi tarvittu.`), 2800, { last: true });
+          : k === n - 1 ? t(`Erasing index 0 forces **every remaining element** to shift left — costing O(n) time.`, `Listan alussa **kaikkia ${k} muuta alkiota** piti siirtää taaksepäin. Aikaa kuluu O(n).`)
+            : t(`Again, cost depends on position: fewer trailing elements means fewer shifts.`, `Aukon täyttämiseksi piti siirtää ${k === 1 ? "yhtä alkiota" : `${k} alkiota`} yhden paikan taaksepäin. Listan lopussa siirtoja ei olisi tarvittu.`), 2800, { last: true });
       }
       return F;
     }
@@ -378,12 +378,12 @@ def count_even(numbers):
       L.push({ k: "moves", t: "text", x: right, y: 12, s: f.moved, a: "end", f: 24, c: `is-num${f.moved ? " is-done" : op ? " is-ok" : ""}` }, { k: "movest", t: "text", x: right - (f.moved > 9 ? 38 : 24), y: 12, s: phone ? t("moved", "siirretty") : t("elements moved", "siirrettyjä alkioita"), a: "end", f: 13 });
       board.draw(L, instant);
       board.follow(op ? X(op.i + 2) : 0, instant);
-      show([[t("elements", "alkioita"), f.end.items.length], [t("places", "paikkoja"), ROOM[row]]]);
+      show([[t("elements", "alkioita"), f.end.items.length], [t("capacity", "paikkoja"), ROOM[row]]]);
       ui.setCaption(f.cap);
       if (buttons) {
         const size = f.end.items.length, last = Math.max(0, size - 1);
-        buttons.insert.textContent = t(`Insert at index ${Math.min(at, size)}`, `Lisää indeksiin ${Math.min(at, size)}`);
-        buttons.remove.textContent = t(`Remove index ${Math.min(at, last)}`, `Poista indeksistä ${Math.min(at, last)}`);
+        buttons.insert.textContent = t(`Insert at ${Math.min(at, size)}`, `Lisää indeksiin ${Math.min(at, size)}`);
+        buttons.remove.textContent = t(`Erase index ${Math.min(at, last)}`, `Poista indeksistä ${Math.min(at, last)}`);
         buttons.add.disabled = buttons.insert.disabled = size >= 16;
         buttons.pop.disabled = buttons.remove.disabled = !size;
       }
@@ -391,21 +391,21 @@ def count_even(numbers):
 
     const first = (cap) => ({ now: START.items.map((q, j) => ({ ...q, j })), row: 0, arcs: [], moved: 0, end: START, cap, last: true, ms: 3000 });
     function opening() {      // the four operations of the chapter
-      const F = [first(t("This list has 4 elements and room for 4 more. The memory behind it belongs to other data, so the list can't use it.", "Listalla on 4 alkiota, ja sille on varattu 8 paikkaa. Sen jälkeinen muisti on muussa käytössä."))];
+      const F = [first(t("This dynamic array holds 4 elements with capacity for 8. Adjacent memory is already in use, so the array cannot extend in place.", "Listalla on 4 alkiota, ja sille on varattu 8 paikkaa. Sen jälkeinen muisti on muussa käytössä."))];
       for (const [name, i] of [["add"], ["insert", 1], ["pop"], ["remove", 1]]) F.push(...operation(F[F.length - 1].end, name, i));
       const end = F[F.length - 1];
-      end.cap = t(`${end.cap} You can click an element to try another index.`, `${end.cap} Voit valita toisen indeksin napsauttamalla alkiota.`);
+      end.cap = t(`${end.cap} Click any element to select a different index.`, `${end.cap} Voit valita toisen indeksin napsauttamalla alkiota.`);
       return F;
     }
     player = story(fig, opening(), draw);
     const now = () => player.frames[player.i].end, run = (name) => { const list = now().items.length; player.add(operation(now(), name, name === "insert" ? Math.min(at, list) : Math.min(at, list - 1))); };
     const T = tools(ui);
     buttons = {
-      add: T.button(t("Add at the end", "Lisää loppuun"), () => run("add"), "is-primary"), insert: T.button("", () => run("insert")),
-      pop: T.button(t("Remove the last", "Poista viimeinen"), () => run("pop")), remove: T.button("", () => run("remove")),
+      add: T.button(t("Append", "Lisää loppuun"), () => run("add"), "is-primary"), insert: T.button("", () => run("insert")),
+      pop: T.button(t("Pop back", "Poista viimeinen"), () => run("pop")), remove: T.button("", () => run("remove")),
     };
     T.space();
-    T.button(t("Start again", "Alusta"), () => { at = 1; player.touched = true; player.setFrames([first(t("We're back at the first list. You can click an element to choose the index for the next operation.", "Listalla on taas 4 alkiota, ja sille on varattu 8 paikkaa. Voit valita indeksin napsauttamalla alkiota."))]); });
+    T.button(t("Reset", "Alusta"), () => { at = 1; player.touched = true; player.setFrames([first(t("Back to the initial array. Click any element to pick the target index for the next operation.", "Listalla on taas 4 alkiota, ja sille on varattu 8 paikkaa. Voit valita indeksin napsauttamalla alkiota."))]); });
     board.pick((key) => {
       const f = player.frames[player.i], j = key[0] === "v" ? f.end.items.findIndex((q) => `v${q.id}` === key) : +key.split("-")[1];
       if (j < 0) return;
@@ -423,7 +423,7 @@ def count_even(numbers):
      The memory and the chart below it have the same axis: the end of the list stands over the present point of the
      curve, and the end of its room stands over the next jump. When the list needs more room, both zoom out. */
   V.register("vector-growth", (fig) => {
-    const ui = V.frame(fig, { title: t("Making room for a growing list", "Paljonko lisää tilaa täysi lista tarvitsee?") });
+    const ui = V.frame(fig, { title: t("Amortised cost of dynamic-array growth strategies", "Paljonko lisää tilaa täysi lista tarvitsee?") });
     const W = 860, CX = 58, CW = 760, BAND = [44, 102], TALL = 34, CY = 170, CH = 200, N = 100, board = new Board(ui, W, 406, { min: 620 });
     const show = facts(ui.stage);
     const ZOOM = [[36, 90, 10, 30], [72, 300, 20, 100], [144, 500, 40, 100]];        // elements and moves on the axes, and the distances of their numbers
@@ -471,17 +471,17 @@ def count_even(numbers):
 
     function caption(f, i) {
       const F = FILMS[rule], nth = f.jumps.length, rate = fixed(f.moves / f.n, 1);
-      const more = { double: t("twice as many places", "kaksi kertaa niin monta paikkaa"), half: t("one and a half times as many places", "puolitoista kertaa niin monta paikkaa"), ten: t("10 more places", "10 paikkaa enemmän") }[rule];
-      if (f.what === "start" || (f.what !== "end" && nth === 0)) return t(`As long as there's a free place, nothing has to move. Whenever the list is full, it moves to a new piece of memory with ${more}.`, `Niin kauan kuin tilaa on, mitään ei tarvitse siirtää. Aina kun lista on täynnä, se siirretään uudelle muistialueelle, jossa on ${more}.`);
+      const more = { double: t("double the capacity", "kaksi kertaa niin monta paikkaa"), half: t("1.5× the capacity", "puolitoista kertaa niin monta paikkaa"), ten: t("10 extra slots", "10 paikkaa enemmän") }[rule];
+      if (f.what === "start" || (f.what !== "end" && nth === 0)) return t(`While spare capacity remains, appends copy nothing. Whenever the buffer fills, the array reallocates to a fresh block with ${more}.`, `Niin kauan kuin tilaa on, mitään ei tarvitse siirtää. Aina kun lista on täynnä, se siirretään uudelle muistialueelle, jossa on ${more}.`);
       if (f.what === "end") return {
-        double: t("No matter how long the list gets, there are always fewer than **two moves** for each element. It pays off that the moves get rarer and rarer.", "Oli lista kuinka pitkä tahansa, siirtoja on aina **alle kaksi** jokaista alkiota kohti."),
-        half: t("There are more moves than with twice the room, but the number for each element never gets much larger than **3**, however long the list is.", "Siirtoja on enemmän kuin silloin, kun tila kaksinkertaistuu, mutta niitä ei ole koskaan paljon yli **kolmea** jokaista alkiota kohti."),
-        ten: t("With only 10 more places each time, the number of moves for each element **keeps growing**. The longer the list is, the worse it gets.", "Kun paikkoja tulee vain 10 lisää, siirtojen määrä alkiota kohti **kasvaa koko ajan**, koska lista pitää siirtää aina 10 alkion välein."),
+        double: t("No matter how large the array grows, cumulative copies stay strictly below **2 per element** because reallocations grow exponentially rarer.", "Oli lista kuinka pitkä tahansa, siirtoja on aina **alle kaksi** jokaista alkiota kohti."),
+        half: t("Growing by 1.5× triggers more reallocations than doubling, yet amortised copies per element remain bounded near **3** for any length.", "Siirtoja on enemmän kuin silloin, kun tila kaksinkertaistuu, mutta niitä ei ole koskaan paljon yli **kolmea** jokaista alkiota kohti."),
+        ten: t("Adding a fixed 10 slots each time causes copies per element to **grow linearly without bound** — quadratic O(n²) total work.", "Kun paikkoja tulee vain 10 lisää, siirtojen määrä alkiota kohti **kasvaa koko ajan**, koska lista pitää siirtää aina 10 alkion välein."),
       }[rule];
-      if (nth < 3 && F[i].n < 25) return t("The list is full, and all of its elements move to a larger piece of memory. The curve jumps up by their number.", "Lista on täynnä, joten kaikki sen alkiot siirretään suuremmalle muistialueelle. Käyrä hyppää ylöspäin alkioiden määrän verran.");
-      return { double: t("The moves get larger, but they also get rarer: after each of them, the list can double its length before it has to move again.", "Siirroista tulee suurempia mutta myös harvinaisempia. Jokaisen siirron jälkeen lista voi kasvaa kaksinkertaiseksi ennen seuraavaa."),
-        half: t("The list moves more often than with twice the room. Still, these moves get rarer and rarer as well.", "Listaa siirretään useammin kuin silloin, kun tila kaksinkertaistuu, mutta siirrot harvinaistuvat tälläkin säännöllä."),
-        ten: t("The moves get larger without getting rarer. Every 10 elements, the whole list has to move again.", "Siirroista tulee suurempia, mutta ne eivät harvinaistu. Kahden siirron välissä on aina 10 alkiota.") }[rule];
+      if (nth < 3 && F[i].n < 25) return t("The buffer is full, so all existing elements copy into a larger block; cumulative copies jump vertically by the current length.", "Lista on täynnä, joten kaikki sen alkiot siirretään suuremmalle muistialueelle. Käyrä hyppää ylöspäin alkioiden määrän verran.");
+      return { double: t("Reallocations copy more elements each time, yet occur half as often: each resize buys another doubling of free appends.", "Siirroista tulee suurempia mutta myös harvinaisempia. Jokaisen siirron jälkeen lista voi kasvaa kaksinkertaiseksi ennen seuraavaa."),
+        half: t("Reallocations happen more frequently than under doubling, yet their spacing still grows geometrically.", "Listaa siirretään useammin kuin silloin, kun tila kaksinkertaistuu, mutta siirrot harvinaistuvat tälläkin säännöllä."),
+        ten: t("Each reallocation copies an ever-larger array, yet still occurs every 10 appends.", "Siirroista tulee suurempia, mutta ne eivät harvinaistu. Kahden siirron välissä on aina 10 alkiota.") }[rule];
     }
 
     function draw(f, i, instant) {
@@ -494,7 +494,7 @@ def count_even(numbers):
       // The chart: the axes, the line 2n, the curves of the rules that have been shown before, and the present one.
       for (let m = 0; m <= top; m += dy) L.push({ k: `gy${m}`, t: "line", x: CX, y: Y(m), x2: CX + CW, y2: Y(m), c: m ? "is-hair is-grid" : "is-axis" }, { k: `ty${m}`, t: "text", x: CX - 9, y: Y(m), s: m, a: "end", c: "is-tick" });
       for (let n = dx; n <= span; n += dx) L.push({ k: `tx${n}`, t: "text", x: X(n), y: CY + CH + 14, s: n, c: "is-tick" });
-      L.push({ k: "xn", t: "text", x: CX + CW, y: CY + CH + 30, s: t("elements", "alkioita"), a: "end", f: 12 }, { k: "yn", t: "text", x: CX - 4, y: CY - 16, s: t("moves in total", "siirtoja yhteensä"), a: "start", f: 13 });
+      L.push({ k: "xn", t: "text", x: CX + CW, y: CY + CH + 30, s: t("elements", "alkioita"), a: "end", f: 12 }, { k: "yn", t: "text", x: CX - 4, y: CY - 16, s: t("total copies", "siirtoja yhteensä"), a: "start", f: 13 });
       L.push({ k: "two", t: "line", x: X(0), y: Y(0), x2: X(span), y2: Y(2 * span), c: "is-dash" }, { k: "twot", t: "text", x: CX + CW + 8, y: Y(2 * span), s: "2n", a: "start", f: 13 });
       for (const key of Object.keys(RULES)) {
         const all = FILMS[key][FILMS[key].length - 1], q = RULES[key], mine = key === rule, seen = upTo(all, span);
@@ -511,16 +511,16 @@ def count_even(numbers):
       range(f.n, (j) => L.push({ k: `e${j}`, t: "cell", x: X(j + 0.5), y: BAND[band], w: pitch * 0.8, h: 24, r: Math.min(5, pitch * 0.25), c: `${c} is-f`, g: move ? 0.12 : 0.03, z: move ? 0.6 : 0.2, ...(move ? { time: 0.5, ease: "io", delay: (0.45 * j) / f.n } : j >= old ? { start: [X(j + 0.5), BAND[band] - 30], delay: 0.03 * (j - old) } : {}) }));
       // How many moves there were for each element so far.
       const rate = fixed(f.n ? f.moves / f.n : 0, 1), right = fig.clientWidth < 560 ? Math.min(CX + CW, Math.max(CX + 420, X(f.n) + 190)) : CX + CW;
-      L.push({ k: "rate", t: "text", x: right, y: 13, s: rate, a: "end", f: 24, c: `is-num ${c}` }, { k: "ratet", t: "text", x: right - 52, y: 13, s: t("moves for each element", "siirtoja alkiota kohti"), a: "end", f: 13 });
+      L.push({ k: "rate", t: "text", x: right, y: 13, s: rate, a: "end", f: 24, c: `is-num ${c}` }, { k: "ratet", t: "text", x: right - 52, y: 13, s: t("copies per element", "siirtoja alkiota kohti"), a: "end", f: 13 });
       board.draw(L, instant);
       board.follow(X(f.n), instant);
-      show([[t("elements", "alkioita"), f.n], [t("places", "paikkoja"), f.room], [t("moves", "siirtoja"), comma(f.moves)]]);
+      show([[t("elements", "alkioita"), f.n], [t("capacity", "paikkoja"), f.room], [t("copies", "siirtoja"), comma(f.moves)]]);
       ui.setCaption(caption(f, i));
     }
 
     player = new V.Player(fig, { frames: FILMS[rule], interval: 500, say: caption, apply(f, i, instant) { this.interval = f.ms; draw(f, i, instant); } });
     const T = tools(ui);
-    T.toggle(t("A full list gets", "Täysi lista saa"), [["double", t("twice the room", "kaksinkertaisen tilan")], ["half", t("1.5 times the room", "1,5-kertaisen tilan")], ["ten", t("10 more places", "10 paikkaa lisää")]], rule, (key) => {
+    T.toggle(t("Growth policy", "Täysi lista saa"), [["double", t("2× capacity", "kaksinkertaisen tilan")], ["half", t("1.5× capacity", "1,5-kertaisen tilan")], ["ten", t("+10 slots", "10 paikkaa lisää")]], rule, (key) => {
       if (key !== rule) known.add(rule);
       rule = key;
       player.touched = true;
@@ -536,7 +536,7 @@ def count_even(numbers):
      The names are on the left, and the memory is on the right. The function is a box that opens at the call and closes
      at the end. With a value, the name `numbers` gets its own list. With a reference, it is an arrow to the list `a`. */
   V.register("value-reference", (fig) => {
-    const ui = V.frame(fig, { title: t("Giving a list to a function", "Saako funktio oman listan?"), split: true });
+    const ui = V.frame(fig, { title: t("Passing a list by value, reference, or const reference", "Saako funktio oman listan?"), split: true });
     const board = new Board(ui, 820, 284, { min: 556 }), X = (j) => 295 + 66 * j, Y = [96, 226], PLACES = 6, A = [1, 2, 3, 4];
     const program = new Program(ui, {
       cpp: {
@@ -571,21 +571,21 @@ def add_zero_2(numbers):  §call
 
     const n = A.length, FILMS = {
       value: [
-        ["start", 2600, t("We give the list `a` to `add_zero_1`, a function that adds a zero at the end.", "Listalla `a` on 4 alkiota, ja se annetaan funktiolle `add_zero_1`.")],
-        ["call", 3400, t(`The function gets a list of its own. For this, **every element has to be copied**.`, `Funktio saa oman listan. Sitä varten **kaikki ${n} alkiota kopioidaan**.`)],
-        ["add", 2800, t("The zero ends up in the copy, while the list `a` stays as it is.", "Funktio lisää nollan omaan listaansa, eikä lista `a` muutu.")],
-        ["end", 3000, t("At the end of the function, its copy is thrown away. The call took O(n)\u00a0time without changing the list `a` at all.", "Kun funktio päättyy, sen oma lista häviää. Lista `a` on samanlainen kuin ennen, ja kutsuun kului aikaa O(n).")],
+        ["start", 2600, t("We pass the list `a` to `add_zero_1`, which appends a zero.", "Listalla `a` on 4 alkiota, ja se annetaan funktiolle `add_zero_1`.")],
+        ["call", 3400, t(`Passing by value gives the function its own copy, so **every element is duplicated**.`, `Funktio saa oman listan. Sitä varten **kaikki ${n} alkiota kopioidaan**.`)],
+        ["add", 2800, t("The zero is appended to the local copy, leaving `a` untouched.", "Funktio lisää nollan omaan listaansa, eikä lista `a` muutu.")],
+        ["end", 3000, t("When the function returns, its local copy is destroyed. The call spent O(n)\u00a0time without modifying `a`.", "Kun funktio päättyy, sen oma lista häviää. Lista `a` on samanlainen kuin ennen, ja kutsuun kului aikaa O(n).")],
       ],
       ref: [
-        ["start", 2600, t("This time, we give the list `a` to `add_zero_2`.", "Listalla `a` on 4 alkiota, ja se annetaan funktiolle `add_zero_2`.")],
-        ["call", 3400, t("Here, `numbers` is merely **another name** for the list `a`. Nothing is copied.", "Tässä `numbers` on vain **toinen nimi** listalle `a`. Mitään ei kopioida.")],
-        ["add", 2800, t("The zero therefore ends up in the list `a` itself.", "Funktio lisää nollan, ja se menee suoraan listaan `a`.")],
-        ["end", 3000, t("After the call, the zero is still there. This took only O(1) time, no matter how long the list is.", "Funktio päättyy, ja nolla jää listaan `a`. Kutsuun kului aikaa O(1), oli lista kuinka pitkä tahansa.")],
+        ["start", 2600, t("Now we pass `a` to `add_zero_2` by reference.", "Listalla `a` on 4 alkiota, ja se annetaan funktiolle `add_zero_2`.")],
+        ["call", 3400, t("Here `numbers` is simply an **alias** for `a`; zero elements are copied.", "Tässä `numbers` on vain **toinen nimi** listalle `a`. Mitään ei kopioida.")],
+        ["add", 2800, t("Appending zero therefore mutates `a` directly.", "Funktio lisää nollan, ja se menee suoraan listaan `a`.")],
+        ["end", 3000, t("After the call returns, the zero remains in `a`, at just O(1) call overhead regardless of list length.", "Funktio päättyy, ja nolla jää listaan `a`. Kutsuun kului aikaa O(1), oli lista kuinka pitkä tahansa.")],
       ],
       const: [
-        ["start", 2600, "This time, we give the list `a` to `add_zero_3`."],
-        ["call", 3600, "Here, too, `numbers` is another name for `a`. But because of the `const`, the function may only **read** the list."],
-        ["add", 3600, "Since the line that adds the zero would change the list, the compiler **refuses to build** the program. We can rely on `a` staying as it is."],
+        ["start", 2600, "Now we pass `a` to `add_zero_3` by `const` reference."],
+        ["call", 3600, "Again, `numbers` aliases `a` with no copy — but `const` restricts the function to **read-only** access."],
+        ["add", 3600, "Because `push_back(0)` attempts to mutate a `const` reference, the compiler **rejects the program** at compile time, guaranteeing `a` cannot change."],
       ],
     };
     const film = (view) => FILMS[view].map(([what, ms, cap]) => ({ view, what, ms, cap, paper: view === "value" && what === "add" }));
@@ -612,7 +612,7 @@ def add_zero_2(numbers):  §call
         if (view === "const") L.push({ k: "const", t: "text", x: 231, y: Y[1] + 21, s: "const", c: "is-code is-c1", f: 13 });
         if (view === "const" && what === "add") {
           cell("zero", 0, n, 163, "is-bad", { start: from, hop: -30, time: 0.9, g: 0.2, z: 0.6 });
-          L.push({ k: "no", t: "text", x: X(n) + (phone ? -38 : 38), y: 163, s: "the compiler refuses", a: phone ? "end" : "start", c: "is-bad", f: 13, delay: 0.7 });
+          L.push({ k: "no", t: "text", x: X(n) + (phone ? -38 : 38), y: 163, s: "rejected by compiler", a: phone ? "end" : "start", c: "is-bad", f: 13, delay: 0.7 });
         }
       }
       // The copy: each element comes from the list a. At the end, the copy falls away.
@@ -629,11 +629,11 @@ def add_zero_2(numbers):  §call
       program.show(view);
       program.set(what === "call" || what === "add" ? what : [], { off: view === "const" && what === "add" ? ["add"] : [] });
       const inPython = view === "const" && document.documentElement.dataset.code === "python";
-      ui.setCaption(inPython && what === "start" ? "Python has no `const`, so this version only exists in C++." : cap);
+      ui.setCaption(inPython && what === "start" ? "Python has no `const` qualifier, so this read-only reference mode exists only in C++." : cap);
     }
 
     const player = new V.Player(fig, { frames: film("value"), interval: 2600, apply(f, i, instant) { this.interval = f.ms; draw(f, instant); } });
-    tools(ui).toggle(t("The function gets", "Funktio saa"), [["value", t("a copy", "kopion")], ["ref", t("a reference", "viittauksen")], ["const", "a const reference"]].filter(([view]) => VIEWS.includes(view)), "value", (view) => {
+    tools(ui).toggle(t("Parameter mode", "Funktio saa"), [["value", t("by value (copy)", "kopion")], ["ref", t("by reference", "viittauksen")], ["const", "by const reference"]].filter(([view]) => VIEWS.includes(view)), "value", (view) => {
       player.touched = true;
       player.setFrames(film(view));
       if (reduced.matches) player.go(2, true); else player.play();
@@ -647,7 +647,7 @@ def add_zero_2(numbers):  §call
      Above, the memory; below, the list. Both are drawn from the same twelve numbers: each address in the memory is one
      arrow in the list. So a new node needs four new addresses at most, and each of them grows or turns one arrow. */
   V.register("linked-list", (fig) => {
-    const ui = V.frame(fig, { title: t("Adding a node to a linked list", "Mikä muuttuu, kun listaan lisätään alkio?") });
+    const ui = V.frame(fig, { title: t("Inserting a node into a doubly linked list", "Mikä muuttuu, kun listaan lisätään alkio?") });
     const board = new Board(ui, 860, 392, { min: 620 }), show = facts(ui.stage), MY = 128, LY = 262, R = 27;
     const X = (address) => { const i = address - 100; return 104 + 60 * i + 12 * Math.floor(i / 3); };
     const START = [1, 0, 106, 3, 106, 0, 2, 100, 103, null, null, null], NEW = 109, ORDER = [100, 106, 103];      // the memory of the text, and the nodes in the order of the list
@@ -660,19 +660,19 @@ def add_zero_2(numbers):  §call
       const mem = [...START], F = [], a = ORDER[g - 1] || 0, c = ORDER[g] || 0, va = a && at(mem, a), vc = c && at(mem, c), written = [];
       const step = (cap, ms, more) => F.push({ mem: [...mem], g, written: [...written], cap, ms, end: mem, ...more });
       const write = (address, value, cap) => { mem[address - 100] = value; written.push(address); step(cap, 2700, { now: address }); };
-      step(t("In the memory, the nodes 1, 2 and 3 aren't in order. That's no problem, since every node stores the addresses of the previous node and the next one.", "Alkiot 1, 2 ja 3 eivät ole muistissa järjestyksessä, mutta jokaisessa on viittaus seuraavaan ja edelliseen alkioon."), 4200);
-      write(NEW, 4, t("The new node can go to any free place. We take address 109.", "Uusi alkio voidaan tallentaa mihin tahansa vapaaseen kohtaan, esimerkiksi kohtaan 109."));
-      const own = !a ? t(`The next node is the ${vc}. There's no node before the 4, which we mark with the address 0.`, `Seuraava alkio on ${vc}. Uuden alkion edellä ei ole alkiota, joten viittaus edelliseen on 0.`)
-        : !c ? t(`The previous node is the ${va}. There's no node after the 4, which we mark with the address 0.`, `Edellinen alkio on ${va}. Uuden alkion jälkeen ei ole alkiota, joten viittaus seuraavaan on 0.`)
-          : t(`The new node gets the addresses of its two neighbours: the ${va} comes before it and the ${vc} after it.`, `Uusi alkio saa viittaukset naapureihinsa: ${va} on sen edellä ja ${vc} sen jälkeen.`);
-      const others = !a ? t(`Up to now, the ${vc} was the first node. Now its previous address leads to the new one.`, `Alkio ${vc} oli tähän asti ensimmäinen. Nyt sen edellinen alkio on uusi alkio.`)
-        : !c ? t(`Up to now, the ${va} was the last node. Now its next address leads to the new one.`, `Alkio ${va} oli tähän asti viimeinen. Nyt sen seuraava alkio on uusi alkio.`)
-          : t(`The neighbours, too, get the address of the new node. It's now the next one of the ${va} and the previous one of the ${vc}.`, `Myös naapurit saavat viittauksen uuteen alkioon: se on nyt alkion ${va} seuraava ja alkion ${vc} edellinen.`);
+      step(t("Nodes 1, 2, and 3 are scattered in memory, not contiguous — which is fine because each node stores pointers to its predecessor and successor.", "Alkiot 1, 2 ja 3 eivät ole muistissa järjestyksessä, mutta jokaisessa on viittaus seuraavaan ja edelliseen alkioon."), 4200);
+      write(NEW, 4, t("The new node can live in any free memory slot; we allocate it at address 109.", "Uusi alkio voidaan tallentaa mihin tahansa vapaaseen kohtaan, esimerkiksi kohtaan 109."));
+      const own = !a ? t(`The successor is ${vc}. With no predecessor before 4, we record address 0 (null).`, `Seuraava alkio on ${vc}. Uuden alkion edellä ei ole alkiota, joten viittaus edelliseen on 0.`)
+        : !c ? t(`The predecessor is ${va}. With no successor after 4, we record address 0 (null).`, `Edellinen alkio on ${va}. Uuden alkion jälkeen ei ole alkiota, joten viittaus seuraavaan on 0.`)
+          : t(`The new node stores pointers to both neighbours: ${va} as predecessor and ${vc} as successor.`, `Uusi alkio saa viittaukset naapureihinsa: ${va} on sen edellä ja ${vc} sen jälkeen.`);
+      const others = !a ? t(`Previously ${vc} was the head node; its \`previous\` pointer now links back to the new node.`, `Alkio ${vc} oli tähän asti ensimmäinen. Nyt sen edellinen alkio on uusi alkio.`)
+        : !c ? t(`Previously ${va} was the tail node; its \`next\` pointer now links forward to the new node.`, `Alkio ${va} oli tähän asti viimeinen. Nyt sen seuraava alkio on uusi alkio.`)
+          : t(`Both neighbours update their links to point to the new node: it becomes ${va}'s successor and ${vc}'s predecessor.`, `Myös naapurit saavat viittauksen uuteen alkioon: se on nyt alkion ${va} seuraava ja alkion ${vc} edellinen.`);
       write(NEW + 1, a, own);
       write(NEW + 2, c, own);
       if (a) write(a + 2, NEW, others);
       if (c) write(c + 1, NEW, others);
-      step(t(`The new node is now part of the list, although **nothing had to move**. Changing ${a && c ? "two addresses" : "one address"} in the old nodes takes only O(1)\u00a0time.`, `Uusi alkio on nyt osa listaa, **eikä mitään tarvinnut siirtää**. Vanhoissa alkioissa muuttui vain ${a && c ? "kaksi viittausta" : "yksi viittaus"}, joten aikaa kuluu O(1).`), 3000);
+      step(t(`The new node is spliced into the list while **zero existing elements moved** — updating ${a && c ? "two pointers" : "one pointer"} takes O(1)\u00a0time.`, `Uusi alkio on nyt osa listaa, **eikä mitään tarvinnut siirtää**. Vanhoissa alkioissa muuttui vain ${a && c ? "kaksi viittausta" : "yksi viittaus"}, joten aikaa kuluu O(1).`), 3000);
       return F;
     }
 
@@ -680,11 +680,11 @@ def add_zero_2(numbers):  §call
     function search({ end: mem, g }) {
       const F = [], walk = [first(mem)];
       const step = (cap, ms) => F.push({ mem, g, written: [], walk: [...walk], cap, ms, end: mem });
-      step(t("To find the element at index 2, we have to start at the first node and follow the addresses from there.", "Missä on indeksissä 2 oleva alkio? Voimme aloittaa vain listan ensimmäisestä alkiosta ja seurata siitä viittauksia."), 2600);
+      step(t("To reach index 2, we cannot compute its address directly; we must start at the head and follow pointers step by step.", "Missä on indeksissä 2 oleva alkio? Voimme aloittaa vain listan ensimmäisestä alkiosta ja seurata siitä viittauksia."), 2600);
       for (let i = 1; i <= 2; i++) {
         walk.push(at(mem, walk[i - 1] + 2));
         step(i < 2 ? F[0].cap
-          : t(`We had to follow **two addresses** to get here. In a normal list, we could simply have computed the address ${nb("100 + 2")}.`, `Indeksiin 2 päästiin seuraamalla **kahta viittausta**. Tavallisessa listassa kohta voitaisiin laskea suoraan: ${nb("100 + 2")}.`), i < 2 ? 2600 : 3000);
+          : t(`Reaching index 2 required following **two pointers**. In a contiguous array, simple arithmetic (${nb("100 + 2")}) computes the address in O(1).`, `Indeksiin 2 päästiin seuraamalla **kahta viittausta**. Tavallisessa listassa kohta voitaisiin laskea suoraan: ${nb("100 + 2")}.`), i < 2 ? 2600 : 3000);
       }
       return F;
     }
@@ -725,7 +725,7 @@ def add_zero_2(numbers):  §call
       const pair = g === 1 ? 430 : 250;      // the names of the arrows stand where no arrow turns
       L.push({ k: "nn", t: "text", x: pair + 90, y: LY - 20, s: NAMES[2], f: 11.5 }, { k: "np", t: "text", x: pair + 90, y: LY + 21, s: NAMES[1], f: 11.5 });
       const [hx, hy] = spot(first(mem), g);
-      L.push({ k: "st", t: "text", x: hx - 92, y: hy, s: t("start", "alku"), f: 13 }, { k: "sl", t: "line", x: hx - 70, y: hy, x2: hx - R - 5, y2: hy, head: 9, c: "is-c7" });
+      L.push({ k: "st", t: "text", x: hx - 92, y: hy, s: t("head", "alku"), f: 13 }, { k: "sl", t: "line", x: hx - 70, y: hy, x2: hx - R - 5, y2: hy, head: 9, c: "is-c7" });
       for (const p of bases(mem)) {
         const [x, y] = spot(p, g), i = walk.indexOf(p);
         L.push({ k: `node${p}`, t: "dot", x, y, r: R, s: at(mem, p), f: 18, c: p === here ? "is-cur is-f" : `${KIND[p]} is-f`, g: p === here || p === now ? 0.3 : 0.04, z: 0.5, ...(p === NEW ? { start: [X(NEW), MY], hop: 0, time: 0.9 } : {}) });
@@ -736,12 +736,12 @@ def add_zero_2(numbers):  §call
       board.draw(L, instant);
       // On a phone, only a part can be seen: the new arrow, or the place in the memory if there is no arrow.
       board.follow(here ? spot(here, g)[0] : !now ? 160 + 180 * g : now === NEW || at(mem, now) === 0 ? X(now) : spot(now - ((now - 100) % 3), g)[0], instant);
-      show(walk.length ? [[t("addresses followed", "seurattuja viittauksia"), walk.length - 1]] : [[t("elements moved", "siirrettyjä alkioita"), 0], [t("addresses written", "kirjoitettuja viittauksia"), written.filter((q) => q !== NEW).length]]);
+      show(walk.length ? [[t("pointers followed", "seurattuja viittauksia"), walk.length - 1]] : [[t("elements moved", "siirrettyjä alkioita"), 0], [t("pointers written", "kirjoitettuja viittauksia"), written.filter((q) => q !== NEW).length]]);
       ui.setCaption(f.cap);
     }
 
     const T = tools(ui);
-    places = [["0", t("at the beginning", "alkuun")], ["1", t("between 1 and 2", "1:n ja 2:n väliin")], ["2", t("between 2 and 3", "2:n ja 3:n väliin")], ["3", t("at the end", "loppuun")]];
+    places = [["0", t("at the head", "alkuun")], ["1", t("between 1 and 2", "1:n ja 2:n väliin")], ["2", t("between 2 and 3", "2:n ja 3:n väliin")], ["3", t("at the tail", "loppuun")]];
     player = story(fig, film(gap), draw);
     const insert = (g) => { gap = g; player.touched = true; player.setFrames(film(g)); if (reduced.matches) player.go(player.frames.length - 1, true); else player.play(); };
     const choice = T.toggle(t("Insert 4", "Lisää 4"), places, String(gap), (key) => insert(+key));
@@ -755,7 +755,7 @@ def add_zero_2(numbers):  §call
      Above, the text as we see it; below, the places in the memory, with the gap at the cursor. The functions are the
      ones of the chapter. A character keeps its number, so it flies when it moves. Each key adds one step to the film. */
   V.register("gap-buffer", (fig) => {
-    const ui = V.frame(fig, { title: t("A list with a gap at the cursor", "Missä vapaiden paikkojen pitäisi olla?") });
+    const ui = V.frame(fig, { title: t("Gap buffer: keeping spare capacity at the cursor", "Missä vapaiden paikkojen pitäisi olla?") });
     const phone = fig.clientWidth < 560, PER = phone ? 12 : 24, BLOCK = 24 / PER, W = phone ? 430 : 860, X0 = phone ? 23 : 46, Y0 = phone ? 134 : 114, LINE = phone ? 28 : 48;      // a phone gets rows of 12 places
     const rowY = (r) => Y0 + 58 * r + (r >= BLOCK ? 30 : 0), TY = rowY(2 * BLOCK - 1) + 58, board = new Board(ui, W, TY + 58, { min: phone ? 0 : 620 }), show = facts(ui.stage);
     const X = (j) => X0 + 32 * ((j % PER) + 0.5), Y = (j) => rowY(Math.floor(j / PER)), E = (i) => [X0 + 12 + 13.6 * (i % LINE), 40 + 27 * Math.floor(i / LINE)];
@@ -799,35 +799,35 @@ def add_zero_2(numbers):  §call
     // Says what a change by the reader has done.
     function says(keys, f) {
       const kind = keys[0][0], n = f.after, k = f.last[0], same = keys.every(([key]) => key === kind);
-      if (!same || (keys.length > 1 && kind !== "left" && kind !== "right")) return t(`For this change, the gap buffer moved ${plural(k, "character")}. In a simple list, it would have been ${f.last[1]}.`, `Tässä muutoksessa siirrettiin ${plural(k, "merkki", "merkkiä")}. Tavallisessa listassa niitä olisi pitänyt siirtää ${f.last[1]}.`);
-      if (kind === "type" && n) return t(`The new character goes into the gap without **moving any other**. In a simple list, ${some(n)} would have to make room.`, `Uusi merkki menee ensimmäiseen vapaaseen paikkaan, **eikä muita merkkejä tarvitse siirtää**. Tavallisessa listassa pitäisi siirtää ${some(n)}.`);
-      if (kind === "type") return t("The new character goes into the gap. With the cursor at the end of the text, a simple list wouldn't have to move anything either.", "Uusi merkki menee ensimmäiseen vapaaseen paikkaan. Kursori on tekstin lopussa, joten tavallisessakaan listassa ei tarvitsisi siirtää mitään.");
-      if (f.gone && n) return t(`The gap grows by one place without moving anything. In a simple list, ${some(n)} would have to move back.`, `Aukko kasvaa yhdellä paikalla, eikä mitään tarvitse siirtää. Tavallisessa listassa pitäisi siirtää taaksepäin ${some(n)}.`);
-      if (f.gone) return t("The gap grows by one place without moving anything.", "Aukko kasvaa yhdellä paikalla, eikä mitään tarvitse siirtää.");
-      if (k === 1) return t("Moving the cursor by one place makes **one character jump over the gap**.", "Kursori siirtyy yhden paikan, ja **yksi merkki hyppää aukon yli**.");
-      if (k) return t(`Moving the cursor by ${k} places makes **${k} characters jump over the gap**.`, `Kursori siirtyy ${k} paikkaa, joten **${k} merkkiä hyppää aukon yli**.`);
-      if (f.left !== f.before) return t("There's no free place left at the moment, so no character has to jump when the cursor moves.", "Kursori siirtyy. Vapaita paikkoja ei juuri nyt ole, joten yhdenkään merkin ei tarvitse hypätä.");
-      return kind === "right" ? t("The cursor is already at the end of the text.", "Kursori on jo tekstin lopussa.") : t("The cursor is already at the beginning of the text.", "Kursori on jo tekstin alussa.");
+      if (!same || (keys.length > 1 && kind !== "left" && kind !== "right")) return t(`This edit shifted ${plural(k, "character")} in the gap buffer, versus ${f.last[1]} in a plain array.`, `Tässä muutoksessa siirrettiin ${plural(k, "merkki", "merkkiä")}. Tavallisessa listassa niitä olisi pitänyt siirtää ${f.last[1]}.`);
+      if (kind === "type" && n) return t(`The inserted character fills the gap **without shifting any other character**; a plain array would shift ${some(n)}.`, `Uusi merkki menee ensimmäiseen vapaaseen paikkaan, **eikä muita merkkejä tarvitse siirtää**. Tavallisessa listassa pitäisi siirtää ${some(n)}.`);
+      if (kind === "type") return t("The inserted character fills the gap. With the cursor at the end of the text, a plain array would not shift anything either.", "Uusi merkki menee ensimmäiseen vapaaseen paikkaan. Kursori on tekstin lopussa, joten tavallisessakaan listassa ei tarvitsisi siirtää mitään.");
+      if (f.gone && n) return t(`Deletion simply widens the gap by one slot with zero shifts; a plain array would shift ${some(n)} left.`, `Aukko kasvaa yhdellä paikalla, eikä mitään tarvitse siirtää. Tavallisessa listassa pitäisi siirtää taaksepäin ${some(n)}.`);
+      if (f.gone) return t("Deletion simply widens the gap by one slot with zero shifts.", "Aukko kasvaa yhdellä paikalla, eikä mitään tarvitse siirtää.");
+      if (k === 1) return t("Stepping the cursor by one position shifts **one character across the gap**.", "Kursori siirtyy yhden paikan, ja **yksi merkki hyppää aukon yli**.");
+      if (k) return t(`Moving the cursor by ${k} positions shifts **${k} characters across the gap**.`, `Kursori siirtyy ${k} paikkaa, joten **${k} merkkiä hyppää aukon yli**.`);
+      if (f.left !== f.before) return t("The gap is currently empty, so moving the cursor shifts no characters.", "Kursori siirtyy. Vapaita paikkoja ei juuri nyt ole, joten yhdenkään merkin ei tarvitse hypätä.");
+      return kind === "right" ? t("The cursor is already at the end of the buffer.", "Kursori on jo tekstin lopussa.") : t("The cursor is already at the start of the buffer.", "Kursori on jo tekstin alussa.");
     }
     function change(s, keys) {
       const F = press(s, keys), f = F[F.length - 1], n = f.after;
       f.cap = says(keys, f);
       if (F.length === 1) return F;
-      F[0].cap = n ? t(`The gap is full. We move ${some(n)} on by ${F[0].grown} places, which opens up a **new gap**.`, `Aukko on täynnä. Siksi ${some(n)} siirretään ${F[0].grown} paikkaa eteenpäin, ja väliin syntyy **uusi aukko**.`)
-        : t(`The gap is full. The list gets ${F[0].grown} more places at the cursor.`, `Aukko on täynnä, joten kursorin kohdalle lisätään ${F[0].grown} uutta paikkaa.`);
-      if (keys.length === 1) f.cap = t(`The new character goes to the first of the new places. For the next ${f.right - f.left} characters, nothing has to move any more.`, `Uusi merkki menee ensimmäiseen uuteen paikkaan. Vapaita paikkoja on nyt ${f.right - f.left}, joten seuraavia merkkejä varten ei tarvitse siirtää mitään.`);
+      F[0].cap = n ? t(`The gap is exhausted, so we shift ${some(n)} right by ${F[0].grown} slots to open a **fresh gap**.`, `Aukko on täynnä. Siksi ${some(n)} siirretään ${F[0].grown} paikkaa eteenpäin, ja väliin syntyy **uusi aukko**.`)
+        : t(`The gap is exhausted, so the buffer allocates ${F[0].grown} fresh slots at the cursor.`, `Aukko on täynnä, joten kursorin kohdalle lisätään ${F[0].grown} uutta paikkaa.`);
+      if (keys.length === 1) f.cap = t(`The new character occupies the first fresh slot; the next ${f.right - f.left} insertions will again require zero shifts.`, `Uusi merkki menee ensimmäiseen uuteen paikkaan. Vapaita paikkoja on nyt ${f.right - f.left}, joten seuraavia merkkejä varten ei tarvitse siirtää mitään.`);
       return F;
     }
 
     const first = () => ({ places: range(24, (j) => (j < TEXT.length ? { id: ids++, c: TEXT[j] } : null)), left: TEXT.length, right: 24, last: [0, 0], gap: 0, list: 0, moved: [], fresh: -1, gone: null, ms: 3600 });
     function opening() {      // the cursor goes back, and then somebody writes a word
-      const F = [{ ...first(), cap: t(`The list has more places than the text needs. The free ones form a **gap**, which is always at the cursor.`, `Teksti vie ${TEXT.length} paikkaa, ja listassa niitä on 24. Vapaat paikat muodostavat **aukon**, joka on aina kursorin kohdalla.`) }], back = TEXT.length - TEXT.indexOf(" ") - 1;
+      const F = [{ ...first(), cap: t(`The buffer holds extra capacity beyond the text length, organised as a contiguous **gap** positioned right at the cursor.`, `Teksti vie ${TEXT.length} paikkaa, ja listassa niitä on 24. Vapaat paikat muodostavat **aukon**, joka on aina kursorin kohdalla.`) }], back = TEXT.length - TEXT.indexOf(" ") - 1;
       const add = (key, cap, ms) => F.push(...press(F[F.length - 1], [key]).map((f) => ({ ...f, cap, ms })));
-      range(back, (i) => add(["left"], t("Let's move the cursor back to the beginning of the last word. At every step, **one character jumps over the gap**.", "Kursori siirtyy viimeisen sanan alkuun. Joka askeleella **yksi merkki hyppää aukon yli**."), i ? 620 : 1300));
-      [...WORDS[0]].forEach((c, i) => add(["type", c], t("Now we write a word. Its characters fill the gap one after the other, **without moving any others**.", "Nyt kirjoitetaan sana. Jokainen merkki menee ensimmäiseen vapaaseen paikkaan, **eikä muita merkkejä tarvitse siirtää**."), i ? 420 : 1500));
+      range(back, (i) => add(["left"], t("We move the cursor back to the start of the last word; each step **shifts one character across the gap**.", "Kursori siirtyy viimeisen sanan alkuun. Joka askeleella **yksi merkki hyppää aukon yli**."), i ? 620 : 1300));
+      [...WORDS[0]].forEach((c, i) => add(["type", c], t("Typing a word fills the gap from left to right **without shifting any trailing characters**.", "Nyt kirjoitetaan sana. Jokainen merkki menee ensimmäiseen vapaaseen paikkaan, **eikä muita merkkejä tarvitse siirtää**."), i ? 420 : 1500));
       const f = F[F.length - 1];
       f.ms = 1200;
-      F.push({ ...f, fresh: -1, moved: [], cap: t(`So far, we've moved **far fewer characters** than a simple list would have. You can go on with the text yourself.`, `Tähän mennessä on siirretty vain ${f.gap} merkkiä. Tavallisessa listassa siirtoja olisi ollut **${f.list}**. Voit jatkaa tekstiä itse.`) });
+      F.push({ ...f, fresh: -1, moved: [], cap: t(`So far, the gap buffer has shifted **far fewer characters** than a plain array would. Try editing the text directly.`, `Tähän mennessä on siirretty vain ${f.gap} merkkiä. Tavallisessa listassa siirtoja olisi ollut **${f.list}**. Voit jatkaa tekstiä itse.`) });
       return F;
     }
 
@@ -853,15 +853,15 @@ def add_zero_2(numbers):  §call
       L.push({ k: "mc", t: "line", x: mx, y: my - 25, x2: mx, y2: my + 23, c: "is-cur is-bold" });
       // How many characters had to move, for the last key and in total, here and in a simple list.
       const C = phone ? [198, 264, 278] : [240, 322, 344], unit = Math.min(6, (W - X0 - C[2]) / Math.max(f.list, f.gap, 1));
-      L.push({ k: "th", t: "text", x: X0, y: TY, s: t("characters moved", "siirrettyjä merkkejä"), a: "start", f: 12.5 }, { k: "t1", t: "text", x: C[0], y: TY, s: t("last key", "viimeksi"), a: "end", f: 12 }, { k: "t2", t: "text", x: C[1], y: TY, s: t("in total", "yhteensä"), a: "end", f: 12 });
-      [[t("gap buffer", "aukollinen lista"), f.last[0], f.gap, "is-c2"], [t("simple list", "tavallinen lista"), f.last[1], f.list, "is-c0"]].forEach(([name, now, all, c], i) => {
+      L.push({ k: "th", t: "text", x: X0, y: TY, s: t("characters shifted", "siirrettyjä merkkejä"), a: "start", f: 12.5 }, { k: "t1", t: "text", x: C[0], y: TY, s: t("last edit", "viimeksi"), a: "end", f: 12 }, { k: "t2", t: "text", x: C[1], y: TY, s: t("in total", "yhteensä"), a: "end", f: 12 });
+      [[t("gap buffer", "aukollinen lista"), f.last[0], f.gap, "is-c2"], [t("plain array", "tavallinen lista"), f.last[1], f.list, "is-c0"]].forEach(([name, now, all, c], i) => {
         const y = TY + 21 + 22 * i;
         L.push({ k: `rn${i}`, t: "text", x: X0, y, s: name, a: "start", f: 14, c }, { k: `ra${i}`, t: "text", x: C[0], y, s: now, a: "end", f: 15, c: "is-num" }, { k: `rb${i}`, t: "text", x: C[1], y, s: all, a: "end", f: 15, c: `is-num ${c}` });
         L.push({ k: `rc${i}`, t: "area", x: C[2], y: y - 6, w: Math.max(2, all * unit), h: 12, r: 5, c: `${c} bd-solid`, o: 0.9 });
       });
       board.draw(L, instant);
       if (!phone) board.follow(mx, instant);
-      show([["left", left], ["right", right], [t("places", "paikkoja"), n]]);
+      show([["left", left], ["right", right], [t("capacity", "paikkoja"), n]]);
       ui.setCaption(f.cap);
       const value = string(f.end || f);
       if (field && !typing && field.input.value !== value) {      // the change came from a button or from the film
@@ -876,7 +876,7 @@ def add_zero_2(numbers):  §call
     const now = () => { const f = player.frames[player.playing ? player.frames.length - 1 : player.i]; return f.end || f; };
     const act = (keys) => player.add(change(now(), keys));
     const T = tools(ui);
-    word = T.button(t("Write a word", "Kirjoita sana"), () => {      // each character is one key
+    word = T.button(t("Insert word", "Kirjoita sana"), () => {      // each character is one key
       const F = [];
       for (const c of WORDS[1]) F.push(...change(F.length ? F[F.length - 1] : now(), [["type", c]]));
       player.add(F);
@@ -885,7 +885,7 @@ def add_zero_2(numbers):  §call
     name(T.button("←", () => act([["left"]])), t("move the cursor to the left", "siirrä kursoria vasemmalle"));
     name(T.button("→", () => act([["right"]])), t("move the cursor to the right", "siirrä kursoria oikealle"));
     name(T.button("⌫", () => act([["back"]])), t("delete the character before the cursor", "poista kursorin edellä oleva merkki"));
-    T.button(t("Start again", "Alusta"), () => { player.touched = true; player.setFrames(opening()); if (reduced.matches) player.go(player.frames.length - 1, true); else player.play(); });
+    T.button(t("Reset", "Alusta"), () => { player.touched = true; player.setFrames(opening()); if (reduced.matches) player.go(player.frames.length - 1, true); else player.play(); });
 
     // The text field. The new text and the place of its cursor say which keys were pressed.
     field = T.text(t("Text", "Teksti"), { value: TEXT, max: 48, width: phone ? 15 : 20 }, () => sync());
@@ -921,9 +921,9 @@ def add_zero_2(numbers):  §call
     const FIRST = [3, 2, 6, 5, 8, 5], rand = rng(1337);
     let alg = "pairs", nums = FIRST.slice(), player = null;
     const TITLE = {
-      pairs: t("Algorithm 1: trying every pair", "Algoritmi 1: kaikki parit"),
+      pairs: t("Algorithm 1: checking every pair", "Algoritmi 1: kaikki parit"),
       sort: t("Algorithm 2: sorting first", "Algoritmi 2: ensin järjestäminen"),
-      scan: t("Algorithm 3: scanning once for min and max", "Algoritmi 3: yksi läpikäynti"),
+      scan: t("Algorithm 3: single-pass min and max", "Algoritmi 3: yksi läpikäynti"),
     };
     const ui = V.frame(fig, {
       title: TITLE.pairs, split: true,
@@ -969,7 +969,7 @@ return max(numbers) - min(numbers)  §scan,sub`,
       const mn = Math.min(...a), mx = Math.max(...a), ans = mx - mn;
       if (alg === "pairs") {
         let best = 0, bestPair = [0, 0], steps = 0;
-        F.push({ p: "init", a, best: 0, bestPair: null, steps: 0, done: new Map(), code: ["init"], hold: 2.2, cap: t("Algorithm 1 compares every number `x` with every number `y`, one pair after the other, and remembers the largest difference so far.", "Algoritmi 1 käy läpi kaikki lukuparit `(x, y)` ja pitää suurimman erotuksen `|x − y|`.") });
+        F.push({ p: "init", a, best: 0, bestPair: null, steps: 0, done: new Map(), code: ["init"], hold: 2.2, cap: t("Algorithm 1 tests every ordered pair `(x, y)` in nested loops and tracks the largest difference `|x − y|`.", "Algoritmi 1 käy läpi kaikki lukuparit `(x, y)` ja pitää suurimman erotuksen `|x − y|`.") });
         const done = new Map();
         for (let i = 0; i < n; i++) {
           for (let j = 0; j < n; j++) {
@@ -989,21 +989,21 @@ return max(numbers) - min(numbers)  §scan,sub`,
             }
           }
         }
-        F.push({ p: "end", a, best, bestPair, steps, done, code: ["ret"], paper: true, hold: 4.5, cap: t(`The largest difference is the one between ${mn} and ${mx}. To find it, we had to check all **${n}² pairs**.`, `**${steps} paritarkistuksen** (${n}²) jälkeen suurin erotus on **${ans}** (${mn} ja ${mx}).`) });
+        F.push({ p: "end", a, best, bestPair, steps, done, code: ["ret"], paper: true, hold: 4.5, cap: t(`The maximum difference lies between ${mn} and ${mx}, found only after inspecting all **${n}² pairs**.`, `**${steps} paritarkistuksen** (${n}²) jälkeen suurin erotus on **${ans}** (${mn} ja ${mx}).`) });
       } else if (alg === "sort") {
         const idx = a.map((v, k) => ({ v, id: k })), sorted = [...idx].sort((p, q) => p.v - q.v || p.id - q.id);
-        F.push({ p: "unsorted", items: idx, code: ["sort"], hold: 2.6, cap: t("Algorithm 2 first sorts a copy of the list. This brings the smallest and the largest number to its two ends.", "Algoritmi 2 järjestää ensin listan kopion, jolloin ääriarvot siirtyvät päihin.") });
+        F.push({ p: "unsorted", items: idx, code: ["sort"], hold: 2.6, cap: t("Algorithm 2 sorts a copy of the list first, placing the minimum and maximum at the two ends.", "Algoritmi 2 järjestää ensin listan kopion, jolloin ääriarvot siirtyvät päihin.") });
         F.push({ p: "sorted", items: sorted, code: ["sort"], hold: 2.8, cap: F[0].cap });
-        F.push({ p: "sub", items: sorted, ans, code: ["sub"], paper: true, hold: 4.5, cap: t("Now a **single subtraction** is enough. Nearly all of the O(n log n) time was spent on the sorting.", `Yksi vähennyslasku päissä antaa ` + nb(`${mx} − ${mn} = **${ans}**`) + ` ajassa O(n log n).`) });
+        F.push({ p: "sub", items: sorted, ans, code: ["sub"], paper: true, hold: 4.5, cap: t("A **single subtraction** now yields the answer; almost all of the O(n log n) work went into sorting.", `Yksi vähennyslasku päissä antaa ` + nb(`${mx} − ${mn} = **${ans}**`) + ` ajassa O(n log n).`) });
       } else {
         let curMin = 0, curMax = 0;
-        F.push({ p: "start", a, at: -1, curMin: 0, curMax: 0, steps: 0, code: ["scan"], hold: 2.0, cap: t("Algorithm 3 doesn't sort at all. It goes through the list once, keeping track of the smallest and the largest number so far.", "Algoritmi 3 ei järjestä listaa lainkaan, vaan etsii pienimmän ja suurimman yhden läpikäynnin aikana.") });
+        F.push({ p: "start", a, at: -1, curMin: 0, curMax: 0, steps: 0, code: ["scan"], hold: 2.0, cap: t("Algorithm 3 avoids sorting altogether, scanning the list once to maintain the running minimum and maximum.", "Algoritmi 3 ei järjestä listaa lainkaan, vaan etsii pienimmän ja suurimman yhden läpikäynnin aikana.") });
         for (let i = 0; i < n; i++) {
           if (a[i] < a[curMin]) curMin = i;
           if (a[i] > a[curMax]) curMax = i;
           F.push({ p: "step", a, at: i, curMin, curMax, steps: i + 1, code: ["scan"], hold: 1.15, cap: F[0].cap });
         }
-        F.push({ p: "done", a, at: n - 1, curMin, curMax, steps: n, ans, code: ["sub"], paper: true, hold: 4.5, cap: t("After **one pass** through the list we know both of them, and their difference is the answer. This takes only O(n) time.", `Vain **${n} askeleen** jälkeen (O(n)), ` + nb(`${mx} − ${mn} = **${ans}**`) + `.`) });
+        F.push({ p: "done", a, at: n - 1, curMin, curMax, steps: n, ans, code: ["sub"], paper: true, hold: 4.5, cap: t("A **single linear pass** yields both extremes, and their difference gives the answer in O(n) time.", `Vain **${n} askeleen** jälkeen (O(n)), ` + nb(`${mx} − ${mn} = **${ans}**`) + `.`) });
       }
       return F;
     }
@@ -1089,7 +1089,7 @@ return max(numbers) - min(numbers)  §scan,sub`,
 
     player = film(fig, make(), 1000, draw);
     const T = tools(ui);
-    T.button(t("Other numbers", "Toiset luvut"), () => { nums = range(nums.length, () => 1 + Math.floor(rand() * 9)); replay(player, make()); });
+    T.button(t("Random list", "Toiset luvut"), () => { nums = range(nums.length, () => 1 + Math.floor(rand() * 9)); replay(player, make()); });
     T.button(t("Example list", "Esimerkkilista"), () => { nums = FIRST.slice(); replay(player, make()); });
     player.playWhenVisible();
   });

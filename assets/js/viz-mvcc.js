@@ -19,7 +19,7 @@
       b0: { keys: [23, 26] }, b1: { keys: [29, 32] }, b2: { keys: [35, 38, 40] }, c0: { keys: [44, 50] }, c1: { keys: [55, 60] },
     });
     let mode = "find", leaf = "room", film = [];
-    const ui = frame(fig, { title: "The latches on the way down" });
+    const ui = frame(fig, { title: "Latch coupling in a concurrent B+ tree" });
     const board = new Board(ui, W, H, { min: 720 }), show = facts(ui.stage);
 
     function build() {
@@ -45,60 +45,60 @@
 
       function exclusive(again) {
         take("top", true);
-        snap(again ? "The second attempt starts from the top, this time with **exclusive** latches." : "An insert changes the tree. Its latches must therefore be **exclusive** (X), and only one thread at a time can hold them. The first one is `root_latch`.", { hold: 1.3 });
+        snap(again ? "The retry restarts from the root using **exclusive (X)** latches." : "Because an insert may modify nodes, it acquires **exclusive (X)** latches — permitting only one holder at a time — starting with `root_latch`.", { hold: 1.3 });
         let n = "r", path = ["r"];
         take("r", true);
-        snap("The thread latches the root, and all other finds must now wait in front of it.");
+        snap("The writer latches the root exclusively, blocking all concurrent lookups at the top of the tree.");
         drop("top");
-        snap("The root has room for one more key, which makes it **safe**. Even if a child splits, there won't be a new root, and the thread can release `root_latch`.", { hold: 1.3 });
+        snap("The root has spare capacity, making it **safe**: even if a child splits, no new root will be needed, so `root_latch` is released immediately.", { hold: 1.3 });
         while (!isLeaf(n)) {
           const c = child(n, key), up = [...path];
           take(c, true); path.push(c);
-          if (full(c)) snap(isLeaf(c) ? `The leaf is **full** and must split, which gives its parent a new key. The thread therefore keeps the ${up.length > 1 ? "two latches" : "latch"} above it.` : "The child is **full**. If it splits, the root receives a new key, and the thread must keep the latch of the root.", { now: c, hold: 1.4 });
+          if (full(c)) snap(isLeaf(c) ? `The leaf is **full** and will split, pushing a separator to its parent — so the writer retains ${up.length > 1 ? "both ancestor latches" : "its parent's latch"}.` : "The child is **full** (unsafe): if a split propagates upward, the root will be modified, so the writer must keep the root latched.", { now: c, hold: 1.4 });
           else {
-            snap(isLeaf(c) ? "The leaf has room as well. Its parent won't receive a new key, and the thread can release it." : "The child has room for one more key. Since nothing above it can change, the thread releases the root, and the other finds go on.", { now: c });
+            snap(isLeaf(c) ? "The leaf is safe (has spare capacity); its parent cannot split or change, so the parent latch is released." : "The child is safe: nothing above it can change, so the root latch is released and queued lookups resume.", { now: c });
             drop(...up); path = [c];
-            snap(isLeaf(c) ? "The leaf has room as well. Its parent won't receive a new key, and the thread can release it." : "The child has room for one more key. Since nothing above it can change, the thread releases the root, and the other finds go on.");
+            snap(isLeaf(c) ? "The leaf is safe (has spare capacity); its parent cannot split or change, so the parent latch is released." : "The child is safe: nothing above it can change, so the root latch is released and queued lookups resume.");
           }
           n = c;
         }
-        if (!full(n)) { T[n].keys = [...T[n].keys, key].sort((a, b) => a - b); snap(`The thread inserts ${key} into the leaf.`, { now: n, fresh: key }); }
+        if (!full(n)) { T[n].keys = [...T[n].keys, key].sort((a, b) => a - b); snap(`The writer inserts ${key} into the leaf.`, { now: n, fresh: key }); }
         else {
           // insert_into_path: split the leaf, put the key into its half, and go up with the separator.
           const cut = (q, up) => { const r = `${q}+`, k = T[q].keys, m = T[q].kids ? Math.floor(k.length / 2) : Math.ceil(k.length / 2) - 1, sep = k[m]; T[r] = T[q].kids ? { keys: k.slice(m + 1), kids: T[q].kids.slice(m + 1) } : { keys: k.slice(m + 1) }; T[q].keys = k.slice(0, T[q].kids ? m : m + 1); if (T[q].kids) T[q].kids = T[q].kids.slice(0, m + 1); return { sep, r, up }; };
           const put = (q, sep, r) => { const i = T[q].keys.filter((x) => x < sep).length; T[q].keys.splice(i, 0, sep); T[q].kids.splice(i + 1, 0, r); };
           const s = cut(n), p = path[path.length - 2], half = key <= s.sep ? n : s.r;
           T[half].keys = [...T[half].keys, key].sort((a, b) => a - b);
-          if (!full(p)) { put(p, s.sep, s.r); snap(`The leaf splits, and ${key} goes into its half. The parent receives the separator ${s.sep}. Since the thread holds both latches, nobody can see the tree in between.`, { now: n, fresh: key, up: [[s.sep, n]], hold: 1.8 }); }
+          if (!full(p)) { put(p, s.sep, s.r); snap(`The leaf splits, placing ${key} in the appropriate half and inserting separator ${s.sep} into the parent atomically under both latches.`, { now: n, fresh: key, up: [[s.sep, n]], hold: 1.8 }); }
           else {
             const q = cut(p), g = path[path.length - 3];
             put(s.sep < q.sep ? p : q.r, s.sep, s.r); put(g, q.sep, q.r);
-            snap(`The leaf splits, and its separator ${s.sep} goes up. The parent is full and splits as well, sending its middle key ${q.sep} to the root. The thread still holds all three latches.`, { now: n, fresh: key, up: [[s.sep, n], [q.sep, p]], hold: 2 });
+            snap(`The leaf splits and propagates separator ${s.sep}; the full parent splits in turn, promoting ${q.sep} to the root while all three latches stay held.`, { now: n, fresh: key, up: [[s.sep, n], [q.sep, p]], hold: 2 });
           }
         }
         held.clear();
-        snap(`The insert is finished. The thread held at most **${plural(most, "latch", "latches")}** at a time, and the other finds waited ${plural(waited, "step")} in total.`, { hold: 2 });
+        snap(`Insert complete. Peak latches held: **${plural(most, "latch", "latches")}**; concurrent lookups stalled for ${plural(waited, "step")} in total.`, { hold: 2 });
       }
 
-      snap(`A thread wants to ${mode === "find" ? "find" : "insert"} **${key}**. The grey points are the finds of other threads, which go through the tree at the same time.`, { hold: 1.6 });
+      snap(`A thread starts ${mode === "find" ? "a lookup" : "an insert"} for **${key}** while concurrent lookups (grey dots) traverse the tree.`, { hold: 1.6 });
       if (mode === "safe") exclusive();
       else {
         take("top", false);
-        snap(mode === "find" ? "The thread starts with `root_latch`, which prevents anybody else from making a new root. This latch is **shared** (S), and other threads can hold it as well." : "An optimistic insert goes down like a find, with **shared** latches (S). It simply assumes that the leaf has room.", { hold: 1.3 });
-        take("r", false); snap("The thread latches the root, and only then does it release `root_latch`.");
-        drop("top"); snap("The thread latches the root, and only then does it release `root_latch`.");
+        snap(mode === "find" ? "The reader acquires `root_latch` in **shared (S)** mode, blocking root replacement while allowing other readers in concurrently." : "Optimistic latch coupling descends with **shared (S)** latches, betting that the target leaf will not split.", { hold: 1.3 });
+        take("r", false); snap("The thread acquires the root latch before releasing `root_latch`.");
+        drop("top"); snap("The thread acquires the root latch before releasing `root_latch`.");
         let n = "r";
         while (!isLeaf(n)) {
           const c = child(n, key), x = isLeaf(c) && mode !== "find";
           take(c, x);
-          snap(x ? "Only the latch of the leaf is **exclusive** (X), since nothing else changes in most cases." : n === "r" ? "The thread latches the child **before** it releases the root. In between, there's no moment at which somebody else could split the child." : "The same happens one level further down: the leaf is latched first, and then its parent is released.", { now: c, paper: n === "r" });
+          snap(x ? "Only the target leaf is latched **exclusively (X)**, since most inserts modify no ancestors." : n === "r" ? "The child is latched **before** releasing the root, eliminating any window where another thread could split the child underneath." : "Latch coupling repeats one level down: acquire the leaf latch first, then release the parent.", { now: c, paper: n === "r" });
           drop(n);
-          snap(x ? "Only the latch of the leaf is **exclusive** (X), since nothing else changes in most cases." : n === "r" ? "The thread latches the child **before** it releases the root. In between, there's no moment at which somebody else could split the child." : "The same happens one level further down: the leaf is latched first, and then its parent is released.");
+          snap(x ? "Only the target leaf is latched **exclusively (X)**, since most inserts modify no ancestors." : n === "r" ? "The child is latched **before** releasing the root, eliminating any window where another thread could split the child underneath." : "Latch coupling repeats one level down: acquire the leaf latch first, then release the parent.");
           n = c;
         }
-        if (mode === "find") { snap(`The leaf contains ${key}.`, { now: n, fresh: key }); held.clear(); snap(`The thread never held more than **${plural(most, "latch", "latches")}** at a time, and no other find had to wait.`, { hold: 2 }); }
-        else if (!full(n)) { T[n].keys = [...T[n].keys, key].sort((a, b) => a - b); snap(`The leaf has room, and ${key} goes into it.`, { now: n, fresh: key }); held.clear(); snap(waited ? `The insert is finished. Other finds only had to wait at this leaf, ${plural(waited, "step")} in total.` : "The insert is finished, and no other find had to wait.", { hold: 2 }); }
-        else { snap("The leaf is **full** and must split. This would require the latch of the parent, which the thread has already released.", { now: n, hold: 1.4 }); held.clear(); snap("The thread gives up, releases the leaf and starts again. With nodes of 64 keys, this happens to about one insert in 45."); exclusive(true); }
+        if (mode === "find") { snap(`Found ${key} in the leaf.`, { now: n, fresh: key }); held.clear(); snap(`Lookup complete: at most **${plural(most, "latch", "latches")}** held simultaneously, with zero stalls for other threads.`, { hold: 2 }); }
+        else if (!full(n)) { T[n].keys = [...T[n].keys, key].sort((a, b) => a - b); snap(`The leaf has room; ${key} is inserted directly.`, { now: n, fresh: key }); held.clear(); snap(waited ? `Insert complete. Concurrent lookups only waited at the leaf (${plural(waited, "step")} total).` : "Insert complete with zero stalls for concurrent lookups.", { hold: 2 }); }
+        else { snap("The leaf is **full** and must split, requiring an exclusive latch on the parent we already released.", { now: n, hold: 1.4 }); held.clear(); snap("The optimistic attempt aborts, releases the leaf, and retries pessimistically. With 64-key leaves, splits occur roughly once every 45 inserts."); exclusive(true); }
       }
       return F;
     }
@@ -141,14 +141,14 @@
       board.draw(L, instant);
       const here = f.now || [...f.held.keys()].pop() || "r";
       board.follow(at[here] ? at[here][0] : W / 2, instant);
-      show([["latches of the thread", String(f.held.size)], ["other finds have waited", plural(f.waited, "step"), f.waited ? "" : "is-ok"]]);
+      show([["active latches held", String(f.held.size)], ["concurrent lookup stalls", plural(f.waited, "step"), f.waited ? "" : "is-ok"]]);
       ui.setCaption(f.say);
     }
     film = build();
     const player = new Player(fig, { frames: film, interval: 1500, apply: (f, i, instant) => draw(i, instant) });
     const T = tools(ui), again = () => { film = build(); player.setFrames(film); player.go(0, true); player.play(); };
-    T.toggle("Operation", [["find", "Find"], ["safe", "Insert, safe nodes"], ["hope", "Optimistic insert"]], mode, (m) => { mode = m; again(); });
-    T.toggle("The leaf", [["room", "has room"], ["full", "is full"], ["both", "and its parent are full"]], leaf, (v) => { leaf = v; again(); });
+    T.toggle("Operation", [["find", "Find"], ["safe", "Pessimistic insert"], ["hope", "Optimistic insert"]], mode, (m) => { mode = m; again(); });
+    T.toggle("Target leaf", [["room", "has room"], ["full", "full"], ["both", "leaf & parent full"]], leaf, (v) => { leaf = v; again(); });
     player.playWhenVisible();
   });
 
@@ -157,23 +157,23 @@
     const W = 868, H = 300, LY = 206, PY = 50, KW = 36, ROOM = 4, HW = 42, NW = ROOM * (KW + 3) + HW + 16;
     const START = [{ id: 1, keys: [5, 12, 16, 18], high: 20 }, { id: 2, keys: [25, 30, 36], high: 40 }, { id: 3, keys: [45, 52], high: "∞" }];
     let key = 18, links = true, film = [];
-    const ui = frame(fig, { title: "A split in front of the reader" });
+    const ui = frame(fig, { title: "B-link tree: lock-free traversal across concurrent splits" });
     const board = new Board(ui, W, H, { min: 720 });
     function build() {
       const F = [], old = START, first = old[0], keep = Math.ceil(first.keys.length / 2), sep = first.keys[keep - 1];
       const split = [{ id: 1, keys: first.keys.slice(0, keep), high: sep }, { id: 4, keys: [14, ...first.keys.slice(keep)], high: first.high }, ...old.slice(1)];
       const way = [20, 40].filter((s) => s < key).length, goal = old[way], from = split.find((q) => q.id === goal.id), there = from.keys.includes(key), right = split[split.indexOf(from) + 1];
       const add = (say, more) => F.push({ leaves: old, seps: [20, 40], say, ...more });
-      add(links ? `A reader looks for **${key}**. Every leaf has a link to its right sibling and, at its right end, a **high key**: the largest key that may be in this leaf.` : `A reader looks for **${key}**, this time in leaves without links and high keys.`, { hold: 1.5 });
-      add(`The reader starts at the parent. Since ${way < 2 ? `${key} isn't larger than ${[20, 40][way]}` : `${key} is larger than 40`}, the key must be in leaf ${way + 1}.`, { reader: "p", look: way });
-      add("It releases the parent and goes down. On the way, it doesn't hold any latch.", { reader: "way", to: goal.id });
-      add(`Meanwhile, a writer inserts 14 into leaf 1, which is full and must split. The upper half moves to a new leaf${links ? `, and the old leaf gets the high key **${sep}**. The parent doesn't know this yet` : ", which the parent doesn't know yet"}.`, { leaves: split, reader: "way", to: goal.id, writer: 1, fresh: 14, hold: 1.9 });
-      if (there) add(`The reader arrives and finds ${key}. ${goal.id === 1 ? "This key has stayed in the old leaf." : "The split happened in another leaf, and the reader doesn't notice it."}`, { leaves: split, reader: goal.id, hit: true, hold: 1.4 });
+      add(links ? `A reader searches for **${key}**. Each leaf stores a right-sibling pointer and a **high key** bounding the maximum key allowed in that leaf.` : `A reader searches for **${key}** without right-sibling pointers or high keys.`, { hold: 1.5 });
+      add(`At the parent, ${way < 2 ? `${key} ≤ ${[20, 40][way]}` : `${key} > 40`}, routing the search to leaf ${way + 1}.`, { reader: "p", look: way });
+      add("The reader releases the parent and descends without holding any latch in transit.", { reader: "way", to: goal.id });
+      add(`Concurrently, a writer inserts 14 into full leaf 1, splitting it: the upper half moves to a new sibling${links ? ` and leaf 1's high key drops to **${sep}** — before the parent is updated` : " before the parent is updated"}.`, { leaves: split, reader: "way", to: goal.id, writer: 1, fresh: 14, hold: 1.9 });
+      if (there) add(`The reader reaches the leaf and finds ${key}. ${goal.id === 1 ? "The key remained in the original leaf." : "The split occurred elsewhere, leaving this leaf unaffected."}`, { leaves: split, reader: goal.id, hit: true, hold: 1.4 });
       else if (links) {
-        add(`The reader arrives, but ${key} isn't here. However, ${key} is larger than the high key ${sep}, which tells the reader that the leaf was split in the meantime.`, { leaves: split, reader: goal.id, high: goal.id, hold: 1.7 });
-        add(`It follows the link to the right and finds **${key}** in the new leaf.`, { leaves: split, reader: right.id, along: goal.id, hit: true, hold: 1.4 });
-      } else add(`The reader arrives, but ${key} isn't here. It reports that there's no such key, although ${key} has been in the tree the whole time.`, { leaves: split, reader: goal.id, miss: true, hold: 1.7 });
-      add(links ? `Finally, the writer adds the separator ${sep} and the new leaf to the parent. From now on, searches go directly to the right leaf. You can click on another key to find it.` : there ? `Finally, the writer adds the separator ${sep} to the parent. Nothing went wrong this time, but other keys aren't so lucky. You can click on one.` : `The writer only adds the separator ${sep} to the parent now, which is too late for this reader. Without links, a reader requires latch coupling.`, { leaves: split, seps: [sep, 20, 40], up: sep, reader: there || !links ? goal.id : right.id, hit: there || links, miss: !there && !links, hold: 1.6 });
+        add(`The reader arrives and doesn't find ${key}, but seeing ${key} > high key (${sep}) reveals that the leaf split in flight.`, { leaves: split, reader: goal.id, high: goal.id, hold: 1.7 });
+        add(`Following the right-sibling pointer leads straight to **${key}** in the new leaf.`, { leaves: split, reader: right.id, along: goal.id, hit: true, hold: 1.4 });
+      } else add(`The reader misses ${key} and erroneously reports it absent — even though ${key} was in the tree throughout.`, { leaves: split, reader: goal.id, miss: true, hold: 1.7 });
+      add(links ? `Finally, the writer installs separator ${sep} and the new leaf in the parent, routing future lookups directly. Click any key to trace another search.` : there ? `The writer updates the parent with separator ${sep}. This lookup got lucky, but keys moved to the right half would be lost — click another key to see.` : `The parent update with separator ${sep} arrives too late for the reader; without B-link pointers, safe traversal requires latch coupling.`, { leaves: split, seps: [sep, 20, 40], up: sep, reader: there || !links ? goal.id : right.id, hit: there || links, miss: !there && !links, hold: 1.6 });
       return F;
     }
     function draw(i, instant) {
@@ -208,7 +208,7 @@
     film = build();
     const player = new Player(fig, { frames: film, interval: 2300, apply: (f, i, instant) => draw(i, instant) });
     const again = () => { film = build(); player.setFrames(film); player.go(0, true); player.play(); };
-    tools(ui).toggle("Leaves", [["yes", "With links and high keys"], ["no", "Without them"]], "yes", (v) => { links = v === "yes"; again(); });
+    tools(ui).toggle("Leaves", [["yes", "B-link (links + high keys)"], ["no", "Plain leaves"]], "yes", (v) => { links = v === "yes"; again(); });
     board.pick((k) => { const q = /^k(\d+)$/.exec(k); if (q) { key = +q[1]; again(); } });
     player.playWhenVisible();
   });
@@ -288,26 +288,26 @@
     const add = (say, more = {}) => F.push({ q: S.copy(), say, heard: JSON.parse(JSON.stringify(heard)), ...more });
     const read = (t, ...keys) => { for (const k of keys) heard[t.name][k] = S.see(t, k); };
     S.at(0.35).load({ A: 100, B: 50 }); S.at(1.35).load({ C: 70 }); S.at(2);
-    add("Time runs to the right. Every bar is a version of a key, from its commit to the next version. The accounts A and B contain 150 in total.", { hold: 1.5 });
+    add("Time advances left to right; each bar spans a version's lifetime from commit until superseded. Accounts A and B total 150.", { hold: 1.5 });
     const T1 = S.at(2.5).begin("T1", "is-c0"); S.at(3.6);
-    add("T1 begins. The newest commit is 2, and this number is its **snapshot**. The transaction sees the versions that its line crosses.", { who: "T1", keys: KEYS });
+    add("T1 starts and records the latest commit timestamp, 2, as its **snapshot** — seeing every version crossed by its vertical line.", { who: "T1", keys: KEYS });
     S.at(3.6); S.put(T1, "A", 80); S.put(T1, "B", 70); S.at(5.0);
-    add("T1 moves 20 from A to B, adding a new version of both. These versions are still **pending**, and only T1 can see them.", { hold: 1.2 });
+    add("T1 transfers 20 from A to B, appending uncommitted (**pending**) versions visible only to T1.", { hold: 1.2 });
     const T2 = S.at(5.4).begin("T2", "is-c5"); S.at(6.4); read(T2, "A");
-    add("T2 also begins with snapshot 2 and reads A. Since the newest version is pending, T2 can't see it and continues to the next one, which is **100**.", { who: "T2", keys: ["A"], hold: 1.5 });
+    add("T2 also starts at snapshot 2 and reads A. Skipping T1's pending version, it follows the chain to **100**.", { who: "T2", keys: ["A"], hold: 1.5 });
     S.at(6.8).commit(T1); S.at(7.3);
-    add("T1 commits. Its two versions get the timestamp 3 and are now the newest versions of A and B.", { hold: 1.1 });
+    add("T1 commits with timestamp 3, publishing both versions atomically.", { hold: 1.1 });
     const T3 = S.at(7.6).begin("T3", "is-c1"); S.at(8.8); read(T3, "A", "B");
-    add("T3 begins with snapshot 3. It reads **80** in A and **70** in B.", { who: "T3", keys: ["A", "B"], hold: 1.2 });
+    add("T3 begins at snapshot 3 and observes T1's committed state: A = **80** and B = **70**.", { who: "T3", keys: ["A", "B"], hold: 1.2 });
     S.at(9.1); read(T2, "B");
-    add("T2 only reads B now, but its snapshot is still 2. The newest version has the timestamp 3, and T2 continues to the next one, which is **50**. Its sum is 150 as well.", { who: "T2", keys: ["B"], hold: 1.6 });
+    add("T2 now reads B at its original snapshot 2: skipping version 3 (3 > 2), it reads **50**, observing the consistent sum 150.", { who: "T2", keys: ["B"], hold: 1.6 });
     S.at(9.2); S.put(T3, "C", null); S.at(10.2);
-    add("T3 deletes C. This adds another version, which merely says that the key is deleted.");
+    add("T3 deletes C by appending a pending tombstone version.");
     S.at(10.5).commit(T3); S.at(12.1);
-    add("T3 commits, and the delete gets the timestamp 4. T2 still sees 70 in C, while a transaction that begins now doesn't see C at all.", { who: "T2", keys: ["C"], hold: 1.4 });
+    add("T3 commits the tombstone at timestamp 4. T2 still reads C = 70, whereas any transaction starting now sees C as absent.", { who: "T2", keys: ["C"], hold: 1.4 });
     add("", { free: true });
     let snap = 2;
-    const ui = frame(fig, { title: "Versions and snapshots" });
+    const ui = frame(fig, { title: "MVCC version chains and snapshot reads" });
     const board = new Board(ui, W, H, { min: 720 }), show = facts(ui.stage), sum = (h) => (h.A == null ? "–" : h.B == null ? `${h.A} + …` : `${h.A} + ${h.B} = ${h.A + h.B}`);
     const mine = () => ({ name: "you", snap, c: "is-c6" }), end = F[F.length - 1].q, cut = [0, ...end.commits.map((c) => c.at)];
     // Your line stands in the middle of the time in which a transaction with this snapshot could have begun.
@@ -327,11 +327,11 @@
       board.draw([...L, ...T, ...dots], instant);
       board.follow(reader && f.free ? X(line == null ? middle(snap) : line) : right - 90, instant);
       const you = f.free ? Object.fromEntries(KEYS.map((k) => [k, Store.see(f.q, mine(), k)])) : null;
-      show(you ? [["A + B in your snapshot", you.A == null ? "nothing yet" : sum(you), you.A == null ? "" : "is-ok"]] : [["A + B for T2", sum(f.heard.T2), f.heard.T2.B != null ? "is-ok" : ""], ["A + B for T3", sum(f.heard.T3), f.heard.T3.B != null ? "is-ok" : ""]]);
-      ui.setCaption(!you ? f.say : `You can move the line to any moment. A transaction that begins there has the snapshot **${snap}**. ${you.A == null ? "All versions were committed later, and it doesn't see any of them." : `It sees A\u00a0=\u00a0${you.A}, B\u00a0=\u00a0${you.B} and ${you.C == null ? (snap < 2 ? "no C yet" : "no C, since this key was deleted") : `C\u00a0=\u00a0${you.C}`}.`}`);
+      show(you ? [["A + B (your snapshot)", you.A == null ? "empty" : sum(you), you.A == null ? "" : "is-ok"]] : [["A + B for T2", sum(f.heard.T2), f.heard.T2.B != null ? "is-ok" : ""], ["A + B for T3", sum(f.heard.T3), f.heard.T3.B != null ? "is-ok" : ""]]);
+      ui.setCaption(!you ? f.say : `Drag the snapshot line to any point in time. A transaction starting there gets snapshot **${snap}**. ${you.A == null ? "No versions have committed yet, so the store appears empty." : `It observes A\u00a0=\u00a0${you.A}, B\u00a0=\u00a0${you.B}, and ${you.C == null ? (snap < 2 ? "no C yet" : "C deleted") : `C\u00a0=\u00a0${you.C}`}.`}`);
     }
     const player = new Player(fig, { frames: F, interval: 2300, apply: (f, i, instant) => draw(f, instant) });
-    const sl = tools(ui).slider("Your snapshot", { min: 0, max: end.last, step: 1, value: snap }, (v) => { snap = v; line = null; player.pause(); player.go(F.length - 1); draw(F[F.length - 1]); });
+    const sl = tools(ui).slider("Snapshot", { min: 0, max: end.last, step: 1, value: snap }, (v) => { snap = v; line = null; player.pause(); player.go(F.length - 1); draw(F[F.length - 1]); });
     board.drag((k, x) => {
       if (k !== "grip") return;
       line = Math.max(0.02, Math.min(end.now + 0.4, (x - G.x0) / G.u));
@@ -346,33 +346,33 @@
   register("first-updater", (fig) => {
     const W = 868, H = 296, G = { x0: 96, u: 64, y: { acc: 118 }, names: { acc: "account 1" }, h: 40, top: 22, foot: 268, rows: [248, 218, 188], end: 0.5, until: 11.9, show: (v) => `${v} €` };
     let kind = "pending", film = [];
-    const ui = frame(fig, { title: "Two transactions and one account" });
+    const ui = frame(fig, { title: "Preventing lost updates with first-updater-wins" });
     const board = new Board(ui, W, H, { min: 720 });
     function build() {
       const S = new Store(3), F = [], add = (say, more = {}) => F.push({ q: S.copy(), say, ...more }), rule = kind !== "none";
       S.at(0.35).load({ acc: 1000 }); S.at(1);
-      add("The account contains 1000 €. This version was committed at 4.");
+      add("Account 1 holds 1000 €, committed at timestamp 4.");
       const A = S.at(1.6).begin("A", "is-c0"), B = S.at(2.3).begin("B", "is-c5"); S.at(3.4);
-      add("A wants to take out 100 €, while B wants to pay in 100 €. Both of them have the snapshot 4 and read 1000 €.", { read: ["A", "B"], hold: 1.5 });
+      add("Transaction A withdraws 100 € while B deposits 100 €. Both start at snapshot 4 and read 1000 €.", { read: ["A", "B"], hold: 1.5 });
       S.at(3.4).put(A, "acc", 900); S.at(4.6);
-      add("A writes 900 €. As long as this version is **pending**, it also acts as a lock on the account.", { hold: 1.1 });
-      if (kind !== "pending") { S.at(4.9).commit(A); S.at(5.5); add("A commits at 5, before B has written anything."); }
+      add("A writes a **pending** version (900 €), which implicitly acts as a write lock on the key.", { hold: 1.1 });
+      if (kind !== "pending") { S.at(4.9).commit(A); S.at(5.5); add("A commits at timestamp 5 before B attempts its write."); }
       S.at(kind === "pending" ? 5.3 : 5.8);
       const why = S.refuse(B, "acc"), when = S.q.now;
       if (rule) {
         S.at(when + 1);
-        add(why === "pending" ? "B wants to write 1100 €. However, the newest version is pending and belongs to A, and the write **fails**." : "B wants to write 1100 €. Nothing is pending, but the newest version has the timestamp 5. The account has changed since the snapshot of B, and the write **fails**.", { tried: when, why, hold: 1.7 });
+        add(why === "pending" ? "B attempts to write 1100 €, but sees A's uncommitted version at the head of the chain — the write **aborts on conflict**." : "B attempts to write 1100 €. No write is pending, but the head version has timestamp 5 > 4 (newer than B's snapshot), so the write **fails**.", { tried: when, why, hold: 1.7 });
         S.at(when + 1.2).abort(B);
-        if (kind === "pending") { S.at(6.9).commit(A); S.at(7.2); add("B must abort, while A continues and commits at 5."); } else { S.at(7.2); add("B must abort."); }
+        if (kind === "pending") { S.at(6.9).commit(A); S.at(7.2); add("B aborts, allowing A to finish and commit at timestamp 5."); } else { S.at(7.2); add("B aborts and rolls back."); }
         const C = S.at(8.05).begin("B again", "is-c5"); S.at(9.1);
-        add("The client of B tries again. The new transaction has the snapshot 5 and therefore reads 900 €.", { read: ["B again"], hold: 1.2 });
+        add("B's client retries under snapshot 5, reading A's committed balance of 900 €.", { read: ["B again"], hold: 1.2 });
         S.at(9.2).put(C, "acc", 1000); S.at(9.6).commit(C); S.at(11.4);
-        add("It writes 1000 € and commits at 6. This is the correct result, with both changes in the account.", { good: true, hold: 1.4 });
+        add("The retry writes 1000 € and commits at 6, preserving both updates.", { good: true, hold: 1.4 });
       } else {
         S.put(B, "acc", 1100, true); S.at(7.4);
-        add("Without the rule, nothing stops B from writing 1100 €. This transaction read 1000 € at the beginning and knows nothing about A.", { hold: 1.3 });
+        add("Without first-updater-wins, nothing blocks B from overwriting the account with 1100 € based on its stale read of 1000 €.", { hold: 1.3 });
         S.at(7.7).commit(B); S.at(11.4);
-        add("B commits at 6. A has taken out 100 €, but this change is **lost**. The account should contain 1000 €.", { bad: true, hold: 1.6 });
+        add("B commits at 6, causing a **lost update**: A's 100 € withdrawal vanishes, leaving 1100 € instead of 1000 €.", { bad: true, hold: 1.6 });
       }
       return F;
     }
@@ -394,7 +394,7 @@
     }
     film = build();
     const player = new Player(fig, { frames: film, interval: 2300, apply: (f, i, instant) => draw(f, instant) });
-    tools(ui).toggle("When B writes,", [["pending", "A is still active"], ["newer", "A has committed"], ["none", "there's no rule"]], kind, (v) => { kind = v; film = build(); player.setFrames(film); player.go(0, true); player.play(); });
+    tools(ui).toggle("When B writes", [["pending", "A still active"], ["newer", "A committed"], ["none", "no conflict check"]], kind, (v) => { kind = v; film = build(); player.setFrames(film); player.go(0, true); player.play(); });
     player.playWhenVisible();
   });
 
@@ -416,23 +416,23 @@
     until(5); const T1 = start(5 + LINE, "T1", "is-c0");
     until(7); const T2 = start(7 + LINE, "T2", "is-c5");
     until(9); const T3 = start(9 + LINE, "T3", "is-c1"); S.at(11);
-    add("Three transactions are active, reading the versions that their lines cross. The number in a bar is its commit timestamp.", { hold: 1.4 });
-    add("T1 has the oldest snapshot, which is 5. This is the **watermark**. Since new transactions begin on the right, nobody will ever read to the left of this line again.", { wm: true, hold: 1.6 });
-    add("In every chain, the newest version at or below the watermark must stay, together with all versions after it. The ones before it can go.", { wm: true, dead: garbage(S.q), hold: 1.5 });
+    add("Three active transactions read the versions crossed by their snapshot lines; each bar is labelled with its commit timestamp.", { hold: 1.4 });
+    add("T1 holds the oldest active snapshot (5) — the **low-watermark**. Because future transactions start to the right, no reader will ever need versions superseded before it.", { wm: true, hold: 1.6 });
+    add("In each chain, the newest version ≤ the watermark (and all newer versions) must be kept; everything older is reclaimable garbage.", { wm: true, dead: garbage(S.q), hold: 1.5 });
     sweep();
     const done = (t, at) => { t.to = at; t.end = "commit"; };      // a transaction that only reads
     until(10); done(T2, 10.7); until(11); done(T3, 11.7); until(12);
     const T4 = start(12 + LINE, "T4", "is-c6"); until(13); S.at(14.2);
-    add("The store continues to make new versions. T2 and T3 have committed, and T4 has begun. T1, however, is still open.", { wm: true, hold: 1.2 });
+    add("Writes continue to accumulate. T2 and T3 finish and T4 begins, while T1 remains open.", { wm: true, hold: 1.2 });
     until(16); start(16 + LINE, "T5", "is-c2"); until(17); S.at(18.2);
     const many = Object.values(S.q.chains).flat().length;
-    add(`After 17 commits, there are ${many} versions of only 6 keys. The garbage collection runs again and again without freeing any of them, since the watermark is still 5.`, { wm: true, bad: true, hold: 1.7 });
+    add(`After 17 commits, ${many} versions exist for just 6 keys. Because T1 pins the watermark at 5, repeated garbage-collection passes reclaim nothing.`, { wm: true, bad: true, hold: 1.7 });
     done(T1, 18.2);
-    add("T1 finally commits. The oldest snapshot now belongs to T4, and the watermark moves to 12.", { wm: true, hold: 1.1 });
+    add("T1 finally commits; T4 now holds the oldest snapshot, advancing the watermark to 12.", { wm: true, hold: 1.1 });
     const dead = garbage(S.q);
-    add(`This frees ${dead.length} versions at once. The newest version of key 5 is a delete. Since nobody can see the older one any more, the whole key disappears.`, { wm: true, dead, hold: 1.7 });
+    add(`Advancing the watermark reclaims ${dead.length} versions at once — including key 5's tombstone, whose sole remaining entry can now be purged completely.`, { wm: true, dead, hold: 1.7 });
     sweep();
-    add(`Only ${Object.values(S.q.chains).flat().length} versions are left.`, { wm: true });
+    add(`Only ${Object.values(S.q.chains).flat().length} live versions remain.`, { wm: true });
     // The last step belongs to the reader: every version is there again.
     const E = new Store(0);
     E.ids = 1000;
@@ -441,7 +441,7 @@
     E.q.txns = [{ name: "T1", c: "is-c0", snap: 5, from: 5 + LINE, to: null, end: "" }, { name: "T2", c: "is-c5", snap: 9, from: 9 + LINE, to: null, end: "" }, { name: "T3", c: "is-c1", snap: 14, from: 14 + LINE, to: null, end: "" }];
     F.push({ q: E.q, free: true, wm: true, say: "" });
 
-    const ui = frame(fig, { title: "Old versions and old transactions" });
+    const ui = frame(fig, { title: "MVCC garbage collection and the low-watermark" });
     const board = new Board(ui, W, H, { min: 720 }), show = facts(ui.stage);
     function draw(f, instant) {
       const q = f.q, wm = low(q), active = q.txns.filter((t) => t.to == null), marks = new Map(), dead = new Set(f.free ? garbage(q) : f.dead || []);
@@ -464,8 +464,8 @@
       board.draw([...L, ...T, ...D], instant);
       board.follow(f.free ? X(wm + LINE) : X(q.now) - 160, instant);
       const n = Object.values(q.chains).flat().length;
-      show(f.free ? [["versions", String(n)], ["the gc can free", String(dead.size), dead.size ? "is-ok" : ""], ["nobody reads", String(lost.length), "is-warn"]] : [["versions in the store", String(n - (f.dead ? f.dead.length : 0)), f.bad ? "is-bad" : ""], ["freed", String(f.freed + (f.dead ? f.dead.length : 0)), f.dead ? "is-ok" : ""]]);
-      ui.setCaption(f.free ? `You can move the start of every transaction. The dashed versions can go. ${lost.length ? "The yellow ones must stay, although nobody can read them, since our garbage collection only looks at the watermark." : "All of the others are still needed."}` : f.say);
+      show(f.free ? [["versions", String(n)], ["reclaimable by GC", String(dead.size), dead.size ? "is-ok" : ""], ["unreachable (retained)", String(lost.length), "is-warn"]] : [["stored versions", String(n - (f.dead ? f.dead.length : 0)), f.bad ? "is-bad" : ""], ["reclaimed", String(f.freed + (f.dead ? f.dead.length : 0)), f.dead ? "is-ok" : ""]]);
+      ui.setCaption(f.free ? `Drag any transaction's start time. Dashed versions can be reclaimed. ${lost.length ? "Yellow versions are unreachable by any active transaction, yet watermark-based GC must retain them." : "All remaining versions are still reachable."}` : f.say);
     }
     const player = new Player(fig, { frames: F, interval: 2500, apply: (f, i, instant) => draw(f, instant) });
     board.drag((k, x) => {
@@ -483,29 +483,29 @@
   register("write-skew", (fig) => {
     const W = 868, H = 312, G = { x0: 128, u: 63, y: { Alice: 82, Bob: 148 }, names: {}, h: 34, top: 22, foot: 296, rows: [232, 204], end: 0.4, until: 11.3, tell: fig.clientWidth < 560 };
     let kind = "both", film = [];
-    const ui = frame(fig, { title: "Two doctors on call" });
+    const ui = frame(fig, { title: "Write skew under snapshot isolation" });
     const board = new Board(ui, W, H, { min: 720 }), show = facts(ui.stage);
     function build() {
       const S = new Store(6), F = [], add = (say, more = {}) => F.push({ q: S.copy(), say, ...more }), C = { Alice: "is-c0", Bob: "is-c5" };
       S.at(0.35).load({ Alice: "on call", Bob: "on call" }); S.at(1.2);
-      add("The hospital has a rule that at least one doctor must be on call. Tonight, both of them are.");
+      add("Hospital invariant: at least one doctor must remain on call. Currently, both Alice and Bob are on call.");
       if (kind === "both") {
         const a = S.at(1.7).begin("Alice", C.Alice), b = S.at(2.8).begin("Bob", C.Bob); S.at(4);
-        add("Alice and Bob open the app at the same time, and both transactions get the snapshot 7. Alice's transaction checks that Bob is on call, and vice versa.", { reads: [["Alice", "Bob"], ["Bob", "Alice"]], hold: 1.7 });
+        add("Alice and Bob both start transactions at snapshot 7; Alice verifies that Bob is on call, and Bob verifies that Alice is on call.", { reads: [["Alice", "Bob"], ["Bob", "Alice"]], hold: 1.7 });
         S.at(4.3); S.put(a, "Alice", "off"); S.at(4.8); S.put(b, "Bob", "off"); S.at(6.3);
-        add("Since the other doctor is on call, both transactions take their own doctor off. They write different keys, which isn't a conflict for first updater wins.", { hold: 1.5 });
+        add("Seeing the other doctor on call, each marks themselves off. Because they modify disjoint keys, first-updater-wins detects no conflict.", { hold: 1.5 });
         S.at(6.9).commit(a); S.at(8.3).commit(b); S.at(10.9);
-        add("Both of them commit, and now **nobody** is on call. This is known as **write skew**.", { hold: 1.6 });
+        add("Both commit, leaving **zero** doctors on call and breaking the invariant — a classic **write skew** anomaly.", { hold: 1.6 });
       } else {
         const [p, r] = kind === "Alice" ? ["Alice", "Bob"] : ["Bob", "Alice"];
         const a = S.at(1.7).begin(p, C[p]); S.at(3);
-        add(`This time, ${p}'s transaction runs alone. Since ${r} is on call, ${p} can go off.`, { reads: [[p, r]] });
+        add(`Running serially: ${p}'s transaction observes ${r} on call and safely marks ${p} off.`, { reads: [[p, r]] });
         S.at(3.2); S.put(a, p, "off"); S.at(5); S.at(5.1).commit(a); S.at(5.5);
-        add("It commits at 8.");
+        add(`${p}'s transaction commits at timestamp 8.`);
         const b = S.at(6.3).begin(r, C[r]); S.at(7.7);
-        add(`${r}'s transaction only begins afterwards. It has the snapshot 8, in which ${p} is already off.`, { reads: [[r, p]], hold: 1.4 });
+        add(`${r}'s transaction starts afterwards at snapshot 8, observing that ${p} is already off.`, { reads: [[r, p]], hold: 1.4 });
         S.at(8.3).commit(b); S.at(10.9);
-        add(`${r} must therefore stay on call, and the rule holds. Since the two transactions gave a different result when they ran at the same time, snapshot isolation isn't **serializable**.`, { hold: 1.6 });
+        add(`${r} must therefore remain on call, preserving the invariant. Because concurrent execution produced an outcome impossible under any serial schedule, snapshot isolation isn't **serialisable**.`, { hold: 1.6 });
       }
       return F;
     }
@@ -526,12 +526,12 @@
       board.draw([...L, ...T, ...D], instant);
       board.follow(right - 120, instant);
       const last = on(q.last);
-      show([["the rule", last ? "holds" : "is broken", last ? "is-ok" : "is-bad"]]);
+      show([["invariant", last ? "holds" : "violated", last ? "is-ok" : "is-bad"]]);
       ui.setCaption(f.say);
     }
     film = build();
     const player = new Player(fig, { frames: film, interval: 2500, apply: (f, i, instant) => draw(f, instant) });
-    tools(ui).toggle("The transactions run", [["both", "at the same time"], ["Alice", "Alice first"], ["Bob", "Bob first"]], kind, (v) => { kind = v; film = build(); player.setFrames(film); player.go(0, true); player.play(); });
+    tools(ui).toggle("Schedule", [["both", "concurrent"], ["Alice", "Alice first"], ["Bob", "Bob first"]], kind, (v) => { kind = v; film = build(); player.setFrames(film); player.go(0, true); player.play(); });
     player.playWhenVisible();
   });
 

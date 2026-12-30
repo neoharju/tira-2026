@@ -27,12 +27,12 @@
     function write(s, k, d, { ms = 1500, say } = {}) {
       const v = { k, q: s.seq + 1, d }, out = [];
       s = { ...s, seq: s.seq + 1, user: s.user + 1, disk: s.disk + 1, mem: [...s.mem, v].sort(internal), log: [...s.log, v] };
-      const what = say || (d ? `We delete key **${k}**. Since the tables never change, the store writes a **tombstone** (✕), which hides the older versions of this key.` : `Key **${k}** goes to the end of the log and into the memtable.`);
+      const what = say || (d ? `We delete key **${k}**. Because existing tables are immutable, the store writes a **tombstone** (✕) to mask older versions of the key.` : `Key **${k}** is appended to the log and inserted into the memtable.`);
       out.push(step(s, { ms: d ? Math.max(ms, 2600) : ms, at: v.q, say: s.mem.length < MEM || say ? what : `${what} The memtable is now full.` }));
       if (s.mem.length < MEM) return out;
       const t = table(s.mem);
       s = { ...s, mem: [], log: [], levels: [[t, ...s.levels[0]], s.levels[1], s.levels[2]], disk: s.disk + t.v.length };
-      out.push(step(s, { ms: ms + 600, hot: [t.id], say: flushed ? "Another **flush** writes the memtable to level 0." : "The memtable is full. A **flush** writes it to the disk as a new table of level 0, after which the old log is no longer necessary." }));
+      out.push(step(s, { ms: ms + 600, hot: [t.id], say: flushed ? "Another **flush** writes the memtable to disk as a new level-0 table." : "The memtable is full. A **flush** writes it to disk as a new level-0 table, allowing the old log to be discarded." }));
       flushed = true;
       for (;;) {
         const from = s.levels[0].length >= TRIGGER ? 0 : count(s.levels[1]) > LIMIT ? 1 : -1;
@@ -54,29 +54,29 @@
       levels[l] = l ? here.filter((t) => t !== next) : [];
       levels[l + 1] = [...stay, ...made].sort((p, q) => p.lo - q.lo);
       const old = gone.length - dels, n = lower.length, where = s.levels.map((ts) => ts.flatMap((t) => t.v)), row = new Map(where.flatMap((vs, i) => vs.map((v) => [v.q, i])));
-      const start = l ? `Level 1 now exceeds its limit of ${LIMIT} versions. One of its tables, with the ${next.lo < next.hi ? `keys ${next.lo} to ${next.hi}` : `key ${next.lo}`}, ` : `With ${TRIGGER} tables, level 0 is full. The **compaction** `, those = n > 1 ? `${n} tables` : "table";
-      const join = l ? (n ? `is merged with the ${those} of level 2 below it` : "moves down to level 2") : n ? `merges them with the ${those} of level 1 that they overlap` : "moves them down to level 1";
+      const start = l ? `Level 1 now exceeds its limit of ${LIMIT} versions. One of its tables, covering ${next.lo < next.hi ? `keys ${next.lo}–${next.hi}` : `key ${next.lo}`}, ` : `With ${TRIGGER} tables, level 0 is full. **Compaction** `, those = n > 1 ? `${n} tables` : "table";
+      const join = l ? (n ? `is merged with the ${those} it overlaps in level 2` : "moves down to level 2") : n ? `merges them with the overlapping ${those} in level 1` : "moves them down to level 1";
       const lost = old ? `, dropping ${plural(old, "old version")}.` : ".";
-      const tomb = dels ? ` Since there's no older data below, ${dels === 1 ? "the tombstone goes" : `${dels} tombstones go`} as well.` : "";
+      const tomb = dels ? ` Since no older data exists below, ${dels === 1 ? "the tombstone is dropped" : `${dels} tombstones are dropped`} as well.` : "";
       return step({ ...s, levels, disk: s.disk + keep.length, turn: l ? next.hi : s.turn }, { hot: made.map((t) => t.id), gone: gone.map((v) => ({ v, l: row.get(v.q), i: s.levels[0].findIndex((t) => t.v.includes(v)), n: s.levels[0].length })), say: (start + join + lost + tomb) });
     }
     // A read. One step for each place that it searches.
     function find(s, k) {
       const out = [], seen = [], add = (say, more) => out.push(step(s, { ms: 1700, look: k, seen: [...seen], say, ...more }));
-      const end = (v, where) => add(v.d ? `The read finds the **tombstone** of key ${k} in ${where}. This key was deleted, and there's no need to search any further.` : `The read finds key ${k} in ${where}. Older versions can only be further down, which means that **this version is the newest one**.`, { hit: v.q, ms: 3200 });
+      const end = (v, where) => add(v.d ? `The lookup hits the **tombstone** for key ${k} in ${where}. The key has been deleted, so the search terminates immediately.` : `The lookup finds key ${k} in ${where}. Any older versions must lie deeper in the tree, so **this version is the newest**.`, { hit: v.q, ms: 3200 });
       let v = s.mem.find((q) => q.k === k), places = 0;
       seen.push("mem");
       if (v) { end(v, "the memtable"); return out; }
-      add(`Where is key **${k}**? The read starts with the memtable, which contains the newest versions, but doesn't find the key there.`);
+      add(`Looking up key **${k}**: the search starts in the memtable, which holds the most recent writes, but doesn't find it there.`);
       for (let l = 0; l < 3; l++) for (const [i, t] of s.levels[l].entries()) {
         if (k < t.lo || k > t.hi) continue;
         seen.push(t.id); places++;
         v = t.v.find((q) => q.k === k);
-        const name = l ? `a table of level ${l}` : i ? "an older table of level 0" : "the newest table of level 0";
+        const name = l ? `a level-${l} table` : i ? "an older level-0 table" : "the newest level-0 table";
         if (v) { end(v, name); return out; }
-        add(`The key isn't in ${name} either, although the keys of this table range from ${t.lo} to ${t.hi}.`);
+        add(`Key ${k} isn't in ${name} either, even though its key range spans ${t.lo}–${t.hi}.`);
       }
-      add(`**The store doesn't contain key ${k}.** To find this out, the read must search the memtable and ${plural(places, "table")}.`, { ms: 3200 });
+      add(`**Key ${k} isn't in the store.** Establishing this required checking the memtable and ${plural(places, "table")}.`, { ms: 3200 });
       return out;
     }
 
@@ -88,7 +88,7 @@
       list.push({ k: "ram", t: "area", x: 4, y: 14, w: W - 8, h: 48, r: 12 }, { k: "ssd", t: "area", x: 4, y: 72, w: W - 8, h: H - 112, r: 12, c: "is-soft" });
       const name = (k, y, text, sub) => list.push({ k: `n${k}`, t: "text", x: 16, y: y - 7, a: "start", s: text, c: "is-strong", f: 13 }, { k: `m${k}`, t: "text", x: 16, y: y + 8, a: "start", s: sub, f: 11.5 });
       name("mem", 38, "memtable", "in memory");
-      name("log", LOG, "log", "on the disk");
+      name("log", LOG, "log", "on disk");
       name("l0", Y0 - L0, "level 0", "new tables");
       name("l1", ROW[1], "level 1", `${count(s.levels[1])} versions`);
       name("l2", ROW[2], "level 2", `${count(s.levels[2])} versions`);
@@ -112,7 +112,7 @@
       // The log has the same versions, in the order in which they came.
       for (let i = 0; i < MEM; i++) list.push({ k: `s${i}`, t: "cell", x: X0 + CW / 2 + i * (CW + 14), y: LOG, w: CW + 9, h: 24, r: 6, c: "is-slot" });
       s.log.forEach((v, i) => list.push({ k: `g${v.q}`, t: "cell", x: X0 + CW / 2 + i * (CW + 14), y: LOG, w: CW + 9, h: 24, r: 6, f: 12, s: v.d ? `✕ ${v.k}` : v.k, c: v.d ? "is-bad" : "is-thin", start: [X(v.k), -14], hop: 6 }));
-      if (!f.look) list.push({ k: "logt", t: "text", x: X0 + 4 * (CW + 14) + 8, y: LOG, a: "start", s: "the same writes, in the order in which they came", f: 12 });      // a lookup goes past it
+      if (!f.look) list.push({ k: "logt", t: "text", x: X0 + 4 * (CW + 14) + 8, y: LOG, a: "start", s: "the same writes, in arrival order", f: 12 });      // a lookup goes past it
       for (let k = 1; k <= KEYS; k++) list.push({ k: `x${k}`, t: "text", x: X(k), y: H - 55, s: k, c: `is-tick ${f.look === k ? "is-strong" : ""}` });
       list.push({ k: "xn", t: "text", x: 16, y: H - 55, a: "start", s: "key", f: 12 });
       // new versions at the left, old ones at the right
@@ -120,7 +120,7 @@
       list.push({ k: "c-a", t: "text", x: X0 + 38, y: H - 14, a: "end", s: "new", f: 12 }, { k: "c-b", t: "text", x: X0 + 52 + 12 * 12, y: H - 14, a: "start", s: "old", f: 12 });
       board.draw(list, instant);
       if (f.look || f.at) board.follow(f.look ? X(f.look) : X((s.mem.find((v) => v.q === f.at) || s.levels.flat().flatMap((t) => t.v).find((v) => v.q === f.at) || { k: 1 }).k), instant);
-      show([["versions written by the user", s.user], ["versions written to the disk", s.disk], ["write amplification", (s.disk / Math.max(1, s.user)).toFixed(1)]]);
+      show([["user versions written", s.user], ["versions written to disk", s.disk], ["write amplification", (s.disk / Math.max(1, s.user)).toFixed(1)]]);
       ui.setCaption(f.say);
     }
     const some = () => 1 + Math.floor(rand() * KEYS);
@@ -129,8 +129,8 @@
       let s = fresh();
       for (let i = 0; i < 41; i++) s = write(s, some(), rand() < 0.06).pop().s;
       flushed = false;
-      const F = [step(s, { ms: 3600, say: "This is a small store after 41 writes. Every tile is a version of a key, in the column of this key. **Yellow versions are new, and blue ones are old.**" })], more = (list) => { F.push(...list); s = list[list.length - 1].s; }, next = { ms: 1200, say: "The next writes take the same way, until the memtable is full." };
-      { const k = some(); more(write(s, k, false, { ms: 2800, say: `We write key **${k}**. It goes to the end of the log and then into the memtable, where the keys are in order.` })); }
+      const F = [step(s, { ms: 3600, say: "A small store after 41 writes. Each tile is a version of a key, aligned to its key column; **yellow versions are recent, and blue ones are older.**" })], more = (list) => { F.push(...list); s = list[list.length - 1].s; }, next = { ms: 1200, say: "Subsequent writes follow the same path until the memtable fills up." };
+      { const k = some(); more(write(s, k, false, { ms: 2800, say: `We write key **${k}**: it is appended to the log and inserted in sorted order into the memtable.` })); }
       while (F.length < 12) more(write(s, some(), false, next));
       const deep = () => s.levels[2].flatMap((t) => t.v).filter((v) => !v.d && ![...s.mem, ...s.levels[0].flatMap((t) => t.v), ...s.levels[1].flatMap((t) => t.v)].some((e) => e.k === v.k));
       more(write(s, deep()[2].k, true));
@@ -139,11 +139,11 @@
       return F;
     }
     const player = story(fig, film(), draw, 1500), now = () => player.frames[player.i].s, T = tools(ui);
-    const many = (n) => { let s = now(); const out = []; for (let i = 0; i < n; i++) { const f = write(s, some(), false, n > 1 ? { ms: 420, say: "Ten writes go to the log and into the memtable. When the memtable is full, a flush brings it to the disk." } : {}); out.push(...f); s = f[f.length - 1].s; } player.add(out); };
-    T.button("Write a key", () => many(1), "is-primary");
+    const many = (n) => { let s = now(); const out = []; for (let i = 0; i < n; i++) { const f = write(s, some(), false, n > 1 ? { ms: 420, say: "Ten writes are appended to the log and inserted into the memtable; each time the memtable fills up, a flush writes it to disk." } : {}); out.push(...f); s = f[f.length - 1].s; } player.add(out); };
+    T.button("Write key", () => many(1), "is-primary");
     T.button("Write 10 keys", () => many(10));
-    T.button("Delete a key", () => { const s = now(), live = s.levels.flat().flatMap((t) => t.v).filter((v) => !v.d); player.add(write(s, live.length ? live[Math.floor(rand() * live.length)].k : some(), true)); });
-    T.button("Look up a key", () => player.add(find(now(), some())));
+    T.button("Delete key", () => { const s = now(), live = s.levels.flat().flatMap((t) => t.v).filter((v) => !v.d); player.add(write(s, live.length ? live[Math.floor(rand() * live.length)].k : some(), true)); });
+    T.button("Look up key", () => player.add(find(now(), some())));
     board.pick((k) => { const q = /^v(\d+)$/.exec(k); if (!q) return; const s = now(), v = [...s.mem, ...s.levels.flat().flatMap((t) => t.v)].find((e) => e.q === +q[1]); if (v) player.add(find(s, v.k)); });
     player.playWhenVisible();
   });
@@ -170,33 +170,33 @@
       let at = 0;
       for (;;) {
         const left = log.length - at, add = (ok, say) => out.push({ at, ok, n: Math.min(left, ok ? 8 + rd32(log, at + 4) : 8), say }), stop = (say) => { add(false, say); return { steps: out, valid: at }; };
-        if (left === 0) return stop("The file ends right after a complete record. **Nothing is broken, and the recovery is finished.**");
-        if (left < 8) return stop(`Only ${plural(left, "byte")} ${left === 1 ? "is" : "are"} left, which isn't even enough for a checksum and a length. The next record is **incomplete**, and the recovery stops here.`);
+        if (left === 0) return stop("The file ends cleanly after a complete record. **Nothing is corrupted, and recovery is complete.**");
+        if (left < 8) return stop(`Only ${plural(left, "byte")} ${left === 1 ? "remains" : "remain"} — too short even for a checksum and length field. The trailing record is **truncated**, so recovery stops here.`);
         const len = rd32(log, at + 4), sum = rd32(log, at);
-        if (len > left - 8) return stop(`According to its length, the next record has ${comma(len)} bytes, but the file only contains ${left - 8} more. **This record is incomplete${len > 1e6 ? ", or its length is garbage" : ""}**, and the recovery stops here.`);
+        if (len > left - 8) return stop(`The header claims a payload of ${comma(len)} bytes, but only ${left - 8} bytes remain in the file. **The record is truncated${len > 1e6 ? " or its length field is corrupted" : ""}**, so recovery stops here.`);
         const real = crc32c(log.slice(at + 4, at + 8 + len));
-        if (real !== sum) return stop(sum === 0 && len === 0 ? `The zeros look like an empty record with the checksum 0. However, the checksum of a length of 0 is \`${hex(real)}\`, and **the recovery stops here**.` : `The record contains the checksum \`${hex(sum)}\`, but the checksum of its bytes is \`${hex(real)}\`. **Something is wrong here**, and the recovery stops.`);
-        add(true, out.length ? "The next records are correct as well: all of their bytes are there, and the checksums agree." : `According to its length, record 1 has ${len} bytes, and all of them are there. Since their checksum is also the same as in the record, **this record is correct**.`);
+        if (real !== sum) return stop(sum === 0 && len === 0 ? `The trailing zeros resemble an empty record with checksum 0, but the CRC-32C of a zero-length header is \`${hex(real)}\`. **Recovery stops here.**` : `The stored checksum is \`${hex(sum)}\`, whereas the computed checksum is \`${hex(real)}\`. **The record is corrupted**, so recovery stops here.`);
+        add(true, out.length ? "Subsequent records verify cleanly as well: all payload bytes are present and their checksums match." : `Record 1 declares a ${len}-byte payload; all bytes are present and the checksum matches, so **the record is valid**.`);
         at += 8 + len;
       }
     }
     const film = () => {
       const log = file(), { steps, valid } = recover(log), good = steps.filter((q) => q.ok).length, more = cut - safe;
       return [
-        { ms: 4200, say: `A record consists of a checksum (turquoise), the length of its payload (blue) and the payload. All ${recs.length} records are in the page cache, but **only the first ${SYNCED} have been synced**.` },
-        { ms: 3600, crash: true, say: `**The power fails, and the page cache is lost.** ${more ? `Apart from the ${safe} synced bytes, another ${more} have reached the disk by chance` : `Only the ${safe} synced bytes are on the disk`}${tail === "gone" ? "" : `, followed by ${tail === "zeros" ? "zeros" : "garbage"}`}. You can move the end of the correct bytes.` },
+        { ms: 4200, say: `Each record holds a checksum (turquoise), a payload length (blue), and the payload itself. All ${recs.length} records are in the page cache, but **only the first ${SYNCED} have been synced to disk**.` },
+        { ms: 3600, crash: true, say: `**Power fails and the page cache is lost.** ${more ? `Alongside the ${safe} synced bytes, another ${more} happened to reach disk` : `Only the ${safe} synced bytes made it to disk`}${tail === "gone" ? "" : `, followed by ${tail === "zeros" ? "zeros" : "garbage bytes"}`}. Drag the marker to move the crash boundary.` },
         ...steps.map((q, i) => ({ ms: q.ok ? 1900 : 4200, crash: true, done: i, q, say: q.say })),
-        { ms: 4000, crash: true, done: good, valid, say: `The recovery returns the ${good} correct records. The **valid prefix** of the log has ${valid} bytes, and the store cuts the log at this point before it appends new records.` },
+        { ms: 4000, crash: true, done: good, valid, say: `Recovery yields ${good} valid records. The **valid prefix** is ${valid} bytes long; the store truncates the log here before appending new writes.` },
       ];
     };
-    const ui = frame(fig, { title: "A log after a crash" });
+    const ui = frame(fig, { title: "Log recovery after a crash" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     let log = file();
     const kind = (r, i) => (i < r.at + 4 ? 0 : i < r.at + 8 ? 1 : 2), of = (i) => recs.find((r) => i < r.at + r.n);
     function draw(f, instant) {
       const L = [];
       L.push({ k: "a", t: "text", x: X(0), y: YA - 38, a: "start", s: "page cache", c: "is-strong", f: 13.5 }, { k: "b", t: "text", x: X(0), y: YB - 48, a: "start", s: "disk", c: "is-strong", f: 13.5 });
-      L.push({ k: "a2", t: "text", x: X(0) + 82, y: YA - 38, a: "start", s: f.crash ? "lost" : "what the program has written", f: 12.5, c: f.crash ? "is-bad" : "" }, { k: "b2", t: "text", x: X(0) + 36, y: YB - 48, a: "start", s: f.crash ? "one tile for each byte" : "what fdatasync has brought there", f: 12.5 });
+      L.push({ k: "a2", t: "text", x: X(0) + 82, y: YA - 38, a: "start", s: f.crash ? "lost" : "written by the process", f: 12.5, c: f.crash ? "is-bad" : "" }, { k: "b2", t: "text", x: X(0) + 36, y: YB - 48, a: "start", s: f.crash ? "one tile per byte" : "persisted by fdatasync", f: 12.5 });
       L.push({ k: "ta", t: "area", x: X(0) - 6, y: YA - 24, w: total * PX + 12, h: 48, r: 11, c: "is-soft" }, { k: "tb", t: "area", x: X(0) - 6, y: YB - 24, w: total * PX + 12, h: 48, r: 11, c: "is-soft" });
       recs.forEach((r, i) => {
         const block = (k, a, n, s, c, more) => ({ k: `${k}${i}`, t: "cell", x: X(a + n / 2), y: YA, w: n * PX - 2, h: 36, r: 7, s, f: 13, c, o: f.crash ? 0.08 : 1, ...more });
@@ -210,12 +210,12 @@
         const r = of(i), q = kind(r, i), good = f.crash && !wrong(i), bad = f.crash && wrong(i), ch = q === 2 ? r.s[i - r.at - 8] : q === 1 ? right[i] : "", gone = i >= stop;
         L.push({ k: `y${i}`, t: "cell", x: X(i + 0.5), y: YB, w: PX - 1.6, h: 34, r: 3.5, f: 11.5, s: bad ? (tail === "zeros" ? "0" : "?") : ch === " " ? "·" : ch, c: `is-mono ${bad ? (tail === "zeros" ? "is-c7" : "is-bad") : q === 0 ? "is-c1" : q === 1 ? "is-c5" : ""}`, o: gone ? 0.18 : 1, ...(i < safe && !good ? { start: [X(i + 0.5), YA] } : { start: [X(i + 0.5), YA], delay: 0.012 * (i - safe) }) });
       }
-      if (!f.crash) L.push({ k: "syn", t: "line", x: X(safe), y: YA + 32, x2: X(safe), y2: YB + 30, c: "is-c2 is-dash" }, { k: "synt", t: "text", x: X(safe) + 8, y: (YA + YB) / 2, a: "start", s: `${safe} bytes are synced`, c: "is-c2 is-strong", f: 13 });
+      if (!f.crash) L.push({ k: "syn", t: "line", x: X(safe), y: YA + 32, x2: X(safe), y2: YB + 30, c: "is-c2 is-dash" }, { k: "synt", t: "text", x: X(safe) + 8, y: (YA + YB) / 2, a: "start", s: `${safe} synced bytes`, c: "is-c2 is-strong", f: 13 });
       // The records that were checked so far.
-      if (f.done != null) for (let i = 0; i < f.done; i++) { const r = recs[i]; L.push({ k: `ok${i}`, t: "cell", x: X(r.at + r.n / 2), y: YB, w: r.n * PX, h: 42, r: 9, c: "is-ok is-ring", g: 0 }, { k: `okt${i}`, t: "text", x: X(r.at + r.n / 2), y: YB + 36, s: "correct", c: "is-ok is-strong", f: 13 }); }
-      if (f.q) { const { at, n, ok } = f.q, w = Math.max(n, 0.6); L.push({ k: "now", t: "cell", x: X(at + w / 2), y: YB, w: w * PX + 2, h: 44, r: 9, c: `${ok ? "is-ok" : "is-bad"} is-ring`, g: 0.5 }, { k: "nowt", t: "text", x: Math.min(X(at + w / 2), W - 40), y: YB + 37, s: ok ? "correct" : log.length === at ? "the end" : "stop", c: `${ok || log.length === at ? "is-ok" : "is-bad"} is-strong`, f: 13 }); }
+      if (f.done != null) for (let i = 0; i < f.done; i++) { const r = recs[i]; L.push({ k: `ok${i}`, t: "cell", x: X(r.at + r.n / 2), y: YB, w: r.n * PX, h: 42, r: 9, c: "is-ok is-ring", g: 0 }, { k: `okt${i}`, t: "text", x: X(r.at + r.n / 2), y: YB + 36, s: "valid", c: "is-ok is-strong", f: 13 }); }
+      if (f.q) { const { at, n, ok } = f.q, w = Math.max(n, 0.6); L.push({ k: "now", t: "cell", x: X(at + w / 2), y: YB, w: w * PX + 2, h: 44, r: 9, c: `${ok ? "is-ok" : "is-bad"} is-ring`, g: 0.5 }, { k: "nowt", t: "text", x: Math.min(X(at + w / 2), W - 40), y: YB + 37, s: ok ? "valid" : log.length === at ? "EOF" : "stop", c: `${ok || log.length === at ? "is-ok" : "is-bad"} is-strong`, f: 13 }); }
       if (f.valid != null) L.push({ k: "vl", t: "line", x: X(0), y: YB + 58, x2: X(f.valid), y2: YB + 58, c: "is-ok is-bold" }, { k: "vt", t: "text", x: X(0), y: YB + 76, a: "start", s: `valid prefix: ${f.valid} bytes`, c: "is-ok is-strong", f: 13.5 });
-      if (f.crash) L.push({ k: "cl", t: "line", x: X(cut), y: YB - 46, x2: X(cut), y2: YB + 25, c: "is-c0 is-bold", g: 0.2 }, { k: "grip", t: "cell", x: Math.min(W - 46, X(cut)), y: YB - 58, w: 88, h: 26, r: 13, s: `${cut} bytes`, f: 12.5, c: "is-c0 is-f is-grab", g: 0.25, say: "the end of the correct bytes" });
+      if (f.crash) L.push({ k: "cl", t: "line", x: X(cut), y: YB - 46, x2: X(cut), y2: YB + 25, c: "is-c0 is-bold", g: 0.2 }, { k: "grip", t: "cell", x: Math.min(W - 46, X(cut)), y: YB - 58, w: 88, h: 26, r: 13, s: `${cut} bytes`, f: 12.5, c: "is-c0 is-f is-grab", g: 0.25, say: "end of valid bytes" });
       board.draw(L, instant);
       board.follow(f.q ? X(f.q.at) : f.crash ? X(cut) : X(safe), instant);
       ui.setCaption(f.say);
@@ -223,8 +223,8 @@
     const player = story(fig, film(), draw, 2400), T = tools(ui);
     // After a change, the figure shows the result at once, if it has shown it before.
     const again = () => { const deep = player.i >= player.frames.length - 1 || player.i > 1; log = file(); player.setFrames(film(), true); player.go(deep ? player.frames.length - 1 : 1, true); };
-    T.toggle("After the correct bytes", [["gone", "the file ends"], ["zeros", "zeros"], ["junk", "garbage"]], tail, (v) => { tail = v; cut = v === "gone" ? START : recs[4].at; slide.set(cut); again(); });
-    const slide = T.slider("Correct bytes on the disk", { min: safe, max: total, value: cut, format: (v) => `${v} of ${total}` }, (v) => { cut = v; again(); });
+    T.toggle("After valid bytes", [["gone", "EOF"], ["zeros", "zeros"], ["junk", "garbage"]], tail, (v) => { tail = v; cut = v === "gone" ? START : recs[4].at; slide.set(cut); again(); });
+    const slide = T.slider("Valid bytes on disk", { min: safe, max: total, value: cut, format: (v) => `${v} of ${total}` }, (v) => { cut = v; again(); });
     board.drag((k, x) => { cut = Math.max(safe, Math.min(total, Math.round((x - 20) / PX))); slide.set(cut); again(); });
     player.playWhenVisible();
   });
@@ -250,7 +250,7 @@
       const y = x + 1;
       return { way: out, before, hit: y < list.length && list[y].k === k ? y : -1, x };
     }
-    const ui = frame(fig, { title: "A search in a skip list" });
+    const ui = frame(fig, { title: "Searching and inserting in a skip list" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     // The colour of a tower in the large list is its height. The last two kinds are the lanes and the way of the search.
     const LANE = 6, WAY = 7, mesh = new Lines(board, [["color-mix(in srgb, var(--vz-c7) 40%, transparent)", 0.8], ...range(5, (i) => [ramp(i / 4), 1.3]), ["color-mix(in srgb, var(--vz-c7) 45%, transparent)", 0.8], ["var(--fg)", 3]], { fade: 0.05, light: 0.3 });
@@ -283,7 +283,7 @@
       tower(-1, top, "", "h");
       list.forEach((q, x) => tower(x, q.h, q.k, q.k));
       if (s && s.hit < 0) { const gap = s.x + 1, xx = gap < n ? (X(s.x) + X(gap)) / 2 : X(s.x) + 34; if (i >= s.way.length && made == null) L.push({ k: "miss", t: "text", x: xx, y: BASE + 34, s: `${f.k}?`, c: "is-bad is-strong", f: 14 }); }
-      if (s) show([["steps of the search", Math.min(i + 1, s.way.length)], ["steps in a plain list", s.x + 2]]); else show([["nodes", n], ["height of the new node", f.h]]);
+      if (s) show([["search steps", Math.min(i + 1, s.way.length)], ["steps in a plain list", s.x + 2]]); else show([["nodes", n], ["new node height", f.h]]);
       board.draw(L, instant);
       board.follow(at ? X(at.x) : f.made != null ? X(f.made) : s && s.hit >= 0 ? X(s.hit) : 0, instant);
     }
@@ -302,13 +302,13 @@
       L.push({ k: "kh", t: "text", x: X(-1), y: BASE + 24, s: "head", c: "is-strong", f: 13 }, { k: "key", t: "cell", x: Math.max(92, Math.min(W - 40, X(at))), y: BASE + 28, w: 64, h: 26, r: 8, s: k, f: 13.5, c: s.hit >= 0 ? "is-ok is-f" : "is-bad", g: 0.3 });
       board.draw(L, instant);
       board.follow(X(at), instant);
-      show([["steps of the search", m], ["steps in a plain list", s.x + 2]]);
+      show([["search steps", m], ["steps in a plain list", s.x + 2]]);
     }
     const draw = (f, instant) => { const now = f.wide ? "large" : "small"; if (size !== now) { size = now; if (how) { how.set(size); slide.set(want); } } (f.wide ? wide : small)(f, instant); ui.setCaption(f.say); };
     let how = null;
     function find(k, list = nodes) {
-      const s = search(list, k), name = (x) => (x < 0 ? "the head" : list[x].k), F = s.way.map((_, i) => ({ list, s, i, k, ms: 1500, say: `We look for key **${k}**, starting at the top of the head. The search moves to the right while the next node is smaller than ${k}, and otherwise it goes down one level.` }));
-      F.push({ list, s, i: s.way.length, k, ms: 3400, say: s.hit >= 0 ? `**Here it is**, after ${plural(s.way.length, "step")}. In a plain list, the search would take ${plural(s.x + 2, "step")}.` : `**Key ${k} isn't in the list.** Its place would be between ${name(s.x)} and ${s.x + 1 < list.length ? list[s.x + 1].k : "the end"}.` });
+      const s = search(list, k), name = (x) => (x < 0 ? "the head" : list[x].k), F = s.way.map((_, i) => ({ list, s, i, k, ms: 1500, say: `Searching for key **${k}** from the top of the head tower: we advance right while the next key is smaller than ${k}, and otherwise drop down one level.` }));
+      F.push({ list, s, i: s.way.length, k, ms: 3400, say: s.hit >= 0 ? `**Found** in ${plural(s.way.length, "step")} (versus ${plural(s.x + 2, "step")} in a plain linked list).` : `**Key ${k} isn't present.** Its insertion point lies between ${name(s.x)} and ${s.x + 1 < list.length ? list[s.x + 1].k : "the end"}.` });
       return F;
     }
     function insert(k) {
@@ -318,18 +318,18 @@
       let h = 1; const coins = [];
       while (h < TOP) { const yes = rand() < 0.25; coins.push(yes); if (!yes) break; h++; }
       const list = [...nodes, { k, h }].sort((a, b) => a.k - b.k), made = list.findIndex((q) => q.k === k), name = (x) => (x < 0 ? "the head" : nodes[x].k);
-      F.push({ list: nodes, s, i: s.way.length, k, ms: 2600, say: `Key **${k}** isn't in the list yet. On every level, the search has found the last node before it.` });
-      F.push({ list, made, h, link: 0, k, ms: 3000, say: `The new node gets a random **height of ${h}**. Its own ${h > 1 ? "links are" : "link is"} already in place, but no reader can see the node yet.` });
-      for (let l = 0; l < h; l++) F.push({ list, made, h, link: l + 1, k, ms: 2200, say: l ? "The levels above follow one at a time. Even in between, a reader never sees a broken list." : `With a single store, ${name(s.before[0])} points to the new node on level 0. **From this moment on, every reader can find it.**` });
+      F.push({ list: nodes, s, i: s.way.length, k, ms: 2600, say: `Key **${k}** isn't present yet; the search has recorded its immediate predecessor at every level.` });
+      F.push({ list, made, h, link: 0, k, ms: 3000, say: `The new node receives a random **height of ${h}**. Its outgoing ${h > 1 ? "pointers are" : "pointer is"} populated first, while the node remains invisible to concurrent readers.` });
+      for (let l = 0; l < h; l++) F.push({ list, made, h, link: l + 1, k, ms: 2200, say: l ? "Upper levels are spliced in bottom-up, one pointer at a time; concurrent readers always see a valid list." : `A single release store links ${name(s.before[0])} to the new node at level 0. **From this point on, the key is visible to every reader.**` });
       nodes = list;
       return F;
     }
-    const big = (k) => { const s = search(large, k); return { wide: true, s, k, ms: 4200, say: `This list contains ${comma(MANY)} keys. The search finds key **${k}** after ${plural(s.way.length, "step")}, compared to ${comma(s.x + 2)} in a plain list. The high levels cover the large distances, and the low ones the last few nodes.` }; };
+    const big = (k) => { const s = search(large, k); return { wide: true, s, k, ms: 4200, say: `With ${comma(MANY)} keys, the search locates **${k}** in ${plural(s.way.length, "step")} rather than ${comma(s.x + 2)} in a plain list: upper express lanes skip long spans, and lower levels close in on the target.` }; };
     const player = story(fig, [...find(FIRST), big(large[Math.floor((FIRST / 80) * MANY)].k)], draw, 1500), T = tools(ui);
     const far = (v) => large[Math.min(MANY - 1, Math.floor((v / 80) * MANY))].k;
     const slide = T.slider("Key", { min: 0, max: 80, value: want, format: (v) => (size === "small" ? String(v) : String(far(v))) }, (v) => { want = v; player.touched = true; if (size === "small") { const F = find(v); player.setFrames(F); player.go(F.length - 1, true); } else player.setFrames([big(far(v))]); });
-    T.button("Insert this key", () => { want = +slide.input.value; const F = insert(want); player.setFrames(F); player.go(0); player.play(); });
-    how = T.toggle("List", [["small", "a few keys"], ["large", `${comma(MANY)} keys`]], "small", (v) => { player.touched = true; if (v === "small") player.setFrames(find(want)); else player.setFrames([big(far(want))]); if (v === "small") player.play(); });
+    T.button("Insert key", () => { want = +slide.input.value; const F = insert(want); player.setFrames(F); player.go(0); player.play(); });
+    how = T.toggle("List", [["small", "small list"], ["large", `${comma(MANY)} keys`]], "small", (v) => { player.touched = true; if (v === "small") player.setFrames(find(want)); else player.setFrames([big(far(want))]); if (v === "small") player.play(); });
     board.pick((k) => { const q = /^c(\d+)-/.exec(k); if (q) { want = +q[1]; slide.set(want); player.touched = true; player.setFrames(find(want)); player.play(); } });
     player.playWhenVisible();
   });
@@ -347,33 +347,33 @@
     let key = 14, snap = 10;
     function film() {
       const want = `(${key}, ${snap})`, F = [], add = (say, more) => F.push({ ms: 2300, say, ...more });
-      add(`We look for key **${key}** at snapshot **${snap}**. For every data block, the index in memory contains the last version of the block, which is its key and its sequence number.`, { ms: 3800, lo: 0, hi: N });
+      add(`Looking up key **${key}** at snapshot **${snap}**. The in-memory index stores the last internal key (key and sequence number) of each data block.`, { ms: 3800, lo: 0, hi: N });
       let lo = 0, hi = N, n = 0;
       while (lo < hi) {
         const mid = (lo + hi) >> 1, v = index[mid], small = less(v, key, snap);
         n++;
-        add(v.k !== key ? `A binary search looks for the first entry that isn't smaller than ${want} in the internal order.` : small ? `Entry ${mid} has the same key, but version ${v.q} is newer than the snapshot. This entry is therefore smaller than ${want}, and the search continues on its right.` : `Entry ${mid} has the same key, and version ${v.q} isn't newer than the snapshot. Our block is therefore this one or one on its left.`, { lo, hi, mid, n });
+        add(v.k !== key ? `Binary search locates the first index entry ≥ ${want} in internal order.` : small ? `Entry ${mid} matches the key, but sequence ${v.q} is newer than snapshot ${snap}. Because newer versions sort first, this entry precedes ${want}, so the search moves right.` : `Entry ${mid} matches the key and sequence ${v.q} is visible at snapshot ${snap}, so the target block is this one or earlier.`, { lo, hi, mid, n });
         if (small) lo = mid + 1; else hi = mid;
       }
-      if (lo === N) { add(`All of the entries are smaller than ${want}. **This table has no answer**, and the lookup didn't even have to read a block.`, { lo, hi, n, ms: 3600 }); return F; }
+      if (lo === N) { add(`Every index entry precedes ${want}. **The table holds no matching version**, so no data block needs to be read.`, { lo, hi, n, ms: 3600 }); return F; }
       const b = lo;
-      add(`Entry ${b} is the first one that isn't smaller than ${want}. If the table has an answer, it's in **block ${b}**, which the lookup now reads from the disk and checks.`, { lo: b, hi: b + 1, b, n, read: true, ms: 3000 });
+      add(`Entry ${b} is the first index entry ≥ ${want}. Any matching version must lie in **block ${b}**, which we now read from disk and verify.`, { lo: b, hi: b + 1, b, n, read: true, ms: 3000 });
       for (let i = 0; i < 4; i++) {
         const v = TABLE[b][i];
-        if (less(v, key, snap)) { add(`The scan skips everything that is smaller than ${want}: the versions of smaller keys, and those that are newer than the snapshot.`, { lo: b, hi: b + 1, b, n, i }); continue; }
-        if (v.k !== key) add(`The first version that isn't smaller is ${v.k}:${v.q}, which belongs to another key. **This table has no version of key ${key}** that the snapshot can see.`, { lo: b, hi: b + 1, b, n, i, miss: true, ms: 3800 });
-        else add(v.v == null ? `**Version ${v.q} is a delete.** At snapshot ${snap}, key ${key} has no value, and there's no need to search the older tables.` : `**Version ${v.q} is the answer.** At snapshot ${snap}, the value of key ${key} is "${v.v}", and the lookup has only read one of the ${N} blocks.`, { lo: b, hi: b + 1, b, n, i, hit: true, ms: 3800 });
+        if (less(v, key, snap)) { add(`The block scan skips entries preceding ${want}: smaller keys, and versions of key ${key} newer than snapshot ${snap}.`, { lo: b, hi: b + 1, b, n, i }); continue; }
+        if (v.k !== key) add(`The first entry ≥ ${want} is ${v.k}:${v.q}, which belongs to a different key. **This table has no visible version of key ${key}.**`, { lo: b, hi: b + 1, b, n, i, miss: true, ms: 3800 });
+        else add(v.v == null ? `**Version ${v.q} is a tombstone.** Key ${key} is deleted at snapshot ${snap}, so older tables don't need to be checked.` : `**Version ${v.q} is the result.** At snapshot ${snap}, key ${key} maps to "${v.v}" — found after reading just one of the ${N} blocks.`, { lo: b, hi: b + 1, b, n, i, hit: true, ms: 3800 });
         return F;
       }
       return F;
     }
-    const ui = frame(fig, { title: "A lookup in a table" });
+    const ui = frame(fig, { title: "Point lookup in a sorted table" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     function draw(f, instant) {
       const L = [], on = (i) => i >= f.lo && i < f.hi;
       L.push({ k: "ram", t: "area", x: 4, y: 10, w: W - 8, h: 66, r: 12 }, { k: "ssd", t: "area", x: 4, y: 96, w: W - 8, h: H - 102, r: 12, c: "is-soft" });
-      [["index", "in memory", YI + 4], ["table", "on the disk", YF], ["one block", "4 versions", YB]].forEach(([a, b, y], i) => L.push({ k: `ta${i}`, t: "text", x: 14, y: y - 8, a: "start", s: a, c: "is-strong", f: 13.5 }, { k: `tb${i}`, t: "text", x: 14, y: y + 9, a: "start", s: b, f: 12 }));
+      [["index", "in memory", YI + 4], ["table", "on disk", YF], ["one block", "4 versions", YB]].forEach(([a, b, y], i) => L.push({ k: `ta${i}`, t: "text", x: 14, y: y - 8, a: "start", s: a, c: "is-strong", f: 13.5 }, { k: `tb${i}`, t: "text", x: 14, y: y + 9, a: "start", s: b, f: 12 }));
       // The part of the index in which the binary search still looks.
       if (f.hi > f.lo) L.push({ k: "range", t: "cell", x: (xb(f.lo) + xb(f.hi - 1) + BW) / 2, y: YI + 4, w: (f.hi - f.lo) * (BW + 5) + 3, h: 42, r: 11, c: f.b != null ? "is-ok is-ring" : "is-c5 is-ring", g: 0 });
       index.forEach((v, i) => {
@@ -396,7 +396,7 @@
           const now = f.i === i, past = f.i != null && i < f.i;
           L.push({ k: `v${f.b}-${i}`, t: "cell", x: x0 + tw / 2 + i * (tw + gap), y: YB, w: tw, h: 44, r: 9, s: `${v.k}:${v.q}  ${text(v)}`, f: 14, c: `is-mono ${now ? (f.hit ? "is-ok is-f" : f.miss ? "is-bad" : "is-cur") : ""}`, g: now ? 0.4 : 0, o: past ? 0.45 : 1, start: from, delay: 0.05 * i });
         });
-        L.push({ k: "sum", t: "cell", x: x0 + all + 66, y: YB, w: 92, h: 30, r: 15, s: "crc correct", f: 12.5, c: "is-ok", g: 0, start: from, delay: 0.2 });
+        L.push({ k: "sum", t: "cell", x: x0 + all + 66, y: YB, w: 92, h: 30, r: 15, s: "CRC valid", f: 12.5, c: "is-ok", g: 0, start: from, delay: 0.2 });
       }
       board.draw(L, instant);
       board.follow(f.i != null ? x0 + f.i * (tw + gap) + tw / 2 : f.b != null ? xb(f.b) : f.mid != null ? xb(f.mid) : 0, instant);
@@ -420,13 +420,13 @@
     const one = range(WORDS, (i) => ({ i, at: LAT * i, row: 0, word: i })), three = range(WORDS, (i) => ({ i, at: i, row: i % PARTS, word: PER * (i % PARTS) + Math.floor(i / PARTS) })), END = LAT * WORDS, FAST = WORDS + LAT - 1;
     const hue = ["is-c5", "is-c0", "is-c1"], F = [];
     const add = (t, view, say, more) => F.push({ t, view, say, ms: 1500, ...more });
-    add(3, 18, "At the top, there's a single chain. Every `crc32` must wait for the checksum of the one before it, which takes **3 cycles**.", { ms: 3400 });
-    add(6, 18, "At the bottom, three chains work on three parts of the block. Since they don't depend on each other, the CPU can start an instruction **in every cycle**.", { ms: 3400 });
-    add(12, 18, "The unit for `crc32` is a pipeline: while an instruction is in its second or third cycle, the next ones can already enter.", { ms: 2800 });
-    add(18, 18, "After 18 cycles, the single chain has finished 6 instructions, compared to 16 for the three chains.", { ms: 2800 });
-    add(FAST, END, `This is the whole block of ${8 * WORDS} bytes. The three chains finish after ${FAST} cycles, when the single chain has only reached a third of the block.`, { ms: 3600, zoom: true });
-    add(END, END, `The single chain requires ${END} cycles. In the other case, \`pclmulqdq\` moves two of the three checksums into place, and an XOR combines them. **The result is the same.**`, { ms: 5200, sum: true });
-    const ui = frame(fig, { title: "One chain or three" });
+    add(3, 18, "Top: a single dependency chain. Each `crc32` instruction stalls on the previous result, which takes **3 cycles**.", { ms: 3400 });
+    add(6, 18, "Bottom: three independent chains process three thirds of the block, letting the CPU issue one `crc32` **every cycle**.", { ms: 3400 });
+    add(12, 18, "Because the `crc32` execution unit is pipelined, independent instructions enter on consecutive cycles while earlier ones are still in flight.", { ms: 2800 });
+    add(18, 18, "After 18 cycles, the single chain has retired 6 instructions, versus 16 across the three independent chains.", { ms: 2800 });
+    add(FAST, END, `Across the full ${8 * WORDS}-byte block, the three chains finish in ${FAST} cycles — while the single chain is only a third of the way through.`, { ms: 3600, zoom: true });
+    add(END, END, `The single chain takes ${END} cycles. With three chains, \`pclmulqdq\` shifts two partial checksums into alignment and XORs them together, yielding **the exact same CRC-32C**.`, { ms: 5200, sum: true });
+    const ui = frame(fig, { title: "Pipelining CRC-32C across three chains" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     function draw(f, instant) {
@@ -435,7 +435,7 @@
       const lane = (id, list, y, rows, name, sub) => {
         const took = new Map(list.filter((o) => o.at < f.t).map((o) => [o.word, o])), done = list.filter((o) => o.at + LAT <= f.t).length;
         L.push({ k: `${id}n`, t: "text", x: 10, y: y - 42, a: "start", s: name, c: "is-strong", f: 13.5 });
-        L.push({ k: `${id}d`, t: "text", x: 10, y: y - 18, a: "start", s: "the block", f: 12 });
+        L.push({ k: `${id}d`, t: "text", x: 10, y: y - 18, a: "start", s: "data block", f: 12 });
         for (let w = 0; w < WORDS; w++) { const o = took.get(w); L.push({ k: `${id}w${w}`, t: "cell", x: X0 + (w + 0.5) * bw, y: y - 18, w: bw - 2, h: 15, r: 3, c: o ? `${hue[rows > 1 ? o.row : 0]} is-f` : "is-slot", g: o && o.at + LAT > f.t ? 0.5 : 0 }); }
         for (let r = 0; r < rows; r++) L.push({ k: `${id}t${r}`, t: "area", x: X0 - 2, y: y + 4 + r * RH, w: W - X0 - 20, h: RH - 4, r: 6, c: "is-soft" }, { k: `${id}r${r}`, t: "text", x: 10, y: y + 15 + r * RH, a: "start", s: rows > 1 ? `chain ${r}` : "chain", c: hue[r], f: 12.5 });
         for (const o of list) {
@@ -461,7 +461,7 @@
       board.draw(L, instant);
       board.follow(small ? X(f.t) : 0, instant);
       const rate = (n, end) => ((8 * n) / Math.min(f.t, end)).toFixed(1);
-      show([["bytes per cycle, one chain", rate(a, END)], ["three chains", rate(b, FAST), "is-ok"]]);
+      show([["bytes/cycle (1 chain)", rate(a, END)], ["3 chains", rate(b, FAST), "is-ok"]]);
       ui.setCaption(f.say);
     }
     const player = story(fig, F, draw, 2300);
@@ -479,32 +479,32 @@
       const why = new Map();
       group.forEach((v, j) => {
         const seen = snap >= v.q && (j === 0 || snap < group[j - 1].q);
-        why.set(v.q, j === 0 ? { keep: true, s: "newest" } : snap && seen ? { keep: true, s: `snapshot ${snap}` } : { keep: false, s: "not seen" });
+        why.set(v.q, j === 0 ? { keep: true, s: "newest" } : snap && seen ? { keep: true, s: `snapshot ${snap}` } : { keep: false, s: "unseen" });
       });
       if (bottom) for (let j = group.length - 1; j >= 0; j--) { const v = group[j], w = why.get(v.q); if (!w.keep) continue; if (!v.d) break; why.set(v.q, { keep: false, s: "bottom" }); }
       return why;
     }
     function film() {
       const F = [], taken = new Set(), fate = new Map(), add = (say, more) => F.push({ taken: new Set(taken), fate: new Map(fate), say, ms: 1500, ...more });
-      add(`We merge three sorted tables${snap ? `, while somebody still reads at **snapshot ${snap}**` : ", without any live snapshot"}. ${bottom ? "The output is at the **bottom**, with no older data below it." : "Below the output, there may be older data of these keys."}`, { ms: 3600 });
+      add(`Merging three sorted tables${snap ? ` with an active reader at **snapshot ${snap}**` : " with no active snapshots"}. ${bottom ? "The output sits at the **bottom level**, with no older data beneath it." : "Older versions of these keys may still exist in deeper levels."}`, { ms: 3600 });
       for (const k of keys) {
         const group = all.filter((v) => v.k === k);
-        group.forEach((v, i) => { taken.add(v.q); if (k === keys[0] && i < 2) add(i ? `The next version of the same table now enters the heap, and the smallest one is ${v.k}:${v.q}.` : `A heap contains the next version of every table. The merge takes the smallest one, which is ${v.k}:${v.q}.`, { now: v.q, ms: 2200 }); else if (group.length > 2) add(`The merge takes the ${group.length} versions of key ${k}, from the newest to the oldest.`, { now: v.q, ms: 900 }); });
+        group.forEach((v, i) => { taken.add(v.q); if (k === keys[0] && i < 2) add(i ? `The next entry from that table enters the min-heap; the smallest internal key is now ${v.k}:${v.q}.` : `A min-heap tracks the head of each table and pops the smallest internal key, ${v.k}:${v.q}.`, { now: v.q, ms: 2200 }); else if (group.length > 2) add(`The merge streams all ${group.length} versions of key ${k} from newest to oldest.`, { now: v.q, ms: 900 }); });
         const why = decide(group), kept = group.filter((v) => why.get(v.q).keep), lost = group.filter((v) => !why.get(v.q).keep), tomb = lost.filter((v) => why.get(v.q).s === "bottom");
         why.forEach((w, q) => fate.set(q, w));
         const name = (list) => (list.length === 1 ? `Version ${list[0].q} is` : `Versions ${list.slice(0, -1).map((v) => v.q).join(", ")} and ${list[list.length - 1].q} are`), old = lost.filter((v) => !tomb.includes(v)), second = kept.filter((v) => v !== group[0]);
-        const say = [`Key **${k}** is complete.`];
-        if (kept.includes(group[0])) say.push(group.length === 1 ? "Its only version stays." : `Version ${group[0].q} is the newest one and stays.`);
-        if (second.length) say.push(`Version ${second[0].q} stays as well, since snapshot ${snap} sees it.`);
-        if (old.length) say.push(`${name(old)} dropped, since no reader can see ${old.length > 1 ? "them" : "it"} any more.`);
-        if (tomb.length) say.push(`Version ${tomb[tomb.length - 1].q} is a delete with nothing older left to hide, and it can go as well.`);
+        const say = [`Key **${k}** is resolved.`];
+        if (kept.includes(group[0])) say.push(group.length === 1 ? "Its sole version is retained." : `Version ${group[0].q} is the latest and is retained.`);
+        if (second.length) say.push(`Version ${second[0].q} must also be kept because snapshot ${snap} reads it.`);
+        if (old.length) say.push(`${name(old)} discarded, as no active or future reader can observe ${old.length > 1 ? "them" : "it"}.`);
+        if (tomb.length) say.push(`Version ${tomb[tomb.length - 1].q} is a tombstone with no older versions beneath it, so it can be reclaimed too.`);
         add(say.join(" "), { done: k, ms: 3400 });
       }
       const n = [...fate.values()].filter((w) => w.keep).length;
-      add(`The merge has read ${N} versions and only writes ${n} of them. **Every reader still sees the same values as before.** You can change the snapshot, or move the output to the bottom.`, { ms: 4200, end: true });
+      add(`The merge read ${N} versions and writes only ${n}, while **preserving every reader's view**. Adjust the snapshot or toggle bottom-level output to see how retention changes.`, { ms: 4200, end: true });
       return F;
     }
-    const ui = frame(fig, { title: "The merge of three tables" });
+    const ui = frame(fig, { title: "Multi-way compaction merge with snapshots" });
     const board = new Board(ui, W, H, { min: 760, grow: 1.1 });
     const show = facts(ui.stage);
     function draw(f, instant) {
@@ -515,7 +515,7 @@
         L.push({ k: `K${k}`, t: "area", x: X0 + a * CW + 3, y: 8, w: (b - a + 1) * CW - 6, h: H - 14, r: 11, c: on ? "is-c5" : "is-soft", o: on ? 0.5 : 0.75 }, { k: `k${k}`, t: "text", x: (X(a) + X(b)) / 2, y: 24, s: `key ${k}`, c: "is-strong", f: 13.5 });
       });
       ["A", "B", "C"].forEach((n, r) => L.push({ k: `n${n}`, t: "text", x: 10, y: YT[r], a: "start", s: `table ${n}`, c: "is-strong", f: 13 }));
-      L.push({ k: "no", t: "text", x: 10, y: YO - 7, a: "start", s: "output", c: "is-strong", f: 13 }, { k: "no2", t: "text", x: 10, y: YO + 9, a: "start", s: bottom ? "at the bottom" : "", f: 12 }, { k: "nd", t: "text", x: 10, y: YD, a: "start", s: "dropped", c: "is-strong", f: 13 });
+      L.push({ k: "no", t: "text", x: 10, y: YO - 7, a: "start", s: "output", c: "is-strong", f: 13 }, { k: "no2", t: "text", x: 10, y: YO + 9, a: "start", s: bottom ? "bottom level" : "", f: 12 }, { k: "nd", t: "text", x: 10, y: YD, a: "start", s: "dropped", c: "is-strong", f: 13 });
       L.push({ k: "div", t: "line", x: 10, y: 172, x2: W - 10, y2: 172, c: "is-hair" });
       all.forEach((v) => { L.push({ k: `sl${v.q}`, t: "cell", x: X(v.col), y: YT[v.row], w: CW - 12, h: 30, r: 8, c: "is-ghost", o: 0.35 }, { k: `so${v.q}`, t: "cell", x: X(v.col), y: YO, w: CW - 12, h: 30, r: 8, c: "is-slot", o: 0.8 }); });
       // The heads: the next version of each table.
@@ -533,7 +533,7 @@
     }
     const player = story(fig, film(), draw, 1500), T = tools(ui), again = () => { player.touched = true; const F = film(); player.setFrames(F); player.go(F.length - 1, true); };
     T.slider("Live snapshot", { min: 0, max: 11, value: snap, format: (v) => (v ? String(v) : "none") }, (v) => { snap = v; again(); });
-    T.toggle("The output is", [["no", "not at the bottom"], ["yes", "at the bottom"]], "no", (v) => { bottom = v === "yes"; again(); });
+    T.toggle("Output level", [["no", "above deeper levels"], ["yes", "bottom level"]], "no", (v) => { bottom = v === "yes"; again(); });
     player.playWhenVisible();
   });
   /* ------------------------------------------ leveled and tiered compaction */
@@ -604,7 +604,7 @@
       return [tops[Math.min(r.l, 4)] + r.i * (hs[Math.min(r.l, 4)] + 1.5), hs[Math.min(r.l, 4)]];
     };
     const PH = 204;
-    const ui = frame(fig, { title: "Leveled and tiered compaction" });
+    const ui = frame(fig, { title: "Levelled versus tiered compaction" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 }), COLORS = 24, palette = [...range(COLORS, (i) => ramp(i / (COLORS - 1))), "var(--vz-bad)"];
     const clouds = [0, 1].map((k) => new Points(board, [PX[k], TOP, PW, PH], { palette, size: 2, arc: 0.05 }));
     const shown = [null, null];
@@ -625,7 +625,7 @@
     const HUE = ["is-c5", "is-c0"];
     function draw(f, instant) {
       const L = [], two = f.trees;
-      [["leveled", "each level is one sorted run"], ["tiered", "four runs of a tier become one run of the next"]].forEach(([a, b], k) => {
+      [["levelled", "one sorted run per level"], ["tiered", "four runs merge into the next tier"]].forEach(([a, b], k) => {
         const x = PX[k];
         L.push({ k: `n${k}`, t: "text", x, y: 14, a: "start", s: a, c: `is-strong ${HUE[k]}`, f: 15 }, { k: `m${k}`, t: "text", x: x + (k ? 48 : 58), y: 14, a: "start", s: b, f: 12.5 }, { k: `w${k}`, t: "text", x: x - 8, y: TOP - 15, a: "end", s: "memory", f: 12 });
         range(k ? 5 : 3).forEach((l) => { const [top, h] = place(k, { l, i: 0 }), many = k ? (l < 4 ? 3 : 1) : l ? 1 : 3; L.push({ k: `lv${k}${l}`, t: "text", x: x - 8, y: TOP + top + ((many - 1) * (place(k, { l, i: 1 })[0] - top) + h) / 2, a: "end", s: `${k ? "tier" : "level"} ${l}`, f: 12 }); });
@@ -646,11 +646,11 @@
     }
     const merged = film.findIndex((f) => f.step && f.trees[0].moves.some((m) => m.l === 1)), half = Math.round((merged + STEPS) / 2);      // the first merge into level 2 that can be seen
     function say(f) {
-      if (f.step === 0) return `Both trees have received the same ${comma(f.user)} writes to ${comma(KEYS)} keys. Every point is a version, in the column of its key. **Yellow points are new, and blue ones are old.**`;
-      if (f.step === STEPS) return "The leveled tree writes about twice as much. The tiered tree, on the other hand, has more runs to search and keeps more old versions. **Neither of them is better in all three respects.**";
-      if (f.step < merged) return "The memtable is full, and a flush writes its 100 keys to both trees: to level 0 on the left, and to tier 0 on the right.";
-      if (f.step === merged) { const deep = f.trees[0].moves.filter((m) => m.l === 1), under = deep.reduce((s, m) => s + m.n, 0); return `On the left, level 1 is too large. When ${deep.length === 1 ? "one of its tables moves" : `${deep.length} of its tables move`} down, ${under} tables of level 2 are in the way, and **${under + deep.length} tables must be written again**.`; }
-      return f.step < half ? "This happens again and again. Since level 2 is ten times as large as level 1, even a few tables from above overlap many tables below." : `The tiered tree is in no hurry. It waits until a tier contains ${RUNS} runs, and then turns them into a single run of the next tier. The old versions, in red, disappear.`;
+      if (f.step === 0) return `Both trees have ingested the same ${comma(f.user)} writes across ${comma(KEYS)} keys. Each point is a version placed in its key column; **yellow is recent, blue is older.**`;
+      if (f.step === STEPS) return "Levelled compaction writes roughly twice as much, whereas tiered compaction must probe more runs on reads and retains more stale versions. **Neither strategy dominates on all three metrics.**";
+      if (f.step < merged) return "The memtable fills and flushes its 100 keys to both trees: into level 0 on the left and tier 0 on the right.";
+      if (f.step === merged) { const deep = f.trees[0].moves.filter((m) => m.l === 1), under = deep.reduce((s, m) => s + m.n, 0); return `On the left, level 1 exceeds its budget. Pushing ${deep.length === 1 ? "one table" : `${deep.length} tables`} down overlaps ${under} level-2 tables, so **${under + deep.length} tables must be rewritten**.`; }
+      return f.step < half ? "This repeats at every overflow: because level 2 is ten times larger than level 1, even a small upper range overlaps many lower tables." : `Tiered compaction defers merging until a tier accumulates ${RUNS} runs, then combines them into a single run one tier down, dropping superseded versions (red).`;
     }
     const player = new Player(fig, { frames: film, interval: 1300, say, apply: (f, i, instant) => draw(f, instant) });
     player.playWhenVisible();
@@ -694,16 +694,16 @@
       return out;
     }
     const F = [], add = (b, k, say, ms = 2600) => F.push({ b, k, say, ms, x: say === fewer ? 200 : 640 }), at = (b, k) => filters(b, k).n;
-    const fewer = "With more bits per key, false positives become rarer: 4.8 additional bits reduce them by a factor of **10**. On a logarithmic scale, the best filters therefore lie on a straight line.";
-    add(2, 1, `This filter contains ${comma(KEYS)} keys, and we test **${comma(TESTS)} other keys**. Every light is a key for which the filter still says "maybe", and we'd read a block in vain.`, 3800);
+    const fewer = "Adding bits per key reduces false positives exponentially: every 4.8 extra bits cuts the rate by a factor of **10**, producing a straight line on a log scale.";
+    add(2, 1, `The filter holds ${comma(KEYS)} keys and we probe **${comma(TESTS)} absent keys**. Each lit dot is a false positive — a wasted disk read.`, 3800);
     add(4, 3, fewer);
     add(6, 4, fewer);
     add(8, 6, fewer);
-    add(10, 7, `With **10 bits per key** and 7 hash functions, the filter says "maybe" for only ${at(10, 7)[0]} of the ${comma(TESTS)} keys.`, 3400);
-    add(10, 2, "The number of hash functions matters as well. With only 2 of them, 2 bits of other keys are enough for a false positive, which happens far too often.", 3600);
-    add(10, 16, `With 16 hash functions, more bits must be set by chance. However, the inserted keys also set more of them, and ${Math.round(100 * filters(10, 16).full[0])} % of all bits are now 1.`, 3600);
-    add(10, 7, `With 7 hash functions, half of the bits are 1, and **we can't do better with 10 bits per key**. The split-block filter of the next section has ${at(10, 7)[1]} false positives rather than ${at(10, 7)[0]}.`, 4200);
-    const ui = frame(fig, { title: "The false positives of a Bloom filter" });
+    add(10, 7, `At **10 bits per key** with 7 hash functions, only ${at(10, 7)[0]} of the ${comma(TESTS)} absent keys trigger a false positive.`, 3400);
+    add(10, 2, "The hash count matters too. With only 2 hash functions, colliding on just 2 bits causes a false positive, inflating the error rate.", 3600);
+    add(10, 16, `With 16 hash functions, a false positive requires 16 collisions, but insertions saturate the bit array — ${Math.round(100 * filters(10, 16).full[0])} % of all bits are now 1.`, 3600);
+    add(10, 7, `At 7 hash functions, occupancy sits near 50 %, achieving **the optimum for 10 bits per key**. The cache-friendly split-block filter yields ${at(10, 7)[1]} false positives compared to ${at(10, 7)[0]}.`, 4200);
+    const ui = frame(fig, { title: "Bloom filter false-positive rates" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage), HUE = ["is-c0", "is-c2"], tone = ["var(--vz-c0)", "var(--vz-c2)"];
     const cloud = [0, 1].map((g) => new Points(board, [GX[g], GY, GW, GW], { palette: ["color-mix(in srgb, var(--vz-c7) 55%, transparent)", tone[g]], size: 2 }));
@@ -717,9 +717,9 @@
       L.push({ k: "at", t: "line", x: A.X(b), y: A.Y(Math.min(...now)), x2: A.X(b), y2: 266, c: "is-dash" });
       L.push(...curve("cb", line((q) => classic(q, q * Math.LN2)), "is-c5 is-thick"), ...curve("ck", line((q) => classic(q, k)), "is-c0 is-bold"), ...curve("cs", line(split), "is-c2 is-bold"));
       now.forEach((p, g) => L.push({ k: `dot${g}`, t: "dot", x: A.X(b), y: A.Y(p), r: 6, c: `${HUE[g]} is-f`, g: 0.3 }));
-      [["the best classic filter", "is-c5"], [`classic, ${plural(k, "hash function")}`, "is-c0"], ["split-block", "is-c2"]].forEach(([s, c], i) => L.push({ k: `lg${i}`, t: "line", x: 224, y: 48 + 17 * i, x2: 242, y2: 48 + 17 * i, c: `${c} is-bold` }, { k: `lt${i}`, t: "text", x: 249, y: 48 + 17 * i, a: "start", s, f: 11.5 }));
+      [["optimal classic filter", "is-c5"], [`classic, ${plural(k, "hash function")}`, "is-c0"], ["split-block", "is-c2"]].forEach(([s, c], i) => L.push({ k: `lg${i}`, t: "line", x: 224, y: 48 + 17 * i, x2: 242, y2: 48 + 17 * i, c: `${c} is-bold` }, { k: `lt${i}`, t: "text", x: 249, y: 48 + 17 * i, a: "start", s, f: 11.5 }));
       ["classic", "split-block"].forEach((s, g) => {
-        L.push({ k: `gt${g}`, t: "text", x: GX[g], y: 16, a: "start", s, c: `is-strong ${HUE[g]}`, f: 14 }, { k: `gs${g}`, t: "text", x: GX[g], y: 34, a: "start", s: g ? "8 bits in one block" : plural(k, "hash function"), f: 12 });
+        L.push({ k: `gt${g}`, t: "text", x: GX[g], y: 16, a: "start", s, c: `is-strong ${HUE[g]}`, f: 14 }, { k: `gs${g}`, t: "text", x: GX[g], y: 34, a: "start", s: g ? "8 bits in one 256-bit block" : plural(k, "hash function"), f: 12 });
         L.push({ k: `gb${g}`, t: "area", x: GX[g] - 5, y: GY - 5, w: GW + 10, h: GW + 10, r: 8, c: "is-soft" });
         L.push({ k: `gn${g}`, t: "text", x: GX[g], y: GY + GW + 22, a: "start", s: comma(R.n[g]), c: `is-num is-strong ${HUE[g]}`, f: 18 }, { k: `go${g}`, t: "text", x: GX[g] + 11.5 * comma(R.n[g]).length + 6, y: GY + GW + 23, a: "start", s: `of ${comma(TESTS)}`, f: 12.5 }, { k: `gp${g}`, t: "text", x: GX[g] + GW, y: GY + GW + 23, a: "end", s: `formula ${percent(now[g])}`, f: 12.5 });
       });
@@ -728,7 +728,7 @@
       R.maybe.forEach((m, g) => { const next = { c: m, size: Float32Array.from(m, (v) => (v ? 2.1 : 0.55)) }; cloud[g].set({ x: px, y: py, ...next, at: moment, was: before[g] || next }); before[g] = next; });
       board.clock(1, instant ? 0 : 1.1);
       if (f.x) board.follow(f.x, instant);
-      show([["bits that are 1, classic", `${Math.round(100 * R.full[0])} %`], ["split-block", `${Math.round(100 * R.full[1])} %`]]);
+      show([["1-bits (classic)", `${Math.round(100 * R.full[0])} %`], ["1-bits (split-block)", `${Math.round(100 * R.full[1])} %`]]);
       if (sb) { sb.set(b); sk.set(k); }
       ui.setCaption(f.say);
     }
@@ -736,7 +736,7 @@
     function free(b, k) {
       player.touched = true; player.pause();
       const n = at(b, k), top = best(b);
-      draw({ b, k, say: `With ${b} bits per key and ${plural(k, "hash function")}, the classic filter says "maybe" for **${comma(n[0])}** of the ${comma(TESTS)} keys, compared to **${comma(n[1])}** for the split-block filter. ${k === top ? "This is the best number of hash functions." : `The best number of hash functions would be ${top}.`}` }, false);
+      draw({ b, k, say: `At ${b} bits per key with ${plural(k, "hash function")}, the classic filter produces **${comma(n[0])}** false positives out of ${comma(TESTS)}, versus **${comma(n[1])}** for the split-block filter. ${k === top ? "This is the optimal hash count." : `The optimal hash count is ${top}.`}` }, false);
     }
     sb = T.slider("Bits per key", { min: 2, max: 20, value: F[player.i].b }, (v) => free(v, +sk.input.value));
     sk = T.slider("Hash functions", { min: 1, max: 16, value: F[player.i].k }, (v) => free(+sb.input.value, v));
@@ -756,20 +756,20 @@
     const list = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
     function look(x) {
       const b = SPLIT.block(x, BLOCKS), miss = has(x).flatMap((v, i) => (v ? [] : [i])), at = { x, b, before: Uint32Array.from(words.subarray(8 * b, 8 * b + 8)) }, F = [], add = (step, say, ms = 2600) => F.push({ ...at, step, say, ms });
-      add(0, `We test key **${comma(x)}**. Its block consists of 8 words of 32 bits, in which ${count[b]} keys have already set their bits.`, 4200);
-      add(1, "`_mm256_set1_epi32` puts x, the lower half of the hash, into all 8 lanes.");
-      add(2, "`_mm256_mullo_epi32` multiplies every lane by a salt of its own and keeps the low 32 bits of the product.", 3000);
-      add(3, "`_mm256_srli_epi32` shifts all lanes to the right by 27. Only their top 5 bits remain, which form a number from 0 to 31.", 3000);
-      add(4, "`_mm256_sllv_epi32` shifts a 1 to the left by this number. Every lane now contains a single bit, and together these bits are the mask.", 3000);
-      add(5, miss.length ? `\`_mm256_testc_si256\` looks for the bits of the mask in the block. ${miss.length === 1 ? `Lane ${miss[0]} doesn't have its bit` : miss.length === 8 ? "None of the lanes has its bit" : `Lanes ${list(miss)} don't have their bits`}, which means that **this key was never inserted**.` : inside.has(x) ? "All 8 bits of the mask are set in the block, and `_mm256_testc_si256` returns 1. **The key may be in the table.**" : "All 8 bits of the mask are set in the block, although this key was never inserted. Other keys have set them, and the result is a **false positive**.", 4600);
+      add(0, `Probing key **${comma(x)}**. Its 256-bit block comprises eight 32-bit words into which ${count[b]} keys have already been inserted.`, 4200);
+      add(1, "`_mm256_set1_epi32` broadcasts x (the lower 32 bits of the hash) across all 8 lanes.");
+      add(2, "`_mm256_mullo_epi32` multiplies each lane by a distinct odd salt, retaining the low 32 bits.", 3000);
+      add(3, "`_mm256_srli_epi32` shifts each lane right by 27, extracting the top 5 bits as a bit index in 0–31.", 3000);
+      add(4, "`_mm256_sllv_epi32` shifts 1 left by each index, producing a single-bit mask in every lane.", 3000);
+      add(5, miss.length ? `\`_mm256_testc_si256\` tests whether the block contains all mask bits. ${miss.length === 1 ? `Lane ${miss[0]} misses its bit` : miss.length === 8 ? "No lane matches its bit" : `Lanes ${list(miss)} miss their bits`}, proving that **the key is definitely absent**.` : inside.has(x) ? "All 8 mask bits are set, so `_mm256_testc_si256` returns 1: **the key may be present.**" : "All 8 mask bits happen to be set by other keys even though this key was never inserted — a **false positive**.", 4600);
       return F;
     }
     function insert(x) {
       const b = SPLIT.block(x, BLOCKS), before = Uint32Array.from(words.subarray(8 * b, 8 * b + 8)), fresh = has(x).filter((v) => !v).length;
       SPLIT.insert(words, x); if (!inside.has(x)) { inside.add(x); count[b]++; }
-      return [{ x, b, before, step: 6, ms: 4200, say: `An insert computes the same mask, and \`_mm256_or_si256\` puts it into the block. ${fresh ? `${fresh === 1 ? "One of its 8 bits was" : `${fresh} of its 8 bits were`} still 0 before.` : "Since all of its 8 bits were already set, nothing changes."}` }, ...look(x).slice(-1)];
+      return [{ x, b, before, step: 6, ms: 4200, say: `Insertion builds the same mask and merges it into the block with \`_mm256_or_si256\`. ${fresh ? `${fresh === 1 ? "One bit transitions" : `${fresh} bits transition`} from 0 to 1.` : "All 8 bits were already set, so the block is unchanged."}` }, ...look(x).slice(-1)];
     }
-    const ui = frame(fig, { title: "Eight bits at once" });
+    const ui = frame(fig, { title: "Probing a split-block Bloom filter with AVX2" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     const show = facts(ui.stage);
     // The place of a bit in the drawing of a word: 4 rows of 8 bits, with bit 0 at the right end of the last row.
@@ -781,7 +781,7 @@
       // The hash and its two halves.
       L.push({ k: "h0", t: "text", x: 8, y: YH, a: "start", s: `hash of ${comma(f.x)}`, c: "is-strong", f: 13 });
       L.push({ k: "hh", t: "cell", x: X0 + 46, y: YH, w: 88, h: 26, r: 7, s: hex8(high(f.x)), f: 12.5, c: "is-c1 is-mono", g: 0 }, { k: "hl", t: "cell", x: X0 + 138, y: YH, w: 88, h: 26, r: 7, s: hex8(x), f: 12.5, c: "is-c5 is-mono", g: s === 1 ? 0.3 : 0 });
-      L.push({ k: "ha", t: "text", x: X0 + 196, y: YH, a: "start", s: `The upper half chooses block ${f.b} of ${BLOCKS}, and the lower half is x.`, f: 12.5 });
+      L.push({ k: "ha", t: "text", x: X0 + 196, y: YH, a: "start", s: `Upper 32 bits select block ${f.b} of ${BLOCKS}; lower 32 bits form x.`, f: 12.5 });
       NAMES.forEach(([a, b, y], i) => L.push({ k: `n${i}`, t: "text", x: 8, y: y - (b || i === 5 ? 7 : 0), a: "start", s: a, c: "is-strong", f: 13.5 }, { k: `c${i}`, t: "text", x: 8, y: y + 9, a: "start", s: i === 5 ? (after ? "or_si256" : "testc_si256") : b, c: `is-code ${s === on[i] ? "is-cur" : ""}`, f: 11.5 }));
       for (let i = 0; i < 8; i++) {
         const prod = Math.imul(x, SALT[i]) >>> 0, cell = (k, y, t, c, more) => L.push({ k: `${k}${i}`, t: "cell", x: X(i), y, w: LW - 12, h: 25, r: 7, s: t, f: 12.5, c: `is-mono ${c}`, g: 0, ...more });
@@ -796,20 +796,20 @@
         if (s === 5) L.push({ k: `r${i}`, t: "text", x: X(i), y: YR, s: hit ? "1" : "0", c: `is-num is-strong ${hit ? "is-ok" : "is-bad"}`, f: 17, delay: 0.35 });
       }
       const all = bits.every((b, i) => (q[i] >>> b) & 1);
-      if (s === 5) L.push({ k: "res", t: "cell", x: 62, y: YR, w: 108, h: 28, r: 14, s: all ? "1: maybe" : "0: surely not", f: 13, c: all ? "is-ok is-f" : "is-bad is-f", g: 0.3, delay: 0.5 });
+      if (s === 5) L.push({ k: "res", t: "cell", x: 62, y: YR, w: 108, h: 28, r: 14, s: all ? "1: maybe" : "0: absent", f: 13, c: all ? "is-ok is-f" : "is-bad is-f", g: 0.3, delay: 0.5 });
       board.draw(L, instant);
       board.follow(0, instant);
-      show([["keys in this block", count[f.b]], ["bits that are 1", `${Math.round(100 * ones(after ? words.subarray(8 * f.b, 8 * f.b + 8) : q))} %`]]);
+      show([["keys in this block", count[f.b]], ["1-bits in block", `${Math.round(100 * ones(after ? words.subarray(8 * f.b, 8 * f.b + 8) : q))} %`]]);
       ui.setCaption(f.say);
     }
     key = next("out");
     const player = story(fig, look(key), draw, 2600), T = tools(ui);
     const pick = (kind) => { key = next(kind); player.touched = true; const F = look(key); player.setFrames(F); player.go(F.length - 1, true); };
-    T.button("A key in the filter", () => pick("in"));
-    T.button("A key that isn't", () => pick("out"));
-    T.button("A false positive", () => pick("wrong"));
+    T.button("Present key", () => pick("in"));
+    T.button("Absent key", () => pick("out"));
+    T.button("False positive", () => pick("wrong"));
     T.space();
-    T.button("Insert this key", () => player.add(insert(key)));
+    T.button("Insert key", () => player.add(insert(key)));
     player.playWhenVisible();
   });
   /* ------------------------------------------------------ subcompactions */
@@ -838,14 +838,14 @@
       return { parts, load, most: Math.max(...load) };
     }
     let keys = "skewed", cut = equal, way = "equal";
-    const result = () => { const P = plan(jobs[keys], cut), slow = P.load.indexOf(P.most), x = ALL / P.most; return `Thread ${slow} has ${Math.round(P.most)} of the ${ALL} blocks, and the others ${x < 3 ? "must wait for it" : "have almost as many"}. **Four threads are ${x.toFixed(1)} times faster than one.**`; };
+    const result = () => { const P = plan(jobs[keys], cut), slow = P.load.indexOf(P.most), x = ALL / P.most; return `Thread ${slow} owns ${Math.round(P.most)} of the ${ALL} blocks, ${x < 3 ? "leaving the other threads waiting" : "closely matching the other threads"}. **Four threads achieve a ${x.toFixed(1)}× speedup.**`; };
     const F = [], add = (stage, bounds, say, ms = 3400) => F.push({ job: "skewed", stage, bounds, way: bounds === equal ? "equal" : bounds ? "index" : null, say, ms }), first = plan(jobs.skewed, equal), good = fromIndex(jobs.skewed), second = plan(jobs.skewed, good);
-    add("job", null, "This compaction has 8 tables. Every box is a data block of 4 KB, drawn at the position of its keys. The blocks are narrow where many keys are close together.", 4200);
-    add("cut", equal, "Four threads share the work. We first try the obvious way and cut the keys into four ranges of equal length.", 2800);
-    add("run", equal, `A block takes the same time wherever its keys are. Thread ${first.load.indexOf(first.most)} has **${Math.round(first.most)} of the ${ALL} blocks**, and the others must wait for it.`, 4600);
-    add("index", good, `The index blocks contain the last key of every data block (the short lines). We sort these ${ALL} keys, and every ${ALL / T}th of them becomes a boundary.`, 4600);
-    add("run", good, `Each thread now has about ${ALL / T} blocks, and all of them finish almost simultaneously. **This is ${(ALL / second.most).toFixed(1)} times faster than a single thread.**`, 4200);
-    const ui = frame(fig, { title: "A compaction with four threads" });
+    add("job", null, "An 8-table compaction: each box is a 4 KB data block spanning its key range, appearing narrow wherever keys cluster densely.", 4200);
+    add("cut", equal, "Four threads split the compaction. First, we partition the key space into four equal-width ranges.", 2800);
+    add("run", equal, `Every 4 KB block costs the same work regardless of key span. Thread ${first.load.indexOf(first.most)} gets **${Math.round(first.most)} of the ${ALL} blocks**, stranding the other threads.`, 4600);
+    add("index", good, `The index blocks already record each data block's last key (ticks). Sorting these ${ALL} boundary keys and picking every ${ALL / T}th equalises the block count.`, 4600);
+    add("run", good, `Each thread now receives roughly ${ALL / T} blocks and finishes at the same time, delivering a **${(ALL / second.most).toFixed(1)}× speedup**.`, 4200);
+    const ui = frame(fig, { title: "Parallel subcompactions across four threads" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let setKeys = null, setWay = null;
@@ -875,20 +875,20 @@
         if (!run) continue;
         for (const q of P.parts[p]) L.push({ k: `r${q.row}-${q.j}-${p}`, t: "cell", x: X0 + (q.at + q.work / 2) * U, y, w: Math.max(0.7, q.work * U - 0.9), h: 15, r: 2, c: `${hue[p]} is-f`, g: 0, start: [(X(q.lo) + X(q.hi)) / 2, YT + q.row * RH + 6, Math.max(0.7, X(q.hi) - X(q.lo)), 12], delay: (q.at / ALL) * 3.4, time: 0.45 });
         const a = X0 + P.load[p] * U, b = X0 + P.most * U;
-        if (b - a > 56) L.push({ k: `wt${p}`, t: "text", x: (a + b) / 2, y, s: "waits", f: 12, delay: (P.load[p] / ALL) * 3.4 + 0.3 });
+        if (b - a > 56) L.push({ k: `wt${p}`, t: "text", x: (a + b) / 2, y, s: "idle", f: 12, delay: (P.load[p] / ALL) * 3.4 + 0.3 });
       }
       if (run) L.push({ k: "end", t: "line", x: X0 + P.most * U, y: YB - 14, x2: X0 + P.most * U, y2: YB + 3 * TH + 14, c: "is-cur is-thick", delay: (P.most / ALL) * 3.4 });
       for (let v = 0; v <= ALL; v += ALL / T) L.push({ k: `t${v}`, t: "text", x: X0 + v * U, y: YB + 4 * TH + 1, a: v === ALL ? "end" : "middle", s: String(v), c: "is-tick" });
-      L.push({ k: "tx", t: "text", x: W - 10, y: YB + 4 * TH + 17, a: "end", s: `time, in blocks (one thread needs ${ALL})`, f: 11.5 });
+      L.push({ k: "tx", t: "text", x: W - 10, y: YB + 4 * TH + 17, a: "end", s: `time in blocks (1 thread: ${ALL})`, f: 11.5 });
       board.draw(L, instant);
       board.follow(f.stage === "job" ? 0 : X(0.3), instant);
-      show([["blocks of the slowest thread", run ? Math.round(P.most) : "–"], ["speedup", run ? (ALL / P.most).toFixed(1) : "–", run ? (ALL / P.most > 3 ? "is-ok" : "is-bad") : ""]]);
+      show([["slowest thread (blocks)", run ? Math.round(P.most) : "–"], ["speedup", run ? (ALL / P.most).toFixed(1) : "–", run ? (ALL / P.most > 3 ? "is-ok" : "is-bad") : ""]]);
       ui.setCaption(f.say);
     }
     const player = story(fig, F, draw, 3400), K = tools(ui);
     const free = (instant) => { player.touched = true; player.pause(); draw({ job: keys, stage: "run", bounds: cut, way, say: result() }, instant); };
     setKeys = K.toggle("Keys", [["even", "even"], ["skewed", "skewed"]], keys, (v) => { keys = v; way = way || "equal"; if (way === "index") cut = fromIndex(jobs[keys]); free(false); });
-    setWay = K.toggle("Cut", [["equal", "equal key ranges"], ["index", "from the index blocks"]], null, (v) => { way = v; cut = v === "equal" ? equal : fromIndex(jobs[keys]); free(false); });
+    setWay = K.toggle("Partition", [["equal", "equal key spans"], ["index", "from index blocks"]], null, (v) => { way = v; cut = v === "equal" ? equal : fromIndex(jobs[keys]); free(false); });
     board.drag((k, x) => {
       const i = +k.slice(1), b = [...cut];
       b[i] = Math.max((i ? b[i - 1] : 0) + 0.01, Math.min((i < 2 ? b[i + 1] : 1) - 0.01, (x - X0) / KW));
@@ -914,16 +914,16 @@
       const a = build(A), b = build(B), F = [], look = new Map(), levels = diff(a, b, N);
       let n = 0;
       const add = (say, more) => F.push({ a, b, look: new Map(look), n, say, ms: 2800, ...more });
-      if (first != null) { const up = new Set(); for (let i = N + first; i; i >>= 1) up.add(i); add(`Replica B receives a write in range ${first} that replica A has missed. This changes the hash of the leaf and of the ${SMALL} nodes above it.`, { up, ms: 4000 }); }
+      if (first != null) { const up = new Set(); for (let i = N + first; i; i >>= 1) up.add(i); add(`Replica B applies a write in range ${first} that replica A missed, invalidating that leaf hash and all ${SMALL} ancestors up to the root.`, { up, ms: 4000 }); }
       levels.forEach(({ seen, ne }, l) => {
         const eq = seen.length - ne.length, under = eq * (N >> l);
         n += seen.length;
         for (const i of seen) look.set(i, ne.includes(i) ? "ne" : "eq");
-        const pairs = `${eq === 1 ? "one" : eq} of ${seen.length} pairs ${eq === 1 ? "is" : "are"} equal, which rules out **${under} more ranges**`;
-        if (l === 0) add(ne.length ? "`diff` starts with the two roots. Since they differ, the replicas don't contain the same data." : "`diff` compares the two roots. **Since they're equal, all of the data is equal**, and a single comparison is enough.", { ms: ne.length ? 2800 : 4000 });
-        else if (l === 1) add(eq ? `One pair of children is equal, which means that **the ${under} ranges below it are equal as well**. There's no need to look at them.` : "Both pairs of children differ, and the comparison continues in both halves.");
-        else if (l < SMALL) add(l > 2 ? `On the next level, ${eq ? pairs : `all of the ${seen.length} pairs differ`}.` : `The comparison only continues below the red nodes, where ${eq ? pairs : `all of the ${seen.length} pairs differ`}.`);
-        else add(`${ne.length === 1 ? `Only range ${ne[0] - N} differs` : `The ranges ${list(ne.map((i) => i - N))} differ`}. **\`diff\` has compared ${n} pairs of hashes**, and the replicas merely exchange the versions of ${ne.length === 1 ? "this range" : "these ranges"}.`, { ms: 4600, paper: true });
+        const pairs = `${eq === 1 ? "one" : eq} of ${seen.length} pairs ${eq === 1 ? "matches" : "match"}, pruning **${under} more ranges**`;
+        if (l === 0) add(ne.length ? "`diff` compares the two roots first; a mismatch confirms that the replicas have diverged." : "`diff` compares the two roots. **Because they match, the replicas are identical** — one comparison suffices.", { ms: ne.length ? 2800 : 4000 });
+        else if (l === 1) add(eq ? `One child pair matches, proving that **all ${under} ranges beneath it are identical** and pruning that entire subtree.` : "Both child pairs differ, so the traversal descends into both subtrees.");
+        else if (l < SMALL) add(l > 2 ? `At the next level, ${eq ? pairs : `all ${seen.length} pairs differ`}.` : `Traversal continues only beneath mismatched (red) nodes, where ${eq ? pairs : `all ${seen.length} pairs differ`}.`);
+        else add(`${ne.length === 1 ? `Only range ${ne[0] - N} differs` : `Ranges ${list(ne.map((i) => i - N))} differ`}. **\`diff\` compared ${n} hash pairs**, and the replicas exchange data only for ${ne.length === 1 ? "that range" : "those ranges"}.`, { ms: 4600, paper: true });
       });
       return F;
     }
@@ -932,9 +932,9 @@
       const a = build(range(M, (i) => i)), r = rng(12), pick = new Set();
       while (pick.size < d) pick.add(Math.floor(r() * M));
       const b = build(range(M, (i) => (pick.has(i) ? 5000 + i : i))), levels = diff(a, b, M), n = levels.reduce((s, l) => s + l.seen.length, 0);
-      return { big: true, d, a, b, pick, levels, n, ms: 5200, say: d ? `These trees have ${comma(M)} leaves, and ${plural(d, "range")} ${d === 1 ? "differs" : "differ"}. **\`diff\` compares ${n} pairs of hashes**${n < 0.75 * M ? ` rather than ${comma(M)}.` : ", which no longer saves any work. A Merkle tree only helps when few ranges differ."}` : `These two trees with ${comma(M)} leaves are equal, and a single comparison shows it.` };
+      return { big: true, d, a, b, pick, levels, n, ms: 5200, say: d ? `With ${comma(M)} leaves and ${plural(d, "divergent range")}, **\`diff\` compares ${n} hash pairs**${n < 0.75 * M ? ` instead of ${comma(M)}.` : ", saving no work — Merkle trees pay off only when differences are sparse."}` : `Both ${comma(M)}-leaf trees match, verified in a single root comparison.` };
     }
-    const ui = frame(fig, { title: "The Merkle trees of two replicas" });
+    const ui = frame(fig, { title: "Anti-entropy comparison with Merkle trees" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const mesh = new Lines(board, [["color-mix(in srgb, var(--vz-c7) 30%, transparent)", 0.8], ["var(--vz-bad)", 2], ["var(--vz-ok)", 1.4]], { fade: 0.02, light: 0.35 });
     const show = facts(ui.stage);
@@ -959,7 +959,7 @@
       const L = [], name = (y, s) => L.push({ k: `n${s}`, t: "text", x: 10, y, a: "start", s: `replica ${s}`, c: "is-strong", f: 14 });
       name(YA, "A"); name(H - YA, "B");
       if (f.big) {
-        L.push({ k: "band", t: "area", x: 0, y: MID - 9, w: W, h: 18, r: 5, c: "is-soft" }, { k: "bt", t: "text", x: W - 10, y: YA, a: "end", s: `${comma(M)} key ranges in the middle`, f: 12 });
+        L.push({ k: "band", t: "area", x: 0, y: MID - 9, w: W, h: 18, r: 5, c: "is-soft" }, { k: "bt", t: "text", x: W - 10, y: YA, a: "end", s: `${comma(M)} key ranges`, f: 12 });
         for (const i of f.pick) L.push({ k: `p${i}`, t: "line", x: ((i + 0.5) * W) / M, y: MID - 8, x2: ((i + 0.5) * W) / M, y2: MID + 8, c: "is-bad is-bold", delay: 1.9 });
         [["A", true], ["B", false]].forEach(([s, top]) => L.push({ k: `root${s}`, t: "dot", x: W / 2, y: YL(0, top), r: 6, c: `${f.d ? "is-bad" : "is-ok"} is-f`, g: 0.3 }));
       } else {
@@ -970,7 +970,7 @@
           L.push({ k: id, t: "cell", x: X(i), y: y(i, top), w: leaf ? 46 : 54, h: 26, r: 7, s: ((top ? f.a : f.b)[i] >>> 16).toString(16).padStart(4, "0"), f: 12, c: `is-mono ${s === "ne" ? "is-bad is-f" : s === "eq" ? "is-ok is-f" : up ? "is-cur is-f" : ""} ${leaf && !top ? "is-pick" : ""}`, g: s || up ? 0.25 : 0, o: dim ? 0.42 : 1, delay: up ? 0.18 * (SMALL - level(i)) : 0, say: leaf && !top ? `Write to range ${i - N} of replica B` : undefined });
         }
         for (let i = 0; i < N; i++) { const s = f.look.get(N + i); L.push({ k: `r${i}`, t: "text", x: X(N + i), y: MID, s: String(i), c: `is-strong ${s === "ne" ? "is-bad" : s === "eq" ? "is-ok" : ""}`, f: 13 }); }
-        L.push({ k: "rn", t: "text", x: W - 10, y: YA, a: "end", s: "the key ranges are in the middle", f: 12 });
+        L.push({ k: "rn", t: "text", x: W - 10, y: YA, a: "end", s: "key ranges (0–15)", f: 12 });
       }
       [["equal", "is-ok", 128], ["different", "is-bad", 68]].forEach(([s, c, dx]) => L.push({ k: `lg${s}`, t: "dot", x: W - dx, y: H - YA, r: 4.5, c: `${c} is-f`, g: 0 }, { k: `lt${s}`, t: "text", x: W - dx + 10, y: H - YA, a: "start", s, f: 12 }));
       board.draw(L, instant);
@@ -978,17 +978,17 @@
       was = f;
       const deep = f.big ? null : [...f.look].filter(([, s]) => s === "ne").pop();
       board.follow(deep ? X(deep[0]) : f.up ? X(Math.max(...f.up)) : W / 2, instant);
-      show([["pairs of hashes compared", comma(f.n)], ["leaves", comma(f.big ? M : N)]]);
+      show([["hash pairs compared", comma(f.n)], ["leaves", comma(f.big ? M : N)]]);
       if (toggle) { toggle.set(f.big ? "big" : "small"); slider.set(f.big ? f.d : 5); }
       ui.setCaption(f.say);
     }
     const a0 = build(A);
     B[11] = writes++; hot.add(11);
-    const player = story(fig, [{ a: a0, b: a0, look: new Map(), n: 0, ms: 4200, say: "Two replicas of a store use the same 16 key ranges. A leaf is the hash of one range, and every other node is the hash of its two children. **The two trees are still equal.**" }, ...film(11), large(5)], draw, 2800), T = tools(ui);
+    const player = story(fig, [{ a: a0, b: a0, look: new Map(), n: 0, ms: 4200, say: "Two replicas partition the key space into the same 16 ranges. Each leaf hashes one range, and each internal node hashes its two children. **Both trees currently match.**" }, ...film(11), large(5)], draw, 2800), T = tools(ui);
     const small = (frames) => { if (was.big) { player.touched = true; player.setFrames(frames); player.go(0, true); if (frames.length > 1) player.play(); } else player.add(frames); };
     board.pick((k) => { const i = +k.slice(1) - N; B[i] = writes++; hot.add(i); small(film(i)); });
     toggle = T.toggle("", [["small", "16 ranges"], ["big", `${comma(M)} ranges`]], "small", (v) => { player.touched = true; player.pause(); if (v === "big") draw(large(+slider.input.value), false); else { const F = film(); player.setFrames(F); player.go(F.length - 1, true); } });
-    T.button("Repair", () => { const n = hot.size; for (const i of hot) A[i] = B[i]; hot.clear(); const F = film(); small(n ? [{ ...F[0], look: new Map(), n: 0, ms: 3200, say: `Replica B sends the versions of ${plural(n, "range")} to replica A, which then computes the hashes of ${n === 1 ? "this leaf" : "these leaves"} and of the nodes above again.` }, ...F] : F); });
+    T.button("Repair", () => { const n = hot.size; for (const i of hot) A[i] = B[i]; hot.clear(); const F = film(); small(n ? [{ ...F[0], look: new Map(), n: 0, ms: 3200, say: `Replica B streams the entries of ${plural(n, "range")} to replica A, which recomputes the affected ${n === 1 ? "leaf hash" : "leaf hashes"} up to the root.` }, ...F] : F); });
     slider = T.slider("Different ranges", { min: 0, max: 100, value: 5 }, (v) => { player.touched = true; player.pause(); draw(large(v), false); });
     player.playWhenVisible();
   });

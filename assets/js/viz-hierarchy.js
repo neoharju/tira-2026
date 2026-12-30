@@ -69,7 +69,7 @@
     const drop = (e) => { if (!held) return; if (!held.far && e.type === "pointerup") { const r = own.getBoundingClientRect(); pass({ type: "pick", at: [e.clientX - r.left, e.clientY - r.top] }); } held = null; hit.classList.remove("is-held"); };
     hit.addEventListener("pointerup", drop); hit.addEventListener("pointercancel", drop);
     hit.addEventListener("dblclick", () => pass({ type: "home" }));
-    b.wrap.tabIndex = 0; b.wrap.setAttribute("role", "application"); b.wrap.setAttribute("aria-label", `${label} The arrow keys turn the picture.`);
+    b.wrap.tabIndex = 0; b.wrap.setAttribute("role", "application"); b.wrap.setAttribute("aria-label", `${label} Use the arrow keys to rotate the view.`);
     b.wrap.addEventListener("keydown", (e) => {
       const d = { ArrowLeft: [0.16, 0], ArrowRight: [-0.16, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key];
       if ((!d && e.key !== "Escape") || e.target !== b.wrap || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -193,7 +193,7 @@
   function hierarchy(ui, then, here = () => true) {      // here: is the city on the screen? A figure can also show a small map meanwhile
     let waits = true;
     V.onPaper(() => { if (waits) Q().hierarchyNow(Q().theCity()); });
-    Q().theHierarchy(Q().theCity(), (n) => { if (here()) ui.setCaption(`The city is being contracted. ${comma(n)} of its ${comma(Q().theCity().n)} nodes are done.`); }, (H) => { waits = false; then(H); });
+    Q().theHierarchy(Q().theCity(), (n) => { if (here()) ui.setCaption(`Contracting the city graph: ${comma(n)} of ${comma(Q().theCity().n)} nodes done.`); }, (H) => { waits = false; then(H); });
   }
   // What a figure of the city shows until its film is ready. The row is always there, so that the card keeps its height.
   const about = () => [["nodes", comma(city().map.n)], ["roads", comma(city().map.roads.length / 3)]];
@@ -201,18 +201,18 @@
   function contract(g, order) { const K = new (Q().Contraction)(g); for (const v of order) { const add = K.shortcuts(v); K.remove(v); K.add(add); } return K.result(); }
 
   register("ch-valleys", (fig) => {
-    const small = narrow(fig), ui = frame(fig, { title: "The valleys of a shortest path", tabs: [["town", "Small map"], ["city", "City"]], tab: "town", onTab: (q) => { tab = q; open(); } });
-    const board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), stage = theatre(fig, board, { label: "The nodes of a path on towers.", picked: (v) => { if (busy() || v === route[tab][0]) return; route[tab][1] = v; open(); } });
+    const small = narrow(fig), ui = frame(fig, { title: "Shortest-path valleys and shortcuts", tabs: [["town", "Small map"], ["city", "City"]], tab: "town", onTab: (q) => { tab = q; open(); } });
+    const board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), stage = theatre(fig, board, { label: "Shortest-path nodes plotted by contraction rank.", picked: (v) => { if (busy() || v === route[tab][0]) return; route[tab][1] = v; open(); } });
     const T = town(), route = { town: [0, 11], city: [2179, 64] }, buttons = {}, player = run(fig, ui, stage, show);
     let tab = "town", order = T.S.order, seed = 3, high = null, asked = false;
     const busy = () => tab === "city" && !high;
     function frames(d) {
       const { steps, nodes, paths } = d, n = steps.length, city = tab === "city", all = { x0: 0, x1: 1, y1: Math.max(...nodes.map((q) => q.h)), names: 0, two: 0, side: 1 }, name = (v) => nodes[v].name, first = paths[0], end = paths[n], top = end.reduce((a, v) => (nodes[v].h > nodes[a].h ? v : a), end[0]);
       const valleys = first.filter((v, i) => i && i + 1 < first.length && nodes[v].h < nodes[first[i - 1]].h && nodes[v].h < nodes[first[i + 1]].h).length, where = first.filter((v, i) => i && i + 1 < first.length && nodes[v].h < nodes[first[i - 1]].h && nodes[v].h < nodes[first[i + 1]].h).map(name);
-      const has = !valleys ? "no valley. There's nothing to replace." : city ? `${phrase(valleys, "valley", "valleys")}.` : `${valleys === 1 ? "a single valley, at node" : `${count(valleys)} valleys, at the nodes`} ${list(where)}.`;
+      const has = !valleys ? "no valleys, so nothing needs to be replaced." : city ? `${phrase(valleys, "valley", "valleys")}.` : `${valleys === 1 ? "a single valley, at node" : `${count(valleys)} valleys, at nodes`} ${list(where)}.`;
       const L = [
-        { ...all, side: 0, k: 0, say: city ? "On this shortest path through the city, the nodes that were contracted later have the higher towers." : `On this shortest path from node ${name(first[0])} to node ${name(first[first.length - 1])}, the height of each tower is given by the rank of its node.` },
-        { ...all, k: 0, ms: 2600, say: `Seen from the side, with the travel time to the right, the path has ${has}${city ? " The scale on the left marks the last 10, 100 and 1,000 nodes of the order." : ""}` },
+        { ...all, side: 0, k: 0, say: city ? "Along this shortest path through the city, nodes contracted later stand on taller towers." : `Along this shortest path from node ${name(first[0])} to node ${name(first[first.length - 1])}, each tower's height reflects its node's contraction rank.` },
+        { ...all, k: 0, ms: 2600, say: `Viewed from the side with travel time along the horizontal axis, the path has ${has}${city ? " The left scale marks the top 10, 100, and 1,000 nodes in the contraction order." : ""}` },
       ];
       const slow = city ? Math.min(2, n) : n;
       for (let i = 0; i < slow; i++) {
@@ -220,15 +220,15 @@
         if (city) { const a = nodes[u].at / d.total, b = nodes[w].at / d.total, wide = Math.max(0.07, 2.4 * (b - a)), x0 = clamp((a + b) / 2 - wide / 2, 0, 1 - wide); win = { names: 1, x0, x1: x0 + wide, y1: 1.25 * Math.max(...nodes.filter((p) => p.at / d.total >= a - 1e-9 && p.at / d.total <= b + 1e-9).map((p) => p.h)) }; }
         const X = city ? " x" : `, x = ${name(x)},`, over = q.to.slice(1, -1).map(name);
         const sum = city ? "" : `${q.len[0]} + ${q.len[1]} = ${q.len[0] + q.len[1]}`, by = over.length ? `a witness through ${city ? `${count(over.length)} other ${over.length > 1 ? "nodes" : "node"}` : list(over)}` : "the edge from u to w", takes = jump ? `a shortcut${sum && ` of weight ${sum}`}` : by;
-        const next = i > 1 ? `The next valley${X} is replaced by ${takes}.` : `The next valley${X} is higher than the last one, since only nodes with a higher rank can join the path. It's replaced by ${takes}.`;
-        const why = i ? next : `At ${valleys > 1 ? "the lowest" : "this"} valley${city ? " x," : X} both neighbours on the path have a higher rank. Of these three nodes, x was therefore the first to be contracted.`;
-        const how = i ? next : jump ? `The contraction of x added a shortcut from u to w${sum && `, whose weight is ${sum}`}. The path can take this shortcut without getting any longer.` : `When x was contracted, ${by} turned out to be just as long. The path can take this ${over.length ? "witness" : "edge"} instead, avoiding x.`;
+        const next = i > 1 ? `The next valley${X} is bypassed by ${takes}.` : `The next valley${X} sits higher than the previous one, since only higher-ranked nodes can enter the path. It's bypassed by ${takes}.`;
+        const why = i ? next : `At ${valleys > 1 ? "the lowest" : "this"} valley${city ? " x," : X} both neighbours on the path have higher rank, so x was contracted first among the three.`;
+        const how = i ? next : jump ? `Contracting x inserted a shortcut from u to w${sum && ` of weight ${sum}`}, letting the path bypass x with no added cost.` : `When x was contracted, ${by} proved just as short, so the path can detour along this ${over.length ? "witness" : "edge"} instead of visiting x.`;
         L.push({ ...all, ...win, k: i + 0.35, ms: city ? 1800 : 1000, say: why }, { ...all, ...win, k: i + 0.9999, ms: 1400, say: how });
       }
-      for (let k = slow; k < n; ) { k += Math.min(7, n - k); L.push({ ...all, k, ms: 1500, say: "The remaining valleys disappear in the same way, from the lowest to the highest, while the length of the path stays the same." }); }
-      if (n) L.push({ ...all, k: n, ms: 700, say: `After ${count(n)} ${n === 1 ? "replacement" : "replacements"}, no valley is left. The path now ${top === end[0] ? "only descends" : top === end[end.length - 1] ? "only climbs" : `climbs to ${city ? "a single top node" : `node ${name(top)}`} and descends from there`}.` });
-      L.push({ ...all, side: 0, k: n, two: 1, ms: 2800, say: `A query can find this path: ${top === end[0] ? "the backward search climbs the whole path, while the forward search never leaves its start." : top === end[end.length - 1] ? "the forward search climbs the whole path, while the backward search never leaves its start." : "starting from both ends, the forward search climbs the blue part and the backward search the orange one."} You can click on another node to make it the target.` });
-      return L.map((f) => ({ ...f, facts: [["nodes on the path", comma(paths[Math.min(n, Math.floor(f.k + 0.001))].length)], ["length", comma(d.total)]] }));
+      for (let k = slow; k < n; ) { k += Math.min(7, n - k); L.push({ ...all, k, ms: 1500, say: "The remaining valleys vanish in the same way, from lowest rank to highest, while keeping the path length unchanged." }); }
+      if (n) L.push({ ...all, k: n, ms: 700, say: `After ${count(n)} ${n === 1 ? "replacement" : "replacements"}, no valleys remain. The path now ${top === end[0] ? "only descends" : top === end[end.length - 1] ? "only climbs" : `climbs to ${city ? "a single peak node" : `node ${name(top)}`} and descends from there`}.` });
+      L.push({ ...all, side: 0, k: n, two: 1, ms: 2800, say: `Bidirectional search can now recover this path: ${top === end[0] ? "the backward search climbs the whole path while the forward search stays at the source." : top === end[end.length - 1] ? "the forward search climbs the whole path while the backward search stays at the target." : "the forward search climbs the blue ascent while the backward search climbs the orange descent."} Click any node to set a new target.` });
+      return L.map((f) => ({ ...f, facts: [["path nodes", comma(paths[Math.min(n, Math.floor(f.k + 0.001))].length)], ["length", comma(d.total)]] }));
     }
     function set(M, H) {
       const [s, t] = route[tab], d = mountain(M, H, s, t);
@@ -242,9 +242,9 @@
       else { player.wait(); show(about()); stage.tell({ type: "scene", name: "Climb", data: empty(WILD) }); if (!asked) { asked = true; hierarchy(ui, (H) => { high = H; if (tab === "city") open(); }, busy); } }
     }
     const tool = tools(ui);
-    buttons.order = tool.button("Another order", () => { order = shuffle(range(12), rng(seed++)); open(); });
-    buttons.back = tool.button("The order of the chapter", () => { order = T.S.order; open(); });
-    buttons.route = tool.button("Another route", () => { if (busy()) return; const { C } = city(), r = rng(100 + seed++); let s, t; do { s = Math.floor(r() * C.n); t = Math.floor(r() * C.n); } while (Math.hypot(C.x[s] - C.x[t], C.y[s] - C.y[t]) < 330); route.city = [s, t]; open(); });
+    buttons.order = tool.button("New order", () => { order = shuffle(range(12), rng(seed++)); open(); });
+    buttons.back = tool.button("Chapter order", () => { order = T.S.order; open(); });
+    buttons.route = tool.button("New route", () => { if (busy()) return; const { C } = city(), r = rng(100 + seed++); let s, t; do { s = Math.floor(r() * C.n); t = Math.floor(r() * C.n); } while (Math.hypot(C.x[s] - C.x[t], C.y[s] - C.y[t]) < 330); route.city = [s, t]; open(); });
     open();
   });
 
@@ -253,7 +253,7 @@
      witnesses at the same time, and the class Contraction of viz-speedups.js decides if they need a shortcut. */
   register("ch-lost", (fig) => {
     const small = narrow(fig), W = small ? 380 : 720, H = 336, NAME = ["u", "v", "w", "x", "y"], [U, VV, WW, X, Y] = range(5);
-    const ui = frame(fig, { title: "Two witnesses in the same round", tabs: [["same", small ? "Together" : "At the same time"], ["skip", "With skip"], ["turns", "One by one"]], tab: "same", onTab: (q) => { tab = q; replay(player, frames()); } });
+    const ui = frame(fig, { title: "Parallel contraction: lost witnesses", tabs: [["same", small ? "Parallel" : "In parallel"], ["skip", "Skip active"], ["turns", "Sequential"]], tab: "same", onTab: (q) => { tab = q; replay(player, frames()); } });
     const board = new Board(ui, W, H);
     let tab = "same", last = 1, player = null;
     const roads = () => [[U, VV, 2], [VV, WW, 3], [U, X, 4], [X, WW, last], [U, Y, 4], [Y, WW, 5]], weight = (a, b) => roads().find(([p, q]) => (p === a && q === b) || (p === b && q === a))[2];
@@ -301,30 +301,30 @@
     const L0 = W / 4, L1 = (3 * W) / 4, MID = W / 2, PA = place(L0), PB = place(L1), PM = place(MID, true), PT = place(MID);
     const title = (k, x, s) => ({ k, t: "text", x, y: 13, s, c: "is-strong", f: 13 });
     function frames() {
-      const r = work(), { A, B } = r, nice = r.after === r.before, F = [], both = "Two threads contract them at the same time, both reading the same graph. Since nobody changes the graph, there's no data race.";
-      const two = (a, b, step) => [title("ta", L0, "Thread 0: contraction of v"), title("tb", L1, "Thread 1: contraction of x"), ...graph("a", PA, a), ...graph("b", PB, b), ...finding("a", L0, A, step), ...finding("b", L1, B, step)];
+      const r = work(), { A, B } = r, nice = r.after === r.before, F = [], both = "Two threads contract v and x concurrently on the same read-only graph—no data race occurs.";
+      const two = (a, b, step) => [title("ta", L0, "Thread 0: contracting v"), title("tb", L1, "Thread 1: contracting x"), ...graph("a", PA, a), ...graph("b", PB, b), ...finding("a", L0, A, step), ...finding("b", L1, B, step)];
       const wit = (q, o = {}) => ({ now: q.m, wit: q.jump ? -1 : q.way.m, ...o });
-      F.push({ say: `${A.d === B.d ? "Two paths of the same length lead from u to w, one through v and the other through x." : "The path from u to w through v is now shorter than the one through x."} ${tab === "turns" ? "This time, v is contracted before x." : "Both of these nodes belong to the same round."}`, L: [title("ta", MID, "Before the round"), ...graph("a", PM)] });
+      F.push({ say: `${A.d === B.d ? "Two equal-length paths run from u to w: one through v and one through x." : "The path from u to w via v is now shorter than the one via x."} ${tab === "turns" ? "Here v is contracted before x." : "Both nodes are scheduled in the same round."}`, L: [title("ta", MID, "Before the round"), ...graph("a", PM)] });
       if (tab === "turns") {
-        F.push({ say: A.jump ? "When v is contracted, no other path is as short. We therefore add a shortcut." : `When v is contracted, the path through ${NAME[A.way.m]} serves as a witness and no shortcut is needed.`, L: [title("ta", MID, "Contraction of v"), ...graph("a", PT, wit(A, { jump: r.edge })), ...finding("a", MID, A, 2)] });
-        F.push({ say: B.jump ? "Since v has already been removed, the witness search for x merely finds the longer path through y. We therefore add a shortcut." : `By the time x is contracted, v has already been removed. The ${B.way.m < 0 ? "shortcut that replaced v" : "path through y"} now serves as a witness.`, L: [title("ta", MID, "Contraction of x"), ...graph("a", PT, wit(B, { gone: [VV], jump: r.edge || (B.jump ? B.d : 0), found: B.way.m < 0 })), ...finding("a", MID, B, 2)] });
+        F.push({ say: A.jump ? "When contracting v, no alternative path is as short, so we add a shortcut." : `When contracting v, the path through ${NAME[A.way.m]} acts as a witness, so no shortcut is needed.`, L: [title("ta", MID, "Contracting v"), ...graph("a", PT, wit(A, { jump: r.edge })), ...finding("a", MID, A, 2)] });
+        F.push({ say: B.jump ? "Because v is already gone, the witness search for x finds only the longer path via y, so we add a shortcut." : `By the time x is contracted, v has already been removed. The ${B.way.m < 0 ? "shortcut replacing v" : "path via y"} now serves as a witness.`, L: [title("ta", MID, "Contracting x"), ...graph("a", PT, wit(B, { gone: [VV], jump: r.edge || (B.jump ? B.d : 0), found: B.way.m < 0 })), ...finding("a", MID, B, 2)] });
       } else {
         F.push({ say: both, L: two({ now: VV }, { now: X }, 1) });
-        if (tab === "same") F.push({ say: A.jump ? "Since no other path is as short as the one through v, thread 0 adds a shortcut. The same path serves as a witness for x." : "Each of the two paths serves as a witness for the other one, meaning that neither thread adds a shortcut.", L: two(wit(A, { jump: A.jump ? A.d : 0 }), wit(B, { jump: B.jump ? B.d : 0 }), 2) });
-        else F.push({ say: `The witness searches skip both nodes of the round, leaving only the path through y. ${B.jump ? "Since this path is longer, both threads add a shortcut." : "This path is a witness for x but not for v."}`, L: two(wit(A, { off: [X], jump: A.jump ? A.d : 0 }), wit(B, { off: [VV], jump: B.jump ? B.d : 0 }), 2) });
+        if (tab === "same") F.push({ say: A.jump ? "No alternative path matches the route via v, so thread 0 adds a shortcut; that same route serves as a witness for x." : "Each path witnesses the other, so neither thread adds a shortcut.", L: two(wit(A, { jump: A.jump ? A.d : 0 }), wit(B, { jump: B.jump ? B.d : 0 }), 2) });
+        else F.push({ say: `The witness searches ignore both nodes in the current round, leaving only the path via y. ${B.jump ? "Because it's longer, both threads add a shortcut." : "It witnesses x, but not v."}`, L: two(wit(A, { off: [X], jump: A.jump ? A.d : 0 }), wit(B, { off: [VV], jump: B.jump ? B.d : 0 }), 2) });
       }
       const after = [title("ta", MID, "After the round"), ...graph("a", PM, { gone: [VV, X], jump: r.direct, wit: nice ? -1 : Y, bad: true })], twice = tab === "skip" && A.jump && B.jump;
-      F.push({ say: !nice ? "When both nodes are removed at the end of the round, the two witnesses disappear with them. Only the path through y is left."
-        : tab === "turns" ? "Once x has been removed as well, only the shortcut and the path through y remain."
-          : `At the end of the round, both nodes are removed. ${twice ? `Of the two ${A.d === B.d ? "equal " : ""}shortcuts between u and w, only ${A.d === B.d ? "one" : "the shorter one"} is kept.` : "The shortcut takes their place."}`, L: after });
-      F.push({ say: nice ? `The distance from u to w hasn't changed.${tab === "same" ? " The mistake requires two paths of exactly the same length." : ""}` : "The distance from u to w is now too long. The hierarchy returns wrong results, even though there was no data race.", L: [...after, ...bars("a", MID - (small ? 150 : 170), 290, small ? 98 : 104, small ? 13 : 18, [["u to w before", r.before, "is-c7"], ["u to w after", r.after, nice ? "is-ok" : "is-bad"]], { x: MID - (small ? 150 : 170) + (small ? 98 : 104) + (small ? 13 : 18) * r.after + 32, y: 314, s: nice ? "right" : "wrong", c: `is-strong ${nice ? "is-ok" : "is-bad"}` })] });
+      F.push({ say: !nice ? "Removing both nodes at the end of the round destroys both witnesses simultaneously, leaving only the longer path via y."
+        : tab === "turns" ? "Once x is also removed, only the shortcut and the path via y remain."
+          : `At the end of the round, both nodes are removed. ${twice ? `Of the two ${A.d === B.d ? "equal " : ""}shortcuts between u and w, we keep only ${A.d === B.d ? "one" : "the shorter one"}.` : "The shortcut preserves the shortest distance."}`, L: after });
+      F.push({ say: nice ? `The distance from u to w is preserved.${tab === "same" ? " The bug only strikes when two paths tie in length." : ""}` : "The distance from u to w is now wrong—the hierarchy is corrupted despite having zero data races.", L: [...after, ...bars("a", MID - (small ? 150 : 170), 290, small ? 98 : 104, small ? 13 : 18, [["u–w before", r.before, "is-c7"], ["u–w after", r.after, nice ? "is-ok" : "is-bad"]], { x: MID - (small ? 150 : 170) + (small ? 98 : 104) + (small ? 13 : 18) * r.after + 32, y: 314, s: nice ? "correct" : "wrong", c: `is-strong ${nice ? "is-ok" : "is-bad"}` })] });
       return reel(F.map((f) => ({ ...f, ms: 1000 })));
     }
     player = film(fig, frames(), 1000, (f, instant) => { board.draw(f.L, instant); ui.setCaption(f.say); });
     const says = [];      // the captions of all tabs and weights
     for (tab of ["skip", "turns", "same"]) for (last = 6; last >= 1; last--) says.push(...frames().map((f) => f.say));
     last = 1; roomy(ui.caption)(says);
-    tools(ui).slider("Weight of the edge x–w", { min: 1, max: 6, value: 1 }, (v) => { last = v; const F = frames(); swap(player, F, F.length - 1); });
+    tools(ui).slider("Weight of edge x–w", { min: 1, max: 6, value: 1 }, (v) => { last = v; const F = frames(); swap(player, F, F.length - 1); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
   });
 
@@ -368,8 +368,8 @@
   }
 
   register("ch-stall", (fig) => {
-    const small = narrow(fig), ui = frame(fig, { title: "A search that arrives by a detour", tabs: [["town", "Small map"], ["city", "City"]], tab: "town", onTab: (q) => { tab = q; open(); } });
-    const board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), stage = theatre(fig, board, { label: "A search that only goes up, from the top of one tower to the next one.", picked: (v) => { if (tab === "city" && high) { s = v; open(); } } });
+    const small = narrow(fig), ui = frame(fig, { title: "Pruning detours with stall-on-demand", tabs: [["town", "Small map"], ["city", "City"]], tab: "town", onTab: (q) => { tab = q; open(); } });
+    const board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), stage = theatre(fig, board, { label: "Upward search climbing from tower to tower.", picked: (v) => { if (tab === "city" && high) { s = v; open(); } } });
     const player = run(fig, ui, stage, show);
     let tab = "town", on = false, high = null, s = 1148, seed = 1, another = null, asked = false;
     const busy = () => tab === "city" && !high;
@@ -379,66 +379,66 @@
       data.reach = done.map((q, j) => ({ v: q.v, born: j, text: String(q.d), kind: q.d > c.dist[q.v] ? "late" : "ok" }));
       data.edges.push({ a: U_, b: V_, born: i + 0.2, kind: "down" });
       const n = done.length, at = done.findIndex((q) => q.v === U_) + 1, F = [
-        { k: 0, say: "A country road leads from the village s to the town v, while the motorway (yellow) passes both of them. The junction u has a higher rank than the town." },
-        { k: at, ms: 1500, say: "Following the motorway, the search from s has climbed to the junction u. From there the town would be close, but an upward search never goes down." },
-        { k: i + 1, ms: 1500, say: `The search therefore arrives in the town on the country road, with the distance ${dv}. Through the junction, the town is only ${du} + ${w} = ${du + w} away.` },
+        { k: 0, say: "A country road connects village s to town v, while a motorway (yellow) runs past both. Junction u has higher rank than town v." },
+        { k: at, ms: 1500, say: "Following the motorway, the upward search from s reaches junction u. Town v lies right below, but an upward search never descends." },
+        { k: i + 1, ms: 1500, say: `The search therefore reaches town v via the country road at distance ${dv}, even though the route via u has length ${du} + ${w} = ${du + w}.` },
       ];
-      F.push(on ? { k: i + 2, ms: 1200, say: `With stall-on-demand, the higher neighbours of v are checked first. Since ${du} + ${w} < ${dv}, the distance of v is too long and its edges aren't relaxed.` } : { k: n + 1, ms: 1600, say: `The search nevertheless continues from v, reaching ${list(late)} by the same detour. All of this work is wasted.` });
+      F.push(on ? { k: i + 2, ms: 1200, say: `With stall-on-demand, we first inspect v's higher neighbours. Since ${du} + ${w} < ${dv}, v's distance is suboptimal, so we stall it and skip relaxing its outgoing edges.` } : { k: n + 1, ms: 1600, say: `Without stalling, the search continues out of v, propagating the same detour to ${list(late)}—all wasted work.` });
       return [c, F];
     }
     function city_() {
       const c = crown(city(), high, s, on, {}), n = c.done.length, long = Math.max(4, Math.min(8, Math.round(n / 10)));
-      const search = on ? "This upward search in the city uses stall-on-demand: the higher neighbours of a node are checked before its edges are relaxed." : "This is an upward search in the city, without a target. The nodes that were reached by a detour are red.";
+      const search = on ? "This upward search uses stall-on-demand, checking each node's higher neighbours before relaxing its edges." : "An upward search across the city with no target. Nodes settled via a detour are marked red.";
       const { stops, wrong } = c;
-      const end = on ? (stops ? `The search goes no further from the ${stops > 1 ? "dots" : "dot"}: a higher neighbour offers a shorter path to ${stops > 1 ? "each of them (the green lines)" : "it (the green line)"}.` : "For this start, no higher neighbour ever offers a shorter path.")
-        : wrong ? `${wrong === 1 ? "One" : wrong > n / 2 ? "Most" : "Some"} of the settled nodes ${wrong > 1 ? "were" : "was"} reached by a detour. ${wrong > 1 ? "None of these can" : "This node can't"} be the top node of a shortest path from s.` : "For this start, none of the settled nodes was reached by a detour.";
-      return [c, [...range(long, (i) => ({ k: i ? Math.round((i * n) / long) : 0, ms: 900, say: search })), { k: n + 6, ms: 900, say: `${end} You can click on another node to start there.` }]];
+      const end = on ? (stops ? `The search stalls at the marked ${stops > 1 ? "nodes" : "node"}: a higher neighbour reveals a shorter route to ${stops > 1 ? "each of them (green edges)" : "it (green edge)"}.` : "From this source, no higher neighbour ever reveals a shorter path.")
+        : wrong ? `${wrong === 1 ? "One" : wrong > n / 2 ? "Most" : "Some"} of the settled nodes ${wrong > 1 ? "were" : "was"} reached via a detour. ${wrong > 1 ? "None of them can" : "It can't"} be the peak of a shortest path from s.` : "From this source, every settled node was reached via a true shortest path.";
+      return [c, [...range(long, (i) => ({ k: i ? Math.round((i * n) / long) : 0, ms: 900, say: search })), { k: n + 6, ms: 900, say: `${end} Click any node to move the source.` }]];
     }
     function open(end) {
       another.hidden = tab === "town";
       if (busy()) { player.wait(); show(about()); stage.tell({ type: "scene", name: "Climb", data: empty(WILD) }); if (!asked) { asked = true; hierarchy(ui, (H) => { high = H; if (tab === "city") open(); }, busy); } return; }
-      const [c, F] = tab === "town" ? town_() : city_(), n = c.done.length, frames = F.map((f) => { const k = Math.min(n, Math.ceil(f.k)), seen = c.done.slice(0, k); return { ...f, facts: [["settled nodes", k], ["reached by a detour", seen.filter((q) => q.d > c.dist[q.v]).length]] }; });
+      const [c, F] = tab === "town" ? town_() : city_(), n = c.done.length, frames = F.map((f) => { const k = Math.min(n, Math.ceil(f.k)), seen = c.done.slice(0, k); return { ...f, facts: [["settled nodes", k], ["via detour", seen.filter((q) => q.d > c.dist[q.v]).length]] }; });
       stage.tell({ type: "scene", name: "Climb", data: c.data, keep: end });
       if (end) { swap(player, reel(frames)); player.go(frames.length - 1, true); } else player.show(frames);
     }
     const tool = tools(ui);
     tool.toggle("Stall-on-demand", [["off", "off"], ["on", "on"]], "off", (v) => { on = v === "on"; if (!busy()) open(true); });
-    another = tool.button("Another start", () => { if (busy()) return; s = Math.floor(rng(40 + seed++)() * city().C.n); open(); });
+    another = tool.button("New source", () => { if (busy()) return; s = Math.floor(rng(40 + seed++)() * city().C.n); open(); });
     open();
   });
 
   /* ------------------------------------------------------------ ch-cells */
   register("ch-cells", (fig) => {
-    const small = narrow(fig), ui = frame(fig, { title: "Cells on three levels" }), board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), M = city(), { g } = M;
-    const stage = theatre(fig, board, { label: "A city that is cut into cells.", heard, picked: (road) => ask({ road }) }), jammed = [];
+    const small = narrow(fig), ui = frame(fig, { title: "Multi-level cell customisation" }), board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), M = city(), { g } = M;
+    const stage = theatre(fig, board, { label: "City road network partitioned into cells.", heard, picked: (road) => ask({ road }) }), jammed = [];
     const data = { city: M.map, graph: { offset: g.offset, target: g.target, weight: g.weight }, s: 1774, t: 772, jams: jammed, map: { x: 0, y: -10, z: 10, yaw: -0.3, pitch: 0.64, half: 400, far: 1500, tall: 84, thin: { y: 10, z: 0, yaw: -0.12, pitch: 0.92, half: 350, tall: 100 } } };
     const ALL = { cut: 3, w1: 1, w2: 1, w3: 1, web: 1, k: 0, way: 0, road: 0, jam: 0 }, END = { ...ALL, web: 0, way: 1, road: 1 };
     const player = run(fig, ui, stage, show);
     let info = null, was = 0, free = null, jam = null;
     const parts = (i) => [["cells", [4, 16, 64][i]], ["roads cut", comma(info.cut[2 - i])], ["boundary nodes", comma(info.border[2 - i])]], pairs = (i) => [["cells", [64, 16, 4][i]], ["distances", comma(info.pairs[i])]], query = () => [["settled nodes", comma(info.settled)], ["with Dijkstra", comma(info.plain)]], result = () => (small ? query() : [...query(), ["length", comma(info.length)]]);
-    const TWO = "Near s and t, the two searches follow the roads. Further away they jump from one boundary node to the next, over cells that become larger and larger.";
+    const TWO = "Near s and t, both searches follow individual roads. Further away, they leap across progressively larger cells via boundary nodes.";
     const seek = () => { const n = info.settled; return [
       { ...ALL, web: 0.12, k: Math.round(n * 0.45), ms: 1700, say: TWO, facts: query() }, { ...ALL, web: 0.12, k: n + 6, ms: 1500, say: TWO, facts: query() },
-      { ...ALL, web: 0.05, k: n + 6, way: 1, ms: 1700, say: info.over.length > 1 ? `The shortest path jumps over cells of the levels ${list(info.over)}, one after another.` : info.over.length ? `The shortest path jumps over a single cell, of level ${info.over[0]}.` : "The shortest path doesn't jump over any cell.", facts: query() },
+      { ...ALL, web: 0.05, k: n + 6, way: 1, ms: 1700, say: info.over.length > 1 ? `The shortest path leaps across cells at levels ${list(info.over)} in turn.` : info.over.length ? `The shortest path leaps across a single level-${info.over[0]} cell.` : "The shortest path stays on local roads without leaping over any cell.", facts: query() },
     ]; };
     const film_ = () => [
-      { ...ALL, cut: 0, w1: 0, w2: 0, w3: 0, say: "We'd like to divide the city into cells that are connected by as few roads as possible.", facts: about() },
-      { ...ALL, cut: 0.5, w1: 0, w2: 0, w3: 0, ms: 1500, say: "The first cut follows the river, since only a few bridges cross it.", facts: [["cells", 2], ["roads cut", info.first]] },
-      { ...ALL, cut: 1, w1: 0, w2: 0, w3: 0, ms: 1500, say: "Cutting both halves once more gives the four cells of level 3, separated by walls. The two ends of a road that was cut become boundary nodes (the towers).", facts: parts(0) },
-      { ...ALL, cut: 2, w1: 0, w2: 0, w3: 0, ms: 1500, say: "Each of these cells is divided into four cells of level 2, with lower walls.", facts: parts(1) },
-      { ...ALL, w1: 0, w2: 0, w3: 0, ms: 1500, say: "One more round of cuts leads to the small cells of level 1. So far, the travel times haven't played any role.", facts: parts(2) },
-      { ...ALL, w2: 0, w3: 0, ms: 1500, say: "Only the customization requires the travel times. Within each small cell, we compute the distances between the boundary nodes (turquoise), working on many cells in parallel.", facts: pairs(0) },
-      { ...ALL, w3: 0, ms: 1500, say: "For the cells of level 2, the distances are computed from those of the small cells inside them.", facts: pairs(1) },
-      { ...ALL, ms: 1500, say: "Likewise, the distances of level 3 are computed from those of level 2.", facts: pairs(2) },
+      { ...ALL, cut: 0, w1: 0, w2: 0, w3: 0, say: "We want to partition the city into cells separated by as few cut roads as possible.", facts: about() },
+      { ...ALL, cut: 0.5, w1: 0, w2: 0, w3: 0, ms: 1500, say: "The first cut follows the river, since only a handful of bridges cross it.", facts: [["cells", 2], ["roads cut", info.first]] },
+      { ...ALL, cut: 1, w1: 0, w2: 0, w3: 0, ms: 1500, say: "Bisecting each half yields four level-3 cells bounded by walls. The endpoints of every cut road become boundary nodes (shown as towers).", facts: parts(0) },
+      { ...ALL, cut: 2, w1: 0, w2: 0, w3: 0, ms: 1500, say: "Each level-3 cell is subdivided into four level-2 cells with lower walls.", facts: parts(1) },
+      { ...ALL, w1: 0, w2: 0, w3: 0, ms: 1500, say: "A final subdivision produces the small level-1 cells. Crucially, travel times haven't entered the picture yet.", facts: parts(2) },
+      { ...ALL, w2: 0, w3: 0, ms: 1500, say: "Travel times are needed only during customisation. Within each level-1 cell, we compute all-pairs boundary distances (turquoise) in parallel.", facts: pairs(0) },
+      { ...ALL, w3: 0, ms: 1500, say: "Level-2 boundary distances are then built directly from the level-1 cells nested inside them.", facts: pairs(1) },
+      { ...ALL, ms: 1500, say: "Likewise, level-3 distances are assembled from the level-2 results.", facts: pairs(2) },
       ...seek(),
-      { ...END, ms: 2200, say: "Once each jump has been replaced by the roads inside its cell, the path is exactly as long as the one found by Dijkstra's algorithm. You can click on a road to put a traffic jam there.", facts: result() },
+      { ...END, ms: 2200, say: "Unpacking each cell leap back into underlying roads yields a path of the exact same length as Dijkstra's algorithm. Click any road to introduce a traffic jam.", facts: result() },
     ];
     // After a traffic jam: the cells that contain the road, and the query with the new distances.
-    const LIES = ["it connects two cells of level 3, no cell contains it and nothing has to be customized again.", "it lies in a cell of level 3 but connects two smaller ones, only this cell is customized again.", "it lies in a cell of level 3 and in one of level 2, only these two cells are customized again.", "it lies in one cell of each level, only these three cells are customized again."];
+    const LIES = ["it bridges two level-3 cells, no cell contains it and nothing needs to be recustomised.", "it lies inside one level-3 cell while bridging two smaller ones, only that single cell needs to be recustomised.", "it lies inside one level-3 cell and one level-2 cell, only those two cells need to be recustomised.", "it lies inside one cell at each level, only those three cells need to be recustomised."];
     const again = () => { const n = info.again.length; return [
-      { ...ALL, web: 0.12, jam: 1, ms: 1500, say: `${info.asked > 0 ? `The ${info.jams.length > 1 ? "new " : ""}traffic jam makes this road 10 times as slow.` : "This road is free again."} Since ${LIES[n]} The partition stays as it is.`, facts: [["cells", 84], ["customized again", n]] },
+      { ...ALL, web: 0.12, jam: 1, ms: 1500, say: `${info.asked > 0 ? `The ${info.jams.length > 1 ? "new " : ""}traffic jam slows this road down tenfold.` : "This road is clear again."} Since ${LIES[n]} The partition itself stays untouched.`, facts: [["cells", 84], ["recustomised", n]] },
       ...seek(),
-      { ...END, ms: 2200, say: `The shortest path ${info.length === was ? `still takes ${comma(was)}` : `now takes ${comma(info.length)} instead of ${comma(was)}`}, in agreement with Dijkstra's algorithm.`, facts: result() },
+      { ...END, ms: 2200, say: `The shortest path ${info.length === was ? `still takes ${comma(was)}` : `now takes ${comma(info.length)} instead of ${comma(was)}`}, matching Dijkstra's algorithm.`, facts: result() },
     ]; };
     function heard(m) {
       if (m.type !== "cells") return;
@@ -449,10 +449,10 @@
     function ask(m) { if (!info || jam.disabled) return; was = info.length; jam.disabled = true; stage.tell({ type: "jam", ...m }); }
     const tool = tools(ui);
     jam = tool.button("Traffic jam", () => ask({})); jam.disabled = true;
-    free = tool.button("No traffic", () => ask({ none: true })); free.hidden = true;
-    show(about()); ui.setCaption("The city is being divided into cells."); player.expect([TWO]);
+    free = tool.button("Clear traffic", () => ask({ none: true })); free.hidden = true;
+    show(about()); ui.setCaption("Partitioning the city into cells…"); player.expect([TWO]);
     stage.tell({ type: "scene", name: "Cells", data });
-    V.onPaper(() => { if (info) return; stage.tell({ type: "go", to: END, ms: 0 }); ui.setCaption("The city is divided into 4, 16 and 64 cells. The path from s to t jumps over small cells at both ends and over larger ones in the middle."); });
+    V.onPaper(() => { if (info) return; stage.tell({ type: "go", to: END, ms: 0 }); ui.setCaption("The city is partitioned into 4, 16, and 64 cells. The path from s to t jumps across small cells near both endpoints and larger ones in the middle."); });
   });
 
   /* ------------------------------------------------------------ ch-sweep */
@@ -468,11 +468,11 @@
     return { up, dist, parent, order, arcs, most: Math.max(...dist) };      // arcs[i]: so many arcs were relaxed for the first i nodes
   }
   register("ch-sweep", (fig) => {
-    const small = narrow(fig), ui = frame(fig, { title: "A single sweep over all nodes" }), board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage);
-    const stage = theatre(fig, board, { label: "A plane sinks through the city.", picked: (v) => { if (high) { s = v; open(); } } });
+    const small = narrow(fig), ui = frame(fig, { title: "Single downward sweep to all nodes" }), board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage);
+    const stage = theatre(fig, board, { label: "Horizontal sweep plane descending through the city hierarchy.", picked: (v) => { if (high) { s = v; open(); } } });
     const player = run(fig, ui, stage, show);
     let s = 1148, high = null, P = null, reach = null, seed = 1;
-    const SINKS = "The plane sinks from the highest rank to the lowest. By the time it reaches a node, all nodes above are final, meaning that the arcs from them determine the travel time of this node.";
+    const SINKS = "The sweep plane descends from highest rank to lowest. When it reaches a node, every higher-ranked node is already settled, so relaxing its incoming downward arcs determines its final travel time.";
     const ROOM = { ...WILD, y: 34, thin: { ...WILD.thin, y: 48 } };      // with room for the plane above the towers
     const N = city().map.n, within = (d) => { let k = 0; for (const x of P.dist) if (x <= d) k++; return k; };
     function open() {
@@ -481,11 +481,11 @@
       stage.tell({ type: "scene", name: "Sweep", data: { city: city().map, map: ROOM, s, value: Float32Array.from(P.dist, (d) => d / P.most), parent: P.parent, order: P.order, edges: P.up.flatMap((q, i) => (q.from >= 0 ? [{ a: q.from, b: q.v, born: Math.max(0, i - 2) }] : [])) } });
       const m = P.up.length + 5, at = (k) => (k >= N ? 0 : Math.log2(N / (k + 0.5)) / Math.log2(N)), line = (k) => [["final nodes", comma(k)], ["relaxed arcs", comma(P.arcs[k])]], all = { up: m, flat: 0, limit: 1.01 };
       const F = [
-        { ...all, up: 0, at: 1.04, say: "This time we're interested in the travel times from s to all nodes of the city.", facts: line(0) },
-        { ...all, at: 1.04, ms: 1800, say: `The first phase is an ordinary upward search from s, which settles only ${comma(P.up.length)} nodes.`, facts: line(0) },
+        { ...all, up: 0, at: 1.04, say: "Here we compute shortest travel times from s to every node in the city.", facts: line(0) },
+        { ...all, at: 1.04, ms: 1800, say: `Phase one runs a standard upward search from s, settling only ${comma(P.up.length)} nodes.`, facts: line(0) },
         ...[1, 4, 10, 30, 100, 300, 1000].map((k) => ({ ...all, at: at(k), ms: 1300, say: SINKS, facts: line(k) })),
-        { ...all, at: 0, ms: 1700, say: "At the end of the sweep, every downward arc has been relaxed exactly once, without any heap.", facts: line(N) },
-        { ...all, at: -0.02, flat: 1, ms: 2400, say: "The colours range from blue for short travel times to yellow for long ones. The slider marks the area that we can reach in a given time. You can also click on another node to start there.", facts: line(N) },
+        { ...all, at: 0, ms: 1700, say: "By the end of the sweep, every downward arc has been relaxed exactly once—with no priority queue needed.", facts: line(N) },
+        { ...all, at: -0.02, flat: 1, ms: 2400, say: "Colours run from blue (short travel times) to yellow (long ones). Use the slider to inspect the reachable region within a given budget, or click any node to move the source.", facts: line(N) },
       ];
       player.show(F);
     }
@@ -496,7 +496,7 @@
       stage.tell({ type: "go", to: { up: P.up.length + 5, at: -0.02, flat: 1, limit: v >= P.most ? 1.01 : v / P.most }, ms: 260 });
       show([["reachable nodes", `${comma(within(v))} of ${comma(N)}`]]);
     });
-    tool.button("Another start", () => { if (!high) return; s = Math.floor(rng(60 + seed++)() * N); open(); });
+    tool.button("New source", () => { if (!high) return; s = Math.floor(rng(60 + seed++)() * N); open(); });
     stage.tell({ type: "scene", name: "Climb", data: empty(ROOM, { lid: true, grey: true }) });
     show(about()); player.expect([SINKS]); hierarchy(ui, (H) => { high = H; open(); });
   });
