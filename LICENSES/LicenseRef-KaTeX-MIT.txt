@@ -1,3 +1,10 @@
+Third-party license: KaTeX (assets/katex/ only)
+
+This MIT license applies ONLY to the vendored KaTeX math rendering library
+under assets/katex/ (copied from assets/katex/LICENSE). It does NOT apply to
+the course source code (GNU AGPL 3.0) or course text and figures
+(CC BY-NC-SA 4.0); see LICENSE.md.
+
 The MIT License (MIT)
 
 Copyright (c) 2013-2020 Khan Academy and other contributors
