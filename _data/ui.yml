@@ -63,7 +63,7 @@ fi:
 en:
   site_title: Data Structures and Algorithms (unofficial)
   site_subtitle: in modern C++
-  site_description: A seven-part course in modern C++, from core algorithms and data structures to storage engines, GPUs, x86-64 assembly and PTX.
+  site_description: A seven-part course in modern C++, from core data structures and algorithms to storage engines, CUDA GPUs, x86-64 assembly, and PTX.
   home: /
   other: fi
   other_home: /fi/
@@ -72,7 +72,7 @@ en:
   other_aria: Lue tämä sivu suomeksi
   other_home_aria: Siirry suomenkieliselle etusivulle
   chapters_title: Chapters
-  chapters_lead: "%c chapters across %p parts—one chapter per week."
+  chapters_lead: "%c chapters across %p parts, one chapter per week."
   open_part: Open
   tour_label: Course parts
   tour_pause: Pause animation
@@ -85,7 +85,7 @@ en:
   search_button: Search material
   search_button_aria: Search material (Ctrl+K)
   search_dialog: Search material
-  search_placeholder: Search material, e.g. heap insertion
+  search_placeholder: Search material, e.g., heap insertion
   search_input: Search term
   search_close: Close search
   search_results: Search results
@@ -116,4 +116,4 @@ en:
   university: University of Helsinki
   license: >-
     © 2026 <a href="https://github.com/neoharju">neoharju</a>, based on the course by <a href="https://github.com/pllk">pllk</a>. Text and figures: <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.
-    Source code: <a rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL 3.0</a>. <a href="https://github.com/neoharju/tira-2026/blob/main/LICENSE.md">Licences</a>
+    Source code: <a rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL 3.0</a>. <a href="https://github.com/neoharju/tira-2026/blob/main/LICENSE.md">Licenses</a>

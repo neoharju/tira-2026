@@ -1,6 +1,6 @@
 # The names in both languages are in _data/ui.yml. These are only the defaults.
 title: Data Structures and Algorithms (unofficial)
-description: A seven-part course in modern C++, from core algorithms and data structures to storage engines, GPUs, x86-64 assembly and PTX.
+description: A seven-part course in modern C++, from core data structures and algorithms to storage engines, CUDA GPUs, x86-64 assembly, and PTX.
 lang: en
 baseurl: "/tira-2026"
 url: "https://neoharju.github.io"
@@ -35,7 +35,7 @@ collections:
     nav_title: Part I
     nav_subtitle: Weeks 1–8
     name: Foundations
-    about: We pick up modern C++ alongside the core algorithms and data structures every programmer relies on, from lists and hash tables to trees and graphs.
+    about: We cover asymptotic analysis and foundational data structures in modern C++, including lists, hash tables, sorting, recursion, trees, and basic graph traversal.
     scene: sort
   material_2:
     output: true
@@ -44,7 +44,7 @@ collections:
     nav_title: Part II
     nav_subtitle: Weeks 9–16
     name: Algorithm Design
-    about: We develop the central design techniques for harder problems—combinatorial search, dynamic programming, balanced search trees, shortest paths, spanning trees and network flows.
+    about: We develop core algorithm design techniques and graph algorithms, covering combinatorial search, dynamic programming, balanced search trees, shortest paths, spanning trees, and network flows.
     scene: tree
   material_3:
     output: true
@@ -53,7 +53,7 @@ collections:
     nav_title: Part III
     nav_subtitle: Weeks 17–24
     name: Search at Scale
-    about: We move from textbook algorithms to real hardware and large datasets, building a continental route planner, a web search engine with PageRank, and high-dimensional vector search.
+    about: We apply algorithmic techniques to large datasets on real hardware, building a continental route planner, a web search engine with PageRank, and high-dimensional vector search.
     scene: map
   material_4:
     output: true
@@ -62,7 +62,7 @@ collections:
     nav_title: Part IV
     nav_subtitle: Weeks 25–32
     name: Storage Engines
-    about: We build the internals of a modern storage engine—B+ trees, buffer pools, hash tables, tries, spatial indexes, LSM trees and MVCC—when data outgrows memory and must survive crashes.
+    about: We build the internals of a crash-safe storage engine for datasets larger than memory, covering B+ trees, buffer pools, hash tables, tries, spatial indexes, LSM trees, and MVCC.
     scene: pages
   material_5:
     output: true
@@ -71,7 +71,7 @@ collections:
     nav_title: Part V
     nav_subtitle: Weeks 33–40
     name: Performance Engineering
-    about: We measure where cycles genuinely go, then put the whole machine to work with SIMD vectorisation, cache-aware sorting, vectorised queries, lock-free concurrency, custom allocators and real SSD I/O.
+    about: We profile CPU execution with hardware counters and optimize full systems using SIMD vectorization, cache-aware sorting, vectorized query execution, lock-free concurrency, custom allocators, and direct SSD I/O.
     scene: queue
   material_6:
     output: true
@@ -80,7 +80,7 @@ collections:
     nav_title: Part VI
     nav_subtitle: Weeks 41–49
     name: GPU Computing
-    about: We redesign scans, sorts, graphs, matrix units, vector search and relational queries for massively parallel CUDA GPUs, closing with multi-GPU systems and a state-vector quantum simulator.
+    about: We redesign scans, sorting, graph algorithms, matrix units, vector search, and relational queries for CUDA GPUs, finishing with multi-GPU systems and an optional state-vector quantum simulator.
     scene: threads
   material_7:
     output: true
@@ -89,7 +89,7 @@ collections:
     nav_title: Part VII
     nav_subtitle: Weeks 50–57
     name: Bare-Metal Silicon
-    about: We drop below C++ and CUDA into Intel-syntax x86-64 assembly, runtime JITs, PTX and SASS, building BLIS and T-MAC microkernels, nanosecond trading loops, and Blackwell-era LLM kernels.
+    about: We work below C++ and CUDA in Intel-syntax x86-64 assembly, runtime JITs, PTX, and SASS to build BLIS and T-MAC microkernels, nanosecond trading loops, and Blackwell-era LLM kernels.
     scene: threads
   # The first version of Parts I–II, in Finnish and with Python.
   osa_1:

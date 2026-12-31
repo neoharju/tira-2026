@@ -40,7 +40,7 @@ week8:
 week9:
   short: backtracking
   needs:
-    3: the randomised stress tests
+    3: the randomized stress tests
     7: the decision-tree traversal
 week10:
   short: subproblems
@@ -85,7 +85,7 @@ week16:
 week17:
   short: CPU
   needs:
-    2: the undefined-behaviour rules
+    2: the undefined-behavior rules
     3: the prefix sums
 week18:
   short: fast Dijkstra
@@ -210,7 +210,7 @@ week40:
     24: the HNSW vector index
     31: the LSM key-value store
     33: the open-loop load generator
-    36: the vectorised query engine
+    36: the vectorized query engine
     39: the group-commit batching
 week41:
   short: GPUs
@@ -257,14 +257,14 @@ week45:
   short: matrix units
   needs:
     23: the FP16 representation
-    24: the 8-bit quantisation
+    24: the 8-bit quantization
     33: the roofline model
     41: the register-file and occupancy model
     42: the shared-memory tiling
 week46:
   short: GPU vectors
   needs:
-    23: the inverted lists and product quantisation
+    23: the inverted lists and product quantization
     24: the graph-based ANN search
     41: the dynamic work counter
     43: the GPU radix sort
@@ -345,7 +345,7 @@ week57:
   short: FA4, megakernel
   needs:
     45: the tiled matrix multiplication
-    46: the batched nearest-neighbour kernels
+    46: the batched nearest-neighbor kernels
     54: the fast PTX exponentials and atomics
     55: the PTX mma.sync pipelines
-    56: the warp specialisation and mbarrier rings
+    56: the warp specialization and mbarrier rings

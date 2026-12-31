@@ -29,9 +29,9 @@ All tasks within a part share a single deadline. Chapters and tasks are released
 {%- endfor %}
 {% endfor %}
 {%- else -%}
-No fixed term dates have been set yet. Once a teaching run is scheduled, this page will list chapter release dates, lecture times, task deadlines and exam dates for each part.
+No fixed term dates have been set yet. Once a teaching run is scheduled, this page will list chapter release dates, lecture times, task deadlines, and exam dates for each part.
 
-You don't have to wait if you'd like to work through the course independently: all chapters below are complete, and their tasks, test suites and benchmarks are already in the repository. Each core part is designed for eight weeks (with an optional ninth chapter in Part VI), so one chapter per week is a comfortable pace.
+You can already work through the course independently. All 57 chapters across the seven parts are complete, and their tasks, test suites, and benchmarks are in the repository. Each core part is designed for eight weeks (Part VI adds an optional ninth chapter in week 49, and Part VII covers weeks 50–57), so one chapter per week is a natural pace.
 {%- endif %}
 
 ## The parts

@@ -11,7 +11,7 @@
   week: 2
 - en: "adjacency list"
   fi: "vieruslista"
-  text: "A graph representation storing, for each node, a list of its incident neighbours. It uses space proportional to the number of edges and is the standard layout for sparse graphs."
+  text: "A graph representation storing, for each vertex, a list of its incident neighbors. It uses space proportional to the number of edges and is the standard layout for sparse graphs."
   week: 8
 - en: "adjacency matrix"
   fi: "vierusmatriisi"
@@ -19,7 +19,7 @@
   week: 8
 - en: "algorithm"
   fi: "algoritmi"
-  text: "A finite, unambiguous sequence of computational steps that transforms an input into a desired output, expressible as an executable program."
+  text: "A finite, unambiguous procedure that maps an input to an output in a sequence of executable steps."
   week: 1
 - en: "all-gather"
   fi: ""
@@ -27,11 +27,11 @@
   week: 48
 - en: "all-reduce"
   fi: ""
-  text: "A collective operation that combines arrays element-wise across all participating GPUs—typically by summation—and leaves every GPU holding the identical reduced result."
+  text: "A collective operation that combines arrays element-wise across all participating GPUs (typically by summation) and leaves every GPU holding the same reduced result."
   week: 48
 - en: "all-to-all"
   fi: ""
-  text: "A collective operation in which every GPU partitions its data into distinct shards—one for each peer—and exchanges them simultaneously, akin to a distributed matrix transpose."
+  text: "A collective operation in which every GPU partitions its data into one shard per peer and exchanges shards simultaneously, like a distributed matrix transpose."
   week: 48
 - en: "allocator"
   fi: "muistinvaraaja"
@@ -51,11 +51,11 @@
   week: 18
 - en: "array"
   fi: "taulukko"
-  text: "A contiguous block of memory storing fixed-size elements of the same type back to back, enabling constant-time indexed access."
+  text: "A contiguous block of memory storing fixed-size elements of a single type, supporting $$O(1)$$ indexed access via address arithmetic."
   week: 2
 - en: "associative"
   fi: "liitännäinen"
-  text: "A property of a binary operator whose result is independent of parenthesisation: (a ∘ b) ∘ c = a ∘ (b ∘ c). Associativity lets us regroup work arbitrarily for parallel reductions and scans."
+  text: "A property of a binary operator whose result is independent of parenthesization: (a ∘ b) ∘ c = a ∘ (b ∘ c). Associativity lets us regroup work arbitrarily for parallel reductions and scans."
   week: 42
 - en: "atomic operation"
   fi: "atominen operaatio"
@@ -83,23 +83,23 @@
   week: 12
 - en: "bandwidth"
   fi: "siirtonopeus"
-  text: "The maximum rate at which data can be transferred across a link or memory hierarchy—for instance, from DRAM to the CPU—typically measured in gigabytes per second."
+  text: "The maximum rate at which data can be transferred across a link or memory tier, such as from DRAM to the CPU, usually measured in gigabytes per second."
   week: 33
 - en: "bank conflict"
   fi: ""
-  text: "A stall in GPU shared memory caused when multiple lanes in a warp request distinct addresses mapped to the same memory bank simultaneously, forcing the hardware to serialise those accesses."
+  text: "A stall in GPU shared memory caused when multiple lanes in a warp request distinct addresses mapped to the same memory bank simultaneously, forcing the hardware to serialize those accesses."
   week: 42
 - en: "barrier"
   fi: ""
-  text: "A synchronisation point at which every thread in a cooperating group pauses until all peers have reached it, ensuring earlier writes are visible before execution proceeds."
+  text: "A synchronization point at which every thread in a cooperating group pauses until all peers have reached it, ensuring earlier writes are visible before execution proceeds."
   week: 41
 - en: "baseline"
   fi: "vertailukohta"
-  text: "A straightforward, verified reference implementation against which we measure both the correctness and the speedup of optimised variants."
+  text: "A straightforward, verified reference implementation against which we measure both the correctness and the speedup of optimized variants."
   week: 17
 - en: "batch"
   fi: ""
-  text: "A collection of independent requests processed together rather than one at a time. Batching amortises memory traffic on a GPU because requests can share loaded weights or index data."
+  text: "A collection of independent requests processed together rather than one at a time. Batching amortizes memory traffic on a GPU because requests can share loaded weights or index data."
   week: 46
 - en: "batch (of examples)"
   fi: ""
@@ -107,7 +107,7 @@
   week: 48
 - en: "Bellman–Ford algorithm"
   fi: "Bellman–Fordin algoritmi"
-  text: "A single-source shortest-path algorithm that repeatedly relaxes every edge until all distances stabilise. Unlike Dijkstra's algorithm, it handles negative edge weights and detects reachable negative cycles."
+  text: "A single-source shortest-path algorithm that repeatedly relaxes every edge until all distances stabilize. Unlike Dijkstra's algorithm, it handles negative edge weights and detects reachable negative cycles."
   week: 14
 - en: "benchmark"
   fi: "suorituskykytesti"
@@ -135,7 +135,7 @@
   week: 12
 - en: "bipartite graph"
   fi: "kaksijakoinen verkko"
-  text: "A graph whose nodes can be partitioned into two disjoint sets such that every edge connects a node in one set to a node in the other—equivalently, a graph containing no odd cycles."
+  text: "A graph whose vertices can be partitioned into two disjoint sets such that every edge connects a vertex in one set to a vertex in the other; equivalently, a graph with no odd cycles."
   week: 16
 - en: "bitmap"
   fi: "bittikartta"
@@ -143,7 +143,7 @@
   week: 21
 - en: "block (of threads)"
   fi: ""
-  text: "A cooperative group of up to 1,024 GPU threads (also called a *CTA*) scheduled onto a single SM, able to synchronise via barriers and communicate through shared memory."
+  text: "A cooperative group of up to 1,024 GPU threads (also called a *CTA*) scheduled onto a single SM, able to synchronize via barriers and communicate through shared memory."
   week: 41
 - en: "Bloom filter"
   fi: "Bloom-suodatin"
@@ -155,7 +155,7 @@
   week: 49
 - en: "bound"
   fi: ""
-  text: "In nearest-neighbour search, the current distance threshold for a query—typically the distance to its k-th best candidate found so far—allowing the search to prune any vector known to lie further away."
+  text: "In nearest-neighbor search, the current distance threshold for a query (typically the distance to its k-th best candidate found so far), allowing the search to prune any vector known to lie farther away."
   week: 46
 - en: "bounding box"
   fi: "rajaava suorakulmio"
@@ -163,7 +163,7 @@
   week: 30
 - en: "branch"
   fi: "haarautuminen"
-  text: "A conditional control-flow transfer—such as an `if` statement or loop test—where execution may follow either of two paths depending on a runtime condition."
+  text: "A conditional control-flow transfer, such as an `if` statement or loop test, where execution follows one of two paths depending on a runtime condition."
   week: 17
 - en: "branch misprediction"
   fi: "väärin ennustettu haarautuminen"
@@ -183,7 +183,7 @@
   week: 3
 - en: "bucket"
   fi: "lokero"
-  text: "A small contiguous group of neighbouring hash-table slots probed together in a single SIMD or warp-wide memory load, amortising latency and improving cache-line utilisation."
+  text: "A small contiguous group of neighboring hash-table slots probed together in a single SIMD or warp-wide memory load, amortizing latency and improving cache-line utilization."
   week: 43
 - en: "buffer pool"
   fi: "tietokantapuskuri"
@@ -191,7 +191,7 @@
   week: 27
 - en: "bulk load"
   fi: "massalataus"
-  text: "Constructing an entire index—such as a B+ tree—bottom up in a single pass from pre-sorted records, avoiding the page splits and random I/O of repeated single-key insertions."
+  text: "Constructing an entire index, such as a B+ tree, bottom up in a single pass from pre-sorted records, avoiding the page splits and random I/O of repeated single-key insertions."
   week: 26
 - en: "cache"
   fi: "välimuisti"
@@ -199,7 +199,7 @@
   week: 17
 - en: "cache line"
   fi: "välimuistirivi"
-  text: "The fixed-size unit of data transfer and coherence between main memory and CPU caches—64 bytes on modern x86-64 processors."
+  text: "The fixed-size unit of data transfer and coherence between main memory and CPU caches (64 bytes on modern x86-64 processors)."
   week: 17
 - en: "cache miss"
   fi: "välimuistihuti"
@@ -207,7 +207,7 @@
   week: 17
 - en: "CAGRA"
   fi: ""
-  text: "A GPU-native approximate nearest-neighbour graph index consisting of a single flat, fixed-outdegree graph, designed for regular memory access and high throughput during batched GPU traversal."
+  text: "A GPU-native approximate nearest-neighbor graph index consisting of a single flat, fixed-outdegree graph, designed for regular memory access and high throughput during batched GPU traversal."
   week: 46
 - en: "call stack"
   fi: "kutsupino"
@@ -215,7 +215,7 @@
   week: 7
 - en: "candidate"
   fi: ""
-  text: "A vector whose distance falls within a query's current bound during approximate nearest-neighbour search; the top k candidates at termination form the search result."
+  text: "A vector whose distance falls within a query's current bound during approximate nearest-neighbor search; the top k candidates at termination form the search result."
   week: 46
 - en: "capacity (of a list)"
   fi: "kapasiteetti"
@@ -227,7 +227,7 @@
   week: 16
 - en: "centroid"
   fi: "keskipiste"
-  text: "The arithmetic mean of a cluster of vectors, often used as a representative point in partitioning and vector quantisation."
+  text: "The arithmetic mean of a cluster of vectors, often used as a representative point in partitioning and vector quantization."
   week: 23
 - en: "chaining"
   fi: "ketjuhajautus"
@@ -251,7 +251,7 @@
   week: 6
 - en: "cluster of blocks"
   fi: ""
-  text: "A group of thread blocks co-scheduled on neighbouring SMs (compute capability 9.0 and newer) that can synchronise directly and read each other's distributed shared memory."
+  text: "A group of thread blocks co-scheduled on neighboring SMs (compute capability 9.0 and newer) that can synchronize directly and read each other's distributed shared memory."
   week: 45
 - en: "coalescing"
   fi: ""
@@ -259,7 +259,7 @@
   week: 42
 - en: "collective"
   fi: ""
-  text: "A structured communication primitive—such as broadcast, all-reduce, or all-to-all—executed jointly by all GPUs belonging to a communicator."
+  text: "A structured communication primitive, such as broadcast, all-reduce, or all-to-all, executed jointly by all GPUs belonging to a communicator."
   week: 48
 - en: "collision"
   fi: "törmäys"
@@ -275,7 +275,7 @@
   week: 31
 - en: "compiler"
   fi: "kääntäjä"
-  text: "A toolchain that translates high-level source code (such as C++) into optimised machine instructions for a target processor."
+  text: "A toolchain that translates high-level source code (such as C++) into optimized machine instructions for a target processor."
   week: 1
 - en: "component"
   fi: "komponentti"
@@ -303,15 +303,15 @@
   week: 1
 - en: "constant-time code"
   fi: ""
-  text: "Security-critical code whose control flow, memory-access pattern, and execution time are independent of secret inputs—often written in standalone assembly so optimising compilers cannot reintroduce secret-dependent branches."
+  text: "Security-critical code whose control flow, memory-access pattern, and execution time do not depend on secret inputs. It is often written in standalone assembly so optimizing compilers cannot introduce secret-dependent branches."
   week: 53
 - en: "constructor"
   fi: "konstruktori"
-  text: "A special member function of a class invoked automatically when an object is created to initialise its state and establish its class invariant."
+  text: "A special member function of a class invoked automatically when an object is created to initialize its state and establish its class invariant."
   week: 6
 - en: "control (of a gate)"
   fi: "ohjauskubitti"
-  text: "A qubit read—but left unchanged—by a controlled quantum gate, which applies its operation only to basis states whose control bit is 1."
+  text: "A qubit read, but left unchanged, by a controlled quantum gate, which applies its operation only to basis states whose control bit is 1."
   week: 49
 - en: "copy engine"
   fi: ""
@@ -343,15 +343,15 @@
   week: 17
 - en: "DAG"
   fi: "syklitön suunnattu verkko"
-  text: "A *directed acyclic graph*—a graph with oriented edges and no directed cycles, which therefore admits at least one topological ordering."
+  text: "A *directed acyclic graph*: a directed graph with no directed cycles, which therefore admits at least one topological ordering."
   week: 13
 - en: "data race"
   fi: "kilpailutilanne"
-  text: "Unsynchronised concurrent access to the same memory location by two or more threads where at least one access is a write; in C++, a data race triggers undefined behaviour."
+  text: "Unsynchronized concurrent access to the same memory location by two or more threads where at least one access is a write; in C++, a data race triggers undefined behavior."
   week: 17
 - en: "data structure"
   fi: "tietorakenne"
-  text: "An organised representation of data in memory together with algorithms that support a chosen set of queries and updates efficiently."
+  text: "An organized layout of data in memory together with operations that support a chosen set of queries and updates efficiently."
   week: 1
 - en: "deadlock"
   fi: "lukkiuma"
@@ -363,11 +363,11 @@
   week: 17
 - en: "decoded stream buffer (DSB)"
   fi: ""
-  text: "An x86-64 micro-op cache inside the processor front end that streams already-decoded instructions straight to execution without invoking the legacy byte decoder, provided hot loops avoid 32-byte fetch-boundary pathologies."
+  text: "An x86-64 micro-op cache inside the processor front end that streams already-decoded instructions straight to execution without invoking the legacy byte decoder, provided hot loops avoid 32-byte fetch-boundary penalties."
   week: 50
 - en: "degree"
   fi: "aste"
-  text: "The number of edges incident to a node in an undirected graph (equivalently, its number of neighbours in a simple graph)."
+  text: "The number of edges incident to a vertex in an undirected graph (equivalently, its number of neighbors in a simple graph)."
   week: 8
 - en: "delta-stepping"
   fi: ""
@@ -379,7 +379,7 @@
   week: 7
 - en: "depth-first search"
   fi: "syvyyshaku"
-  text: "A graph traversal that follows each branch as far as possible before backtracking, naturally uncovering cycles, topological orderings, and strongly connected components."
+  text: "A graph traversal that follows each branch as far as possible before backtracking, used to detect cycles and compute topological orderings and strongly connected components."
   week: 8
 - en: "deque"
   fi: "pakka"
@@ -391,7 +391,7 @@
   week: 6
 - en: "detour"
   fi: ""
-  text: "A two-hop path through an intermediate neighbour that is shorter than a direct edge between two vectors; edges with many short detours are redundant and can be pruned when building a CAGRA graph."
+  text: "A two-hop path through an intermediate neighbor that is shorter than a direct edge between two vectors; edges with many short detours are redundant and can be pruned when building a CAGRA graph."
   week: 46
 - en: "device"
   fi: "laite"
@@ -403,7 +403,7 @@
   week: 49
 - en: "dictionary"
   fi: "sanakirja"
-  text: "An associative data structure mapping keys to values—called a *map* in C++, as in `std::unordered_map`."
+  text: "An associative data structure mapping keys to values, called a *map* in C++ (as in `std::unordered_map`)."
   week: 4
 - en: "Dijkstra's algorithm"
   fi: "Dijkstran algoritmi"
@@ -419,11 +419,11 @@
   week: 13
 - en: "distance"
   fi: "etäisyys"
-  text: "The length of a shortest path between two nodes—measured in hops for unweighted graphs or total edge weight for weighted graphs."
+  text: "The length of a shortest path between two vertices, measured in hops for unweighted graphs or total edge weight for weighted graphs."
   week: 8
 - en: "divergence"
   fi: ""
-  text: "Control-flow splitting within a GPU warp when lanes take different branches of a conditional, forcing the SM to serialise execution across the active paths under predication masks."
+  text: "Control-flow splitting within a GPU warp when lanes take different branches of a conditional, forcing the SM to serialize execution across the active paths under predication masks."
   week: 41
 - en: "double buffering"
   fi: ""
@@ -431,11 +431,11 @@
   week: 45
 - en: "dynamic array"
   fi: "dynaaminen taulukko"
-  text: "A contiguous, resizable array that grows geometrically—allocating a larger buffer and relocating its elements when capacity is exceeded—to achieve amortised constant-time appends, as in `std::vector`."
+  text: "A contiguous, resizable array that grows geometrically, allocating a larger buffer and relocating its elements when capacity is exceeded to achieve amortized $$O(1)$$ appends (as in `std::vector`)."
   week: 2
 - en: "dynamic programming"
   fi: "dynaaminen ohjelmointi"
-  text: "An algorithmic paradigm that solves complex problems by decomposing them into overlapping subproblems, computing each subproblem once and reusing stored results."
+  text: "An algorithmic method for problems with overlapping subproblems: each subproblem is solved once and its result is stored in a table for reuse."
   week: 10
 - en: "edge"
   fi: "kaari"
@@ -447,7 +447,7 @@
   week: 10
 - en: "Edmonds–Karp algorithm"
   fi: "Edmonds–Karpin algoritmi"
-  text: "A specialisation of Ford–Fulkerson that always selects a shortest augmenting path (by edge count) via breadth-first search, guaranteeing polynomial runtime."
+  text: "A specialization of Ford–Fulkerson that always selects a shortest augmenting path (by edge count) via breadth-first search, guaranteeing polynomial runtime."
   week: 16
 - en: "embedding"
   fi: "upotus"
@@ -455,11 +455,11 @@
   week: 23
 - en: "entanglement"
   fi: "lomittuminen"
-  text: "A non-classical correlation in a multi-qubit state that cannot be factorised into a tensor product of independent single-qubit states, causing measurement outcomes across qubits to be statistically coupled."
+  text: "A non-classical correlation in a multi-qubit state that cannot be factored into a tensor product of independent single-qubit states, causing measurement outcomes across qubits to be statistically coupled."
   week: 49
 - en: "exception"
   fi: "poikkeus"
-  text: "A structured runtime error signal thrown by a function and propagated up the call stack until a matching handler catches it—or the program terminates."
+  text: "A structured runtime error signal thrown by a function and propagated up the call stack until a matching handler catches it or the program terminates."
   week: 6
 - en: "exchange argument"
   fi: ""
@@ -467,7 +467,7 @@
   week: 9
 - en: "expected cut"
   fi: ""
-  text: "The expectation value of the number of cut edges when repeatedly measuring a QAOA circuit's output state; variational parameters are optimised to maximise this quantity."
+  text: "The expectation value of the number of cut edges when repeatedly measuring a QAOA circuit's output state; variational parameters are optimized to maximize this quantity."
   week: 49
 - en: "false positive"
   fi: "väärä positiivinen"
@@ -487,7 +487,7 @@
   week: 42
 - en: "FlashAttention"
   fi: ""
-  text: "An IO-aware attention algorithm that tiles queries, keys, and values in fast on-chip SRAM and uses online softmax, avoiding materialisation of the full $$O(N^2)$$ score matrix in HBM."
+  text: "An IO-aware attention algorithm that tiles queries, keys, and values in fast on-chip SRAM and uses online softmax, avoiding materialization of the full $$O(N^2)$$ score matrix in HBM."
   week: 57
 - en: "flow"
   fi: "virtaus"
@@ -499,7 +499,7 @@
   week: 14
 - en: "Ford–Fulkerson algorithm"
   fi: "Ford–Fulkersonin algoritmi"
-  text: "A foundational maximum-flow method that repeatedly locates an augmenting path in the residual network and pushes flow along it until no augmenting path remains."
+  text: "A maximum-flow method that repeatedly finds an augmenting path in the residual network and pushes flow along it until no augmenting path remains."
   week: 16
 - en: "four-step method"
   fi: ""
@@ -511,7 +511,7 @@
   week: 45
 - en: "FP8"
   fi: ""
-  text: "An 8-bit floating-point format used heavily in deep learning, available in two encodings—E4M3 (higher precision) and E5M2 (wider dynamic range)—named for their exponent and mantissa bit counts."
+  text: "An 8-bit floating-point format used in deep learning, available in two encodings: E4M3 (higher precision) and E5M2 (wider dynamic range), named for their exponent and mantissa bit counts."
   week: 45
 - en: "fragment"
   fi: ""
@@ -519,7 +519,7 @@
   week: 45
 - en: "fragmentation"
   fi: "pirstoutuminen"
-  text: "A memory-allocation pathology in which total free memory is ample, yet broken into small non-contiguous gaps unable to satisfy larger allocation requests."
+  text: "A memory-allocation condition in which total free memory is sufficient, but split into small non-contiguous gaps unable to satisfy larger allocation requests."
   week: 39
 - en: "frontier"
   fi: ""
@@ -527,19 +527,19 @@
   week: 44
 - en: "function"
   fi: "funktio"
-  text: "A named, reusable unit of code that accepts arguments, performs a well-defined computation, and optionally returns a result."
+  text: "A named subroutine that accepts typed arguments, executes a computation, and optionally returns a value."
   week: 1
 - en: "fused operators"
   fi: ""
-  text: "Multiple query operators combined into a single compiled kernel or loop so intermediate tuples remain in registers instead of being materialised to memory between stages."
+  text: "Multiple query operators combined into a single compiled kernel or loop so intermediate tuples remain in registers instead of being materialized to memory between stages."
   week: 47
 - en: "fuzzer"
   fi: ""
-  text: "An automated testing harness that bombards code with millions of mutated or randomised inputs, guided by code coverage to expose crashes and edge-case bugs."
+  text: "An automated testing tool that feeds code millions of mutated or randomized inputs, guided by code coverage to expose crashes and edge-case bugs."
   week: 26
 - en: "garbage collection"
   fi: "roskienkeruu"
-  text: "Automatic reclamation of memory that is no longer reachable—for example, purging obsolete MVCC row versions once no active database transaction can observe them."
+  text: "Automatic reclamation of unreachable memory or obsolete state, such as purging old MVCC row versions once no active database transaction can observe them."
   week: 32
 - en: "gate"
   fi: "kvanttiportti"
@@ -551,7 +551,7 @@
   week: 49
 - en: "ghost row"
   fi: ""
-  text: "A halo copy of boundary data owned by a neighbouring GPU, exchanged before a stencil update so edge elements can be computed locally without cross-GPU reads."
+  text: "A halo copy of boundary data owned by a neighboring GPU, exchanged before a stencil update so edge elements can be computed locally without cross-GPU reads."
   week: 48
 - en: "global qubit"
   fi: ""
@@ -563,11 +563,11 @@
   week: 41
 - en: "gradient"
   fi: "gradientti"
-  text: "The vector of partial derivatives of a loss function with respect to a neural network's weights; optimisation updates step opposite the gradient to reduce training loss."
+  text: "The vector of partial derivatives of a loss function with respect to a neural network's weights; optimization updates step opposite the gradient to reduce training loss."
   week: 48
 - en: "graph"
   fi: "verkko"
-  text: "A mathematical structure consisting of a set of nodes (vertices) joined by a set of edges modelling pairwise relationships."
+  text: "A pair $$G = (V, E)$$ consisting of a set of vertices (nodes) joined by a set of edges modeling pairwise relationships."
   week: 8
 - en: "greedy algorithm"
   fi: "ahne algoritmi"
@@ -583,7 +583,7 @@
   week: 4
 - en: "hash table"
   fi: "hajautustaulu"
-  text: "An associative container that uses a hash function to map keys directly to array indices, delivering expected constant-time lookup, insertion, and deletion."
+  text: "An associative container that uses a hash function to map keys to array slots, supporting expected $$O(1)$$ lookup, insertion, and deletion."
   week: 4
 - en: "hash value"
   fi: "hajautusarvo"
@@ -599,11 +599,11 @@
   week: 11
 - en: "heap (of a program)"
   fi: "keko"
-  text: "The region of dynamically allocated process memory managed by `new` and `malloc`; despite sharing a name, it is completely unrelated to the heap data structure."
+  text: "The region of dynamically allocated process memory managed by `new` and `malloc`; despite sharing a name, it is unrelated to the heap data structure."
   week: 39
 - en: "heapsort"
   fi: "kekojärjestäminen"
-  text: "An in-place comparison sort that organises the array into a binary heap and repeatedly extracts the extremal element, guaranteeing $$O(n \\log n)$$ worst-case time."
+  text: "An in-place comparison sort that organizes the array into a binary heap and repeatedly extracts the extremal element, guaranteeing $$O(n \\log n)$$ worst-case time."
   week: 11
 - en: "height"
   fi: "korkeus"
@@ -611,7 +611,7 @@
   week: 7
 - en: "heuristic"
   fi: "heuristiikka"
-  text: "An informed domain estimate—such as straight-line Euclidean distance—used to prioritise promising states and steer a search algorithm towards its goal."
+  text: "An informed domain estimate, such as straight-line Euclidean distance, used to prioritize promising states and guide a search algorithm toward its goal."
   week: 19
 - en: "host"
   fi: "isäntä"
@@ -627,7 +627,7 @@
   week: 2
 - en: "index (of a database)"
   fi: "indeksi"
-  text: "An auxiliary data structure—such as a B+ tree or hash index—that locates matching records by key without scanning the entire table."
+  text: "An auxiliary data structure, such as a B+ tree or hash index, that locates matching records by key without scanning the entire table."
   week: 26
 - en: "input"
   fi: "syöte"
@@ -635,7 +635,7 @@
   week: 1
 - en: "insertion sort"
   fi: "lisäysjärjestäminen"
-  text: "A simple in-place sort that grows a sorted prefix one element at a time, shifting larger elements rightwards to insert each item in position; it excels on tiny or nearly sorted arrays."
+  text: "An in-place sort that grows a sorted prefix one element at a time, shifting larger elements to the right to insert each item; it is fast on small or nearly sorted arrays."
   week: 5
 - en: "instruction"
   fi: "konekäsky"
@@ -647,11 +647,11 @@
   week: 49
 - en: "interpreter"
   fi: ""
-  text: "An execution engine that traverses an intermediate representation or query plan and dispatches each operation dynamically—flexible across arbitrary plans, yet slower than specialised machine code."
+  text: "An execution engine that traverses an intermediate representation or query plan and dispatches each operation dynamically. It handles arbitrary plans directly, but runs slower than specialized machine code."
   week: 47
 - en: "intrinsic"
   fi: ""
-  text: "A compiler-recognised C++ function such as `_mm256_add_ps` that lowers directly to a specific hardware instruction—most commonly a SIMD vector operation—without writing raw assembly."
+  text: "A compiler-recognized C++ function such as `_mm256_add_ps` that lowers directly to a specific hardware instruction (most commonly a SIMD vector operation) without writing raw assembly."
   week: 17
 - en: "introsort"
   fi: ""
@@ -659,7 +659,7 @@
   week: 5
 - en: "invariant"
   fi: "invariantti"
-  text: "A logical predicate that holds before and after every iteration of a loop, serving as the inductive backbone of a correctness proof."
+  text: "A logical predicate that holds before and after every iteration of a loop and drives the inductive step of a correctness proof."
   week: 3
 - en: "inversion"
   fi: "inversio"
@@ -675,11 +675,11 @@
   week: 21
 - en: "iterator"
   fi: "iteraattori"
-  text: "A generalised pointer abstraction representing a position within a container and supporting uniform traversal across lists, sets, and maps."
+  text: "A generalized pointer abstraction representing a position within a container and supporting uniform traversal across lists, sets, and maps."
   week: 2
 - en: "JIT compiler"
   fi: ""
-  text: "A *just-in-time* compiler that emits native machine code at runtime—specialising for shapes, scales, or predicates unknown ahead of time—into `W^X`-protected memory pages."
+  text: "A *just-in-time* compiler that emits native machine code at runtime into `W^X`-protected memory pages, specializing for shapes, scales, or predicates unknown ahead of time."
   week: 53
 - en: "join"
   fi: "liitos"
@@ -695,11 +695,11 @@
   week: 4
 - en: "knapsack problem"
   fi: "repunpakkaus"
-  text: "A canonical combinatorial optimisation problem: given items with weights and values, select a subset of maximum total value whose combined weight stays within a fixed capacity."
+  text: "A combinatorial optimization problem: given items with weights and values, select a subset of maximum total value whose combined weight stays within a fixed capacity."
   week: 10
 - en: "Kosaraju's algorithm"
   fi: "Kosarajun algoritmi"
-  text: "A linear-time algorithm that identifies all strongly connected components of a directed graph via two depth-first searches—one on the original graph and one on its transpose in reverse finish order."
+  text: "A linear-time algorithm that identifies all strongly connected components of a directed graph via two depth-first searches: one on the original graph and one on its transpose in reverse finish order."
   week: 13
 - en: "Kronecker product"
   fi: "Kroneckerin tulo"
@@ -719,7 +719,7 @@
   week: 19
 - en: "latch"
   fi: "salpa"
-  text: "A lightweight, short-duration internal lock protecting an in-memory data structure—such as a buffer-pool page or B+ tree node—against concurrent structural modification."
+  text: "A lightweight, short-duration internal lock protecting an in-memory data structure, such as a buffer-pool page or B+ tree node, against concurrent structural modification."
   week: 27
 - en: "latency"
   fi: "viive"
@@ -727,7 +727,7 @@
   week: 17
 - en: "layout"
   fi: ""
-  text: "A structured mapping from logical multi-dimensional coordinates to linear memory offsets, written in CuTe as shape:stride—for example, (3,4):(4,1) denotes a 3 × 4 row-major matrix."
+  text: "A structured mapping from logical multi-dimensional coordinates to linear memory offsets, written in CuTe as shape:stride (for example, (3,4):(4,1) denotes a 3 × 4 row-major matrix)."
   week: 45
 - en: "lazy deletion"
   fi: ""
@@ -743,7 +743,7 @@
   week: 2
 - en: "list"
   fi: "lista"
-  text: "An ordered, growable sequence of elements—represented in modern C++ almost always by a contiguous `std::vector` rather than a linked list."
+  text: "An ordered, resizable sequence of elements, represented in modern C++ almost always by a contiguous `std::vector` rather than a linked list."
   week: 2
 - en: "load factor"
   fi: "täyttöaste"
@@ -755,7 +755,7 @@
   week: 27
 - en: "lock-free"
   fi: "lukoton"
-  text: "A non-blocking progress guarantee for concurrent algorithms: even if arbitrary threads are paused or pre-empted, at least one thread is assured to make forward progress."
+  text: "A non-blocking progress guarantee for concurrent algorithms: even if arbitrary threads are paused or preempted, at least one thread is assured to make forward progress."
   week: 38
 - en: "log"
   fi: "loki"
@@ -771,7 +771,7 @@
   week: 29
 - en: "look-back"
   fi: ""
-  text: "A single-pass GPU scan technique (decoupled look-back) in which each thread block walks backwards across preceding tile descriptors until it reaches an inclusive prefix aggregate, eliminating a separate global scan pass."
+  text: "A single-pass GPU scan technique (decoupled look-back) in which each thread block walks backward across preceding tile descriptors until it reaches an inclusive prefix aggregate, eliminating a separate global scan pass."
   week: 42
 - en: "lower bound (of a problem)"
   fi: "alaraja"
@@ -799,7 +799,7 @@
   week: 45
 - en: "MaxCut"
   fi: "maksimileikkaus"
-  text: "The NP-hard combinatorial optimisation problem of partitioning a graph's nodes into two sets so as to maximise the number (or total weight) of edges crossing between them."
+  text: "The NP-hard combinatorial optimization problem of partitioning a graph's vertices into two sets so as to maximize the number (or total weight) of edges crossing between them."
   week: 49
 - en: "maximum flow"
   fi: "maksimivirtaus"
@@ -807,7 +807,7 @@
   week: 16
 - en: "mbarrier"
   fi: ""
-  text: "A 64-bit asynchronous barrier in GPU shared memory tracking expected thread arrivals, asynchronous copy byte counts, and a 1-bit phase parity for fine-grained producer–consumer synchronisation without block-wide stalls."
+  text: "A 64-bit asynchronous barrier in GPU shared memory tracking expected thread arrivals, asynchronous copy byte counts, and a 1-bit phase parity for fine-grained producer–consumer synchronization without block-wide stalls."
   week: 56
 - en: "measurement"
   fi: "mittaus"
@@ -823,7 +823,7 @@
   week: 10
 - en: "memory model"
   fi: "muistimalli"
-  text: "The formal specification defining which writes made by one thread are guaranteed to be visible to another—and in what order—under concurrent C++ execution."
+  text: "The formal specification defining which writes made by one thread are guaranteed to be visible to another, and in what order, under concurrent C++ execution."
   week: 38
 - en: "merge"
   fi: "yhdistäminen"
@@ -869,17 +869,17 @@
   fi: ""
   text: "NVIDIA's Collective Communications Library, providing topology-aware implementations of multi-GPU collectives across NVLink, PCIe, and network fabrics."
   week: 48
-- en: "nearest neighbour"
+- en: "nearest neighbor"
   fi: "lähin naapuri"
-  text: "The dataset point or embedding vector minimising distance to a given query under the chosen metric."
+  text: "The dataset point or embedding vector minimizing distance to a given query under the chosen metric."
   week: 23
 - en: "negative cycle"
   fi: "negatiivinen sykli"
   text: "A directed cycle whose edge weights sum to a negative value; traversing it repeatedly decreases path length without bound, so shortest paths to reachable nodes are undefined."
   week: 14
-- en: "neighbour"
+- en: "neighbor"
   fi: "naapuri"
-  text: "A node directly adjacent to another node via a connecting edge."
+  text: "A vertex directly adjacent to another vertex via a connecting edge."
   week: 8
 - en: "node"
   fi: "solmu"
@@ -899,7 +899,7 @@
   week: 48
 - en: "NVRTC"
   fi: ""
-  text: "NVIDIA's runtime compilation library for CUDA C++, allowing a program to generate specialised kernel source on the fly, compile it to PTX in process, and launch it immediately."
+  text: "NVIDIA's runtime compilation library for CUDA C++, allowing a program to generate specialized kernel source on the fly, compile it to PTX in process, and launch it immediately."
   week: 47
 - en: "object"
   fi: "olio"
@@ -927,11 +927,11 @@
   week: 1
 - en: "overflow"
   fi: "ylivuoto"
-  text: "An arithmetic condition in which a computed value exceeds the representable range of its type—for instance, a signed 32-bit `int` cannot hold values above 2,147,483,647."
+  text: "An arithmetic condition in which a computed value exceeds the representable range of its type; a signed 32-bit `int`, for example, cannot hold values above 2,147,483,647."
   week: 1
 - en: "page"
   fi: "sivu"
-  text: "A fixed-size contiguous block of virtual memory or storage—typically 4 KB—that forms the atomic unit of transfer for operating systems and database engines."
+  text: "A fixed-size contiguous block of virtual memory or storage (typically 4 KB) that serves as the unit of transfer for operating systems and database engines."
   week: 25
 - en: "page fault"
   fi: "sivunpuutoskeskeytys"
@@ -951,7 +951,7 @@
   week: 7
 - en: "parser"
   fi: "jäsennin"
-  text: "Code that validates a structured text or binary format—such as JSON or CSV—and converts it into typed in-memory representations."
+  text: "Code that validates a structured text or binary format, such as JSON or CSV, and converts it into typed in-memory representations."
   week: 37
 - en: "path"
   fi: "polku"
@@ -959,11 +959,11 @@
   week: 8
 - en: "path compression"
   fi: ""
-  text: "A union–find optimisation that rewires every node visited during a find operation to point directly to its component's root representative, flattening the tree for subsequent queries."
+  text: "A union–find optimization that rewires every node visited during a find operation to point directly to its component's root representative, flattening the tree for subsequent queries."
   week: 15
 - en: "percentile"
   fi: "prosenttipiste"
-  text: "A distributional threshold below which a given percentage of observations fall: the 99th percentile (p99) of latencies is the value not exceeded by 99 % of requests."
+  text: "A distributional threshold below which a given percentage of observations fall: the 99th percentile (p99) of latencies is the value not exceeded by 99% of requests."
   week: 33
 - en: "persistent mega-kernel"
   fi: ""
@@ -1003,7 +1003,7 @@
   week: 15
 - en: "priority queue"
   fi: "prioriteettijono"
-  text: "An abstract data structure that maintains a dynamic set of prioritised items and efficiently extracts the minimum (or maximum) element."
+  text: "An abstract data structure that maintains a dynamic set of prioritized items and efficiently extracts the minimum (or maximum) element."
   week: 11
 - en: "profiler"
   fi: "profilointiohjelma"
@@ -1015,23 +1015,23 @@
   week: 54
 - en: "pull"
   fi: ""
-  text: "A vertex-centric graph processing step in which each node reads values from its incoming neighbours and writes exclusively to its own state, avoiding write contention; the dual of push."
+  text: "A vertex-centric graph processing step in which each node reads values from its incoming neighbors and writes exclusively to its own state, avoiding write contention; the dual of push."
   week: 22
 - en: "push"
   fi: ""
-  text: "A vertex-centric graph processing step in which active nodes propagate updates outwards to their outgoing neighbours; ideal for sparse frontiers and the dual of pull."
+  text: "A vertex-centric graph processing step in which active nodes propagate updates outward to their outgoing neighbors; well suited to sparse frontiers and the dual of pull."
   week: 22
 - en: "QAOA"
   fi: ""
-  text: "The *Quantum Approximate Optimisation Algorithm*: a variational circuit alternating problem-dependent phase layers with mixing layers, whose angles are tuned to concentrate probability on high-quality combinatorial solutions."
+  text: "The *Quantum Approximate Optimization Algorithm*: a variational circuit alternating problem-dependent phase layers with mixing layers, whose angles are tuned to concentrate probability on high-quality combinatorial solutions."
   week: 49
 - en: "quantization"
   fi: "kvantisointi"
-  text: "Representing real-valued numbers with fewer bits—such as 8-bit or 4-bit integers—trading modest rounding error for drastic savings in memory footprint and bandwidth."
+  text: "Representing real-valued numbers with fewer bits, such as 8-bit or 4-bit integers, trading bounded rounding error for lower memory footprint and bandwidth."
   week: 23
 - en: "quantum Fourier transform"
   fi: "kvantti-Fourier-muunnos"
-  text: "The unitary analogue of the discrete Fourier transform acting on a quantum state's amplitudes; it requires only about n² gates on n qubits, though measurement still reveals just a single sampled index."
+  text: "The unitary analog of the discrete Fourier transform acting on a quantum state's amplitudes; it requires only about n² gates on n qubits, though measurement still reveals just a single sampled index."
   week: 49
 - en: "qubit"
   fi: "kubitti"
@@ -1039,11 +1039,11 @@
   week: 49
 - en: "queue"
   fi: "jono"
-  text: "A first-in, first-out (FIFO) container in which elements are removed in the exact order they were inserted."
+  text: "A first-in, first-out (FIFO) container supporting $$O(1)$$ insertion at the back and removal at the front."
   week: 6
 - en: "quickselect"
   fi: ""
-  text: "A selection algorithm modelled on quicksort's partitioning that finds the k-th smallest element in expected linear time without sorting the entire sequence."
+  text: "A selection algorithm modeled on quicksort's partitioning that finds the k-th smallest element in expected linear time without sorting the entire sequence."
   week: 5
 - en: "quicksort"
   fi: "pikajärjestäminen"
@@ -1051,7 +1051,7 @@
   week: 5
 - en: "RaBitQ"
   fi: ""
-  text: "A 1-bit-per-dimension vector quantisation scheme that applies a random orthogonal rotation to residuals relative to a centroid and encodes their signs, yielding sharp unbiased distance estimates."
+  text: "A 1-bit-per-dimension vector quantization scheme that applies a random orthogonal rotation to residuals relative to a centroid and encodes their signs, yielding unbiased distance estimates."
   week: 46
 - en: "radix sort"
   fi: "kantalukujärjestäminen"
@@ -1059,7 +1059,7 @@
   week: 35
 - en: "RAII"
   fi: ""
-  text: "Resource Acquisition Is Initialisation: the C++ idiom of tying resource ownership—memory, files, or locks—to object lifetime so constructors acquire resources and destructors release them deterministically."
+  text: "Resource Acquisition Is Initialization: the C++ idiom of tying resource ownership (memory, files, or locks) to object lifetime so constructors acquire resources and destructors release them deterministically."
   week: 6
 - en: "random access"
   fi: ""
@@ -1067,11 +1067,11 @@
   week: 43
 - en: "range query"
   fi: "välikysely"
-  text: "A lookup retrieving all records whose keys fall between specified lower and upper bounds—a workload naturally accelerated by ordered trees such as B+ trees."
+  text: "A lookup retrieving all records whose keys fall between specified lower and upper bounds, a workload well suited to ordered trees such as B+ trees."
   week: 26
 - en: "rank"
   fi: ""
-  text: "An element's zero-based position in sorted order: a query's closest neighbour has rank 0, the second closest rank 1, and so on."
+  text: "An element's zero-based position in sorted order: a query's closest neighbor has rank 0, the second closest rank 1, and so on."
   week: 46
 - en: "rank (of a GPU)"
   fi: ""
@@ -1079,7 +1079,7 @@
   week: 48
 - en: "recall"
   fi: "saanti"
-  text: "In approximate search, the fraction of true nearest neighbours successfully returned among the algorithm's reported results."
+  text: "In approximate search, the fraction of true nearest neighbors returned among the algorithm's reported results."
   week: 23
 - en: "record"
   fi: "tietue"
@@ -1091,11 +1091,11 @@
   week: 7
 - en: "recursive doubling"
   fi: ""
-  text: "A logarithmic-round collective communication algorithm in which GPUs exchange data with peers at power-of-two distances—1, 2, 4, and so on—achieving low latency for small messages."
+  text: "A logarithmic-round collective communication algorithm in which GPUs exchange data with peers at power-of-two distances (1, 2, 4, and so on), achieving low latency for small messages."
   week: 48
 - en: "red-black tree"
   fi: "punamusta puu"
-  text: "A self-balancing binary search tree whose colour invariants permit slightly looser balance than an AVL tree in exchange for fewer rotations on updates; standard implementations of `std::set` and `std::map` use it."
+  text: "A self-balancing binary search tree whose color invariants permit slightly looser balance than an AVL tree in exchange for fewer rotations on updates; standard implementations of `std::set` and `std::map` use it."
   week: 12
 - en: "reduce-scatter"
   fi: ""
@@ -1103,7 +1103,7 @@
   week: 48
 - en: "reduction"
   fi: "reduktio"
-  text: "A parallel primitive that collapses a collection of values into a single summary value—such as a sum, minimum, or maximum—using an associative operator."
+  text: "A parallel primitive that collapses a collection of values into a single summary value (such as a sum, minimum, or maximum) using an associative operator."
   week: 42
 - en: "reference"
   fi: "viittaus"
@@ -1111,15 +1111,15 @@
   week: 2
 - en: "register"
   fi: "rekisteri"
-  text: "An ultra-fast storage slot inside a processor core holding a single scalar or SIMD vector operand directly accessible to execution units."
+  text: "A single-cycle storage slot inside a processor core holding a scalar or SIMD vector operand directly accessible to execution units."
   week: 17
 - en: "register spill"
   fi: ""
-  text: "An eviction triggered when simultaneously live values outnumber architectural registers, forcing the compiler to spill operands onto the stack or local memory and reload them later."
+  text: "Writing a live value out to the stack or local memory when simultaneously live values outnumber architectural registers, then reloading it when needed."
   week: 50
 - en: "replacement policy"
   fi: "poistoalgoritmi"
-  text: "The eviction rule—such as LRU or clock—that selects which resident cache page to discard when space is needed for an incoming page."
+  text: "The eviction rule, such as LRU or clock, that selects which resident cache page to discard when space is needed for an incoming page."
   week: 27
 - en: "representative"
   fi: "edustaja"
@@ -1127,11 +1127,11 @@
   week: 15
 - en: "residual network"
   fi: ""
-  text: "An auxiliary directed graph derived from a current flow, recording both remaining forward capacity on unsaturated edges and backward capacity representing flow that may be cancelled."
+  text: "An auxiliary directed graph derived from a current flow, recording both remaining forward capacity on unsaturated edges and backward capacity representing flow that may be canceled."
   week: 16
 - en: "reversed edge"
   fi: ""
-  text: "The opposite-orientation counterpart of a directed edge: if an edge runs from v to w, its reversed edge runs from w to v, often added to improve reachability in nearest-neighbour graphs."
+  text: "The opposite-orientation counterpart of a directed edge: if an edge runs from v to w, its reversed edge runs from w to v, often added to improve reachability in nearest-neighbor graphs."
   week: 46
 - en: "ring buffer"
   fi: "rengaspuskuri"
@@ -1151,7 +1151,7 @@
   week: 35
 - en: "sanitizer"
   fi: ""
-  text: "A compiler instrumentation mode—such as AddressSanitizer or UndefinedBehaviorSanitizer—that injects runtime checks to trap memory corruption, data races, and undefined behaviour immediately."
+  text: "A compiler instrumentation mode, such as AddressSanitizer or UndefinedBehaviorSanitizer, that injects runtime checks to trap memory corruption, data races, and undefined behavior immediately."
   week: 17
 - en: "SASS"
   fi: ""
@@ -1159,7 +1159,7 @@
   week: 54
 - en: "scale"
   fi: ""
-  text: "A shared floating-point factor associated with a block of quantised values so each compact integer represents its value multiplied by that scale."
+  text: "A shared floating-point factor associated with a block of quantized values so each compact integer represents its value multiplied by that scale."
   week: 45
 - en: "scan"
   fi: ""
@@ -1171,7 +1171,7 @@
   week: 43
 - en: "sector"
   fi: "sektori"
-  text: "A 32-byte aligned memory transaction unit in GPU global memory—the smallest granularity at which the memory controller fetches or writes data."
+  text: "A 32-byte aligned memory transaction unit in GPU global memory, the smallest granularity at which the memory controller fetches or writes data."
   week: 42
 - en: "seed"
   fi: "siemenluku"
@@ -1187,15 +1187,15 @@
   week: 41
 - en: "shortest path"
   fi: "lyhin polku"
-  text: "A path between two nodes minimising either edge count (in unweighted graphs) or total edge weight (in weighted graphs)."
+  text: "A path between two vertices minimizing either edge count (in unweighted graphs) or total edge weight (in weighted graphs)."
   week: 8
 - en: "side effect"
   fi: "sivuvaikutus"
-  text: "Any observable state change caused by a function beyond returning a value—such as mutating an argument, modifying global memory, or performing I/O."
+  text: "Any observable state change caused by a function beyond returning a value, such as mutating an argument, modifying global memory, or performing I/O."
   week: 2
 - en: "SIMD"
   fi: "vektorikäskyt"
-  text: "*Single Instruction, Multiple Data*: hardware vector execution in which one instruction operates on multiple packed lanes—such as 8 floats in AVX2—simultaneously."
+  text: "*Single Instruction, Multiple Data*: hardware vector execution in which one instruction operates simultaneously on multiple packed lanes, such as 8 floats in AVX2."
   week: 17
 - en: "sink"
   fi: "loppusolmu"
@@ -1207,7 +1207,7 @@
   week: 3
 - en: "SM (streaming multiprocessor)"
   fi: ""
-  text: "The fundamental compute cluster of an NVIDIA GPU—analogous to a wide, multithreaded CPU core—housing warp schedulers, vector and tensor units, registers, L1 cache, and shared memory."
+  text: "The fundamental compute cluster of an NVIDIA GPU, analogous to a wide, multithreaded CPU core, housing warp schedulers, vector and tensor units, registers, L1 cache, and shared memory."
   week: 41
 - en: "snapshot"
   fi: "tilannevedos"
@@ -1215,7 +1215,7 @@
   week: 32
 - en: "sorting"
   fi: "järjestäminen"
-  text: "Rearranging a collection of elements into monotonic order—typically non-decreasing—according to a total comparison relation."
+  text: "Rearranging a collection of elements into monotonic order (typically non-decreasing) according to a total comparison relation."
   week: 5
 - en: "source"
   fi: "alkusolmu"
@@ -1231,11 +1231,11 @@
   week: 15
 - en: "spatial index"
   fi: "paikkaindeksi"
-  text: "A geometric data structure—such as an R-tree or KD-tree—optimised for bounding-box range queries and nearest-neighbour lookups in coordinate space."
+  text: "A geometric data structure, such as an R-tree or KD-tree, optimized for bounding-box range queries and nearest-neighbor lookups in coordinate space."
   week: 30
 - en: "speedup"
   fi: "nopeutus"
-  text: "The ratio of a baseline implementation's runtime to that of an optimised implementation on the same workload."
+  text: "The ratio of a baseline implementation's runtime to that of an optimized implementation on the same workload."
   week: 17
 - en: "split"
   fi: "jakaminen"
@@ -1247,7 +1247,7 @@
   week: 5
 - en: "stack"
   fi: "pino"
-  text: "A last-in, first-out (LIFO) container in which the most recently pushed element is always the first removed."
+  text: "A last-in, first-out (LIFO) container supporting $$O(1)$$ insertion (push) and removal (pop) at one end."
   week: 6
 - en: "standard library"
   fi: "standardikirjasto"
@@ -1255,15 +1255,15 @@
   week: 1
 - en: "state"
   fi: "tila"
-  text: "A complete configuration snapshot capturing everything required to continue a search or transition; modelling each state as a node turns many puzzles and planning problems into graph searches."
+  text: "A complete configuration snapshot capturing everything required to continue a search or transition; modeling each state as a node turns many puzzles and planning problems into graph searches."
   week: 14
 - en: "state machine"
   fi: "tilakone"
-  text: "An abstract computation that occupies one of finitely many states and transitions deterministically on each input symbol; composing its transition functions allows parsing to be parallelised via a scan."
+  text: "An abstract computation that occupies one of finitely many states and transitions deterministically on each input symbol; composing its transition functions allows parsing to be parallelized via a scan."
   week: 42
 - en: "stencil"
   fi: ""
-  text: "A regular grid computation in which each output cell is updated from a fixed local neighbourhood of adjacent cells, as in finite-difference solvers for the heat equation."
+  text: "A regular grid computation in which each output cell is updated from a fixed local neighborhood of adjacent cells, as in finite-difference solvers for the heat equation."
   week: 48
 - en: "stream"
   fi: ""
@@ -1271,7 +1271,7 @@
   week: 41
 - en: "Stream-K"
   fi: ""
-  text: "A GPU GEMM scheduling scheme that flattens output tiles and inner $$K$$ iterations into one linear work range, keeping every SM busy on skinny matrix shapes that would otherwise suffer wave quantisation."
+  text: "A GPU GEMM scheduling scheme that flattens output tiles and inner $$K$$ iterations into one linear work range, keeping every SM busy on skinny matrix shapes that would otherwise suffer wave quantization."
   week: 55
 - en: "strongly connected component"
   fi: "vahvasti yhtenäinen komponentti"
@@ -1303,11 +1303,11 @@
   week: 49
 - en: "sweep line"
   fi: "pyyhkäisyviiva"
-  text: "A geometric algorithm pattern that sorts critical events by coordinate or time and sweeps a conceptual line across them while maintaining an active status structure."
+  text: "A geometric technique that sorts critical events by coordinate or time and advances a line across them while maintaining an active status structure."
   week: 5
 - en: "tail latency"
   fi: "hitaimpien pyyntöjen viive"
-  text: "The response time experienced by the slowest fraction of requests—commonly characterised by high percentiles such as p99 (the slowest 1 %)."
+  text: "The response time experienced by the slowest fraction of requests, commonly characterized by high percentiles such as p99 (the slowest 1%)."
   week: 33
 - en: "target (of a gate)"
   fi: ""
@@ -1315,7 +1315,7 @@
   week: 49
 - en: "template"
   fi: "malli"
-  text: "A compile-time generic blueprint for a C++ function or class; the compiler instantiates specialised machine code for each concrete type or constant argument supplied."
+  text: "A compile-time generic blueprint for a C++ function or class; the compiler instantiates specialized machine code for each concrete type or constant argument supplied."
   week: 6
 - en: "Tensor Memory (TMEM)"
   fi: ""
@@ -1331,11 +1331,11 @@
   week: 17
 - en: "throughput"
   fi: "läpäisykyky"
-  text: "The aggregate rate of completed work—operations, queries, or tokens—per unit of time."
+  text: "The aggregate rate of completed work (operations, queries, or tokens) per unit of time."
   week: 17
 - en: "tile"
   fi: ""
-  text: "A fixed-size block of data—for instance, 2,048 rows or a 64 × 64 submatrix—staged in fast on-chip shared memory or cache so a thread block can reuse it heavily before writing results back."
+  text: "A fixed-size block of data, such as 2,048 rows or a 64 × 64 submatrix, staged in fast on-chip shared memory or cache so a thread block can reuse it many times before writing results back."
   week: 47
 - en: "time complexity"
   fi: "aikavaativuus"
@@ -1351,15 +1351,15 @@
   week: 32
 - en: "treap"
   fi: ""
-  text: "A randomised search tree that assigns each key an independent heap priority; maintaining the binary-search-tree order on keys and the heap property on priorities keeps expected height logarithmic."
+  text: "A randomized search tree that assigns each key an independent heap priority; maintaining the binary-search-tree order on keys and the heap property on priorities keeps expected height logarithmic."
   week: 12
 - en: "tree"
   fi: "puu"
-  text: "A connected, acyclic graph—usually rooted so every node except the root has a unique parent above it."
+  text: "A connected, acyclic graph, usually rooted so every node except the root has a unique parent above it."
   week: 7
 - en: "trie"
   fi: "trie"
-  text: "A prefix tree storing a set of strings by labelling each edge with a single character, allowing lookups in time proportional to the query's length."
+  text: "A prefix tree storing a set of strings by labeling each edge with a single character, allowing lookups in time proportional to the query's length."
   week: 29
 - en: "twiddle factor"
   fi: ""
@@ -1369,9 +1369,9 @@
   fi: "tyyppi"
   text: "A classification specifying the representation, memory footprint, and valid operations for a value or variable."
   week: 1
-- en: "undefined behaviour"
+- en: "undefined behavior"
   fi: "määrittelemätön toiminta"
-  text: "A violation of C++ language rules—such as out-of-bounds indexing or signed integer overflow—that frees the compiler from all behavioural guarantees and lets optimisers assume the faulty path never executes."
+  text: "A violation of C++ language rules, such as out-of-bounds indexing or signed integer overflow, that frees the compiler from all behavioral guarantees and lets optimizers assume the faulty path never executes."
   week: 2
 - en: "undirected graph"
   fi: "suuntaamaton verkko"
@@ -1395,7 +1395,7 @@
   week: 1
 - en: "vectorization"
   fi: "vektorointi"
-  text: "Transforming scalar loops into SIMD vector instructions—either automatically by the compiler or explicitly via intrinsics or assembly—to process multiple elements per cycle."
+  text: "Transforming scalar loops into SIMD vector instructions, either automatically by the compiler or explicitly via intrinsics or assembly, to process multiple elements per cycle."
   week: 17
 - en: "virtual memory"
   fi: "virtuaalimuisti"
@@ -1409,13 +1409,13 @@
   fi: ""
   text: "The fundamental 32-thread scheduling unit of an NVIDIA GPU, executing instructions in lockstep across parallel lanes on an SM."
   week: 41
-- en: "warp specialisation"
+- en: "warp specialization"
   fi: ""
-  text: "Partitioning a thread block's warps into dedicated producer and consumer teams—producers feeding asynchronous tile loads while consumers drive tensor cores—enabling pipeline overlap and dynamic register reallocation."
+  text: "Partitioning a thread block's warps into dedicated producer and consumer teams (producers feeding asynchronous tile loads while consumers drive tensor cores), enabling pipeline overlap and dynamic register reallocation."
   week: 56
 - en: "weight"
   fi: "paino"
-  text: "A numeric value attached to a graph edge—representing distance, travel time, cost, or capacity."
+  text: "A numeric value attached to a graph edge representing distance, travel time, cost, or capacity."
   week: 14
 - en: "weighted graph"
   fi: "painotettu verkko"
@@ -1431,7 +1431,7 @@
   week: 38
 - en: "worst case"
   fi: "pahin tapaus"
-  text: "The adversarial input of a given size that maximises an algorithm's running time or resource consumption."
+  text: "The adversarial input of a given size that maximizes an algorithm's running time or resource consumption."
   week: 1
 - en: "XOR swizzling"
   fi: ""
