@@ -1,7 +1,7 @@
 (window.TiraScenes ||= []).push({
   id: "sticks",
   title: "Topological order with pick-up sticks",
-  alt: "Six glass sticks numbered 0 to 5 rest across one another on dark ice at night, like a pile of pick-up sticks: 3 rests on 0 and 4, 0 on 1, 4 on 1 and 2, 1 on 2, and 2 on 5. Only sticks with nothing resting on them glow. At first only 3 glows; it lifts off, glides to the right and settles there, lighting up 0 and 4. Next 0 departs, followed by 4, 1, 2 and 5 as each becomes free, lining up on the right in the order 3, 0, 4, 1, 2, 5. Thin arrows of light connect each stick to those that lay beneath it, every arrow pointing right. Next, three other sticks interlock in a ring — 0 on 1, 1 on 2, and 2 on 0 — so none glows while a pulse loops endlessly around them. Finally, a fresh heap of nine sticks appears, and clicking removes any free stick.",
+  alt: "Six glass sticks numbered 0 to 5 rest across one another on dark ice at night, like a pile of pick-up sticks: 3 rests on 0 and 4, 0 on 1, 4 on 1 and 2, 1 on 2, and 2 on 5. Only sticks with nothing resting on them glow. At first only 3 glows; it lifts off, glides to the right and settles there, lighting up 0 and 4. Next 0 departs, followed by 4, 1, 2 and 5 as each becomes free, lining up on the right in the order 3, 0, 4, 1, 2, 5. Thin arrows of light connect each stick to those that lay beneath it, every arrow pointing right. Next, three other sticks interlock in a ring (0 on 1, 1 on 2, and 2 on 0), so none glows while a pulse loops endlessly around them. Finally, a fresh heap of nine sticks appears, and clicking removes any free stick.",
   tall: (w) => Math.min(w * 0.5, 640),
   fi: {
     title: "Topologinen järjestys mikadotikuilla",
@@ -17,7 +17,7 @@
     ],
   },
   steps: [
-    { say: "Think of pick-up sticks: we may lift a stick only when nothing rests on top of it. Right now, stick 3 is the lone candidate.", hold: 7.5 },
+    { say: "With pick-up sticks, we may lift a stick only when nothing rests on top of it. Right now, stick 3 is the lone candidate.", hold: 7.5 },
     { say: "We lift 3 away. Nothing else pinned down 0 or 4, so both are now free.", hold: 6.5 },
     { say: "Next we take 0. Stick 1 still has to wait its turn, because 4 is resting on it too.", hold: 6.5 },
     { say: "The rest unwinds the same way: 4 goes next, then 1, then 2, and finally 5.", hold: 8 },

@@ -236,7 +236,7 @@
     const radius = (s) => (Math.max(...chances(s)) > 0.2501 ? 1 : 0.5);
     const first = () => { const s = new Float64Array(2 * N); range(N, (i) => { const a = 2 * Math.PI * ((i * 5) % 16) / 16, l = 0.25; s[2 * i] = l * Math.cos(a); s[2 * i + 1] = l * Math.sin(a); }); return s; };
     const frameOf = (s, say, more) => ({ s, t: target, c: mask(), m: matrix(), title: title(), gate: name, say, ...more });
-    const active = (f, i) => (i & f.c) === f.c, PAIRS = "The target qubit determines the stride between paired amplitudes: qubit 0 pairs neighbours, and each higher qubit doubles the stride.",
+    const active = (f, i) => (i & f.c) === f.c, PAIRS = "The target qubit determines the stride between paired amplitudes: qubit 0 pairs neighbors, and each higher qubit doubles the stride.",
       RUN = "Every pair passes through the same 2 × 2 gate matrix. Because pairs are independent, we can update them in any order — or all in parallel.", CONTROL = "A control qubit restricts the gate to pairs whose control bit is 1. All other rows of the full 2ⁿ × 2ⁿ matrix remain the identity.";
     const intro = () => {
       const s = first(), set = (t, c, say, more) => ({ s, t, c, m: GATE.H(), title: "H", gate: "H", say, ...more }), done = apply(s, GATE.H(), 3), next = apply(done, GATE.H(), 3, 0b0010);
@@ -446,7 +446,7 @@
       range(blocks, (b) => { const w = blocks >= TH ? Math.floor(b / most) : b; range(size, (k) => l[w].push(b * size + k)); });
       return l;
     }
-    const BLOCKS = [(b) => "For target qubit 0, each block is a single pair, so all four threads receive four pairs each.", () => "For target qubit 1, eight blocks of two pairs still divide evenly across four threads.", () => "Parallelising the outer block loop works cleanly for qubit 2: each thread receives one block and all four finish together.",
+    const BLOCKS = [(b) => "For target qubit 0, each block is a single pair, so all four threads receive four pairs each.", () => "For target qubit 1, eight blocks of two pairs still divide evenly across four threads.", () => "Parallelizing the outer block loop works cleanly for qubit 2: each thread receives one block and all four finish together.",
       () => "For qubit 3, only two blocks remain, leaving two threads completely idle (red).", () => "The highest qubit leaves a single block: one thread performs all the work while the other three stall (red)."];
     const PAIRS = (t, k) => (k === 0 ? "Indexing the pairs 0…15 directly lets us partition them evenly — four pairs per thread regardless of which qubit is targeted." : k === 1 ? "To map pair index j back to its first amplitude, we insert a 0 bit at the target position (yellow), shifting higher bits up by one." : "Changing the target qubit simply shifts the inserted bit (yellow): 0 gives the lower amplitude of the pair, and 1 gives its partner.");
     function film_() {
@@ -622,7 +622,7 @@
       asked = null;
     }
     function film_() {
-      const told = new Set(), L = [{ phase: "start", g: 0, upto: 0, ms: 3600, say: "Applying gates one by one streams the entire state vector through memory for every gate. Grouping compatible gates amortises that traffic across a single pass." }];
+      const told = new Set(), L = [{ phase: "start", g: 0, upto: 0, ms: 3600, say: "Applying gates one by one streams the entire state vector through memory for every gate. Grouping compatible gates amortizes that traffic across a single pass." }];
       plan.forEach((p, g) => {
         const all = p.taken.length, left = p.skipped.length, low = p.tile === 2 ** count(p.tile) - 1;
         let from = 0;
@@ -641,7 +641,7 @@
         L.push({ phase: "pass", g, upto: p.rest.length, say: detail ? "The updated rows are scattered back to memory and we advance to the next tile, finishing the whole group in one memory pass." : "Another group completes in a single pass over all tiles.", ms: detail ? 4600 : 3000 });
       });
       const end = plan[plan.length - 1], read = !only && end.taken.every((i) => gates[i].diag);
-      L.push({ phase: "end", g: plan.length - 1, upto: end.rest.length, ms: 6000, say: read ? "Memory passes drop sharply. Notice the annoying final pass: its diagonal gates only read their qubits and needn't occupy tile slots at all."
+      L.push({ phase: "end", g: plan.length - 1, upto: end.rest.length, ms: 6000, say: read ? "Memory passes drop sharply. Notice the extra final pass: its diagonal gates only read their qubits and do not need to occupy tile slots at all."
         : only ? "Only modified qubits consume tile slots — read-only control bits are fixed by the tile index itself, trimming the schedule to even fewer passes." : "The entire circuit now finishes in far fewer memory passes while executing the exact same gates." });
       return L.map(({ ms, ...f }) => ({ ...f, hold: ms / 1000 }));      // film() counts in steps of one second
     }
@@ -711,7 +711,7 @@
     const T = tools(ui), fresh = () => { build(); V.kit.replay(player, film_()); };
     T.toggle(small ? "Tile qubits" : "Tile qubits", [4, 5, 6, 7].map((q) => [q, String(q)]), room, (v) => { room = v; fresh(); });
     T.toggle("Allocate slots for", [[false, "all qubits"], [true, "modified only"]], only, (v) => { only = v === true || v === "true"; fresh(); });
-    T.toggle("Z gates on", [[false, "sparse grid"], [true, "all neighbours"]], dense, (v) => { dense = v === true || v === "true"; make(); V.kit.replay(player, film_()); });
+    T.toggle("Z gates on", [[false, "sparse grid"], [true, "all neighbors"]], dense, (v) => { dense = v === true || v === "true"; make(); V.kit.replay(player, film_()); });
     T.button("Next group", () => { const f = player.frames[player.i], i = player.frames.findIndex((q, k) => k > player.i && q.phase === "scan" && q.g > (f.phase === "start" ? -1 : f.g)); player.touched = true; player.pause(); player.go(i < 0 ? player.frames.length - 1 : i); });
     make();
     player = film(fig, film_(), 1000, draw);
@@ -805,9 +805,9 @@
 
     const SAY = {
       load: () => (new Set(range(128, (r) => full(passes[pass], r << 4) >> 15)).size > 100 ? "The tile's 128 rows are scattered across global memory. A thread block gathers them into contiguous shared memory." : "In this pass, the tile's 128 rows lie closer together as the thread block gathers them into shared memory."),
-      take: () => "Each of the 256 threads loads 8 amplitudes into registers (matching colour), differing only in three inner qubits.",
+      take: () => "Each of the 256 threads loads 8 amplitudes into registers (matching color), differing only in three inner qubits.",
       run: () => "While gates modify only these three qubits, threads stay entirely in registers without touching shared memory.",
-      wait: () => "The next gate targets another qubit, so threads flush their registers to shared memory and synchronise at a block barrier.",
+      wait: () => "The next gate targets another qubit, so threads flush their registers to shared memory and synchronize at a block barrier.",
       next: () => "Switching to three new register qubits gives each thread a fresh 8-amplitude set. Click any thread to highlight its amplitudes.",
       store: () => "After the final sub-step, the block scatters its 128 rows back to global memory while thousands of other blocks process their own tiles.",
       all: () => "Each row is one global-memory pass, with gaps marking shared-memory barriers. Total global memory traffic drops from 280 passes to 8.",
@@ -892,7 +892,7 @@
     const theta = () => Math.asin(Math.sqrt(M / 2 ** n)), angle = (t, half) => (half ? -1 : 1) * (2 * t + 1) * theta(), prob = (t) => Math.sin((2 * t + 1) * theta()) ** 2, best = () => Math.PI / 4 / theta() - 0.5, end = () => Math.max(4, Math.round(Math.PI / 2 / theta()));
     const marks = () => { const r = rng(9), s = new Set([11 % 2 ** n]); while (s.size < M) s.add(Math.floor(r() * 2 ** n)); return s; };
     let marked = marks(), last = null;
-    const TURN = "The oracle flips the marked amplitude down (orange) — a reflection across the horizontal axis.", FLIP = "Diffusion reflects all amplitudes about their mean. Because the marked one lies far below, it comes out far above.", MANY = "Two reflections compose into a rotation: each iteration rotates the state vector by the same angle towards the marked subspace.", OVER = "We've overshot the optimum: continuing to rotate carries the state past the marked axis, reducing success probability.";
+    const TURN = "The oracle flips the marked amplitude down (orange) — a reflection across the horizontal axis.", FLIP = "Diffusion reflects all amplitudes about their mean. Because the marked one lies far below, it comes out far above.", MANY = "Two reflections compose into a rotation: each iteration rotates the state vector by the same angle toward the marked subspace.", OVER = "We've overshot the optimum: continuing to rotate carries the state past the marked axis, reducing success probability.";
     const plur = (s) => (M > 1 ? s.replace("the marked amplitude down", "the marked amplitudes down").replace("the marked one lies far below, it comes", "the marked ones lie far below, they come") : s);
     function say(t, half, k) {
       if (4 * M === 2 ** n && t === 1 && !half) return "With a quarter of the items marked, a single iteration rotates the state directly onto the vertical axis — measurement succeeds with probability 1.";
@@ -996,7 +996,7 @@
       fft: ["The same transform drawn as a radix-2 butterfly FFT: each column holds all 16 amplitudes, starting from the initial state on the left.", "One `H` gate plus its controlled phases forms a single FFT butterfly stage, with the partner stride halving at each stage.", "The final SWAP gates perform no arithmetic — they merely undo the FFT's bit-reversal permutation."],
     };
     function film_() {
-      if (view === "period") return [{ view, q: 8, from: 0, say: "Only evenly spaced amplitudes are non-zero, with period q. The Fourier transform converts that spacing into the number of probability peaks.", hold: 5 }, ...[1, 2, 3].map((a) => ({ view, q: 8, from: a, say: "Shifting the periodic spikes changes only the output phases, leaving measurement probabilities completely invariant.", hold: a < 3 ? 1.6 : 3.4 })), ...[4, 16].map((v) => ({ view, q: v, from: 3 % v, say: "The transform maps spatial period q to 64/q peaks — the core mechanism of quantum period finding.", hold: 3 })), { view, q: 10, from: 3, say: "When the period does not divide 64, peaks fall between integer bins and broaden slightly across neighbouring indices.", hold: 5 }, { view, q: 8, from: 3, say: "The QFT maps period to peak spacing; shifting the input rotates output phases without altering measurement probabilities.", hold: 5 }];
+      if (view === "period") return [{ view, q: 8, from: 0, say: "Only evenly spaced amplitudes are non-zero, with period q. The Fourier transform converts that spacing into the number of probability peaks.", hold: 5 }, ...[1, 2, 3].map((a) => ({ view, q: 8, from: a, say: "Shifting the periodic spikes changes only the output phases, leaving measurement probabilities completely invariant.", hold: a < 3 ? 1.6 : 3.4 })), ...[4, 16].map((v) => ({ view, q: v, from: 3 % v, say: "The transform maps spatial period q to 64/q peaks — the core mechanism of quantum period finding.", hold: 3 })), { view, q: 10, from: 3, say: "When the period does not divide 64, peaks fall between integer bins and broaden slightly across neighboring indices.", hold: 5 }, { view, q: 8, from: 3, say: "The QFT maps period to peak spacing; shifting the input rotates output phases without altering measurement probabilities.", hold: 5 }];
       let s = initial(); const L = [], states = [s]; gates.forEach((g) => { s = apply(s, g.m, g.t, g.mask); states.push(s); });
       if (view === "fft") return range(n + 2, (k) => ({ view, k, states, say: SAY.fft[k === 0 ? 0 : k <= n ? 1 : 2], hold: k === 0 || k === 1 || k > n ? 4.4 : 2.2 }));
       const say = SAY[start], of = (i) => { const g = gates[i]; return g.stage === n ? 4 : g.stage ? 3 : g.u === "H" ? 1 : 2; };
@@ -1058,7 +1058,7 @@
     const T = tools(ui), again = () => change(player, film_());
     const kind = T.toggle("Initial state", [["wave", "complex wave"], ["one", "basis state"]], start, (v) => { start = v; again(); });
     const next = T.button("Next gate", () => { player.touched = true; player.pause(); player.go(player.i + 1 < player.frames.length ? player.i + 1 : 0); });
-    const mine = (moved) => { player.touched = true; player.pause(); from = Math.min(from, q - 1); draw({ view, q, from, say: M % q ? "This period doesn't divide 64, so peaks fall between integer bins and spread across neighbours." : moved ? "Shifting the offset rotates output phases while leaving probabilities unchanged." : "The transform maps the input period directly to the number of output peaks." }, false); };
+    const mine = (moved) => { player.touched = true; player.pause(); from = Math.min(from, q - 1); draw({ view, q, from, say: M % q ? "This period doesn't divide 64, so peaks fall between integer bins and spread across neighbors." : moved ? "Shifting the offset rotates output phases while leaving probabilities unchanged." : "The transform maps the input period directly to the number of output peaks." }, false); };
     const far = T.slider("Period", { min: 2, max: 32, value: q }, (v) => { q = v; mine(false); }), first = T.slider("Offset", { min: 0, max: q - 1, value: from }, (v) => { from = v; mine(true); });
     const mode = () => { kind.el.hidden = view === "period"; next.hidden = view !== "circuit"; far.el.hidden = first.el.hidden = view !== "period"; };
     mode();
@@ -1136,7 +1136,7 @@
     const lay = T.toggle("Layers", [[1, "1"], [2, "2"], [3, "3"]], 1, (v) => { [gammas, betas] = FOUND[+v].map((l) => [...l]); trail = []; change(player, film_()); });
     /* The search of the chapter: change one angle after the other by a small step, as long as this helps, and then make the step smaller. With
        a single layer, it begins at the present angles, or far away if they are the best ones already. */
-    T.button("Optimise angles", () => {
+    T.button("Optimize angles", () => {
       const p = gammas.length, near = Math.hypot(gammas[0] - FOUND[1][0][0], betas[0] - FOUND[1][1][0]) < 0.06; let gs = p > 1 ? range(p, (l) => 0.4 + (0.5 * (l + 0.5)) / p) : near ? [0.12] : [...gammas], bs = p > 1 ? range(p, (l) => 0.6 - (0.4 * (l + 0.5)) / p) : near ? [0.08] : [...betas];
       const way = [], note = () => way.push([[...gs], [...bs]]); let best = expect(after(gs, bs)); note();
       for (let step = 0.1; step > 0.001; step /= 2) for (let better = true; better;) { better = false; for (const l of [gs, bs]) for (let i = 0; i < p; i++) for (const d of [step, -step]) { const old = l[i]; l[i] += d; const e = expect(after(gs, bs)); if (e > best + 1e-6) { best = e; better = true; note(); break; } l[i] = old; } }
@@ -1168,7 +1168,7 @@
     const SAY = {
       start: "A 4-qubit state vector split across two GPUs: the most significant bit (yellow) selects which GPU owns each amplitude.", local: "The target qubit is local, so every amplitude pair resides on the same GPU and both devices compute independently.", read: "This diagonal `Z` gate only reads the global qubit: no data crosses the interconnect, and only GPU 1 updates signs.", readLocal: "Both qubits of this `Z` gate are local, so each GPU flips signs independently in its own half.",
       swap: "This gate modifies the global qubit. Swapping it with a local qubit transfers the mismatched amplitudes across the interconnect.", then: "Now that the target qubit is local, the gate runs without further communication; the mapping table tracks each qubit's bit position.",
-      back: "Swapping back immediately preserves the canonical bit order, but consumes two interconnect transfers per global gate.", late: "Belady-style eviction pushes out whichever local qubit is modified latest, keeping it global for as long as possible.", groups: "Within each scheduled group (one colour), no gate modifies the global qubit — transfers occur only between groups.",
+      back: "Swapping back immediately preserves the canonical bit order, but consumes two interconnect transfers per global gate.", late: "Belady-style eviction pushes out whichever local qubit is modified latest, keeping it global for as long as possible.", groups: "Within each scheduled group (one color), no gate modifies the global qubit — transfers occur only between groups.",
     };
     function plan(w) {
       const list = order(w), L = []; let pos = range(n), s = first, count = 0, seen = new Set(); const once = (k, a, b) => { if (seen.has(k)) return b; seen.add(k); return a; }, own = SAY[w];

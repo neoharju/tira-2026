@@ -6,9 +6,9 @@
     { say: "This plate holds 16 closed shutters. Each key fires three beams of light, aimed by its hash values.", hold: 6 },
     { say: "We insert “ant”. Its three beams click open holes 2, 7 and 12.", hold: 6 },
     { say: "Next come “bee” and “cat”. Some of their holes are already open, which does no harm at all.", hold: 8 },
-    { say: "Is “dog” in the set? One beam hits closed metal, so “dog” was definitely never inserted — no false negatives here.", hold: 7 },
+    { say: "Is “dog” in the set? One beam hits closed metal, so “dog” was definitely never inserted; no false negatives are possible.", hold: 7 },
     { say: "All three beams for “cat” pass straight through. It's probably in the set.", hold: 5 },
-    { say: "The beams for “fox” get through too, even though we never added it — three earlier keys opened its holes. This is a **false positive**.", hold: 8 },
+    { say: "The beams for “fox” get through too, even though we never added it, because three earlier keys opened its holes. This is a **false positive**.", hold: 8 },
     { say: "Seven of the 16 holes are now open, letting roughly 1 in 12 unseen keys slip past. The fuller the filter gets, the higher that rate climbs.", hold: 8 },
   ],
 });

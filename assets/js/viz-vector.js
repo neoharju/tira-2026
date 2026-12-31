@@ -132,14 +132,14 @@
       shapes.push({ k: "q", t: "dot", x: X(q), y: Y(q), r: 12, s: "q", f: 13, c: "is-f is-c5 is-grab", z: 1, g: 0.6, say: "query q" });
       board.draw(shapes, instant || !move);
       show([["overlap with Euclidean top-k", `${top.filter((i) => near.has(i)).length}\u00a0of\u00a0${K}`, measure === "l2" || unit ? "is-ok" : ""]]);
-      ui.setCaption(unit ? "When all vectors are unit-normalised, all three metrics yield the exact same ranking: the Euclidean circle, cosine cone, and inner-product half-plane cut off the identical arc."
-        : measure === "l2" ? `Under Euclidean distance, the ${K} nearest points to q (green) fill a circle around it; colour encodes rank for the remaining points, from yellow to blue.`
-          : measure === "cos" ? `Cosine similarity depends only on direction, ignoring length: the top ${K} points form a cone centred on q.`
+      ui.setCaption(unit ? "When all vectors are unit-normalized, all three metrics yield the exact same ranking: the Euclidean circle, cosine cone, and inner-product half-plane cut off the identical arc."
+        : measure === "l2" ? `Under Euclidean distance, the ${K} nearest points to q (green) fill a circle around it; color encodes rank for the remaining points, from yellow to blue.`
+          : measure === "cos" ? `Cosine similarity depends only on direction, ignoring length: the top ${K} points form a cone centered on q.`
             : `Inner product rewards both alignment and magnitude: the top ${K} points lie beyond a hyperplane in the direction of q, so a point right next to q can lose to a longer one further out.`);
     }
     const tool = tools(ui);
     tool.toggle("Metric", [["l2", "Euclidean"], ["cos", "cosine"], ["ip", "inner product"]], measure, (m) => { measure = m; draw(true); });
-    tool.toggle("Vectors", [["plain", "unnormalised"], ["unit", "unit length"]], "plain", (m) => { unit = m === "unit"; draw(true); });
+    tool.toggle("Vectors", [["plain", "unnormalized"], ["unit", "unit length"]], "plain", (m) => { unit = m === "unit"; draw(true); });
     board.drag((key, x, y) => { q = [clamp(x, 14, W - 14) - O[0], clamp(y, 14, H - 14) - O[1]]; const l = len(q); if (l < 30) q = [(30 * q[0]) / l, (30 * q[1]) / l]; draw(false); });
     draw(false, true);
     board.follow(O[0] + q[0], true);                                   // a phone shows the part around q
@@ -214,7 +214,7 @@
       tell([["iteration", String(f.round)], ["reassigned points", comma(f.moved)]]);
       const from = show(L[0]), to = show(L[L.length - 1]);
       caption(f.step !== "end" ? "Each point is assigned to its nearest centroid, then each centroid moves to the mean of its cluster. Because assignments may change, the process repeats."
-        : `After ${f.round} iterations, ${f.moved ? "the" : "assignments converge; the"} mean squared distance ${from === to ? `remains ${to}` : `drops from ${from} to ${to}`}. ${film.before === Infinity ? "A different initialisation may find a lower minimum — or drag the centroids yourself." : to === show(film.best) ? "No earlier initialisation achieved a lower objective." : `An earlier initialisation reached a better objective (${show(film.best)}).`}`);
+        : `After ${f.round} iterations, ${f.moved ? "the" : "assignments converge; the"} mean squared distance ${from === to ? `remains ${to}` : `drops from ${from} to ${to}`}. ${film.before === Infinity ? "A different initialization may find a lower minimum — or drag the centroids yourself." : to === show(film.best) ? "No earlier initialization achieved a lower objective." : `An earlier initialization reached a better objective (${show(film.best)}).`}`);
     }
     start = [[300, 60], [350, 120], [90, 90], [470, 60], [260, 300], [540, 330]];
     const player = new Player(fig, { frames: make(), interval: 1150, apply: draw });
@@ -294,7 +294,7 @@
       L.push({ k: "ts", t: "text", x: CX - 34, y: 62, a: "start", s: "points read", c: "is-c0 is-strong", f: 13 }, { k: "vs", t: "text", x: W - 16, y: 62, a: "end", s: pct(100 * stat[n][1]), c: "is-c0 is-num", f: 15 });
       L.push({ k: "pr", t: "dot", x: A.X(n), y: A.Y(stat[n][0]), r: 6, c: "is-ok is-f", g: 0.3 }, { k: "ps", t: "dot", x: A.X(n), y: A.Y(stat[n][1]), r: 6, c: "is-c0 is-f", g: 0.2 });
       board.draw(L, instant);
-      ui.setCaption(`Probing ${n === 1 ? "only the nearest list" : `the ${n} nearest lists`} scans ${comma(read)} of ${comma(N)} points and recovers **${hit === K ? "all" : hit} of the ${K} nearest** (green). ${hit === K ? "No true neighbours remain in the unprobed lists." : `The remaining ${K - hit === 1 ? "neighbour (red) lies" : `${K - hit} (red) lie`} across a Voronoi boundary.`}`);
+      ui.setCaption(`Probing ${n === 1 ? "only the nearest list" : `the ${n} nearest lists`} scans ${comma(read)} of ${comma(N)} points and recovers **${hit === K ? "all" : hit} of the ${K} nearest** (green). ${hit === K ? "No true neighbors remain in the unprobed lists." : `The remaining ${K - hit === 1 ? "neighbor (red) lies" : `${K - hit} (red) lie`} across a Voronoi boundary.`}`);
     }
     board.drag((key, x, y) => { q = [clamp(x, 4, PW - 4), clamp(y, 4, H - 4)]; draw(true); });
     tools(ui).slider("nprobe", { min: 1, max: MOST, value: n, format: (v) => `${v} of ${LISTS}` }, (v) => { n = v; draw(false); });
@@ -391,7 +391,7 @@
       const done = (f.read || []).length;
       show(build ? [["points", comma(N)], ["depth", `${f.d}`], ["cells", comma(2 ** f.d)]] : [["distances computed", comma(done), "is-ok"], ["points skipped", comma((f.skipped || []).reduce((a, [lo, hi]) => a + hi - lo, 0))]]);
       caption(build ? `We recursively partition points at the median along x, then y, and so on until each leaf holds at most ${LEAF} points. The strip below shows the underlying array: every cell is a contiguous slice.`
-        : f.t === "end" ? `We obtain the exact ${K} nearest neighbours while evaluating only ${comma(done)} of ${comma(N)} distances. Drag q to see how strongly pruning depends on query location.`
+        : f.t === "end" ? `We obtain the exact ${K} nearest neighbors while evaluating only ${comma(done)} of ${comma(N)} distances. Drag q to see how strongly pruning depends on query location.`
           : f.r ? `The circle passes through the ${K}th-nearest candidate so far. Whenever a split plane lies outside this circle, its entire subtree can be pruned; otherwise we must descend into it.`
             : `Searching for the ${K} nearest points to q: we descend straight to q's leaf, evaluate all points in it, and defer the opposite side of each split for backtracking.`);
     }
@@ -469,7 +469,7 @@
   /* ------------------------------------------------ product quantization */
   register("pq-adc", (fig) => {
     const W = 860, H = 442, PARTS = 4, K = 8, N = 520, PW = 197, GAP = 24, PY = 38, PH = 150, UX = 14, UY = (UX * PH) / PW;
-    const ui = frame(fig, { title: "Product quantisation: 8 floats to 12 bits" }), caption = captions(ui);
+    const ui = frame(fig, { title: "Product quantization: 8 floats to 12 bits" }), caption = captions(ui);
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     const left = (j) => j * (PW + GAP), X = (j, v) => left(j) + (v / UX) * PW, Y = (v) => PY + PH - (v / UY) * PH;
     // The part of the training vectors that each plane shows, and k-means on it.
@@ -543,7 +543,7 @@
       let swaps = 0;                                                       // pairs that the sums put into the wrong order
       list.forEach((e, n) => { for (const o of list.slice(n + 1)) swaps += e.exact > o.exact; });
       const off = one.sum - one.exact, verdict = Math.abs(off) < Math.max(3, 0.1 * one.exact) ? "quite close" : `${Math.abs(off) > 0.5 * one.exact ? "far" : "somewhat"} too ${off > 0 ? "high" : "low"}`;
-      caption(name === "cut" ? "We split the 8 coordinates of x into 4 two-dimensional subvectors so each can be plotted in a plane; grey dots show the same subvectors for the dataset."
+      caption(name === "cut" ? "We split the 8 coordinates of x into 4 two-dimensional subvectors so each can be plotted in a plane; gray dots show the same subvectors for the dataset."
         : name === "book" ? "Running k-means with 8 centroids in each subspace produces four small codebooks."
           : name === "code" ? `We discard the 8 original coordinates of x and store only its nearest centroid indices, **${code.join(" ")}** — just 12 bits in total.`
             : name === "query" ? "Given a query q, we precompute its squared distances to every centroid in each subspace (rounded here) into lookup tables, once per query."
@@ -850,10 +850,10 @@
     }
     function say({ t, l, hit, count }) {
       if (t === "start") return `Layer 0 holds all ${N} nodes, while layer 2 holds just ${inLayer[2].length} linked by long-range edges. Search begins at the top; the dashed needle marks q across all layers.`;
-      if (t === "step") return `On layer ${l}, greedy search steps from neighbour to neighbour towards q.`;
-      if (t === "stuck") return l === G.top ? `No neighbour on layer ${l} lies closer to q, so we descend to the denser next layer with shorter links.` : `Greedy search reaches a local minimum on layer ${l} as well.`;
+      if (t === "step") return `On layer ${l}, greedy search steps from neighbor to neighbor toward q.`;
+      if (t === "stuck") return l === G.top ? `No neighbor on layer ${l} lies closer to q, so we descend to the denser next layer with shorter links.` : `Greedy search reaches a local minimum on layer ${l} as well.`;
       if (t === "fall") return `The search drops down to layer ${l}, continuing from the same entry node.`;
-      if (t === "beam") return `On layer 0, a beam search with ef = ${EF} thoroughly explores the local neighbourhood.`;
+      if (t === "beam") return `On layer 0, a beam search with ef = ${EF} thoroughly explores the local neighborhood.`;
       return `Evaluating just ${count} distances recovers **${hit} of the ${K} nearest nodes** (green), leaving most of the ${N} nodes untouched. Drag q to test another query.`;
     }
     const player = new Player(fig, { frames: make(), interval: 1250, say, apply: draw });
@@ -914,11 +914,11 @@
       ui.setCaption(say(f));
     }
     function say({ v, i, end }) {
-      if (!i && !end) return "Greedy search starts at a fixed entry node and repeatedly moves to the neighbour closest to q. Only points inside the circle are closer to q than the current node.";
+      if (!i && !end) return "Greedy search starts at a fixed entry node and repeatedly moves to the neighbor closest to q. Only points inside the circle are closer to q than the current node.";
       if (!end) return "Each hop shrinks the circle around q, eliminating more candidates.";
-      if (v === nearestToQ) return `No points remain inside the circle: after ${plural(i, "step")}, we have found the **exact nearest neighbour**. Every query in the green regions succeeds.`;
+      if (v === nearestToQ) return `No points remain inside the circle: after ${plural(i, "step")}, we have found the **exact nearest neighbor**. Every query in the green regions succeeds.`;
       const count = P.filter((p) => d2(p, q) < d2(P[v], q) - 1e-9).length;
-      return `No neighbour lies inside the circle, trapping the search at a **local minimum** while ${count === 1 ? "one point (blue) lies" : `${count} points (blue) lie`} closer to q. The same happens in all red regions.`;
+      return `No neighbor lies inside the circle, trapping the search at a **local minimum** while ${count === 1 ? "one point (blue) lies" : `${count} points (blue) lie`} closer to q. The same happens in all red regions.`;
     }
     grow(true);
     const player = new Player(fig, { frames: make(), interval: 900, say, apply: draw });
@@ -959,14 +959,14 @@
       const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what);
       for (const f of F) {
         const full = f.res.length === ef, good = f.fresh.filter((e) => e[1]).length;
-        f.cap = f.t === "start" ? "The entry node initialises the result list (green) and enters the candidate queue (orange ring) to have its neighbours expanded."
-          : f.t === "stop" ? "The closest unexpanded candidate lies outside the circle — further than the worst current result — so the search terminates."
+        f.cap = f.t === "start" ? "The entry node initializes the result list (green) and enters the candidate queue (orange ring) to have its neighbors expanded."
+          : f.t === "stop" ? "The closest unexpanded candidate lies outside the circle (farther than the worst current result), so the search terminates."
           : f.t === "end" ? `${f.res[0][1] === truth ? `We find the **nearest point** in ${plural(seenAll, "distance")}. ${ef > 1 ? "A smaller ef does less work but gets trapped more often." : "At ef = 1 (greedy search), this succeeds far less reliably."}` : `We **miss the nearest point** (red ring). Increasing ef explores more nodes and raises recall.`} The chart plots averages over ${QUERIES} queries.`
-          : !f.fresh.length ? (first("none") ? "All neighbours of this candidate are already visited, so we simply pop it." : "No unvisited neighbours here either.")
-          : !full ? (first("room") ? "We expand the nearest candidate; the result list still has room for all of its unvisited neighbours." : "The result list still has room for this candidate's unvisited neighbours.")
+          : !f.fresh.length ? (first("none") ? "All neighbors of this candidate are already visited, so we simply pop it." : "No unvisited neighbors here either.")
+          : !full ? (first("room") ? "We expand the nearest candidate; the result list still has room for all of its unvisited neighbors." : "The result list still has room for this candidate's unvisited neighbors.")
           : first("full") ? `Expanding the nearest candidate: the result list is ${seen.has("room") ? "now " : ""}full. The circle marks the worst kept result; only closer nodes can displace it.`
-          : !good ? "Every unvisited neighbour lies outside the circle, too far to enter the result list."
-          : "Each closer neighbour evicts the worst result, tightening the search radius.";
+          : !good ? "Every unvisited neighbor lies outside the circle, too far to enter the result list."
+          : "Each closer neighbor evicts the worst result, tightening the search radius.";
       }
     }
     const LX = 592, RW = 122, RX2 = 738, ROW = 14.6, RY = (i) => 44 + ROW * i, dist = (e) => Math.round(Math.sqrt(e[0]));
@@ -1012,7 +1012,7 @@
   /* ---------------------------------------------- choosing the neighbours */
   register("select-heuristic", (fig) => {
     const W = 860, H = 408, PW = 566, BOX = [0, 0, PW, H], CAND = 30;
-    const ui = frame(fig, { title: "HNSW neighbour selection heuristic" });
+    const ui = frame(fig, { title: "HNSW neighbor selection heuristic" });
     const board = new Board(ui, W, H, { min: 640, grow: 1.15 });
     // A dense group on the right of p, some smaller groups around it, and no two points on top of each other.
     const P = [], r = rng(12), put = (n, x, y, sx, sy, free) => { for (let got = 0, tries = 0; got < n && tries < 4000; tries++) { const q = [x + sx * gauss(r), y + sy * gauss(r)]; if (q[0] < 12 || q[0] > PW - 12 || q[1] < 12 || q[1] > H - 12 || d2(q, [262, 208]) < free ** 2 || P.some((e) => d2(e, q) < 19 ** 2)) continue; P.push(q); got++; } };
@@ -1074,14 +1074,14 @@
       const seen = new Set(), first = (what) => !seen.has(what) && seen.add(what), rank = (v) => list.indexOf(v) + 1;
       for (const f of F) {
         const n = f.group ? f.group.length : 0, who = f.group ? [...new Set(f.group.map((e) => rank(e[1])))] : [], those = n === 1 ? `candidate ${rank(f.group[0][0])}` : `the next ${n} candidates`;
-        f.cap = f.t === "start" ? `Beam search returns ${CAND} candidate neighbours for the new node p, numbered in order of distance from p.`
+        f.cap = f.t === "start" ? `Beam search returns ${CAND} candidate neighbors for the new node p, numbered in order of distance from p.`
           : f.t === "end" && rule === "nearest" ? `All ${f.kept.length} edges connect to the nearest cluster on one side of p, leaving no direct bridge to the other clusters.`
-          : f.t === "end" ? `The ${f.kept.length} selected edges spread across distinct directions. ${f.kept.length < m ? "In 2D there is rarely room for more than 5 such neighbours, whereas in 128 dimensions there is plenty." : "Drag p or switch rules to compare."}`
+          : f.t === "end" ? `The ${f.kept.length} selected edges spread across distinct directions. ${f.kept.length < m ? "In 2D there is rarely room for more than 5 such neighbors, whereas in 128 dimensions there is plenty." : "Drag p or switch rules to compare."}`
           : rule === "nearest" ? "The simple rule connects p directly to its M nearest candidates."
-          : f.t === "keep" && f.kept.length === 1 ? "The closest candidate is always selected. Every point in the shaded half-plane lies closer to this neighbour than to p."
-          : f.t === "keep" ? (first("keep") ? `Candidate ${rank(f.c)} is closer to p than to any chosen neighbour, covering a new direction — so we **keep** it.` : `We **keep** candidate ${rank(f.c)} as well, as it is closer to p than to any chosen neighbour.`)
-          : first("skip") ? `${those[0].toUpperCase()}${those.slice(1)} ${n === 1 ? "lies" : "lie"} closer to ${who.length === 1 ? `neighbour ${who[0]}` : "an existing neighbour"} than to p, so routing can reach ${n === 1 ? "it" : "them"} via ${who.length === 1 ? "that neighbour" : "those neighbours"} — we **skip** ${n === 1 ? "it" : "them"}.`
-          : `We **skip** ${those}, already reachable via ${who.length === 1 ? `neighbour ${who[0]}` : "existing neighbours"}.`;
+          : f.t === "keep" && f.kept.length === 1 ? "The closest candidate is always selected. Every point in the shaded half-plane lies closer to this neighbor than to p."
+          : f.t === "keep" ? (first("keep") ? `Candidate ${rank(f.c)} is closer to p than to any chosen neighbor, covering a new direction — so we **keep** it.` : `We **keep** candidate ${rank(f.c)} as well, as it is closer to p than to any chosen neighbor.`)
+          : first("skip") ? `${those[0].toUpperCase()}${those.slice(1)} ${n === 1 ? "lies" : "lie"} closer to ${who.length === 1 ? `neighbor ${who[0]}` : "an existing neighbor"} than to p, so routing can reach ${n === 1 ? "it" : "them"} via ${who.length === 1 ? "that neighbor" : "those neighbors"} — we **skip** ${n === 1 ? "it" : "them"}.`
+          : `We **skip** ${those}, already reachable via ${who.length === 1 ? `neighbor ${who[0]}` : "existing neighbors"}.`;
       }
     }
     const player = new Player(fig, { frames: make(), interval: 1500, apply: draw });
@@ -1182,7 +1182,7 @@
       const mid = (RY(0) + RY(2) + N * RH - 10) / 2, tall = RY(2) - RY(0) + N * RH + 6;
       if (run) L.push({ k: `now-${runs}`, t: "cell", x: X0 + BW, y: mid, w: 1.6, h: tall, r: 0, c: "is-f is-cur", g: 0.2, start: [X0, mid, 1.6, tall], time: T, ease: "lin" });
       board.draw(L, !run);
-      ui.setCaption(`Grey bars show memory stalls; coloured bars show distance computation. Issuing all six prefetches upfront overlaps their latencies, cutting total time from **${P[0].end} to ${P[2].end} cycles**.`);
+      ui.setCaption(`Gray bars show memory stalls; colored bars show distance computation. Issuing all six prefetches upfront overlaps their latencies, cutting total time from **${P[0].end} to ${P[2].end} cycles**.`);
     }
     const tool = tools(ui);
     tool.button("Run", () => draw(true), "is-primary");

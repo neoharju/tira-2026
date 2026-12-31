@@ -121,7 +121,7 @@
       if (now && now.fresh) return first((w) => w.fresh) ? `“${now.term}” is a new term. The dictionary assigns it ID **${now.t}**, and its first posting records one occurrence in document ${now.d}.` : `“${now.term}” is also new and receives ID **${now.t}**.`;
       if (now && now.more) return first((w) => w.more) ? `“${now.term}” appears again in this document; instead of appending a new posting, we increment its frequency to **${now.f}**.` : `“${now.term}” repeats in this document, incrementing its frequency.`;
       if (now) return first((w) => !w.fresh && !w.more) ? `“${now.term}” is already in the dictionary, but document ${now.d} is new for it, so we emit another posting.` : `“${now.term}” gets a new posting for document ${now.d}.`;
-      if (f.step === "count") return "All documents have been tokenised, leaving postings interleaved by document order. We count how many postings belong to each term.";
+      if (f.step === "count") return "All documents have been tokenized, leaving postings interleaved by document order. We count how many postings belong to each term.";
       if (f.step === "offset") return "A prefix sum over those counts produces the `offset` array, marking where each term's posting list starts.";
       if (f.step === "place" && f.placed < posts.length) { const p = posts[f.placed - 1]; return `${f.placed === 1 ? "Each posting now moves to the next free slot in its term's slice. The first" : f.placed === 2 ? "The second" : "The third"} belongs to **${terms[p.t]}** and lands at index ${p.at}.`; }
       if (f.step === "place") return "The remaining postings scatter in document order, so every posting list ends up sorted by document ID without explicitly sorting.";
@@ -256,7 +256,7 @@
     function say(f) {
       const M = run.m.length, G = run.g.length, q = f.g && f.g < G ? run.g[f.g - 1] : null, x = q && a[q.i], here = q && b[q.at], same = (hit) => run.g.findIndex((r) => r.kind === "check" && r.hit === hit) === f.g - 1;
       if (!f.m && !f.g) return "We intersect short list `a` with long list `b` (shown as a staircase). Linear merge (blue) steps through `b` one entry at a time; galloping (orange) leaps exponentially.";
-      if (f.m === M && f.g === G) return M > G ? `Linear merge inspects every intermediate entry (**${M} comparisons**), whereas galloping takes **${G}** and skips the grey region entirely. Drag values of \`a\` along the staircase.` : `With ${a.length} values in \`a\`, the jumps are short and each requires a binary search: galloping takes **${G} comparisons** against **${M}** for linear merge.`;
+      if (f.m === M && f.g === G) return M > G ? `Linear merge inspects every intermediate entry (**${M} comparisons**), whereas galloping takes **${G}** and skips the gray region entirely. Drag values of \`a\` along the staircase.` : `With ${a.length} values in \`a\`, the jumps are short and each requires a binary search: galloping takes **${G} comparisons** against **${M}** for linear merge.`;
       if (!q) return "Galloping has finished while the linear merge is still stepping through `b`.";
       if (f.m === M && f.g > M) return "Linear merge has finished while galloping is still working through short jumps.";
       if (a.length > 5) return "Each element of `a` costs galloping several exponential steps plus a binary search; linear merge traverses the staircase once.";
@@ -414,11 +414,11 @@
     }
     function say(f) {
       const limit = (k1 + 1).toFixed(1);
-      if (moved === "b" && b === 0) return "At b = 0, document length normalisation is disabled and all three curves coincide.";
+      if (moved === "b" && b === 0) return "At b = 0, document length normalization is disabled and all three curves coincide.";
       if (moved === "b" && b === 1) return "At b = 1, only the ratio of f to document length matters: four occurrences in a long document score identically to one in a short document.";
       if (moved === "k" && k1 === 0) return "At k₁ = 0, term frequency saturates immediately — only presence vs. absence matters, regardless of document length.";
       if (moved === "k") return k1 < 1.2 ? `A smaller k₁ causes earlier saturation, discounting repeated occurrences faster; the asymptote drops to ${limit}.` : `A larger k₁ slows saturation so extra occurrences retain more weight; the asymptote rises to ${limit}.`;
-      if (moved === "b") return `At b = ${b.toFixed(2)}, length normalisation is ${b < 0.75 ? "weaker, pulling the curves closer together" : "stronger, separating the curves further"}.`;
+      if (moved === "b") return `At b = ${b.toFixed(2)}, length normalization is ${b < 0.75 ? "weaker, pulling the curves closer together" : "stronger, separating the curves further"}.`;
       if (f === 1) return `A single occurrence in an average-length document scores **${factor(1, 1).toFixed(2)}**; in a longer document it scores less, because longer texts naturally contain more occurrences.`;
       return `Each additional occurrence yields diminishing returns, approaching the asymptote ${limit} without ever reaching it.`;
     }
@@ -638,7 +638,7 @@
       if (step === "gaps") return "Because document IDs are strictly increasing, we store the first ID followed by **gaps** — smaller integers, though still 20 bytes as 32-bit words.";
       if (step === "bits") return n ? `**${comma(v)}** requires ${plural(digits, "bit")}, more than a single 7-bit payload can hold.` : `**${comma(v)}** needs only ${plural(digits, "bit")}; the remaining ${32 - digits} leading zeros are wasted.`;
       if (step === "code" && q.length === 1) return first ? `Because **${comma(v)}** fits in 7 bits, one byte suffices with continuation bit 0.` : `**${comma(v)}** also fits in a single byte.`;
-      if (step === "code") return first ? `We split the bits into 7-bit groups from least significant upwards; continuation bit 1 signals another byte, encoding **${comma(v)}** in ${q.length} bytes.` : `**${comma(v)}** encodes into ${q.length} bytes, with continuation bit 1 on all but the last.`;
+      if (step === "code") return first ? `We split the bits into 7-bit groups from least significant upward; continuation bit 1 signals another byte, encoding **${comma(v)}** in ${q.length} bytes.` : `**${comma(v)}** encodes into ${q.length} bytes, with continuation bit 1 on all but the last.`;
       return `The posting list now occupies ${total < 20 ? "just " : ""}**${plural(total, "byte")}** instead of 20. Because lengths are embedded in continuation bits, however, decoding must proceed byte by byte.`;
     }
 
@@ -724,7 +724,7 @@
     function say(k) {
       const q = CHUNKS[k], holes = U - q.count;
       return (k ? "" : "A 32-bit set is partitioned into chunks of 65,536 values, each choosing its most compact container. ") + (q.best < 0 ? "This chunk is empty and allocates no container."
-        : q.count === 4096 && q.best < 2 && q.runs > 2048 ? "At 4,096 values, a sorted 16-bit array reaches 8 KB — the exact size of a bitmap — so arrays never exceed 4,096 elements."
+        : q.count === 4096 && q.best < 2 && q.runs > 2048 ? "At 4,096 values, a sorted 16-bit array reaches 8 KB (the exact size of a bitmap), so arrays never exceed 4,096 elements."
         : q.best === 0 ? `With only **${plural(q.count, "value")}**, a sorted array at 2 bytes per entry is most compact.`
         : q.best === 1 ? `The **${comma(q.count)} values** are scattered across the chunk; a 65,536-bit bitmap always occupies a fixed 8 KB.`
         : holes < 4000 && q.runs > 20 ? `Nearly all values are present: the ${comma(holes)} gaps split them into **${plural(q.runs, "run")}**, each stored as a (start, length) pair.`
@@ -873,7 +873,7 @@
         if (n <= 10) return WEB.out[last].length ? `At ${WEB.name[last]}, the surfer **teleports** to a random page — landing on ${here}.` : `Page ${WEB.name[last]} is a dangling node (no outgoing links), forcing a random **teleport**.`;
         if (n === 20) return "Each page's area now reflects its empirical visit share; dashed circles mark exact PageRank.";
         if (d === 1 && n >= 500) return "Pages G and H form a spider trap linking only to each other; without teleportation, the surfer never escapes.";
-        if (n < M) return d === 0 ? "With d = 0, links are ignored and all pages converge towards uniform share." : "Empirical visit shares gradually approach PageRank, though random fluctuations cause the error to wander up and down.";
+        if (n < M) return d === 0 ? "With d = 0, links are ignored and all pages converge toward uniform share." : "Empirical visit shares gradually approach PageRank, though random fluctuations cause the error to wander up and down.";
         return `After **${comma(n)} steps**, total L1 error is still ${(100 * gap(n)).toFixed(1)}%. Reducing Monte Carlo error by 10× requires roughly 100× more steps.`;
       }
       const links = walk[i].link.reduce((a, v) => a + v, 0);
@@ -998,10 +998,10 @@
     }
     function say({ k, send, end }) {
       if (!k) return "Power iteration starts with uniform rank **0.1** on every page; circle area represents rank.";
-      if (send) return `Each page splits **${Math.round(100 * d)}%** of its rank equally across its outgoing links; the rest — plus all rank from dangling node F — enters the shared teleport pool.`;
+      if (send) return `Each page splits **${Math.round(100 * d)}%** of its rank equally across its outgoing links; the rest (plus all rank from dangling node F) enters the shared teleport pool.`;
       if (k === 1) return "Incoming rank forms the new vector, with teleportation shown as the orange rim. Summing absolute differences from the old ranks (dashed) gives the L1 **change**.";
       if (end) return run.steps > LAST ? `After ${LAST} iterations, the L1 change is still ${small(run.change[k])}; at d = ${d.toFixed(2)}, reaching 10⁻⁹ requires **${comma(run.steps)} iterations**.` : `After **${k} iterations**, the L1 change drops below 10⁻⁹ and we converge (against the worst-case bound log ε / log d = ${Math.ceil(Math.log(EPS) / Math.log(d))}).`;
-      return k < 9 ? "Each subsequent iteration applies the same update; page ranks quickly stabilise visually." : `Although the circles appear stationary, the log plot shows L1 error decaying steadily by a factor of roughly ${d.toFixed(2)} per iteration.`;
+      return k < 9 ? "Each subsequent iteration applies the same update; page ranks quickly stabilize visually." : `Although the circles appear stationary, the log plot shows L1 error decaying steadily by a factor of roughly ${d.toFixed(2)} per iteration.`;
     }
 
     let wait = 0;
@@ -1099,7 +1099,7 @@
     function say(f) {
       const at = (key) => step(+key.split("-")[0]), hits = [...lost].filter((key) => at(key) <= f.s), now = hits.filter((key) => at(key) === f.s), pages = andList([...new Set(now.map((key) => +key.split("-")[1]))].map((v) => `**${NAME[v]}**`));
       if (f.s < 0) return "Old ranks x sit at the top and new ranks y at the bottom. **Push** scatters each page's rank along outgoing links; **pull** gathers incoming contributions for each target page.";
-      if (threads === 1) return f.end ? "With one thread, no updates are lost. Push reads x sequentially and scatters writes across y; pull gathers from x and writes y sequentially." : "Push scatters one page's rank to its out-neighbours; pull sums all incoming contributions to one page.";
+      if (threads === 1) return f.end ? "With one thread, no updates are lost. Push reads x sequentially and scatters writes across y; pull gathers from x and writes y sequentially." : "Push scatters one page's rank to its out-neighbors; pull sums all incoming contributions to one page.";
       if (f.end) return `Push lost ${plural(hits.length, "update")} to races, leaving total rank at **${(1 - hits.reduce((a, key) => a + part(+key.split("-")[0]), 0)).toFixed(2)}**. Under pull, each entry of y has a single writer, guaranteeing race-free results without atomics.`;
       if (!now.length) return "In this step, push threads happen to target distinct entries of y; pull guarantees disjoint writes on every step.";
       const more = now.length > 1 ? "updates are" : "update is", who = threads === 2 ? "both threads" : "several threads";
@@ -1230,7 +1230,7 @@
         : `Under random ordering, **${rate}** of reads miss the cache.`;
       if (key === "bfs") return q === 0 ? "Reordering vertices by **breadth-first search** places linked pages at nearby IDs, clustering non-zeros near the diagonal."
         : q < STEPS ? "Consecutive rows now repeatedly read the same cache lines of x while they remain resident."
-        : `Miss rate drops to **${rate}**, with dense green clusters of hits where BFS assigned consecutive IDs to local neighbourhoods.`;
+        : `Miss rate drops to **${rate}**, with dense green clusters of hits where BFS assigned consecutive IDs to local neighborhoods.`;
       return q === 0 ? "Ordering by **in-degree** packs high-degree pages into the top rows."
         : q < STEPS ? "Each row's reads still scatter across x, because high in-degree alone does not cluster a page with its link sources."
         : `Miss rate is **${rate}** — barely better than random ordering.`;
@@ -1296,7 +1296,7 @@
 
   register("forward-push", (fig) => {
     const W = 872, H = 420, COLS = 12, ROWS = 5, N = COLS * ROWS, D = 0.85, CORE = 9.5, R = 62, QY = 345, BY = 404;
-    const ui = frame(fig, { title: "Localised PageRank via forward push", tabs: [["small", "Small web"], ["large", "Large web"]], tab: "small", onTab: (q) => open(q) });
+    const ui = frame(fig, { title: "Localized PageRank via forward push", tabs: [["small", "Small web"], ["large", "Large web"]], tab: "small", onTab: (q) => open(q) });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let tab = "small", seed = 27, eps = 0.02, frames, exact, soft = false;

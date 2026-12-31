@@ -1144,7 +1144,7 @@ def greedy_coins(coins, x):
       if (f.p === "choose") return few ? (n === 1 ? "The solver picks the empty cell with the fewest candidates. Here only **one** digit is possible, so the move is forced." : `Every empty cell now has at least **${n}** candidates, so the solver must branch.`) : `The solver picks the first empty cell in row-major order, where **${n === 1 ? "one digit is" : `${n} digits are`}** possible.`;
       if (f.p === "write") return `It places ${popcount(f.path[f.path.length - 1][2]) > 1 ? "the smallest candidate," : "the forced digit"} ${f.d}, eliminating it from the same row, column and box.`;
       if (f.p === "dead") return few ? "The red cell has **no valid candidates** left, proving an earlier choice was wrong. The solver backtracks and tries the next candidate." : `The red cell has **no valid candidates** left, so an earlier choice is already doomed. Scanning in fixed order only discovers this ${plural(f.dead.lost, "placement")} later.`;
-      if (f.p === "run") return "Colours encode the order in which cells were filled. Assignments that hit a dead end are undone by backtracking.";
+      if (f.p === "run") return "Colors encode the order in which cells were filled. Assignments that hit a dead end are undone by backtracking.";
       return few ? `Solved after **${comma(f.k)} placements**. Picking the first empty cell instead would have required ${other}.` : `Solved, but only after **${comma(f.k)} placements**. Picking the most constrained cell first would have needed just ${other}.`;
     }
 

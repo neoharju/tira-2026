@@ -47,7 +47,7 @@
       clearTimeout(timer);
       const { a } = data();
       board.draw([...names((i) => ({ k: `t${i}`, t: "text", x: W - X0, y: TOP + i * LANE + 9, s: "ready", a: "end", c: "is-tick" })), ...SORTS.flatMap((_, lane) => a.map((v, i) => bar(lane, i, v)))]);
-      ui.setCaption("Each lane represents one million 32-bit integers (120 bars sampled here), encoded by both height and colour. Playback is slowed 100× relative to the measured laptop timings.");
+      ui.setCaption("Each lane represents one million 32-bit integers (120 bars sampled here), encoded by both height and color. Playback is slowed 100× relative to the measured laptop timings.");
     }
     function race() {
       clearTimeout(timer);
@@ -188,10 +188,10 @@
       let order = Uint32Array.from({ length: N }, (_, i) => i);
       const at = (o) => { const x = new Float32Array(N); o.forEach((id, i) => { x[id] = (i + 0.5) / N; }); return x; };
       const look = [
-        "Each dot plots one key: its vertical height is its value and its horizontal position is its array index. Keys are split into four 4-bit digits, coloured here by the **least significant** digit.",
-        "We now colour keys by their **second digit**, which is still randomly distributed.",
+        "Each dot plots one key: its vertical height is its value and its horizontal position is its array index. Keys are split into four 4-bit digits, colored here by the **least significant** digit.",
+        "We now color keys by their **second digit**, which is still randomly distributed.",
         "Next we examine the **third digit**.",
-        "Finally, we colour by the **most significant digit**: every faint diagonal line already shares a single colour.",
+        "Finally, we color by the **most significant digit**: every faint diagonal line already shares a single color.",
       ];
       for (let p = 0; p < 4; p++) {
         const c = Uint8Array.from(key, (v) => digit(v, p)), x = at(order);
@@ -205,7 +205,7 @@
         order.forEach((id, i) => { delay[id] = i / N; });
         order = next;
         frames.push({ x: at(order), c, delay, bins, pass: p + 1, cap: [
-          "**Pass 1** groups keys stably by their lowest digit. The colour bands align cleanly, while the heights still look random because the low 4 bits barely constrain a key's magnitude.",
+          "**Pass 1** groups keys stably by their lowest digit. The color bands align cleanly, while the heights still look random because the low 4 bits barely constrain a key's magnitude.",
           "After **pass 2**, keys are ordered by their lowest 8 bits, though the global scatter still hides that local order.",
           "After **pass 3**, sixteen crisp diagonals emerge: within each top-digit value, the keys are already completely sorted.",
           "**Pass 4** concatenates the sixteen diagonals in order, finishing the sort without a single key-to-key comparison.",
@@ -242,7 +242,7 @@
           : depth === 1 ? "After **one partition**, keys below the pivot sit on the left (blue) and the rest on the right (orange); no key will ever cross this boundary again."
           : !blocks.length ? "All keys lie along the diagonal: partitioning did the coarse separation, and the **sorting network** finished every leaf block of at most 16 elements."
           : now ? "Subarrays of at most 16 elements now drop straight into the branchless sorting network (green) with no further recursion."
-          : "Each level splits every active block once more, tightening the staircase of subarrays towards the sorted diagonal.";
+          : "Each level splits every active block once more, tightening the staircase of subarrays toward the sorted diagonal.";
         frames.push({ x: at(order), c: c.slice(), boxes: boxes(), depth, sorted: now, open: blocks.length, cap });
       }
       return frames;
@@ -343,10 +343,10 @@
       first.push(N);
       const run = range(P, () => new Array(D).fill(0)), next = start.map((r) => [...r]), place = new Array(N).fill(-1);
       const snap = (o) => ({ counts: run.map((r) => [...r]), next: next.map((r) => [...r]), place: [...place], first, ...o });
-      frames = [snap({ phase: "in", cap: "We split the array across three threads. Each cell shows an element's digit, coloured by its owning thread." })];
+      frames = [snap({ phase: "in", cap: "We split the array across three threads. Each cell shows an element's digit, colored by its owning thread." })];
       for (let k = 0; k < EACH; k++) {
         for (let u = 0; u < P; u++) run[u][digits[u * EACH + k]]++;
-        frames.push(snap({ phase: "count", at: k, cap: "First, each thread **histograms** its slice in parallel. Because each thread writes to its own row, no synchronisation is required." }));
+        frames.push(snap({ phase: "count", at: k, cap: "First, each thread **histograms** its slice in parallel. Because each thread writes to its own row, no synchronization is required." }));
       }
       for (let b = 0; b < D; b++) frames.push(snap({ phase: "sum", at: b, cap: "Next, a **prefix sum** sweeps the table column by column from top to bottom, turning each count into that thread's exact output start offset." }));
       for (let k = 0; k < EACH; k++) {
@@ -568,7 +568,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
       if (at >= 4) for (let b = 0; b < BINS; b++) list.push({ k: `b${b}`, t: "area", x: X(M.first[b]), y: Y(b === BINS - 1 ? 1 : M.split[b]), w: X(M.first[b + 1]) - X(M.first[b]), h: Y(b ? M.split[b - 1] : 0) - Y(b === BINS - 1 ? 1 : M.split[b]), r: 2, c: "is-line" });
       for (let t = 1; t < threads; t++) if (at === 3) list.push({ k: `p${t}`, t: "line", x: X((N * t) / threads), y: BOX[1] - 6, x2: X((N * t) / threads), y2: BOX[1] + BOX[3] + 6, c: "is-cur" });
       const RH = Math.min(24, 112 / threads), LX = 86, LW = W - LX - 20, T = (u) => LX + (LW * u) / M.end;
-      list.push({ k: "tc", t: "text", x: LX, y: CY - 14, s: "modelled timeline", a: "start", c: "is-tick" }, { k: "axis", t: "line", x: LX, y: CY - 4, x2: LX, y2: CY + threads * RH, c: "is-axis" });
+      list.push({ k: "tc", t: "text", x: LX, y: CY - 14, s: "modeled timeline", a: "start", c: "is-tick" }, { k: "axis", t: "line", x: LX, y: CY - 4, x2: LX, y2: CY + threads * RH, c: "is-axis" });
       for (let t = 0; t < threads; t++) {
         const yy = CY + (t + 0.5) * RH;
         list.push({ k: `n${t}`, t: "text", x: LX - 10, y: yy, s: `thread ${t}`, a: "end", c: "", f: Math.min(12, RH - 2) });
@@ -595,7 +595,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
         "This skewed distribution clusters around two peaks. We want 16 roughly balanced buckets, but we do not know their boundaries in advance.",
         "To estimate the quantiles, we draw a random **sample** (white) small enough to sort cheaply.",
         `Taking every ${per === 1 ? "" : `${per}${per === 2 || per === 32 ? "nd" : "th"} `}element of the sorted sample yields 15 **splitters**, naturally packing closer together where keys are dense.`,
-        `${one ? "The thread classifies" : `All ${threads} threads classify`} every key into its bucket (shown by colour) via a branchless search over the implicit splitter tree.`,
+        `${one ? "The thread classifies" : `All ${threads} threads classify`} every key into its bucket (shown by color) via a branchless search over the implicit splitter tree.`,
         `Using per-thread histograms and a prefix sum (just as in parallel radix sort), ${one ? "the thread scatters" : "the threads scatter"} all keys into their buckets. No key crosses a bucket boundary thereafter.`,
         `Finally, ${one ? "the thread sorts each bucket independently" : "threads claim and sort buckets dynamically as they become free"}. ${ratio > 1.6 ? `Because the sample was small, the largest bucket is ${ratio.toFixed(1)}× the mean.` : M.idle > 0.12 ? `With only ${BINS} buckets, tail imbalance leaves some threads idle near the end.` : one ? "Bucket sizes vary only slightly." : "Bucket sizes stay well balanced, so all threads finish almost simultaneously."}`,
       ][at];
@@ -644,7 +644,7 @@ right -= 8 - std::popcount(unsigned(mask));`;
           if (slow && i < path.length - 1) snap({ champion: -1, moving: [cur, q], path, on: q, cap: lost ? `${show1(tree[q])} loses to ${show1(cur)} and remains in this node; ${show1(cur)} advances.` : `${show1(cur)} beats ${show1(other)} and advances; ${show1(other)} remains in this node.` });
         });
         champion = cur;
-        snap({ path, cap: !slow ? "Remaining elements follow the same ascent. A binary heap would need roughly 6 comparisons per element instead of 3, because sifting down compares both children at every level." : n ? "Once again, 3 comparisons suffice." : "Just 3 comparisons — one per level — determine the next winner, leaving every other node untouched." });
+        snap({ path, cap: !slow ? "Remaining elements follow the same ascent. A binary heap would need roughly 6 comparisons per element instead of 3, because sifting down compares both children at every level." : n ? "Once again, 3 comparisons suffice." : "Just 3 comparisons (one per level) determine the next winner, leaving every other node untouched." });
       }
     }
     function draw(f, _, instant) {

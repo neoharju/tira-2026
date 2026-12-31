@@ -89,7 +89,7 @@
         steps.push(step(f, { ms: 2600, say: `The next record needs ${need(p, len)} B; contiguous free space is only ${gap(p)} B, but adding the ${junk(p)} B of garbage makes enough room.` }));
         p = compact(copy(p));
         const s = f.page.slots[f.id], t = p.slots[f.id];
-        steps.push(step(f, { page: p, old: f.page, ms: 3200, say: `The page **compacts** live records toward the high end. ${s && s.off !== t.off ? `Slot ${f.id}'s record shifts from byte ${s.off} to ${t.off}, yet its slot index — and therefore its external RID — stays unchanged.` : "Byte offsets shift while every slot index stays invariant."}` }));
+        steps.push(step(f, { page: p, old: f.page, ms: 3200, say: `The page **compacts** live records toward the high end. ${s && s.off !== t.off ? `Slot ${f.id}'s record shifts from byte ${s.off} to ${t.off}, yet its slot index (and therefore its external RID) stays unchanged.` : "Byte offsets shift while every slot index stays invariant."}` }));
       }
       const old = free(p), [q, slot] = put(p, len, id);
       steps.push(step(f, { page: q, slot, next: { len: then, id: ++ids }, ms: 2000, say: old < 0 ? `The record is packed below existing payloads, appending a new entry (**slot ${slot}**) to the slot directory.` : `The record is packed below existing payloads and reuses the lowest free directory entry (**slot ${slot}**).` }));
@@ -318,11 +318,11 @@
     const start = shuffle([...[8, 5, 4, 3, 2, 2].flatMap((n, k) => Array(n).fill(k)), ...range(36, any)], rand), more = range(40, some);
     const step = (f, keys, say, rest) => ({ ...f, events: [...f.events, ...keys], key: null, least: false, say, ...rest });
     function film(few) {
-      const frames = [{ events: start, few, key: null, ms: 3000, say: "Each column is a 4-bit counter; ball colours show which key contributed each increment, though the sketch itself **stores only the heights**." }], last = () => frames[frames.length - 1];
+      const frames = [{ events: start, few, key: null, ms: 3000, say: "Each column is a 4-bit counter; ball colors show which key contributed each increment, though the sketch itself **stores only the heights**." }], last = () => frames[frames.length - 1];
       frames.push(step(last(), [1], "Incrementing key B: four independent hash functions pick one counter per row and increment **all four** by 1.", { key: 1, ms: 2600 }));
       const s = count(last().events, few), n = columns[1].map((c, r) => s.rows[r][c].length);
       frames.push({ ...last(), least: true, ms: 3200, say: `Querying B: its four counters read ${n.slice(0, 3).join(", ")} and ${n[3]}. Because hash collisions only inflate counts, the **minimum** is the tightest upper bound.` });
-      frames.push(step(last(), [HALVE], "Periodic **ageing** (halving every counter) decays stale history so recently popular keys outweigh formerly hot ones.", { ms: 2600 }));
+      frames.push(step(last(), [HALVE], "Periodic **aging** (halving every counter) decays stale history so recently popular keys outweigh formerly hot ones.", { ms: 2600 }));
       frames.push(step(last(), more, "After 40 more arrivals, hash collisions accumulate across rows, inflating most of the six estimates.", { ms: 3200 }));
       return frames;
     }
@@ -901,7 +901,7 @@
       let t = [Array(SLOTS).fill(null), Array(SLOTS).fill(null)];
       const homeOf = (q) => [q[0], +q.slice(1)], add = (list) => list.split(" ").map(homeOf).forEach(([k, h]) => t.forEach((q, r) => insert(q, k, h, r === 1)));
       add("A2 B2 C3 D2 E4 F7 G3 H8");
-      const out = [{ t: copy(t), ms: 4200, say: "Both tables hold the same eight keys; each arc links a key's home slot to its actual slot, labelled with its probe distance." }];
+      const out = [{ t: copy(t), ms: 4200, say: "Both tables hold the same eight keys; each arc links a key's home slot to its actual slot, labeled with its probe distance." }];
       const go = (k, h) => { const s = put(t, k, h); out.push(...s); t = copy(s[1].t); };
       go("I", 2);
       const before = copy(t);
@@ -1118,7 +1118,7 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
     const RUN = 4.5, runs = {};
     let clouds = [];
 
-    const ui = frame(fig, { title: "Bucketised cuckoo hashing" });
+    const ui = frame(fig, { title: "Bucketized cuckoo hashing" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let T = null;
@@ -1175,7 +1175,7 @@ g = (g + step) & (groups() - 1);  // the step is 1, then 2, 3 and so on`;
       ui.setCaption(f.say);
     }
 
-    const tables = (seed) => ({ race: seed, ms: 7000, say: "Four 4,096-slot tables ingest the same keys until the first insertion fails (colour = kicks, blue = 0 to yellow = hundreds). Wider buckets push maximum load factor **dramatically higher**." });
+    const tables = (seed) => ({ race: seed, ms: 7000, say: "Four 4,096-slot tables ingest the same keys until the first insertion fails (color = kicks, blue = 0 to yellow = hundreds). Wider buckets push maximum load factor **dramatically higher**." });
     // The film begins with the keys that find a free slot at once, and ends when an insert fails, or when all of the keys are in the table.
     function film(per) {
       const s = fresh(per), kicked = { 1: 8, 2: 9, 4: 14 }[per], out = [];

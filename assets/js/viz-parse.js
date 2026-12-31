@@ -25,7 +25,7 @@
     const SPEED = null;
     const MODEL = { disk: 3, first: (4.3 * 3) / 42, one: (4.3 * 3) / 8.05, eight: 8 * ((4.3 * 3) / 8.05) };
     const T = 40, Q = 8, W = 780, H = 404, CY = 118, SX = 92, SW = 16.8, SY = [286, 346], SH = 34;
-    const KIND = { first: { name: "getline and stod", cores: 1, ins: 42 }, one: { name: "vectorised, 1 thread", cores: 1, ins: 8 }, eight: { name: "vectorised, 8 threads", cores: 8, ins: 8 } };
+    const KIND = { first: { name: "getline and stod", cores: 1, ins: 42 }, one: { name: "vectorized, 1 thread", cores: 1, ins: 8 }, eight: { name: "vectorized, 8 threads", cores: 8, ins: 8 } };
     let kind = "first", film;
     const ui = frame(fig, { title: "Disk throughput vs parser speed" });
     const board = new Board(ui, W, H, { min: 620 });
@@ -82,7 +82,7 @@
       const full = film.findIndex((q) => q.queue.length >= Q), late = full >= 0 && t >= full;
       return t === 0 ? `The disk streams blocks of input that the parser converts into columns.${SPEED ? "" : " This is a model: the disk delivers 3 GB/s, and each core executes 3 instructions per cycle."}`
         : kind === "first" ? (late ? "The queue is full, so the **disk must stall** until the parser drains a block. From here on, I/O sits idle most of the time." : "The parser can't keep pace with the disk, so unread blocks steadily accumulate in the queue.")
-        : kind === "one" ? (late ? `This parser is ${(speed.one / speed.first).toFixed(1)}× faster than the baseline, yet the disk **still stalls**, albeit far less often.` : "The vectorised parser needs far fewer instructions per byte. The queue still fills, though much more slowly.")
+        : kind === "one" ? (late ? `This parser is ${(speed.one / speed.first).toFixed(1)}× faster than the baseline, yet the disk **still stalls**, albeit far less often.` : "The vectorized parser needs far fewer instructions per byte. The queue still fills, though much more slowly.")
         : "With 8 threads, the **parser waits on the disk**. The queue stays empty because a core is always free when a block arrives — in fact, most cores sit idle.";
     }
     film = simulate();
@@ -575,7 +575,7 @@
       const w = d.w.toLocaleString("en-US");
       ui.setCaption(d.slow ? "The first 19 digits place the value only within the orange interval, which straddles the midpoint between two doubles. The **slow fallback** must inspect all digits."
         : d.quick ? (d.q ? `Both ${w} and ${ten(Math.abs(d.q))} are exact in \`double\`, so a single ${d.q < 0 ? "division" : "multiplication"} rounds **once** and yields the nearest \`double\`.` : "This integer is already exact as a `double`, so no rounding is needed.")
-        : d.tie ? "The value falls **exactly on the midpoint** between two adjacent doubles. IEEE 754 round-to-nearest-even breaks the tie towards the even significand."
+        : d.tie ? "The value falls **exactly on the midpoint** between two adjacent doubles. IEEE 754 round-to-nearest-even breaks the tie toward the even significand."
         : d.r.twice ? "All 9 guard bits are 1, so truncated lower bits of 5^q could tip the rounding. A **second multiplication** by the next 64 bits resolves the ambiguity."
         : d.r.drop ? `At least one of the 9 guard bits is 0, so **one multiplication** suffices. In the subnormal range this small, the \`double\` retains only ${keep} bits of precision.`
         : d.cut ? "At least one of the 9 guard bits is 0, so **one multiplication** suffices. Digits beyond the first 19 cannot affect the result because w and w + 1 round to the same `double`."
@@ -634,9 +634,9 @@
       const mb = (bits * 1e6) / 8e6, lost = w.lost, some = lost.length === 1 ? `value ${lost[0]}` : `values ${lost.slice(0, -1).join(", ")} and ${lost[lost.length - 1]}`;
       return [
         bits === 32 ? "At 32 bits per value, the integers are uncompressed and save no space." : `Eight ${bits === 1 ? "1-bit" : `${bits}-bit`} values occupy exactly ${bits === 1 ? "1 byte" : `${bits} bytes`}, leaving the next group byte-aligned. A million-value column shrinks from 4 MB to ${mb < 1 ? `${comma(mb * 1000)} KB` : `${+mb.toFixed(2)} MB`}.`,
-        lost.length ? `The **shuffle** loads each lane with the four bytes where its value begins. At ${bits} bits, this falls short for ${some}: the crossed-out bits spill into a fifth byte.` : bits === 32 ? "The **shuffle** places each value's four bytes directly into its lane." : "The **shuffle** loads each lane with the four bytes where its value starts, along with neighbouring bits.",
+        lost.length ? `The **shuffle** loads each lane with the four bytes where its value begins. At ${bits} bits, this falls short for ${some}: the crossed-out bits spill into a fifth byte.` : bits === 32 ? "The **shuffle** places each value's four bytes directly into its lane." : "The **shuffle** loads each lane with the four bytes where its value starts, along with neighboring bits.",
         w.lanes.every((lane) => !lane.shift) ? "Every value starts on a byte boundary, so no per-lane **shift** is required." : "Each lane **shifts** right by its own bit offset to align its value at bit 0. (Because bit 0 is drawn on the left in memory order, a logical right shift moves bits leftward.)",
-        bits === 32 ? "Each value fills its entire 32-bit lane, so the **mask** leaves all bits intact." : `A bitwise AND with a **${bits}-bit mask** strips away all neighbouring bits.`,
+        bits === 32 ? "Each value fills its entire 32-bit lane, so the **mask** leaves all bits intact." : `A bitwise AND with a **${bits}-bit mask** strips away all neighboring bits.`,
         lost.length ? `${lost.length === 1 ? "One value is" : `${["", "", "Two", "Three", "Four", "Five", "Six"][lost.length] || lost.length} values are`} **corrupted** because their top bits lay in a fifth byte. Widths of 27, 29, 30 and 31 bits require 64-bit lanes (two registers per eight values).`
           : ref ? "Finally, a single vector addition adds the **frame-of-reference** base across all eight lanes." : "With a base **reference** of 0, the unpacked values are already complete.",
       ][step];
@@ -778,7 +778,7 @@
         let match = length(token & 15);
         if (match < 0) return stop("i == in.size()", "The block ends mid-length.");
         match += 4; seq.match = match;
-        if (!distance) return stop("distance == 0", "A match offset of 0 would read uninitialised memory at the current output position.");
+        if (!distance) return stop("distance == 0", "A match offset of 0 would read uninitialized memory at the current output position.");
         if (distance > o) return stop("distance > o", `The match reaches ${distance} bytes back, but only ${o} bytes have been written — reading before the output buffer.`);
         if (match > room - o) return stop("match > out.size() - o", `The ${match}-byte match exceeds the ${room - o} bytes remaining in the output buffer.`);
         const end = o + match;
@@ -934,7 +934,7 @@
         0: mode === "right" ? "Four threads parse this CSV table in parallel. We split the input into four raw byte chunks without inspecting their contents (⏎ marks a newline)." : "The naive approach: each thread scans forward to the next newline and assumes a new record starts there.",
         1: "In **pass 1**, all threads scan their chunks in parallel. Because a thread doesn't yet know whether its chunk begins inside quotes, it counts delimiters for **both** entry states.",
         2: `Chunk 0 obviously starts outside quotes, selecting its first count. Because it contains an ${w.parts[0].q % 2 ? "odd" : "even"} number of quotes, chunk 1 must start **${w.parts[1].state ? "inside" : "outside"}** quotes.`,
-        6: text === START ? "In **pass 2**, every thread knows the index of its first field. Field f maps directly to row f / 3 and column f mod 3, so all threads write independently with no synchronisation." : "A single missing quote corrupts the entry state of every subsequent chunk. At EOF the parser is still inside quotes, so it returns false.",
+        6: text === START ? "In **pass 2**, every thread knows the index of its first field. Field f maps directly to row f / 3 and column f mod 3, so all threads write independently with no synchronization." : "A single missing quote corrupts the entry state of every subsequent chunk. At EOF the parser is still inside quotes, so it returns false.",
         11: "Each thread advances past the next newline — but some newlines lie **inside quoted fields**.",
         12: bad ? `${bad === 1 ? "One row is" : `${bad} rows are`} **corrupted**: a thread starting mid-field misinterprets the remainder of a quoted string as a new record.` : "Here every thread happened to land on an unquoted newline, producing a valid table. Shift the chunk boundaries to see how fragile that **luck** is.",
       }[step] || "A quick sequential scan propagates the quote parity across chunks, resolving each chunk's entry state and starting field index.";

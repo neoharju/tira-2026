@@ -90,7 +90,7 @@
     }
     const WORDS = {
       1: "A single warp executes arithmetic for 8 cycles before stalling 64 cycles on a load; in the meantime, the arithmetic units sit **completely idle**.",
-      2: "While the first warp stalls on memory, a second warp issues arithmetic instructions, **doubling** utilisation.",
+      2: "While the first warp stalls on memory, a second warp issues arithmetic instructions, **doubling** utilization.",
       4: "Four warps take turns on the arithmetic units, though an idle gap remains before the first load returns.",
       8: "Eight warps fill **nearly the entire latency gap**; just one more warp would saturate the units.",
     };
@@ -120,7 +120,7 @@
       L.push({ k: "me", t: "dot", x: A.X(n), y: A.Y(busyShare(n, load)), r: 9, c: "is-cur is-f is-grab", g: 0.5, z: 1, say: `${n} warps` }, { k: "me-t", t: "text", x: A.X(n) + (n > 13 ? -14 : 14), y: A.Y(busyShare(n, load)) + 20, s: fixed(busyShare(n, load), 2), a: n > 13 ? "end" : "start", f: 15, c: "is-num" });
       board.draw(L, instant);
       ui.setCaption(words({ n, load }));
-      show([["warps", n], ["load latency", `${load} cycles`], ["utilisation", fixed(busyShare(n, load), 2)]]);
+      show([["warps", n], ["load latency", `${load} cycles`], ["utilization", fixed(busyShare(n, load), 2)]]);
     }
     board.drag((k, x, yy, phase) => { const box = small ? [34, 300] : [70, 600], v = clamp(Math.round(1 + (15 * (x - box[0])) / box[1]), 1, 16); if (phase !== "end" && v !== n) { n = v; own = true; warps.set(n); drawAll(); } });
 
@@ -229,7 +229,7 @@
       const blocks = Math.ceil(n / size), threads = blocks * size, free = threads - n;
       if (t === 0) return "The host steps through its program line by line; the output vector `c` still holds only zeros.";
       if (t <= 3) return "These calls merely enqueue operations **into the stream**. The host returns immediately and moves straight to the next line.";
-      if (!sync && t >= 5 && t < 7) return "Without `sync`, the host prints `c` straight away. The GPU hasn't even run the addition yet, so **we read stale zeros**.";
+      if (!sync && t >= 5 && t < 7) return "Without `sync`, the host prints `c` immediately. The GPU hasn't even run the addition yet, so **we read stale zeros**.";
       if (t < 5) return sync ? "The host reaches `sync` and **blocks**, because the GPU is still executing the first copy." : "The host moves on to print `c`, even though the GPU is still busy with the first copy.";
       if (t < 7) return "The GPU drains operations from the stream in order; every element must cross the **narrow PCIe link** between host and device memory.";
       if (t < 10) return `The kernel launches ${plural(threads, "thread")} across ${plural(blocks, "block")}, adding all elements **in parallel**.${free ? ` The trailing ${free === 1 ? "thread has" : `${free} threads have`} no element and ${free === 1 ? "exits" : "exit"} immediately.` : ""}`;
@@ -636,7 +636,7 @@
     }
     function told({ i, own }) {
       const rows = branchRows(values), kind = i < 0 ? "" : rows[i].kind, neg = values.filter((x) => x < 0).length, lost = Math.round(100 * (1 - rows.reduce((a, r) => a + r.on.filter(Boolean).length, 0) / (rows.length * LANES)));
-      if (own) return neg && neg < LANES ? `The warp must serialise **both branches**, wasting ${lost} % of its lane steps.${neg === 1 ? " Five steps execute solely for a single lane." : neg === LANES - 1 ? " Three steps execute solely for a single lane." : ""}` : "All lanes follow the same branch; the warp **skips the other path** completely, wasting zero lane steps.";
+      if (own) return neg && neg < LANES ? `The warp must serialize **both branches**, wasting ${lost} % of its lane steps.${neg === 1 ? " Five steps execute solely for a single lane." : neg === LANES - 1 ? " Three steps execute solely for a single lane." : ""}` : "All lanes follow the same branch; the warp **skips the other path** completely, wasting zero lane steps.";
       return i < 0 ? "Each column represents a lane holding its own value (a 16-lane warp suffices here; hardware warps have 32 lanes)."
         : kind === "compare" ? "All lanes evaluate `x >= 0` simultaneously."
         : kind === "sqrt" ? "First, the warp executes the `sqrt` branch (3 steps in this model), while lanes with negative inputs are **masked off**."
@@ -671,7 +671,7 @@
     }
     function told2(f) {
       const steps = (list) => branchRows(list.slice(0, 16)).length + branchRows(list.slice(16)).length;
-      return f.b < -1 ? (f.a < 0 ? "Here 32 inputs are split across two warps: non-negative values in blue, negative values in green." : "Both warps hold a mix of signs, forcing **both warps** to serialise both branches.")
+      return f.b < -1 ? (f.a < 0 ? "Here 32 inputs are split across two warps: non-negative values in blue, negative values in green." : "Both warps hold a mix of signs, forcing **both warps** to serialize both branches.")
         : f.b < 0 ? "Now we **partition the same values by sign**: warp 0 holds all non-negative inputs, and warp 1 holds all negative inputs."
         : f.b < 6 ? "Each warp now takes a single uniform path."
         : `Divergence vanishes: the two warps complete in **${steps(sorted)} steps** combined, down from ${steps(mixed)} for the unsorted input.`;
@@ -953,7 +953,7 @@ void main() {
       show([...(small ? [["pixels", data ? `${comma(data.w)} \u00d7 ${comma(data.h)}` : "\u2013"]] : [["active lanes (this warp)", L ? fixed(L.share, 2) : "\u2013"]]), [small ? "active lanes" : "whole-image efficiency", share != null && !trip ? fixed(share, 2) : "\u2013"], ...(data && !small ? [["pixels", `${comma(data.w)} \u00d7 ${comma(data.h)}`]] : [])]);
       const text = trip ? (wish ? "Your GPU computes every pixel of this flight in real time. Brighter pixels indicate lanes spending more time stalled." : "Your GPU computes every pixel of this flight in real time. Black points lie inside the Mandelbrot set and hit the 2,000-iteration cap.")
         : !data ? "Computing iteration counts across the image\u2026" : wish ? "Brighter pixels spent longer **stalled** waiting for the slowest lane in their warp; dark pixels kept busy throughout."
-        : where === "far" ? "Well outside the set, neighbouring pixels escape in nearly identical iteration counts, keeping almost every lane **active to the end**."
+        : where === "far" ? "Well outside the set, neighboring pixels escape in nearly identical iteration counts, keeping almost every lane **active to the end**."
         : where === "all" ? "Interior pixels all hit 2,000 iterations and distant exterior pixels escape immediately; lanes **only diverge along the fractal boundary**."
         : share == null ? "Each lane computes one pixel, and the warp cannot retire until its slowest pixel finishes."
         : !dev && where ? `Each lane computes one pixel, and the warp cannot retire until its slowest pixel finishes. Here, **only ${fixed(share, 2)} of all lane steps** perform useful work. (The chapter renders a higher-resolution image.)`
@@ -1069,7 +1069,7 @@ void main() {
     });
     const T = tools(ui);
     T.toggle("Warp tile", [["32", "32 \u00d7 1"], ["16", "16 \u00d7 2"], ["8", "8 \u00d7 4"]], shape, (v) => { shape = v; if (data && !job) count(); if (!dev && data) sketch(); words(); wake(); });
-    T.toggle("Colouring", [["0", "Iterations"], ["1", "Idle wait"]], "0", (v) => { wish = Number(v); words(); if (!dev) { mode = wish; if (data) sketch(); } wake(); });
+    T.toggle("Coloring", [["0", "Iterations"], ["1", "Idle wait"]], "0", (v) => { wish = Number(v); words(); if (!dev) { mode = wish; if (data) sketch(); } wake(); });
     region = T.toggle("Region", [["border", "Fractal boundary"], ["far", "Exterior"], ["all", "Full set"]], "border", (key) => fly(key));
 
     const fit = () => { const w = Math.max(2, Math.round(own.clientWidth * Math.min(2, devicePixelRatio || 1))), t = Math.round((w * H) / W); if (canvas.width !== w || canvas.height !== t) { canvas.width = w; canvas.height = t; } inks(); wake(); };
@@ -1182,8 +1182,8 @@ void main() {
       if (f.own) return k === 1 ? "Checking for finished lanes after every single step eliminates idle waiting, but warps frequently fetch one pixel at a time — increasing **total instructions**." : k >= 32 ? `Checking only every ${k} steps introduces longer stalls, so the warp needs more steps, though **more lanes refill together** per atomic fetch.` : `Refilling every ${k} steps completes in **${comma(two.end)} warp steps**, down from ${comma(one.end)} under static assignment.`;
       if (!f.t) return "A 16-lane warp processes 96 consecutive pixels along the Mandelbrot boundary. Each bar's length equals that pixel's iteration count.";
       if (now < two.end) return "Under static assignment (left), finished lanes sit idle until the slowest pixel completes. With dynamic refilling (right), idle lanes **claim the next pixel** from an atomic counter.";
-      if (f.t < PARTS) return k === 1 ? "The dynamic version **has finished**. Because lanes check for new work on every step, they only idle during the final drain." : `The dynamic version **has finished**. Small grey gaps still appear because lanes only check for new work every ${k} steps.`;
-      return `Dynamic refilling cuts total runtime from ${comma(one.end)} down to **${comma(two.end)} warp steps**, lifting lane utilisation from ${Math.round(100 * shareOf(one))} % to ${Math.round(100 * shareOf(two))} %.`;
+      if (f.t < PARTS) return k === 1 ? "The dynamic version **has finished**. Because lanes check for new work on every step, they only idle during the final drain." : `The dynamic version **has finished**. Small gray gaps still appear because lanes only check for new work every ${k} steps.`;
+      return `Dynamic refilling cuts total runtime from ${comma(one.end)} down to **${comma(two.end)} warp steps**, lifting lane utilization from ${Math.round(100 * shareOf(one))} % to ${Math.round(100 * shareOf(two))} %.`;
     };
     const make = (mine) => range(PARTS + 1, (t) => ({ t, own: mine, still: mine && t === PARTS, hold: t ? (t === PARTS ? 4 : 1) : 8 }));
     player = film(fig, make(false), 420, draw, words);
@@ -1359,14 +1359,14 @@ void main() {
     }
     function words({ late: l, by: b, barrier: on, s }) {
       const R = plan(l, b, on), fast = 1 - l, reader = l ? 7 : 15, place = l ? 8 : 0, steps = plural(b, "step"), waits = on && [0, 1].some((w) => s > R.write[w] && s < R.read[w]);
-      if (s < 0) return b ? (on ? `Warp ${l} starts ${steps} late again, but this time a **barrier** separates the writes from the reads.` : `Now warp ${l} starts ${steps} late — an interleaving that can **always occur**, since the hardware schedules warps independently.`) : "Each thread writes t \u00b7 t into its slot in `copy`, then reads its right neighbour's slot. Grey entries show stale shared-memory contents.";
+      if (s < 0) return b ? (on ? `Warp ${l} starts ${steps} late again, but this time a **barrier** separates the writes from the reads.` : `Now warp ${l} starts ${steps} late — an interleaving that can **always occur**, since the hardware schedules warps independently.`) : "Each thread writes t \u00b7 t into its slot in `copy`, then reads its right neighbor's slot. Gray entries show stale shared-memory contents.";
       if (s >= R.end - 1) {
         if (R.wrong.length && R.read[fast] !== s) return `**One element is corrupted**, because thread ${reader} read \`copy[${place}]\` before warp ${l} wrote it. Such data races are notoriously elusive: when warps advance in lockstep, the bug stays silent.`;
         if (!R.wrong.length) return on && b ? `Every value is **correct**. Warp ${fast} stalled for ${steps} at the barrier, guaranteeing that no thread reads before the corresponding write completes.` : on ? "Both warps reach the barrier simultaneously; neither stalls, and every output value is correct." : "All values happen to be correct because both warps progressed at the same pace — purely **by coincidence**, with nothing in the code enforcing the ordering.";
       }
       if (waits) return `Warp ${fast} stalls **at the barrier** until warp ${l} also finishes writing.`;
       if (s === R.read[fast] && R.wrong.length) return `Thread ${reader} reads \`copy[${place}]\` before thread ${place} writes it, picking up the **stale value ${OLD[place]}** instead of ${place * place}.`;
-      return s === 0 ? (b ? `Warp ${fast} writes its elements while warp ${l} **has not yet started**.` : "All threads write their elements in the same step.") : s === R.write[l] ? `Warp ${l} now writes its elements into shared memory.` : "The threads read their right neighbours' values from shared memory.";
+      return s === 0 ? (b ? `Warp ${fast} writes its elements while warp ${l} **has not yet started**.` : "All threads write their elements in the same step.") : s === R.write[l] ? `Warp ${l} now writes its elements into shared memory.` : "The threads read their right neighbors' values from shared memory.";
     }
     const run = (l, b, on) => { const { end } = plan(l, b, on); return range(end + 1, (i) => ({ late: l, by: b, barrier: on, s: i - 1, hold: i === 0 ? 1.7 : i === end ? 2.6 : 1.25 })); };
     player = film(fig, [...run(1, 0, false), ...run(1, 2, false), ...run(1, 2, true)], 1500, draw, words);
@@ -1425,14 +1425,14 @@ void main() {
 
       board.draw(L, instant);
       const share = [(groups * R.work) / R.slow, (groups * R.work) / R.fast];
-      show([["total time", `${us(R.slow)} \u2192 ${us(R.fast)}`], [small ? "compute share" : "GPU compute utilisation", `${pc(share[0])} \u2192 ${pc(share[1])}`]]);
+      show([["total time", `${us(R.slow)} \u2192 ${us(R.fast)}`], [small ? "compute share" : "GPU compute utilization", `${pc(share[0])} \u2192 ${pc(share[1])}`]]);
       ui.setCaption(words(f));
     }
     function words(f) {
       const R = launches(groups, values), now = (R.slow * f.t) / PARTS, each = comma(values);
-      if (f.own) return R.slow / R.fast < 1.12 ? `With ${each} values per group, both schedules take **nearly identical time**: each kernel does enough work to amortise launch overhead.` : R.work + START > LAUNCH ? "Here each kernel outlasts host submission, so the GPU no longer starves waiting for the host — yet every separate kernel still pays a **startup penalty**." : `Across ${groups} groups of ${each} values, a single fused kernel finishes in **${us(R.fast)}**, compared with ${us(R.slow)} for separate launches.`;
+      if (f.own) return R.slow / R.fast < 1.12 ? `With ${each} values per group, both schedules take **nearly identical time**: each kernel does enough work to amortize launch overhead.` : R.work + START > LAUNCH ? "Here each kernel outlasts host submission, so the GPU no longer starves waiting for the host — yet every separate kernel still pays a **startup penalty**." : `Across ${groups} groups of ${each} values, a single fused kernel finishes in **${us(R.fast)}**, compared with ${us(R.slow)} for separate launches.`;
       if (!f.t) return `We have ${groups} groups of ${each} values each. The top schedule launches one kernel per group; the bottom schedule fuses all groups into a **single kernel**.`;
-      if (now < R.fast) return "Grey segments represent host launch overhead and GPU startup latency; only the **coloured segments** execute useful work on the data.";
+      if (now < R.fast) return "Gray segments represent host launch overhead and GPU startup latency; only the **colored segments** execute useful work on the data.";
       if (f.t < PARTS) return `The fused kernel has already finished, performing the exact same arithmetic as ${groups} separate kernels while paying for **one launch and one startup**.`;
       return `Launching ${groups} separate kernels takes **${us(R.slow)}** instead of ${us(R.fast)}, leaving the GPU repeatedly starved waiting on the host.`;
     }
@@ -1662,15 +1662,15 @@ void main() {
     const told = {
       one: ({ s }) => ["Eight lanes contend for a spinlock protecting one counter. Pre-Volta warps share a **single program counter**, keeping all lanes locked to the same instruction.", "All lanes execute `locked.exchange(1)`; lane 3 wins and receives 0, while the other seven receive 1.",
         "Lane 3 exits the spin loop, but must **stall at the reconvergence point** until every lane in the warp leaves the loop."][s] || (s < 9 ? "The other seven lanes spin indefinitely. Because the warp's program counter never advances past the loop, the lock **is never released**." : "The seven spinning lanes wait for lane 3 to unlock, while lane 3 waits for them to exit the loop — permanent **intra-warp deadlock**."),
-      many: ({ s }) => (s === 25 ? "All eight lanes finish and the counter reaches 8, though throughput is **severely serialised**: at any instant, only one lane performs useful work."
-        : ["From Volta onwards, Independent Thread Scheduling gives each lane its own program counter, allowing lanes within a warp to **make progress at different lines**.", "Again, lane 3 acquires the lock while the remaining seven lanes stay in the spin loop.",
+      many: ({ s }) => (s === 25 ? "All eight lanes finish and the counter reaches 8, though throughput is **severely serialized**: at any instant, only one lane performs useful work."
+        : ["From Volta onward, Independent Thread Scheduling gives each lane its own program counter, allowing lanes within a warp to **make progress at different lines**.", "Again, lane 3 acquires the lock while the remaining seven lanes stay in the spin loop.",
           "The hardware scheduler **interleaves execution**, pausing the spinning lanes so that lane 3 can increment the counter.", "Lane 3 then releases the lock.", "The spinning lanes resume; with the lock now free, lane 0 acquires it next."][s]
         || "One by one, each remaining lane acquires the lock, increments the counter, and releases it."),
       blocks: ({ s, blocks: n, places: p }) => {
         const m = Math.min(n, p), rest = n - m;
         return !s ? `${n} blocks attempt a global barrier: one thread per block atomically increments \`arrived\`, then spins until it reaches ${n}.`
           : s <= m ? "Resident blocks occupy the SM's block slots, increment the counter, and spin waiting for the rest."
-          : !rest ? `All ${n} blocks fit concurrently and **can synchronise**. On our GPU, this succeeds up to 480 blocks — the full chip capacity.`
+          : !rest ? `All ${n} blocks fit concurrently and **can synchronize**. On our GPU, this succeeds up to 480 blocks — the full chip capacity.`
           : s === m + 1 ? `${rest === 1 ? `Block ${m} **cannot be scheduled** yet — it` : `${rest} blocks **cannot be scheduled** yet — they`} must wait for a resident block to retire and free a slot.`
           : "Resident blocks spin waiting for unscheduled blocks, while unscheduled blocks wait for resident blocks to finish — classic **grid-level deadlock** (triggered at **481 blocks** on our GPU).";
       },

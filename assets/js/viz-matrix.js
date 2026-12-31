@@ -264,7 +264,7 @@
       if (f.k === "load") return "Instead, the block stages 16 columns of a and 16 rows of b at a time into **shared memory**.";
       if (f.k === "add") return `After a barrier, 16 products are accumulated into ${T === 1 ? "the sum" : "every sum in the tile"}; the next strips can then overwrite shared memory.`;
       if (f.n < STEPS * (N / T) ** 2) return `Remaining tiles of c reuse the same rows and columns: each row of a is reloaded for **${T === 1 ? "every sum" : "every tile"}** across the row.`;
-      return `Overall, every element of a and b is loaded **${times()}**${T === 1 ? " — once per output element." : ". Larger tiles amortise memory traffic over more arithmetic."}`;
+      return `Overall, every element of a and b is loaded **${times()}**${T === 1 ? " — once per output element." : ". Larger tiles amortize memory traffic over more arithmetic."}`;
     };
     player = film(fig, make(), 620, draw, words);
     tools(ui).toggle("Tile size", SIZES.map((t) => [t, `${t} × ${t}`]), T, (t) => { T = t; replay(player, make()); });
@@ -389,7 +389,7 @@
         { l: 5, all: true, hold: 4, cap: "The layout is completely regular: from any lane index, we can compute its exact coordinates directly." }];
       const ones = (a, b, more) => ({ a, b, scan: 0, ...more });
       return [ones([2, 3], [5, 4], { hold: 5 }), ones([2, 3], [3, 4], { hold: 5 }), ones([2, 3], [3, 4], { scan: 1, hold: 5, cap: "There are 128 · 64 possible pairs of positions; we sweep through **all of them** systematically." }),
-        ones([2, 3], [3, 4], { scan: 2, hold: 4, cap: "Each position in a pairs with exactly 8 positions in b — **one row** — revealing the exact register-to-coordinate mapping." })];
+        ones([2, 3], [3, 4], { scan: 2, hold: 4, cap: "Each position in a pairs with exactly 8 positions in b (**one row**), revealing the exact register-to-coordinate mapping." })];
     }
 
     function draw(f, instant) {
@@ -507,7 +507,7 @@
     const make = () => [
       { k: "start", hold: 4, cap: `**Shared memory** holds four 8 × 8 tiles of ${turn ? "b" : "a"}, all to be loaded by a single \`ldmatrix\` instruction.` },
       { k: "ask", hold: 4.4, cap: "Each lane supplies the **address of one row**: lane 0 passes row 0, lane 1 passes row 1, and so on." },
-      { k: "tone", hold: 5, cap: turn ? "Colours show the owning lane for each element. In b, a lane's two elements sit **vertically** rather than side by side." : "A lane doesn't receive the row whose address it passed: row 0 belongs to **lanes 0–3**, row 1 to lanes 4–7, and so on." },
+      { k: "tone", hold: 5, cap: turn ? "Colors show the owning lane for each element. In b, a lane's two elements sit **vertically** rather than side by side." : "A lane doesn't receive the row whose address it passed: row 0 belongs to **lanes 0–3**, row 1 to lanes 4–7, and so on." },
       { k: "fly", hold: 4.6, cap: turn ? "Enabling the **transpose** variant rotates each 8 × 8 tile in flight, packing each lane's vertical pair into a single register." : "The hardware slices each row into **four pairs** and routes them to the target lanes; piece p always lands in register p across the warp." },
       { k: "lane", l: 5, hold: 5.4 },
       { k: "all", hold: 5, paper: true, cap: turn ? "Each register now holds the operands of b for **one matrix instruction**, already in the exact layout the hardware expects." : "Registers 0 and 1 now hold the operands of a for **one matrix instruction**, while registers 2 and 3 are staged for the next." }];
@@ -682,7 +682,7 @@
     const MANY = [
       { s: 0, hold: 6, cap: "1,000 samples drawn from a narrow normal distribution: most fall **below 0.002**, the smallest positive value in E4M3." },
       { s: 0, round: true, hold: 6, cap: "**Most values underflow to 0** in E4M3, destroying the matrix before multiplication even begins." },
-      { s: 10, hold: 5, cap: "Scaling all entries by a shared power of two — here **2¹⁰** — shifts the distribution into the middle of E4M3's representable range." },
+      { s: 10, hold: 5, cap: "Scaling all entries by a shared power of two (here **2¹⁰**) shifts the distribution into the middle of E4M3's representable range." },
       { s: 10, round: true, hold: 6, cap: "Every sample now lands near a representable grid point; after the matrix product, we simply divide out the 1,024 scale factor." }];
     const make = () => (view === "one" ? ONE : MANY);
 
@@ -775,7 +775,7 @@
       text("mul", small ? 8 : 14, 14, f.s ? `1,000 numbers, scaled by ${comma(2 ** f.s)}` : "1,000 numbers", { a: "start", c: "is-strong", f: small ? 13.5 : 15 }); text("mr", W - (small ? 8 : 14), 14, f.round ? "rounded" : "unrounded", { a: "end", f: small ? 12.5 : 13.5 });
       board.draw(L, instant);
       show(f.round ? [["underflow to 0", comma(zeros)], ["saturated", comma(large)], ["error", percent(err)]] : [["below " + say(F.low, 2), comma(V.filter((v) => v < F.low).length)], ["saturated", comma(large)]]);
-      ui.setCaption(f.cap || (zeros > 500 ? `**${zeros === n ? "All" : "Most"} of these values** underflow to 0 in ${name}, rendering the quantised matrix unusable.` : zeros > 60 ? `${zeros > 150 ? "Many" : "Some"} values still underflow to **0** in ${name}; a larger scale factor is needed.` : large > 5 ? `This scale factor is too large: ${large > 500 ? "most" : "some"} values overflow the range and saturate to **${say(F.max)}**.` : f.s ? `Nearly every value now falls cleanly within range; we simply divide the final product by ${comma(2 ** f.s)}.` : `${name}'s dynamic range already covers these values without rescaling.`));
+      ui.setCaption(f.cap || (zeros > 500 ? `**${zeros === n ? "All" : "Most"} of these values** underflow to 0 in ${name}, rendering the quantized matrix unusable.` : zeros > 60 ? `${zeros > 150 ? "Many" : "Some"} values still underflow to **0** in ${name}; a larger scale factor is needed.` : large > 5 ? `This scale factor is too large: ${large > 500 ? "most" : "some"} values overflow the range and saturate to **${say(F.max)}**.` : f.s ? `Nearly every value now falls cleanly within range; we simply divide the final product by ${comma(2 ** f.s)}.` : `${name}'s dynamic range already covers these values without rescaling.`));
     }
 
     function draw(f, instant) {
@@ -807,7 +807,7 @@
   register("block-scale", (fig) => {
     const SIDE = 32, SEED = 20993, SPOT = 10, up = (n) => [...String(n)].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c] || "⁻").join("");
     let view = "one", player = null, slide = null, scales = null, place = 3 * SIDE + SPOT;
-    const ui = frame(fig, { title: "Block-wise quantisation scales", tabs: [["one", "One block"], ["eight", "Eight blocks"]], tab: view, onTab: (v) => { view = v; slide.el.hidden = v !== "one"; scales.el.hidden = v === "one"; const F = make(); if (reduced.matches) swap(player, F); else replay(player, F); } });
+    const ui = frame(fig, { title: "Block-wise quantization scales", tabs: [["one", "One block"], ["eight", "Eight blocks"]], tab: view, onTab: (v) => { view = v; slide.el.hidden = v !== "one"; scales.el.hidden = v === "one"; const F = make(); if (reduced.matches) swap(player, F); else replay(player, F); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 480 : 428, board = new Board(ui, W, H), show = facts(ui.stage), box = [0, 0, W, H], NOTHING = { ends: new Float32Array([-90, -90, -90, -90]) };
     const poles = new Lines(board, HUES.map((c) => [mix(c, 62), small ? 1 : 2]), { light: 0.12 }), values = new Points(board, box, { palette: HUES, size: small ? 2.6 : 3.6, arc: 0 }), wrong = new Points(board, box, { palette: HUES, size: small ? 2.6 : 3.8, arc: 0 });
     // Random numbers from a normal distribution. The block of the first view is also the fourth one of the second view.
@@ -818,12 +818,12 @@
     const percent = (e) => `${e >= 0.0995 ? Math.round(100 * e) : +(100 * e).toPrecision(2)} %`, say = (v) => (Math.abs(v) >= 100 ? comma(Math.round(Math.abs(v))) : Math.abs(v).toPrecision(3).replace(/\.?0+$/, "")), step = (e) => `2${up(e)} = ${2 ** e >= 0.1 ? 2 ** e : +(2 ** e).toPrecision(3)}`, short = (e) => (e < 0 ? `1/${2 ** -e}` : String(2 ** e)), WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
 
     const ONE = [
-      { k: "all", times: 1, hold: 5, cap: "Each block of 32 values is quantised to the nearest integer in −127…127 multiplied by a shared **scale**." },
+      { k: "all", times: 1, hold: 5, cap: "Each block of 32 values is quantized to the nearest integer in −127…127 multiplied by a shared **scale**." },
       { k: "all", times: 1, top: true, hold: 6, cap: "The largest magnitude sets the scale so that it fits within 127 steps — here **2⁻⁶** (every 8th grid line is shown)." },
       { k: "grow", times: 100, hold: 5.4, cap: "Scaling one outlier up by **100×** puts it 3,802 steps from zero under the old scale, far beyond the 127-step limit." },
       { k: "all", times: 100, hold: 5.4, cap: "The scale must jump to 2⁻¹, spacing the grid 32 times wider and forcing every other value onto that coarse grid." },
       { k: "all", times: 100, hold: 5, cap: "**Five values collapse to 0**, and the remaining entries lose precision — all because of a single outlier." }];
-    const SPOILT = "Again, one outlier grows **100×**. Because all 256 values share one scale, quantisation error spikes across the entire tensor.", SAVED = "With per-block scales, the outlier affects only its **31 neighbours**; the other seven blocks retain full precision.";
+    const SPOILT = "Again, one outlier grows **100×**. Because all 256 values share one scale, quantization error spikes across the entire tensor.", SAVED = "With per-block scales, the outlier affects only its **31 neighbors**; the other seven blocks retain full precision.";
     const EIGHT = [
       { one: true, calm: true, hold: 5.4, cap: "When all 256 values have similar magnitude, **a single shared scale** achieves low error." },
       { one: true, hold: 6, cap: SPOILT }, { one: false, hold: 6, cap: SAVED }];
@@ -1043,7 +1043,7 @@
       32: { name: "32 in a row", pieces: 4, next: 8, modes: [[8, 1], [8, 32]], both: [[4, 2], [8, 32]] },
       own: { name: fig.clientWidth < 560 ? "Lane order" : "Lane-ordered", pieces: 4, next: 2, modes: [[2, 1], [32, 8]], both: [[32, 8]] } };
     let now = { tile: "16", joined: false, lane: null }, player = null, pick = null, both = null;
-    const ui = frame(fig, { title: "Composing layouts for vectorised shared-memory loads" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 478 : 412, board = new Board(ui, W, H), show = facts(ui.stage);
+    const ui = frame(fig, { title: "Composing layouts for vectorized shared-memory loads" }), small = narrow(fig), W = small ? 430 : 860, H = small ? 478 : 412, board = new Board(ui, W, H), show = facts(ui.stage);
     const G = small ? { x0: 62, x1: 424, rows: [34, 184, 396], tall: 22, left: 6 } : { x0: 152, x1: 848, rows: [28, 150, 336], tall: 24, left: 14 }, wide = G.x1 - G.x0, pl = wide / 32, pn = wide / 64, [Y0, Y1, Y2] = G.rows, half = G.tall / 2;
     const XL = (l) => G.x0 + (l + 0.5) * pl, XN = (n) => G.x0 + (n + 0.5) * pn;
     // An S-shaped curve is made of two bent lines. The way of a lane always has three parts, so they can move when the two steps become one.
@@ -1138,7 +1138,7 @@
       { k: "wmma", kind: 1, loads: 1 / 64, size: 2, near: true, name: "128 × 128", cap: "At 128 × 128 tiles, the matrix units reach **roughly half of peak throughput**, still leaving headroom below the roofline." },
       { k: "one", kind: 1, loads: 1 / 128 + 1 / 256, size: 2, near: true, name: small ? "one buffer" : "128 × 256, one buffer", cap: "128 × 256 tiles cut memory traffic further, yet throughput drops because **single buffering** stalls the matrix units on every load." },
       { k: "two", kind: 1, loads: 1 / 128 + 1 / 256, size: 2, near: true, name: small ? "two buffers" : "128 × 256, two buffers", cap: "**Double buffering** overlaps loads with compute, though global-memory loads still slightly outlast the arithmetic." },
-      { k: "blocks", kind: 2, loads: 1 / 64, size: third, near: true, name: "8 bits", cap: "Block-quantised 8-bit integers more than double matrix-unit throughput, pushing the kernel up against the **memory-bandwidth ceiling**." },
+      { k: "blocks", kind: 2, loads: 1 / 64, size: third, near: true, name: "8 bits", cap: "Block-quantized 8-bit integers more than double matrix-unit throughput, pushing the kernel up against the **memory-bandwidth ceiling**." },
       { k: "fast", kind: 1, loads: 1 / 256 + 1 / 192, size: 2, near: true, name: "256 × 192", cap: "Combining double buffering, lane-ordered shared memory, and the largest register-resident tiles yields our **fastest FP16 kernel**." }];
     for (const p of LIST) { const n = p.n || 4096, [speed, ms] = MEASURED[p.k]; p.bytes = (n ** 3 * p.loads * p.size) / 1e9; p.x = p.x || 2 / (p.loads * p.size); p.speed = speed; p.ms = ms || (2 * n ** 3) / (speed * 1e6); p.roof = Math.min(memory * p.x, [ordinary, matrix, Infinity][p.kind]); }
 
@@ -1214,7 +1214,7 @@
 
     const words = {
       1: ["Eight thread blocks compute eight tiles of c. In each block, a **single thread** issues TMA loads for the next strips of a and b.", "Without clusters, each block loads independently: every row strip of a leaves memory **four times**, and every column strip of b twice.", "All blocks now compute, having fetched every byte of this step multiple times from global memory."],
-      2: ["Pairs of neighbouring blocks form **clusters**. Because both need the same rows of a, only one block issues that load.", "Each strip of a leaves global memory once and is multicast on-chip to its partner; strips of b are still fetched twice.", "From global memory's perspective, the cluster behaves like **a single 256 × 384 block**."],
+      2: ["Pairs of neighboring blocks form **clusters**. Because both need the same rows of a, only one block issues that load.", "Each strip of a leaves global memory once and is multicast on-chip to its partner; strips of b are still fetched twice.", "From global memory's perspective, the cluster behaves like **a single 256 × 384 block**."],
       4: ["Four blocks now form a **cluster**: one thread issues each shared strip, and its SM's TMA multicasts the data.", "Each strip leaves global memory once per cluster and is multicast on-chip into the **shared memory of two blocks**.", "Global-memory traffic drops by **half**: the cluster behaves like a single 512 × 384 block."],
       8: ["All eight blocks now form one cluster, reducing the step to just two strips of a and four strips of b.", "Every strip leaves global memory **exactly once** — multicast to four blocks for a and two blocks for b.", "To global memory, this acts like a 512 × 768 super-tile — far larger than a **single block's** register file could hold."] };
     const make = (list) => list.flatMap((size, i) => ["order", "load", "add"].map((k, q) => ({ size, k, step: i, hold: [list.length > 1 ? 4.6 : 1.6, 5.6, 5][q], cap: words[size][q] })));

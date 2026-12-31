@@ -826,7 +826,7 @@ def build_heap(items):
         ...[10, 100, 1e3, 1e4, 1e5, 1e6].slice(+phone).map((n, i) => ({ n, clock: n < 1e6 ? Math.log10(n) / 6 : 1.2, hold: i ? 1.6 : 3, cap: () => t(`Multiplying the input size by ten adds about three levels to the tree, since ${nb("log₂ 10")} ≈ ${fixed(Math.log2(10), 1)}. Repeated insertion sifts elements up through those extra levels too.`, `Kun lukuja on kymmenen kertaa enemmän, ensimmäisellä tavalla yhtä lukua kohti tulee noin kolme vaihtoa lisää, koska ${nb("log₂ 10")} on noin ${fixed(Math.log2(10), 1)}.`) })),
       ];
       const [A, B] = ways, n = items.length, T = Math.max(A.swaps.length, B.swaps.length), first = Math.min(A.swaps.length, B.swaps.length), quick = B.swaps.length <= A.swaps.length, F = [], book = n === 31 && order === "falling";
-      const place = t("Colours show how many levels each element travelled from its starting slot.", "Väri kertoo, kuinka pitkälle luku siirtyi tästä paikasta.");
+      const place = t("Colors show how many levels each element traveled from its starting slot.", "Väri kertoo, kuinka pitkälle luku siirtyi tästä paikasta.");
       F.push({ time: T, paper: true, hold: 6, cap: order === "falling" ? `${place} ${t("On the left, the long climbs start at the **wide bottom**; on the right, the long descents start at the **narrow top**.", "Vasemmalla pitkät matkat alkavat **leveältä alatasolta** ja oikealla **kapealta huipulta**.")}`
         : order === "random" ? `${place} ${t("In random order, most sift paths are short on both sides.", "Satunnaisessa järjestyksessä useimmat matkat ovat lyhyitä molemmilla puolilla.")}` : t("These numbers already satisfy the heap property, so neither method moves anything.", "Nämä luvut ovat jo valmiiksi keko, joten kummallakaan puolella mikään luku ei siirry.") });
       if (!T) return F;
@@ -1255,7 +1255,7 @@ def add(self, x):
     // The finished picture of a state.
     function full(s, more) {
       const m = last(s.meds), avg = last(means(s.xs)), most = Math.max(...s.xs);
-      return { ...s, after: s, done: true, full: true, code: [], ms: 5600, cap: avg > 2 * m && most > 10 * m ? t(`Outlier ${some(most)} pulls the mean up to **${some(avg)}**, whereas the median—where the two heaps meet—stays at **${some(m)}**.`, `Luku ${some(most)} nostaa keskiarvon arvoon **${some(avg)}**. Mediaani on siinä, missä puolikkaat koskettavat toisiaan, ja se on vain **${some(m)}**.`)
+      return { ...s, after: s, done: true, full: true, code: [], ms: 5600, cap: avg > 2 * m && most > 10 * m ? t(`Outlier ${some(most)} pulls the mean up to **${some(avg)}**, whereas the median (where the two heaps meet) stays at **${some(m)}**.`, `Luku ${some(most)} nostaa keskiarvon arvoon **${some(avg)}**. Mediaani on siinä, missä puolikkaat koskettavat toisiaan, ja se on vain **${some(m)}**.`)
         : t(`The two heaps meet at the median, **${some(m)}**; the mean is **${some(avg)}**.`, `Mediaani on siinä, missä puolikkaat koskettavat toisiaan. Se on **${some(m)}**, ja keskiarvo on **${some(avg)}**.`), ...more };
     }
     const spoken = (F) => { let cap = ""; return F.map((f) => ({ ...f, cap: (cap = f.cap || cap) })); };

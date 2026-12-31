@@ -53,7 +53,7 @@
         return { t, f, len, mine, left, more: q.come - q.gone - mine.length, u: q.gone < q.come ? (t - q.s[q.gone]) / (q.e[q.gone] - q.s[q.gone]) : 0, done, mean: done ? total / done : 0, idle: t ? 1 - (work + busy) / (t * QUEUES) : 1 };
       });
     }
-    const g = chart({ k: "g", x: GX, y: GY, w: GW, h: GH, xs: [0, 100], ys: [0, 30], xt: [0, 20, 40, 60, 80, 100], yt: [1, 5, 10, 20, 30], xf: (v) => `${v} %`, yf: (v) => `${v} ×`, xname: "worker utilisation" });
+    const g = chart({ k: "g", x: GX, y: GY, w: GW, h: GH, xs: [0, 100], ys: [0, 30], xt: [0, 20, 40, 60, 80, 100], yt: [1, 5, 10, 20, 30], xf: (v) => `${v} %`, yf: (v) => `${v} ×`, xname: "worker utilization" });
     const line = curve("k", range(62, (i) => { const r = i < 40 ? i * 2 : 80 + (i - 40) * 0.795; return [g.X(r), g.Y(1 / (1 - r / 100))]; }), "is-c5 is-bold", { g: 0.12 });
     function draw(s, _, instant) {
       const list = [], live = !instant && player && player.playing, glide = live ? { time: 0.12, ease: "lin" } : {}, fast = s.f > SLOW + 6, now = clock ? 1 : 1 / (1 - load / 100);
@@ -95,7 +95,7 @@
     player = new Player(fig, { frames: film, interval: 105, say, apply: draw });
     const again = () => { film = simulate(); player.setFrames(film); player.play(); };
     const tool = tools(ui);
-    tool.slider("Utilisation", { min: 10, max: 96, value: load, format: (v) => `${v} %` }, (v) => { load = v; again(); });
+    tool.slider("Utilization", { min: 10, max: 96, value: load, format: (v) => `${v} %` }, (v) => { load = v; again(); });
     tool.toggle("Arrivals", [["random", "Poisson (random)"], ["clock", "periodic"]], "random", (v) => { clock = v === "clock"; again(); });
     player.playWhenVisible();
   });
@@ -526,7 +526,7 @@
       const rate = RATES[at], now = curves.map((pts) => pts.find((p) => p[0] === rate)), us = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} ms` : `${Math.round(v)} µs`);
       return rate < 60 ? `Under light load, the second worker forces requests to **stall** until 16 accumulate—averaging ${us(now[1][1])} versus ${us(now[2][1])} with natural batching.`
         : rate < 99 ? `The unbatched worker spends 10 µs per request (${pc(rate)} busy). Draining the queue opportunistically averages ${now[2][2].toFixed(1)} requests per batch, cutting mean latency from ${us(now[0][1])} to **${us(now[2][1])}**.`
-        : `The unbatched worker **saturates** and its queue grows without bound. Natural batching automatically forms larger batches (mean ${now[2][2].toFixed(1)}), amortising wake-up cost so effective capacity **scales with load**.`;
+        : `The unbatched worker **saturates** and its queue grows without bound. Natural batching automatically forms larger batches (mean ${now[2][2].toFixed(1)}), amortizing wake-up cost so effective capacity **scales with load**.`;
     }
     let player = null;
     make();
@@ -686,7 +686,7 @@
       c: [["w", 1, 0, 3, 18], ["w", 2, 1, 25, 92], ["r", 2, 2, 32, 48], ["r", 1, 3, 57, 74]],
     };
     let ops, seed = 1;
-    const ui = frame(fig, { title: "Linearisability: four clients on one key" });
+    const ui = frame(fig, { title: "Linearizability: four clients on one key" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const X = (t) => X0 + t * PX;
     const set = (list) => { ops = list.map(([kind, v, c, a, b], id) => ({ id, kind, v, c, a, b })); };
@@ -720,13 +720,13 @@
       const reads = ops.filter((q) => q.kind === "r"), writes = ops.filter((q) => q.kind === "w");
       for (const r of reads) {
         const w = writes.find((q) => q.v === r.v);
-        if (!w && r.v !== 0) return [[r], `**Not linearisable:** nobody ever wrote ${r.v}.`];
-        if (w && r.b < w.a) return [[r, w], `**Not linearisable:** the read finishes before the write of ${r.v} even begins.`];
+        if (!w && r.v !== 0) return [[r], `**Not linearizable:** nobody ever wrote ${r.v}.`];
+        if (w && r.b < w.a) return [[r, w], `**Not linearizable:** the read finishes before the write of ${r.v} even begins.`];
         const x = writes.find((q) => q !== w && q.b < r.a && (!w || w.b < q.a));
-        if (x) return [[r, x], w ? `**Not linearisable:** writing ${x.v} occurs strictly between writing ${r.v} and reading it, making ${r.v} stale.` : `**Not linearisable:** writing ${x.v} completes before the read starts, so the initial 0 is already overwritten.`];
+        if (x) return [[r, x], w ? `**Not linearizable:** writing ${x.v} occurs strictly between writing ${r.v} and reading it, making ${r.v} stale.` : `**Not linearizable:** writing ${x.v} completes before the read starts, so the initial 0 is already overwritten.`];
       }
-      for (const r of reads) for (const q of reads) if (r.b < q.a && r.v !== q.v && find(ops.filter((z) => z !== r)) && find(ops.filter((z) => z !== q))) return [[r, q], `**Not linearisable:** an earlier read observed ${r.v}, yet a strictly later read observes ${q.v}. Either alone is valid, but no single total order explains both.`];
-      return [ops.filter((q) => find(ops.filter((z) => z !== q))), "**Not linearisable:** no single total order respects both real-time precedence and read-after-write semantics."];
+      for (const r of reads) for (const q of reads) if (r.b < q.a && r.v !== q.v && find(ops.filter((z) => z !== r)) && find(ops.filter((z) => z !== q))) return [[r, q], `**Not linearizable:** an earlier read observed ${r.v}, yet a strictly later read observes ${q.v}. Either alone is valid, but no single total order explains both.`];
+      return [ops.filter((q) => find(ops.filter((z) => z !== q))), "**Not linearizable:** no single total order respects both real-time precedence and read-after-write semantics."];
     }
     function draw(instant = false) {
       const list = [], order = find(ops), at = order && moments(order), [bad, text] = order ? [[], ""] : why();
@@ -739,7 +739,7 @@
         list.push({ k: `v${q.id}`, t: "cell", x: mid, y: y - BH / 2 - 10, w: 60, h: 18, r: 6, s: q.kind === "w" ? `write ${q.v}` : `read → ${q.v}`, f: 12.5, c: `is-bare ${q.kind === "r" ? "is-pick" : ""}`, g: 0, z: 0.4, time: 0.25 });
       });
       // A point in each bar, and the order that they give.
-      list.push({ k: "on", t: "text", x: X0 - 16, y: YO, s: order ? "linearisation" : "no valid order", a: "end", c: `is-strong ${order ? "is-ok" : "is-bad"}`, f: 12.5 });
+      list.push({ k: "on", t: "text", x: X0 - 16, y: YO, s: order ? "linearization" : "no valid order", a: "end", c: `is-strong ${order ? "is-ok" : "is-bad"}`, f: 12.5 });
       if (order) {
         const cw = Math.min(118, (100 * PX) / order.length - 22);
         order.forEach((q, i) => {
@@ -750,7 +750,7 @@
         });
       }
       board.draw(list, instant);
-      ui.setCaption(order ? "**Linearisable:** every operation can take effect at a single point between its start and end. Drag bars or endpoints, or click any read to change its value." : text);
+      ui.setCaption(order ? "**Linearizable:** every operation can take effect at a single point between its start and end. Drag bars or endpoints, or click any read to change its value." : text);
     }
     board.drag((key, x, y, phase) => {
       const q = ops[+key.slice(1)], t = (x - X0) / PX, mine = ops.filter((z) => z.c === q.c && z !== q), lo = Math.max(0, ...mine.filter((z) => z.b <= q.a + 0.01).map((z) => z.b + 1)), hi = Math.min(100, ...mine.filter((z) => z.a >= q.b - 0.01).map((z) => z.a - 1));
@@ -814,7 +814,7 @@
         while (left > 0 && n < PLACES) {
           const need = EVERY - (used % EVERY), step = Math.min(left, need); used += step; left -= step;
           const full = step === need, samples = out[out.length - 1].samples;
-          push({ stack: STACK[state], state, timer: full ? EVERY : used % EVERY, act: full ? "ring" : null, say: full ? (n ? next(state) : "The timer hits **4 ms**, and the kernel delivers a signal to this thread.") : n ? "The thread continues executing while the timer counts towards 4 ms." : "The thread executes while its timer ticks." });
+          push({ stack: STACK[state], state, timer: full ? EVERY : used % EVERY, act: full ? "ring" : null, say: full ? (n ? next(state) : "The timer hits **4 ms**, and the kernel delivers a signal to this thread.") : n ? "The thread continues executing while the timer counts toward 4 ms." : "The thread executes while its timer ticks." });
           if (!full) continue;
           if (n === 0) {
             push({ stack: [...STACK[state], "take_sample"], act: "signal", say: "The thread pauses **between instructions**. The kernel pushes a signal frame onto its stack and enters `take_sample`." });

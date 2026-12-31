@@ -325,8 +325,8 @@ ${loop.python}
     const got = (res) => T.kids[0].map((u) => res[u] + (what === "count" ? 0 : 1));
     const SAY = {
       root: {
-        count: t("The root's call initialises `result` to **1**, counting the root itself.", "Juuren kutsun alussa `result` on **1**, koska juuri itse on yksi solmu."),
-        height: t("The call initialises `result` to **0**, which is the height of a single-node tree.", "Aluksi `result` on **0**. Jos puussa on vain yksi solmu, tämä on jo sen korkeus."),
+        count: t("The root's call initializes `result` to **1**, counting the root itself.", "Juuren kutsun alussa `result` on **1**, koska juuri itse on yksi solmu."),
+        height: t("The call initializes `result` to **0**, which is the height of a single-node tree.", "Aluksi `result` on **0**. Jos puussa on vain yksi solmu, tämä on jo sen korkeus."),
       },
       call: (a) => t(`Next, the function needs its first child's result, so it recurses on node ${a}.`, `Sitten funktio tarvitsee ensimmäisen lapsen tuloksen, joten se kutsuu itseään solmulle ${a}.`),
       leaf: {
@@ -478,7 +478,7 @@ def subtree_sizes(parent):
       }
       const wrong = range(N).filter((v) => S[v] !== below(v).length);
       step(from ? t(`Every node now holds its exact subtree size, with **${S[0]}** at the root. Click any entry in \`parent\` to rewire the tree.`, `Nyt jokaisella solmulla on oman alipuunsa koko, joten juurella on **${S[0]}**. Kun klikkaat listan \`parent\` lukua, solmu saa toisen vanhemman.`)
-        : wrong.length ? t(`Iterating forwards propagates sizes before children are counted. The root ends up with ${S[0]}, even though the tree has **${N}** nodes.`, `Tässä suunnassa solmu antaa kokonsa eteenpäin ennen kuin sen omat lapset ovat ehtineet mukaan. Juuren koko on ${S[0]}, mutta puussa on **${N}** solmua.`)
+        : wrong.length ? t(`Iterating forward propagates sizes before children are counted. The root ends up with ${S[0]}, even though the tree has **${N}** nodes.`, `Tässä suunnassa solmu antaa kokonsa eteenpäin ennen kuin sen omat lapset ovat ehtineet mukaan. Juuren koko on ${S[0]}, mutta puussa on **${N}** solmua.`)
           : t("Here even the forward pass happens to work, since only the root has children.", "Tässä puussa myös tämä suunta antaa oikean tuloksen, koska vain juurella on lapsia."), { end: true, wrong, passed: range(N), code: ["end"], hold: 5, paper: true });
       return F;
     }
@@ -926,8 +926,8 @@ for col in range(n):
       const B = treeOf(n), N = B.length, F = [], ways = n ** n, first = B.findIndex((b) => b.columns.length === n), pick = new Set([...range(12), first, N - 1]), every = Math.ceil(N / 210);
       for (let i = 12; i < N; i += every) pick.add(i);
       const ids = [...pick].filter((i) => i < N).sort((a, b) => a - b), rest = Math.max(0.09, Math.min(0.3, 18 / ids.length));
-      ids.forEach((id, i) => F.push({ large: true, id, hold: id === first ? 3.4 : i ? (i < 12 ? 0.5 : rest) : 5, code: id ? ["free", "push"] : [], cap: !id ? t("The grey tree represents every placement of one queen per row. Whenever two queens conflict, the entire subtree beneath is pruned.", "Harmaassa puussa on paikka jokaiselle tavalle sijoittaa joka riville yksi kuningatar. Haku jättää osan väliin heti, kun kaksi kuningatarta uhkaa toisiaan.") : id === first ? t(`After ${comma(first + 1)} boards, the search reaches its first **solution**.`, `Haku on löytänyt ensimmäisen **ratkaisun** käytyään läpi ${comma(first + 1)} ruudukkoa.`) : t("Queens in the top rows rarely move, while those lower down cycle rapidly.", "Ylimpien rivien kuningattaret siirtyvät harvoin ja alempien rivien kuningattaret usein.") }));
-      Object.assign(F[F.length - 1], { hold: 5, end: true, best: B.findLastIndex((b) => b.columns.length === n), code: [], cap: t(`Of ${comma(ways)} single-queen-per-row boards, backtracking visits only **${comma(N)}**, pruning away all the grey subtrees.`, `Jokaiselle riville voi sijoittaa yhden kuningattaren ${comma(ways)} tavalla. Haku kävi läpi vain **${comma(N)} ruudukkoa** ja jätti väliin puun harmaat osat.`) });
+      ids.forEach((id, i) => F.push({ large: true, id, hold: id === first ? 3.4 : i ? (i < 12 ? 0.5 : rest) : 5, code: id ? ["free", "push"] : [], cap: !id ? t("The gray tree represents every placement of one queen per row. Whenever two queens conflict, the entire subtree beneath is pruned.", "Harmaassa puussa on paikka jokaiselle tavalle sijoittaa joka riville yksi kuningatar. Haku jättää osan väliin heti, kun kaksi kuningatarta uhkaa toisiaan.") : id === first ? t(`After ${comma(first + 1)} boards, the search reaches its first **solution**.`, `Haku on löytänyt ensimmäisen **ratkaisun** käytyään läpi ${comma(first + 1)} ruudukkoa.`) : t("Queens in the top rows rarely move, while those lower down cycle rapidly.", "Ylimpien rivien kuningattaret siirtyvät harvoin ja alempien rivien kuningattaret usein.") }));
+      Object.assign(F[F.length - 1], { hold: 5, end: true, best: B.findLastIndex((b) => b.columns.length === n), code: [], cap: t(`Of ${comma(ways)} single-queen-per-row boards, backtracking visits only **${comma(N)}**, pruning away all the gray subtrees.`, `Jokaiselle riville voi sijoittaa yhden kuningattaren ${comma(ways)} tavalla. Haku kävi läpi vain **${comma(N)} ruudukkoa** ja jätti väliin puun harmaat osat.`) });
       // The upper levels of the tree of all boards, whose lower levels are so narrow that each of them is a straight line,
       // and the lines of the boards that the search visits.
       const E = [], ends = [], kind = [], from = [], to = [];
@@ -1059,8 +1059,8 @@ for col in range(n):
         if (type === "number") have.add(at);
         if (type === "build") { waits.splice(waits.indexOf(at), 1); have.add(at); }
         step(type === "number" ? once("number", t("The parser scans left to right. Every number becomes a **leaf** of the tree.", "Ohjelma lukee lausekkeen vasemmalta oikealle. Luvusta tulee puun **lehti**."))
-          : type === "open" ? once("open", t("A parenthesised subexpression is parsed recursively as its own expression.", "Sulkeiden sisällä on oma lausekkeensa, ja ohjelma lukee sen samalla tavalla."))
-            : type === "close" ? once("close", next && next.type === "build" ? t(`The parenthesised subexpression is complete, supplying the right operand of \`${T[next.at].s}\`.`, `Sulkeiden sisällä oleva osa on valmis, joten nyt operaattorilla \`${T[next.at].s}\` on molemmat puolensa.`) : t("The parenthesised subexpression is complete.", "Sulkeiden sisällä oleva osa on valmis."))
+          : type === "open" ? once("open", t("A parenthesized subexpression is parsed recursively as its own expression.", "Sulkeiden sisällä on oma lausekkeensa, ja ohjelma lukee sen samalla tavalla."))
+            : type === "close" ? once("close", next && next.type === "build" ? t(`The parenthesized subexpression is complete, supplying the right operand of \`${T[next.at].s}\`.`, `Sulkeiden sisällä oleva osa on valmis, joten nyt operaattorilla \`${T[next.at].s}\` on molemmat puolensa.`) : t("The parenthesized subexpression is complete.", "Sulkeiden sisällä oleva osa on valmis."))
               : type === "build" ? once("build", t(`Both operands of \`${s}\` are ready, so it becomes an internal node with two children.`, `Nyt operaattorin \`${s}\` molemmat puolet ovat valmiit, joten siitä tulee solmu, jolla on kaksi lasta.`))
                 : left ? once("left", t(`Subexpression \`${part(left)}\` is complete and becomes the **left operand** of \`${s}\`.`, `Osa \`${part(left)}\` on valmis, ja siitä tulee operaattorin \`${s}\` **vasen puoli**.`)) : once("wait", t("An operator must **wait** until its right operand has been parsed.", "Operaattori joutuu **odottamaan**, kunnes sen oikea puoli on valmis.")), { now: type === "build" ? null : at, fresh: at });
       });

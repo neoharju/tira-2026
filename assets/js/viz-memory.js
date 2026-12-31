@@ -353,7 +353,7 @@
       { t: at[0][3] + HALF, ask: true, say: () => `At node ${path[3]}, it prefetches ${line(3)}. **Four cache-line loads are now in flight concurrently.**` },
       { t: 2, say: () => "The first prefetched line arrives and the search resumes immediately, whereas the non-prefetching search is only now requesting that line." },
       { t: ends[0], say: () => "The remaining three lines arrive right on cue, letting the search finish the bottom four levels with no further stalls." },
-      ...[1, 2, 3].map((i) => ({ t: late[i + 1][2], say: () => "Without prefetching, each cache-line request depends on the previous comparison, serialising every memory latency." })),
+      ...[1, 2, 3].map((i) => ({ t: late[i + 1][2], say: () => "Without prefetching, each cache-line request depends on the previous comparison, serializing every memory latency." })),
       { t: ends[1], say: () => `In this model, prefetching speeds up the search by **${(ends[1] / ends[0]).toFixed(1)}×** (on our test machine, searching 2²⁷ keys ran 2.8× faster).` },
     ];
     const player = new Player(fig, { frames: frames(), interval: 1700, apply: (f, i, instant) => draw(f, instant) });
@@ -371,7 +371,7 @@
       { name: "read 1 MB", sub: "from L2 cache", v: [27.4, 53.9, 91.3], unit: "GB/s", why: "Each core reads from its private L2 cache, avoiding shared-bus contention." },
       { name: "read 1 GB", sub: "from main memory", v: [8.0, 14.1, 25.6], unit: "GB/s", why: "Each core keeps independent loads in flight, though all cores contend for shared memory bandwidth." },
       { name: "search", sub: "512 MB tree", v: [200, 87, 56], unit: "ns", slow: true, why: "Searches are latency-bound on DRAM, and the memory controller handles outstanding requests from all four cores concurrently." },
-      { name: "build", sub: "512 MB tree", v: [417, 215, 145], unit: "ms", slow: true, why: "Each thread populates its own partition, parallelising both the writes and the first-touch page faults." },
+      { name: "build", sub: "512 MB tree", v: [417, 215, 145], unit: "ms", slow: true, why: "Each thread populates its own partition, parallelizing both the writes and the first-touch page faults." },
     ];
     const W = 866, H = 420, COUNT = [1, 2, 4], X0 = 196, LEN = 488, Y0 = 32, BLOCK = 97, BAR = 8.5, RACE = 4.6;
     const gain = (job, i) => (job.slow ? job.v[0] / job.v[i] : job.v[i] / job.v[0]);
@@ -406,7 +406,7 @@
       clearTimeout(timer);
       run++; chosen = -1;
       draw(false);
-      ui.setCaption("Each colour represents one thread, and bar length shows elapsed time. Ideal linear scaling would cut 4-thread time to one quarter.");
+      ui.setCaption("Each color represents one thread, and bar length shows elapsed time. Ideal linear scaling would cut 4-thread time to one quarter.");
       timer = setTimeout(done, reduced.matches ? 0 : RACE * 1000 + 300);
     }
     function done() { timer = 0; ui.setCaption("Four threads achieve **2.9× to 3.6× speedups**. Click any workload to see what limits it from reaching 4×."); }
@@ -469,9 +469,9 @@
     function reading(owner) {
       const far = owner.filter((t, p) => t >> 1 !== worker(p) >> 1).length;
       return [
-        { owner, phase: 0, ms: 1300, say: "Initialisation is complete; each thread now reads its own quarter of the array." },
+        { owner, phase: 0, ms: 1300, say: "Initialization is complete; each thread now reads its own quarter of the array." },
         { owner, phase: 1, ms: 1500, say: far ? "Local-socket pages stream in at full bandwidth, while remote pages bottleneck across the inter-socket link." : "Every thread finds all of its pages in local socket memory." },
-        { owner, phase: 2, ms: 1500, say: !far ? "Zero pages cross the inter-socket link. Even on a single-socket machine, parallel initialisation pays off by distributing page faults across cores." : far === 8 && owner.every((t) => t === 0) ? "Socket 1's threads must fetch **all of their pages** remotely across the shared inter-socket link, severely reducing throughput." : far === 1 ? "**One of the 16 pages** resides on the remote socket and must traverse the inter-socket link." : `**${far} of the 16 pages** reside on the remote socket, contending for the inter-socket link.` },
+        { owner, phase: 2, ms: 1500, say: !far ? "Zero pages cross the inter-socket link. Even on a single-socket machine, parallel initialization pays off by distributing page faults across cores." : far === 8 && owner.every((t) => t === 0) ? "Socket 1's threads must fetch **all of their pages** remotely across the shared inter-socket link, severely reducing throughput." : far === 1 ? "**One of the 16 pages** resides on the remote socket and must traverse the inter-socket link." : `**${far} of the 16 pages** reside on the remote socket, contending for the inter-socket link.` },
       ];
     }
     function film() {
@@ -479,7 +479,7 @@
       const rounds = mode === "one" ? range(PAGES, (p) => [p]) : range(4, (i) => range(4, (t) => 4 * t + i));
       for (const pages of rounds) {
         pages.forEach((p, t) => { owner[p] = t; });
-        frames.push({ owner: [...owner], write: Object.fromEntries(pages.map((p, t) => [t, p])), ms: 430, say: mode === "one" ? "Thread 0 initialises the entire array, pinning every page to **socket 0's memory** and paying all 16 page faults serially." : "Each thread initialises its own quarter concurrently, placing every page in its **local socket's memory**." });
+        frames.push({ owner: [...owner], write: Object.fromEntries(pages.map((p, t) => [t, p])), ms: 430, say: mode === "one" ? "Thread 0 initializes the entire array, pinning every page to **socket 0's memory** and paying all 16 page faults serially." : "Each thread initializes its own quarter concurrently, placing every page in its **local socket's memory**." });
       }
       return [...frames, ...reading([...owner])].map((f) => ({ ...f, mode }));
     }
@@ -492,7 +492,7 @@
       lines(f.owner, f.phase == null ? -1 : f.phase, instant || !(f.phase > 0));
       this.last = f.phase == null ? -1 : f.phase;
     } });
-    S1 = tools(ui).toggle("Initialise array", [["one", "single thread"], ["all", "all four threads"]], mode, (m) => { mode = m; player.touched = true; player.setFrames(film()); player.play(); });
+    S1 = tools(ui).toggle("Initialize array", [["one", "single thread"], ["all", "all four threads"]], mode, (m) => { mode = m; player.touched = true; player.setFrames(film()); player.play(); });
     // The reader pulls a thread over the pages: each page without memory goes to the socket of this thread.
     board.drag((key, x, y, phase) => {
       const t = +key.slice(1);
@@ -984,7 +984,7 @@
       const next = () => { if (!left.length) return; left.shift()(); draw(false); timer = setTimeout(next, ms); };
       next();
     }
-    const begin = () => { reset(); follow(board, 0); say = `Each column is a leaf (capacity 8), with keys coloured by value. Incoming keys wait at the top in ${order === "random" ? "random" : "ascending"} order.`; };
+    const begin = () => { reset(); follow(board, 0); say = `Each column is a leaf (capacity 8), with keys colored by value. Incoming keys wait at the top in ${order === "random" ? "random" : "ascending"} order.`; };
     const none = () => { say = "All 320 keys are inserted. Erase random keys, bulk-load, or reset to explore further."; };
     function insertAll() {
       finish();
@@ -1047,7 +1047,7 @@
     function frames() {
       const p = plan(), L = p.levels[0].length, sizes = p.levels[0].map((l) => l.keys.length), shared = n % CAP === 1, up = p.levels.length - 1, one = threads === 1, busy = Math.ceil(L / p.per[0]);
       const out = [{ round: 0, up: 0, say: `Leaf sizes are computed up front: ${n} sorted keys partition into ${L} leaves.${shared ? ` The last two leaves split ${sizes[L - 2] + sizes[L - 1]} keys so neither underflows.` : ""}`, ms: 1500 }];
-      for (let r = 1; r <= p.per[0]; r++) out.push({ round: r, up: 0, ms: 1100, say: one ? "**One thread** populates every leaf sequentially, copying keys and wiring sibling links." : r === 1 ? `**${WORD[busy].replace(/ fills?$/, "")}** ${busy === 1 ? "populates" : "populate"} disjoint leaf ranges in parallel, giving each thread first-touch ownership of its pages.${busy < threads ? ` The remaining ${threads - busy === 1 ? "thread has" : "threads have"} no leaves assigned.` : ""}` : "Because leaf ranges are completely independent, threads run with zero synchronisation." });
+      for (let r = 1; r <= p.per[0]; r++) out.push({ round: r, up: 0, ms: 1100, say: one ? "**One thread** populates every leaf sequentially, copying keys and wiring sibling links." : r === 1 ? `**${WORD[busy].replace(/ fills?$/, "")}** ${busy === 1 ? "populates" : "populate"} disjoint leaf ranges in parallel, giving each thread first-touch ownership of its pages.${busy < threads ? ` The remaining ${threads - busy === 1 ? "thread has" : "threads have"} no leaves assigned.` : ""}` : "Because leaf ranges are completely independent, threads run with zero synchronization." });
       for (let u = 1; u <= up; u++) out.push({ round: p.per[0], up: u, ms: 1500, say: u < up ? `Each parent page copies the maximum key of every child except the last${one ? "." : " — again independently across threads."}` : `${up > 1 ? "The root is constructed identically." : "The root collects the maximum key of every leaf except the last."} On our test machine, bulk-loading 16 million keys dropped from 187 ms on one thread to **81 ms on four**.` });
       return out.map((f) => ({ ...f, p }));
     }

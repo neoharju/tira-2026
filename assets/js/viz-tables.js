@@ -206,7 +206,7 @@ return result  §end` },
      light that it has turned on itself. In the third view, the row is packed into two words. */
   V.register("load", (fig) => {
     const LIMIT = 120, FIRST = [60, 55, 70, 30], MORE = [27, 44, 38, 33], LIGHT = ["is-c0", "is-c1", "is-c6", "is-c5", "is-c3", "is-c2", "is-c7", "is-c0"];
-    const TITLE = { row: t("Reachable loads (subset-sum DP)", "Mitkä kuormat ovat mahdollisia?"), loop: t("Why the inner loop runs backwards", "Miksi silmukka alkaa rajasta?"), bits: t("Bitset shift: all loads in one step", "Miten rivi siirtyy yhdellä kertaa?") };
+    const TITLE = { row: t("Reachable loads (subset-sum DP)", "Mitkä kuormat ovat mahdollisia?"), loop: t("Why the inner loop runs backward", "Miksi silmukka alkaa rajasta?"), bits: t("Bitset shift: all loads in one step", "Miten rivi siirtyy yhdellä kertaa?") };
     let view = "row", wrong = false, weights = FIRST.slice(), player = null, bare = null;
     const ui = V.frame(fig, { title: TITLE.row, split: true, tabs: [["row", t("Reachable row", "Rivi")], ["loop", t("Loop direction", "Silmukka")], ["bits", t("Bitset", "Bitit")]], tab: view, onTab: (key) => { view = key; if (key !== "loop") way.set(String(wrong = false)); see(); replay(player, make()); } });
     const phone = fig.clientWidth < 560, W = phone ? 430 : 860, board = new Board(ui, W, 270, { min: phone ? 340 : 620 }), show = facts(ui.stage);
@@ -276,7 +276,7 @@ for weight in weights:  §round
       const from = before.flatMap((b, sum) => (b == null ? [] : [sum])), over = from.map((sum) => sum + weight).filter((sum) => sum > LIMIT), bits = view === "bits", quick = n > 3 ? 0.45 : n > 1 ? 0.75 : 1, code = bits ? ["shift"] : ["loop", "look", "set"];
       const some = from.length > 4 ? t("all sums so far", "kaikki aiemmat summat") : and(from);
       const cap = bits
-        ? (n === 0 ? t(`Left-shifting by ${weight} (\`<<\`) moves every set bit ${weight} places to the right (towards larger sums).`, `Operaattori \`<<\` siirtää kaikkia bittejä ${weight} paikkaa. Tässä kuvassa suuret summat ovat oikealla, joten bitit siirtyvät oikealle.`)
+        ? (n === 0 ? t(`Left-shifting by ${weight} (\`<<\`) moves every set bit ${weight} places to the right (toward larger sums).`, `Operaattori \`<<\` siirtää kaikkia bittejä ${weight} paikkaa. Tässä kuvassa suuret summat ovat oikealla, joten bitit siirtyvät oikealle.`)
           : n === 1 ? t(`Each bitwise OR updates ${inPython() ? "an entire word of bits" : "a 64-bit word"} at once, covering **all ${LIMIT + 1} sums** in a couple of instructions.`, `Tietokone siirtää ${inPython() ? "monta bittiä" : "kokonaisen sanan"} yhdellä kertaa, joten **kaikki ${LIMIT + 1} summaa** käsitellään muutamalla askeleella.`)
             : inPython() ? t("Bits shifted past 120 remain in the Python integer, though we only inspect sums up to the lift's capacity.", "Osa biteistä on nyt rajan takana. Kokonaisluvussa on tilaa niillekin, mutta katsomme vain summia lukuun 120 asti.")
               : t("Bits shifted past index 120 drop off the end of the fixed-width bitset.", "Lopun yli menevät bitit katoavat, koska rivillä on vain 121 paikkaa."))
@@ -307,7 +307,7 @@ for weight in weights:  §round
             : t(`Since ${sum - weight} is reachable, adding ${weight} makes **${sum}** reachable too.`, `Kohdassa ${sum - weight} on valo, joten myös ${sum - weight} + ${weight} = **${sum}** on mahdollinen.`) });
         at = sum;
       }
-      if (at !== z || !wrong) step({ by: after, i, bar: z, was: at, bad, code, hold: n ? 2.4 : 3.6, cap: wrong ? null : t("Iterating backwards guarantees `sum - weight` still holds the previous round's state, so every item is used **at most once**.", "Vasen pää on aina kohdassa, jossa silmukka ei ole vielä käynyt tällä kierroksella. Siksi jokaista esinettä käytetään **vain kerran**.") });
+      if (at !== z || !wrong) step({ by: after, i, bar: z, was: at, bad, code, hold: n ? 2.4 : 3.6, cap: wrong ? null : t("Iterating backward guarantees `sum - weight` still holds the previous round's state, so every item is used **at most once**.", "Vasen pää on aina kohdassa, jossa silmukka ei ole vielä käynyt tällä kierroksella. Siksi jokaista esinettä käytetään **vain kerran**.") });
     }
 
     const [X0, U, THING, LANE, COPY, ROW, LH, LAB, NAME] = phone ? [22, 3.16, 26, 92, 152, 208, 36, 239, 0] : [106, 5.5, 26, 88, 146, 206, 40, 241, 86], X = (sum) => X0 + U * sum, WALL = X(LIMIT) + (phone ? 11 : 15);
@@ -374,7 +374,7 @@ for weight in weights:  §round
 
     const X2 = tools(ui);
     player = film(fig, make(), 1000, draw);
-    const way = X2.toggle(t("Sweep order", "Silmukka kulkee"), [["false", t("backwards (right → left)", "oikealta")], ["true", t("forwards (left → right)", "vasemmalta")]], "false", (key) => { wrong = key === "true"; replay(player, make(false)); });
+    const way = X2.toggle(t("Sweep order", "Silmukka kulkee"), [["false", t("backward (right → left)", "oikealta")], ["true", t("forward (left → right)", "vasemmalta")]], "false", (key) => { wrong = key === "true"; replay(player, make(false)); });
     const more = X2.button(t("Add item", "Uusi esine"), () => { weights.push(MORE[weights.length - FIRST.length]); see(); swap(player, make()); });
     bare = X2.button(t("Reset items", "Ensimmäiset neljä esinettä"), () => { weights = FIRST.slice(); see(); swap(player, make()); });
     function see() {
@@ -470,7 +470,7 @@ for number in numbers:  §next
       const result = view === "loops" ? t(`The longest increasing subsequence is **${list(R.chain)}**, giving length ${R.longest}.`, `Pisin nouseva alijono on **${list(R.chain)}**, joten tulos on ${R.longest}.`)
         : t(`At the end, \`ends\` holds ${plural(R.longest, "element")} — the exact **length** of the longest increasing subsequence.`, `Listalla \`ends\` on ${plural(R.longest, "alkio", "alkiota")}, joten pisimmän nousevan alijonon pituus on **${R.longest}**.`);
       const last = { done: n, chain: R.chain, ends: R.steps[n - 1].ends, code: ["end"], count: view === "loops" ? (n * (n - 1)) / 2 : R.count };
-      if (opening) step({ ...last, paper: true, hold: 4.6, code: [], cap: view === "loops" ? t("Each point's colour encodes the longest increasing subsequence ending at that element, with edges tracing back to the best predecessor.", "Luvun väri kertoo, kuinka pitkä on pisin siihen päättyvä alijono, ja viiva johtaa edelliseen lukuun.") : t("On the right, `ends[k]` stores the smallest tail value of any increasing subsequence of length k + 1 seen so far.", "Oikealla on lista `ends`. Siinä on jokaiselle pituudelle pienin luku, johon sen pituinen alijono voi päättyä.") });
+      if (opening) step({ ...last, paper: true, hold: 4.6, code: [], cap: view === "loops" ? t("Each point's color encodes the longest increasing subsequence ending at that element, with edges tracing back to the best predecessor.", "Luvun väri kertoo, kuinka pitkä on pisin siihen päättyvä alijono, ja viiva johtaa edelliseen lukuun.") : t("On the right, `ends[k]` stores the smallest tail value of any increasing subsequence of length k + 1 seen so far.", "Oikealla on lista `ends`. Siinä on jokaiselle pituudelle pienin luku, johon sen pituinen alijono voi päättyä.") });
       step({ done: 0, ends: [], code: [], count: 0, cap: view === "loops" ? t("For every element, we compute the longest increasing subsequence that **ends at it**.", "Etsimme jokaiselle luvulle pisimmän alijonon, joka **päättyy siihen**.") : t("Elements arrive left to right while `ends` starts empty.", "Lista `ends` on vielä tyhjä. Luvut tulevat yksi kerrallaan vasemmalta oikealle.") });
       N.forEach((x, i) => {
         const p = R.prev[i], len = R.length[i];
@@ -558,7 +558,7 @@ for number in numbers:  §next
       const n = SIZES[size], next = rng(100 * seed + size), list = range(n, () => next()), R = search(list), F = [], two = (n * (n - 1)) / 2;
       big = { n, list, R, key: `${n}-${seed}` };
       const end = { n, m: n, ends: R.steps[n - 1].ends, chain: R.chain, count: R.count };
-      F.push({ ...end, paper: true, hold: 4.4, code: [], cap: t(`Here we plot ${comma(n)} random values, coloured by the length of the longest increasing subsequence ending at each point.`, `Tässä on ${comma(n)} satunnaista lukua. Pisteen väri kertoo, kuinka pitkä on pisin siihen päättyvä alijono.`) });
+      F.push({ ...end, paper: true, hold: 4.4, code: [], cap: t(`Here we plot ${comma(n)} random values, colored by the length of the longest increasing subsequence ending at each point.`, `Tässä on ${comma(n)} satunnaista lukua. Pisteen väri kertoo, kuinka pitkä on pisin siihen päättyvä alijono.`) });
       const say = t("Each value either lowers an existing step or adds a new one. Because `ends` stays strictly increasing, binary search finds the slot in O(log n) time.", "Jokainen uusi luku korvaa yhden askelman tai lisää uuden. Portaikko nousee aina oikealle, joten binäärihaku toimii.");
       for (let k = 0; k <= 40; k++) { let m = Math.round((n * k) / 40); while (m && m < n && !R.steps[m - 1].ends) m--; F.push({ n, m, ends: m ? R.steps[m - 1].ends : [], count: m ? R.steps[m - 1].count : 0, code: k ? ["look", "push", "put"] : [], hold: k ? 0.2 : 1.6, cap: say }); }
       F.push({ ...end, hold: 5, code: [], cap: t(`The longest increasing subsequence has length ${R.longest}. Binary search finds it in ${comma(R.count)} comparisons versus **${comma(two)}** for the quadratic loops.`, `Pisimmässä nousevassa alijonossa on ${R.longest} lukua. Kaksi silmukkaa tarvitsisi **${comma(two)} vertailua**, mutta binäärihaku vain ${comma(R.count)}.`) });
@@ -605,7 +605,7 @@ for number in numbers:  §next
      the tree becomes a grid with `depth` as the vertical axis. Then the search runs in the grid. */
   V.register("memoization", (fig) => {
     const phone = fig.clientWidth < 560, W = phone ? 430 : 840, H = 336, FOLD = 1.7;
-    const ui = V.frame(fig, { title: t("Recursion tree vs. memoised DP grid", "Mikä muuttuu, kun funktio muistaa tuloksensa?"), split: true });
+    const ui = V.frame(fig, { title: t("Recursion tree vs. memoized DP grid", "Mikä muuttuu, kun funktio muistaa tuloksensa?"), split: true });
     const board = new Board(ui, W, H, { min: phone ? 340 : 620 }), show = facts(ui.stage);
     const program = new Program(ui, {
       cpp: { plain: `
@@ -670,9 +670,9 @@ return memory[missing, depth]  §back` },
       const F = [], step = (more) => F.push({ hold: 1, ...more }), known = new Map(), told = new Set(), once = (key, cap) => (told.has(key) ? null : (told.add(key), cap));
       const tree = C.nodes.length > 0, top = tree && [...C.often].filter(([k]) => !C.pairs.find((q) => q.k === k).zero).sort((a, b) => b[1] - a[1])[0], few = n <= 6;
       if (tree) {
-        step({ tree: true, code: ["open", "close"], hold: 4.4, cap: t(`Without memoisation, ${n} characters trigger **${C.all} recursive calls**. Calls sharing the same state \`(missing, depth)\` share a column and colour.`, `Ilman muistia ${n} merkillä tehdään **${C.all} kutsua**. Kutsut, joilla on samat parametrit, ovat samassa sarakkeessa ja samanvärisiä.`) });
+        step({ tree: true, code: ["open", "close"], hold: 4.4, cap: t(`Without memoization, ${n} characters trigger **${C.all} recursive calls**. Calls sharing the same state \`(missing, depth)\` share a column and color.`, `Ilman muistia ${n} merkillä tehdään **${C.all} kutsua**. Kutsut, joilla on samat parametrit, ovat samassa sarakkeessa ja samanvärisiä.`) });
         if (top[1] > 1) step({ tree: true, mark: top[0], code: ["open", "close"], hold: 4, cap: t(`For example, state \`missing\` = ${top[0].split(",")[0]}, \`depth\` = ${top[0].split(",")[1]} is recomputed **${top[1]} times** identically.`, `Esimerkiksi parametreilla \`missing\` = ${top[0].split(",")[0]} ja \`depth\` = ${top[0].split(",")[1]} funktiota kutsutaan **${top[1]} kertaa**, ja se tekee joka kerta saman työn.`) });
-        step({ fold: true, code: ["new"], hold: 4.6, cap: t("Memoisation merges all duplicate calls with identical parameters into **a single state node** on the grid.", "Muistin avulla funktio laskee jokaisen tuloksen vain kerran. Kaikista samojen parametrien kutsuista tulee siis **yksi piste**.") });
+        step({ fold: true, code: ["new"], hold: 4.6, cap: t("Memoization merges all duplicate calls with identical parameters into **a single state node** on the grid.", "Muistin avulla funktio laskee jokaisen tuloksen vain kerran. Kaikista samojen parametrien kutsuista tulee siis **yksi piste**.") });
       }
       foldAt = Math.max(0, F.length - 1);
       const blank = inPython() ? t("The cache starts empty as recursion begins from the root state.", "Muisti on vielä tyhjä. Ohjelma alkaa ensimmäisestä kutsusta ja jatkaa kuten ennenkin.") : t("Every entry in `memory` starts at \u22121 (uncomputed).", "Aluksi muistin jokaisessa kohdassa on \u22121, koska mitään tulosta ei vielä tiedetä.");
@@ -699,7 +699,7 @@ return memory[missing, depth]  §back` },
           step({ grid: true, known: new Map(known), now: e, zeros: [], calls: e.calls, code: ["new", "open", "close", "store", "back"], hold: 0.32, cap: t("Each state is evaluated at most once; subsequent visits return immediately from cache.", "Jokainen piste saa tuloksensa kerran. Kun haku tulee uudestaan valmiiseen pisteeseen, se palaa heti takaisin.") });
         });
       }
-      step({ grid: true, known: C.results, end: true, calls: C.calls, code: ["back"], hold: 5, cap: t(`With memoisation, ${n} characters take **${comma(C.calls)} calls** instead of ${comma(C.all)}, returning ${comma(C.value)}.`, `Muistin kanssa ${n} merkille riittää **${comma(C.calls)} kutsua**, kun ilman muistia niitä on ${comma(C.all)}. Tulos on ${comma(C.value)}.`) });
+      step({ grid: true, known: C.results, end: true, calls: C.calls, code: ["back"], hold: 5, cap: t(`With memoization, ${n} characters take **${comma(C.calls)} calls** instead of ${comma(C.all)}, returning ${comma(C.value)}.`, `Muistin kanssa ${n} merkille riittää **${comma(C.calls)} kutsua**, kun ilman muistia niitä on ${comma(C.all)}. Tulos on ${comma(C.value)}.`) });
       let cap = "";
       return F.map((f) => ({ ...f, cap: (cap = f.cap || cap) }));
     }
@@ -762,7 +762,7 @@ return memory[missing, depth]  §back` },
       board.draw(L, instant);
       program.show(f.tree ? "plain" : "memory");
       program.set(...f.code);
-      show([[phone ? t("without memoisation", "kutsuja ilman muistia") : t("without memoisation", "kutsuja ilman muistia"), comma(C.all)], [t("with memoisation", "muistin kanssa"), f.grid ? comma(f.calls) : "–", f.end ? "is-ok" : ""]]);
+      show([[phone ? t("without memoization", "kutsuja ilman muistia") : t("without memoization", "kutsuja ilman muistia"), comma(C.all)], [t("with memoization", "muistin kanssa"), f.grid ? comma(f.calls) : "–", f.end ? "is-ok" : ""]]);
       if (memory) memory.set(String(!f.tree));
       ui.setCaption(own ? about(own, f) : f.cap);
     }
@@ -770,7 +770,7 @@ return memory[missing, depth]  §back` },
     function about(k, f) {
       const [m, d] = k.split(",").map(Number), times = C.often.get(k), zero = d < 0 || d > m, call = `\`${name(m, d)}\``;
       if (zero) return t(`Call ${call} returns 0 immediately because ${d < 0 ? "depth drops below zero" : "too few characters remain to close all open brackets"}.`, `Kutsu ${call} palauttaa heti arvon 0, koska ${d < 0 ? "syvyys on negatiivinen" : "merkkejä on liian vähän kaikkien sulkujen sulkemiseen"}.`);
-      if (!f.grid) return t(`State \`(${m}, ${d})\` is invoked **${times === 1 ? "once" : `${times} times`}** without memoisation.`, `Parametreilla \`missing\` = ${m} ja \`depth\` = ${d} funktiota kutsutaan **${times === 1 ? "kerran" : `${times} kertaa`}**.`);
+      if (!f.grid) return t(`State \`(${m}, ${d})\` is invoked **${times === 1 ? "once" : `${times} times`}** without memoization.`, `Parametreilla \`missing\` = ${m} ja \`depth\` = ${d} funktiota kutsutaan **${times === 1 ? "kerran" : `${times} kertaa`}**.`);
       const v = C.results.get(k), a = C.results.get(id(m - 1, d + 1)) || 0, b = C.results.get(id(m - 1, d - 1)) || 0;
       if (!f.known.has(k)) return t(`State ${call} has not been computed yet.`, `Kutsulle ${call} ei vielä ole tulosta.`);
       return m ? t(`State ${call} evaluates to ${comma(a)} + ${comma(b)} = **${comma(v)}**, summed from its two successors to the right.`, `Kutsun ${call} tulos on ${comma(a)} + ${comma(b)} = **${comma(v)}**. Se saadaan kahdesta oikealla olevasta pisteestä.`) : t("Base case: zero characters left at depth 0 returns **1**.", "Tässä yhtään merkkiä ei puutu, joten tulos on **1**.");
@@ -782,7 +782,7 @@ return memory[missing, depth]  §back` },
     pointed(board, player, choose);
     board.pick(choose);
     const X = tools(ui);
-    memory = X.toggle("", [["false", t("unmemoised", "ilman muistia")], ["true", t("memoised", "muistin kanssa")]], "false", (key) => { if (key === "false") { player.touched = true; player.pause(); player.go(0, false); } else { player.touched = true; player.go(foldAt, false); player.play(); } });
+    memory = X.toggle("", [["false", t("unmemoized", "ilman muistia")], ["true", t("memoized", "muistin kanssa")]], "false", (key) => { if (key === "false") { player.touched = true; player.pause(); player.go(0, false); } else { player.touched = true; player.go(foldAt, false); player.play(); } });
     X.slider(t("Characters", "Merkkejä"), { min: 2, max: 30, step: 2, value: n }, (v) => { n = v; const F = make(); memory.el.hidden = n > 10; swap(player, F, n > 10 ? F.length - 1 : 0); });
     inPython(() => { const { i } = player; swap(player, make(), i); });
     player.playWhenVisible();
@@ -1128,13 +1128,13 @@ return memory[missing, depth]  §back` },
       } else if (v === "picture") {
         step({ k: END, glow: 0, hold: 5.4, paper: true, cap: both });
         step({ k: 0, time: 1.3, glow: 0, hold: 3, cap: t(`The original image is ${nb(`${W} pixels`)} wide, with ample low-contrast sky and water between the trees and the house.`, `Aluksi kuva on ${nb(`${W} pikseliä`)} leveä. Puiden ja talon välissä on paljon vettä ja taivasta.`) });
-        step({ k: 0, seams: 1, glow: 1, reach: 2, hold: 5.2, cap: t("This minimum-cost vertical seam removes one pixel per row, threading around the trees where colour gradients are steep.", "Tämä on sauma, jonka summa on pienin. Siinä on yksi pikseli joka rivillä, ja se väistää puut, koska niissä värit vaihtelevat paljon.") });
+        step({ k: 0, seams: 1, glow: 1, reach: 2, hold: 5.2, cap: t("This minimum-cost vertical seam removes one pixel per row, threading around the trees where color gradients are steep.", "Tämä on sauma, jonka summa on pienin. Siinä on yksi pikseli joka rivillä, ja se väistää puut, koska niissä värit vaihtelevat paljon.") });
         step({ k: 1, time: 0.4, seams: 1, glow: 1, hold: 3.4, cap: t("Removing the seam narrows the image by one pixel; we now recompute the optimal seam on the remaining grid.", "Ilman tätä saumaa kuva on yhden pikselin kapeampi. Sitten ohjelma etsii seuraavan.") });
         fast(t("Seams are carved one after another; bright curves highlight the upcoming lowest-cost paths.", "Näin poistetaan sauma toisensa jälkeen. Kirkkaat viivat ovat seuraavat saumat."));
         step({ k: END, glow: 0, hold: 5.4, cap: both });
       } else {
         const imp = v === "importance";
-        step({ k: 0, time: 0.7, seams: 1, glow: 1, hold: 6, paper: true, cap: imp ? t("A pixel's importance measures local colour contrast: edges shine bright, guiding seams through dark, uniform regions.", "Pikseli on tärkeä, jos värit sen ympärillä ovat hyvin erilaisia. Siksi reunat ovat kirkkaita, ja sauma kulkee tummien kohtien läpi.") : t("Each pixel's brightness shows the minimum cumulative cost from there to the bottom row — forming bright cones above the house and moon.", "Tässä pikselin väri kertoo, mikä on pienin summa siitä alareunaan kulkevalla polulla. Summa on suurempi talon ja kuun valon yläpuolella kuin niiden vieressä.") });
+        step({ k: 0, time: 0.7, seams: 1, glow: 1, hold: 6, paper: true, cap: imp ? t("A pixel's importance measures local color contrast: edges shine bright, guiding seams through dark, uniform regions.", "Pikseli on tärkeä, jos värit sen ympärillä ovat hyvin erilaisia. Siksi reunat ovat kirkkaita, ja sauma kulkee tummien kohtien läpi.") : t("Each pixel's brightness shows the minimum cumulative cost from there to the bottom row — forming bright cones above the house and moon.", "Tässä pikselin väri kertoo, mikä on pienin summa siitä alareunaan kulkevalla polulla. Summa on suurempi talon ja kuun valon yläpuolella kuin niiden vieressä.") });
         if (!imp) {
           step({ k: 0, seams: 1, glow: 0, sweep: 3.4, hold: 4.6, cap: t("Dynamic programming fills the cumulative-cost table row by row from bottom to top.", "Ohjelma laskee nämä summat rivi kerrallaan alhaalta ylös.") });
           step({ k: 0, seams: 1, glow: 1, reach: 2, hold: 4.4, cap: () => t(`The minimum entry in the top row is **${comma(sum0Of())}** — the starting pixel of the optimal seam.`, `Ylimmän rivin pienin summa on **${comma(sum0Of())}**, ja siitä paras sauma alkaa.`) });

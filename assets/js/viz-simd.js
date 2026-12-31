@@ -116,7 +116,7 @@ total = _mm256_add_epi64(total, _mm256_sad_epu8(bits, zero));`;
       const b = hex2(v[ex]), [lo, hi] = [0, 1].map((d) => hex1(digit(ex, d))), [n, m] = [0, 1].map((d) => TABLE[digit(ex, d)]), part = [0, 8].map((a) => v.slice(a, a + 8).reduce((x, y) => x + ones(y), 0));
       return ["Here we show 16 bytes of `v` (one 128-bit half of the register). Each byte splits into two hexadecimal nibbles, with its 8 bits dotted below; the lookup table holds the popcount of every 4-bit value.",
         `We first mask out the low nibble of each byte. For \`${b}\`, that gives \`${lo}\`.`,
-        "Next we extract the high nibble. Because AVX2 has no byte-granularity shift, we shift 16-bit lanes right by 4 and mask away the bits shifted in from the neighbouring byte.",
+        "Next we extract the high nibble. Because AVX2 has no byte-granularity shift, we shift 16-bit lanes right by 4 and mask away the bits shifted in from the neighboring byte.",
         `\`_mm256_shuffle_epi8(table, low)\` indexes the table in parallel, returning ${n} for nibble \`${lo}\`. **One instruction performs all 32 lookups at once.**`,
         `Repeating the lookup on the high nibbles yields ${m} for \`${hi}\`.`,
         `Adding the two lookups gives the set-bit count per byte: ${m} + ${n} = ${m + n} for \`${b}\`.`,
@@ -312,7 +312,7 @@ k += std::popcount(keep);`;
     function say(f) {
       const r = f.r || 0, p = f.p, a = 16 * r, n = count(a, a + 16), total = count(0, N), zeros = 16 - n;
       if (expand) {
-        if (p === 0) return `This column has ${N} rows, yet the file stores only the ${total} non-null values. To vectorise downstream loops, we unpack them to one slot per row.`;
+        if (p === 0) return `This column has ${N} rows, yet the file stores only the ${total} non-null values. To vectorize downstream loops, we unpack them to one slot per row.`;
         if (p === 1) return `The validity bitmap holds one bit per row, so two bytes supply the 16-bit mask for this block (${plural(n, "bit")} set). Click any bit to toggle it.`;
         if (p === 5) return "Every row now sits at its own index `out[i]`, with missing entries filled by the sentinel −1.";
         if (r) return "Subsequent iterations repeat the same step, each load starting immediately after the values consumed by the previous one.";
@@ -402,7 +402,7 @@ _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
       if (at === 2 && bad >= 0) return `Falling back to the scalar path, the function processes rows one by one and returns **false** at lane ${bad}. Without this guard, the gather would perform an out-of-bounds read well past the dictionary.`;
       if (at === 2) return near ? "Although these 8 prices sit contiguously in memory, the gather cannot coalesce them into a vector load — the core still issues 8 separate scalar loads." : "One gather instruction fetches 8 prices from scattered dictionary slots, yet the core still decomposes it into 8 separate loads (issuing up to three per cycle).";
       if (at === 3) return "Quantities lie contiguously in memory, so a single vector load fetches all 8 lanes.";
-      return "One vector multiply and one store finish all 8 rows. The gather itself is no faster than 8 scalar loads; the win lies in vectorising the surrounding work.";
+      return "One vector multiply and one store finish all 8 rows. The gather itself is no faster than 8 scalar loads; the win lies in vectorizing the surrounding work.";
     }
     const STEPS = [2, 1.7, 2, 1.2, 1.6], frames = () => STEPS.slice(0, wrong() < 0 ? 5 : 3).map((hold) => ({ hold }));
     const player = new Player(fig, { frames: frames(), interval: 1700, say, apply: (f, i, instant) => { at = i; draw(instant); } });
@@ -460,7 +460,7 @@ _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
       if (at === 0) return "These 16 orders are laid out as an array of structs, packing two 32-byte records per 64-byte cache line. The query reads only the highlighted fields — click any field pill to toggle it.";
       if (at === 1) return `One 256-bit register holds the ${many} of ${lanes} orders, but because consecutive fields sit 32 bytes apart across ${lanes / 2} cache lines, a single vector load cannot fetch them.`;
       if (at === 2) return `Memory transfers whole 64-byte cache lines, forcing us to fetch all 8 lines for 16 orders${sum < 32 ? ` even though the query uses only ${sum} of every 32 bytes` : ""}.`;
-      if (at === 3) return "Reorganising into a struct of arrays gives each field its own contiguous column — the transformation performed by `to_columns` in Task 6.";
+      if (at === 3) return "Reorganizing into a struct of arrays gives each field its own contiguous column — the transformation performed by `to_columns` in Task 6.";
       if (at === 4) return `Now the ${many} sit contiguously in memory, so a single vector load fills the register.`;
       return sum === 32 ? "Because this query touches every field, both layouts pull the same 8 cache lines." : `Now the query touches only ${sum / 4} of the 8 cache lines (${sum} bytes per order), leaving unused fields untouched in memory.`;
     }
@@ -506,7 +506,7 @@ _mm256_storeu_ps(out + i, _mm256_mul_ps(p, q));`;
       }
       if (step === 0) return "Compiling the same C++ line for three targets gives `vec<float>` 4, 8, or 16 lanes; each frame shows one register's slice of the 32 floats, paced by measured timings.";
       if (step < STEPS) return "**AVX-512 clears all 32 floats in two iterations**, AVX2 takes four, and SSE2 needs eight iterations of four instructions each.";
-      return "SSE2 has half the width of AVX2 yet takes 4.6× longer: to preserve IEEE semantics, GCC 16.2 avoids `minps` and synthesises the minimum from a compare-and-blend sequence.";
+      return "SSE2 has half the width of AVX2 yet takes 4.6× longer: to preserve IEEE semantics, GCC 16.2 avoids `minps` and synthesizes the minimum from a compare-and-blend sequence.";
     }
     const player = new Player(fig, { frames: range(STEPS + 1, (i) => ({ hold: i ? 1 : 26 })), interval: 120, say, apply: (f, i, instant) => draw(i, instant) });
     tools(ui).toggle("Data", [["cache", "In cache"], ["memory", "In memory"]], kind, (k) => { kind = k; player.go(0, true); player.play(); });

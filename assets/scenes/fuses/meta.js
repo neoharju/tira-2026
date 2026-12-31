@@ -1,7 +1,7 @@
 (window.TiraScenes ||= []).push({
   id: "fuses",
   title: "Breadth-first search with fuses",
-  alt: "A moonlit snowfield holding ten ice lanterns numbered 0 to 9, linked by eleven equal-length fuses curving across the snow: 0–1, 0–2, 0–3, 1–4, 2–5, 3–6, 5–6, 5–7, 5–8, 6–8 and 7–8, while lantern 9 sits isolated. Starting in darkness, lantern 0 ignites and sparks race along its three fuses at identical speed, lighting lanterns 1, 2 and 3 simultaneously. The wave advances to 4, 5 and 6, and then to 7 and 8, while fuses 5–6 and 7–8 burn inwards from both ends and fizzle out in the middle. Each lit lantern glows in a colour coding its distance and displays that distance above it: 0 at node 0, 1 at nodes 1, 2 and 3, 2 at nodes 4, 5 and 6, and 3 at nodes 7 and 8, with lantern 9 remaining dark. Finally, clicking any lantern restarts the fire from that node.",
+  alt: "A moonlit snowfield holding ten ice lanterns numbered 0 to 9, linked by eleven equal-length fuses curving across the snow: 0–1, 0–2, 0–3, 1–4, 2–5, 3–6, 5–6, 5–7, 5–8, 6–8 and 7–8, while lantern 9 sits isolated. Starting in darkness, lantern 0 ignites and sparks race along its three fuses at identical speed, lighting lanterns 1, 2 and 3 simultaneously. The wave advances to 4, 5 and 6, and then to 7 and 8, while fuses 5–6 and 7–8 burn inward from both ends and fizzle out in the middle. Each lit lantern glows in a color coding its distance and displays that distance above it: 0 at node 0, 1 at nodes 1, 2 and 3, 2 at nodes 4, 5 and 6, and 3 at nodes 7 and 8, with lantern 9 remaining dark. Finally, clicking any lantern restarts the fire from that node.",
   tall: (w) => Math.min(w * 0.5, 640),
   fi: {
     title: "Leveyshaku sytytyslankojen avulla",
@@ -20,7 +20,7 @@
     { say: "Each node is an ice lantern and each edge is a fuse, all cut to the exact same length.", hold: 6 },
     { say: "We light lantern 0. Sparks race along all three fuses at identical speed, so lanterns 1, 2 and 3 ignite simultaneously.", hold: 9 },
     { say: "Each newly lit lantern ignites its own fuses in turn. Two fuse-lengths out, the wave reaches 4, 5 and 6.", hold: 8 },
-    { say: "A fuse also links 5 and 6. Burning inwards from both ends, it meets in the middle and fizzles out without discovering a new node.", hold: 7.5 },
+    { say: "A fuse also links 5 and 6. Burning inward from both ends, it meets in the middle and fizzles out without discovering a new node.", hold: 7.5 },
     { say: "Two sparks arrive at 8 together. Either route will do, as both are three fuses long.", hold: 7 },
     { say: "The number floating above each lantern is its **distance** in hops, all found in one sweep. No fuse reaches 9, so it remains dark.", hold: 9 },
     { say: "Click any lantern to start the fire from there.", hold: 8 },

@@ -45,7 +45,7 @@ def count_even(numbers):
       const more = t("Every remaining iteration follows the same pattern: two steps for an odd value, three for an even one.", "Sama toistuu jokaisen luvun kohdalla. Parittomaan lukuun kuluu kaksi askelta ja parilliseen kolme.");
       runs = [];
       F.push({ done: 0, at: -1, hold: 3.4, cap: t("This function counts the even numbers in a list. Each time a line executes, we count one **elementary step**.", "Funktio laskee, montako parillista lukua listassa on. Aina kun jokin sen riveistä suoritetaan, laskemme yhden **askeleen**.") });
-      step("zero", -1, t("The initialisation executes once, before the loop begins.", "Ensimmäinen rivi suoritetaan kerran ennen silmukkaa."), 2.2);
+      step("zero", -1, t("The initialization executes once, before the loop begins.", "Ensimmäinen rivi suoritetaan kerran ennen silmukkaa."), 2.2);
       list.forEach((x, i) => {
         const fresh = !seen[even(x)] && i < 3, wait = fresh ? 2 : 0.55;
         // The first round of each kind has a text of its own.
@@ -330,14 +330,14 @@ def count_even(numbers):
       }
       if (adds) {
         where.set(v, { ...fresh, j: i, row, up: true, c: "is-ok" });
-        const text = k ? t(`Inserting ${v} at index ${i} requires shifting every element from index ${i} onwards one slot to the right, starting from the back.`, `Luku ${v} lisätään indeksiin ${i}. Siitä alkaen alkioiden pitää väistyä, ja viimeinen siirtyy ensin.`) : (row !== from.row ? t(`Now the back slot is free for ${v}.`, `Nyt listan lopussa on vapaa paikka luvulle ${v}.`) : easy(v));
+        const text = k ? t(`Inserting ${v} at index ${i} requires shifting every element from index ${i} onward one slot to the right, starting from the back.`, `Luku ${v} lisätään indeksiin ${i}. Siitä alkaen alkioiden pitää väistyä, ja viimeinen siirtyy ensin.`) : (row !== from.row ? t(`Now the back slot is free for ${v}.`, `Nyt listan lopussa on vapaa paikka luvulle ${v}.`) : easy(v));
         step(text, k ? 2600 : 1700);
         for (let j = n - 1; j >= i; j--) { const q = where.get(old[j].id); for (const p of where.values()) if (p.c === "is-cur") p.c = "is-done"; q.j = j + 1; q.c = "is-cur"; arcs.push([j, j + 1]); moved++; step(text, j === n - 1 ? 900 : 520); }
         for (const p of where.values()) if (p.c === "is-cur") p.c = "is-done";
         where.get(v).up = false;
         const full = end.items.length === 16;
         step(full ? t("The buffer is full again; the next insertion would trigger reallocation to 32 slots, beyond this figure's scale.", "Lista on taas täynnä. Seuraavaa alkiota varten se pitäisi siirtää alueelle, jossa on 32 paikkaa, eikä se mahdu tähän kuvaan.")
-          : row !== from.row ? (k ? t(`This insertion had to reallocate the entire array first, then shift elements from index ${i} onwards — O(n) work.`, `Ensin piti siirtää koko lista ja sitten vielä ${many(k)} uuden alkion tieltä. Aikaa kuluu O(n).`) : t(`This append cost O(n) time due to reallocation, but the larger buffer now leaves ample spare capacity for future appends.`, `Tällä kertaa aikaa kului O(n), koska ensin piti siirtää koko lista. Nyt seuraaville alkioille on ${16 - n - 1} vapaata paikkaa.`))
+          : row !== from.row ? (k ? t(`This insertion had to reallocate the entire array first, then shift elements from index ${i} onward — O(n) work.`, `Ensin piti siirtää koko lista ja sitten vielä ${many(k)} uuden alkion tieltä. Aikaa kuluu O(n).`) : t(`This append cost O(n) time due to reallocation, but the larger buffer now leaves ample spare capacity for future appends.`, `Tällä kertaa aikaa kului O(n), koska ensin piti siirtää koko lista. Nyt seuraaville alkioille on ${16 - n - 1} vapaata paikkaa.`))
           : k === 0 ? easy(v)
           : k === n ? t(`Inserting at index 0 forces **every existing element** to shift right — the worst case, costing O(n) time.`, `Listan alussa **kaikki ${n} alkiota** piti siirtää. Aikaa kuluu O(n).`)
             : t(`Shift count scales linearly with distance from the end: the closer to the front we insert, the more elements must move.`, `Yhden alkion lisäämiseksi piti siirtää ${k === 1 ? "yhtä muuta alkiota" : `${k} muuta alkiota`}. Listan lopussa siirtoja ei olisi tarvittu.`), 2800, { last: true });
@@ -423,7 +423,7 @@ def count_even(numbers):
      The memory and the chart below it have the same axis: the end of the list stands over the present point of the
      curve, and the end of its room stands over the next jump. When the list needs more room, both zoom out. */
   V.register("vector-growth", (fig) => {
-    const ui = V.frame(fig, { title: t("Amortised cost of dynamic-array growth strategies", "Paljonko lisää tilaa täysi lista tarvitsee?") });
+    const ui = V.frame(fig, { title: t("Amortized cost of dynamic-array growth strategies", "Paljonko lisää tilaa täysi lista tarvitsee?") });
     const W = 860, CX = 58, CW = 760, BAND = [44, 102], TALL = 34, CY = 170, CH = 200, N = 100, board = new Board(ui, W, 406, { min: 620 });
     const show = facts(ui.stage);
     const ZOOM = [[36, 90, 10, 30], [72, 300, 20, 100], [144, 500, 40, 100]];        // elements and moves on the axes, and the distances of their numbers
@@ -475,7 +475,7 @@ def count_even(numbers):
       if (f.what === "start" || (f.what !== "end" && nth === 0)) return t(`While spare capacity remains, appends copy nothing. Whenever the buffer fills, the array reallocates to a fresh block with ${more}.`, `Niin kauan kuin tilaa on, mitään ei tarvitse siirtää. Aina kun lista on täynnä, se siirretään uudelle muistialueelle, jossa on ${more}.`);
       if (f.what === "end") return {
         double: t("No matter how large the array grows, cumulative copies stay strictly below **2 per element** because reallocations grow exponentially rarer.", "Oli lista kuinka pitkä tahansa, siirtoja on aina **alle kaksi** jokaista alkiota kohti."),
-        half: t("Growing by 1.5× triggers more reallocations than doubling, yet amortised copies per element remain bounded near **3** for any length.", "Siirtoja on enemmän kuin silloin, kun tila kaksinkertaistuu, mutta niitä ei ole koskaan paljon yli **kolmea** jokaista alkiota kohti."),
+        half: t("Growing by 1.5× triggers more reallocations than doubling, yet amortized copies per element remain bounded near **3** for any length.", "Siirtoja on enemmän kuin silloin, kun tila kaksinkertaistuu, mutta niitä ei ole koskaan paljon yli **kolmea** jokaista alkiota kohti."),
         ten: t("Adding a fixed 10 slots each time causes copies per element to **grow linearly without bound** — quadratic O(n²) total work.", "Kun paikkoja tulee vain 10 lisää, siirtojen määrä alkiota kohti **kasvaa koko ajan**, koska lista pitää siirtää aina 10 alkion välein."),
       }[rule];
       if (nth < 3 && F[i].n < 25) return t("The buffer is full, so all existing elements copy into a larger block; cumulative copies jump vertically by the current length.", "Lista on täynnä, joten kaikki sen alkiot siirretään suuremmalle muistialueelle. Käyrä hyppää ylöspäin alkioiden määrän verran.");
@@ -664,10 +664,10 @@ def add_zero_2(numbers):  §call
       write(NEW, 4, t("The new node can live in any free memory slot; we allocate it at address 109.", "Uusi alkio voidaan tallentaa mihin tahansa vapaaseen kohtaan, esimerkiksi kohtaan 109."));
       const own = !a ? t(`The successor is ${vc}. With no predecessor before 4, we record address 0 (null).`, `Seuraava alkio on ${vc}. Uuden alkion edellä ei ole alkiota, joten viittaus edelliseen on 0.`)
         : !c ? t(`The predecessor is ${va}. With no successor after 4, we record address 0 (null).`, `Edellinen alkio on ${va}. Uuden alkion jälkeen ei ole alkiota, joten viittaus seuraavaan on 0.`)
-          : t(`The new node stores pointers to both neighbours: ${va} as predecessor and ${vc} as successor.`, `Uusi alkio saa viittaukset naapureihinsa: ${va} on sen edellä ja ${vc} sen jälkeen.`);
+          : t(`The new node stores pointers to both neighbors: ${va} as predecessor and ${vc} as successor.`, `Uusi alkio saa viittaukset naapureihinsa: ${va} on sen edellä ja ${vc} sen jälkeen.`);
       const others = !a ? t(`Previously ${vc} was the head node; its \`previous\` pointer now links back to the new node.`, `Alkio ${vc} oli tähän asti ensimmäinen. Nyt sen edellinen alkio on uusi alkio.`)
         : !c ? t(`Previously ${va} was the tail node; its \`next\` pointer now links forward to the new node.`, `Alkio ${va} oli tähän asti viimeinen. Nyt sen seuraava alkio on uusi alkio.`)
-          : t(`Both neighbours update their links to point to the new node: it becomes ${va}'s successor and ${vc}'s predecessor.`, `Myös naapurit saavat viittauksen uuteen alkioon: se on nyt alkion ${va} seuraava ja alkion ${vc} edellinen.`);
+          : t(`Both neighbors update their links to point to the new node: it becomes ${va}'s successor and ${vc}'s predecessor.`, `Myös naapurit saavat viittauksen uuteen alkioon: se on nyt alkion ${va} seuraava ja alkion ${vc} edellinen.`);
       write(NEW + 1, a, own);
       write(NEW + 2, c, own);
       if (a) write(a + 2, NEW, others);
@@ -821,7 +821,7 @@ def add_zero_2(numbers):  §call
 
     const first = () => ({ places: range(24, (j) => (j < TEXT.length ? { id: ids++, c: TEXT[j] } : null)), left: TEXT.length, right: 24, last: [0, 0], gap: 0, list: 0, moved: [], fresh: -1, gone: null, ms: 3600 });
     function opening() {      // the cursor goes back, and then somebody writes a word
-      const F = [{ ...first(), cap: t(`The buffer holds extra capacity beyond the text length, organised as a contiguous **gap** positioned right at the cursor.`, `Teksti vie ${TEXT.length} paikkaa, ja listassa niitä on 24. Vapaat paikat muodostavat **aukon**, joka on aina kursorin kohdalla.`) }], back = TEXT.length - TEXT.indexOf(" ") - 1;
+      const F = [{ ...first(), cap: t(`The buffer holds extra capacity beyond the text length, organized as a contiguous **gap** positioned right at the cursor.`, `Teksti vie ${TEXT.length} paikkaa, ja listassa niitä on 24. Vapaat paikat muodostavat **aukon**, joka on aina kursorin kohdalla.`) }], back = TEXT.length - TEXT.indexOf(" ") - 1;
       const add = (key, cap, ms) => F.push(...press(F[F.length - 1], [key]).map((f) => ({ ...f, cap, ms })));
       range(back, (i) => add(["left"], t("We move the cursor back to the start of the last word; each step **shifts one character across the gap**.", "Kursori siirtyy viimeisen sanan alkuun. Joka askeleella **yksi merkki hyppää aukon yli**."), i ? 620 : 1300));
       [...WORDS[0]].forEach((c, i) => add(["type", c], t("Typing a word fills the gap from left to right **without shifting any trailing characters**.", "Nyt kirjoitetaan sana. Jokainen merkki menee ensimmäiseen vapaaseen paikkaan, **eikä muita merkkejä tarvitse siirtää**."), i ? 420 : 1500));

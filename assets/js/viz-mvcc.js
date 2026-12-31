@@ -45,7 +45,7 @@
 
       function exclusive(again) {
         take("top", true);
-        snap(again ? "The retry restarts from the root using **exclusive (X)** latches." : "Because an insert may modify nodes, it acquires **exclusive (X)** latches — permitting only one holder at a time — starting with `root_latch`.", { hold: 1.3 });
+        snap(again ? "The retry restarts from the root using **exclusive (X)** latches." : "Because an insert may modify nodes, it acquires **exclusive (X)** latches (permitting only one holder at a time), starting with `root_latch`.", { hold: 1.3 });
         let n = "r", path = ["r"];
         take("r", true);
         snap("The writer latches the root exclusively, blocking all concurrent lookups at the top of the tree.");
@@ -80,7 +80,7 @@
         snap(`Insert complete. Peak latches held: **${plural(most, "latch", "latches")}**; concurrent lookups stalled for ${plural(waited, "step")} in total.`, { hold: 2 });
       }
 
-      snap(`A thread starts ${mode === "find" ? "a lookup" : "an insert"} for **${key}** while concurrent lookups (grey dots) traverse the tree.`, { hold: 1.6 });
+      snap(`A thread starts ${mode === "find" ? "a lookup" : "an insert"} for **${key}** while concurrent lookups (gray dots) traverse the tree.`, { hold: 1.6 });
       if (mode === "safe") exclusive();
       else {
         take("top", false);
@@ -416,7 +416,7 @@
     until(5); const T1 = start(5 + LINE, "T1", "is-c0");
     until(7); const T2 = start(7 + LINE, "T2", "is-c5");
     until(9); const T3 = start(9 + LINE, "T3", "is-c1"); S.at(11);
-    add("Three active transactions read the versions crossed by their snapshot lines; each bar is labelled with its commit timestamp.", { hold: 1.4 });
+    add("Three active transactions read the versions crossed by their snapshot lines; each bar is labeled with its commit timestamp.", { hold: 1.4 });
     add("T1 holds the oldest active snapshot (5) — the **low-watermark**. Because future transactions start to the right, no reader will ever need versions superseded before it.", { wm: true, hold: 1.6 });
     add("In each chain, the newest version ≤ the watermark (and all newer versions) must be kept; everything older is reclaimable garbage.", { wm: true, dead: garbage(S.q), hold: 1.5 });
     sweep();
@@ -503,9 +503,9 @@
         S.at(3.2); S.put(a, p, "off"); S.at(5); S.at(5.1).commit(a); S.at(5.5);
         add(`${p}'s transaction commits at timestamp 8.`);
         const b = S.at(6.3).begin(r, C[r]); S.at(7.7);
-        add(`${r}'s transaction starts afterwards at snapshot 8, observing that ${p} is already off.`, { reads: [[r, p]], hold: 1.4 });
+        add(`${r}'s transaction starts afterward at snapshot 8, observing that ${p} is already off.`, { reads: [[r, p]], hold: 1.4 });
         S.at(8.3).commit(b); S.at(10.9);
-        add(`${r} must therefore remain on call, preserving the invariant. Because concurrent execution produced an outcome impossible under any serial schedule, snapshot isolation isn't **serialisable**.`, { hold: 1.6 });
+        add(`${r} must therefore remain on call, preserving the invariant. Because concurrent execution produced an outcome impossible under any serial schedule, snapshot isolation isn't **serializable**.`, { hold: 1.6 });
       }
       return F;
     }

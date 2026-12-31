@@ -155,7 +155,7 @@
         else if (f.p === "pop") {
           const tie = f.heap.find((q) => q.d === f.key.d && q.v > v);
           f.cap = first("pop") ? `Popping the sole entry settles source node ${v} at distance 0.` : first("reason") ? `Node ${v} has the minimum tentative distance. Because edge weights are non-negative, no unvisited path can improve it, so node ${v} is **settled**.` : `Node ${v} is popped and settled.${tie ? ` Node ${tie.v} ties in distance, broken by smaller vertex ID.` : ""}`;
-        } else if (f.p === "skip") f.cap = first("skip") ? `Stale entry for node ${v}: its distance was already finalised via a shorter path, so we simply **discard** it.` : `Another stale heap entry for node ${v} — discarded on pop.`;
+        } else if (f.p === "skip") f.cap = first("skip") ? `Stale entry for node ${v}: its distance was already finalized via a shorter path, so we simply **discard** it.` : `Another stale heap entry for node ${v} — discarded on pop.`;
         else if (f.p === "relax") {
           const good = f.tries.filter((q) => q.good), late = good.filter((q) => q.was < Infinity), fresh = good.filter((q) => q.was === Infinity);
           if (!good.length) f.cap = `Outgoing edges from node ${v} yield no shorter paths, so nothing is pushed.`;
@@ -246,7 +246,7 @@
   /* ------------------------------------------ the smallest of 8 children */
   register("heap8-simd", (fig) => {
     // Three rounds of "swap and take the minimum". In round r, lane j meets lane j ^ FAR[r].
-    const FAR = [4, 2, 1], NAMES = ["the two halves", "the quarters", "neighbouring lanes"], W = 868, H = 388, X = (j) => 164 + 89 * j, R = [84, 158, 232, 306], YB = 362, YP = 18;
+    const FAR = [4, 2, 1], NAMES = ["the two halves", "the quarters", "neighboring lanes"], W = 868, H = 388, X = (j) => 164 + 89 * j, R = [84, 158, 232, 306], YB = 362, YP = 18;
     const ui = frame(fig, { title: "Branchless 8-way minimum with AVX-512" });
     const board = new Board(ui, W, H, { min: 700 });
     let keys = [7, 4, 9, 6, 2, 8, 5, 3], root = 14, rows = [];
@@ -289,7 +289,7 @@
     }
     function say(f) {
       if (f.p === "load") return "All 8 children load into a single 512-bit vector register. Because vector minimum operates lane-wise across two registers, we reduce horizontally via shuffles.";
-      if (f.p === "swap") return ["Round 1 permutes the two 4-lane halves, pairing every key (blue) with the lane 4 positions away (orange).", "Round 2 swaps adjacent 2-lane quarters.", "Round 3 swaps neighbouring odd/even lanes."][f.r];
+      if (f.p === "swap") return ["Round 1 permutes the two 4-lane halves, pairing every key (blue) with the lane 4 positions away (orange).", "Round 2 swaps adjacent 2-lane quarters.", "Round 3 swaps neighboring odd/even lanes."][f.r];
       if (f.p === "min") return ["Lane-wise minimum retains the smaller of each pair, making both 4-lane halves identical.", "Every lane now holds the minimum of its 4-lane group.", "All 8 lanes now broadcast the **global minimum** across all 8 children."][f.r];
       if (f.p === "mask") return "Comparing the broadcast minimum against the original vector produces an 8-bit mask with a 1 at the winning lane.";
       return "`std::countr_zero` extracts the winning child's index directly; if smaller than the parent, it swaps upward.";
@@ -297,7 +297,7 @@
     start();
     const player = new Player(fig, { frames: F, interval: 1700, say: (f) => say(f), apply: (f, i, instant) => draw(f, instant) });
     const rand = rng(11);
-    tools(ui).button("Randomise keys", () => { keys = shuffle(range(60, (i) => i + 2), rand).slice(0, 8); root = Math.max(...keys) - Math.floor(rand() * 6) + 3; start(); player.setFrames(F); player.play(); });
+    tools(ui).button("Randomize keys", () => { keys = shuffle(range(60, (i) => i + 2), rand).slice(0, 8); root = Math.max(...keys) - Math.floor(rand() * 6) + 3; start(); player.setFrames(F); player.play(); });
     draw(F[0], true);
     player.playWhenVisible();
   });
@@ -367,7 +367,7 @@
           L.push({ k: `z${w}-${i}`, t: "cell", x: PX[w] + S * (c + 0.5), y: 40 + S * (r + 0.5) + 6, w: 17, h: 17, r: 4, c: wipe ? "is-bad is-f" : now ? "is-ok is-f" : p >= 0 ? "is-c7" : "is-slot", o: now || wipe ? 1 : p >= 0 ? 0.55 : 1, g: wipe || now ? 0.12 : 0, z: now ? 0.4 : 0.1 });
         });
       });
-      L.push({ k: "key1", t: "text", x: PX[0], y: 268, a: "start", s: "red: reset to ∞", c: "is-bad", f: 12 }, { k: "key2", t: "text", x: PX[1], y: 268, a: "start", s: "grey: stale (ignored)", f: 12 }, { k: "key3", t: "text", x: PX[1] + COLS * S, y: 268, a: "end", s: "green: active query", c: "is-ok", f: 12 });
+      L.push({ k: "key1", t: "text", x: PX[0], y: 268, a: "start", s: "red: reset to ∞", c: "is-bad", f: 12 }, { k: "key2", t: "text", x: PX[1], y: 268, a: "start", s: "gray: stale (ignored)", f: 12 }, { k: "key3", t: "text", x: PX[1] + COLS * S, y: 268, a: "end", s: "green: active query", c: "is-ok", f: 12 });
       board.draw(L, instant);
       board.follow(t < 30 ? 0 : W, instant);
       show([["writes so far", comma(t * PER)], ["queries (full reset)", st[0].q], ["queries (versioned)", st[1].q, "is-ok"]]);

@@ -87,12 +87,12 @@
     }
     const words = (f) => {
       const { long, short } = keys, merges = keys.block.flat().filter(Boolean).length;
-      if (f.t < 0) return keys.same ? "Now all 4,096 keys share the exact same digit." : "Each key is coloured by its digit. On the left, every thread updates one global histogram; on the right, each block builds a private histogram in shared memory.";
+      if (f.t < 0) return keys.same ? "Now all 4,096 keys share the exact same digit." : "Each key is colored by its digit. On the left, every thread updates one global histogram; on the right, each block builds a private histogram in shared memory.";
       if (f.t === 0) return keys.same ? "All keys contend for the same counter: a single huge queue on the left, versus one per-block queue on the right." : "Each counter processes one atomic update at a time while colliding keys queue up. Queues on the right stay short because each block counts only its own keys.";
       if (f.t < short) return "At each step, every counter drains one waiting key—in global GPU memory on the left, and in fast **shared memory** on the right.";
       if (f.t === short) return `All four blocks finish after ${comma(short)} steps, having touched only **shared memory** so far.`;
       if (f.t === short + 4) return keys.same ? `Each block now merges its histogram into global memory. All bins except one are zero, requiring just **${merges} global atomics**.` : `Each block now merges its 16 bins into global memory—only **${merges} global atomics** in total.`;
-      if (f.t < long) return "On the left, keys are still serialised behind global-memory atomics.";
+      if (f.t < long) return "On the left, keys are still serialized behind global-memory atomics.";
       return `Both histograms match identically: 4,096 global atomics on the left versus **just ${merges}** on the right.`;
     };
     player = film(fig, make(false), 400, draw, words);
@@ -165,7 +165,7 @@
     const T = tools(ui);
     const change = (list) => { digits = list; swap(player, make()); };
     const field = T.text("Digits", { value: digits.join(""), max: 16, width: small ? 10.5 : 12, clean: (v) => v.replace(/[^0-7]/g, "") }, (v) => { if (v) change([...v].map(Number)); });
-    T.button("Randomise", () => { change(range(16, () => Math.floor(8 * r()))); field.set(digits.join("")); });
+    T.button("Randomize", () => { change(range(16, () => Math.floor(8 * r()))); field.set(digits.join("")); });
     board.pick((k) => { const i = +k.slice(1); look = i; change(digits.map((d, j) => (j === i ? (d + 1) % 8 : d))); field.set(digits.join("")); });
     board.hover((k, real) => { if (real === false || look === +k.slice(1)) return; look = +k.slice(1); draw(player.frames[player.i], true); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
@@ -336,7 +336,7 @@
     }
     const say = (f) => WORDS[f.k](256 << level, [SECTORS[bits][0], SECTORS[bits][level + 1]].map((v) => v.toFixed(1)));
     const WORDS = {
-      start: (T) => `A tile of ${comma(T)} keys—each row of 32 keys belongs to one warp, coloured by digit. Output bins sit below.`,
+      start: (T) => `A tile of ${comma(T)} keys—each row of 32 keys belongs to one warp, colored by digit. Output bins sit below.`,
       sort: () => "On the right, the block first runs a **stable** sort over the tile in shared memory.",
       take: () => "Now warps scatter their keys to global memory, one row at a time.",
       store: () => "On the left, a warp scatters across many sectors. On the right, adjacent lanes hold identical digits and **coalesce into shared sectors**.",
@@ -446,8 +446,8 @@
       end: "Every key was loaded and stored just once per pass. On 40 million keys, a block inspects only 4 tiles on average—and never more than 25.",
     };
     const say = (f) => (f.k === "four" ? FOUR[f.done] : WORDS[f.say]), FOUR = [
-      "Height plots key value; colour marks the lowest digit. An initial read pass has already built all four digit histograms.",
-      "After pass 1, keys are ordered by their lowest digit. The scatter plot still looks scrambled, yet **colours are now grouped**.",
+      "Height plots key value; color marks the lowest digit. An initial read pass has already built all four digit histograms.",
+      "After pass 1, keys are ordered by their lowest digit. The scatter plot still looks scrambled, yet **colors are now grouped**.",
       "Pass 2 sorts stably by the next digit: the low 6 bits are now sorted, collapsing the cloud into **64 horizontal bands**.",
       "After pass 3, only 8 bands remain—one per value of the top digit.",
       "The array is fully sorted at a total cost of **36 bytes per key**: 4 for the initial histogram pass plus 8 per scatter pass.",
@@ -581,7 +581,7 @@
     function say(f) {
       if (f.k === "many") return f.t === 0 ? "Two 400-element arrays partitioned by 19 diagonals; each thread has already located where its merge slice starts."
         : f.t < 10 ? "All 20 threads merge concurrently. Bars track elements taken from `a` (solid) and `b` (hollow)."
-        : kind === "random" ? "Every thread completes exactly **40 steps**, regardless of the key distribution." : kind === "equal" ? "Heavy duplicates produce long straight segments (ties favour `a`), yet every thread still performs **40 steps**." : "Even when every element of `a` precedes `b`—forcing an L-shaped path—every thread still performs **40 steps**.";
+        : kind === "random" ? "Every thread completes exactly **40 steps**, regardless of the key distribution." : kind === "equal" ? "Heavy duplicates produce long straight segments (ties favor `a`), yet every thread still performs **40 steps**." : "Even when every element of `a` precedes `b` (forcing an L-shaped path), every thread still performs **40 steps**.";
       const { S, ends } = f, parts = range(4, (k) => ends[k + 1] - ends[k]), equal = new Set(parts).size === 1, one = focus != null && f.k === "found" ? S[focus] : null;
       return one ? `After ${plural(one.d, "step")}, the merge has consumed ${plural(one.a, "element")} of \`a\` and ${one.b} of \`b\`, splitting work into ${join(parts)} steps.`
         : f.k === "path" ? "Merging traces a monotone path across this grid: stepping down consumes from `a`, stepping right consumes from `b`."
@@ -767,7 +767,7 @@
       const { long, total } = W32, at = LOADS[size][(full - 50) / 5], mean = at[0] + (at[1] - at[0]) * (missing / 100);
       return f.t === 0 ? (size === 8 ? "Each of the 32 lanes looks up a key. An 8-slot bucket spans 64 bytes, so each probe fetches one or two 32-byte sectors." : `Each of the 32 lanes looks up a key, loading ${size === 1 ? "one slot" : `a ${size}-slot bucket`} per step. Bright dots mark occupied slots.`)
         : f.end ? `The whole warp stalls for **${plural(long, "step")}**, even though the average lookup needs only ${mean.toFixed(1)} loads—hollow bars show idle waiting lanes.`
-        : f.t < long ? `A lane finishes on hitting its key (green) or an empty slot (grey), while remaining lanes probe their next ${size === 1 ? "slot" : "bucket"}.` : `The slowest lane finally finishes; all ${total} loads hit random locations across the table.`;
+        : f.t < long ? `A lane finishes on hitting its key (green) or an empty slot (gray), while remaining lanes probe their next ${size === 1 ? "slot" : "bucket"}.` : `The slowest lane finally finishes; all ${total} loads hit random locations across the table.`;
     }
     const sum = (t) => W32.searches.reduce((s, p) => s + Math.min(t, p.path.length), 0);
     player = film(fig, make(), 640, draw, say);
@@ -847,7 +847,7 @@
       list.forEach(([, count, name, tone], i) => { const x = small ? 222 : G.x + [0, 201, 361][i], y = small ? 294 + 20 * i : 320; L.push({ k: `ld${i}`, t: "dot", x: x + 5, y, r: 4.5, c: `${tone} is-f`, g: 0, o: count ? 1 : 0.45 }); label(`lt${i}`, x + 16, y, `${comma(count)} ${name}`, { c: count ? "is-strong" : "" }); });
       label("room", small ? 222 : bx, small ? 360 : 320, small ? "blue frame: L2 cache" : "blue frame: L2 cache (512 slots)", { c: "is-cur" });
       // The model.
-      label("tm", G.x, G.bars - 19, "modelled cost per key");
+      label("tm", G.x, G.bars - 19, "modeled cost per key");
       const time = [n ? S.sort : 0, 0], parts = S.hash.map((t, i) => (n > i ? t : 0)), total = parts.reduce((a, b) => a + b, 0);
       time[1] = n ? total : 0;
       ["sort", small ? "hash" : "hash tables"].forEach((name, i) => {
