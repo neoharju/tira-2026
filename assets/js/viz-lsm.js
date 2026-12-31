@@ -604,7 +604,7 @@
       return [tops[Math.min(r.l, 4)] + r.i * (hs[Math.min(r.l, 4)] + 1.5), hs[Math.min(r.l, 4)]];
     };
     const PH = 204;
-    const ui = frame(fig, { title: "Levelled versus tiered compaction" });
+    const ui = frame(fig, { title: "Leveled versus tiered compaction" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 }), COLORS = 24, palette = [...range(COLORS, (i) => ramp(i / (COLORS - 1))), "var(--vz-bad)"];
     const clouds = [0, 1].map((k) => new Points(board, [PX[k], TOP, PW, PH], { palette, size: 2, arc: 0.05 }));
     const shown = [null, null];
@@ -625,7 +625,7 @@
     const HUE = ["is-c5", "is-c0"];
     function draw(f, instant) {
       const L = [], two = f.trees;
-      [["levelled", "one sorted run per level"], ["tiered", "four runs merge into the next tier"]].forEach(([a, b], k) => {
+      [["leveled", "one sorted run per level"], ["tiered", "four runs merge into the next tier"]].forEach(([a, b], k) => {
         const x = PX[k];
         L.push({ k: `n${k}`, t: "text", x, y: 14, a: "start", s: a, c: `is-strong ${HUE[k]}`, f: 15 }, { k: `m${k}`, t: "text", x: x + (k ? 48 : 58), y: 14, a: "start", s: b, f: 12.5 }, { k: `w${k}`, t: "text", x: x - 8, y: TOP - 15, a: "end", s: "memory", f: 12 });
         range(k ? 5 : 3).forEach((l) => { const [top, h] = place(k, { l, i: 0 }), many = k ? (l < 4 ? 3 : 1) : l ? 1 : 3; L.push({ k: `lv${k}${l}`, t: "text", x: x - 8, y: TOP + top + ((many - 1) * (place(k, { l, i: 1 })[0] - top) + h) / 2, a: "end", s: `${k ? "tier" : "level"} ${l}`, f: 12 }); });
@@ -647,7 +647,7 @@
     const merged = film.findIndex((f) => f.step && f.trees[0].moves.some((m) => m.l === 1)), half = Math.round((merged + STEPS) / 2);      // the first merge into level 2 that can be seen
     function say(f) {
       if (f.step === 0) return `Both trees have ingested the same ${comma(f.user)} writes across ${comma(KEYS)} keys. Each point is a version placed in its key column; **yellow is recent, blue is older.**`;
-      if (f.step === STEPS) return "Levelled compaction writes roughly twice as much, whereas tiered compaction must probe more runs on reads and retains more stale versions. **Neither strategy dominates on all three metrics.**";
+      if (f.step === STEPS) return "Leveled compaction writes roughly twice as much, whereas tiered compaction must probe more runs on reads and retains more stale versions. **Neither strategy dominates on all three metrics.**";
       if (f.step < merged) return "The memtable fills and flushes its 100 keys to both trees: into level 0 on the left and tier 0 on the right.";
       if (f.step === merged) { const deep = f.trees[0].moves.filter((m) => m.l === 1), under = deep.reduce((s, m) => s + m.n, 0); return `On the left, level 1 exceeds its budget. Pushing ${deep.length === 1 ? "one table" : `${deep.length} tables`} down overlaps ${under} level-2 tables, so **${under + deep.length} tables must be rewritten**.`; }
       return f.step < half ? "This repeats at every overflow: because level 2 is ten times larger than level 1, even a small upper range overlaps many lower tables." : `Tiered compaction defers merging until a tier accumulates ${RUNS} runs, then combines them into a single run one tier down, dropping superseded versions (red).`;
@@ -843,7 +843,7 @@
     add("job", null, "An 8-table compaction: each box is a 4 KB data block spanning its key range, appearing narrow wherever keys cluster densely.", 4200);
     add("cut", equal, "Four threads split the compaction. First, we partition the key space into four equal-width ranges.", 2800);
     add("run", equal, `Every 4 KB block costs the same work regardless of key span. Thread ${first.load.indexOf(first.most)} gets **${Math.round(first.most)} of the ${ALL} blocks**, stranding the other threads.`, 4600);
-    add("index", good, `The index blocks already record each data block's last key (ticks). Sorting these ${ALL} boundary keys and picking every ${ALL / T}th equalises the block count.`, 4600);
+    add("index", good, `The index blocks already record each data block's last key (ticks). Sorting these ${ALL} boundary keys and picking every ${ALL / T}th equalizes the block count.`, 4600);
     add("run", good, `Each thread now receives roughly ${ALL / T} blocks and finishes at the same time, delivering a **${(ALL / second.most).toFixed(1)}× speedup**.`, 4200);
     const ui = frame(fig, { title: "Parallel subcompactions across four threads" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });

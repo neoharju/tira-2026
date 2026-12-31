@@ -8,7 +8,7 @@ nav: 7
 
 # Glossary
 
-Here are the core technical terms of the course in English and Finnish, for anyone who first encountered them in the other language. Each entry gives a concise definition and links to the chapter that develops it in detail. Where no Finnish translation is listed, the English term is standard in Finnish practice as well.
+This glossary lists the course's main technical terms in English and Finnish for readers who first learned them in the other language. Each entry gives a concise definition and links to the chapter that introduces it in detail. Where no Finnish translation is listed, the English term is standard in Finnish practice as well.
 
 {% assign words = site.data.glossary %}
 <div class="glossary-search" role="search">

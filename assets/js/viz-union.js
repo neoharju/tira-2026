@@ -239,7 +239,7 @@
       : [[84, 60], [236, 42], [492, 52], [664, 64], [128, 158], [294, 138], [452, 150], [618, 160], [62, 256], [232, 238], [510, 246], [694, 254], [142, 334], [318, 326], [440, 336], [608, 336]];
     // An order in which both components always have the same size, so one village has to change its number four times.
     const GOOD = [[9, 13], [2, 6], [4, 0], [11, 15], [5, 1], [12, 8], [3, 7], [14, 10], [9, 12], [6, 7], [4, 5], [14, 15], [9, 4], [7, 10], [5, 6]], LONG = 1.25;
-    const ui = frame(fig, { title: "Relabelling the smaller component", tabs: [["map", "16 villages"], ["many", "3,000 villages"]], tab: "map", onTab: (v) => { view = v; open(); } });
+    const ui = frame(fig, { title: "Relabeling the smaller component", tabs: [["map", "16 villages"], ["many", "3,000 villages"]], tab: "map", onTab: (v) => { view = v; open(); } });
     const board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     const hills = [[0.36, 0.3, 0.15, 1], [0.86, 0.36, 0.13, 0.8], [0.5, 0.86, 0.13, 0.75], [0.08, 0.5, 0.13, 0.9], [0.74, 0.8, 0.12, 0.6], [0.6, 0.12, 0.12, 0.5]], ink = (share) => mix("var(--fg)", share, "transparent");
     const land = new Lines(board, [[ink(7), 0.9], [ink(12), 1.1]], { light: 0 }), pool = new Pool(board, SIXTEEN, { width: small ? 50 : 60, tint: 21, edge: 58 });
@@ -287,24 +287,24 @@
       // One small point for each change.
       AT.forEach(([x, y], v) => { for (let j = 0; j < f.marks[v]; j++) L.push({ k: `m${v}-${j}`, t: "dot", x: x + 7 * (j - (f.marks[v] - 1) / 2), y: y + R + 7.5, r: 2.5, c: "is-c7 is-f", g: 0, z: 0.1, delay: late(v) ? late(v) + 0.1 : 0 }); });
       board.draw(L, instant);
-      show([["roads", i], ["relabellings", f.total], ["max per village", Math.max(...f.marks), i === roads.length ? "is-ok" : ""]]);
+      show([["roads", i], ["relabelings", f.total], ["max per village", Math.max(...f.marks), i === roads.length ? "is-ok" : ""]]);
       ui.setCaption(first >= 0 ? "Now click a second village to build a road between them." : f.en);
     }
     // The first step of each kind says something new, and the later ones share a caption.
     function tell(F, mine) {
       const seen = new Set(), text = {
         start: "With no roads, each village forms its own component with its own number. Click any two villages to build a road between them.",
-        two: "Both villages are singletons, so either one can take the other's number. Dots below a village count how many times it has been relabelled.",
+        two: "Both villages are singletons, so either one can take the other's number. Dots below a village count how many times it has been relabeled.",
         equal: "When both components have the same size, either choice works; half of the merged component gets a new number.",
         small: "The **smaller component** adopts the number of the larger one; every village in the larger component keeps its own.",
         same: "These two villages already share a component number, so the new road changes nothing.",
-        end: "All villages are now connected. Each time a village is relabelled, its component **at least doubles in size** — with 16 villages, that can happen at most four times.",
+        end: "All villages are now connected. Each time a village is relabeled, its component **at least doubles in size** — with 16 villages, that can happen at most four times.",
       };
       F.forEach((f, i) => {
         const [s, l] = f.sizes || [], what = !f.road ? "start" : f.same ? "same" : i === roads.length && new Set(f.number).size === 1 ? "end" : l === 1 ? "two" : s === l ? "equal" : "small";
         f.en = !seen.has(what) || !["equal", "small"].includes(what) ? text[what]
-          : mine ? "New roads continue merging components, but only the smaller component is ever relabelled."
-            : "In this sequence, every merge joins two equal-sized components, so one village is relabelled at every step.";
+          : mine ? "New roads continue merging components, but only the smaller component is ever relabeled."
+            : "In this sequence, every merge joins two equal-sized components, so one village is relabeled at every step.";
         seen.add(what);
       });
       return F;
@@ -324,21 +324,21 @@
       board.clock(k, instant ? 0 : 0.5);
       // Both counts over the number of roads.
       const top = sides[0][sides[0].length - 1].changed, x0 = small ? 16 : 592, x1 = small ? 400 : 742, y0 = small ? 404 : 300, y1 = small ? 306 : 44, X = (r) => x0 + ((x1 - x0) * r) / last, Y = (c) => y0 - ((y0 - y1) * c) / top;
-      L.push({ k: "ax", t: "line", x: x0, y: y0, x2: x1, y2: y0, c: "is-axis" }, { k: "axn", t: "text", x: (x0 + x1) / 2, y: y0 + 15, s: "roads", f: 12 }, { k: "ayn", t: "text", x: small ? x0 : (x0 + x1) / 2, y: y1 - (small ? 16 : 22), a: small ? "start" : "middle", s: "relabellings", f: 12 });
+      L.push({ k: "ax", t: "line", x: x0, y: y0, x2: x1, y2: y0, c: "is-axis" }, { k: "axn", t: "text", x: (x0 + x1) / 2, y: y0 + 15, s: "roads", f: 12 }, { k: "ayn", t: "text", x: small ? x0 : (x0 + x1) / 2, y: y1 - (small ? 16 : 22), a: small ? "start" : "middle", s: "relabelings", f: 12 });
       [[1, "is-ok"], [0, "is-bad"]].forEach(([side, c]) => {
         for (let j = 1; j <= at.length - 1; j++) L.push({ k: `q${side}-${j}`, t: "line", x: X(at[j - 1]), y: Y(sides[side][j - 1].changed), x2: X(at[j]), y2: Y(sides[side][j].changed), c: `${c} is-bold`, o: j <= k ? 1 : 0, start: [X(at[j - 1]), Y(sides[side][j - 1].changed)], g: 0 });
         L.push({ k: `h${side}`, t: "dot", x: X(at[k]), y: Y(sides[side][k].changed), r: 4.5, c: `${c} is-f`, g: 0.2 });
       });
       L.push({ k: "t1", t: "text", x: x1, y: y0 - 23, a: "end", s: "with the rule", f: 12, c: "is-ok" }, { k: "t0", t: "text", x: x0, y: y1 + 8, a: "start", s: "without it", f: 12, c: "is-bad" });
       board.draw(L, instant);
-      show([["roads", comma(at[k])], ["components", comma(S[k].count)], ["relabellings (rule)", comma(now[0].changed), "is-ok"], ["without rule", comma(now[1].changed), "is-bad"]]);
+      show([["roads", comma(at[k])], ["components", comma(S[k].count)], ["relabelings (rule)", comma(now[0].changed), "is-ok"], ["without rule", comma(now[1].changed), "is-bad"]]);
       ui.setCaption(sayMany(f));
     }
     function sayMany({ k }) {
-      if (k === 0) return "Here 3,000 villages are connected by neighbouring roads in random order; each component has its own colour.";
-      if (k < crowd.at.length - 1) return rule ? "The smaller component always adopts the larger one's number. Highlighted points are villages relabelled in the latest step." : "Now the **first village's component** is always relabelled, even when it is larger — a single road can trigger over a thousand updates.";
+      if (k === 0) return "Here 3,000 villages are connected by neighboring roads in random order; each component has its own color.";
+      if (k < crowd.at.length - 1) return rule ? "The smaller component always adopts the larger one's number. Highlighted points are villages relabeled in the latest step." : "Now the **first village's component** is always relabeled, even when it is larger — a single road can trigger over a thousand updates.";
       const [without, by] = crowd.sides.map((side) => side[k].changed / crowd.N);
-      return `With the size rule, each village is relabelled ${fixed(by, 1)} times on average; without it, the average jumps to **${Math.round(without)}**.`;
+      return `With the size rule, each village is relabeled ${fixed(by, 1)} times on average; without it, the average jumps to **${Math.round(without)}**.`;
     }
     function open() {
       const many = view === "many";
@@ -946,7 +946,7 @@ def find(self, x):
       let first = true;
       for (const f of F) {
         if (!m) f.en = "Click edges to schedule them for deletion.";
-        else if (f.p === "start") f.en = m === 1 ? "One edge will be removed, and we want the component count afterwards. Click edges to change the deletion sequence." : `${["Two edges", "Three edges", "Four edges", "All five edges"][m - 2]} will be removed in sequence, and we want the component count after each deletion. Click edges to edit the sequence.`;
+        else if (f.p === "start") f.en = m === 1 ? "One edge will be removed, and we want the component count afterward. Click edges to change the deletion sequence." : `${["Two edges", "Three edges", "Four edges", "All five edges"][m - 2]} will be removed in sequence, and we want the component count after each deletion. Click edges to edit the sequence.`;
         else if (f.p === "break") f.en = `${m === 1 ? "The edge is removed" : "The edges are removed"}, but we cannot count yet: union–find only supports merges, not splits.`;
         else if (f.p === "turn") f.en = "At the end, we count the remaining components. From here, **time runs in reverse**.";
         else {
@@ -1235,7 +1235,7 @@ def find(self, x):
     function tell() {
       const { E, cycle, cycles, parts } = now, one = parts.length === 1;
       show([[t("nodes", "solmuja"), N], [t("edges", "kaaria"), E.length], [t("components", "komponentteja"), parts.length, one ? "" : "is-bad"], [t("cycles", "syklejä"), cycles, cycle ? "is-bad" : ""], [t("tree?", "onko puu"), one && !cycle ? t("yes", "kyllä") : t("no", "ei"), one && !cycle ? "is-ok" : "is-bad"]]);
-      if (first >= 0) { ui.setCaption(t(`Click a second node to add an edge, or drag node ${name(first)} upwards to root the tree there.`, `Klikkaa toista solmua, niin solmujen välille tulee kaari. Voit myös vetää solmua ${name(first)} ylöspäin.`)); return; }
+      if (first >= 0) { ui.setCaption(t(`Click a second node to add an edge, or drag node ${name(first)} upward to root the tree there.`, `Klikkaa toista solmua, niin solmujen välille tulee kaari. Voit myös vetää solmua ${name(first)} ylöspäin.`)); return; }
       ui.setCaption(say(shown));
     }
     function say(f) {
@@ -1934,7 +1934,7 @@ return total  §end`,
     const sayMany = (f) => (f.m === 0 ? "The tree starts at the highlighted node. Click any point to choose a different starting node."
       : !f.last ? "Prim's algorithm always adds the **shortest edge leaving the tree**, typically spanning an entire town before crossing to the next."
         : both ? "Both algorithms select the exact same edges: with distinct edge weights, the minimum spanning tree is unique."
-          : "All points are now connected by the same edges Kruskal's algorithm chose; colour indicates the order of inclusion.");
+          : "All points are now connected by the same edges Kruskal's algorithm chose; color indicates the order of inclusion.");
     function open() {
       const many = view === "many";
       beside(ui, !many);
@@ -2218,8 +2218,8 @@ return total  §end`,
       ui.setCaption(done && ends.length < 2 ? "Path start set here. Click a second room to trace the unique path." : say(f));
     }
     function say(f) {
-      if (f.p === "start") return deep ? "Depth-first search also carves a maze, starting at one room and repeatedly opening a wall to an unvisited neighbour." : "Every pair of adjacent rooms starts separated by a wall. Kruskal's algorithm inspects the walls in random order.";
-      if (f.p === "run") return deep ? "The search pushes forward into unvisited rooms until it hits a dead end, then backtracks to the latest room with an unvisited neighbour. Colour shows visit order." : "A wall comes down only when the two rooms belong to **different components**, merging their colours; walls that would form a cycle flash briefly and stay.";
+      if (f.p === "start") return deep ? "Depth-first search also carves a maze, starting at one room and repeatedly opening a wall to an unvisited neighbor." : "Every pair of adjacent rooms starts separated by a wall. Kruskal's algorithm inspects the walls in random order.";
+      if (f.p === "run") return deep ? "The search pushes forward into unvisited rooms until it hits a dead end, then backtracks to the latest room with an unvisited neighbor. Color shows visit order." : "A wall comes down only when the two rooms belong to **different components**, merging their colors; walls that would form a cycle flash briefly and stay.";
       return `${deep ? "Depth-first search produces longer winding corridors and fewer dead ends." : "All rooms are connected, and the open passages form a **spanning tree** of the grid."} Click any two rooms to see the unique path between them.`;
     }
     player = film(fig, FILM(), 1000, draw, say);

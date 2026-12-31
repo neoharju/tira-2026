@@ -212,8 +212,8 @@ for i in range(1, n):  §for
       for (let i = 1; i < n; i++) {
         const x = items[i], moves = larger(items, i).length, a = items[i - 1].v;
         let j = i, cap = moves ? t(`Key ${x.v} shifts left until its predecessor is no longer larger.`, `Luku ${x.v} siirtyy vasemmalle, kunnes sen vasen naapuri ei ole enää suurempi.`)
-          : still ? t("Again the left neighbour is no larger, so no swap is needed.", "Vasen naapuri ei ole tässäkään suurempi, joten mitään ei tarvitse muuttaa.")
-            : t(`The left neighbour of ${x.v} is no larger, so ${x.v} stays put.`, `Luvun ${x.v} vasen naapuri ei ole suurempi, joten luku pysyy paikallaan.`);
+          : still ? t("Again the left neighbor is no larger, so no swap is needed.", "Vasen naapuri ei ole tässäkään suurempi, joten mitään ei tarvitse muuttaa.")
+            : t(`The left neighbor of ${x.v} is no larger, so ${x.v} stays put.`, `Luvun ${x.v} vasen naapuri ei ole suurempi, joten luku pysyy paikallaan.`);
         if (!short && i > 3) {
           const from = larger(items, i);
           items.splice(i, 1); items.splice(i - moves, 0, x); swaps += moves;
@@ -222,8 +222,8 @@ for i in range(1, n):  §for
           continue;
         }
         still = !moves;
-        const first = i === 1 ? t(`A single element is trivially sorted, so we start at index 1 (${x.v}) and compare it with its left neighbour. `, `Yksi luku on aina järjestyksessä. Otamme seuraavan luvun ${x.v} ja vertaamme sitä vasempaan naapuriin. `) + (moves ? t(`Since ${a} > ${x.v}, we swap them.`, `Luku ${a} on suurempi, joten luvut vaihtavat paikkaa.`) : t(`Since ${a} ≤ ${x.v}, nothing moves.`, `Luku ${a} ei ole suurempi, joten mitään ei tarvitse muuttaa.`)) : cap;
-        const twin = (more) => { if (sign(j) !== "=" || seen.twin) return more; seen.twin = true; return { ...more, line: "stop", hold: 5, cap: t(`The left neighbour is also ${x.v}, so we stop: equal keys **never cross**, making insertion sort stable.`, `Vasen naapuri on myös ${x.v}, joten se ei ole suurempi. Yhtä suuret luvut **eivät koskaan vaihda paikkaa**.`) }; };
+        const first = i === 1 ? t(`A single element is trivially sorted, so we start at index 1 (${x.v}) and compare it with its left neighbor. `, `Yksi luku on aina järjestyksessä. Otamme seuraavan luvun ${x.v} ja vertaamme sitä vasempaan naapuriin. `) + (moves ? t(`Since ${a} > ${x.v}, we swap them.`, `Luku ${a} on suurempi, joten luvut vaihtavat paikkaa.`) : t(`Since ${a} ≤ ${x.v}, nothing moves.`, `Luku ${a} ei ole suurempi, joten mitään ei tarvitse muuttaa.`)) : cap;
+        const twin = (more) => { if (sign(j) !== "=" || seen.twin) return more; seen.twin = true; return { ...more, line: "stop", hold: 5, cap: t(`The left neighbor is also ${x.v}, so we stop: equal keys **never cross**, making insertion sort stable.`, `Vasen naapuri on myös ${x.v}, joten se ei ole suurempi. Yhtä suuret luvut **eivät koskaan vaihda paikkaa**.`) }; };
         snap(twin({ line: moves ? "take" : "stay", i, j, lift: x.id, sorted: moves ? i : i + 1, sign: sign(j), hold: i === 1 ? 6 : short && n < 8 ? 2.4 : 1.4, cap: first }));
         while (j > 0 && items[j - 1].v > items[j].v) {
           [items[j - 1], items[j]] = [items[j], items[j - 1]];
@@ -1039,7 +1039,7 @@ return low  §return`,
       add(2, { hold: 6, cap: bad ? t(`The first pivot peels off only two elements, leaving ${comma(first[0])} elements on the next level.`, `Ensimmäinen jakoalkio erottaa listasta vain kaksi alkiota. Seuraavalla rivillä on siis ${comma(first[0])} alkiota, ja se on melkein yhtä pitkä kuin ensimmäinen.`)
         : (kind === "random" ? t("The pivot splits the array into two subarrays on the next level.", "Jakoalkio jakaa listan kahteen osaan, ja ne ovat seuraava rivi.") : t("Median-of-three selects the exact middle element, halving the array cleanly.", "Tämän listan keskimmäinen alkio on mediaani, joten myös ensimmäinen jako osuu keskelle.")) + (counter ? t(" The depth budget decrements by 1.", " Laskuri pienenee yhdellä.") : "") });
       if (!bad) for (let r = 3; r <= levels; r++) add(r, { hold: r === 3 ? 3 : 1.2, cap: t("Subarrays shrink level by level; once a block holds at most 16 elements, quicksort stops recursing and leaves it for final insertion sort.", "Osat lyhenevät rivi riviltä. Osa, jossa on enintään 16 alkiota, on kuvassa vain pieni merkki, koska pikajärjestäminen ei enää jaa sitä.") });
-      else for (const r of counter ? [3, 4, 5, 7, 9, 11, 13, 15, 17, 19] : [3, 5, 10, 20, 35, 60, 100, 170, 280, 450, 700]) add(r, { hold: 1.2, cap: counter ? t("Each level shaves off just two elements, burning through the depth budget rapidly.", "Sama jatkuu, ja jokainen rivi on vain kaksi alkiota edellistä lyhyempi.") : t("With no depth limit, quicksort keeps peeling off two elements per level towards quadratic time.", "Mikään ei pysäytä pikajärjestämistä, ja jokainen rivi on vain kaksi alkiota edellistä lyhyempi.") });
+      else for (const r of counter ? [3, 4, 5, 7, 9, 11, 13, 15, 17, 19] : [3, 5, 10, 20, 35, 60, 100, 170, 280, 450, 700]) add(r, { hold: 1.2, cap: counter ? t("Each level shaves off just two elements, burning through the depth budget rapidly.", "Sama jatkuu, ja jokainen rivi on vain kaksi alkiota edellistä lyhyempi.") : t("With no depth limit, quicksort keeps peeling off two elements per level toward quadratic time.", "Mikään ei pysäytä pikajärjestämistä, ja jokainen rivi on vain kaksi alkiota edellistä lyhyempi.") });
       if (heap) {
         const rest = comma(heap.last - heap.first);
         add(levels, { hold: 6, zero: true, cap: t(`After **${levels} levels**, the depth budget hits 0 with ${rest} elements still unpartitioned — a clear sign of pivot pathology.`, `Kun tasoja on **${levels}**, laskuri on nollassa. Yhdessä osassa on vielä ${rest} alkiota, joten jokin on mennyt pieleen.`) });

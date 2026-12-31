@@ -7,7 +7,7 @@
     { say: "Suppose we compute a 4 × 4 tile of c together. Each beam now cuts right across the tile, intersecting four others on the way.", hold: 8 },
     { say: "Double the tile's width and height, and twice as many beams yield four times as many crossings. When memory is slow, that's a bargain we can't ignore.", hold: 8.5 },
     { say: "The whole matrix c breaks into six such tiles. Computing its entries one by one would spark the exact same crossings, at eight times the memory traffic.", hold: 9 },
-    { say: "Click the back wall to place another tile. Given a fixed budget of lamps to load, which tile shape maximises the number of crossings?", hold: 40 },
+    { say: "Click the back wall to place another tile. Given a fixed budget of lamps to load, which tile shape maximizes the number of crossings?", hold: 40 },
   ],
   tall: (w) => Math.min(w * 0.54, 690),
 });

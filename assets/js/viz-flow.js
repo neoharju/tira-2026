@@ -255,7 +255,7 @@
         return a > b ? `Node ${v} receives ${litres(a)} of flow but ${b ? `sends out only ${b}` : "sends out none"}, violating **flow conservation**.` : `Node ${v} sends out ${litres(b)} of flow but ${a ? `receives only ${a}` : "receives none"}, violating **flow conservation**.`;
       }
       if (sum === 7) return t("Every internal node satisfies **flow conservation** (inflow equals outflow), and no valid flow exceeds 7. Adjust any edge's flow with +/− or by dragging its label.", "Jokaiseen solmuun tulee yhtä paljon kuin siitä lähtee, joten tämä on **virtaus**. Sen suuruus on 7, eikä suurempaa ole. Voit muuttaa jokaisen kaaren lukua.");
-      if (sum === 0) return t("The zero flow is trivially valid, with total value 0. Use + and − or drag an edge label upwards to push flow.", "Kaikki kaaret ovat tyhjiä. Tämäkin on virtaus, mutta sen suuruus on 0. Voit lisätä virtausta painamalla + tai vetämällä lukua ylöspäin.");
+      if (sum === 0) return t("The zero flow is trivially valid, with total value 0. Use + and − or drag an edge label upward to push flow.", "Kaikki kaaret ovat tyhjiä. Tämäkin on virtaus, mutta sen suuruus on 0. Voit lisätä virtausta painamalla + tai vetämällä lukua ylöspäin.");
       return t("Every internal node preserves flow, so this is a **valid flow**—though total flow to the sink can still be increased.", `Jokaiseen solmuun tulee yhtä paljon kuin siitä lähtee, joten tämä on **virtaus**. Sen suuruus on ${sum}, mutta suurempikin on mahdollinen.`);
     }
     const change = (e, f) => { const x = Math.max(0, Math.min(EDGES[e][2], f)); sel = e; now = now.map((q, j) => (j === e ? x : q)); draw(); };
@@ -488,7 +488,7 @@ def add_flow(self, node, sink, most):  §call
       let search = 1, back = false, none = false, seen = false;
       for (const s of F) {
         const at = s.p === "at" || s.p === "again";
-        if (s.p === "start") s.en = "We begin DFS at node 0. The parameter `most` tracks the minimum residual capacity along the current path, initialised to ∞.";
+        if (s.p === "start") s.en = "We begin DFS at node 0. The parameter `most` tracks the minimum residual capacity along the current path, initialized to ∞.";
         else if (s.p === "total") {
           search++;
           s.en = search === 2 ? "The first augmentation completes. We clear `visited` and launch a fresh DFS from the source." : "Another DFS pass is needed to test whether any augmenting path remains.";
@@ -614,7 +614,7 @@ def add_flow(self, node, sink, most):  §call
       ui.setCaption(say(S, cut, back, total));
     }
     function say(S, cut, back, total) {
-      const names = list(cut.map((e) => edge(...EDGES[e]))), lead = back.length ? t(` ${back.length > 1 ? "Edges" : "Edge"} ${list(back.map((e) => edge(...EDGES[e])))} ${back.length > 1 ? "cross" : "crosses"} backwards and ${back.length > 1 ? "do" : "does"} not contribute to cut capacity.`, ` ${back.length > 1 ? "Kaaret" : "Kaari"} ${list(back.map((e) => edge(...EDGES[e])))} ${back.length > 1 ? "johtavat" : "johtaa"} takaisin, joten ${back.length > 1 ? "niitä" : "sitä"} ei lasketa mukaan.`) : "";
+      const names = list(cut.map((e) => edge(...EDGES[e]))), lead = back.length ? t(` ${back.length > 1 ? "Edges" : "Edge"} ${list(back.map((e) => edge(...EDGES[e])))} ${back.length > 1 ? "cross" : "crosses"} backward and ${back.length > 1 ? "do" : "does"} not contribute to cut capacity.`, ` ${back.length > 1 ? "Kaaret" : "Kaari"} ${list(back.map((e) => edge(...EDGES[e])))} ${back.length > 1 ? "johtavat" : "johtaa"} takaisin, joten ${back.length > 1 ? "niitä" : "sitä"} ei lasketa mukaan.`) : "";
       if (FI) {
         if (now === BEST) return `Leikkauksen kaaret ovat ${names}, ja niiden yhteispaino on **${total}**. Pienempää leikkausta ei ole, koska virtaus 7 on mahdollinen.${first ? " Voit siirtää solmut 2, 3 ja 4 viivan toiselle puolelle." : ""}`;
         return `Leikkauksen kaaret ovat ${names}, joten virtaus on enintään **${total}**.${lead}`;
@@ -750,7 +750,7 @@ def add_flow(self, node, sink, most):  §call
     }
     const arrow = (nodes) => nodes.map(name).join("\u00a0→\u00a0");
     function say(s) {
-      if (s.k === 0) return t(`Both networks have four high-capacity edges (Z\u00a0=\u00a0${comma(Z)}) and a unit-capacity bridge across the centre. ${small ? "At the top" : "On the left"}, paths cross the bridge; ${small ? "at the bottom" : "on the right"}, we choose shortest augmenting paths.`, `Neljän kaaren kapasiteetti on Z\u00a0=\u00a0${comma(Z)}, mutta keskimmäisen kaaren vain 1. ${small ? "Ylhäällä" : "Vasemmalla"} polut kulkevat keskeltä, ja ${small ? "alhaalla" : "oikealla"} niissä on mahdollisimman vähän kaaria.`);
+      if (s.k === 0) return t(`Both networks have four high-capacity edges (Z\u00a0=\u00a0${comma(Z)}) and a unit-capacity bridge across the center. ${small ? "At the top" : "On the left"}, paths cross the bridge; ${small ? "at the bottom" : "on the right"}, we choose shortest augmenting paths.`, `Neljän kaaren kapasiteetti on Z\u00a0=\u00a0${comma(Z)}, mutta keskimmäisen kaaren vain 1. ${small ? "Ylhäällä" : "Vasemmalla"} polut kulkevat keskeltä, ja ${small ? "alhaalla" : "oikealla"} niissä on mahdollisimman vähän kaaria.`);
       if (s.k === 1) return t("Crossing the unit-capacity bridge yields an augmentation of just **1**, whereas the shortest path saturates two capacity-Z edges at once.", `Polku ${arrow(s.l.way)} kulkee keskimmäistä kaarta, joten se lisää virtausta vain **1**:llä. Lyhyempi polku ${arrow(s.r.way)} lisää virtausta ${comma(s.r.added)}:llä.`);
       if (s.k === 2) return t("The next path reverses the bridge edge and again augments by only **1**; meanwhile, shortest paths have already reached maximum flow.", `Polku ${arrow(s.l.way)} kääntää keskimmäisen kaaren suunnan, joten sekin lisää virtausta vain **1**:llä. Lyhimmillä poluilla maksimivirtaus on jo löytynyt.`);
       if (s.k < s.last) return t("Alternating across the bridge in opposite directions pushes just 1 unit per augmentation.", `Keskeltä kulkevat kaksi polkua vuorottelevat, ja jokainen niistä lisää virtausta vain 1:llä.`);
@@ -878,7 +878,7 @@ def add_flow(self, node, sink, most):
       const n = ++seen[s.p], undo = s.p === "path" && s.way.find((i) => i % 2 === 1);
       s.en = {
         wave: n === 1 ? "Breadth-first search assigns each node a **level**—its shortest-path distance from the source in the residual graph."
-          : n === 2 ? "With edges saturated in the previous phase, a fresh BFS rebuilds the level graph; the sink now lies strictly further away."
+          : n === 2 ? "With edges saturated in the previous phase, a fresh BFS rebuilds the level graph; the sink now lies strictly farther away."
           : "We recompute levels once more; the sink's distance grows strictly with every phase.",
         round: n === 1 ? "Nodes align by level. Throughout this phase, augmenting paths may only step from level d to level d + 1."
           : "Nodes reposition to their updated levels, and the next blocking-flow phase begins.",
@@ -1012,7 +1012,7 @@ def add_flow(self, node, sink, most):
       if (sel) return sel[0] === "p" ? `Solmusta ${left(sel[1])} on kaari ${fitting(sel[1]).length > 1 ? "solmuihin" : "solmuun"} ${list(fitting(sel[1]).map(right))}. Valitse, minkä solmun kanssa se muodostaa parin.` : `Solmusta ${right(sel[1])} on kaari ${FITS.filter((q) => q[1] === sel[1]).length > 1 ? "solmuihin" : "solmuun"} ${list(FITS.filter((q) => q[1] === sel[1]).map((q) => left(q[0])))}. Valitse, minkä solmun kanssa se muodostaa parin.`;
       const first = news.p === "pair" ? (news.old != null ? t(`Person ${news.p2} takes person ${news.old}'s bicycle. `, `Solmu ${right(news.b)} vaihtoi paria, joten kaari ${pair(news.old, news.b)} poistui. `) : "") : "";
       if (n === 3) return first + t("Only three bicycles exist, so **3 pairs** form a maximum matching.", `Paritus on ${list(mate.map((b, p) => (b == null ? null : pair(p, b))).filter(Boolean))}. Oikealla on vain kolme solmua, joten tämä on **maksimiparitus**.${news.p === "start" ? " Voit muodostaa myös muita pareja valitsemalla kaaria." : ""}`);
-      if (n === 0) return t("The matching is empty. Click an edge—or a person then a bicycle—to match them.", "Paritus on tyhjä. Voit valita kaaren, jolloin sen solmut muodostavat parin.");
+      if (n === 0) return t("The matching is empty. Click an edge (or a person then a bicycle) to match them.", "Paritus on tyhjä. Voit valita kaaren, jolloin sen solmut muodostavat parin.");
       if (open.length) return first + t(`An unmatched edge is immediately available: ${list(open.map(([p, b]) => pair(p, b))).replace(" and ", " or ")}.`, `Paritukseen voi lisätä vielä kaaren ${list(open.map(([p, b]) => pair(p, b))).replace(" ja ", " tai ")}.`);
       return first + t(news.p === "start" ? "This matching is maximal (no unmatched edge remains), yet **not maximum**: reassigning one bicycle yields 3 pairs. Click edges to adjust." : `${lonely.length > 1 ? `People ${list(lonely.map(left))} cannot` : `Person ${left(lonely[0])} cannot`} take a free bicycle directly, yet an **augmenting reassignment** yields more pairs.`, `Paritukseen ei voi lisätä kaarta, mutta suurempi paritus on mahdollinen, jos jokin pari vaihtuu.`);
     }
@@ -1254,7 +1254,7 @@ def add_flow(self, node, sink, most):
       const it = (js) => (js.length > 1 || js[0] === 1 ? "them" : "it");      // "drums" is a plural
       if (broken.length) { const [i, j] = broken[0]; return `Concert ${i} requires the ${NAMES[j]}, yet we do not rent ${it([j])}—forcing an **∞**-capacity dependency edge across the cut (impossible in any finite minimum cut).`; }
       if (extra.length) return `We rent the ${list(extra.map((j) => NAMES[j]))}, even though no selected concert requires ${it(extra)}—which only inflates cut capacity.`;
-      if (first) return "Here only concert 0 is selected. The **cut capacity** equals total lost revenue plus rental costs, so minimising the cut maximises net profit. Click concerts or instruments to explore.";
+      if (first) return "Here only concert 0 is selected. The **cut capacity** equals total lost revenue plus rental costs, so minimizing the cut maximizes net profit. Click concerts or instruments to explore.";
       if (gain === top) return gain > 0 ? "This is a **minimum cut**, achieving the maximum possible net profit." : "Selecting no concerts breaks even, and no subset yields positive profit.";
       if (!play.length) return "Playing no concerts incurs zero rental cost, forfeits all revenues, and yields net profit 0.";
       return gain > 0 ? "This selection turns a profit, though a smaller cut can improve it." : gain === 0 ? "Rental costs exactly offset concert revenue here, leaving zero net profit." : `Cut capacity exceeds total potential revenue, so ${play.length > 1 ? "these concerts run" : "this concert runs"} at a loss.`;
@@ -1492,12 +1492,12 @@ def add_flow(self, node, sink, most):
       fox: { of: FOX, strokes: [[1, [34, 25.4], [44, 23], [51, 25], [56, 38], [66, 48], [76, 55], [88, 57.5]]], look: [67.5, 36], least: 0.93,
         first: "The contour is a **minimum s–t cut** separating the foreground stroke from the image border. Because the white tail tip matches the snow, it stays outside—paint over it to include it.", then: "The tail tip now falls inside the foreground, lengthening the boundary and increasing the minimum cut cost." },
       bird: { of: BIRD, strokes: [[1, [46.5, 25], [52, 25], [60, 35], [72, 35], [88, 28]]], look: [72.5, 45], least: 0.8,
-        first: "The white stroke seeds the foreground, but the bright beak contrasts sharply with the dark plumage and stays excluded—paint over it to include it.", then: "The cut now wraps round your stroke as well, increasing the minimum cut cost." },
+        first: "The white stroke seeds the foreground, but the bright beak contrasts sharply with the dark plumage and stays excluded—paint over it to include it.", then: "The cut now wraps around your stroke as well, increasing the minimum cut cost." },
       fish: { of: FISH, strokes: [[1, [24, 34], [70, 33]]], look: [78.5, 30.5], least: 0.93,
         first: "The foreground stroke covers only the fish's body, leaving its tail outside the cut—paint over the tail to include it.", then: "The tail now joins the foreground, extending the boundary and raising the minimum cut cost." },
     };
     const EMPTY = "No foreground pixels are seeded, so the minimum cut has capacity 0 and every pixel belongs to the background.", FREE = "Current minimum s–t cut for your seeds. Add foreground or background strokes to refine the segmentation.";
-    const ROOM = "Each segment is a grid edge between neighbouring pixels: brighter, thicker edges indicate similar colours and high cut penalty, so the minimum cut tracks dark, low-capacity boundaries.";
+    const ROOM = "Each segment is a grid edge between neighboring pixels: brighter, thicker edges indicate similar colors and high cut penalty, so the minimum cut tracks dark, low-capacity boundaries.";
     const EXTRA = "Part of the background is included inside the cut; paint over it with the Background brush.", missing = (p) => `Part of the ${p.of.name.toLowerCase()} remains outside the cut; paint over it with the Object brush.`;
     const ui = frame(fig, { title: "Image segmentation via minimum cut" }), board = new Board(ui, W, H, { min: 0 }), show = facts(ui.stage);
     const LW = small ? 4 : 5, LH = small ? 3 : 4, LU = small ? [35, 31] : [53, 42];      // the magnifying glass: its pixels, and their distance
@@ -1742,7 +1742,7 @@ def add_flow(self, node, sink, most):
     const again = (o) => { finish(); paint(o); };
     T.toggle("Brush", [[1, "Object"], [-1, "Background"]], 1, (k) => { side = k; });
     T.toggle("Image", Object.entries(PICTURES).map(([k, q]) => [k, q.of.name]), "fox", (k) => { curPicId = k; if (useGPU()) { gpu.tell({ type: "picture", id: k }); return; } glass = null; load(k); again({ run: true }); });
-    T.toggle("View", [["colours", "Colours"], ["rooms", "Capacities"]], "colours", (k) => { if (k === view) return; const old = view; view = k; if (useGPU()) { gpu.tell({ type: "view", view: k }); if (wSolved) ui.setCaption(sayWorker(wSolved)); return; } paint({ old }); });
+    T.toggle("View", [["colours", "Colors"], ["rooms", "Capacities"]], "colours", (k) => { if (k === view) return; const old = view; view = k; if (useGPU()) { gpu.tell({ type: "view", view: k }); if (wSolved) ui.setCaption(sayWorker(wSolved)); return; } paint({ old }); });
     T.button("Undo stroke", () => { if (useGPU()) { gpu.tell({ type: "undo" }); return; } if (!P.strokes.length) return; const b = before; reset(P.strokes.slice(0, -1)); before = b; again({ run: true }); });
     T.button("Reset", () => { if (useGPU()) { gpu.tell({ type: "reset" }); return; } reset(P.start); again({ run: true }); });
     if (!useGPU()) {

@@ -183,13 +183,13 @@
       board.draw(L, instant);
       last = f;
       const worked = sum(jobs.map((j) => Math.max(0, Math.min(j.run[1], c.t1) - Math.min(j.run[0], c.t1))));
-      show([["one stream", ms(T1)], ["three streams", ms(T3), "is-ok"], ["core utilisation", c.t1 ? percent(worked / c.t1) : "?"]]);
+      show([["one stream", ms(T1)], ["three streams", ms(T3), "is-ok"], ["core utilization", c.t1 ? percent(worked / c.t1) : "?"]]);
       ui.setCaption(say(f));
     }
     function say(f) {
       const slow = Math.max(IN, kernel, OUT), name = slow === kernel ? "the kernel" : "host-to-GPU transfer";
       if (f.i === 0) return `The array exceeds GPU memory and must stream through in chunks. For one chunk, each PCIe transfer takes ${ms(IN)} and the kernel takes ${ms(kernel)}.`;
-      if (view === "one") return f.end ? `Each chunk takes ${ms(IN + kernel + OUT)}, totalling **${ms(all(1))}** across all ${k} chunks. Only one engine is ever active, even though transfers and compute can overlap.` : "With a single stream, stages run strictly in sequence: copy in, compute, copy out — before the next chunk starts.";
+      if (view === "one") return f.end ? `Each chunk takes ${ms(IN + kernel + OUT)}, totaling **${ms(all(1))}** across all ${k} chunks. Only one engine is ever active, even though transfers and compute can overlap.` : "With a single stream, stages run strictly in sequence: copy in, compute, copy out — before the next chunk starts.";
       return f.end ? `With three streams, total time drops to **${ms(all(3))}**. Once the pipeline fills, one chunk finishes every ${ms(slow)} — paced by the bottleneck, ${name}.` : "Each buffer now has its own stream: while the cores process one chunk, the next arrives over PCIe and the previous result returns to host memory.";
     }
     player = film(fig, scenes(), 1000, draw, say);
@@ -332,7 +332,7 @@
     const ARROWS = { 1: ["e0-1", "c0-1"], 2: ["first1", "c0-0"], 3: ["c0-1", "e1-2"], 4: ["c0-2", "last0"] };
     const TELL = {
       1: "The link no longer waits for GPU 0's boundary kernel. If the kernel slips, **the transfer copies stale values**, corrupting GPU 1's next step.",
-      2: "The link no longer waits for GPU 1's initialisation. GPU 1 is still writing initial values and **overwrites the halo row that just arrived**.",
+      2: "The link no longer waits for GPU 1's initialization. GPU 1 is still writing initial values and **overwrites the halo row that just arrived**.",
       3: "GPU 1 no longer waits for the transfer. If the copy stalls, **the kernel reads the halo buffer before the new row arrives**.",
       4: "GPU 0 no longer waits for its outgoing copy. The next write mutates the plate while the transfer is still reading, sending **a torn mix of old and new values**.",
     };
@@ -354,7 +354,7 @@
         const y = ROW[q.row], g = q.row[1] === "1" ? 1 : 0, x = X(q.a), w = X(q.b) - x, tone = q.kind === "copy" ? HUE[g] : q.kind === "edge" ? HUE[g] : q.kind === "rest" ? mix(HUE[g], 46) : mix("var(--vz-c7)", 55);
         const s = strip(q.k, [q.a, q.b], c, [x + 0.8, y - BAR / 2, w - 1.6, BAR], { tone, r: 4 });
         if (s) L.push(s);
-        const label = q.kind === "copy" ? ["halo", "halo copy"] : q.kind === "rest" ? (edge ? ["interior", "interior rows"] : ["all rows", "all rows"]) : q.kind === "first" ? ["init", "initialise"] : q.kind === "last" ? ["update", "updates"] : null;
+        const label = q.kind === "copy" ? ["halo", "halo copy"] : q.kind === "rest" ? (edge ? ["interior", "interior rows"] : ["all rows", "all rows"]) : q.kind === "first" ? ["init", "initialize"] : q.kind === "last" ? ["update", "updates"] : null;
         const s2 = label && (w > label[1].length * 6.9 ? label[1] : w > label[0].length * 7 ? label[0] : null);
         if (s2 && c.t1 >= q.a + 0.6 * (q.b - q.a)) text(`t${q.k}`, x + w / 2, y + 1, s2, { a: "middle", c: q.kind === "copy" ? onHue(g) : "is-strong", f: 12, ...(c.live && c.t0 < q.a + 0.6 * (q.b - q.a) ? { delay: (q.a + 0.6 * (q.b - q.a) - c.t0) * c.rate } : {}) });
       }
@@ -543,7 +543,7 @@
      each GPU sends one piece to the next one in each step. The states are calculated step by step with the rule of the chapter. */
   register("ring-all-reduce", (fig) => {
     let view = "ring", p = 6, m = 32e6, player = null, last = null, states = [];
-    const ui = frame(fig, { title: "All-reduce: ring vs central root", tabs: [["ring", "Ring"], ["loop", "Serialised ring"], ["over", "Via GPU 0"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "All-reduce: ring vs central root", tabs: [["ring", "Ring"], ["loop", "Serialized ring"], ["over", "Via GPU 0"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 486 : 430, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12 : 13;
     const G = small ? { x: 215, y: 166, rx: 158, ry: 122, cx: 30, cw: 390, cy: 372, row: 11 } : { x: 288, y: 216, rx: 216, ry: 158, cx: 640, cw: 206, cy: 96, row: 21 };
     const mod = (a) => ((a % p) + p) % p;
@@ -585,12 +585,12 @@
       });
       // Which links are busy: a row for each GPU that sends, over the time in the model.
       const T = { ring: COST.ring(p, m), loop: p * COST.ring(p, m), over: COST.over(p, m) }, most = Math.max(T.loop, T.over), X = (t) => G.cx + (G.cw * t) / most, cell = view === "ring" ? send(m / p) : view === "loop" ? p * send(m / p) : send(m), Y = (g) => G.cy + G.row * g;
-      text("ct", small ? 12 : G.cx - 50, G.cy - (small ? 22 : 34), small ? "link utilisation per GPU" : "link activity over time", { c: "is-strong" });
+      text("ct", small ? 12 : G.cx - 50, G.cy - (small ? 22 : 34), small ? "link utilization per GPU" : "link activity over time", { c: "is-strong" });
       range(p, (g) => { text(`g${g}`, G.cx - 8, Y(g) + 1, small ? String(g) : `GPU ${g}`, { a: "end", f: small ? 11 : 12 }); L.push({ k: `r${g}`, t: "area", x: G.cx, y: Y(g) - G.row / 2 + 1, w: G.cw, h: G.row - 2, r: 2, c: "bd-solid", tone: EMPTY, o: 0.6 }); });
       range(i, (q) => { const s = states[q + 1], t0 = cell * q, seen = new Set(); for (const e of s.sends) { if (seen.has(e.from)) continue; seen.add(e.from); const a = view === "loop" ? t0 + e.order * send(m / p) : t0, b = a + (view === "loop" ? send(m / p) : cell), fresh = live && q === i - 1; L.push({ k: `t${q}-${e.from}`, t: "area", x: X(a), y: Y(e.from) - G.row / 2 + 1, w: Math.max(0.8, X(b) - X(a) - (X(b) - X(a) > 4 ? 1 : 0.3)), h: G.row - 2, r: 1.5, c: "bd-solid", tone: HUE[e.from], ...(fresh ? { start: [X(a), Y(e.from) - G.row / 2 + 1, 0, G.row - 2], time: view === "loop" ? each * 0.92 : 0.85, ease: "io", delay: view === "loop" ? each * e.order : 0 } : {}) }); } });
       const foot = Y(p - 1) + G.row / 2 + 3;
       L.push({ k: "axis", t: "line", x: G.cx, y: foot, x2: G.cx + G.cw, y2: foot, c: "is-axis" }); text("a0", G.cx, foot + 12, "0", { a: "middle", c: "is-tick", f: 12 }); text("a1", G.cx + G.cw, foot + 12, time(most), { a: "end", c: "is-tick", f: 12 });
-      [["ring", "ring"], ["loop", "serialised"], ["over", "via GPU 0"]].forEach(([v, name], q) => { const x = small ? 12 + 138 * q : G.cx - 50, y = small ? foot + 34 : foot + 48 + 26 * q; if (small) text(`v${v}`, x, y, nb(`${name}: ${time(T[v], most)}`), { c: v === view ? "is-strong is-cur" : "", f: 12.5 }); else { text(`v${v}`, x, y, name, { c: v === view ? "is-strong is-cur" : "", f: 14 }); text(`w${v}`, G.cx + G.cw, y, time(T[v], most), { a: "end", c: `is-num ${v === view ? "is-cur" : ""}`, f: 15 }); } });
+      [["ring", "ring"], ["loop", "serialized"], ["over", "via GPU 0"]].forEach(([v, name], q) => { const x = small ? 12 + 138 * q : G.cx - 50, y = small ? foot + 34 : foot + 48 + 26 * q; if (small) text(`v${v}`, x, y, nb(`${name}: ${time(T[v], most)}`), { c: v === view ? "is-strong is-cur" : "", f: 12.5 }); else { text(`v${v}`, x, y, name, { c: v === view ? "is-strong is-cur" : "", f: 14 }); text(`w${v}`, G.cx + G.cw, y, time(T[v], most), { a: "end", c: `is-num ${v === view ? "is-cur" : ""}`, f: 15 }); } });
       board.draw(L, instant);
       last = f;
       const bytes = view === "over" ? null : (2 * (p - 1) * m) / p;
@@ -599,13 +599,13 @@
     }
     function say(f) {
       const i = f.i, end = i > LAST(), T = { ring: COST.ring(p, m), loop: p * COST.ring(p, m), over: COST.over(p, m) }, most = Math.max(T.loop, T.over);
-      if (!i) return `Each of the ${word(p)} GPUs starts with a ${size(m)} array partitioned into ${word(p)} chunks (colour-coded by GPU). At the end, every GPU must hold the full sum of every chunk.`;
+      if (!i) return `Each of the ${word(p)} GPUs starts with a ${size(m)} array partitioned into ${word(p)} chunks (color-coded by GPU). At the end, every GPU must hold the full sum of every chunk.`;
       if (view === "ring") return end ? (T.ring > 0.7 * T.over ? `Every GPU holds the complete sums after ${word(LAST())} steps (**${time(T.ring, most)}**). For small arrays, latency dominates and routing via GPU 0 takes ${T.ring > 0.995 * T.over ? "just as long" : time(T.over, most)}.` : `Every GPU holds the complete sums after ${word(LAST())} steps (**${time(T.ring, most)}**), versus ${time(T.over, most)} via GPU 0.`)
-        : i < HALF() ? "Reduce-scatter phase: every GPU sends one chunk to its ring neighbour, which adds it locally. All links stay busy simultaneously."
+        : i < HALF() ? "Reduce-scatter phase: every GPU sends one chunk to its ring neighbor, which adds it locally. All links stay busy simultaneously."
         : i === HALF() ? `After ${word(HALF())} steps, each GPU holds one fully reduced chunk containing all ${word(p)} contributions — all sums exist, distributed one per GPU.`
         : "All-gather phase: the finished chunks circulate around the ring without further additions until every GPU holds all of them.";
-      if (view === "loop") return end ? `The result is identical, but with only one link active at a time it takes **${time(T.loop, most)}** — ${word(p)}× slower than a concurrent ring.` : "A serialised loop posts each copy and waits before advancing: GPU 1 cannot send until GPU 0 finishes, then GPU 2, and so on.";
-      return end ? `Routing everything through GPU 0 takes **${time(T.over, most)}**: GPU 0 serialises every message, leaving all other links idle.` : i <= HALF() ? "Every GPU sends its full array to GPU 0 for reduction; because GPU 0 receives one message at a time, the others queue." : "GPU 0 then broadcasts the full sum back one peer at a time while all other links sit idle.";
+      if (view === "loop") return end ? `The result is identical, but with only one link active at a time it takes **${time(T.loop, most)}** — ${word(p)}× slower than a concurrent ring.` : "A serialized loop posts each copy and waits before advancing: GPU 1 cannot send until GPU 0 finishes, then GPU 2, and so on.";
+      return end ? `Routing everything through GPU 0 takes **${time(T.over, most)}**: GPU 0 serializes every message, leaving all other links idle.` : i <= HALF() ? "Every GPU sends its full array to GPU 0 for reduction; because GPU 0 receives one message at a time, the others queue." : "GPU 0 then broadcasts the full sum back one peer at a time while all other links sit idle.";
     }
     player = film(fig, scenes(), 1000, draw, say);
     const ui2 = tools(ui);
@@ -757,9 +757,9 @@
       if (f.m) { m = f.m; p = f.p; }
       const w = fastest(m)[0], head = (name) => `At ${size(m)}, ${name} fastest (${time(cost(w, m))}).`;
       const s = p === 2 && what === "broadcast" ? "With only two GPUs, one direct transfer suffices for both tree and chain; splitting into chunks would only add latency."
-        : w === "tree" ? `${head("the **tree** is")} Taking only ${word(rounds(p))} rounds, it minimises latency overhead.`
+        : w === "tree" ? `${head("the **tree** is")} Taking only ${word(rounds(p))} rounds, it minimizes latency overhead.`
         : w === "pieces" ? `${head("**scatter–allgather** is")} The payload is too large for the tree (which resends full data each step), yet not large enough for the pipelined chain.`
-        : w === "chain" ? `${head("the **chain** is")} Each GPU sends the payload at most once, amortising its ${comma(p - 2 + pieces(p, m, q))} pipeline steps.`
+        : w === "chain" ? `${head("the **chain** is")} Each GPU sends the payload at most once, amortizing its ${comma(p - 2 + pieces(p, m, q))} pipeline steps.`
         : w === "double" ? `${head("**recursive doubling** is")} GPUs exchange sums pairwise in just ${p === 2 ? "one round" : `${word(rounds(p))} rounds`}.`
         : `${head("the **ring** is")} Despite ${comma(2 * (p - 1))} steps, each GPU sends fewer than two copies of its array in total.`;
       [m, p] = old;
@@ -848,7 +848,7 @@
       if (f.pass === 1) return f.t < K + 2 ? "Pass 1 sorts each chunk into a run using triple buffering: while one chunk sorts on the GPU, the next arrives and the previous returns to host memory." : `Host memory now holds ${word(K)} sorted runs, ready to merge — still too large to fit on the GPU all at once.`;
       if (f.pass === 3) return "The entire array is now sorted, with every key crossing PCIe exactly **four times** — independent of how many chunks the input has.";
       return f.t === 0 ? "The highlighted band selects the next chunk's worth of smallest remaining keys across all runs; because each run is sorted, they form contiguous prefixes."
-        : kind === "equal" ? "With many duplicate keys, a band often cuts through a plateau of equal values; ties are broken in run order." : kind === "wrong" ? "With reverse-ordered input, nearly every key in a band comes from a single run — the split-point merge handles this without skew." : "The GPU merges the slices from the active band into the next sorted output chunk, advancing upwards band by band until all runs are exhausted.";
+        : kind === "equal" ? "With many duplicate keys, a band often cuts through a plateau of equal values; ties are broken in run order." : kind === "wrong" ? "With reverse-ordered input, nearly every key in a band comes from a single run — the split-point merge handles this without skew." : "The GPU merges the slices from the active band into the next sorted output chunk, advancing upward band by band until all runs are exhausted.";
     }
     make();
     player = film(fig, scenes(), 1000, draw, say);
@@ -931,10 +931,10 @@
     function say(f) {
       const spent = D.rounds.reduce((a, r) => a + T(r), 0), most = WHOLE();
       if (f.do === "raw") return "Each of the four GPUs starts with 4 million keys. At the end, keys must be globally sorted across GPUs 0 through 3.";
-      if (f.do === "sort") return "All four GPUs sort their local keys in parallel; colour tracks each key's originating GPU.";
+      if (f.do === "sort") return "All four GPUs sort their local keys in parallel; color tracks each key's originating GPU.";
       if (f.do === "cut") return "Three global splitters partition every run so each GPU receives the exact same total key count, smallest to GPU 0.";
       if (f.do === "send") return kind === "wrong" ? "Every GPU's keys belong to a single remote peer — fewer rounds, but each message carries four times the volume."
-        : f.r === 1 ? "Round 1 of the all-to-all: every GPU sends one partition to its neighbour while receiving from another, keeping all links busy." : "Subsequent rounds exchange partitions at stride 2 and stride 3 in the same lockstep pattern.";
+        : f.r === 1 ? "Round 1 of the all-to-all: every GPU sends one partition to its neighbor while receiving from another, keeping all links busy." : "Subsequent rounds exchange partitions at stride 2 and stride 3 in the same lockstep pattern.";
       if (f.do === "half" || f.do === "merge") return "Each GPU now holds four locally sorted runs (one from each peer); two pairwise merge stages combine them into one sorted sequence.";
       if (f.do === "come") return "All keys funnel into GPU 0 one message at a time — feasible only if the entire dataset fits in one GPU's memory.";
       if (f.do === "alone") return "GPU 0 sorts the entire dataset alone while the other three GPUs sit idle.";
@@ -1060,8 +1060,8 @@
     }
     function say(f) {
       const { r } = f, all = runs.map((q) => sum(q.sent)), edges = runs.map((q) => 100 * q.cut);
-      return r === 0 ? `Colour marks the owning GPU. In the social network, ${fixed(edges[0], 0)} % of edges cross between GPUs, versus only ${fixed(edges[1], 1)} % in the road network.`
-        : f.end ? `The social network transmitted **${plural(all[0], "vertex", "vertices")}**, but finished in just ${word(lastOf(0))} rounds. The road network sent only **${comma(all[1])}**, yet paid for ${comma(lastOf(1))} synchronised rounds.`
+      return r === 0 ? `Color marks the owning GPU. In the social network, ${fixed(edges[0], 0)} % of edges cross between GPUs, versus only ${fixed(edges[1], 1)} % in the road network.`
+        : f.end ? `The social network transmitted **${plural(all[0], "vertex", "vertices")}**, but finished in just ${word(lastOf(0))} rounds. The road network sent only **${comma(all[1])}**, yet paid for ${comma(lastOf(1))} synchronized rounds.`
         : r < f.peak ? "Each edge highlights a remote vertex discovered by one GPU that must be sent to its owning GPU."
         : r === f.peak ? `Peak round of the social network: **${comma(runs[0].sent[r])} vertices** sent — far larger than a dense bitmap of the entire graph (${BITMAP[0]} 32-bit words).`
         : r <= lastOf(0) ? "The social network's BFS is nearly complete, while the road network's frontier has barely begun crossing partition boundaries." : "The social-network BFS has finished, so playback accelerates. Most road-network rounds exchange only a handful of boundary vertices — or none at all.";
@@ -1115,10 +1115,10 @@
       show([[small ? "updated" : "cells updated per GPU/step", comma((NX * NY) / p)], [small ? "sent" : "halo cells sent per step", swap ? each : "0", swap ? "" : "is-bad"], ...(small ? [] : [["steps", comma(steps)]])]);
     }
     function caption() {
-      const text = !swap ? "With halo exchange disabled, ghost rows stay frozen at stale values — each GPU sees an outdated neighbour, blocking heat from crossing the partition boundary."
+      const text = !swap ? "With halo exchange disabled, ghost rows stay frozen at stale values — each GPU sees an outdated neighbor, blocking heat from crossing the partition boundary."
         : again ? "With halo exchange re-enabled after every step, the artificial seam vanishes and heat flows smoothly across GPUs."
-        : speed === 1 ? `After each update, boundary rows copy into neighbours' halo buffers. On a ${nb("1,024 × 1,024")} grid, two GPUs send only 1,024 boundary values per 524,288 interior updates.`
-        : speed === 0 ? "Each halo buffer carries the outline of its host GPU, with end ticks coloured by the source GPU."
+        : speed === 1 ? `After each update, boundary rows copy into neighbors' halo buffers. On a ${nb("1,024 × 1,024")} grid, two GPUs send only 1,024 boundary values per 524,288 interior updates.`
+        : speed === 0 ? "Each halo buffer carries the outline of its host GPU, with end ticks colored by the source GPU."
         : `${p === 2 ? "Each GPU updates its own half" : "Each GPU updates its own strip"} while keeping a halo copy of the adjacent boundary row, so heat diffuses identically to a single-GPU simulation.`;
       if (text !== said) ui.setCaption((said = text));
     }
@@ -1199,7 +1199,7 @@
   /* The pixels of an image choose the nearest colour of a palette, and each GPU makes a table with the sums of its own pixels. Only these
      tables go through the all-reduce. Everything except the texts comes from colours-worker.js. */
   register("k-means-on-gpus", (fig) => {
-    const NW = 400, NH = 300, ROUNDS = 10, small = narrow(fig), W = small ? 430 : 860, H = small ? 564 : 376, ui = frame(fig, { title: "Multi-GPU k-means colour quantisation" }), board = new Board(ui, W, H), show = facts(ui.stage), { h } = V;
+    const NW = 400, NH = 300, ROUNDS = 10, small = narrow(fig), W = small ? 430 : 860, H = small ? 564 : 376, ui = frame(fig, { title: "Multi-GPU k-means color quantization" }), board = new Board(ui, W, H), show = facts(ui.stage), { h } = V;
     const PLACE = small
       ? { small, image: [54, 22, 368, 69, 12], cards: [[8, 387], [112, 387], [8, 474], [112, 474]], card: [96, 64], pad: [6, 4], chip: 9, row: 14, cube: [322, 458, 122], lens: 34 }
       : { small, image: [64, 30, 360, 67.5, 14], cards: range(4, (g) => [440, 27 + g * 81.5]), card: [182, 73.5], pad: [8, 5], chip: 13, row: 15, cube: [742, 186, 142], lens: 40 };
@@ -1216,17 +1216,17 @@
     const FILM = [{ to: 0, hold: 5 }, { to: 1, seconds: 2.8, hold: 6 }, { to: 2, seconds: 2.6, hold: 6 }, { to: 3, seconds: 1.6, hold: 6 }, { to: 4, seconds: 2.2, hold: 4.4 }, { to: 5, seconds: 2, hold: 3 }, { to: 6, seconds: 1.4, hold: 3 }, ...range(ROUNDS - 2, (i) => ({ to: 9 + 3 * i, seconds: 2.5, hold: i === ROUNDS - 3 ? 6 : 3 }))];
     const bytes = () => comma(32 * k), pixels = comma(4 * NW * NH);
     const SAY = [
-      () => `Each GPU holds one quarter of the image and a replicated palette initialised from ${word(k)} random pixels.`,
-      () => "Each pixel maps to its nearest palette colour, accumulating its R, G, B channels and pixel count into that GPU's local table.",
+      () => `Each GPU holds one quarter of the image and a replicated palette initialized from ${word(k)} random pixels.`,
+      () => "Each pixel maps to its nearest palette color, accumulating its R, G, B channels and pixel count into that GPU's local table.",
       () => `An all-reduce sums the four local tables so every GPU obtains the global sums for the full image — no pixel data ever leaves its GPU.`,
-      () => "Dividing each colour's RGB sum by its count produces the new centroids. Because all four reduced tables match, the palettes stay identical.",
+      () => "Dividing each color's RGB sum by its count produces the new centroids. Because all four reduced tables match, the palettes stay identical.",
       () => "With updated centroids, pixels may now lie closer to a different palette entry, so every GPU reclassifies its pixels.",
       () => `The next all-reduce transfers the exact same tiny payload: ${nb("32 bytes")} per centroid, independent of image resolution.`,
       () => "In RGB space, each centroid shifts to the mean of its assigned pixels; white trails trace its displacement this round.",
     ];
     function text(f) {
       if (f.to <= 6) return SAY[f.to]();
-      if (f.to < 3 * ROUNDS) return "Each step now advances a full iteration. Mean squared error decreases monotonically, bringing the quantised image closer to the original.";
+      if (f.to < 3 * ROUNDS) return "Each step now advances a full iteration. Mean squared error decreases monotonically, bringing the quantized image closer to the original.";
       return `Ten iterations required ten all-reduces of ${bytes()} bytes each, while the ${pixels} bytes of image pixels never left their GPUs.`;
     }
     function numbers(f) {
@@ -1309,15 +1309,15 @@
       own.append(hit);
     }
     let point = null, row = -1;
-    zone([ix - 3, iy - 3, iw + 6, bottom - iy + 6], "Quantised image. Use arrow keys to move the comparison lens.", { cls: "is-cross", at: (p) => tell({ type: "pointer", at: (point = p) }), leave: () => tell({ type: "pointer", at: (point = null) }),
+    zone([ix - 3, iy - 3, iw + 6, bottom - iy + 6], "Quantized image. Use arrow keys to move the comparison lens.", { cls: "is-cross", at: (p) => tell({ type: "pointer", at: (point = p) }), leave: () => tell({ type: "pointer", at: (point = null) }),
       key: ([a, b]) => { const [x, y] = point || [ix + iw / 2, iy + ih * 1.5]; tell({ type: "pointer", at: (point = [clamp(x + 12 * a, ix, ix + iw), clamp(y + 12 * b, iy, bottom)]) }); } });
     const lines = () => { const tall = ch - 2 * PLACE.pad[1], d = Math.min(tall / k, PLACE.row); return [PLACE.pad[1] + (tall - d * k) / 2, d]; };
     PLACE.cards.forEach(([x, y], g) => zone([x, y, cw, ch], `GPU ${g} centroid table. Use up and down arrows to highlight a cluster's pixels.`, { cls: "is-near", at: (p) => tell({ type: "pointer", row: [g, p[1] - y] }), leave: () => { row = -1; tell({ type: "pointer" }); },
       key: ([a, b]) => { const [top, d] = lines(); row = clamp(row + (a || b), 0, k - 1); tell({ type: "pointer", row: [g, top + (row + 0.5) * d] }); } }));
     const [mx, my, side] = PLACE.cube;
-    zone([mx - 0.74 * side, my - 0.95 * side, 1.48 * side, 1.9 * side], "3D RGB colour cube. Use arrow keys to rotate.", { held: (a, b) => tell({ type: "turn", x: a / 95, y: b / 95, held: true }), leave: () => tell({ type: "turn", held: false }), key: ([a, b]) => tell({ type: "turn", x: 0.12 * a, y: 0.12 * b }) });
+    zone([mx - 0.74 * side, my - 0.95 * side, 1.48 * side, 1.9 * side], "3D RGB color cube. Use arrow keys to rotate.", { held: (a, b) => tell({ type: "turn", x: a / 95, y: b / 95, held: true }), leave: () => tell({ type: "turn", held: false }), key: ([a, b]) => tell({ type: "turn", x: 0.12 * a, y: 0.12 * b }) });
     const T = tools(ui);
-    T.toggle("Colours", ["2", "4", "8", "16", "64"].map((q) => [q, q]), "8", (v) => { k = +v; again(); });
+    T.toggle("Colors", ["2", "4", "8", "16", "64"].map((q) => [q, q]), "8", (v) => { k = +v; again(); });
     T.toggle("Image", [["0", "Evening"], ["1", "Fruit"]], "0", (v) => { image = +v; again(); });
     T.button("Reseed centroids", () => { seed = (seed + 1) % 8; again(); });
 
@@ -1475,7 +1475,7 @@
         text("fw", X(half / 2), foot + 14, "forward", { a: "middle", f: 12 }); text("bk", X(half + half / 2), foot + 14, "back", { a: "middle", f: 12 });
         L.push(hand(c, X, C.y - 6, foot + 6, String)[0]);
         const busy = percent(M / half), sent = (VECTORS / M) * (clamp(Math.floor(c.t1 + 1e-9) - 1, 0, M) + clamp(Math.floor(c.t1 + 1e-9) - half - 2, 0, M));
-        list = [["step", `${Math.round(f.t)} of ${end}`], ["GPU utilisation", busy], [small ? "sent" : "sent by GPU 1 so far", sent ? about(sent) : "0"]];
+        list = [["step", `${Math.round(f.t)} of ${end}`], ["GPU utilization", busy], [small ? "sent" : "sent by GPU 1 so far", sent ? about(sent) : "0"]];
       }
       /* --- the two comparisons, which stay in all views */
       const NAMES = [["data", "data"], ["tensors", "tensors"], ["layers", "layers"]], gap = small ? 21 : 22;
@@ -1493,7 +1493,7 @@
       if (view === "data") return ["Every GPU replicates the full 8-layer network and processes a quarter of the 64-example batch, so each GPU must hold all eight weight matrices.",
         "Because every layer is local, the forward pass runs to completion with zero communication.",
         "During backpropagation, each GPU computes local weight gradients for all eight matrices from its own 16 examples.",
-        `A gradient all-reduce synchronises all four replicas — since gradients match the weights in size, each GPU transmits ${about(SENT.data)}.`,
+        `A gradient all-reduce synchronizes all four replicas — since gradients match the weights in size, each GPU transmits ${about(SENT.data)}.`,
         "With identical averaged gradients, every GPU applies the same weight update, keeping the replicas in sync."][f.i];
       if (view === "tensors") return ["Odd layers are sharded by rows and even layers by columns. Each GPU holds one quarter of every weight matrix but sees the full input batch.",
         "Multiplying by its row shard produces one quarter of the hidden activation vector on each GPU.",

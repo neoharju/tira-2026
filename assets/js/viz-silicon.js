@@ -950,7 +950,7 @@
       const seqCyc = OPS * 2 * (unroll === 1 ? 2 : 1);
       const speedup = seqCyc / totalCyc;
       return sched === "sequential"
-        ? `**Sequential execution** runs AES-NI on **Port 0** while **Port 5** sits completely idle, then runs \`vpclmulqdq\` on **Port 5** while **Port 0** idles — **50% combined port utilisation** (${totalCyc} cycles).`
+        ? `**Sequential execution** runs AES-NI on **Port 0** while **Port 5** sits completely idle, then runs \`vpclmulqdq\` on **Port 5** while **Port 0** idles — **50% combined port utilization** (${totalCyc} cycles).`
         : unroll === 4
           ? `**Port-disjoint function stitching** (4× unrolled) issues \`vaesenc\` on **Port 0**, \`vpclmulqdq\` on **Port 5**, and \`vpxor\` on **Port 1** in the same clock cycle — finishing in **${totalCyc} cycles** (**${fixed(speedup, 2)}×** faster).`
           : `Stitched at **1× unroll**, Port 0 and Port 5 fire together, but loop-carried dependency latency still leaves every second cycle empty. Switching to **4× unroll** saturates both ports to ~100%.`;
@@ -1134,7 +1134,7 @@
 
       // Right / Bottom: Intel-syntax disassembly lines (clickable).
       const DX = small ? 16 : 454, DY = small ? LY + 28 : 68, DW = small ? 398 : 386;
-      text("dh", DX, DY - 8, mode === "jit" ? "Specialised Intel-syntax stream (0 branches)" : "Generic static binary (runtime branches)", { a: "start", f: small ? 10.5 : 11.5, c: mode === "jit" ? "is-ok is-strong" : "is-bad is-strong" });
+      text("dh", DX, DY - 8, mode === "jit" ? "Specialized Intel-syntax stream (0 branches)" : "Generic static binary (runtime branches)", { a: "start", f: small ? 10.5 : 11.5, c: mode === "jit" ? "is-ok is-strong" : "is-bad is-strong" });
       ins.forEach((item, i) => {
         const y = DY + 18 + i * (small ? 27 : 31), on = sel === i;
         const hasBr = item.roles.includes("br"), hasImm = item.roles.includes("imm");
@@ -1482,7 +1482,7 @@
       L.push({ k: "fcard", t: "area", x: BX, y: FY, w: BW, h: small ? 72 : 86, r: 8, c: "is-soft" });
       text("f1", BX + 14, FY + 20, `Selected (row=${selR}, col=${selC}):`, { a: "start", f: 11.5, c: "is-strong" });
       text("f2", BX + 14, FY + 42, swizzle ? `phys_col = ${selC} ^ ${selR} = ${pSel}  →  banks ${pSel * 4}..${pSel * 4 + 3}` : `phys_col = ${selC} (unswizzled)  →  banks ${selC * 4}..${selC * 4 + 3}`, { a: "start", f: small ? 10.5 : 11.5, c: "is-code" });
-      if (!small) text("f3", BX + 14, FY + 66, swizzle ? "Both row (c^r) and column (c^r) sweep all 8 bank groups → 32/32 banks active." : "Column read hits the same 4 banks 8 times → 8× serialised SMEM stall.", { a: "start", f: 11, c: swizzle ? "is-ok" : "is-bad" });
+      if (!small) text("f3", BX + 14, FY + 66, swizzle ? "Both row (c^r) and column (c^r) sweep all 8 bank groups → 32/32 banks active." : "Column read hits the same 4 banks 8 times → 8× serialized SMEM stall.", { a: "start", f: 11, c: swizzle ? "is-ok" : "is-bad" });
 
       board.draw(L, instant);
       show([
@@ -1599,7 +1599,7 @@
       // Main 8-SM execution timeline.
       const LY = 96, ROW = small ? 34 : 30, SMs = 8;
       const X = (t) => BX + (t / sim.naiveVisMax) * BW;
-      text("smh", BX, LY - 14, grouped ? "Persistent tile queue across SMs (zero inter-expert gaps)" : "SM timeline: red host launch gaps + idle wave-quantisation tails", { a: "start", f: small ? 10.5 : 11.5, c: grouped ? "is-ok is-strong" : "is-bad is-strong" });
+      text("smh", BX, LY - 14, grouped ? "Persistent tile queue across SMs (zero inter-expert gaps)" : "SM timeline: red host launch gaps + idle wave-quantization tails", { a: "start", f: small ? 10.5 : 11.5, c: grouped ? "is-ok is-strong" : "is-bad is-strong" });
       for (let s = 0; s < SMs; s++) {
         const y = LY + s * ROW + ROW / 2;
         L.push({ k: `smbg${s}`, t: "area", x: BX, y: y - ROW / 2 + 2, w: BW, h: ROW - 4, r: 4, c: "is-soft" });
@@ -1636,8 +1636,8 @@
         ["time", `${Math.round(grouped ? sim.grpTime : sim.naiveTime)} µs (${fixed(speedup, 1)}×)`, grouped ? "is-ok" : ""],
       ]);
       ui.setCaption(grouped
-        ? `Packing all **${experts} experts** contiguously along **M** lets a **single persistent kernel** feed tiles back-to-back across all SMs — cutting launch tax to **${bubbleTax}%**, raising SM utilisation to **${util}%**, and speeding up the layer by **${fixed(speedup, 1)}×**.`
-        : `Launching **${experts} separate kernels**${skewed ? " under skewed Zipf routing" : ""} injects **${experts} host launch bubbles** plus severe wave-quantisation tails on tiny experts, dropping SM utilisation to **${util}%**.`);
+        ? `Packing all **${experts} experts** contiguously along **M** lets a **single persistent kernel** feed tiles back-to-back across all SMs — cutting launch tax to **${bubbleTax}%**, raising SM utilization to **${util}%**, and speeding up the layer by **${fixed(speedup, 1)}×**.`
+        : `Launching **${experts} separate kernels**${skewed ? " under skewed Zipf routing" : ""} injects **${experts} host launch bubbles** plus severe wave-quantization tails on tiny experts, dropping SM utilization to **${util}%**.`);
     }
 
     const T = tools(ui);
@@ -1773,14 +1773,14 @@
   register("warp-spec", (fig) => {
     let design = "spec", stages = 3, player = null;
     const STEPS = range(10, (t) => ({ t, paper: t === 6 }));
-    const ui = frame(fig, { title: "Warp specialisation & mbarrier parity-phase pipeline" });
+    const ui = frame(fig, { title: "Warp specialization & mbarrier parity-phase pipeline" });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 506 : 412;
     const board = new Board(ui, W, H), show = facts(ui.stage);
     const say = (f) => {
       const spec = design === "spec", wrapParity = Math.floor(f.t / stages) & 1;
       return spec
-        ? `In **Warp-Specialised** mode (${stages} stages), the Producer warp issues TMA + \`mbarrier.arrive.expect_tx\` ahead while Consumer warps run \`mma\` continuously, flipping the 1-bit **parity phase (${wrapParity})** each wrap with **zero \`__syncthreads()\`** stalls.`
-        : `In **Monolithic** mode, every tile requires block-wide **\`__syncthreads()\`** barriers that serialise loads and Tensor Core math, leaving MMA units idle **~50%** of the time.`;
+        ? `In **Warp-Specialized** mode (${stages} stages), the Producer warp issues TMA + \`mbarrier.arrive.expect_tx\` ahead while Consumer warps run \`mma\` continuously, flipping the 1-bit **parity phase (${wrapParity})** each wrap with **zero \`__syncthreads()\`** stalls.`
+        : `In **Monolithic** mode, every tile requires block-wide **\`__syncthreads()\`** barriers that serialize loads and Tensor Core math, leaving MMA units idle **~50%** of the time.`;
     };
 
     function draw(f, instant) {
@@ -1830,7 +1830,7 @@
       // Bottom: Producer / Consumer swimlane timeline across 10 ticks.
       const LX = small ? 68 : 164, GW = W - LX - 20, TICKS = 10, tw = GW / TICKS;
       const TY = small ? 210 : 200, ROW = 62;
-      text("tlh", LX, TY - 18, spec ? "Overlapped Producer (TMA) + Consumer (MMA) — 0 __syncthreads() stalls" : "Serialised Load → __syncthreads() → MMA — 50% Tensor Core bubbles", { a: "start", f: small ? 10 : 11.5, c: spec ? "is-ok is-strong" : "is-bad is-strong" });
+      text("tlh", LX, TY - 18, spec ? "Overlapped Producer (TMA) + Consumer (MMA) — 0 __syncthreads() stalls" : "Serialized Load → __syncthreads() → MMA — 50% Tensor Core bubbles", { a: "start", f: small ? 10 : 11.5, c: spec ? "is-ok is-strong" : "is-bad is-strong" });
 
       const lanes = [
         { k: "p", name: small ? "Producer" : "Producer (TMA)", sub: spec ? "expect_tx" : "cp.async", y: TY + ROW / 2 },
@@ -1892,7 +1892,7 @@
 
     player = film(fig, STEPS, 1100, draw, say);
     const T = tools(ui);
-    T.toggle("Design", [["spec", "Warp-Specialised (mbarrier)"], ["mono", "Monolithic (__syncthreads)"]], design, (v) => { design = v; replay(player, STEPS); });
+    T.toggle("Design", [["spec", "Warp-Specialized (mbarrier)"], ["mono", "Monolithic (__syncthreads)"]], design, (v) => { design = v; replay(player, STEPS); });
     T.toggle("Stages", [[2, "2"], [3, "3"], [4, "4"]], stages, (v) => { stages = v; draw(STEPS[player.i], false); });
     if (reduced.matches) player.go(STEPS.length - 1, true); else player.playWhenVisible();
   });
@@ -1947,7 +1947,7 @@
           ? `Tile **KV${cur.j}** has max **${fixed(cur.sj, 1)} ≤ m + τ (${fixed(cur.m + tau, 1)})**, so FA4 **skips the O FMA rescale** entirely, leaving the FMA pipe free for polynomial \`exp2\` while TMEM ping-pongs **QKᵀ** and **PV**.`
           : cur.action === "rescale"
             ? `Tile **KV${cur.j}** jumps to **${fixed(cur.sj, 1)} > m + τ**, triggering a rare **O rescale** by α = 2^(m_old − m_new) = **${fixed(cur.alpha, 3)}** to keep FP32 exponent headroom safe.`
-            : `Tile **KV0** initialises the running max **m₀ = ${fixed(cur.m, 1)}** and denominator **ℓ₀ = ${fixed(cur.l, 1)}** inside TMEM.`;
+            : `Tile **KV0** initializes the running max **m₀ = ${fixed(cur.m, 1)}** and denominator **ℓ₀ = ${fixed(cur.l, 1)}** inside TMEM.`;
     };
 
     function draw(f, instant) {
@@ -1985,8 +1985,8 @@
       // Top-right / middle: Online softmax state readout card.
       const RX = small ? 18 : 572, RY = small ? 236 : 38, RW = small ? 394 : 268, RH = small ? 114 : 196;
       L.push({ k: "scard", t: "area", x: RX, y: RY, w: RW, h: RH, r: 8, c: isFinal ? "is-ok" : cur.action === "skip" ? "is-ok" : cur.action === "rescale" ? "is-c0" : "is-c5" });
-      text("sch", RX + 14, RY + 18, isFinal ? "Final exact normalisation: O ← O / ℓ" : `Tile KV${cur.j}: s = ${fixed(cur.sj, 1)}`, { a: "start", f: 12, c: "is-strong" });
-      const decision = isFinal ? "Exact softmax output (0 drift)" : cur.action === "init" ? "Initialise m₀, ℓ₀" : cur.action === "skip" ? "SKIP O rescale (s − m ≤ τ)" : `RESCALE O by α = ${fixed(cur.alpha, 3)}`;
+      text("sch", RX + 14, RY + 18, isFinal ? "Final exact normalization: O ← O / ℓ" : `Tile KV${cur.j}: s = ${fixed(cur.sj, 1)}`, { a: "start", f: 12, c: "is-strong" });
+      const decision = isFinal ? "Exact softmax output (0 drift)" : cur.action === "init" ? "Initialize m₀, ℓ₀" : cur.action === "skip" ? "SKIP O rescale (s − m ≤ τ)" : `RESCALE O by α = ${fixed(cur.alpha, 3)}`;
       L.push({ k: "sdec", t: "cell", x: RX + RW / 2, y: RY + (small ? 52 : 60), w: RW - 24, h: 32, r: 6, s: decision, f: small ? 10.5 : 11, c: `${isFinal || cur.action === "skip" ? "is-ok" : cur.action === "rescale" ? "is-c0" : "is-c5"} is-f is-mono`, ...move });
       if (!small) {
         text("sm", RX + 14, RY + 104, `Running max mᵢ = ${fixed(cur.m, 2)}`, { a: "start", f: 11.5, c: "is-code" });
@@ -2105,7 +2105,7 @@
       const speedup = sim.chainTotal / sim.mpkTotal;
       return batch === 1
         ? `At **B = 1** real-time decode, individual operators run for only **2–6 µs**, so **${gapPct}%** of the 512-kernel launch chain is wasted in host launch gaps. **Mirage MPK** stays resident across all SMs, pipelining operators via GPU atomic event counters for a **${fixed(speedup, 2)}×** speedup.`
-        : `At **B = 16**, larger GEMMs amortise host launches down to **${gapPct}%** of runtime; MPK still removes all 512 kernel barriers and overlaps tile dependencies (**${fixed(speedup, 2)}×** faster), illustrating why persistent mega-kernels shine brightest at low-batch decode.`;
+        : `At **B = 16**, larger GEMMs amortize host launches down to **${gapPct}%** of runtime; MPK still removes all 512 kernel barriers and overlaps tile dependencies (**${fixed(speedup, 2)}×** faster), illustrating why persistent mega-kernels shine brightest at low-batch decode.`;
     };
 
     function draw(f, instant) {

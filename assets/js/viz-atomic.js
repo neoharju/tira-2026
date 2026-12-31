@@ -167,7 +167,7 @@
   register("happens-before", (fig) => {
     const W = 872, H = 404, TOP = 62, END = 384, BH = 40;
     let three = false, rel = true, acq = true, loadY = 232;
-    const ui = frame(fig, { title: "Release–acquire synchronisation" });
+    const ui = frame(fig, { title: "Release–acquire synchronization" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     /* The events of all threads, in the order of the time. */
     function events() {
@@ -208,12 +208,12 @@
     }
     function say(f) {
       const E = events(), done = (k) => E.findIndex((e) => e.k === k) < f, late = three || loadY > 178, sync = late && rel && acq;
-      if (!f) return three ? "Thread A signals B, which then signals C. Toggle A's store and B's load to see when synchronisation chains across threads." : "The producer writes a payload and publishes a flag; the consumer reads the payload only if the flag is set. Drag the load up or down to shift its timing.";
+      if (!f) return three ? "Thread A signals B, which then signals C. Toggle A's store and B's load to see when synchronization chains across threads." : "The producer writes a payload and publishes a flag; the consumer reads the payload only if the flag is set. Drag the load up or down to shift its timing.";
       if (!done("l1")) return `${three ? "Thread A" : "The producer"} writes \`value\` before setting the flag; no other thread has observed it yet.`;
-      if (!late) return "**The load executes too early**, reading `false`, so the consumer skips `value`. Synchronisation only occurs when an acquire load actually reads the release store's `true`.";
-      if (three && done("r")) return sync ? "The two synchronises-with edges **chain transitively**: C is guaranteed to see A's write, even though A and C never touch the same atomic flag."
+      if (!late) return "**The load executes too early**, reading `false`, so the consumer skips `value`. Synchronization only occurs when an acquire load actually reads the release store's `true`.";
+      if (three && done("r")) return sync ? "The two synchronizes-with edges **chain transitively**: C is guaranteed to see A's write, even though A and C never touch the same atomic flag."
         : `The chain is **broken** because ${rel ? "B's load" : "A's store"} is relaxed. C sees B's work, not A's—leaving \`value\` unordered.`;
-      if (three) return sync ? "B reads `true`, so A's release store **synchronises with** B's acquire load. Everything A did beforehand is now visible to B."
+      if (three) return sync ? "B reads `true`, so A's release store **synchronizes with** B's acquire load. Everything A did beforehand is now visible to B."
         : `B reads \`true\`, yet because ${!rel && !acq ? "both operations are" : rel ? "its load is" : "A's store is"} relaxed, no happens-before edge forms.`;
       return sync ? "The acquire load observes the release store's `true`. Everything above the store **happens before** everything below the load, so the consumer must read 42."
         : `The load reads \`true\`, yet ${!rel && !acq ? "both operations are" : rel ? "the load is" : "the store is"} relaxed. **Nothing orders** the write and read of \`value\`—a data race.`;
@@ -336,7 +336,7 @@
         const name = NAME[who], others = s.cells.some((q) => q.v) ? ", even though other slots already hold values" : "";
         if (turns) s.say = ok && push ? first(s, "ticket") ? `${name} claims ticket ${ticket} and sees turn ${c.turn} in slot ${i}. They match, so this slot **belongs to this producer**.`
             : ticket > 3 && first(s, "round") ? `${name} claims ticket ${ticket}, wrapping back to slot ${i}. Its turn has reached ${c.turn}, so the slot is free **for this exact ticket**.` : FILL[0]
-          : ok ? first(s, "value") ? `${name} claims ticket ${ticket} and sees turn ${c.turn} in slot ${i}—one past the ticket, signalling the **value is ready**.` : EMPTY[0]
+          : ok ? first(s, "value") ? `${name} claims ticket ${ticket} and sees turn ${c.turn} in slot ${i}—one past the ticket, signaling the **value is ready**.` : EMPTY[0]
           : push ? `${name} would take ticket ${ticket}, but slot ${i} is still at turn ${c.turn}—the **previous lap hasn't finished**, so the queue reports “full”.`
           : `${name} needs turn ${need} in slot ${i}, which is still at turn ${c.turn}—so the queue reports “empty”${others}.`;
         else s.say = wrong ? `${name} claims ticket ${ticket}. Slot ${i}'s flag reads “free”, even though the producer with ticket ${ticket - 4} **hasn't written yet**.`
@@ -355,7 +355,7 @@
         s.say = lost ? `${NAME[who]} overwrites slot ${i}, **losing ${lost.id}**. A boolean flag only says the slot is free—not **whose turn** it is.`
           : turns && late ? `${NAME[who]} finally writes its value, setting slot ${i}'s turn to ${t + 1} so consumer ticket ${t} can proceed.`
           : !turns ? FILL[1] : !first(s, "write") ? FILL[0]
-          : `${NAME[who]} writes into slot ${i} and advances its turn to ${t + 1}, **signalling** consumer ticket ${t}.`;
+          : `${NAME[who]} writes into slot ${i} and advances its turn to ${t + 1}, **signaling** consumer ticket ${t}.`;
       } else {
         s.out.push({ ...c.v, c: who });
         s.now = { who, i, took: c.v && c.v.id };
@@ -419,7 +419,7 @@
       const s = { head: "X", next: { X: "Y", Y: "Z", Z: null, W: null }, val: { X: 1, Y: 2, Z: 3, W: null }, free: [], wait: [], a: null, who: null, ok: null, inside: [], say: "" }, out = [];
       const put = (o, say) => { Object.assign(s, o); s.say = say; out.push(structuredClone(s)); };
       const e = epochs;
-      put({}, e ? "With **epoch reclamation** (introduced later in this chapter), removed nodes aren't freed immediately—they wait until every concurrent thread has exited." : "The stack holds three nodes. Each box is a heap allocation labelled with its memory address.");
+      put({}, e ? "With **epoch reclamation** (introduced later in this chapter), removed nodes aren't freed immediately—they wait until every concurrent thread has exited." : "The stack holds three nodes. Each box is a heap allocation labeled with its memory address.");
       put({ who: "A", a: { head: "X", next: "Y", at: 1 }, inside: e ? ["A"] : [] }, "Thread A starts popping. It reads `head = X` and `X->next = Y`, then gets **preempted**.");
       put({ who: "B", head: "Y", next: { ...s.next, X: null }, free: e ? [] : ["X"], wait: e ? ["X"] : [], val: { ...s.val, X: e ? 1 : null } }, e ? "Thread B pops X. Because A is still inside an epoch, X is **retired rather than freed**." : "Meanwhile, thread B pops X and frees its memory.");
       put({ who: "C", head: "Z", next: { ...s.next, Y: null }, free: e ? [] : ["X", "Y"], wait: e ? ["X", "Y"] : [], val: { ...s.val, Y: e ? 2 : null } }, e ? "Thread C pops Y, which is also deferred on the retire list." : "Thread C pops Y and frees it too.");
@@ -565,12 +565,12 @@
       if (full && f.leaf === n - 1) return seq ? `Under \`seq_cst\`, every load reads the latest store: only **${n} executions** remain, and none yields (0, 0).`
         : fewer ? `These **${n} executions** cover the exact same outcomes as all 20—pruning orders that only swap independent steps.`
         : `The checker has explored **all ${n} executions**; in ${zeros} of them, both threads read 0.`;
-      if (f.leaf > 2) return "Continuing depth-first, the checker explores every remaining branch; each leaf's colour marks its outcome.";
+      if (f.leaf > 2) return "Continuing depth-first, the checker explores every remaining branch; each leaf's color marks its outcome.";
       if (!full) return f.leaf ? "The checker backtracks to the **most recent choice** with an unexplored branch and replays from the root." : "In the first execution, thread A runs to completion before thread B starts.";
       if (tree.leaves[f.leaf].res === 0) return "**Both threads read 0**—the exact bug we're hunting. A checker could stop here, but we let it finish the full tree.";
-      return f.leaf ? "Continuing depth-first, the checker explores every remaining branch; each leaf's colour marks its outcome."
+      return f.leaf ? "Continuing depth-first, the checker explores every remaining branch; each leaf's color marks its outcome."
         : seq ? "Thread B reads `x`. Under `seq_cst`, it must observe the latest store, leaving **no branching choice**."
-        : "Thread B reads `x`, creating a branch: with no synchronisation, both the new value 1 and the stale 0 are **legal**.";
+        : "Thread B reads `x`, creating a branch: with no synchronization, both the new value 1 and the stale 0 are **legal**.";
     }
     tree = build();
     const player = new Player(fig, { frames: film(), interval: 900, say, apply: draw });
@@ -724,7 +724,7 @@
         else if (P > 1) list.push({ k: "endb", t: "text", x: X(best) + (left ? -9 : 9), y: rowY(free) + h / 2, s: `${text} ${comma(best)}`, a: left ? "end" : "start", c: "is-ok is-over", f: 12.5 });
       }
       board.draw(list, instant);
-      show([["steps", comma(f ? now : 0)], ...(way === "steal" ? [["steals", comma(run.steals.filter((q) => q.at < now).length)]] : []), ...(end ? [["worker utilisation", `${Math.round((100 * n) / (P * T))}%`], ["speedup vs 1 worker", (n / T).toFixed(2), "is-cur"]] : [])]);
+      show([["steps", comma(f ? now : 0)], ...(way === "steal" ? [["steals", comma(run.steals.filter((q) => q.at < now).length)]] : []), ...(end ? [["worker utilization", `${Math.round((100 * n) / (P * T))}%`], ["speedup vs 1 worker", (n / T).toFixed(2), "is-cur"]] : [])]);
       ui.setCaption(say(f));
     }
     function say(f) {
@@ -964,7 +964,7 @@
       } else {
         if (r.pc === 0) { if (s.pv % 2) { s.say = `Parent version ${s.pv} is odd: a writer is active, so the reader **spins**.`; return true; } g[0] = s.pv; r.pc = 1; s.say = `The reader ${r.tries > 1 ? "restarts and " : ""}reads parent version ${s.pv}.`; }
         else if (r.pc === 1) { if (s.pv !== g[0]) { again(s, `Parent version changed from ${g[0]} to ${s.pv}; the reader restarts.`); return true; } g[1] = s.split > 1 ? "N" : "L"; r.pc = 2; s.say = `The parent routes key 40 to child ${g[1]}; parent version is still ${s.pv}, validating the child pointer.`; }
-        else if (r.pc === 2) { if (s.v % 2) { s.say = `Child version ${s.v} is odd: a writer is active, so the reader **spins**.`; return true; } g[2] = g[1] === "N" ? 0 : s.v; r.pc = check ? 3 : 4; s.say = `The reader reads child version ${g[2]}.${g[1] === "L" && s.split ? " Crucially, that's the version **after** the split." : ""}`; }
+        else if (r.pc === 2) { if (s.v % 2) { s.say = `Child version ${s.v} is odd: a writer is active, so the reader **spins**.`; return true; } g[2] = g[1] === "N" ? 0 : s.v; r.pc = check ? 3 : 4; s.say = `The reader reads child version ${g[2]}.${g[1] === "L" && s.split ? " That is the version **after** the split." : ""}`; }
         else if (r.pc === 3) { if (s.pv !== g[0]) again(s, `Parent version changed from ${g[0]} to ${s.pv}, so child ${g[1]} **may have split**—the reader restarts.`); else { g[3] = s.pv; r.pc = 4; s.say = "Parent version is unchanged, confirming we hold the **right child**."; } }
         else { const there = g[1] === "N" || !s.split; if (g[1] === "L" && s.v !== g[2]) { again(s, `Child version changed from ${g[2]} to ${s.v}; the reader restarts.`); return true; } r.out = there ? "d" : "none"; r.state = there ? "ok" : "bad"; r.pc = 5; s.say = there ? `The reader **finds key 40** in child ${g[1]} with an unchanged version.` : "Key 40 **isn't in child L**, so the reader falsely reports it missing—it validated the version of the wrong child!"; }
       }
@@ -1054,7 +1054,7 @@
   register("history-search", (fig) => {
     const W = 872, H = 428, X0 = 82, HA = 44, HB = 72, TOP = 116, TH = 288, DEEP = 8;
     let k = 5, memory = false, fits = false;
-    const ui = frame(fig, { title: "Linearisability checking and memoisation" });
+    const ui = frame(fig, { title: "Linearizability checking and memoization" });
     const board = new Board(ui, W, H, { min: 800, grow: 1.1 });
     const show = facts(ui.stage);
     const dx = () => (W - X0 - 14) / (k + 1), x = (i) => X0 + i * dx(), y = (i, j) => TOP + (TH * (j + 0.5)) / 2 ** i;
@@ -1118,21 +1118,21 @@
     }
     function say(f) {
       const n = 2 ** k;
-      if (f.found) return `Found a valid linearisation in **${2 * k + 4} steps**. Green dots mark each operation's linearisation point: in the last round, ${2 * k} takes effect before ${2 * k - 1}.`;
+      if (f.found) return `Found a valid linearization in **${2 * k + 4} steps**. Green dots mark each operation's linearization point: in the last round, ${2 * k} takes effect before ${2 * k - 1}.`;
       if (fits) return "The final read must return the last written value, which depends only on the **last round's** order. The checker tests both.";
-      if (memory) return f.back === k ? `With memoisation, the search finishes in just **${6 * k} steps**—only two distinct states exist after each round, and neither is explored twice.`
+      if (memory) return f.back === k ? `With memoization, the search finishes in just **${6 * k} steps**—only two distinct states exist after each round, and neither is explored twice.`
         : f.back === 1 ? "The alternate order of the last round fails too; from here on, the checker caches explored states as **dead ends**."
         : f.back ? "Trying the alternate order of this round reaches a previously cached **dead-end state** (yellow) after one step, pruning the subtree."
         : "The search picks one ordering per round until it reaches the final read.";
-      return f.leaf === n ? `Exhausted **all ${comma(n)} paths** in ${comma(steps(n))} steps. Because 99 was never written, no linearisation exists.`
+      return f.leaf === n ? `Exhausted **all ${comma(n)} paths** in ${comma(steps(n))} steps. Because 99 was never written, no linearization exists.`
         : f.leaf ? "The final read **fails to match**, so the checker backtracks to the last round with an untried order."
-        : "In each round, two writes overlap so either may linearise first. Without memoisation, the checker branches over every round before reaching the final read.";
+        : "In each round, two writes overlap so either may linearize first. Without memoization, the checker branches over every round before reaching the final read.";
     }
     const player = new Player(fig, { frames: film(), interval: 520, say, apply: draw });
     const again = () => { player.setFrames(film()); player.play(); };
     const tool = tools(ui);
     tool.slider("Rounds", { min: 1, max: 20, value: k }, (v) => { k = v; again(); });
-    tool.toggle("Memoise dead ends", [["no", "off"], ["yes", "on"]], "no", (v) => { memory = v === "yes"; again(); });
+    tool.toggle("Memoize dead ends", [["no", "off"], ["yes", "on"]], "no", (v) => { memory = v === "yes"; again(); });
     tool.toggle("Final read", [["no", "impossible"], ["yes", "valid"]], "no", (v) => { fits = v === "yes"; again(); });
     player.playWhenVisible();
   });

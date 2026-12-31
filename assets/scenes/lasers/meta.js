@@ -21,7 +21,7 @@
     { say: "We want one queen per row, with none standing in a beam. The second queen therefore takes the first dark square in her row.", hold: 8 },
     { say: "Now the beams sweep every square of the third row. No safe spot remains for the next queen, so there's no point exploring further.", hold: 6.5 },
     { say: "We step back and shift the previous queen to her next dark square. This retreat is called **backtracking**.", hold: 6 },
-    { say: "This time the third row has an opening — yet the entire final row is lit up, forcing us to backtrack once more.", hold: 7.5 },
+    { say: "This time the third row has an opening, yet the entire final row is lit up, forcing us to backtrack again.", hold: 7.5 },
     { say: "Even the first queen has to give ground. Once she moves, all four finally settle onto dark squares.", hold: 9 },
     { say: "A full chessboard allows nearly 17 million ways to place one queen per row. Because our search prunes dead ends immediately, its 114th board is already a solution.", hold: 18 },
     { say: "Over to you: click any dark square to place a queen. Can you fit all eight onto the board?", hold: 40 },

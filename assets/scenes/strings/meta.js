@@ -18,11 +18,11 @@
   },
   steps: [
     { say: "This graph is built from cord, each edge cut to its weight, lying slack on the table.", hold: 5 },
-    { say: "We lift node 0 slowly upwards. First to leave the table is the neighbour tethered by the shortest cord.", hold: 6.5 },
+    { say: "We lift node 0 slowly upward. First to leave the table is the neighbor tethered by the shortest cord.", hold: 6.5 },
     { say: "Node 3 lifts next, suspended by two cords in series whose combined length beats every rival route.", hold: 7 },
     { say: "The direct cord from 0 to 1 still hangs slack: the detour via 2 and 3 is only half as long, so it pulled taut first.", hold: 7 },
     { say: "Node 4 rises last. Gravity has lifted the nodes off the table in the exact order Dijkstra's algorithm settles them.", hold: 7 },
-    { say: "Every node now hangs at its exact distance below 0. The **tight strings** trace the shortest paths — snip the slack cords and nothing shifts.", hold: 7 },
+    { say: "Every node now hangs at its exact distance below 0. The **tight strings** trace the shortest paths; snip the slack cords and nothing shifts.", hold: 7 },
     { say: "Click any other node to lift the net from there instead.", hold: 7 },
   ],
 });

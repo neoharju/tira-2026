@@ -423,7 +423,7 @@
       const n = keys.map((_, i) => runs[i].order.length), times = (a, b) => (a / b < 20 ? (a / b).toFixed(1) : Math.round(a / b)), len = weights === "len", best = len ? "shortest" : "fastest";
       if (four) return `All four searches find the ${best} route. ALT settles **${times(n[0], n[2])}× fewer nodes** than Dijkstra's algorithm, and straight-line A* settles ${times(n[0], n[1])}× fewer. Bidirectional Dijkstra meets at the ring.`;
       if (high[1]) return meeting();
-      return `Both searches find the ${best} route, while A* settles **${times(n[0], n[1])}× fewer nodes**. ${!len ? "Because the bound must assume highway speed everywhere, it is rather weak." : n[0] > 2.5 * n[1] ? "Many roads run nearly straight towards the target, making the straight-line bound tight." : "Here the roads detour around obstacles that the straight-line bound cannot see."}`;
+      return `Both searches find the ${best} route, while A* settles **${times(n[0], n[1])}× fewer nodes**. ${!len ? "Because the bound must assume highway speed everywhere, it is rather weak." : n[0] > 2.5 * n[1] ? "Many roads run nearly straight toward the target, making the straight-line bound tight." : "Here the roads detour around obstacles that the straight-line bound cannot see."}`;
     }
     function draw(_, i, instant) {
       const u = clock(i), before = clock(i - 1), list = [], count = (r, c) => Math.max(0, Math.min(r.order.length, Math.round((c / SEARCH) * N)));
@@ -537,7 +537,7 @@
       more.disabled = count >= 8 || kind === "line";
       const what = weights === "time" ? "travel time" : "distance", by = count === 1 ? "a single landmark" : `${count} landmarks`;
       if (dim) ui.setCaption(`With ${kind === "line" ? "the straight-line bound" : by}, A* settles **${comma(run.order.length)} nodes** from s to t, compared with ${comma(all)} for Dijkstra's algorithm. Wherever the bound is weak, the search spreads out.`);
-      else ui.setCaption(kind === "line" ? `On average, the straight-line bound captures **${mean}%** of the true ${what}. ${weights === "time" ? "Because it must assume highway speed on every street, most of the map stays dark." : "It is tight where roads run straight towards the target, and weak behind the lakes and river."}`
+      else ui.setCaption(kind === "line" ? `On average, the straight-line bound captures **${mean}%** of the true ${what}. ${weights === "time" ? "Because it must assume highway speed on every street, most of the map stays dark." : "It is tight where roads run straight toward the target, and weak behind the lakes and river."}`
         : `With ${by}, the bound averages **${mean}%** of the true ${what}. ${count === 1 ? "It is exact for nodes whose shortest path to L1 passes through t, and for nodes on a shortest path from L1 to t." : count < 8 ? `Each new landmark, here L${count}, is placed as far as possible from ${count === 2 ? "L1" : "the existing ones"}.` : "By now, almost every node has a landmark behind either it or the target."}`);
       fresh = -1;
     }
@@ -681,7 +681,7 @@ if (d < dist[v]) { dist[v] = d; heap.push(make_key(d + h(v), v)); }`;
       for (let e = g.offset[u]; e < g.offset[u + 1]; e++) { const v = g.target[e], d = dist[u] + g.weight[e]; if (d < dist[v]) { (dist[v] < Infinity ? better : fresh).push(v); dist[v] = d; parent[v] = u; put(v); } }
       const all = [...fresh, ...better];
       const e = all.reduce((a, b) => (dist[b] + h[b] < dist[a] + h[a] ? b : a), all[0]);
-      snap(!all.length ? (first("none") ? `None of the edges from node ${u} improve any distance.` : `No distances improve through node ${u} either.`) : settled === 1 ? `We reach ${inWords(all.length)} neighbours and push their keys onto the heap.${star ? ` For node ${e}, the key is ${dist[e]} + ${h[e]} = ${dist[e] + h[e]}.` : ""}`
+      snap(!all.length ? (first("none") ? `None of the edges from node ${u} improve any distance.` : `No distances improve through node ${u} either.`) : settled === 1 ? `We reach ${inWords(all.length)} neighbors and push their keys onto the heap.${star ? ` For node ${e}, the key is ${dist[e]} + ${h[e]} = ${dist[e] + h[e]}.` : ""}`
         : all.includes(t) ? "We have reached the target, but its distance is not final until it is popped from the heap." : `From node ${u}, ${fresh.length ? `we discover ${nodes(fresh)}` : ""}${better.length ? `${fresh.length ? ", and " : ""}we shorten the path to ${nodes(better)} (the stale key stays in the heap)` : ""}.`, [6, 7], { u, news: all });
     }
     return frames;
@@ -1078,12 +1078,12 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     let order = SMALL.order.slice();                                   // the reader can change it
     // In the order of the chapter, several nodes share a caption. All other orders have a single one.
     const STORY = [
-      [[0, 10], "Nodes 0 and 10 can be removed without shortcuts: the direct edge between their neighbours (green) is shorter than going through them (blue)."],
+      [[0, 10], "Nodes 0 and 10 can be removed without shortcuts: the direct edge between their neighbors (green) is shorter than going through them (blue)."],
       [[4, 6], "Contracting nodes 4 and 6 breaks the highway (yellow). Because every detour is longer, we preserve distances with shortcuts (turquoise)."],
-      [[8], "Node 8 has three neighbours, giving three pairs to test. The existing shortcut through node 4 (green) witnesses one pair, while the other two require new shortcuts."],
-      [[9], "Node 9 also has three neighbours, yet needs no new shortcuts: paths using existing shortcuts (green) are already shorter."],
-      [[1, 11, 2, 3, 7], "Each remaining node has only one neighbour left when its turn arrives, so no path can pass through it."],
-      [[5], "Node 5 in the middle of the highway is contracted last and sits at the top. Every edge on the right now leads strictly upwards in rank."]];
+      [[8], "Node 8 has three neighbors, giving three pairs to test. The existing shortcut through node 4 (green) witnesses one pair, while the other two require new shortcuts."],
+      [[9], "Node 9 also has three neighbors, yet needs no new shortcuts: paths using existing shortcuts (green) are already shorter."],
+      [[1, 11, 2, 3, 7], "Each remaining node has only one neighbor left when its turn arrives, so no path can pass through it."],
+      [[5], "Node 5 in the middle of the highway is contracted last and sits at the top. Every edge on the right now leads strictly upward in rank."]];
     const RULE = "If a path avoiding the node (green) is no longer than the path through it (blue), no shortcut is needed; otherwise we add one (turquoise).";
     const needs = (n) => { const all = n === 1 ? "one shortcut" : `${inWords(n)} shortcuts`; return n > 4 ? `Your ordering needs ${all}, compared with four for the chapter's ordering.` : n === 4 ? `Your ordering needs ${all}, matching the chapter's ordering.` : `Your ordering needs only ${all} — fewer than the four used in the chapter.`; };
     function steps() {
@@ -1333,7 +1333,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     SMALL.order.forEach((v, i) => { place[v] = i; });
     const snap = (say, more) => frames.push({ edges: rest(K), level: [...level], low: low.slice(), n: r, made, now: [], say, place, ...more });
     const LATER = "No further shortcuts are needed, but the remaining rounds are so small that most threads sit idle.";
-    snap("The small numbers give the contraction order. Which nodes precede all of their neighbours?", { hold: 2 });
+    snap("The small numbers give the contraction order. Which nodes precede all of their neighbors?", { hold: 2 });
     while (level.some((q) => q < 0)) {
       const now = range(12).filter((v) => level[v] < 0 && [...K.out[v].keys()].every((x) => place[x] > place[v])), skip = new Uint8Array(12), best = new Map();
       for (const v of now) skip[v] = 1;
@@ -1415,7 +1415,7 @@ if (dist[1 - dir][v] != INF) mu = std::min(mu, d + dist[1 - dir][v]);`;
     // One caption for each part of the film. The first round with too few nodes for the threads starts the last part.
     function cityFrames() {
       const n = city.length, few = city.filter((q) => q.now.length < THREADS).length, thin = city.findIndex((q) => q.now.length < THREADS), { late, all } = drawCity;
-      return readable(range(n + 1).map((i) => ({ say: i === n ? `Colour encodes contraction round, from blue (first) to yellow (last). Of the 100 highest-ranked nodes, ${late} lie on an avenue or highway, compared with ${all}% of all nodes.`
+      return readable(range(n + 1).map((i) => ({ say: i === n ? `Color encodes contraction round, from blue (first) to yellow (last). Of the 100 highest-ranked nodes, ${late} lie on an avenue or highway, compared with ${all}% of all nodes.`
         : i === 0 ? "The first round (yellow) contains so many independent nodes that all threads stay fully occupied." : i < thin ? "Round by round, local streets give way to shortcuts (turquoise) until almost nothing else remains."
           : `As the graph shrinks, however, the rounds thin out: in ${few} of the ${n} rounds, there are too few nodes to keep all ${inWords(THREADS)} threads busy.` })), 420);
     }

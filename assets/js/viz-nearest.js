@@ -59,7 +59,7 @@
      use it. With 256 queries, the table falls apart into the tables of 8 warps, which have the same vectors but other queries. */
   register("batch-distances", (fig) => {
     const BATCH = [1, 8, 32, 256], ROWS = 32, QUERIES = 10240, VECTORS = 1e6, BYTES = 128;
-    const ui = frame(fig, { title: "Amortising vector loads across query batches" });
+    const ui = frame(fig, { title: "Amortizing vector loads across query batches" });
     const small = narrow(fig), W = small ? 430 : 860, COLS = small ? 64 : 128, P = small ? 5.6 : 5.85, GX = small ? 62 : 104, TOP = 26, BAR = 22, GY = TOP + BAR + 11, TALL = ROWS * P, SPLIT = small ? 9 : 12, NARROW = P - (7 * SPLIT) / COLS;
     const n = ROWS * COLS, RULER = GY + TALL + (small ? 78 : 76), H = RULER + 82, board = new Board(ui, W, H), show = facts(ui.stage);
     const cells = new Points(board, [0, 0, W, H], { palette: [mix("var(--vz-edge)", 50), GREEN], size: 0.74 * P, arc: 0 });
@@ -212,7 +212,7 @@
     function say(f) {
       const a = ORDER[f.o], b = f.only ? ORDER.unit : a, pairs = range(32, (i) => [a[i >> 3][i & 7], b[i >> 3][i & 7]]);
       if (picked) { const [t, s] = picked, i = a[t][s], j = b[t][s]; return `Step ${s}, lane ${t} multiplies query word ${i} by vector word ${j}: ${nb(range(4, (e) => `${Q[i][e]} · ${X[j][e]}`).join(" + "))} = **${dot(i, j)}**.${i === j ? "" : " These words come from different coordinates."}`; }
-      if (!f.done) return "Both query and vector comprise 32 four-element words split across **four lanes** (shown by colour); each unbroken underline marks a single vectorised load.";
+      if (!f.done) return "Both query and vector comprise 32 four-element words split across **four lanes** (shown by color); each unbroken underline marks a single vectorized load.";
       if (f.done < 8) return "Each step multiplies one query word by the matching vector word per lane — words 0–3 in step 0, words 4–7 in step 1, and so on.";
       if (pairs.some(([i, j]) => i !== j)) return `Reordering the query without matching the vector pairs mismatched coordinates, yielding a sum that is **${sum(pairs.map(([i, j]) => dot(i, j))) === RIGHT ? "correct only by coincidence" : "incorrect"}**.`;
       if (f.o === "unit") return "The dot product is exact, but each lane's words are strided across memory, requiring **eight separate scalar loads**.";
@@ -453,17 +453,17 @@
       }
       for (let c = 0; c < many; c++) text(`s${c}`, colX(c), BASE + 37, String(land[c]), { c: "is-num", f: small ? 13 : 14.5 });
       board.draw(L, instant);
-      show(sort ? [["atomic additions", atomics], ["vectors reduced in registers", Math.min(64, 4 * f.step)]] : [["atomic additions", atomics], ["serialised conflicts", waited]]);
+      show(sort ? [["atomic additions", atomics], ["vectors reduced in registers", Math.min(64, 4 * f.step)]] : [["atomic additions", atomics], ["serialized conflicts", waited]]);
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (view === "sort") return !f.sorted ? "The same 64 vectors from the first view, still in arbitrary input order; each tile is labelled with its nearest centroid."
+      if (view === "sort") return !f.sorted ? "The same 64 vectors from the first view, still in arbitrary input order; each tile is labeled with its nearest centroid."
         : !f.step ? "Sorting by centroid clusters matching vectors together. **Four warps** divide the sorted array into 16-vector slices."
         : f.step < 17 ? "Each warp accumulates consecutive matching vectors in registers, issuing a single global atomic **only when the centroid changes** or its slice ends."
         : `Identical centroid sums in just ${f.all.length} atomic additions. On one million vectors, this cuts 128 million atomics down to roughly 254,000.`;
       if (f.end) return "Every vector issued its own atomic addition, with frequent contention. On real 128-dimensional vectors, each vector requires **128 atomic additions**.";
-      if (f.group == null) return "Each tile is a vector labelled with its nearest centroid. Recomputing centroids requires summing all vectors assigned to **each centroid**.";
-      return f.phase === 0 || !f.first ? "Eight lanes update centroid accumulators concurrently; when multiple lanes hit **the same centroid**, hardware serialises the colliding updates (red)." : "Colliding updates drain one by one — heavier skew onto popular centroids magnifies the stall.";
+      if (f.group == null) return "Each tile is a vector labeled with its nearest centroid. Recomputing centroids requires summing all vectors assigned to **each centroid**.";
+      return f.phase === 0 || !f.first ? "Eight lanes update centroid accumulators concurrently; when multiple lanes hit **the same centroid**, hardware serializes the colliding updates (red)." : "Colliding updates drain one by one — heavier skew onto popular centroids magnifies the stall.";
     }
     player = film(fig, scenes(), 700, draw, say);
     const ui2 = tools(ui);
@@ -552,7 +552,7 @@
       board.draw(L, instant);
     }
     function say(f) {
-      if (view === "groups") return f.count === 256 ? "Each colour is an inverted list, and each row is a **32-slot warp group**. Only the final partial group wastes slots (red) — negligible for long lists."
+      if (view === "groups") return f.count === 256 ? "Each color is an inverted list, and each row is a **32-slot warp group**. Only the final partial group wastes slots (red) — negligible for long lists."
         : f.count === 1024 ? "Splitting across 1,024 lists keeps average padding at ~15.5 slots per list regardless of length — still just **1.5 %** overhead."
         : f.count === 4096 ? "With 4,096 lists, each probe scans fewer irrelevant vectors, but padding grows to **6 %** of all warp slots — all computed and discarded."
         : `At 16,384 lists, mean list length drops to ${fixed(1e6 / f.count, 0)} vectors; padding consumes **${fixed(100 * share(f.count), 0)} %** of every warp's work.`;
@@ -749,7 +749,7 @@
      the codebook is one of the 8 numbers of a centroid. */
   register("two-tables", (fig) => {
     let view = "tables", many = 32, player = null, shown = "";
-    const ui = frame(fig, { title: "Product-quantised distances: lookup tables versus shared codebook", tabs: [["tables", "Per-query tables"], ["book", "Shared codebook"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
+    const ui = frame(fig, { title: "Product-quantized distances: lookup tables versus shared codebook", tabs: [["tables", "Per-query tables"], ["book", "Shared codebook"]], tab: view, onTab: (v) => { view = v; change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, T = small ? 12.5 : 13, PARTS = 16, CENTROIDS = 256, RH = small ? 14 : 15, Y0 = small ? 36 : 38, TX = small ? 34 : 66, CW = small ? 1.04 : 2.14, TW = CENTROIDS * CW, PX = TX + TW + (small ? 7 : 18), SQ = small ? 5 : 7, QX = small ? 366 : 742, BY = Y0 + PARTS * RH + 62, H = BY + 38;
     const board = new Board(ui, W, H), show = facts(ui.stage), LEVELS = 16, shades = (c) => range(LEVELS, (i) => mix(c, 10 + (90 * i) / (LEVELS - 1), c === ORANGE ? "#f1f5f9" : "var(--vz-node)")), cloud = new Points(board, [TX, Y0, TW, PARTS * RH], { palette: [...shades(GREEN), ...shades(ORANGE)], size: small ? 1.25 : 2.05, arc: 0, ground: true });
     const r = rng(12), wave = range(PARTS * 8, () => [1 + Math.floor(3 * r()), 2 * Math.PI * r(), 3 + 4 * r()]), book = range(PARTS, (p) => range(CENTROIDS, (c) => range(8, (d) => { const [f, a, s] = wave[8 * p + d]; return clamp(Math.round(7.5 + s * Math.sin((2 * Math.PI * f * c) / CENTROIDS + a) + 1.6 * gauss(r)), 0, 15); })));
@@ -796,7 +796,7 @@
       if (ended) for (let j = 0; j < many; j++) L.push({ k: `w${j}`, t: "line", x: PX + 8 * SQ + 3, y: Y0 + (PARTS * RH) / 2 + (qy(j) - Y0 - (PARTS * RH) / 2) * 0.85, x2: QX - 4, y2: qy(j), c: "is-c5", w: 1.1, o: 0.6, g: 0, start: [PX + 8 * SQ + 3, Y0 + (PARTS * RH) / 2], time: 0.4 });
       // The limits: clocks of an SM for each distance.
       const v = clocks(many), x0 = small ? 146 : 176, unit = (W - x0 - (small ? 44 : 60)) / 2.2;
-      text("bh", x0, BY - 17, small ? "clocks per distance (modelled)" : "SM clocks per distance (modelled)");
+      text("bh", x0, BY - 17, small ? "clocks per distance (modeled)" : "SM clocks per distance (modeled)");
       ["per-query LUT", "shared codebook"].forEach((name, i) => {
         const y = BY + 2 + i * 21, w = unit * v[i], mine = (i === 0) === tables, better = v[i] <= v[1 - i];
         text(`bn${i}`, x0 - 10, y, name, { a: "end", c: mine ? "is-strong" : "" });
@@ -963,14 +963,14 @@
     }
     function say(f) {
       if (!f.step) return `${from === "list" ? `The warp seeds its candidate list with ${word(f.starts.length)} vectors from the nearest centroid's list (turquoise).` : "The warp seeds its search with **eight random entry points**."} Distances to the query (blue) order the warp's sorted list.`;
-      if (!f.end) return f.step === 1 ? "The closest unexpanded candidate is **expanded**: the warp inspects its 8 graph neighbours, evaluates distances to unseen ones, and merges the best into its list." : "Expansion continues with the nearest unexpanded candidate; grey edges lead to **already visited** vertices, skipping redundant distance calculations.";
+      if (!f.end) return f.step === 1 ? "The closest unexpanded candidate is **expanded**: the warp inspects its 8 graph neighbors, evaluates distances to unseen ones, and merges the best into its list." : "Expansion continues with the nearest unexpanded candidate; gray edges lead to **already visited** vertices, skipping redundant distance calculations.";
       const five = new Set(f.list.slice(0, K).map((e) => e[1])), lost = f.goal.filter((v) => !five.has(v)), found = K - lost.length, seen = new Set([...f.tree].slice(0, f.seen).map((e) => part[e[0]])), apart = lost.every((v) => !seen.has(part[v]));
       if (!lost.length) return from === "random" ? `Lucky start: at least one random seed landed in the target component. Average recall across ${QUERIES} queries shows this **often fails**.`
-        : places === 8 ? "In 2D, 8 slots suffice to recover **all five nearest neighbours**. In 128 dimensions, recall climbs from 0.953 (16 slots) to 0.988 (32 slots)."
-        : places === 32 ? "**All five nearest neighbours** found (in 2D, 16 slots already suffice). In 128 dimensions, widening the list to 32 lifts recall from 0.953 to 0.988."
-        : "Every candidate in the list has been expanded, terminating the search with **all five nearest neighbours** found while skipping most of the dataset.";
+        : places === 8 ? "In 2D, 8 slots suffice to recover **all five nearest neighbors**. In 128 dimensions, recall climbs from 0.953 (16 slots) to 0.988 (32 slots)."
+        : places === 32 ? "**All five nearest neighbors** found (in 2D, 16 slots already suffice). In 128 dimensions, widening the list to 32 lifts recall from 0.953 to 0.988."
+        : "Every candidate in the list has been expanded, terminating the search with **all five nearest neighbors** found while skipping most of the dataset.";
       if (apart && from === "random") return `None of the random seeds landed in the disconnected component holding the missed targets (red), and **no edges bridge across**. In the 128-D graph, a component holds only 3.2 % of vertices on average.`;
-      return `The search recovered ${found ? `only ${word(found)}` : "none"} of the five nearest neighbours. ${apart ? `The ${found ? "missed targets" : "true neighbours"} (red) sit in a disconnected component with **no bridging edges**.` : `Although the search entered their component, it terminated before discovering the ${found ? "remaining targets" : "true neighbours"} (red).`}`;
+      return `The search recovered ${found ? `only ${word(found)}` : "none"} of the five nearest neighbors. ${apart ? `The ${found ? "missed targets" : "true neighbors"} (red) sit in a disconnected component with **no bridging edges**.` : `Although the search entered their component, it terminated before discovering the ${found ? "remaining targets" : "true neighbors"} (red).`}`;
     }
     player = film(fig, scenes(), 700, draw, say);
     const ui2 = tools(ui);
@@ -1039,7 +1039,7 @@
       // Below the lanes: which of them do the same.
       const group = (k, a, b, s, c) => { if (b <= a) return; const xa = X0 + a * SLOT + 3, xb = X0 + b * SLOT - 3, wide = s.length * T * 0.5; L.push({ k: `g${k}`, t: "line", x: xa, y: BASE + 57, x2: xb, y2: BASE + 57, c: c.replace(" is-strong", ""), w: 3, g: 0 }); if (xb - xa > wide - (b - a === 1 ? 60 : 0)) text(`gt${k}`, clamp((xa + xb) / 2, wide / 2, W - wide / 2), BASE + 71, s, { c }); };
       if (none) group("s", 0, LANES, small ? "no lane > r, unchanged" : "no lane exceeds r: unchanged", "is-c2");
-      else { group("s", 0, at, small ? (at < 2 ? "stays" : "unchanged") : "≤ r: unchanged", "is-c2"); group("r", at, at + 1, small ? "r" : "inserts r", "is-c2 is-strong"); group("m", at + 1, LANES, small ? "shift from left" : "> r: shift right from left neighbour", "is-c3"); }
+      else { group("s", 0, at, small ? (at < 2 ? "stays" : "unchanged") : "≤ r: unchanged", "is-c2"); group("r", at, at + 1, small ? "r" : "inserts r", "is-c2 is-strong"); group("m", at + 1, LANES, small ? "shift from left" : "> r: shift right from left neighbor", "is-c3"); }
       // What the chosen lane calculates.
       const mine = old[i].d, before = i ? old[i - 1].d : null, larger = mine > it.d, room = i > 0 && before > it.d, next = larger ? (room ? before : it.d) : mine, yes = (b) => (b ? "yes" : "no"), COLS = [["before", before ?? "–", "is-c3"], ["mine", mine, ""], ["r", it.d, "is-c2"], ["mine > r", yes(larger), ""], ["before > r", i ? yes(room) : "–", ""], [small ? "new" : "updated", next, larger && room ? "is-c3" : "is-c2"]], AT = small ? [94, 146, 188, 244, 322, 394] : [232, 318, 392, 486, 612, 752];
       text("tl", small ? 4 : 56, BASE + 124, `lane ${i}`, { a: "start", c: "is-strong", f: T + 2 });
@@ -1051,10 +1051,10 @@
     function say({ at, kind, n, own, moved }) {
       const rest = LANES - 1 - at;
       if (own && at < 0) return "Every lane holds a distance ≤ r; **nothing changes** and r is discarded.";
-      if (own && kind !== "new") return `Lane ${at} is the first lane exceeding r, so it will insert r.${rest > 1 ? " Every lane to its right shifts in its left neighbour's value." : rest ? " The final lane takes its left neighbour's value." : ""}`;
-      if (own) return `Lane ${at} now holds r${rest ? `, and ${rest > 1 ? "all subsequent lanes hold" : "the last lane holds"} their left neighbour's value` : ""}; the worst entry falls off the end — all in **one warp step**.`;
+      if (own && kind !== "new") return `Lane ${at} is the first lane exceeding r, so it will insert r.${rest > 1 ? " Every lane to its right shifts in its left neighbor's value." : rest ? " The final lane takes its left neighbor's value." : ""}`;
+      if (own) return `Lane ${at} now holds r${rest ? `, and ${rest > 1 ? "all subsequent lanes hold" : "the last lane holds"} their left neighbor's value` : ""}; the worst entry falls off the end — all in **one warp step**.`;
       if (n === 1) return kind === "compare" ? `Each lane holds one slot of the sorted list${small ? " (16 lanes shown; 32 in hardware)" : ""}. When a new candidate distance r arrives, **all lanes compare against r simultaneously**.`
-        : kind === "send" ? "Lanes exceeding r (yellow) must shift right to make room; `__shfl_sync` transfers every lane's value to its right neighbour in registers."
+        : kind === "send" ? "Lanes exceeding r (yellow) must shift right to make room; `__shfl_sync` transfers every lane's value to its right neighbor in registers."
         : `The first exceeding lane inserts r, subsequent lanes take the shifted values, and the last entry drops off. One warp step replaces ${moved} sequential writes.`;
       if (n === 2) return "r beats the entire list: lane 0 inserts r and every other lane shifts right — still in **one warp step**.";
       if (n === 3) return "r beats only the tail entry: a single lane updates and evicts the previous worst distance.";
@@ -1115,18 +1115,18 @@
       P.forEach((p, i) => {
         if (!i) return;
         const q = rank.get(i);
-        if (q == null) { L.push({ k: `p${i}`, t: "dot", x: p[0], y: p[1], r: small ? 4.4 : 5.4, c: "is-grab", g: 0, say: "a point that isn't a neighbour of v" }); return; }
+        if (q == null) { L.push({ k: `p${i}`, t: "dot", x: p[0], y: p[1], r: small ? 4.4 : 5.4, c: "is-grab", g: 0, say: "a point that isn't a neighbor of v" }); return; }
         const on = q === at || (at < 0 && (!end || keep.has(q)));
-        L.push({ k: `p${i}`, t: "dot", x: p[0], y: p[1], r: RN, s: String(q), f: small ? 12.5 : 14, c: `is-grab ${via.has(q) ? "is-c2" : on ? "is-c0" : ""}${q === at ? " is-f" : ""}`, g: q === at ? 0.3 : 0, z: 0.3, o: on || via.has(q) ? 1 : 0.7, say: `the neighbour ${q}, with ${plural(ways[q].length, "detour")}` });
+        L.push({ k: `p${i}`, t: "dot", x: p[0], y: p[1], r: RN, s: String(q), f: small ? 12.5 : 14, c: `is-grab ${via.has(q) ? "is-c2" : on ? "is-c0" : ""}${q === at ? " is-f" : ""}`, g: q === at ? 0.3 : 0, z: 0.3, o: on || via.has(q) ? 1 : 0.7, say: `the neighbor ${q}, with ${plural(ways[q].length, "detour")}` });
       });
       L.push({ k: "v", t: "dot", x: v[0], y: v[1], r: RV, s: "v", f: small ? 14 : 17, c: "is-c0 is-f is-grab", g: 0.3, z: 0.6, say: "the point v" });
 
       // The table: a neighbour with its rank, and a tile for each detour.
       const big = Math.max(8, ...ways.map((z) => z.length)), unit = small ? Math.min(9.5, 88 / big) : Math.min(21, 206 / big), RX = (i) => (small ? 24 + 25.4 * i : 612), RY = (i) => (small ? 340 : 38 + 22.6 * i);
-      if (small) text("t1", 12, 319, "neighbours of v & detour counts", { a: "start" }); else { text("t1", 596, 14, "neighbour", { a: "start" }); text("t2", 672, 14, "detours", { a: "start", c: "is-c2" }); }
+      if (small) text("t1", 12, 319, "neighbors of v & detour counts", { a: "start" }); else { text("t1", 596, 14, "neighbor", { a: "start" }); text("t2", 672, 14, "detours", { a: "start", c: "is-c2" }); }
       range(MANY, (i) => {
         const known_ = f.kind === "all" || end ? ways[i].length : i === at ? over.length : 0, stays = !end || keep.has(i), hot = i === at, x = RX(i), y = RY(i), o = hot || (at < 0 && stays) ? 1 : 0.45;
-        L.push({ k: `r${i}`, t: "cell", x: small ? x : 726, y: small ? y + 54 : y, w: small ? 24 : 260, h: small ? 128 : 21.5, r: 5, c: `is-pick ${hot ? "is-c0" : "is-slot"}`, o: hot ? 1 : 0.55, g: 0, say: `neighbour ${i} (${plural(ways[i].length, "detour")})` });
+        L.push({ k: `r${i}`, t: "cell", x: small ? x : 726, y: small ? y + 54 : y, w: small ? 24 : 260, h: small ? 128 : 21.5, r: 5, c: `is-pick ${hot ? "is-c0" : "is-slot"}`, o: hot ? 1 : 0.55, g: 0, say: `neighbor ${i} (${plural(ways[i].length, "detour")})` });
         L.push({ k: `n${i}`, t: "dot", x, y, r: small ? 9 : 9.8, s: String(i), f: T, c: hot ? "is-c0 is-f" : stays ? "is-c0" : "", o, g: 0 });
         range(known_, (j) => L.push(small ? { k: `d${i}-${j}`, t: "cell", x, y: y + 18 + unit * j, w: 16, h: unit - 2, r: 1.5, c: "is-c2 is-f is-thin", o, g: 0 } : { k: `d${i}-${j}`, t: "cell", x: 642 + unit * j, y, w: unit - 3, h: 12, r: 2, c: "is-c2 is-f is-thin", o, g: 0, start: f.kind === "way" ? [P[over[j]][0], P[over[j]][1], 8, 8] : [636, y, 2, 12], delay: f.kind === "way" ? 0.5 : 0.03 * i, time: 0.35 }));
         if (f.kind === "all" || end || known_) text(`c${i}`, small ? x : 642 + unit * known_ - unit / 2 + 4, small ? y + 18 + unit * known_ - unit / 2 + 8 : y, String(known_), { a: small ? "middle" : "start", c: "is-num", f: small ? 12.5 : 14, o });
@@ -1137,19 +1137,19 @@
     }
     function say(f) {
       const end = f.kind === "keep", at = end ? look : f.at ?? -1, v = P[0];
-      if (f.kind === "near") return `The ${MANY} nearest neighbours of v, ranked by distance. We want to prune down to ${KEEP} out-edges — which ones should we keep?`;
+      if (f.kind === "near") return `The ${MANY} nearest neighbors of v, ranked by distance. We want to prune down to ${KEEP} out-edges — which ones should we keep?`;
       if (f.kind === "way") {
         const z = f.over[0], r = rank.get(z);
-        return f.upto === 1 ? `Is the direct edge to neighbour ${at} needed? Routing via neighbour ${r} uses two strictly better-ranked hops (rank ${r} then rank ${near[z].indexOf(near[0][at])}, both < ${at}) — forming a **detour**.` : `Neighbour ${at} has ${word(ways[at].length)} such two-hop detours, so greedy search easily reaches it **without a direct edge**.`;
+        return f.upto === 1 ? `Is the direct edge to neighbor ${at} needed? Routing via neighbor ${r} uses two strictly better-ranked hops (rank ${r} then rank ${near[z].indexOf(near[0][at])}, both < ${at}) — forming a **detour**.` : `Neighbor ${at} has ${word(ways[at].length)} such two-hop detours, so greedy search easily reaches it **without a direct edge**.`;
       }
-      if (f.kind === "all") return `Counting detours across all ${MANY} candidate edges: rank 0 (the closest neighbour) always has zero detours because no shorter first hop exists.`;
+      if (f.kind === "all") return `Counting detours across all ${MANY} candidate edges: rank 0 (the closest neighbor) always has zero detours because no shorter first hop exists.`;
       const keep = chosen();
       if (at >= 0) {
-        const over = ways[at].map((q) => rank.get(q)), n = over.length, names = n > 1 ? `neighbours ${over.slice(0, -1).join(", ")} and ${over[n - 1]}` : `neighbour ${over[0]}`;
-        return `Edge to neighbour ${at} has ${n ? `${plural(n, "detour")} (via ${names})` : `**zero detours**: ${at ? "no two-hop path uses strictly better ranks" : "it is the closest neighbour"}`}.${keep.has(at) ? " Retained." : rule === "nearest" ? ` Excluded (not among the ${KEEP} nearest).` : " Pruned, as eight other edges have fewer detours."}`;
+        const over = ways[at].map((q) => rank.get(q)), n = over.length, names = n > 1 ? `neighbors ${over.slice(0, -1).join(", ")} and ${over[n - 1]}` : `neighbor ${over[0]}`;
+        return `Edge to neighbor ${at} has ${n ? `${plural(n, "detour")} (via ${names})` : `**zero detours**: ${at ? "no two-hop path uses strictly better ranks" : "it is the closest neighbor"}`}.${keep.has(at) ? " Retained." : rule === "nearest" ? ` Excluded (not among the ${KEEP} nearest).` : " Pruned, as eight other edges have fewer detours."}`;
       }
       const inside = [...keep].filter((i) => crowded(near[0][i])).length, far = KEEP - inside;
-      if (rule === "nearest") return `Keeping simply the ${KEEP} nearest neighbours: ${far ? `${word(inside, true)} ${inside === 1 ? "points" : "point"} into the dense cluster.` : `all ${KEEP} stay trapped inside the dense cluster, leaving **no outward edges**.`}`;
+      if (rule === "nearest") return `Keeping simply the ${KEEP} nearest neighbors: ${far ? `${word(inside, true)} ${inside === 1 ? "points" : "point"} into the dense cluster.` : `all ${KEEP} stay trapped inside the dense cluster, leaving **no outward edges**.`}`;
       // The other edges go to other sides if none of them has the direction of the dense group.
       const lone = [...keep].map((i) => P[near[0][i]]).filter((_, j) => !crowded(near[0][[...keep][j]])), mid = near[0].filter(crowded).map((y) => P[y]), gx = sum(mid.map((p) => p[0] - v[0])), gy = sum(mid.map((p) => p[1] - v[1])), side = lone.every((p) => (p[0] - v[0]) * gx + (p[1] - v[1]) * gy < 0.5 * Math.sqrt(d2(p, v)) * Math.hypot(gx, gy)) ? "side" : "place";
       return `Keeping the ${KEEP} edges with the fewest detours: ${!inside ? "none points into the dense cluster" : !far ? "all point into the dense cluster" : `only ${word(inside)} ${inside === 1 ? "points" : "point"} into the dense cluster, while **${far === 1 ? `one bridges to another ${side}` : `${word(far)} bridge outward to other ${side}s`}**`}.`;
@@ -1244,8 +1244,8 @@
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (f.kind === "edges") return { near: `Each vertex links to its ${EDGES} nearest neighbours; no edge crosses between separated clusters.`, few: `Each vertex keeps the ${EDGES} edges with the fewest detours out of its 12 nearest neighbours.`, both: "Each vertex keeps its top half of pruned out-edges and fills the remaining slots with **reverse edges** from vertices that point to it." }[view];
-      if (f.kind === "alone") return { near: `**Red vertices have in-degree 0**: every nearby point already fills its ${EDGES} slots with closer neighbours, making them unreachable unless chosen as a start.`, few: "Detour pruning eliminates most zero-in-degree vertices, though some remain unreachable unless seeded directly.", both: "Adding reverse edges ensures **every vertex has incoming edges**." }[view];
+      if (f.kind === "edges") return { near: `Each vertex links to its ${EDGES} nearest neighbors; no edge crosses between separated clusters.`, few: `Each vertex keeps the ${EDGES} edges with the fewest detours out of its 12 nearest neighbors.`, both: "Each vertex keeps its top half of pruned out-edges and fills the remaining slots with **reverse edges** from vertices that point to it." }[view];
+      if (f.kind === "alone") return { near: `**Red vertices have in-degree 0**: every nearby point already fills its ${EDGES} slots with closer neighbors, making them unreachable unless chosen as a start.`, few: "Detour pruning eliminates most zero-in-degree vertices, though some remain unreachable unless seeded directly.", both: "Adding reverse edges ensures **every vertex has incoming edges**." }[view];
       if (f.kind === "wave") return "A breadth-first wave traces the maximum reachability from the blue start vertex, advancing one hop per round.";
       const { count, last, size } = wave, begun = ALONE[view].includes(start), red = ALONE[view].filter((v) => PART[view][v] === PART[view][start] && v !== start).length, here = `The wave reached ${count[last] === size ? `all ${size}` : `${count[last]} of ${size}`} vertices in this component.`;
       if (view === "both") return `${here} It still cannot bridge to **other components**, as no inter-cluster edges existed to reverse (the 1M graph splits into 40 components).`;
@@ -1363,7 +1363,7 @@
       if (view === "batch") {
         const i = f.batch ?? batch, t = Object.fromEntries(LINES.map((w) => [w.id, MEASURED.batches[w.id][i]]));
         return i < 2 ? "At tiny batch sizes, queries rarely share an IVF list, so list probing barely beats brute force — whereas **graph search** already excels with just one query per warp."
-          : i < 5 ? "Larger batches pack more queries into each IVF list, amortising vector loads and letting list search **pull sharply ahead** of exact search."
+          : i < 5 ? "Larger batches pack more queries into each IVF list, amortizing vector loads and letting list search **pull sharply ahead** of exact search."
           : `At 80 queries per list on average, IVF list search runs **${fixed(t.exact / t.lists, 1)}×** faster than exact search; the graph still leads, now by ${fixed(t.lists / t.graph, 1)}×.`;
       }
       if (pick) { const name = WAYS.find((a) => a.pts.includes(pick)).of(pick); return `${name[0].toUpperCase() + name.slice(1)} takes **${fixed(pick.ms, 2)} ms** for 10,240 queries. ${pick.vectors === M ? "It evaluates every query against all 1,000,000 vectors." : `Each query evaluates ${comma(pick.vectors)} vectors on average${pick.steps ? ` over ${fixed(pick.steps, 1)} steps` : ""}.`}`; }
@@ -1412,7 +1412,7 @@
     const t = rng(5), TURNS = range(26, () => spin(t)), SPINS = [[1, 0, 0, 0], TURNS[8], TURNS[9], ...TURNS.slice(11, 20), TURNS[10]], free = rng(77);
 
     let view = "cube", player = null, now = null, pose = null, me = 0, raf = 0, held = null, turned = null, best_ = 0, T = null;
-    const ui = frame(fig, { title: "1-bit quantisation on a rotated cube", tabs: [["cube", "Cube geometry"], ["find", "Reranking recall"]], tab: view, onTab: (v) => { view = v; tell(); change(player, scenes()); } });
+    const ui = frame(fig, { title: "1-bit quantization on a rotated cube", tabs: [["cube", "Cube geometry"], ["find", "Reranking recall"]], tab: view, onTab: (v) => { view = v; tell(); change(player, scenes()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 592 : 392, F = small ? 12.5 : 13, board = new Board(ui, W, H), show = facts(ui.stage), CX = small ? 215 : 208, CY = small ? 152 : 197, U = small ? 116 : 154, PX = small ? 6 : 452, PW = small ? 418 : 400, PY = small ? 300 : 0;
     const cloud = new Points(board, [0, 0, W, H], { palette: TINT.flatMap((c) => range(SHADES, (d) => mix(c, 34 + (66 * d) / (SHADES - 1)))), size: small ? 2.3 : 2.7, arc: 0, under: true });
 
@@ -1511,7 +1511,7 @@
     // The second view: how many of the ten nearest vectors are among the best K codes.
     function chartOf(f, instant) {
       const L = [], text = (k, x, y, s, m) => L.push({ k, t: "text", x, y, s, a: "start", f: F, ...m }), move = instant ? {} : { time: 0.5, ease: "io" }, X0 = small ? 34 : 40, CW = small ? 380 : 440, Y0 = 26, CH = small ? 240 : 306, BASE = Y0 + CH, K = KS[best_], nx = X0 + (CW * Math.log(K / 9)) / Math.log(1100 / 9), X = (k) => X0 + (CW * Math.log(k / 9)) / Math.log(1100 / 9), Y = (v) => BASE - (CH * v) / 1.04;
-      text("fy", 2, 9, "true top-10 neighbours retained", { c: "is-strong" });
+      text("fy", 2, 9, "true top-10 neighbors retained", { c: "is-strong" });
       for (const v of [0, 5, 10]) { if (v) L.push({ k: `fg${v}`, t: "line", x: X0, y: Y(v / 10), x2: X0 + CW, y2: Y(v / 10), c: "is-grid is-hair" }); text(`ft${v}`, X0 - 8, Y(v / 10), String(v), { a: "end", c: "is-tick" }); }
       L.push({ k: "fb", t: "line", x: X0, y: BASE, x2: X0 + CW, y2: BASE, c: "is-axis" });
       for (const k of [10, 30, 100, 300, 1000]) if (Math.abs(X(k) - nx) > 44) text(`fx${k}`, X(k), BASE + 16, comma(k), { a: "middle", c: "is-tick" });
@@ -1542,15 +1542,15 @@
     function say(f0) {
       if (view !== "find") return words(full(f0), measure(full(f0)));
       const i = f0.find ?? best_;
-      return i < 2 ? "The top-10 exact neighbours don't always have the top-10 approximate codes, yet quantising **residuals** from centroids still recovers over half — far ahead of raw-vector codes."
+      return i < 2 ? "The top-10 exact neighbors don't always have the top-10 approximate codes, yet quantizing **residuals** from centroids still recovers over half — far ahead of raw-vector codes."
         : i < 4 ? "1-bit codes match multi-bit product codes closely, provided both encode **residuals** relative to 1,024 centroids."
-        : i < 7 ? "Reranking these candidates with exact distances recovers nearly all top-10 neighbours. With a single global centroid, nearly all cluster members collide on the same code, missing **most targets**."
-        : "Reranking 1,000 residual-coded candidates captures virtually every true neighbour, while single-centroid 1-bit codes **still miss** over a third.";
+        : i < 7 ? "Reranking these candidates with exact distances recovers nearly all top-10 neighbors. With a single global centroid, nearly all cluster members collide on the same code, missing **most targets**."
+        : "Reranking 1,000 residual-coded candidates captures virtually every true neighbor, while single-centroid 1-bit codes **still miss** over a third.";
     }
     function words(f, S) {
-      if (f.k === "one") return "Three vector clusters sharing **one global centroid**: normalising directions from that centroid compresses each cluster into a tight cone.";
+      if (f.k === "one") return "Three vector clusters sharing **one global centroid**: normalizing directions from that centroid compresses each cluster into a tight cone.";
       if (!f.see && !f.own) return f.k === "corner" ? `Each vector maps to the **nearest hypercube corner** (three sign bits). Because all ${EACH} vectors in a cluster collapse onto one corner, their codes are indistinguishable.` : `Rotating the cube barely helps: each cluster's ${EACH} vectors ${S.most === 1 ? "still collapse onto one corner" : `span only ${S.least === S.most ? S.least : `${S.least}–${S.most}`} corners`}, leaving heavy code collisions.`;
-      if (!f.see) return "Giving each cluster **its own centroid** centres the residuals, spreading directions across the sphere and utilising all 8 corners.";
+      if (!f.see) return "Giving each cluster **its own centroid** centers the residuals, spreading directions across the sphere and utilizing all 8 corners.";
       if (!f.ask) return "The 1-bit code records only x's nearest corner, discarding the **angle** between x and that corner.";
       if (f.k === "more") return "The exact dot product is rotation-invariant, whereas the 1-bit estimate fluctuates around it — sometimes high, sometimes low.";
       if (f.k === "end") return "**In expectation**, the estimator is unbiased. In 128 dimensions (2¹²⁸ corners), concentration of measure shrinks the typical error to just 6.6 % of ‖x‖‖q‖.";

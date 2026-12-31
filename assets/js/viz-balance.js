@@ -631,7 +631,7 @@ def _add(self, node, x):
       if (f.p === "many") return !f.end ? t(`Each tree inserts 1 to ${comma(f.n)} in a fresh random permutation.`, `Jokaiseen puuhun lisätään luvut 1–${comma(f.n)} eri satunnaisessa järjestyksessä.`)
         : t(`The tallest of these ${comma(f.trees)} trees has height **${f.most}**. Sorted insertion would give height ${comma(f.n - 1)}, ${f.n - 1 > Math.max(full(f.n) + (small ? 9 : 14), f.deep + 1) ? "far off the right edge of this chart" : "at the far right of the axis"}.`, `Korkeimman puun korkeus on **${f.most}**. Jos alkiot lisättäisiin järjestyksessä, korkeus olisi ${comma(f.n - 1)}.`);
       const m = comma(f.n), low = full(Math.max(1, f.n)), { x: v, by } = f, h = f.p === "large" ? f.deep : height(f.root);
-      if (f.p === "grow" || (f.p === "large" && f.come < f.n)) return { random: t(`${m} keys arrive in random order. Each descends from the root to an empty slot; colour encodes depth.`, `${m} alkiota lisätään satunnaisessa järjestyksessä. Väri kertoo solmun syvyyden.`), sorted: t(`The same keys arrive in sorted order. Each exceeds all previous keys, so every insertion steps right.`, `Samat alkiot lisätään järjestyksessä 1, 2, …, ${m}. Jokainen on suurempi kuin kaikki aiemmat, joten se menee aina oikealle.`), zigzag: t(`Keys alternate from both ends: 1, ${m}, 2, ${comma(f.n - 1)}, …. Each lies strictly between the two before it.`, `Alkiot lisätään vuorotellen molemmista päistä: 1, ${m}, 2, ${comma(f.n - 1)} ja niin edelleen.`) }[f.kind];
+      if (f.p === "grow" || (f.p === "large" && f.come < f.n)) return { random: t(`${m} keys arrive in random order. Each descends from the root to an empty slot; color encodes depth.`, `${m} alkiota lisätään satunnaisessa järjestyksessä. Väri kertoo solmun syvyyden.`), sorted: t(`The same keys arrive in sorted order. Each exceeds all previous keys, so every insertion steps right.`, `Samat alkiot lisätään järjestyksessä 1, 2, …, ${m}. Jokainen on suurempi kuin kaikki aiemmat, joten se menee aina oikealle.`), zigzag: t(`Keys alternate from both ends: 1, ${m}, 2, ${comma(f.n - 1)}, …. Each lies strictly between the two before it.`, `Alkiot lisätään vuorotellen molemmista päistä: 1, ${m}, 2, ${comma(f.n - 1)} ja niin edelleen.`) }[f.kind];
       if (f.p === "full" || f.p === "large") return f.kind === "random" ? t(`Under random insertion, the height is only **${comma(h)}**, compared with ${comma(f.n - 1)} for a degenerate chain (minimum possible: ${low}).`, `Satunnaisessa järjestyksessä korkeus on vain **${comma(h)}**. Pienin mahdollinen korkeus on ${low}, ja ketjun korkeus olisi ${comma(f.n - 1)}.`) : t(`With the exact same keys, the tree degenerates into a **chain** of height ${comma(h)}, forcing worst-case searches to visit every node.`, `Puusta tuli **ketju**, jonka korkeus on ${comma(h)}, vaikka alkiot ovat samat. Haku voi joutua käymään läpi ne kaikki.`);
       if (f.p === "way") return t(`Descending the tree, ${v} is compared against ${plural(f.path.length, "key")}.`, `Alkiota ${v} verrataan matkalla ${plural(f.path.length, "alkioon", "alkioon")}.`);
       if (f.p === "placed") return t(`Key ${v} is inserted at depth ${f.path.length}, giving tree height ${h}.`, `Alkio ${v} on nyt syvyydellä ${f.path.length}, ja puun korkeus on ${h}.`);
@@ -1099,7 +1099,7 @@ def rebalance(node):
     function say(f) {
       if (f.p === "least") return few(f.h);
       const n = size(f.root), h = Math.max(0, height(f.root));
-      if (f.p === "rest") return t("Each balance beam shows the heights of a node's left and right subtrees, tilting towards the taller side (empty subtrees have height −1).", "Solmun yläpuolella ovat sen alipuiden korkeudet, ja vaaka kallistuu korkeamman alipuun puolelle. Tyhjän alipuun korkeus on −1.");
+      if (f.p === "rest") return t("Each balance beam shows the heights of a node's left and right subtrees, tilting toward the taller side (empty subtrees have height −1).", "Solmun yläpuolella ovat sen alipuiden korkeudet, ja vaaka kallistuu korkeamman alipuun puolelle. Tyhjän alipuun korkeus on −1.");
       if (f.p === "all") {
         const low = Math.floor(Math.log2(n));
         return f.kind === "random" ? t(`After ${plural(f.turned, "rotation")}, the height is **${h}** (minimum possible for ${n} keys: ${low}).`, `Alkiot lisättiin satunnaisessa järjestyksessä. Korkeus on **${h}**, ja kiertoja tehtiin ${f.turned}. Pienin mahdollinen korkeus on ${low}.`)
@@ -1524,7 +1524,7 @@ def merge(a, b):
     }
     function say(f) {
       const { p } = f;
-      if (f.view === "big") return p === "points" ? "Two thousand characters with random priorities; colour tracks original position in the text. The vertical axis stretches near the top where edges span further."
+      if (f.view === "big") return p === "points" ? "Two thousand characters with random priorities; color tracks original position in the text. The vertical axis stretches near the top where edges span further."
         : p === "cut" ? "Two calls to `split` detach the selected range, visiting only the nodes along the two search paths."
         : p === "fly" ? "The three pieces are reordered while every node keeps its priority."
         : f.moves ? `This move visited only **${f.count}** of the 2,000 nodes. Every other link stays intact, and the tree height remains **${look(f.root).tall}**.`

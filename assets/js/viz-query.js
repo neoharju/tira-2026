@@ -14,7 +14,7 @@
   /* ======================================= the same plan in three engines */
   register("exec-models", (fig) => {
     const N = 24, V4 = 4, W = 720, H = 456, CX = [122, 362, 602], LEVEL = [352, 296, 232, 168, 104], OPS = ["", "scan", "filter: day", "filter: quantity", "SUM"];
-    const ui = frame(fig, { title: "Query execution models: tuple, column, and vectorised" });
+    const ui = frame(fig, { title: "Query execution models: tuple, column, and vectorized" });
     const board = new Board(ui, W, H, { min: 640 });
     const rand = rng(2005);
     // Half of the rows pass the first filter, and half of those pass the second one.
@@ -27,7 +27,7 @@
     { let t = 1; for (let i = 0; i < N; i++) for (let l = 1; l <= last(i); l++) { plans[0].push([t, [i], l, "tower"]); t += 2; } end[0] = t; }
     { let t = 1; for (let l = 1; l <= 4; l++) { const rows = range(N).filter((i) => last(i) >= l); plans[1].push([t, rows, l, "tower"]); t += 6; if (l < 4) { plans[1].push([t, range(N).filter((i) => last(i) >= l + 1), l, "memory"]); t += 4; } } end[1] = t; }
     { let t = 1; for (let b = 0; b < N; b += V4) for (let l = 1; l <= 4; l++) { plans[2].push([t, range(V4, (j) => b + j).filter((i) => last(i) >= l), l, "tower"]); t += 1; } end[2] = t; }
-    const CALLS = [64.4e6, 4, 8192], MS = [99, 9, 5.5], NAME = ["tuple-at-a-time", "column-at-a-time", "vectorised"];
+    const CALLS = [64.4e6, 4, 8192], MS = [99, 9, 5.5], NAME = ["tuple-at-a-time", "column-at-a-time", "vectorized"];
     const FRAMES = range(end[0] + 2);
 
     function draw(t, _, instant) {
@@ -68,11 +68,11 @@
     }
     function say(f, t) {
       return t === 0 ? "Three engines evaluate the same query on a 24-row toy table (4 rows per vector). The metrics below come from a 4-million-row benchmark with 2,048-row vectors."
-        : t < 8 ? "On the left, rows pass through the operators **one tuple at a time**. In the middle, each operator materialises an **entire column**. On the right, a 4-row **vector** already flows into the aggregate."
+        : t < 8 ? "On the left, rows pass through the operators **one tuple at a time**. In the middle, each operator materializes an **entire column**. On the right, a 4-row **vector** already flows into the aggregate."
         : t < end[2] ? "Column-at-a-time execution writes full intermediate columns to **DRAM**, forcing the next operator to stream them back. Vectors are tiny enough to stay resident in **cache**."
-        : t < end[1] ? "The vectorised engine has already finished while column-at-a-time execution is still streaming its final intermediate results from memory."
+        : t < end[1] ? "The vectorized engine has already finished while column-at-a-time execution is still streaming its final intermediate results from memory."
         : t < end[0] ? "Tuple-at-a-time execution is still grinding through the table: it evaluates the exact same predicates, but spends most of its time on virtual function calls."
-        : "All three engines produce the same sum. Tuple-at-a-time makes 64 million calls; column-at-a-time writes 18 MB to DRAM. Vectorisation avoids both.";
+        : "All three engines produce the same sum. Tuple-at-a-time makes 64 million calls; column-at-a-time writes 18 MB to DRAM. Vectorization avoids both.";
     }
     const player = new Player(fig, { frames: FRAMES, interval: 170, say, apply: draw });
     player.playWhenVisible(900, 0.6);
@@ -112,9 +112,9 @@
       board.draw(list, instant);
       const n = 2 ** e;
       show([["rows per vector", comma(n)], ["working set", size(n * ROW), TONE[zone] === "is-c0" ? "is-bad" : ""], ["operator calls (4M rows, 4 ops)", comma((4 * 4194304) / n), n < 64 ? "is-bad" : "is-ok"], ["time per row", `${v.toFixed(2)} ns`, v < 1.6 ? "is-ok" : v > 2.4 ? "is-bad" : ""]]);
-      ui.setCaption(n < 16 ? "At tiny vector sizes, execution degenerates towards tuple-at-a-time: short loops are dominated by **operator-call overhead**."
-        : n < 1024 ? "Amortising each call across dozens or hundreds of rows makes dispatch negligible, and latency drops steeply."
-        : n <= 4096 ? "The sweet spot: call overhead is amortised away while all active vectors stay resident in L1 or L2 cache."
+      ui.setCaption(n < 16 ? "At tiny vector sizes, execution degenerates toward tuple-at-a-time: short loops are dominated by **operator-call overhead**."
+        : n < 1024 ? "Amortizing each call across dozens or hundreds of rows makes dispatch negligible, and latency drops steeply."
+        : n <= 4096 ? "The sweet spot: call overhead is amortized away while all active vectors stay resident in L1 or L2 cache."
         : n < 1e6 ? "Vectors now spill out of L2 cache, so the next operator must fetch intermediate results from L3 or DRAM."
         : "At full-column scale, we are back to column-at-a-time execution: every intermediate result streams through **DRAM**.");
     }
@@ -137,7 +137,7 @@ for (std::size_t i = 0; i < 16; ++i) {
 }`;
     const rand = rng(1577);
     let mode = "query", data, lists;
-    const ui = frame(fig, { title: "Late materialisation with a selection vector", split: true });
+    const ui = frame(fig, { title: "Late materialization with a selection vector", split: true });
     const board = new Board(ui, W, H, { min: 620 });
     const query = new CodePanel(ui.side, QUERY, "c++"), loop = new CodePanel(ui.side, LOOP, "c++");
     const X = (i) => X0 + i * CW, pass = (c, i) => data[c][i] >= RANGE[c][0] && data[c][i] <= RANGE[c][1];
@@ -213,7 +213,7 @@ for (std::size_t i = 0; i < 16; ++i) {
     const swap = () => { query.el.hidden = mode !== "query"; loop.el.hidden = mode === "query"; player.interval = mode === "query" ? 1700 : 1150; };
     const T = tools(ui);
     T.toggle("View", [["query", "Query pipeline"], ["loop", "Branchless filter loop"]], mode, (m) => { mode = m; swap(); player.setFrames(frames()); player.play(); });
-    T.button("Randomise values", () => { make(); player.setFrames(frames()); player.play(); });
+    T.button("Randomize values", () => { make(); player.setFrames(frames()); player.play(); });
     swap();
     player.playWhenVisible();
   });
@@ -296,7 +296,7 @@ k += std::popcount(pass);`,
     const swap = () => { panel[512].el.hidden = isa !== "512"; panel[2].el.hidden = isa === "512"; };
     const T = tools(ui);
     T.toggle("ISA", [["512", "AVX-512"], ["2", "AVX2"]], isa, (k) => { isa = k; swap(); player.setFrames(frames()); player.play(); });
-    T.button("Randomise values", () => { make(); player.setFrames(frames()); player.play(); });
+    T.button("Randomize values", () => { make(); player.setFrames(frames()); player.play(); });
     swap();
     player.playWhenVisible();
   });
@@ -336,7 +336,7 @@ k += std::popcount(pass);`,
         PEOPLE.forEach((p, i) => {
           const row = Math.floor(i / 3), x = MX + (i % 3) * 138, y = 184 + row * 66, num = p[2] == null ? JUNK[i] : p[2];
           hex(num).forEach((s, j) => list.push({ k: `v${i}-${j}`, t: "cell", x: x + 15 + j * 31, y, w: 28, h: 28, r: 5, s, c: `is-mono ${C(i)}`, o: dim(i) * (p[2] == null ? 0.6 : 1) }));
-          list.push({ k: `vn${i}`, t: "text", x: x + 61, y: y + 25, s: p[2] == null ? "uninitialised" : num, c: hot(i) ? "is-strong" : "is-tick" });
+          list.push({ k: `vn${i}`, t: "text", x: x + 61, y: y + 25, s: p[2] == null ? "uninitialized" : num, c: hot(i) ? "is-strong" : "is-tick" });
         });
         total = 25;
       } else if (col === "name") {
@@ -454,7 +454,7 @@ bad |= overflow & valid;`;
     // 26 store numbers, at most 13 for each group of slots.
     const universe = []; { const per = [0, 0]; while (universe.length < 26) { const k = 100 + Math.floor(rand() * 900); if (!universe.includes(k) && per[group(k)] < 13) { per[group(k)]++; universe.push(k); } } }
     let slots, ids, count, sum, frames;
-    const ui = frame(fig, { title: "Vectorised hash aggregation with a Swiss table" });
+    const ui = frame(fig, { title: "Vectorized hash aggregation with a Swiss table" });
     const board = new Board(ui, W, H, { min: 640 });
     const X = (i) => SX + i * CW, K = (j) => KX + j * KW;
     const state = () => ({ slots: slots.map((g) => [...g]), count: [...count], sum: [...sum] });
@@ -745,10 +745,10 @@ bad |= overflow & valid;`;
     }
     function say(f, at) {
       const real = PARTS[sel], [move, join] = TIMES ? TIMES[sel] : [0, 0], over = table.factor > 1.01;
-      if (at === 0) return `Both tables have 8 million rows, coloured by hash partition — rows of different colours can never match.${real > 16 ? ` Only 16 of the ${comma(real)} partitions are drawn.` : ""}`;
-      if (at === 1) return real === 1 ? "With a single partition, no data is redistributed." : `One radix pass **partitions** both tables into contiguous colour runs. ${TIMES ? `This takes **${Math.round(move)} ms**.` : `The pass scatters into **${comma(real)} write streams**${real > 4096 ? `, far exceeding the core's ${comma(PAGES)} TLB entries` : ""}.`}`;
+      if (at === 0) return `Both tables have 8 million rows, colored by hash partition — rows of different colors can never match.${real > 16 ? ` Only 16 of the ${comma(real)} partitions are drawn.` : ""}`;
+      if (at === 1) return real === 1 ? "With a single partition, no data is redistributed." : `One radix pass **partitions** both tables into contiguous color runs. ${TIMES ? `This takes **${Math.round(move)} ms**.` : `The pass scatters into **${comma(real)} write streams**${real > 4096 ? `, far exceeding the core's ${comma(PAGES)} TLB entries` : ""}.`}`;
       if (at < parts + 1) return over ? `We **join** matching partitions one pair at a time — but each build table still spills out of L2 cache, leaving probes stalled on DRAM.${TIMES ? ` Total join time: **${Math.round(join)} ms**.` : ""}`
-        : `We **join** matching partitions one pair at a time: each colour's build rows form a cache-resident hash table probed by the matching colour.${TIMES ? ` Total join time: **${Math.round(join)} ms**.` : ""}`;
+        : `We **join** matching partitions one pair at a time: each color's build rows form a cache-resident hash table probed by the matching color.${TIMES ? ` Total join time: **${Math.round(join)} ms**.` : ""}`;
       if (TIMES) return `Total time is **${Math.round(move + join)} ms**: ${Math.round(move)} ms partitioning (blue) plus ${Math.round(join)} ms probing (orange). ${real < 1024 ? "More partitions would shrink the per-partition tables into L2." : real > 4096 ? "Too many active write streams cause TLB thrashing during partitioning." : "Compare other partition counts using the slider."}`;
       return over ? `**Too few partitions**: each partition's hash table is ${comma(Math.round(table.factor))}× larger than the L2 cache.` : real > 4096 ? `**Too many partitions**: hash tables are tiny, but scattering across ${comma(real)} streams thrashes the TLB.` : "**Well-balanced partition count**: each hash table fits cleanly in L2 without overflowing the TLB — cutting our measured join time from 645 ms to 333 ms.";
     }
@@ -808,7 +808,7 @@ bad |= overflow & valid;`;
       show([["work units", pieces], ["makespan", `${plan.end.toFixed(1)} ms`, mode === "fixed" && idle / (plan.end * threads) > 0.15 ? "is-bad" : "is-ok"], ["thread idle time", `${Math.round((100 * idle) / (plan.end * threads))} %`, idle / (plan.end * threads) > 0.15 ? "is-bad" : "is-ok"], [mine ? "measured" : "model", mine ? (mode === "fixed" ? "35 ms" : size <= 4 ? "18 ms" : "–") : "fitted to 4 threads"]]);
       const first = plan.free.indexOf(Math.min(...plan.free)), slow = plan.free.indexOf(plan.end);
       ui.setCaption(threads === 1 ? "A single thread performs all the work regardless of how the table is partitioned." : mode === "fixed" ? `Static partitioning gives every thread equal row counts, not equal work: thread ${slow}'s slice has far higher selectivity, leaving thread ${first} sitting idle at the barrier.`
-        : idle / (plan.end * threads) < 0.08 ? "Each idle thread pulls the next small chunk — a **morsel** — from a shared work queue. Threads hitting dense regions pull fewer morsels, so all threads finish together."
+        : idle / (plan.end * threads) < 0.08 ? "Each idle thread pulls the next small chunk (a **morsel**) from a shared work queue. Threads hitting dense regions pull fewer morsels, so all threads finish together."
         : "These **morsels** are too coarse: one straggler thread stays busy on its final chunk while the rest sit idle.");
     }
     function play() { clearTimeout(timer); schedule(); draw(false, true); if (reduced.matches) { draw(true, true); return; } draw(true, false); }

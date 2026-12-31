@@ -117,7 +117,7 @@
     }
     function say({ step }) {
       const left = range(N).filter(stays).length;
-      return [`A bitmap word holds 32 bits — matching the 32 lanes of a warp — so one warp filters 32 rows of \`day\` in parallel.${small ? " (16 lanes shown.)" : ""}`,
+      return [`A bitmap word holds 32 bits (matching the 32 lanes of a warp), so one warp filters 32 rows of \`day\` in parallel.${small ? " (16 lanes shown.)" : ""}`,
         "A single coalesced 128-byte load feeds all lanes. Vertical height represents day value; dashed circles are NULL entries whose stored values are arbitrary.",
         `Every lane evaluates the same range predicate: true for days from ${comma(low)} to ${comma(high - 1)}.`,
         "`__ballot_sync` packs all 32 lane predicates into **one 32-bit word**, bit 0 on the left.",
@@ -253,7 +253,7 @@
         "An exclusive prefix sum over those counts gives the starting output index for each word — only **four offsets** are written.",
         "Each row's destination is its word offset plus the popcount of lower bits in its word, letting every row scatter in parallel while preserving order."][step];
       if (v === "rows") return ["The same rows, now compacted using the naive row-by-row scan.",
-        `First, it materialises an explicit 0/1 flag for all ${N} rows.`,
+        `First, it materializes an explicit 0/1 flag for all ${N} rows.`,
         "Next, a full prefix sum writes an output index for every single row.",
         `The output is identical, but computing destinations wrote **${2 * N} integers** instead of 4 — 480 MB for 60 million rows versus 7.5 MB with word-level offsets.`][step];
       // The words of the new bitmap: the first and the last one of each block, one that both blocks have, and one that is neither of these.
@@ -261,7 +261,7 @@
       const shared = cut > 0 && cut < n && at(cut - 1) === at(cut), between = range(at(Math.max(0, n - 1))).find((w) => !ends.includes(w));
       return [`Two thread blocks split the input (${N / 2} rows each). Compacting a column must also compact its \`valid\` bitmap; dashed entries are NULL.`,
         "Each block assembles its output bitmap words in shared memory, aligned to the final global bit offsets.",
-        !n ? "No rows are selected, so nothing is written." : `Each block then flushes whole words to global memory. Only its first and last words need an atomic \`OR\` to avoid clobbering a neighbour${shared ? " (yellow border)" : ""}.${between == null ? "" : ` Interior word ${between} uses a plain store.`}`][step];
+        !n ? "No rows are selected, so nothing is written." : `Each block then flushes whole words to global memory. Only its first and last words need an atomic \`OR\` to avoid clobbering a neighbor${shared ? " (yellow border)" : ""}.${between == null ? "" : ` Interior word ${between} uses a plain store.`}`][step];
     }
     const films = { words: range(4, (step) => ({ view: "words", step, hold: step === 3 ? 3 : 1.4 })), rows: range(4, (step) => ({ view: "rows", step, hold: step === 3 ? 3 : 1.4 })), nulls: range(3, (step) => ({ view: "nulls", step, hold: step === 2 ? 3.4 : 1.8 })) };
     player = film(fig, films.words, 2100, draw, say);
@@ -276,7 +276,7 @@
      beginning of the next one, and then its lane needs a step for each of them. In a step, the lanes of a warp wait for each other. */
   register("string-pieces", (fig) => {
     const N = 16, LONG = 5, SEARCH = 4, r = rng(4702);
-    const TEXT = ["the lamp came late but it was worth the wait", "good chair for the kitchen and easy to clean", "my old one was better than this", "the colour is not the one in the picture", "it works as it should and i would buy it again", "strong table with only one small scratch", "nobody told me that the legs are so short", "a nice gift for my sister"];
+    const TEXT = ["the lamp came late but it was worth the wait", "good chair for the kitchen and easy to clean", "my old one was better than this", "the color is not the one in the picture", "it works as it should and i would buy it again", "strong table with only one small scratch", "nobody told me that the legs are so short", "a nice gift for my sister"];
     let view = "strings", long = 500, lens = [], old = [], over = null, player = null, last = null;
     const ui = frame(fig, { title: "Copying variable-length strings", tabs: [["strings", "One thread per string"], ["pieces", "8 characters per thread"]], tab: view, onTab: (v) => { view = v; over = null; change(player, films[v]()); } });
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 424 : 404, board = new Board(ui, W, H), show = facts(ui.stage), F = small ? 12.5 : 13.5;
@@ -331,7 +331,7 @@
       for (let s = tick; s <= most - tick * 0.4; s += tick) text(`x${s}`, X(s), base + 13, comma(s), { a: "middle", c: "is-tick", f: small ? 11 : 11.5 });
       text("xe", A.x + A.w, base + 13, comma(most), { a: "end", c: "is-num", f: 13 });
       const busy = sum(lens) / (N * most);
-      show([["steps", run ? comma(most) : "?"], ["lane utilisation", run ? percent(busy) : "?", run && busy < 0.5 ? "is-bad" : ""]]);
+      show([["steps", run ? comma(most) : "?"], ["lane utilization", run ? percent(busy) : "?", run && busy < 0.5 ? "is-bad" : ""]]);
       ui.setCaption(say(f));
     }
     function pieces(f, L, text, q, most, now) {
@@ -360,7 +360,7 @@
         });
       }
       if (f.step >= 3) q.pieces.forEach((s, i) => L.push({ k: `h${i}`, t: "area", x: X(q.begin[s.round]), y: Y(s.lane) - A.p / 2, w: q.need[s.round] * cw, h: A.p, r: 0, c: "is-soft is-pick", o: 0.01, say: `lane ${s.lane}, characters ${s.a}–${s.a + 7}` }));
-      show([["steps", f.step >= 3 ? q.steps : f.step === 2 ? SEARCH : "?"], ["lane utilisation", f.step >= 3 ? percent(q.busy) : "?", "is-ok"], ["one thread per string", nb(`${comma(most)} steps`)]]);
+      show([["steps", f.step >= 3 ? q.steps : f.step === 2 ? SEARCH : "?"], ["lane utilization", f.step >= 3 ? percent(q.busy) : "?", "is-ok"], ["one thread per string", nb(`${comma(most)} steps`)]]);
       if (f.piece == null) { ui.setCaption(say(f)); return; }
       const parts = p.parts.length, shift = (old[p.parts[0].i] + p.parts[0].from - q.first[p.parts[0].i]) % 8;
       ui.setCaption(`Lane ${p.lane} writes characters ${comma(p.a)}–${comma(Math.min(q.total, p.a + 8) - 1)}. ${parts > 1 ? `They span ${word(parts)} source strings, taking ${word(parts)} steps.` : "All come from one source string, taking a single step."}${shift ? " Because the source is unaligned, a shift splices two 8-byte words." : ""}`);
@@ -368,7 +368,7 @@
     function say(f) {
       const q = plan(), most = Math.max(...lens), busy = sum(lens) / (N * most);
       if (f.view === "strings") return !f.step ? `These ${N} strings form the output buffer${long > 120 ? ", with one far longer than the rest" : ""}. Assign one lane to each string.`
-        : `Each lane copies one character per step. Short strings finish early and sit idle (red) while waiting for the longest string, leaving ${busy < 0.5 ? "only " : ""}**${percent(busy)}** average lane utilisation.`;
+        : `Each lane copies one character per step. Short strings finish early and sit idle (red) while waiting for the longest string, leaving ${busy < 0.5 ? "only " : ""}**${percent(busy)}** average lane utilization.`;
       return [`Instead of partitioning by strings, we partition the output characters directly — the prefix sum already gives the total length, ${comma(q.total)}.`,
         `We slice the output into ${comma(q.pieces.length)} fixed 8-character chunks, distributed round-robin across the lanes.`,
         "Each lane locates its starting string with a short binary search over the prefix-sum offsets.",
@@ -575,7 +575,7 @@
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (f.view === "sums") return ["This sorted 1,024-row block stores only deltas, so decoding requires prefix sums. Each colour represents a warp lane.",
+      if (f.view === "sums") return ["This sorted 1,024-row block stores only deltas, so decoding requires prefix sums. Each color represents a warp lane.",
         `${small ? "At the top" : "On the left"}, each delta is relative to 32 rows earlier (the same lane). Every step advances **all 32 lanes in parallel**, while the serial layout completes one row.`,
         "Storing deltas against the immediately preceding row creates a single dependency chain of **1,024 sequential steps**."][f.i];
       if (f.view === "rows") {
@@ -592,7 +592,7 @@
       if (f.fast) return "The same loop repeats: whenever the 64-bit bit-buffers drop below the width of a value, **all lanes** fetch their next word together.";
       if (f.part === "load") return !f.i ? "All lanes fetch their first 32-bit word. Because the 32 words are contiguous in memory, this is **one coalesced load** for the warp."
         : left ? `Only ${plural(left, "bit")} ${left === 1 ? "remains" : "remain"}, short of the ${b} needed. Every lane loads its next word and appends it above the leftover bits.` : "The bit-buffers are empty, so all lanes load their next word.";
-      return !f.i ? `Lane l reads its own striped stream: rows l, l + 32, l + 64, …. Each value occupies ${plural(b, "bit")} (colour-coded). Showing ${word(SEEN)} of 32 lanes.`
+      return !f.i ? `Lane l reads its own striped stream: rows l, l + 32, l + 64, …. Each value occupies ${plural(b, "bit")} (color-coded). Showing ${word(SEEN)} of 32 lanes.`
         : b === 32 ? "At 32 bits per value, the entire loaded word is the decoded value." : `Masking the lowest ${b === 1 ? "bit" : `${b} bits`} extracts the next value; a right shift advances the remaining bits.`;
     }
     const films = {
@@ -697,7 +697,7 @@
           "Shared memory supports native 32-bit atomic add directly in hardware: every lane updates both halves with zero retries.",
           `At the end, the block recombines each group's two sums, yielding **${nice(own)}** for lane ${l}'s group. Since each lower half is at most 65,535, up to 65,536 rows cannot overflow a 32-bit accumulator.`][f.r];
       }
-      if (!f.r) return `Each lane holds a value for a group (indicated by colour) to be accumulated into the shared-memory sums below.${small ? " (16 of 32 lanes shown.)" : ""}`;
+      if (!f.r) return `Each lane holds a value for a group (indicated by color) to be accumulated into the shared-memory sums below.${small ? " (16 of 32 lanes shown.)" : ""}`;
       if (f.done) { const lost = sum(seen().map((q, l) => turn[l] - 1)); return lost ? `Completing the warp took **${plural(all, "round")}** because ${all === PER ? "all" : word(all)} lanes ${all === PER ? "hit" : "collide on"} the same group, wasting ${plural(lost, "retry", "retries")}.` : "One round sufficed because every lane targeted a distinct group."; }
       return f.r === 1 ? "Every lane reads its group's sum, adds its value, and attempts a 64-bit compare-and-swap. Only one lane per group succeeds (green); the rest (red) observe a stale value and must retry."
         : "Failed lanes reload the updated sum and retry CAS — again, only one lane per conflicting group gets through.";
@@ -866,7 +866,7 @@
       const d = data, rowsView = view === "rows", asked = f.one ?? f.ask ?? -1, cur = asked < ASK.length ? asked : -1, k = ASK[cur], n = cur >= 0 ? d.walks[cur].length : 0, there = d.size[k] || 0, mean = fixed(sum(d.walks.map((p) => p.length)) / ASK.length, 1);
       if (asked < 0 && !f.list) return rowsView ? `The build table has ${ROWS} rows, ${word(often)} sharing key ${OFTEN}. Each row inserts into its hashed slot, probing linearly on collisions.` : "Now each slot stores a distinct key rather than a row; duplicate keys simply increment that slot's count.";
       if (asked < 0) return !rowsView ? `Rows are stored contiguously in a separate payload array, indexed from each key's slot. Only ${plural(Object.keys(d.size).length, "slot")} are occupied, with a longest cluster of ${d.run.n}.`
-        : often > 2 ? `All ${word(often)} copies of ${OFTEN} hash to the same slot and spill across neighbours, colliding with other keys to form a **${d.run.n}-slot cluster**.` : `No key occurs more than twice, keeping the longest cluster down to **${plural(d.run.n, "slot")}**.`;
+        : often > 2 ? `All ${word(often)} copies of ${OFTEN} hash to the same slot and spill across neighbors, colliding with other keys to form a **${d.run.n}-slot cluster**.` : `No key occurs more than twice, keeping the longest cluster down to **${plural(d.run.n, "slot")}**.`;
       if (cur < 0) return rowsView ? `These ${word(ASK.length)} probes inspect **${mean} slots** on average: none can terminate before hitting an empty slot, in case another duplicate lies further along.` : `The same ${word(ASK.length)} probes inspect only **${mean} slots** on average: clusters stay short, and every hit stops immediately upon finding its key.`;
       if (f.one == null && cur > 2) return rowsView ? "The remaining probes fare no better: whether present or absent, a probe must scan until an empty slot." : "Each remaining probe stops at either its matching key or an empty slot — whichever comes first.";
       if (!rowsView) return there ? `Probing ${k} stops as soon as the key is found (${plural(n, "slot")}); ${there === 1 ? "its matching row sits" : `all ${word(there)} matching rows sit contiguously`} in the payload list.` : `Key ${k} is absent, confirmed at the first empty slot after ${plural(n, "probe")}.`;
@@ -950,7 +950,7 @@
       board.draw(L, instant);
       last = { ...f, view };
       const busy = rowsView ? T / (N * T1) : T / (N * rounds), known = f.step >= 3 || !rowsView;
-      show([["output pairs", memory ? T : "?"], rowsView ? ["warp steps", known ? T1 : "?"] : ["pairs per lane", rounds > 1 && T % N ? `${rounds - 1} or ${rounds}` : rounds], ["lane utilisation", known ? percent(busy) : "?", busy < 0.5 ? "is-bad" : "is-ok"]]);
+      show([["output pairs", memory ? T : "?"], rowsView ? ["warp steps", known ? T1 : "?"] : ["pairs per lane", rounds > 1 && T % N ? `${rounds - 1} or ${rounds}` : rounds], ["lane utilization", known ? percent(busy) : "?", busy < 0.5 ? "is-bad" : "is-ok"]]);
       ui.setCaption(over != null && !rowsView ? `For output pair ${me}, the 4-step binary search locates row ${look.row} (offset ${place[look.row]}), so this thread emits match ${me - place[look.row]} of that row.` : say(f));
     }
     function say(f) {
@@ -958,12 +958,12 @@
       if (view === "rows") return ["Sixteen lanes each take one probe row and look up its matches in the build table.",
         `Pass 1 only counts matches per row: six rows have none, ${big > 4 ? "while" : "and"} row ${BIG} has ${big}.`,
         `An exclusive prefix sum turns counts into output offsets; the total gives the exact allocation needed: **${T} pairs**.`,
-        `In pass 2, each lane writes its row's matches. Every other lane stalls waiting for row ${slow}, dropping warp utilisation to **${percent(T / (N * most))}**.`][f.step];
+        `In pass 2, each lane writes its row's matches. Every other lane stalls waiting for row ${slow}, dropping warp utilization to **${percent(T / (N * most))}**.`][f.step];
       const i = pick(), row = owner(i);
       if (f.step === 1) return f.part ? `Binary search locates the owner row: if the midpoint offset is ≤ ${i} (green), search right; otherwise search left.` : `Consider thread ${i}: its output pair belongs to the last row whose offset is ≤ ${i}.`;
       if (f.step === 2) return `The search lands on row ${row}. ${place[row - 1] === place[row] ? `(Row ${row - 1} shares the same offset because it has zero matches.) ` : ""}Row ${row}'s output begins at index ${place[row]}, so this thread emits match ${i - place[row]}.`;
       return !f.step ? `Now we launch one thread per output pair (${T} total), distributed evenly across lanes. Each thread initially knows only its output index.`
-        : `All threads run in parallel and finish in ${word(rounds)} ${rounds === 1 ? "round" : "rounds"}, achieving **${percent(T / (N * rounds))}** lane utilisation.`;
+        : `All threads run in parallel and finish in ${word(rounds)} ${rounds === 1 ? "round" : "rounds"}, achieving **${percent(T / (N * rounds))}** lane utilization.`;
     }
     const films = {
       rows: () => [{ step: 0, hold: 2.4 }, { step: 1, hold: 3.6 }, { step: 2, hold: 4.2 }, { step: 3, hold: 4 + 0.24 * big }],
@@ -1054,7 +1054,7 @@
         if (b <= a) return `"${s}" has only ${plural(s.length, "character")}, shorter than the ${len}-character pattern.`;
         return `In "${s}", a valid match can start at ${a === b - 1 ? `position ${a} only` : `positions ${a}–${b - 1}`}. The prefix sum reads ${D.before[a]} at the start and ${D.before[b]} at the limit, so the pattern ${n ? "**occurs** in this string" : "does not occur here"}.`;
       }
-      return [`Eight strings are concatenated into one flat buffer (colour-coded by string). We test for ${w} at every byte offset, ignoring string boundaries for now.`,
+      return [`Eight strings are concatenated into one flat buffer (color-coded by string). We test for ${w} at every byte offset, ignoring string boundaries for now.`,
         `Each thread handles 8 starting positions (thread ${D.t} covers ${8 * D.t}–${Math.min(N, 8 * D.t + 8) - 1}) and loads 16 bytes so even the last offset has a full 8-byte window.`,
         `Shifting extracts the 8-byte window at each offset. ${len > 8 ? `Since the pattern has ${len} bytes, we test the first 8 and check the remaining ${len - 8} only on a prefix match.` : len === 8 ? "A single 64-bit comparison decides each offset." : `Masking out the trailing ${8 - len} bytes (pale) lets a single 64-bit comparison decide each offset.`}`,
         `All threads write a match bit for every position, finding **${word(D.before[N])} ${D.before[N] === 1 ? "match" : "matches"}** across the buffer.`,
@@ -1166,7 +1166,7 @@
         : f.g > 1 ? "Price and quantity are loaded only when at least one of the 32 rows survives both filters; otherwise the warp moves straight on."
         : GROUPS[f.g].slice(0, LANES).some((v) => v.product) ? "The block header already certifies the day range. Rows failing the discount or product filter drop out, and only survivors touch the accumulator." : "No row matches the product filter in this warp, so price and quantity are never even loaded.";
       if (f.i === 5) return `Altogether the six kernels transfer roughly **2,300 MB** of memory traffic in **${fixed(MEASURED.all, 1)} ms** (the final three stages move too few megabytes to register on this scale).`;
-      return { unpack: f.part === "end" ? `It reads 416 MB of packed input but materialises 1,200 MB of unpacked columns — taking ${fixed(MS[0], 1)} ms, over half the total runtime.` : "The first kernel unpacks all five columns to global memory. Each dot represents 1 MB, and arrow width scales with traffic.",
+      return { unpack: f.part === "end" ? `It reads 416 MB of packed input but materializes 1,200 MB of unpacked columns — taking ${fixed(MS[0], 1)} ms, over half the total runtime.` : "The first kernel unpacks all five columns to global memory. Each dot represents 1 MB, and arrow width scales with traffic.",
         filters: "The filter kernels re-read day and discount from memory, writing compact bitmaps.", copy: "Compaction reads the remaining three columns, copying only the selected rows.",
         words: "The substring search scans only the 200,000 product names.", join: "With only 2.3 million rows remaining, the hash join moves comparatively little data." }[STEPS[f.i][0]];
     }
@@ -1253,7 +1253,7 @@
       const [b0, b1] = span(), n = b1 - b0;
       return [headers ? `Sales are sorted by day, and each block header records its day range. The kernel inspects all ${comma(BLOCKS)} headers first — just 0.7 MB in total.` : "Sales are sorted by day, and block headers record each block's day range — but here the kernel ignores them.",
         headers ? `Only **${plural(n, "block")}** ${n === 1 ? "overlaps" : "overlap"} the query range; the kernel skips every other block without touching its columns.` : `Only **${plural(n, "block")}** ${n === 1 ? "overlaps" : "overlap"} the query range, yet without header pruning the kernel scans all ${comma(BLOCKS)} blocks.`,
-        "A warp sweeps each surviving block in 32 steps of 32 rows. The discount filter removes most rows and the join removes most of the rest (grey), leaving only the green survivors.",
+        "A warp sweeps each surviving block in 32 steps of 32 rows. The discount filter removes most rows and the join removes most of the rest (gray), leaving only the green survivors.",
         `${ask ? `Price and quantity are fetched only in the ${useful.length} steps that have at least one surviving row.` : "Every column is loaded on every step, even when no row survives."} In total, the kernel reads **${comma(Math.round(megabytes(n)))} of 416 MB**.`][step];
     }
     const scenes = [{ step: 0, hold: 4.4 }, { step: 1, hold: 4.4 }, { step: 2, hold: 11 }, { step: 3, hold: 5 }];
@@ -1402,13 +1402,13 @@
     }
     function say(f) {
       const at = Math.min(f.i, N), done = f.i > N, run = (w) => `**${time((w[4] * rows) / 60e6)}**`;
-      if (view === "kernels") return !at ? `Each of the ${N} operations runs as its own kernel, reading inputs from global memory and materialising a ${comma(Math.round((rows * 8) / 1e6))} MB intermediate column.`
+      if (view === "kernels") return !at ? `Each of the ${N} operations runs as its own kernel, reading inputs from global memory and materializing a ${comma(Math.round((rows * 8) / 1e6))} MB intermediate column.`
         : done ? `Our row produces ${value(regs[N][0])} after ${N} round trips to global memory, taking ${run(WAYS[0])} per run.` : "Tracking one row through the expression tree: every intermediate result is written to global memory only to be read back by the next kernel.";
       if (view === "interpreter") return !at ? `A bytecode interpreter executes all ${N} instructions inside one fused kernel, keeping intermediate values in two registers.`
         : done ? `Eliminating intermediate memory traffic cuts each run to ${run(WAYS[1])}. The remaining overhead is instruction fetch and dispatch repeated for every row.` : "On every step, each lane decodes the next opcode from the instruction array and branches to the corresponding operation.";
       return f.part === "text" ? "The host emits C++ source for every expression step and embeds it into a kernel template string."
         : f.part === "run" ? `NVRTC compiles that CUDA source at runtime — a fixed ${fixed(MEASURED.compiler, 0)} ms overhead, independent of table size.`
-        : done ? `Each run now takes only ${run(WAYS[2])} — essentially the memory-bandwidth limit for streaming four columns.` : "The result is specialised machine code for this expression: with dispatch overhead gone, each lane executes the arithmetic straight through.";
+        : done ? `Each run now takes only ${run(WAYS[2])} — essentially the memory-bandwidth limit for streaming four columns.` : "The result is specialized machine code for this expression: with dispatch overhead gone, each lane executes the arithmetic straight through.";
     }
     function film_() {
       const steps = range(N, (i) => ({ i: i + 1, hold: i < 3 ? 1.5 : 0.7 }));
@@ -1418,7 +1418,7 @@
     const ui2 = tools(ui);
     function settle() {
       const w = best(runs), k = Math.ceil(WAYS[2][3] / ((WAYS[1][4] - WAYS[2][4]) * (rows / 60e6)) + 1e-9);
-      note = `For ${million(rows)} rows over ${plural(runs, "run")}, ${w[0] === "kernels" ? "the 11 kernels are" : `the ${w[1]} is`} fastest at ${time(total(w, runs))} total. Runtime compilation amortises ${k > 1 ? `from run ${comma(k)} onwards` : "on the very first run"}.`;
+      note = `For ${million(rows)} rows over ${plural(runs, "run")}, ${w[0] === "kernels" ? "the 11 kernels are" : `the ${w[1]} is`} fastest at ${time(total(w, runs))} total. Runtime compilation amortizes ${k > 1 ? `from run ${comma(k)} onward` : "on the very first run"}.`;
       const F2 = film_(); swap(player, F2, F2.length - 1); note = null;
     }
     ui2.slider("Runs", { min: 1, max: 20, value: runs }, (v) => { runs = v; settle(); });

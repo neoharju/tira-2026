@@ -69,7 +69,7 @@
       board.draw(L, instant);
       last = f;
       const bytes = 32 * need.length;
-      show([["sectors", got ? need.length : "?"], [small ? "bytes" : "bytes loaded", got ? comma(bytes) : "?"], [small ? "used" : "lane utilisation", got ? percent((4 * users.size) / bytes) : "?"]]);
+      show([["sectors", got ? need.length : "?"], [small ? "bytes" : "bytes loaded", got ? comma(bytes) : "?"], [small ? "used" : "lane utilization", got ? percent((4 * users.size) / bytes) : "?"]]);
       ui.setCaption(words(f));
       if (sliders && f.d) { sliders.d.set(f.d); sliders.s.set(f.s); [distance, first] = [f.d, f.s]; }
     }
@@ -203,11 +203,11 @@
     const S0 = { view: "simple" }, T0 = { view: "tiles", rows: 0, cols: 0 };
     const films = {
       simple: [
-        { ...S0, loaded: 0, stored: 0, hold: 1.5, words: "Each point is a matrix element copied by its own thread; colour encodes its input row." },
+        { ...S0, loaded: 0, stored: 0, hold: 1.5, words: "Each point is a matrix element copied by its own thread; color encodes its input row." },
         { ...S0, loaded: 1, stored: 0, lit: [[run(0), 0]], hold: 1.6, words: "The first warp reads 32 contiguous elements from a row—just **4 sectors**." },
         { ...S0, loaded: 1, stored: 1, lit: [[run(0), 0], [run(0), 2]], hold: 2.2, words: "In the transposed output, those same elements land in 32 distinct rows, forcing **32 separate sector stores**." },
         ...range(8, (i) => ({ ...S0, loaded: 24 * (i + 1), stored: 24 * (i + 1), words: "Every warp repeats the pattern: coalesced 4-sector loads paired with strided 32-sector stores." })),
-        { ...S0, loaded: WARPS, stored: WARPS, hold: 2, words: "Transpose complete. Strided stores touched eight times as many sectors as loads, totalling **6,912 sectors**." },
+        { ...S0, loaded: WARPS, stored: WARPS, hold: 2, words: "Transpose complete. Strided stores touched eight times as many sectors as loads, totaling **6,912 sectors**." },
       ],
       tiles: [
         { ...T0, t: 0, hold: 1.5, words: "Now each thread block handles a 32 \u00d7 32 tile, starting with empty shared memory." },
@@ -328,16 +328,16 @@
       if (f.words) return f.words;
       if (f.view === "k") {
         const lanes = range(32, (l) => l * f.k), used = new Set(lanes.map((a) => a % BANKS)).size, most = Math.max(...bankSteps(lanes)), apart = f.k === 1 ? "contiguous" : `stride ${f.k} apart`;
-        return most === 1 ? `With ${plural(f.k, "value")} per thread, lanes sit ${apart}. They hit **all 32 banks**, completing in a single cycle.` : used === 1 ? `Lanes sit ${apart}, so all 32 map to **the same bank**, serialising the load into ${most} steps.` : `Lanes sit ${apart}, hitting only **${used} of the 32 banks** and taking ${most} steps.`;
+        return most === 1 ? `With ${plural(f.k, "value")} per thread, lanes sit ${apart}. They hit **all 32 banks**, completing in a single cycle.` : used === 1 ? `Lanes sit ${apart}, so all 32 map to **the same bank**, serializing the load into ${most} steps.` : `Lanes sit ${apart}, hitting only **${used} of the 32 banks** and taking ${most} steps.`;
       }
       if (f.read === "row") return `The warp reads row ${f.at}. Its elements are contiguous in memory and span **32 distinct banks**, served in one step.`;
       return f.view === "32" ? `The warp reads column ${f.at}. Every element lies in **bank ${f.at}**, which serves one value per cycle—stalling the last lane until step 32.` : `The warp reads column ${f.at}. Padding shifts each row by one bank, skewing the column across **32 distinct banks** for a single-step load.`;
     }
     const hold = (steps) => (steps * PACE + 2.4) / 1.6;
     const films = {
-      32: [{ view: "32", phase: "look", read: "row", at: 6, hold: 1.7, words: "Here is a 32 \u00d7 32 tile in shared memory (matching colours in both views). Every column maps to a single bank." }, { view: "32", phase: "read", read: "row", at: 6, hold: hold(1) }, { view: "32", phase: "read", read: "col", at: 6, hold: hold(32) }],
+      32: [{ view: "32", phase: "look", read: "row", at: 6, hold: 1.7, words: "Here is a 32 \u00d7 32 tile in shared memory (matching colors in both views). Every column maps to a single bank." }, { view: "32", phase: "read", read: "row", at: 6, hold: hold(1) }, { view: "32", phase: "read", read: "col", at: 6, hold: hold(32) }],
       33: [{ view: "32", phase: "look", read: "col", at: 6, hold: 1.2, words: "Here is the unpadded 32-column tile again, where each column sits in one bank." }, { view: "33", phase: "look", read: "col", at: 6, hold: 1.9, words: "Adding a 33rd padding column shifts each row one bank to the right, **skewing every column** across banks." }, { view: "33", phase: "read", read: "col", at: 6, hold: hold(1) }, { view: "33", phase: "read", read: "row", at: 6, hold: hold(1), words: "Row reads still hit 32 distinct banks. With one column of padding, both row and column accesses are **conflict-free**." }],
-      k: [{ view: "k", phase: "look", k: 16, hold: 1.8, words: "Here each thread sums 16 contiguous elements (same colour). All lanes begin together at their first element." }, { view: "k", phase: "read", k: 16, hold: hold(16) }, { view: "k", phase: "read", k: 15, hold: hold(1) }],
+      k: [{ view: "k", phase: "look", k: 16, hold: 1.8, words: "Here each thread sums 16 contiguous elements (same color). All lanes begin together at their first element." }, { view: "k", phase: "read", k: 16, hold: hold(16) }, { view: "k", phase: "read", k: 15, hold: hold(1) }],
     };
     player = film(fig, films[32], 1600, draw, say);
     const B = tools(ui), mine = (f) => swap(player, [{ ...f, phase: "look", hold: 0.7, words: undefined }, { ...f, hold: 2 }]);
@@ -456,7 +456,7 @@
     const T0 = { view: "tree", round: 0 }, ADD = "In each round, every thread loads a value and adds it to its local sum. Because warp lanes read contiguous elements, loads coalesce cleanly.", FOLD = "Lanes within a warp exchange register values directly via shuffle instructions. Folding halves across five rounds leaves the warp sum in **lane 0**.", FEW = "Each block atomically adds its partial sum to the global total in GPU memory—just **4 atomic operations** for all 8,192 values.";
     const films = {
       tree: [
-        { ...T0, hold: 2, words: "The array splits into four chunks, one per block. Each block's 8 rows are warps, totalling 256 threads." },
+        { ...T0, hold: 2, words: "The array splits into four chunks, one per block. Each block's 8 rows are warps, totaling 256 threads." },
         ...range(ROUNDS, (i) => ({ ...T0, round: i + 1, words: ADD })),
         ...range(5, (i) => ({ ...T0, round: ROUNDS, fold: i + 1, hold: i ? 1 : 1.3, words: FOLD })),
         { ...T0, round: ROUNDS, fold: 5, stage: "warps", hold: 2, words: "Warps cannot read one another's registers, so lane 0 of each warp writes its sum to **shared memory**." },
@@ -465,7 +465,7 @@
       ],
       line: (() => {
         const at = [0, 1, 2, 4, 8, 16, 32, 64, 128, 328, 728, 1528, ...range(6, (i) => 2528 + 1000 * i), N];      // from here on, the line moves by whole columns
-        return at.map((taken, i) => ({ view: "line", taken, before: i ? at[i - 1] : 0, time: i > 8 ? 1.05 : 0.9, hold: i ? (i === at.length - 1 ? 2.4 : 1) : 2, words: i === 0 ? "Here every thread adds its value directly to the global total. Because the GPU must serialise atomic updates to one address, threads queue up." : i < 9 ? "Only one atomic update commits at a time." : i < at.length - 1 ? "Fast-forwarding now: the answer will be right, yet every single element pays for a contended atomic operation." : "The final sum matches, at the cost of **8,192 atomic operations**—compared to just 4 with the three-level hierarchy." }));
+        return at.map((taken, i) => ({ view: "line", taken, before: i ? at[i - 1] : 0, time: i > 8 ? 1.05 : 0.9, hold: i ? (i === at.length - 1 ? 2.4 : 1) : 2, words: i === 0 ? "Here every thread adds its value directly to the global total. Because the GPU must serialize atomic updates to one address, threads queue up." : i < 9 ? "Only one atomic update commits at a time." : i < at.length - 1 ? "Fast-forwarding now: the answer will be right, yet every single element pays for a contended atomic operation." : "The final sum matches, at the cost of **8,192 atomic operations**—compared to just 4 with the three-level hierarchy." }));
       })(),
     };
     player = film(fig, films.tree, 1050, draw, (f) => f.words);
@@ -539,7 +539,7 @@
     }
     const first = `${fixed(BASE + measured[0], 1)}`, M = { kind: "atomic", list: measured, order: 0 }, F = { kind: "fixed", list: fixedRuns, order: 0 }, films = {
       atomic: () => [
-        { ...M, n: 0, hold: 1.5, words: "245 blocks have reduced their slices of ten million floats. Each bar is one block sum, coloured by its position in the array." },
+        { ...M, n: 0, hold: 1.5, words: "245 blocks have reduced their slices of ten million floats. Each bar is one block sum, colored by its position in the array." },
         { ...M, n: 1, order: 1, sweep: true, hold: 1.7, words: `With atomic adds, block sums accumulate in completion order. The first run yields ${first}.` },
         { ...M, n: 2, old: 1, order: 2, sweep: true, hold: 1.6, words: "On the next run, blocks finish in a different order, producing a **different floating-point result**." },
         { ...M, n: 200, old: 2, order: 3, hold: 2.5, words: "Across 200 runs we observe **nine distinct results**. The discrete 0.5 spacing isn't accidental—at this magnitude, adjacent 32-bit `float`s are 0.5 apart." },
@@ -643,7 +643,7 @@
       const whole = rows[4][0], first = rows[round][0], half = 2 ** round, right = whole.hash === loop(text);
       if (round === 0) return !near ? "The lanes hold the same characters, but combine at the largest stride first—as in `sum_of_warp`." : text.length < N ? "Each lane pairs its character code with multiplier 31; empty lanes hold the identity element `{0, 1}`." : "Each lane starts with its character code and multiplier 31.";
       if (round === 4) return !right ? `This computes the hash of ${quoted(read(whole))}, not our input—disagreeing with the sequential loop.` : near ? "After four rounds, lane 0 holds the exact polynomial hash of the entire string, matching the sequential loop." : read(whole) === text ? "For this input the character order happens to stay intact, so the hash matches—for most strings it fails." : "The characters were reordered, and the hash matches only by coincidence.";
-      if (near) return round === 1 ? "At distance 1, every even lane combines with its right neighbour. The footer shows the arithmetic for lane 0." : `Now lane 0 combines with lane ${half / 2}, whose substring starts **right where lane 0's ends**. Character order stays intact.`;
+      if (near) return round === 1 ? "At distance 1, every even lane combines with its right neighbor. The footer shows the arithmetic for lane 0." : `Now lane 0 combines with lane ${half / 2}, whose substring starts **right where lane 0's ends**. Character order stays intact.`;
       return !mixed(first) ? `Lane 0 combines with lane ${N / half}. For this short input, character order happens to survive.` : round === 1 ? `Lane 0 combines with non-adjacent lane ${N / half}. Because polynomial hashing isn't commutative, the characters are **already out of order**.` : `Lane 0 combines with lane ${N / half}; the characters remain scrambled.`;
     }
     const mixed = (p) => { const own = p.at.filter((i) => i < text.length); return own.some((i, k) => k && i !== own[k - 1] + 1); };
@@ -718,7 +718,7 @@
       }
       if (ex) return "Each lane subtracts its own initial value, turning the inclusive scan into an **exclusive scan** (with 0 in lane 0).";
       return ["Each lane starts with one value. The stacks below show which inputs contribute to each lane's running sum.",
-        "At distance 1, each lane adds its left neighbour's value. Every sum now spans two elements, except lane 0.",
+        "At distance 1, each lane adds its left neighbor's value. Every sum now spans two elements, except lane 0.",
         "At distance 2, each incoming value already sums two elements, so most lanes now span **four elements**.",
         "At distance 4, sums grow to eight elements. The first four lanes sit idle because their prefix sums are already complete.",
         "Every lane now holds its full prefix sum after **49 additions in 4 rounds**. A sequential loop needs only 15 additions, but takes 15 dependent steps."][r];
@@ -841,7 +841,7 @@
       for (let t = LANES; t < THREADS; t++) T[t] += sums[0];
       snap({ phase: 3, stage: "add", gate: "open", hold: 2, words: `After the barrier, warp 1 adds warp 0's total (${sums[0]}). Every thread now holds the sum of all elements **before its three**.` });
       for (let k = 0; k < PER; k++) { T.forEach((s, t) => { const i = PER * t + k, v = S[i]; S[i] = s; T[t] = s + v; changed.add(i); }); snap({ phase: 4, links: all((t) => PER * t + k), gate: k === 2 ? "wait" : null, hold: k ? 1 : 1.6, words: "Each thread sweeps its three elements in shared memory, replacing each with its exclusive prefix sum." }); }
-      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([t, i]) => { O[i] = T[t] = S[i]; }); snap({ phase: 5, links: all((t) => THREADS * r + t), gate: r ? null : "open", hold: r === 2 ? 2.4 : 1, words: r === 2 ? `Tile complete. Although threads processed contiguous triples, global memory only ever saw coalesced **${LANES}-element** transfers.` : `Warps write results back to global memory in coalesced groups of ${LANES} neighbours.` }); }
+      for (let r = 0; r < PER; r++) { all((t) => THREADS * r + t).forEach(([t, i]) => { O[i] = T[t] = S[i]; }); snap({ phase: 5, links: all((t) => THREADS * r + t), gate: r ? null : "open", hold: r === 2 ? 2.4 : 1, words: r === 2 ? `Tile complete. Although threads processed contiguous triples, global memory only ever saw coalesced **${LANES}-element** transfers.` : `Warps write results back to global memory in coalesced groups of ${LANES} neighbors.` }); }
       return F;
     }
     const films = {
@@ -982,7 +982,7 @@
       const first = Math.min(...R.runs.slice(1).map((r) => r.got)), firstEnd = Math.min(...R.runs.map((r) => r.end));
       if (now < first) return "Eight blocks execute concurrently, each on its own tile, with slightly varying load times.";
       if (chained) return now < firstEnd + 3 ? "In a chained scan, each block stalls until its **immediate predecessor** publishes an inclusive prefix (thick border)." : "Inclusive prefixes propagate strictly sequentially from block to block; as each block finishes, another claims the next tile.";
-      return now < first + 3 ? "Once a block sums its own tile, it publishes that aggregate (thin border) independently of any other block." : now < firstEnd + 3 ? "It then walks backwards through preceding slots, accumulating aggregates until it hits an **inclusive prefix** (thick border) and stops." : "Having found its prefix, the block publishes its own inclusive prefix (thick border), writes its outputs, and a fresh block claims the next tile.";
+      return now < first + 3 ? "Once a block sums its own tile, it publishes that aggregate (thin border) independently of any other block." : now < firstEnd + 3 ? "It then walks backward through preceding slots, accumulating aggregates until it hits an **inclusive prefix** (thick border) and stops." : "Having found its prefix, the block publishes its own inclusive prefix (thick border), writes its outputs, and a fresh block claims the next tile.";
     }
     compute();
     player = film(fig, scenes(), 1000, draw, caption);
@@ -1077,7 +1077,7 @@
         return b ? `Value ${values[over]} is kept. Because ${b === 1 ? "one earlier element is kept" : `${b} earlier elements are kept`}, it writes to output slot ${b}.` : `Value ${values[over]} is the first kept element, landing at output slot 0.`;
       }
       if (v === "three") return [`We want to compact all values strictly below ${limit} while preserving their order.`, "Kernel 1 writes a flag of 1 for every kept element and 0 for the rest.", "Kernel 2 runs an exclusive scan over the flags, telling each kept element **how many kept elements precede it**.", n ? `Those scan values are the scatter destinations for kernel 3. The final scan value plus the last flag gives the total count: **${total}**.` : `No value falls below ${limit}, so kernel 3 writes nothing. The last scan value plus flag gives ${total}.`][step];
-      return ["Here are the same values partitioned into three 8-element tiles, one per block.", "Each block loads its tile and compacts kept elements contiguously at the front of **shared memory**.", "It then publishes its local kept count into its tile's status slot.", "Decoupled look-back tells each block how many elements were kept **in all earlier tiles**—its starting offset in the output.", n ? "Each block flushes its compacted tile to global memory contiguously, minimising memory sectors." : "With this threshold, nothing is copied."][step];
+      return ["Here are the same values partitioned into three 8-element tiles, one per block.", "Each block loads its tile and compacts kept elements contiguously at the front of **shared memory**.", "It then publishes its local kept count into its tile's status slot.", "Decoupled look-back tells each block how many elements were kept **in all earlier tiles**—its starting offset in the output.", n ? "Each block flushes its compacted tile to global memory contiguously, minimizing memory sectors." : "With this threshold, nothing is copied."][step];
     }
     const films = { three: range(4, (step) => ({ view: "three", step, hold: step === 3 ? 2 : 1.2 })), one: range(5, (step) => ({ view: "one", step, hold: step === 4 ? 2 : 1.2 })) };
     player = film(fig, films.three, 2200, draw, words);
@@ -1294,14 +1294,14 @@
         return `Because we start outside any string, only the blue path from state 0 matters—giving the state after every character. ${a.states.some(Boolean) ? `The string lights up${a.escaped != null ? ", **including its escaped quote**" : ""}.` : "No character lies inside a string."}`;
       }
       if (part === "two") {
-        if (sel < d) return `Lane ${sel} has no partner at offset ${sel} \u2212 ${d}, so it keeps its function, which already summarises the entire prefix.`;
+        if (sel < d) return `Lane ${sel} has no partner at offset ${sel} \u2212 ${d}, so it keeps its function, which already summarizes the entire prefix.`;
         if (point) return `Lane ${sel} composes lane ${sel - d}'s function ahead of its own: first ${text1(low(sel - d, q - 1), sel - d)}, then ${text1(low(sel, q - 1), sel)}.`;
-        return q === 1 ? "Each lane composes its left neighbour's transition function ahead of its own. Since the incoming state isn't known yet, we track **all three starting states**." : `At distance ${d}, lane ${sel} composes lane ${sel - d}'s function ahead of its own.`;
+        return q === 1 ? "Each lane composes its left neighbor's transition function ahead of its own. Since the incoming state isn't known yet, we track **all three starting states**." : `At distance ${d}, lane ${sel} composes lane ${sel - d}'s function ahead of its own.`;
       }
       if (!q) return point ? `Character ${quoted(text[sel])} maps outside → ${TO[f[0]]}, inside → ${TO[f[1]]}, and after-backslash → ${TO[f[2]]}.` : `Each character defines a state-transition function mapping all three possible incoming states. The enlarged panel inspects lane ${sel}.`;
       const count = sel - low(sel, q) + 1, whole = low(sel, q) === 0;
-      if (point) return `Lane ${sel}'s composed function now summarises ${text1(low(sel, q), sel)}${whole ? "—the entire prefix" : ""}.`;
-      return q === 1 ? "Eliminating the middle state collapses both transitions into **a single function** equivalent to the two-character pair." : `Composing again collapses the pair into one function. Lane ${sel} now summarises ${count} characters${whole ? "—**the entire prefix**" : ""}.`;
+      if (point) return `Lane ${sel}'s composed function now summarizes ${text1(low(sel, q), sel)}${whole ? "—the entire prefix" : ""}.`;
+      return q === 1 ? "Eliminating the middle state collapses both transitions into **a single function** equivalent to the two-character pair." : `Composing again collapses the pair into one function. Lane ${sel} now summarizes ${count} characters${whole ? "—**the entire prefix**" : ""}.`;
     }
     player = film(fig, scenes(), 1900, draw, words);
     tools(ui).text("Text", { value: text, max: MAX, width: 13, clean: (s) => plain(s).slice(0, MAX) }, (s) => { text = s; over = null; swap(player, scenes()); });

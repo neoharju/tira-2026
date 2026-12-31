@@ -45,7 +45,7 @@ for sell_day in range(n):
         quiet = d < 2 || drop || more ? 0 : quiet + 1;
         const long = d < 2 || drop || more ? 2.8 : quiet > 1 ? 0.8 : 2;
         // Both steps of a day share their text.
-        const cap = d === 0 ? t(`Buying and selling on the same day yields zero profit; day 0 simply initialises \`${NAME}\`.`, `Ostaminen ja myyminen samana päivänä ei tuota mitään. Päivästä 0 saadaan vain ensimmäinen arvo muuttujalle \`${NAME}\`.`)
+        const cap = d === 0 ? t(`Buying and selling on the same day yields zero profit; day 0 simply initializes \`${NAME}\`.`, `Ostaminen ja myyminen samana päivänä ei tuota mitään. Päivästä 0 saadaan vain ensimmäinen arvo muuttujalle \`${NAME}\`.`)
           : drop ? t(`Day ${d} sets a **new running minimum**. Selling today yields nothing, but every later day now measures profit above this lower baseline.`, `Päivänä ${d} hinta on **halvin tähän mennessä**. Myynti tänä päivänä ei tuota mitään, mutta myöhemmät päivät voivat käyttää uutta, halvempaa hintaa.`)
             : more ? t(`Selling on day ${d} captures the height above the minimum line — a **new best profit**.`, `Jos myymme päivänä ${d}, tuotto on viivan yläpuolinen osa pylväästä. Se on **suurin tuotto tähän mennessä**.`)
               : t("Today's price neither lowers the running minimum nor beats `best`, so both variables stay unchanged.", "Hinta ei ole aiempaa halvempi, eikä myynti tuota enempää kuin `best`. Mikään ei muutu.");
@@ -327,7 +327,7 @@ for right in range(n):
       const F = [];
       let left = 0, length = 0, best = 0, walk = null, outs = 0, long = 0;
       const step = (what, right, lines, cap, hold) => F.push({ what, left, right, length, best, walk, outs, lines, cap, hold });
-      step("start", -1, [], t(`Each block represents one trail leg, with width proportional to distance. We want the maximum number of consecutive legs totalling at most ${km(limit)}.`, `Jokainen lohko on yksi polun osuus, ja lohkon leveys kertoo osuuden pituuden. Haluamme kävellä mahdollisimman monta peräkkäistä osuutta, mutta enintään ${km(limit)}.`), 4);
+      step("start", -1, [], t(`Each block represents one trail leg, with width proportional to distance. We want the maximum number of consecutive legs totaling at most ${km(limit)}.`, `Jokainen lohko on yksi polun osuus, ja lohkon leveys kertoo osuuden pituuden. Haluamme kävellä mahdollisimman monta peräkkäistä osuutta, mutta enintään ${km(limit)}.`), 4);
       for (let right = 0; right < n; right++) {
         length += LEGS[right];
         const over = length > limit, take = () => { const more = right - left + 1 > best; if (more) { best = right - left + 1; walk = [left, right]; } return more; };
@@ -345,7 +345,7 @@ for right in range(n):
           step(fits ? "add" : "over", right, fits ? ["while", "out", "best"] : ["while", "out"], left > right ? t("This single leg exceeds the limit by itself, leaving an empty window.", "Jo tämä osuus yksinään on liian pitkä, joten ikkuna on tyhjä.") : cap, long === 1 ? 3 : 1.6);
         }
       }
-      step("end", n - 1, [], best ? t(`The longest valid walk spans **${legs(best)}**. Because neither pointer ever moves backwards, each advances at most ${n} times — O(n) total work.`, `Parhaassa kävelyssä on **${legs(best)}**. Oikea reuna siirtyi ${n} kertaa ja vasen ${plural(outs, "kerran", "kertaa")}. Kumpikaan ei koskaan palaa taaksepäin, joten molemmat siirtyvät enintään ${n} kertaa.`)
+      step("end", n - 1, [], best ? t(`The longest valid walk spans **${legs(best)}**. Because neither pointer ever moves backward, each advances at most ${n} times — O(n) total work.`, `Parhaassa kävelyssä on **${legs(best)}**. Oikea reuna siirtyi ${n} kertaa ja vasen ${plural(outs, "kerran", "kertaa")}. Kumpikaan ei koskaan palaa taaksepäin, joten molemmat siirtyvät enintään ${n} kertaa.`)
         : t("Every single leg exceeds the distance limit, so no non-empty walk fits.", "Jokainen osuus on liian pitkä, joten emme voi kävellä lainkaan."));
       return F;
     }
@@ -543,7 +543,7 @@ for x in numbers:
         return F;
       }
       const m = R.length, all = (m * (m + 1)) / 2, map = table(R.map((q) => q.x));
-      F.push({ i: -1, R, map, lines: [], hold: 4, cap: t(`Each cell represents one of the ${comma(all)} subarrays, coloured by its sum; cells in the same column share the same endpoint.`, `Jokainen ruutu on yksi ${comma(all)} osalistasta, ja väri kertoo sen summan. Samassa sarakkeessa olevat osalistat päättyvät samaan lukuun.`) });
+      F.push({ i: -1, R, map, lines: [], hold: 4, cap: t(`Each cell represents one of the ${comma(all)} subarrays, colored by its sum; cells in the same column share the same endpoint.`, `Jokainen ruutu on yksi ${comma(all)} osalistasta, ja väri kertoo sen summan. Samassa sarakkeessa olevat osalistat päättyvät samaan lukuun.`) });
       const walk = t("Scanning column by column, the loop locates the **maximum** cell in each column, dropping to the single-element diagonal whenever the running sum turns negative.", "Silmukka kulkee sarakkeesta toiseen ja löytää jokaisesta **parhaan** ruudun. Kun summa on tähän mennessä negatiivinen, se siirtyy alas osalistaan, jossa on vain yksi luku.");
       if (view === "map") R.forEach((q, i) => F.push({ i, R, map, lines: q.more ? ["sum", "best"] : ["sum"], hold: i ? 1.3 : 2.6, cap: walk })); else F.push({ i: m - 1, R, map, lines: ["sum", "best"], hold: 8.5, cap: walk, runs: true });
       F.push({ i: m, R, map, lines: [], cap: t(`The brightest cell along the path gives the answer — evaluating only ${m} of the ${comma(all)} subarray sums.`, `Suurin summa on **${num(last.best)}**. Silmukka tarvitsi vain ${m} summaa kaikkiaan ${comma(all)} summasta, yhden jokaisesta sarakkeesta.`) });

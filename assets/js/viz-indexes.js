@@ -338,14 +338,14 @@
       const { bits, answer, right } = result(f), s = f.s;
       const B = `0x${hex(b)}`, lanes = range(16).filter((i) => bits[i]), old = lanes.filter((i) => i >= COUNT), below = KEYS.filter((v) => v < b).length;
       if (s === "keys") return place ? `Where should ${B} be inserted in this node? We need to count how many valid key bytes are strictly less than ${B}.` : `This Node16 holds ${COUNT} children. Its ${COUNT} key bytes are sorted, while the remaining ${16 - COUNT} slots retain stale bytes. We search for ${B}.`;
-      if (s === "signed") return "SSE2 lacks an unsigned byte comparison; it interprets bytes from 0x80 upwards as **negative integers**, ordering them below 0x00–0x7F.";
+      if (s === "signed") return "SSE2 lacks an unsigned byte comparison; it interprets bytes from 0x80 upward as **negative integers**, ordering them below 0x00–0x7F.";
       if (s === "flip") return "XORing with 0x80 **flips the sign bit** of every byte, restoring signed order so that it matches the original unsigned order.";
       if (s === "set") return `One register holds all 16 bytes of the node, while the second broadcasts 16 copies of ${place && flip ? `${B} ^ 0x80` : B}.`;
       if (s === "cmp") return place ? `A single vector comparison yields 0xFF in every lane whose byte is less than \`b\`.${flip ? "" : " Without the sign-bit flip, several lanes are **wrong**."}` : `A single vector comparison yields 0xFF in every lane with matching bytes. ${!lanes.length ? "Here, no lane matches." : lanes.length < 2 ? `Here, only lane ${lanes[0]} matches${old.length ? ", which holds a stale byte rather than a live key" : ""}.` : `Here, lanes ${lanes.slice(0, -1).join(", ")} and ${lanes[lanes.length - 1]} match, even though lane ${old[0]} holds no active key.`}`;
       if (s === "mask") return "`_mm_movemask_epi8` extracts the sign bits of all 16 lanes into a 16-bit integer, placing lane 0 at the least significant bit.";
       if (s === "count") return `Masking with \`(1u << ${COUNT}) - 1\` clears bits beyond the ${COUNT} live keys, preventing stale bytes from causing false matches.`;
       if (!place) return `${answer < 0 ? `The mask is zero, so **${B} is not in the node**.` : `\`std::countr_zero\` counts the trailing zeros before the first 1, telling us that **${B} sits at slot ${answer}**.`} In our benchmark, this search takes 1.45 ns, compared with 17 ns for a scalar loop.`;
-      return answer === right ? `\`std::popcount\` counts the set bits, placing **${B} at slot ${answer}**. In our benchmark, this takes 1.04 ns, compared with 16 ns for a scalar loop.` : `The bit count is ${answer}, yet ${below} keys are less than ${B}. Because signed comparison orders bytes from 0x80 upwards first, **the resulting slot is wrong**.`;
+      return answer === right ? `\`std::popcount\` counts the set bits, placing **${B} at slot ${answer}**. In our benchmark, this takes 1.04 ns, compared with 16 ns for a scalar loop.` : `The bit count is ${answer}, yet ${below} keys are less than ${B}. Because signed comparison orders bytes from 0x80 upward first, **the resulting slot is wrong**.`;
     }
 
     const player = new Player(fig, { frames: steps(), interval: 2400, say, apply(f, i, instant) { draw(f, i, instant && !soft); if (!soft) board.follow(ORDER.indexOf(f.s) > 3 ? X(8) : 0, instant); } });
@@ -477,7 +477,7 @@
     function say(f) {
       const r = f.r, group = f.groups.find((g) => g.e === a >> 3);
       if (f.s === "routes") return "Each bar represents a route covering all addresses with that prefix. A packet is forwarded to the next hop of the **longest matching prefix**.";
-      if (f.s === "open") return f.groups.length < 2 ? `Because \`${r.name}\` is longer than 5 bits, it covers only part of entry ${r.from >> 3}. We therefore allocate a **secondary group** of 8 entries, initialised from the existing hop.` : `The route \`${r.name}\` also requires a secondary group, as it covers only part of entry ${r.from >> 3}.`;
+      if (f.s === "open") return f.groups.length < 2 ? `Because \`${r.name}\` is longer than 5 bits, it covers only part of entry ${r.from >> 3}. We therefore allocate a **secondary group** of 8 entries, initialized from the existing hop.` : `The route \`${r.name}\` also requires a secondary group, as it covers only part of entry ${r.from >> 3}.`;
       if (f.s === "fill" && r.len > 5) return r.n === 1 ? `The route \`${r.name}\` matches a single address and fills one slot in the secondary group.` : `The ${r.n} addresses covered by \`${r.name}\` fill ${r.n} entries in the secondary group with hop ${r.hop}.`;
       if (f.s === "fill" && !r.len) return "We populate the primary table from shortest prefix to longest. Its 32 entries each span 8 addresses and start with hop A from the default route `/0`.";
       if (f.s === "fill") return "More specific routes overwrite entries from shorter enclosing prefixes — exactly what we want, since **the longest prefix wins**.";
@@ -598,7 +598,7 @@
 
     function say(f) {
       const p = plans[+split], waiting = p.free.filter((t) => t < f.t - 0.5).length, large = share > 100 / (2 * T);
-      if (f.s === "input") return `Each dot represents a key coloured by its leading digit, with ${share} % starting with digit 2. Each of the 4 threads receives a quarter of the input.`;
+      if (f.s === "input") return `Each dot represents a key colored by its leading digit, with ${share} % starting with digit 2. Each of the 4 threads receives a quarter of the input.`;
       if (f.s === "group") return "All four threads **partition** the keys by their first digit. In this model, partitioning costs one-tenth of the time a single thread would spend building the whole tree.";
       if (f.s === "split") return "Group 2 holds more than n / (2T) keys (12.5 % of the input), so all four threads **re-partition** it by the second digit into 16 smaller sub-groups.";
       if (f.s === "run") return waiting && !split && large ? `All other groups are complete. ${["", "One thread sits", "Two threads sit", "Three threads sit"][waiting]} **idle**, waiting for the thread building group 2.` : "Whenever a thread finishes, it claims the next available group, sorts it, and constructs its subtree.";
@@ -876,7 +876,7 @@
       });
     }
 
-    const ui = frame(fig, { title: "k-ring neighbourhoods: squares vs hexagons" });
+    const ui = frame(fig, { title: "k-ring neighborhoods: squares vs hexagons" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     let p = [4, -3], held = 0;
@@ -933,10 +933,10 @@
     function say(k) {
       const [s, h] = SHAPES, near = (Math.hypot(Math.ceil(k / 2) + Math.floor(k / 2) / 2, (Math.floor(k / 2) * Math.sqrt(3)) / 2)).toFixed(2).replace(".00", "");
       if (k === 0) return "Both maps display the same city orders on equal-area cells. The highlighted point falls inside one square and one hexagon.";
-      if (k === 1) return "A square has 4 edge neighbours at distance 1 and 4 corner neighbours at distance 1.41. A hexagon has 6 neighbours, **all at uniform distance 1**.";
+      if (k === 1) return "A square has 4 edge neighbors at distance 1 and 4 corner neighbors at distance 1.41. A hexagon has 6 neighbors, **all at uniform distance 1**.";
       if (k === KMAX) return `Each dashed circle matches the total area of its k-ring. Hexagons **approximate a circle far better**, leaving only ${(100 - 100 * h.round[k]).toFixed(0)} % of their area outside compared with ${(100 - 100 * s.round[k]).toFixed(0)} % for squares.`;
-      if (k > 2) return `In a square k-ring, the farthest cell centre is always **1.41×** further than the nearest. In a hexagonal ring, that ratio never exceeds ${(2 / Math.sqrt(3)).toFixed(2)}×.`;
-      return `Within ${k} steps lie ${s.size(k)} squares and ${h.size(k)} hexagons. On the outer ring, centre distances span ${k} to ${(k * Math.SQRT2).toFixed(2)} for squares, versus ${near} to ${k} for hexagons.`;
+      if (k > 2) return `In a square k-ring, the farthest cell center is always **1.41×** farther than the nearest. In a hexagonal ring, that ratio never exceeds ${(2 / Math.sqrt(3)).toFixed(2)}×.`;
+      return `Within ${k} steps lie ${s.size(k)} squares and ${h.size(k)} hexagons. On the outer ring, center distances span ${k} to ${(k * Math.SQRT2).toFixed(2)} for squares, versus ${near} to ${k} for hexagons.`;
     }
 
     const player = new Player(fig, { frames: range(KMAX + 1), interval: 2400, say, apply(k, i, instant) { draw(k, i, instant); board.follow(k % 2 ? W : 0, instant); } });
@@ -1083,7 +1083,7 @@
 
     function say({ s }) {
       if (s === "points") return `All three maps show the same ${comma(N)} points. Since each leaf holds 8 points, bulk-loading quality depends on how we group nearby points.`;
-      if (s === "slices") return "Colour encodes packing order. Sort-Tile-Recursive (STR) sorts points by x and cuts them into 16 vertical **slices** of 128 points; the other two trees use Hilbert order and a random permutation.";
+      if (s === "slices") return "Color encodes packing order. Sort-Tile-Recursive (STR) sorts points by x and cuts them into 16 vertical **slices** of 128 points; the other two trees use Hilbert order and a random permutation.";
       if (s === "order") return "STR then sorts each vertical slice by y. The curve traces the exact sequence in which points are packed into leaves.";
       if (s === "leaves") return `Every 8 consecutive points form a **leaf** bounded by its minimum bounding box. Random order inflates the median leaf area to **${Math.round(TREES[2].median / TREES[0].median)}×** that of STR.`;
       if (s === "nodes") return `Packing the leaf boxes the same way produces ${TREES[0].levels[1].length} nodes at the next level, then ${TREES[0].levels[2].length}, and finally the root.`;
@@ -1103,7 +1103,7 @@
   register("rtree-query", (fig) => {
     const W = 872, H = 424, N = 1536, U = W / 445, MAP = 155 * U, AX = 78, AW = 616, FAR = 726, AY = 402, LEAF = 0;
     const X = (x) => U * (x - 195), Y = (y) => U * (205 - y);
-    const ui = frame(fig, { title: "Range and nearest-neighbour queries in an R-tree" });
+    const ui = frame(fig, { title: "Range and nearest-neighbor queries in an R-tree" });
     const board = new Board(ui, W, H, { min: 780, grow: 1.1 });
     const show = facts(ui.stage);
     const points = country(N, 1, 4, ([x, y]) => x > 197 && x < 638 && y > 52 && y < 203), levels = pack(points, tiles), top = levels.length - 1, NODES = levels.reduce((s, l) => s + l.length, 0);
@@ -1186,7 +1186,7 @@
         list.push({ k: "ax", t: "line", x: AX, y: AY, x2: AX + AW, y2: AY, c: "is-axis" }, { k: "t1", t: "text", x: 0, y: AY - 38, s: "boxes", a: "start", c: "is-strong is-c0" }, { k: "t2", t: "text", x: 0, y: AY - 16, s: "points", a: "start", c: "is-strong" }, { k: "t3", t: "text", x: 0, y: AY + 13, s: "distance", a: "start" });
         const step = [1, 2, 5, 10, 20, 50].find((s) => reach / s <= 8) || 100;
         for (let d = 0; d <= reach; d += step) list.push({ k: `x${d}`, t: "text", x: axis(d), y: AY + 13, s: `${d}${d ? "" : " km"}`, c: "is-tick" });
-        list.push({ k: "bin", t: "area", x: FAR - 6, y: AY - 84, w: W - FAR + 6, h: 90, r: 7, c: "is-c7 is-soft" }, { k: "bint", t: "text", x: (FAR - 6 + W) / 2, y: AY + 13, s: now.out ? `${now.out} further away` : "further away" });
+        list.push({ k: "bin", t: "area", x: FAR - 6, y: AY - 84, w: W - FAR + 6, h: 90, r: 7, c: "is-c7 is-soft" }, { k: "bint", t: "text", x: (FAR - 6 + W) / 2, y: AY + 13, s: now.out ? `${now.out} farther away` : "farther away" });
         for (const t of f.queue) { const [x, y, w] = now.at.get(key(t)), fresh = !before || !before.has(key(t)); list.push(t.l < 0 ? { k: key(t), t: "dot", x, y, r: w / 2, c: "is-c7 is-f", start: here(t).slice(0, 2), delay: hot ? 0 : 0.35, g: 0 } : { k: key(t), t: "cell", x, y, w, h: w, r: 2.5, c: "is-c0 is-f", start: fresh ? here(t) : null, delay: hot ? 0 : 0.35, hop: 0, g: 0 }); }
         list.push({ k: "front", t: "line", x: axis(f.front), y: AY - 86, x2: axis(f.front), y2: AY, c: "is-cur is-bold", g: 0.3 }, { k: "frontt", t: "text", x: axis(f.front) + 7, y: AY - 80, s: i ? `${f.front.toFixed(1)} km` : "", a: "start", c: "is-num is-cur", f: 12.5 });
         if (r > 3) list.push(qx - r > 2 && qx + r < W - 2 && qy - r > 2 && qy + r < MAP - 2 ? { k: "ring", t: "dot", x: qx, y: qy, r, c: "is-cur is-ring", g: 0 } : { k: "hoop", t: "path", d: hoop(qx, qy, r, [1, 1, W - 2, MAP - 1]), c: "is-cur" });
@@ -1216,11 +1216,11 @@
 
     function say(f) {
       if (f.s === "start") return "Best-first k-NN keeps both nodes and points in a priority queue ordered by minimum distance to the query point, starting with just the root.";
-      if (f.s === "answer") return `The ${f.found.length}th point pops at ${f.front.toFixed(1)} km and the search terminates, having visited only **${f.read.length} of ${NODES} nodes** because every remaining bounding box lies further away.`;
+      if (f.s === "answer") return `The ${f.found.length}th point pops at ${f.front.toFixed(1)} km and the search terminates, having visited only **${f.read.length} of ${NODES} nodes** because every remaining bounding box lies farther away.`;
       if (f.early && f.s === "node") return `The closest entry is an internal node${f.front ? "" : " whose bounding box encloses the query point"}. We **expand it** and push its children into the queue with their own minimum distances.`;
       if (f.early && f.s === "leaf") return `This node is a **leaf**, so its ${levels[LEAF][f.take.i].kids.length} child points enter the same priority queue.`;
-      if (f.early) return "The closest entry is now a **point**. Since nothing remaining in the queue can be closer, it is guaranteed to be our nearest neighbour.";
-      if (near) return "We always pop the closest item from the priority queue: internal nodes push their children, whereas a point is immediately **the next nearest neighbour**.";
+      if (f.early) return "The closest entry is now a **point**. Since nothing remaining in the queue can be closer, it is guaranteed to be our nearest neighbor.";
+      if (near) return "We always pop the closest item from the priority queue: internal nodes push their children, whereas a point is immediately **the next nearest neighbor**.";
       if (f.s === "box") return `The query window spans ${wide} × ${Math.round(wide * 0.6)} km. The rows beneath the map show the tree levels, with each node aligned above its leaves.`;
       if (f.s === "level") return f.l === top ? `The query inspects the root and tests all ${f.tested.length} child boxes. ${f.hits === f.tested.length ? "**All of them** intersect the window." : `${f.hits > 1 ? `**${f.hits} of them** intersect` : f.hits ? "**Only one** intersects" : "**None** intersects"} the window; the rest are pruned along with their entire subtrees.`}` : `At the next level, the query tests ${plural(f.tested.length, "box", "boxes")}, and **${f.hits}** ${f.hits === 1 ? "intersects" : "intersect"} the window.`;
       return `At the leaf level, ${f.hits} points fall inside the window. The tree visited **${f.read.length} of ${NODES} nodes** and performed ${f.tests} tests, compared with ${comma(N)} for a linear scan.`;

@@ -156,7 +156,7 @@ for number in numbers:
       step(-1, [], x > 0 ? t(`The curve plots the prefix sums. A sublist has sum ${x} whenever the curve rises by exactly ${x} from start to end.`, `Polun pisteet ovat alkusummia. Osalistan summa on ${x}, jos polku on sen lopussa tasan ${x} korkeammalla kuin alussa.`)
         : x < 0 ? t(`The curve plots the prefix sums. A sublist has sum ${num(x)} whenever the curve drops by exactly ${-x} from start to end.`, `Polun pisteet ovat alkusummia. Osalistan summa on ${num(x)}, jos polku on sen lopussa tasan ${-x} matalammalla kuin alussa.`)
           : t("The curve plots the prefix sums. A sublist has sum 0 whenever the curve returns to its starting height.", "Polun pisteet ovat alkusummia. Osalistan summa on 0, jos polku on sen alussa ja lopussa samalla korkeudella."), 5);
-      step(0, ["zero"], t("The map counts how many times each prefix sum has appeared so far. We initialise it with height 0, where the curve starts.", "Sanakirja laskee, montako kertaa kukin korkeus on tullut vastaan. Alussa siinä on vain polun alkukorkeus 0."), 3.6);
+      step(0, ["zero"], t("The map counts how many times each prefix sum has appeared so far. We initialize it with height 0, where the curve starts.", "Sanakirja laskee, montako kertaa kukin korkeus on tullut vastaan. Alussa siinä on vain polun alkukorkeus 0."), 3.6);
       for (let i = 1; i <= n; i++) {
         const p = H[i], v = p - x, c = map.get(v) || 0, was = result;
         result += c;
@@ -482,10 +482,10 @@ for number in numbers:
     }
     function words(q) {
       const n = comma(COUNT), attack = state.numbers === "attack";
-      if (!attack && state.hash === "itself") return t(`We insert ${n} random keys into a table with ${N} slots. Using the identity hash—just as GCC does for integers—**spreads them evenly**.`, `Lisäämme ${n} satunnaista lukua tauluun, jossa on ${N} kohtaa. Hajautusarvo on luku itse, kuten GCC:ssä, ja luvut **jakautuvat tasaisesti**.`);
+      if (!attack && state.hash === "itself") return t(`We insert ${n} random keys into a table with ${N} slots. Using the identity hash (just as GCC does for integers) **spreads them evenly**.`, `Lisäämme ${n} satunnaista lukua tauluun, jossa on ${N} kohtaa. Hajautusarvo on luku itse, kuten GCC:ssä, ja luvut **jakautuvat tasaisesti**.`);
       if (state.hash === "itself") return t(`An attacker who knows the hash function can supply only multiples of ${N}. Every key lands in **slot 0**, forcing each insertion to scan the entire chain.`, `Hyökkääjä, joka tietää tämän, lähettää vain luvun ${N} kerrannaisia, ja ne kaikki menevät **kohtaan 0**. Jokaista uutta lukua pitää verrata kaikkiin aiempiin.`);
       return attack ? t(`Choosing a and b **at random** restores an even spread across the table. Without knowing a and b, an attacker can't predict which keys will collide.`, `Nyt ohjelma on valinnut luvut a ja b **satunnaisesti**. Samat luvut jakautuvat taas tasaisesti. Hyökkääjä, joka ei tunne lukuja a ja b, ei voi päätellä, mitkä luvut törmäävät.`)
-        : t("On ordinary inputs, randomising a and b changes nothing: the keys remain evenly distributed.", "Tavallisille luvuille satunnaiset a ja b eivät muuta tilannetta. Luvut jakautuvat tasaisesti kuten ennenkin.");
+        : t("On ordinary inputs, randomizing a and b changes nothing: the keys remain evenly distributed.", "Tavallisille luvuille satunnaiset a ja b eivät muuta tilannetta. Luvut jakautuvat tasaisesti kuten ennenkin.");
     }
     const TOUR = [{ numbers: "ordinary", hash: "itself" }, { numbers: "attack", hash: "itself", paper: true }, { numbers: "attack", hash: "random" }];
     player = new V.Player(fig, { frames: TOUR, interval: 7000, apply(f, i, instant) { draw(f, { instant }); } });

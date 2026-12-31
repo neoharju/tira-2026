@@ -9,7 +9,7 @@ hide: true
 
 # Model exam for Part II
 
-Here is a sample exam for Part II. As in Part I, there are five problems: solving the first three is required to pass, while problems 4 and 5 determine grades 4 and 5 (see [Points and exams]({{ '/completion/' | relative_url }}) for details). In Part II, you won't be writing long programs; instead, the problems test how the algorithms operate and why they succeed—or fail.
+Here is a sample exam for Part II. As in Part I, there are five problems. Solving the first three is required to pass, while problems 4 and 5 determine grades 4 and 5 (see [Points and exams]({{ '/completion/' | relative_url }}) for details). In Part II, you will not write long programs; instead, the problems test how the algorithms operate and why they succeed or fail.
 
 Try solving all five problems on paper first, giving yourself two hours, before checking the answers below.
 
@@ -38,7 +38,7 @@ Trace one of the course algorithms on a concrete graph. Required to pass the exa
 
 **Answer**
 
-Kruskal's algorithm inspects the edges in increasing order of weight, adding each edge that connects two separate components. It selects 3–4 (weight 1), 1–2 (weight 2), 0–2 (weight 3), 4–5 (weight 4) and 1–3 (weight 5). All six nodes are now connected, so the remaining edges (0–1, 3–5 and 2–4) would create cycles and are skipped. The total weight is $$1 + 2 + 3 + 4 + 5 = 15$$.
+Kruskal's algorithm inspects the edges in increasing order of weight, adding each edge that connects two separate components. It selects 3–4 (weight 1), 1–2 (weight 2), 0–2 (weight 3), 4–5 (weight 4), and 1–3 (weight 5). All six nodes are now connected, so the remaining edges (0–1, 3–5, and 2–4) would create cycles and are skipped. The total weight is $$1 + 2 + 3 + 4 + 5 = 15$$.
 
 ## Problem 2
 
@@ -48,7 +48,7 @@ Construct a graph satisfying a given structural property. Required to pass the e
 
 **Answer**
 
-One valid graph has the directed edges $$0 \to 1$$, $$1 \to 2$$, $$2 \to 3$$, $$0 \to 4$$ and $$4 \to 3$$. Nodes 0, 1, 2 and 3 must appear in that fixed sequence, whereas node 4 can sit in any of the three positions strictly between 0 and 3. The three topological orders are therefore:
+One valid graph has the directed edges $$0 \to 1$$, $$1 \to 2$$, $$2 \to 3$$, $$0 \to 4$$, and $$4 \to 3$$. Nodes 0, 1, 2, and 3 must appear in that fixed sequence, whereas node 4 can sit in any of the three positions strictly between 0 and 3. The three topological orders are therefore:
 
 * 0, 4, 1, 2, 3
 * 0, 1, 4, 2, 3
@@ -58,15 +58,15 @@ One valid graph has the directed edges $$0 \to 1$$, $$1 \to 2$$, $$2 \to 3$$, $$
 
 Construct a counterexample showing that a greedy heuristic is not optimal. Required to pass the exam.
 
-**Example.** Two workers must complete a set of tasks of known durations in hours. Both start at the same time and execute their assigned tasks sequentially, and we wish to minimise the time at which both workers finish (the makespan). Consider the greedy strategy that processes tasks from longest to shortest, always assigning the next task to whichever worker currently has the lighter total load.
+**Example.** Two workers must complete a set of tasks of known durations in hours. Both start at the same time and execute their assigned tasks sequentially, and we wish to minimize the time at which both workers finish (the makespan). Consider the greedy strategy that processes tasks from longest to shortest, always assigning the next task to whichever worker currently has the lighter total load.
 
-For example, given durations 5, 4 and 3 hours, one worker takes the 5-hour task while the other takes the 4-hour and 3-hour tasks, finishing in 7 hours—which is optimal.
+For example, given durations 5, 4, and 3 hours, one worker takes the 5-hour task while the other takes the 4-hour and 3-hour tasks, finishing in 7 hours, which is optimal.
 
 Construct an input on which this greedy strategy fails to find an optimal schedule. State both the greedy makespan and a better schedule.
 
 **Answer**
 
-Take the five task durations 3, 3, 2, 2 and 2. The greedy rule assigns one 3-hour task to each worker, then one 2-hour task to each (bringing both to 5 hours), and finally gives the remaining 2-hour task to one worker for a makespan of 7 hours. Yet giving both 3-hour tasks to one worker and all three 2-hour tasks to the other balances both workers at 6 hours.
+Take the five task durations 3, 3, 2, 2, and 2. The greedy rule assigns one 3-hour task to each worker, then one 2-hour task to each (bringing both to 5 hours), and finally gives the remaining 2-hour task to one worker for a makespan of 7 hours. Yet giving both 3-hour tasks to one worker and all three 2-hour tasks to the other balances both workers at 6 hours.
 
 ## Problem 4
 
@@ -109,4 +109,4 @@ A theoretical proof question, required only for grade 5.
 
 **Answer**
 
-Suppose for the sake of contradiction that there exists a maximum flow in which this direct edge is not saturated. Then the edge still has positive residual capacity, so we can augment the flow by pushing additional units directly along that single-edge path from source to sink while leaving every other edge unchanged. Flow conservation at all intermediate nodes is unaffected because none of them are touched, so the result is a valid flow of strictly greater value—contradicting maximality. Therefore, the direct edge must be saturated in every maximum flow.
+Suppose for the sake of contradiction that there exists a maximum flow in which this direct edge is not saturated. Then the edge still has positive residual capacity, so we can augment the flow by pushing additional units directly along that single-edge path from source to sink while leaving every other edge unchanged. Flow conservation at all intermediate nodes is unaffected because none of them are touched, so the result is a valid flow of strictly greater value, contradicting maximality. Therefore, the direct edge must be saturated in every maximum flow.

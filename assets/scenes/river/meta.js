@@ -16,8 +16,8 @@
   steps: [
     { say: "Water wants to reach the sea at 4 from lake 0. Each bed's width is its **capacity** (one step per unit), and all start dry.", hold: 6 },
     { say: "We send flow via 1 and 2. Only 4 units fit, bottlenecked by the narrow channel from 2 to the sea, which is now brimming.", hold: 9 },
-    { say: "Next, 3 units head straight from 0 to 2. With no room beyond 2, lake 1 reroutes 3 of its own units via 3 instead — watch the river from 1 to 2 narrow.", hold: 10 },
-    { say: "Seven units reach the sea: that's the **maximum flow**. The green line crosses just two rivers, both full to the brim, proving no more can pass — a **minimum cut**.", hold: 8 },
+    { say: "Next, 3 units head straight from 0 to 2. With no room beyond 2, lake 1 reroutes 3 of its own units via 3 instead; watch the river from 1 to 2 narrow.", hold: 10 },
+    { say: "Seven units reach the sea: that's the **maximum flow**. The green line crosses just two rivers, both full to the brim, proving no more can pass: a **minimum cut**.", hold: 8 },
     { say: "Click any riverbed to widen it. The flow reroutes automatically, and the green cut shifts with it.", hold: 8 },
   ],
 });

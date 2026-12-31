@@ -117,7 +117,7 @@
       play.finish();
       const c = chunks.find((q) => `c${q.k}` === k);
       if (!c || c.s !== "used") return;
-      act("", [() => free(c)], () => (c.s === "cache" ? "This chunk entered the **thread cache**, ready for the next `malloc` of the same size." : moved.back ? `This chunk sat at the **heap end**, returning ${comma(moved.back * B)} bytes to the OS.` : "The thread cache is full, so this chunk entered the **shared bins**, coalescing with any adjacent free neighbours."));
+      act("", [() => free(c)], () => (c.s === "cache" ? "This chunk entered the **thread cache**, ready for the next `malloc` of the same size." : moved.back ? `This chunk sat at the **heap end**, returning ${comma(moved.back * B)} bytes to the OS.` : "The thread cache is full, so this chunk entered the **shared bins**, coalescing with any adjacent free neighbors."));
     });
     reset();
     draw(true);
@@ -203,7 +203,7 @@
     T.button("Discard document", () => { play.finish(); if (state === "empty") { say = "No document exists yet—build one first."; draw(true); return; } throwAway(); });
     fresh();
     range(N).forEach(build); docs = 1; state = "built";
-    say = "The same parsed tree stored twice: via individual heap allocations (left) and in a bump arena (right). Colours show allocation order.";
+    say = "The same parsed tree stored twice: via individual heap allocations (left) and in a bump arena (right). Colors show allocation order.";
     draw(true);
   });
 
@@ -394,7 +394,7 @@
     [0, 1].forEach((t) => { T.button(`${name(t)}: allocate`, () => single(t, allocate)); T.button(`${name(t)}: free`, () => single(t, free)); });
     T.toggle("Magazines", [["two", "two per thread"], ["one", "one per thread"]], "two", (k) => { play.finish(); two = k === "two"; reset(); say = { now: two ? "Each thread now holds two magazines (active plus spare)." : "Each thread now has only a single magazine—try boundary thrashing again." }; draw(false); });
     reset();
-    say = { now: "Each thread caches free blocks in local magazines, acquiring the central lock only on bulk refills or flushes. Block colour indicates which core last touched its cache lines." };
+    say = { now: "Each thread caches free blocks in local magazines, acquiring the central lock only on bulk refills or flushes. Block color indicates which core last touched its cache lines." };
     draw(true);
   });
 
@@ -454,7 +454,7 @@
     const rand = rng(4), PEAK = { 3: 60, 5: 100, 9: 38, 13: 74, 14: 30, 21: 88, 27: 26, 33: 52, 34: 20, 41: 34, 50: 44, 55: 16 };
     const count = range(N, (i) => (PEAK[i] || 0) + Math.round(rand() * 7 * Math.exp(-i / 60)) + 1);
     let lines = [8, 16, 32, 55], best = false, held = null;
-    const ui = frame(fig, { title: "Optimising allocator size classes" });
+    const ui = frame(fig, { title: "Optimizing allocator size classes" });
     const board = new Board(ui, W, H, { min: 740 });
     const X = (i) => X0 + (i + 0.5) * BW, name = (i) => comma((i + 1) * UNIT), up = (i) => lines.find((l) => l >= i);
     const asked = count.reduce((a, c, i) => a + c * (i + 1), 0);
@@ -489,7 +489,7 @@
       ui.setCaption(best ? `These are the **optimal ${lines.length} size classes** for this workload, cutting internal fragmentation to ${(100 * waste).toFixed(1)} %. ${lines.every((l) => PEAK[l]) ? "Every class aligns" : plural(lines.filter((l) => PEAK[l]).length, "class aligns", "classes align")} with a frequency peak, wasting zero bytes on those allocations.` : `Each allocation rounds up to the next blue cutoff on the right; the red shadow shows internal waste—currently **${(100 * waste).toFixed(1)} %** across ${lines.length} size classes. Drag the cutoffs to adjust.`);
     }
     const T = tools(ui);
-    T.button("Optimise classes", () => { lines = dynamic(lines.length); best = true; draw(false); }, "is-primary");
+    T.button("Optimize classes", () => { lines = dynamic(lines.length); best = true; draw(false); }, "is-primary");
     T.button("Add class", () => {
       if (lines.length === 12) return;
       // It goes into the middle of the widest gap.

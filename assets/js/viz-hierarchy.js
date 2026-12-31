@@ -221,7 +221,7 @@
         const X = city ? " x" : `, x = ${name(x)},`, over = q.to.slice(1, -1).map(name);
         const sum = city ? "" : `${q.len[0]} + ${q.len[1]} = ${q.len[0] + q.len[1]}`, by = over.length ? `a witness through ${city ? `${count(over.length)} other ${over.length > 1 ? "nodes" : "node"}` : list(over)}` : "the edge from u to w", takes = jump ? `a shortcut${sum && ` of weight ${sum}`}` : by;
         const next = i > 1 ? `The next valley${X} is bypassed by ${takes}.` : `The next valley${X} sits higher than the previous one, since only higher-ranked nodes can enter the path. It's bypassed by ${takes}.`;
-        const why = i ? next : `At ${valleys > 1 ? "the lowest" : "this"} valley${city ? " x," : X} both neighbours on the path have higher rank, so x was contracted first among the three.`;
+        const why = i ? next : `At ${valleys > 1 ? "the lowest" : "this"} valley${city ? " x," : X} both neighbors on the path have higher rank, so x was contracted first among the three.`;
         const how = i ? next : jump ? `Contracting x inserted a shortcut from u to w${sum && ` of weight ${sum}`}, letting the path bypass x with no added cost.` : `When x was contracted, ${by} proved just as short, so the path can detour along this ${over.length ? "witness" : "edge"} instead of visiting x.`;
         L.push({ ...all, ...win, k: i + 0.35, ms: city ? 1800 : 1000, say: why }, { ...all, ...win, k: i + 0.9999, ms: 1400, say: how });
       }
@@ -383,14 +383,14 @@
         { k: at, ms: 1500, say: "Following the motorway, the upward search from s reaches junction u. Town v lies right below, but an upward search never descends." },
         { k: i + 1, ms: 1500, say: `The search therefore reaches town v via the country road at distance ${dv}, even though the route via u has length ${du} + ${w} = ${du + w}.` },
       ];
-      F.push(on ? { k: i + 2, ms: 1200, say: `With stall-on-demand, we first inspect v's higher neighbours. Since ${du} + ${w} < ${dv}, v's distance is suboptimal, so we stall it and skip relaxing its outgoing edges.` } : { k: n + 1, ms: 1600, say: `Without stalling, the search continues out of v, propagating the same detour to ${list(late)}—all wasted work.` });
+      F.push(on ? { k: i + 2, ms: 1200, say: `With stall-on-demand, we first inspect v's higher neighbors. Since ${du} + ${w} < ${dv}, v's distance is suboptimal, so we stall it and skip relaxing its outgoing edges.` } : { k: n + 1, ms: 1600, say: `Without stalling, the search continues out of v, propagating the same detour to ${list(late)}—all wasted work.` });
       return [c, F];
     }
     function city_() {
       const c = crown(city(), high, s, on, {}), n = c.done.length, long = Math.max(4, Math.min(8, Math.round(n / 10)));
-      const search = on ? "This upward search uses stall-on-demand, checking each node's higher neighbours before relaxing its edges." : "An upward search across the city with no target. Nodes settled via a detour are marked red.";
+      const search = on ? "This upward search uses stall-on-demand, checking each node's higher neighbors before relaxing its edges." : "An upward search across the city with no target. Nodes settled via a detour are marked red.";
       const { stops, wrong } = c;
-      const end = on ? (stops ? `The search stalls at the marked ${stops > 1 ? "nodes" : "node"}: a higher neighbour reveals a shorter route to ${stops > 1 ? "each of them (green edges)" : "it (green edge)"}.` : "From this source, no higher neighbour ever reveals a shorter path.")
+      const end = on ? (stops ? `The search stalls at the marked ${stops > 1 ? "nodes" : "node"}: a higher neighbor reveals a shorter route to ${stops > 1 ? "each of them (green edges)" : "it (green edge)"}.` : "From this source, no higher neighbor ever reveals a shorter path.")
         : wrong ? `${wrong === 1 ? "One" : wrong > n / 2 ? "Most" : "Some"} of the settled nodes ${wrong > 1 ? "were" : "was"} reached via a detour. ${wrong > 1 ? "None of them can" : "It can't"} be the peak of a shortest path from s.` : "From this source, every settled node was reached via a true shortest path.";
       return [c, [...range(long, (i) => ({ k: i ? Math.round((i * n) / long) : 0, ms: 900, say: search })), { k: n + 6, ms: 900, say: `${end} Click any node to move the source.` }]];
     }
@@ -409,14 +409,14 @@
 
   /* ------------------------------------------------------------ ch-cells */
   register("ch-cells", (fig) => {
-    const small = narrow(fig), ui = frame(fig, { title: "Multi-level cell customisation" }), board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), M = city(), { g } = M;
+    const small = narrow(fig), ui = frame(fig, { title: "Multi-level cell customization" }), board = new Board(ui, small ? 430 : 860, small ? 340 : 440), show = facts(ui.stage), M = city(), { g } = M;
     const stage = theatre(fig, board, { label: "City road network partitioned into cells.", heard, picked: (road) => ask({ road }) }), jammed = [];
     const data = { city: M.map, graph: { offset: g.offset, target: g.target, weight: g.weight }, s: 1774, t: 772, jams: jammed, map: { x: 0, y: -10, z: 10, yaw: -0.3, pitch: 0.64, half: 400, far: 1500, tall: 84, thin: { y: 10, z: 0, yaw: -0.12, pitch: 0.92, half: 350, tall: 100 } } };
     const ALL = { cut: 3, w1: 1, w2: 1, w3: 1, web: 1, k: 0, way: 0, road: 0, jam: 0 }, END = { ...ALL, web: 0, way: 1, road: 1 };
     const player = run(fig, ui, stage, show);
     let info = null, was = 0, free = null, jam = null;
     const parts = (i) => [["cells", [4, 16, 64][i]], ["roads cut", comma(info.cut[2 - i])], ["boundary nodes", comma(info.border[2 - i])]], pairs = (i) => [["cells", [64, 16, 4][i]], ["distances", comma(info.pairs[i])]], query = () => [["settled nodes", comma(info.settled)], ["with Dijkstra", comma(info.plain)]], result = () => (small ? query() : [...query(), ["length", comma(info.length)]]);
-    const TWO = "Near s and t, both searches follow individual roads. Further away, they leap across progressively larger cells via boundary nodes.";
+    const TWO = "Near s and t, both searches follow individual roads. Farther away, they leap across progressively larger cells via boundary nodes.";
     const seek = () => { const n = info.settled; return [
       { ...ALL, web: 0.12, k: Math.round(n * 0.45), ms: 1700, say: TWO, facts: query() }, { ...ALL, web: 0.12, k: n + 6, ms: 1500, say: TWO, facts: query() },
       { ...ALL, web: 0.05, k: n + 6, way: 1, ms: 1700, say: info.over.length > 1 ? `The shortest path leaps across cells at levels ${list(info.over)} in turn.` : info.over.length ? `The shortest path leaps across a single level-${info.over[0]} cell.` : "The shortest path stays on local roads without leaping over any cell.", facts: query() },
@@ -426,17 +426,17 @@
       { ...ALL, cut: 0.5, w1: 0, w2: 0, w3: 0, ms: 1500, say: "The first cut follows the river, since only a handful of bridges cross it.", facts: [["cells", 2], ["roads cut", info.first]] },
       { ...ALL, cut: 1, w1: 0, w2: 0, w3: 0, ms: 1500, say: "Bisecting each half yields four level-3 cells bounded by walls. The endpoints of every cut road become boundary nodes (shown as towers).", facts: parts(0) },
       { ...ALL, cut: 2, w1: 0, w2: 0, w3: 0, ms: 1500, say: "Each level-3 cell is subdivided into four level-2 cells with lower walls.", facts: parts(1) },
-      { ...ALL, w1: 0, w2: 0, w3: 0, ms: 1500, say: "A final subdivision produces the small level-1 cells. Crucially, travel times haven't entered the picture yet.", facts: parts(2) },
-      { ...ALL, w2: 0, w3: 0, ms: 1500, say: "Travel times are needed only during customisation. Within each level-1 cell, we compute all-pairs boundary distances (turquoise) in parallel.", facts: pairs(0) },
+      { ...ALL, w1: 0, w2: 0, w3: 0, ms: 1500, say: "A final subdivision produces the small level-1 cells. Travel times have not entered the calculation yet.", facts: parts(2) },
+      { ...ALL, w2: 0, w3: 0, ms: 1500, say: "Travel times are needed only during customization. Within each level-1 cell, we compute all-pairs boundary distances (turquoise) in parallel.", facts: pairs(0) },
       { ...ALL, w3: 0, ms: 1500, say: "Level-2 boundary distances are then built directly from the level-1 cells nested inside them.", facts: pairs(1) },
       { ...ALL, ms: 1500, say: "Likewise, level-3 distances are assembled from the level-2 results.", facts: pairs(2) },
       ...seek(),
       { ...END, ms: 2200, say: "Unpacking each cell leap back into underlying roads yields a path of the exact same length as Dijkstra's algorithm. Click any road to introduce a traffic jam.", facts: result() },
     ];
     // After a traffic jam: the cells that contain the road, and the query with the new distances.
-    const LIES = ["it bridges two level-3 cells, no cell contains it and nothing needs to be recustomised.", "it lies inside one level-3 cell while bridging two smaller ones, only that single cell needs to be recustomised.", "it lies inside one level-3 cell and one level-2 cell, only those two cells need to be recustomised.", "it lies inside one cell at each level, only those three cells need to be recustomised."];
+    const LIES = ["it bridges two level-3 cells, no cell contains it and nothing needs to be recustomized.", "it lies inside one level-3 cell while bridging two smaller ones, only that single cell needs to be recustomized.", "it lies inside one level-3 cell and one level-2 cell, only those two cells need to be recustomized.", "it lies inside one cell at each level, only those three cells need to be recustomized."];
     const again = () => { const n = info.again.length; return [
-      { ...ALL, web: 0.12, jam: 1, ms: 1500, say: `${info.asked > 0 ? `The ${info.jams.length > 1 ? "new " : ""}traffic jam slows this road down tenfold.` : "This road is clear again."} Since ${LIES[n]} The partition itself stays untouched.`, facts: [["cells", 84], ["recustomised", n]] },
+      { ...ALL, web: 0.12, jam: 1, ms: 1500, say: `${info.asked > 0 ? `The ${info.jams.length > 1 ? "new " : ""}traffic jam slows this road down tenfold.` : "This road is clear again."} Since ${LIES[n]} The partition itself stays untouched.`, facts: [["cells", 84], ["recustomized", n]] },
       ...seek(),
       { ...END, ms: 2200, say: `The shortest path ${info.length === was ? `still takes ${comma(was)}` : `now takes ${comma(info.length)} instead of ${comma(was)}`}, matching Dijkstra's algorithm.`, facts: result() },
     ]; };
@@ -485,7 +485,7 @@
         { ...all, at: 1.04, ms: 1800, say: `Phase one runs a standard upward search from s, settling only ${comma(P.up.length)} nodes.`, facts: line(0) },
         ...[1, 4, 10, 30, 100, 300, 1000].map((k) => ({ ...all, at: at(k), ms: 1300, say: SINKS, facts: line(k) })),
         { ...all, at: 0, ms: 1700, say: "By the end of the sweep, every downward arc has been relaxed exactly once—with no priority queue needed.", facts: line(N) },
-        { ...all, at: -0.02, flat: 1, ms: 2400, say: "Colours run from blue (short travel times) to yellow (long ones). Use the slider to inspect the reachable region within a given budget, or click any node to move the source.", facts: line(N) },
+        { ...all, at: -0.02, flat: 1, ms: 2400, say: "Colors run from blue (short travel times) to yellow (long ones). Use the slider to inspect the reachable region within a given budget, or click any node to move the source.", facts: line(N) },
       ];
       player.show(F);
     }

@@ -33,7 +33,7 @@
     const NEAR = [{ p: "all", hold: 1.6 }, { p: "edges", hold: 2.4 }, { p: "node", v: 0, hold: 2.6 }, { p: "sum" }], WAYS = PATHS.map((path) => ({ p: "path", path, hold: 1.1 + 0.32 * path.length }));
     const ui = frame(fig, {
       title: t("Nodes, edges and paths", "Miten solmut liittyvät toisiinsa?"),
-      tabs: [["near", t("Neighbours", "Naapurit")], ["paths", t("Paths from 0 to 4", "Polut 1 → 5")]], tab: "near",
+      tabs: [["near", t("Neighbors", "Naapurit")], ["paths", t("Paths from 0 to 4", "Polut 1 → 5")]], tab: "near",
       onTab(key) { tab = key; player.touched = true; player.setFrames(key === "near" ? NEAR.slice(2) : WAYS); if (reduced.matches) player.go(0, true); else player.play(); },
     });
     const board = new Board(ui, 640, 344, { min: 470 });
@@ -64,7 +64,7 @@
         label(t("edges", "kaaret"), 106);
         EDGES.forEach(([a, b], i) => { const [x, y] = G.line(a, b).mid; L.push({ k: `re${i}`, t: "cell", x: 146 + 67 * i, y: Y, w: 58, h: 36, r: 9, s: `${name(a)}–${name(b)}`, f: 16, c: f.p === "edges" ? "is-cur" : "", start: [x, y], time: 0.5, ease: "io", delay: instant ? 0 : 0.14 * i, g: 0.05, z: 0.3 }); });
       } else if (v >= 0) {
-        label(t(`neighbours of ${name(v)}`, `solmun ${name(v)} naapurit`), 262);
+        label(t(`neighbors of ${name(v)}`, `solmun ${name(v)} naapurit`), 262);
         G.next[v].forEach((u, i) => L.push({ k: `rv${v}-${u}`, t: "cell", x: 302 + 54 * i, y: Y, w: 44, h: 38, r: 9, s: String(name(u)), f: 18, c: "is-cur", start: G.at[u], time: 0.5, ease: "io", hop: 10, delay: instant ? 0 : 0.16 * i + 0.2, g: 0.05, z: 0.4 }));
       } else if (sum) {
         label(t("sum of degrees", "asteiden summa"), 212);
@@ -93,10 +93,10 @@
       if (f.p === "sum") return t(`Every edge has two endpoints. Summing the degrees of all nodes therefore counts each edge **twice**: 2 · ${M} = ${2 * M}.`, `Jokaisella kaarella on kaksi päätä. Kun solmujen asteet lasketaan yhteen, jokainen kaari tulee mukaan **kahdesti**, joten summa on 2 · ${M} = ${2 * M}.`);
       if (v >= 0) {
         const near = list(sorted(G.next[v]).map(name));
-        return t(`Node ${name(v)} has neighbours ${near}, giving it **degree** ${degree(v)}.`, `Solmun ${name(v)} naapurit ovat solmut ${near}, joten sen **aste** on ${degree(v)}.`) + (f.own ? "" : t(" Point at any other node to inspect it.", " Voit osoittaa myös muita solmuja."));
+        return t(`Node ${name(v)} has neighbors ${near}, giving it **degree** ${degree(v)}.`, `Solmun ${name(v)} naapurit ovat solmut ${near}, joten sen **aste** on ${degree(v)}.`) + (f.own ? "" : t(" Point at any other node to inspect it.", " Voit osoittaa myös muita solmuja."));
       }
       const long = path.length - 1;
-      if (f.own) return long ? t(`This path has ${plural(long, "edge")}. Click a neighbour of node ${name(path[long])} to extend it.`, `Tällä polulla on ${plural(long, "kaari", "kaarta")}. Polku jatkuu, kun klikkaat solmun ${name(path[long])} naapuria.`) : t(`The path begins at node ${name(path[0])}. Click one of its neighbours to continue.`, `Polku alkaa solmusta ${name(path[0])}. Klikkaa seuraavaksi jotain sen naapuria.`);
+      if (f.own) return long ? t(`This path has ${plural(long, "edge")}. Click a neighbor of node ${name(path[long])} to extend it.`, `Tällä polulla on ${plural(long, "kaari", "kaarta")}. Polku jatkuu, kun klikkaat solmun ${name(path[long])} naapuria.`) : t(`The path begins at node ${name(path[0])}. Click one of its neighbors to continue.`, `Polku alkaa solmusta ${name(path[0])}. Klikkaa seuraavaksi jotain sen naapuria.`);
       return t(`This path runs from node 0 to node 4 across ${plural(long, "edge")}.`, `Tämä polku solmusta 1 solmuun 5 kulkee ${long} kaarta pitkin.`) + (path === PATHS[0] ? t(" Click nodes to trace a path of your own.", " Voit myös tehdä oman polun klikkaamalla solmuja.") : "");
     }
     player = film(fig, NEAR, 1000, (f, instant) => { own = null; draw(f, instant); }, say);
@@ -140,7 +140,7 @@
     }
     const say = (f) => (f.found.length === N
         ? t("Every pair of nodes is connected by a path, so the graph has just **one component**: {0, 1, 2, 3, 4}.", "Minkä tahansa kahden solmun välillä on polku, joten verkossa on vain **yksi komponentti** {1, 2, 3, 4, 5}.")
-        : t(`Starting at node ${name(f.start)}, reachability spreads to its neighbours and onwards.`, `Solmusta ${name(f.start)} siirrytään sen naapureihin ja niistä edelleen niiden naapureihin.`));
+        : t(`Starting at node ${name(f.start)}, reachability spreads to its neighbors and onward.`, `Solmusta ${name(f.start)} siirrytään sen naapureihin ja niistä edelleen niiden naapureihin.`));
     player = film(fig, run(0), 900, draw, say);
     board.pick((key) => { const F = run(+key.slice(1)); player.touched = true; player.setFrames(F); if (reduced.matches) player.go(F.length - 1, true); else player.play(); });
     if (reduced.matches) player.go(player.frames.length - 1, true); else player.playWhenVisible();
@@ -274,11 +274,11 @@ def visit(self, node):
       const a = name(f.node), b = name(f.from);
       if (f.p === "end") return t(`The search returns to the start after visiting every node. The ${f.tree.length} discovery edges form a **spanning tree**. Click any node to restart from there.`, `Haku on palannut alkuun ja löytänyt kaikki solmut. Ne ${f.tree.length} kaarta, jotka johtivat uuteen solmuun, muodostavat **puun**. Voit aloittaa haun toisesta solmusta klikkaamalla sitä.`);
       if (!f.first) return f.up
-        ? t("On the way back up, each call resumes with its remaining neighbours and returns once none are left.", "Paluumatkalla jokainen kutsu käy läpi vielä jäljellä olevat naapurit. Kun niitä ei enää ole, kutsu päättyy.")
-        : t("The search keeps diving into unvisited neighbours whenever one exists, stacking waiting calls behind it.", "Haku siirtyy uuteen solmuun aina, kun sellainen löytyy, ja odottamaan jää yhä enemmän kutsuja.");
+        ? t("On the way back up, each call resumes with its remaining neighbors and returns once none are left.", "Paluumatkalla jokainen kutsu käy läpi vielä jäljellä olevat naapurit. Kun niitä ei enää ole, kutsu päättyy.")
+        : t("The search keeps diving into unvisited neighbors whenever one exists, stacking waiting calls behind it.", "Haku siirtyy uuteen solmuun aina, kun sellainen löytyy, ja odottamaan jää yhä enemmän kutsuja.");
       if (f.p === "old") return t(`Node ${a} is already visited, so this call returns immediately.`, `Solmussa ${a} on jo käyty, joten tämä kutsu päättyy heti.`);
-      if (f.p === "back") return t(`Node ${a} has no unvisited neighbours left. Its call returns, **backtracking** to node ${b}.`, `Solmulla ${a} ei ole enää uusia naapureita. Sen kutsu päättyy, ja haku **palaa** solmuun ${b}.`);
-      if (f.from == null) return t(`\`visit(${a})\` marks node ${a} as visited and begins iterating over its neighbours.`, `Kutsu \`visit(${a})\` merkitsee solmun ${a} vierailluksi. Sitten se käy läpi solmun naapurit ensimmäisestä viimeiseen.`);
+      if (f.p === "back") return t(`Node ${a} has no unvisited neighbors left. Its call returns, **backtracking** to node ${b}.`, `Solmulla ${a} ei ole enää uusia naapureita. Sen kutsu päättyy, ja haku **palaa** solmuun ${b}.`);
+      if (f.from == null) return t(`\`visit(${a})\` marks node ${a} as visited and begins iterating over its neighbors.`, `Kutsu \`visit(${a})\` merkitsee solmun ${a} vierailluksi. Sitten se käy läpi solmun naapurit ensimmäisestä viimeiseen.`);
       return t(`Node ${a} is unvisited, so the search recurses into it while \`visit(${b})\` waits on the stack.`, `Solmu ${a} on uusi, joten haku jatkuu siitä. Kutsu \`visit(${b})\` jää odottamaan.`);
     }
     const player = film(fig, search(0), 850, draw, say);
@@ -294,7 +294,7 @@ def visit(self, node):
     const small = narrow(fig), W = small ? 440 : 740, H = small ? 420 : 412, R = small ? 20 : 23, Y = small ? 316 : 322, CW = small ? 44 : 64;
     const AT = small ? [[42, 95], [115, 45], [61, 191], [250, 35], [348, 74], [199, 228], [334, 209], [397, 145]] : [[66, 105], [181, 51], [135, 186], [408, 41], [576, 88], [295, 234], [539, 225], [672, 170]];
     const N = AT.length, KIND = [0, 1, 2, 3, 6, 5, 7], kind = (c) => KIND[c % KIND.length], fi = V.lang === "fi";
-    const ui = frame(fig, { title: t("Labelling connected components", "Mitkä solmut kuuluvat yhteen?") });
+    const ui = frame(fig, { title: t("Labeling connected components", "Mitkä solmut kuuluvat yhteen?") });
     const board = new Board(ui, W, H, { min: small ? 0 : 560 }), pool = new Pool(board, KIND.map((c) => `var(--vz-c${c})`), { width: small ? 50 : 74 }), show = facts(ui.stage);
     let edges = [[0, 1], [0, 2], [1, 2], [3, 4], [3, 5], [4, 6], [5, 6]], G = null, chosen = -1, again = false, player = null;
 
@@ -475,16 +475,16 @@ def search(self, start_node):
     function say(f) {
       const queue = f.kind === "queue", v = name(f.node), near = (f.near || []).map(name), one = near.length === 1;
       if (f.p === "start") return queue ? t("We enqueue the start node and mark it visited.", "Alkusolmu laitetaan jonoon ja merkitään vierailluksi.") : "We push the start node onto the stack and mark it visited.";
-      if (f.p === "end") return queue ? t("The queue records the exact visit order, placing the start's immediate neighbours first. Click any node to restart from there.", "Jonossa solmut ovat siinä järjestyksessä, jossa haku kävi niissä. Ensin tulevat alkusolmun naapurit. Voit aloittaa haun toisesta solmusta klikkaamalla sitä.") : "Always expanding the newest node drives the search away from the start, leaving some of the start's own neighbours until last.";
-      if (f.rest) return queue ? t("No remaining node has unvisited neighbours, and no node is enqueued twice.", "Muilla solmuilla ei ole uusia naapureita, eikä mitään solmua lisätä jonoon kahdesti.") : "No remaining node has unvisited neighbours, so nothing else is pushed.";
+      if (f.p === "end") return queue ? t("The queue records the exact visit order, placing the start's immediate neighbors first. Click any node to restart from there.", "Jonossa solmut ovat siinä järjestyksessä, jossa haku kävi niissä. Ensin tulevat alkusolmun naapurit. Voit aloittaa haun toisesta solmusta klikkaamalla sitä.") : "Always expanding the newest node drives the search away from the start, leaving some of the start's own neighbors until last.";
+      if (f.rest) return queue ? t("No remaining node has unvisited neighbors, and no node is enqueued twice.", "Muilla solmuilla ei ole uusia naapureita, eikä mitään solmua lisätä jonoon kahdesti.") : "No remaining node has unvisited neighbors, so nothing else is pushed.";
       if (!f.done.length && f.p === "take") return queue ? t(`The search always expands the **oldest** discovered node—initially node ${v}.`, `Haku jatkuu aina siitä solmusta, joka löytyi **ensin**. Alussa se on solmu ${v}.`) : `The search always expands the **newest** discovered node—initially node ${v}.`;
-      if (!near.length) return queue ? t(`Next from the queue is node ${v}, which has no unvisited neighbours.`, `Jonon seuraava solmu on ${v}. Sillä ei ole uusia naapureita.`) : `Popping node ${v} from the stack reveals no unvisited neighbours.`;
+      if (!near.length) return queue ? t(`Next from the queue is node ${v}, which has no unvisited neighbors.`, `Jonon seuraava solmu on ${v}. Sillä ei ole uusia naapureita.`) : `Popping node ${v} from the stack reveals no unvisited neighbors.`;
       if (!f.done.length) return queue
-        ? t(`${one ? `Node ${near[0]} is an unvisited neighbour of node ${v} and joins` : `Nodes ${list(near)} are unvisited neighbours of node ${v} and join`} the **back** of the queue.`, `${one ? `Solmu ${near[0]} on solmun ${v} uusi naapuri, joten se lisätään` : `Solmut ${list(near)} ovat solmun ${v} uusia naapureita, joten ne lisätään`} jonon **loppuun**.`)
-        : `${one ? `Node ${near[0]} is an unvisited neighbour of node ${v} and goes` : `Nodes ${list(near)} are unvisited neighbours of node ${v} and go`} onto the **top** of the stack.`;
+        ? t(`${one ? `Node ${near[0]} is an unvisited neighbor of node ${v} and joins` : `Nodes ${list(near)} are unvisited neighbors of node ${v} and join`} the **back** of the queue.`, `${one ? `Solmu ${near[0]} on solmun ${v} uusi naapuri, joten se lisätään` : `Solmut ${list(near)} ovat solmun ${v} uusia naapureita, joten ne lisätään`} jonon **loppuun**.`)
+        : `${one ? `Node ${near[0]} is an unvisited neighbor of node ${v} and goes` : `Nodes ${list(near)} are unvisited neighbors of node ${v} and go`} onto the **top** of the stack.`;
       return queue
-        ? t(`Next from the queue is node ${v}; its unvisited ${one ? "neighbour" : "neighbours"} ${list(near)} ${one ? "joins" : "join"} the back.`, `Jonon seuraava solmu on ${v}. ${one ? `Sen uusi naapuri ${near[0]} lisätään` : `Sen uudet naapurit ${list(near)} lisätään`} loppuun.`)
-        : `Popping node ${v}; its unvisited ${one ? "neighbour" : "neighbours"} ${list(near)} ${one ? "goes" : "go"} onto the top of the stack.`;
+        ? t(`Next from the queue is node ${v}; its unvisited ${one ? "neighbor" : "neighbors"} ${list(near)} ${one ? "joins" : "join"} the back.`, `Jonon seuraava solmu on ${v}. ${one ? `Sen uusi naapuri ${near[0]} lisätään` : `Sen uudet naapurit ${list(near)} lisätään`} loppuun.`)
+        : `Popping node ${v}; its unvisited ${one ? "neighbor" : "neighbors"} ${list(near)} ${one ? "goes" : "go"} onto the top of the stack.`;
     }
     const player = film(fig, search(0, kind), 900, draw, say);
     const again = (start) => { player.touched = true; player.setFrames(search(start, kind)); if (reduced.matches) player.go(player.frames.length - 1, true); else player.play(); };
@@ -598,7 +598,7 @@ def search(self, start_node):
         const d = distance[f.node], near = list(f.fresh.map(name)), one = f.fresh.length === 1;
         return t(`From node ${v}, we discover ${one ? "node" : "nodes"} ${near} at distance ${d} + 1 = ${d + 1}, recording a **parent arrow** back to node ${v}.`, `Solmusta ${v} löyty${one ? "y solmu" : "vät solmut"} ${near}, joten ${one ? "sen" : "niiden"} etäisyys on ${d} + 1 = ${d + 1}. ${one ? "Siitä" : "Jokaisesta"} jää **nuoli** takaisin solmuun ${v}.`);
       }
-      if (f.p === "all") return t("No remaining node has unvisited neighbours, so every distance is final.", "Muilla solmuilla ei ole uusia naapureita, joten kaikki etäisyydet ovat valmiina.");
+      if (f.p === "all") return t("No remaining node has unvisited neighbors, so every distance is final.", "Muilla solmuilla ei ole uusia naapureita, joten kaikki etäisyydet ovat valmiina.");
       if (f.p === "back") return end ? t(`To reconstruct the path, we follow the parent arrows from node ${e} back to the start.`, `Nyt kuljetaan solmusta ${e} nuolia pitkin takaisin, kunnes ollaan alussa.`) : t("The start and destination coincide, so the path has length 0.", "Alku on samalla polun loppu, joten nuolia ei tarvitse seurata.");
       // Is there another path that is just as short?
       const other = G.next[end].find((u) => u !== previous[end] && distance[u] + 1 === distance[end]);
@@ -652,7 +652,7 @@ def search(self, start_node):
       ui.setCaption(sayMany(f));
     }
     const long = () => wayBack(D.previous, to).length - 1;
-    const sayMany = (f) => (f.p === "wave" ? t("BFS visits nodes in order of increasing distance, expanding like a **wavefront** coloured by distance.", "Haku käy solmut läpi etäisyyden mukaisessa järjestyksessä, joten se leviää alusta kuin **aalto**. Kullakin etäisyydellä on oma värinsä.")
+    const sayMany = (f) => (f.p === "wave" ? t("BFS visits nodes in order of increasing distance, expanding like a **wavefront** colored by distance.", "Haku käy solmut läpi etäisyyden mukaisessa järjestyksessä, joten se leviää alusta kuin **aalto**. Kullakin etäisyydellä on oma värinsä.")
         : f.p === "trace" ? t("Every node still stores its parent arrow; we follow them from the destination back to the start.", "Jokaisella solmulla on yhä nuolensa. Lopusta kuljetaan nuolia pitkin takaisin alkuun.")
           : t(`This shortest path uses ${plural(long(), "edge")}. Point at any node to change the destination, or drag the start.`, `Tämä on lyhin polku, ja siinä on ${plural(long(), "kaari", "kaarta")}. Voit osoittaa toista solmua tai raahata alun muualle.`));
 
@@ -935,10 +935,10 @@ for y, x in queue:
       if (f.p === "way") return !deep ? t(`The shortest path takes **${plural(n, "step")}**. ${more}`, `Lyhin reitti on **${plural(n, "askel", "askelta")}**. ${more}`)
         : n > best ? t(`Depth-first search found a path of ${plural(n, "step")}, whereas the **shortest** takes only ${best}. ${more}`, `Syvyyshaku löysi reitin, jossa on ${plural(n, "askel", "askelta")}, mutta **lyhimmässä** on vain ${best}. ${more}`)
           : t(`Here depth-first search happened to find a path of ${plural(n, "step")}, with no shorter route available. ${more}`, `Tässä syvyyshaku löysi reitin, jossa on ${plural(n, "askel", "askelta")}, eikä lyhyempää ole. ${more}`);
-      if (tab === "many") return deep ? t("Depth-first search follows a single corridor until it hits a dead end; colour encodes discovery depth.", "Syvyyshaku seuraa yhtä käytävää niin kauan kuin se pääsee eteenpäin. Ruudun väri kertoo, kuinka pitkää reittiä haku tuli.") : t("Breadth-first search expands down every corridor simultaneously; colour encodes distance from the start.", "Leveyshaku etenee kaikissa käytävissä samaan aikaan. Ruudun väri kertoo sen etäisyyden alusta.");
-      if (f.p === "flow") return t("Breadth-first search radiates outwards in all directions; each cell shows its **distance** from the start.", "Leveyshaku etenee alusta kaikkiin suuntiin. Ruudussa oleva luku on sen **etäisyys** alusta.");
+      if (tab === "many") return deep ? t("Depth-first search follows a single corridor until it hits a dead end; color encodes discovery depth.", "Syvyyshaku seuraa yhtä käytävää niin kauan kuin se pääsee eteenpäin. Ruudun väri kertoo, kuinka pitkää reittiä haku tuli.") : t("Breadth-first search expands down every corridor simultaneously; color encodes distance from the start.", "Leveyshaku etenee kaikissa käytävissä samaan aikaan. Ruudun väri kertoo sen etäisyyden alusta.");
+      if (f.p === "flow") return t("Breadth-first search radiates outward in all directions; each cell shows its **distance** from the start.", "Leveyshaku etenee alusta kaikkiin suuntiin. Ruudussa oleva luku on sen **etäisyys** alusta.");
       if (f.p === "mark" && !f.later) return t("Depth-first search advances to the next open cell as far as it can; numbers show discovery order.", "Syvyyshaku jatkaa seuraavaan vapaaseen ruutuun niin kauan kuin se pääsee. Luvut kertovat järjestyksen.");
-      return f.p === "back" && f.k === S.order.length ? t("No unvisited cells remain; the call stack unwinds **back** to the start.", "Uusia ruutuja ei enää ole, joten kaikki kutsut päättyvät ja haku **palaa** alkuun.") : t("At a dead end, the search **backtracks** to the last cell with an unexplored neighbour.", "Umpikujasta haku **palaa** viimeiseen ruutuun, jolla on vielä uusi naapuri, ja jatkuu siitä.");
+      return f.p === "back" && f.k === S.order.length ? t("No unvisited cells remain; the call stack unwinds **back** to the start.", "Uusia ruutuja ei enää ole, joten kaikki kutsut päättyvät ja haku **palaa** alkuun.") : t("At a dead end, the search **backtracks** to the last cell with an unexplored neighbor.", "Umpikujasta haku **palaa** viimeiseen ruutuun, jolla on vielä uusi naapuri, ja jatkuu siitä.");
     }
 
     /* ------------------------------ changes */
@@ -1215,7 +1215,7 @@ for y, x in queue:
     let edges = EDGES.map((e) => [...e]), sel = 3, query = "neighbours", edgePair = [0, 3], first = -1;
     const ui = frame(fig, {
       title: t("Adjacency list vs adjacency matrix", "Vieruslista vai vierusmatriisi?"),
-      tabs: [["neighbours", t("Find neighbours", "Etsi naapurit")], ["check", t("Check one edge", "Tarkista yksi kaari")]],
+      tabs: [["neighbours", t("Find neighbors", "Etsi naapurit")], ["check", t("Check one edge", "Tarkista yksi kaari")]],
       tab: query,
       onTab(k) { query = k; first = -1; render(false); },
     });
@@ -1289,8 +1289,8 @@ for y, x in queue:
         [t("matrix steps", "matriisi-askelia"), checkMode ? 1 : N, checkMode ? "is-ok" : ""],
       ]);
       ui.setCaption(checkMode
-        ? t(`Checking edge (${name(qa)}, ${name(qb)}): the matrix answers in **one O(1) lookup**, whereas the adjacency list must scan ${name(qa)}'s neighbours. Click any matrix cell to toggle its edge.`, `Kaaren (${name(qa)}, ${name(qb)}) tarkistus: matriisista katsotaan **1 solu** ajassa O(1), listasta ${adj[qa].length} alkiota.`)
-        : t(`Listing node **${name(sel)}**'s neighbours visits only its adjacency list, whereas the matrix must scan all **${N} columns** of its row. Click another node, or click a matrix cell to toggle an edge.`, `Solmun **${name(sel)}** naapurit: vieruslista käy läpi vain **${adj[sel].length} naapuria**, kun taas matriisissa käydään läpi koko ${N}-alkioinen rivi.`));
+        ? t(`Checking edge (${name(qa)}, ${name(qb)}): the matrix answers in **one O(1) lookup**, whereas the adjacency list must scan ${name(qa)}'s neighbors. Click any matrix cell to toggle its edge.`, `Kaaren (${name(qa)}, ${name(qb)}) tarkistus: matriisista katsotaan **1 solu** ajassa O(1), listasta ${adj[qa].length} alkiota.`)
+        : t(`Listing node **${name(sel)}**'s neighbors visits only its adjacency list, whereas the matrix must scan all **${N} columns** of its row. Click another node, or click a matrix cell to toggle an edge.`, `Solmun **${name(sel)}** naapurit: vieruslista käy läpi vain **${adj[sel].length} naapuria**, kun taas matriisissa käydään läpi koko ${N}-alkioinen rivi.`));
     }
 
     board.pick((key) => {

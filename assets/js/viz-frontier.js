@@ -150,7 +150,7 @@
     function drawNodes(f, L, put) {
       const { s } = f, X = (i) => A.x + A.p * (i + 0.5), Y = (v) => A.y + A.step * v + A.step / 2, foot = A.y + A.step * N;
       put("head", A.at - (small ? 24 : 42), 16, small ? "threads" : "one thread per node", { c: "is-strong" });
-      put("head2", small ? A.x + 30 : A.x + 110, 16, "adjacency list (neighbours)", { c: "is-strong" });
+      put("head2", small ? A.x + 30 : A.x + 110, 16, "adjacency list (neighbors)", { c: "is-strong" });
       if (s) L.push({ k: "now", t: "area", x: X(s - 1) - A.p / 2, y: A.y, w: A.p, h: foot - A.y, r: 4, c: "is-cur is-soft", o: 0.55, g: 0 });
       COUNT.forEach((c, v) => {
         const busy = s > 0 && s <= c;
@@ -162,7 +162,7 @@
       put("steps", A.at + A.lane / 2 + 3, foot + 16, "step", { a: "end", c: "is-strong" });
       for (const i of [1, 5, 10, 15, 20, MOST]) put(`x${i}`, X(i - 1), foot + 16, String(i), { a: "middle", c: i === s ? "is-num" : "is-tick", f: 13 });
       const done = sum(COUNT.map((c) => Math.min(c, s)));
-      show([["step", `${s} of ${MOST}`], ["active lanes", `${s ? COUNT.filter((c) => c >= s).length : 0} of ${N}`], ["mean lane utilisation", s ? percent(done / (N * s)) : "\u2013"]]);
+      show([["step", `${s} of ${MOST}`], ["active lanes", `${s ? COUNT.filter((c) => c >= s).length : 0} of ${N}`], ["mean lane utilization", s ? percent(done / (N * s)) : "\u2013"]]);
       ui.setCaption(say(f));
     }
     // An edge has the same key in both views, so it flies from one to the other.
@@ -215,7 +215,7 @@
     }
     function say(f) {
       if (f.view === "nodes") return f.s === 0 ? "Each node gets its own thread to scan its adjacency list; nodes 2 and 7 have degree 0."
-        : f.s < 5 ? "Lanes march through their adjacency lists in lockstep, one neighbour per step."
+        : f.s < 5 ? "Lanes march through their adjacency lists in lockstep, one neighbor per step."
         : f.s < MOST ? "Only thread 5 remains active; every other lane in the warp sits idle waiting for its high-degree list to finish."
         : `Warp execution time is dictated by the longest adjacency list. Across all steps, **only ${percent(M / (N * MOST))}** of lane-steps did useful work.`;
       const n = over != null ? over : EDGE, { looks, at: v } = ownerOf(FIRST, n, 0, N);
@@ -324,7 +324,7 @@
       const pull = way === "pull", mine = runs[way], other = runs[pull ? "push" : "pull"], r = mine.rounds[f.i];
       if (f.part === 2 && !r.changed) return `No distance changed in the final round, so the host terminates the loop. Only **${mine.busy} of ${N * mine.rounds.length} launched threads** did work, inspecting ${mine.edges} edges (versus ${other.edges} with ${pull ? "push" : "pull"}).`;
       if (f.i === 0 && f.part === 1) return pull ? `Round 0 launches one thread per node. In pull mode, every unvisited node—all except node ${start}—actively scans for a frontier parent.` : `Round 0 launches one thread per node. Each checks its own distance, and only thread ${start} matches level 0.`;
-      if (f.i === 0) return pull ? "Each active thread scans its neighbours sequentially and stops early as soon as it finds one at distance 0 (green)." : "The active thread inspects all outgoing neighbours, assigning distance 1 to every unvisited one (green).";
+      if (f.i === 0) return pull ? "Each active thread scans its neighbors sequentially and stops early as soon as it finds one at distance 0 (green)." : "The active thread inspects all outgoing neighbors, assigning distance 1 to every unvisited one (green).";
       if (!r.busy.length) return `Every reachable node now has a distance; all ${N} threads in this final verification round exit immediately.`;
       return pull ? `Subsequent rounds repeat the same pattern: all ${N} threads launch each round, though fewer nodes remain unvisited.` : `Subsequent rounds repeat the same pattern: all ${N} threads launch each round even when the active frontier is small.`;
     }
@@ -434,7 +434,7 @@
       if (!small) L.push({ k: "time-a", t: "line", x: 18, y: Y(0) - C.h / 2, x2: 18, y2: Y(3) + C.h / 2 - 2, head: 7, c: "is-limb", w: 1.4 });
       rows.slice(0, f.i).forEach((row, r) => ["A", "B"].forEach((t) => {
         const q = row[t], x = C.x[t], here = r === f.i - 1, face = t === "A" ? 1 : -1, edge = x + face * (C.w / 2);
-        if (!q) { if (row.wait === t) { L.push({ k: `c${t}${r}`, t: "cell", x, y: Y(r), w: C.w, h: C.h, r: 8, c: "is-ghost", g: 0 }); put(`p${t}${r}`, x - C.w / 2 + 11, Y(r), "waits (serialised)", { f: small ? C.f : 13.5 }); } return; }
+        if (!q) { if (row.wait === t) { L.push({ k: `c${t}${r}`, t: "cell", x, y: Y(r), w: C.w, h: C.h, r: 8, c: "is-ghost", g: 0 }); put(`p${t}${r}`, x - C.w / 2 + 11, Y(r), "waits (serialized)", { f: small ? C.f : 13.5 }); } return; }
         const tall = small && q.what === "swap", asks = q.what === "load" || q.what === "swap", bad = q.what === "append" && queue.length > 1 && here, atomic = q.what === "swap";
         L.push({ k: `c${t}${r}`, t: "cell", x, y: Y(r), w: C.w, h: C.h + (tall ? 8 : 0), r: 8, c: bad ? "is-bad" : here ? (atomic ? "is-c0" : "is-cur") : "", g: here ? 0.18 : 0, z: here ? 0.6 : 0.2, start: [x - face * 26, Y(r)] });
         put(`p${t}${r}`, x - C.w / 2 + 11, Y(r) - (tall ? 8 : 0), NAME[q.what], { f: C.f, c: here ? "is-strong" : "", start: [x - C.w / 2 + 11 - face * 26, Y(r) - (tall ? 8 : 0)] });
@@ -458,15 +458,15 @@
       ui.setCaption(say(f));
     }
     function say(f) {
-      if (f.map) return f.i === 0 ? "Two copies of the same road network. Each intersection lights up while in the frontier, coloured by how many duplicate entries it accumulates."
-        : f.i < R ? (group === 1 ? "On the left, only one thread executes at a time, so every subsequent thread sees all previously written distances." : `On the left, ${group} threads load concurrently before any stores complete. Once a vertex enters the frontier twice, its neighbours are duplicated even further.`)
+      if (f.map) return f.i === 0 ? "Two copies of the same road network. Each intersection lights up while in the frontier, colored by how many duplicate entries it accumulates."
+        : f.i < R ? (group === 1 ? "On the left, only one thread executes at a time, so every subsequent thread sees all previously written distances." : `On the left, ${group} threads load concurrently before any stores complete. Once a vertex enters the frontier twice, its neighbors are duplicated even further.`)
         : group === 1 ? "With a single thread, both methods behave identically; the data race only manifests under concurrent execution." : `With plain load and store, frontiers bloat to ${comma(two.all[0][R])} total entries for just ${comma(G.n)} intersections. With compare-and-swap, every node appears **exactly once**.`;
       const { i } = f;
       if (!i) return `Threads A and B process two frontier nodes at distance ${LEVEL} and concurrently discover unvisited node ${NODE}.`;
       const row = rows[i - 1], t = row.A ? "A" : "B", last = i === rows.length, u = order === "B" ? "A" : "B", q = row[t];
       if (order === "same" && view === "store") return [`Both threads load \`dist[${NODE}]\` concurrently and observe that node ${NODE} is still unvisited.`, `Both store ${LEVEL + 1}. The duplicate write itself is benign because both write the same value.`, "Yet both threads now append node 57 to `next`. It enters the next frontier **twice**, duplicating all of its outgoing work in the following round."][i - 1];
-      if (order === "same") return i === 1 ? `Both threads issue atomic CAS on \`dist[${NODE}]\`; the memory controller serialises them. Thread A goes first, sees \`unreached\`, writes ${LEVEL + 1}, and receives \`true\`.` : `Thread B then observes ${LEVEL + 1} instead of \`unreached\`, leaves memory unchanged, and receives \`false\`—so it does **not append** node ${NODE}.`;
-      if (last) return view === "store" ? `Thread ${u} runs after thread ${t} and already sees ${LEVEL + 1}, so it skips the node. Under this interleaving, node ${NODE} enters \`next\` **once**.` : `Thread ${u} runs afterwards, observes ${LEVEL + 1}, receives \`false\`, and skips appending. Under every interleaving, node ${NODE} enters \`next\` **once**.`;
+      if (order === "same") return i === 1 ? `Both threads issue atomic CAS on \`dist[${NODE}]\`; the memory controller serializes them. Thread A goes first, sees \`unreached\`, writes ${LEVEL + 1}, and receives \`true\`.` : `Thread B then observes ${LEVEL + 1} instead of \`unreached\`, leaves memory unchanged, and receives \`false\`—so it does **not append** node ${NODE}.`;
+      if (last) return view === "store" ? `Thread ${u} runs after thread ${t} and already sees ${LEVEL + 1}, so it skips the node. Under this interleaving, node ${NODE} enters \`next\` **once**.` : `Thread ${u} runs afterward, observes ${LEVEL + 1}, receives \`false\`, and skips appending. Under every interleaving, node ${NODE} enters \`next\` **once**.`;
       if (q.what === "load") return `Thread ${t} loads \`dist[${NODE}]\` and sees that the node is unvisited.`;
       if (q.what === "swap") return `Thread ${t} atomically compares \`dist[${NODE}]\` against \`unreached\`, swaps in ${LEVEL + 1}, and receives \`true\`.`;
       return view === "store" ? `It stores ${LEVEL + 1} and appends node ${NODE} to the next frontier.` : "Having won the CAS, it appends node 57 to the next frontier.";
@@ -577,13 +577,13 @@
     }
     function words({ r, end }) {
       const [a, b] = runs, peak = a.rounds.findIndex((l) => l.length === a.most), share = (q, g) => percent(q.most / g.n);
-      if (r === 0) return `Left: ${comma(PEOPLE.n)} vertices in a scale-free social graph (highest-degree hubs near the centre). Right: ${comma(ROADS.n)} intersections in a planar road grid. Both searches start from a single source.`;
+      if (r === 0) return `Left: ${comma(PEOPLE.n)} vertices in a scale-free social graph (highest-degree hubs near the center). Right: ${comma(ROADS.n)} intersections in a planar road grid. Both searches start from a single source.`;
       if (end) return `The road network has diameter-scale depth (${b.last} rounds), with no frontier exceeding ${plural(b.most, "intersection")}—only **${share(b, ROADS)}** of the graph.`;
       if (a.last === 0) return "This starting vertex is isolated, ending the social-network search immediately; on the right, the road frontier expands as a thin ring.";
       if (r < peak) return "Both searches advance level by level; edges on the left trace the BFS tree as hubs rapidly fan out.";
       if (r === peak) return `By round ${r}, the social-network frontier spans **${share(a, PEOPLE)}** of the entire graph, while the road frontier holds only ${plural(b.rounds[r] ? b.rounds[r].length : 0, "intersection")}.`;
       if (r <= slow()) return "Almost all reachable vertices in the social graph are already discovered; on the road grid, the search has barely started.";
-      return `The social-network BFS finished in ${plural(a.last, "round")}. On the road grid, a thin wavefront creeps outwards one hop per round (playback accelerated).`;
+      return `The social-network BFS finished in ${plural(a.last, "round")}. On the road grid, a thin wavefront creeps outward one hop per round (playback accelerated).`;
     }
     player = film(fig, scenes(), 1000, draw, words);
     tools(ui).toggle(small ? "Right y-axis" : "Right histogram scale", [["same", small ? "shared" : "shared scale"], ["own", small ? "independent" : "independent scale"]], "same", (q) => { own = q === "own"; columns(0); player.touched = true; draw(player.frames[player.i], false); });
@@ -657,13 +657,13 @@
     function words(f) {
       const first = scan(count), n = total(), { looks, at: owner } = ownerOf(first, chosen, 0, count.length), now = f.stage === "look" ? looks[f.k - 1] : null;
       const empty = count.map((c, i) => (c ? null : i)).filter((i) => i != null), v = NODES[owner];
-      if (f.stage === "nodes") return "This frontier contains four vertices whose degrees vary widely (shown as coloured edge blocks).";
+      if (f.stage === "nodes") return "This frontier contains four vertices whose degrees vary widely (shown as colored edge blocks).";
       if (f.stage === "counts") return "First we record each frontier vertex's outgoing degree.";
       if (f.stage === "scan") return `An exclusive prefix sum (scan) converts degrees into starting offsets in the flattened edge list; the total number of frontier edges is ${n}.`;
       if (f.stage === "threads") return n > 1 ? `We launch ${n} threads—one per frontier edge. Each thread must map its global edge index back to an owning vertex and local offset.` : n ? "With a single frontier edge we launch one thread, which maps its edge index back to its owning vertex." : "The frontier has no outgoing edges, so no threads need to be launched.";
       if (now) { const x = first[now.middle], a = now.left ? now.middle : now.low, b = now.left ? now.high : now.middle, one = b - a === 1; return now.left ? `Thread ${chosen} probes index ${now.middle} of the scan: ${x} ≤ ${chosen}${one ? ", leaving no entry beyond it—found the owner." : ", so the owning vertex lies at this index or to the right."}` : `Index ${now.middle} holds ${x} > ${chosen}, so the owner lies strictly to the left${one ? `, narrowing the answer to index ${a}` : ""}.`; }
       const same = owner > 0 && first[owner - 1] === first[owner], tail = same ? ` Index ${owner - 1} shares the same offset because node ${NODES[owner - 1]} has degree 0.` : "";
-      if (f.stage === "found") return `Edge ${chosen} belongs to **node ${v}**, whose edges start at offset ${first[owner]}. Subtracting gives ${nb(`${chosen} \u2212 ${first[owner]} = ${chosen - first[owner]}`)}, so thread ${chosen} handles local neighbour ${chosen - first[owner]}.`;
+      if (f.stage === "found") return `Edge ${chosen} belongs to **node ${v}**, whose edges start at offset ${first[owner]}. Subtracting gives ${nb(`${chosen} \u2212 ${first[owner]} = ${chosen - first[owner]}`)}, so thread ${chosen} handles local neighbor ${chosen - first[owner]}.`;
       if (same) return `Thread ${chosen} maps to node ${v}.${tail} Taking the last offset ≤ ${chosen} automatically skips zero-degree vertices.`;
       return `Every thread searches in parallel and claims **exactly one edge**. ${empty.length ? `Zero-degree node ${NODES[empty[0]]} receives no thread.` : "High-degree vertices no longer cause warp load imbalance."}`;
     }
@@ -692,7 +692,7 @@
     })();
     const BIG = { all: 31401974, size: [1, 137, 133201, 494855, 17643, 71], push: [137, 358848, 26245417, 4778111, 19000, 71], pull: [31043126, 10180974, 567602, 18148, 461, 390] };
     let view = "small", start = 47, mode = "best", player = null, S = null, ways = { small: [], big: [] };
-    const ui = frame(fig, { title: "Direction-optimising BFS (push vs pull)", tabs: [["small", "60 people"], ["big", small0() ? "1 million" : "1 million people"]], tab: view, onTab: (v) => { view = v; all.set(mode = "best"); choose("best"); change(player, scenes()); } });
+    const ui = frame(fig, { title: "Direction-optimizing BFS (push vs pull)", tabs: [["small", "60 people"], ["big", small0() ? "1 million" : "1 million people"]], tab: view, onTab: (v) => { view = v; all.set(mode = "best"); choose("best"); change(player, scenes()); } });
     function small0() { return narrow(fig); }
     const small = narrow(fig), W = small ? 430 : 860, H = small ? 452 : 424, board = new Board(ui, W, H), show = facts(ui.stage), C = small ? { x: 215, y: 172, r: 164 } : { x: 214, y: 210, r: 200 };
 
@@ -761,11 +761,11 @@
     }
     const say = (f) => (view === "small" ? words : wordsBig)(f, table(), ways[view]);
     function words(f, T, way) {
-      if (f.r < 0) return "BFS starts at the centre, with vertices arranged in concentric rings by distance. The table compares how many edges push and pull inspect in each round.";
+      if (f.r < 0) return "BFS starts at the center, with vertices arranged in concentric rings by distance. The table compares how many edges push and pull inspect in each round.";
       if (f.r === T.length) { const now = sum(T.map((t, i) => cost(t, way[i]))), least = sum(T.map((t) => Math.min(...t))); return now === least ? `Choosing the cheaper direction each round inspects only **${now} edges**, versus ${sum(T.map((t) => t[0]))} for push-only and ${sum(T.map((t) => t[1]))} for pull-only.` : `These direction choices inspect **${now} edges** (the optimal total from this source is ${least}).`; }
       const r = S.out[f.r], list = r[way[f.r]], good = list.filter((q) => q.ok).length;
-      if (way[f.r] === "push") return !good ? "Every vertex is already visited; push still scans every outgoing edge of the final frontier, finding no new vertices (red)." : r.size === 1 ? "In push mode, the source inspects all of its neighbours; every one is unvisited (green)." : "In push mode, frontier vertices scan all outgoing edges: green edges discover unvisited vertices, while red edges hit already-visited ones.";
-      return r.left ? "In pull mode, unvisited vertices scan their neighbours and stop early at the first hit in the frontier (green)." : "No unvisited vertices remain, so pull exits with zero edge inspections.";
+      if (way[f.r] === "push") return !good ? "Every vertex is already visited; push still scans every outgoing edge of the final frontier, finding no new vertices (red)." : r.size === 1 ? "In push mode, the source inspects all of its neighbors; every one is unvisited (green)." : "In push mode, frontier vertices scan all outgoing edges: green edges discover unvisited vertices, while red edges hit already-visited ones.";
+      return r.left ? "In pull mode, unvisited vertices scan their neighbors and stop early at the first hit in the frontier (green)." : "No unvisited vertices remain, so pull exits with zero edge inspections.";
     }
 
     /* The large network. The rule of the text looks only at the column for push: it changes to pull when the frontier has more than
@@ -795,7 +795,7 @@
     function wordsBig(f, T, way) {
       if (f.r < 0) return "Edge counts for a one-million-vertex social graph on a logarithmic scale. Orange markers show the switching threshold: 1/14 of the remaining unvisited edges.";
       if (f.r === T.length) { const now = sum(T.map((t, i) => cost(t, way[i]))), least = sum(T.map((t) => Math.min(...t))); return now === least ? `Picking the cheaper direction each round inspects **${comma(now)} edges** instead of 31 million. The heuristic inspects ${comma(BIG.pull[5] - BIG.push[5])} extra by staying in pull for the final round.` : `These choices inspect **${comma(now)} edges** (the optimal total is ${comma(least)}).`; }
-      return f.r < first ? "The push edge count stays below the orange threshold, so the heuristic remains in push mode." : f.r === first ? "Push would now scan 26 million edges—well above the threshold—so the heuristic switches to **pull**." : "The heuristic stays in pull until termination; the final two rounds are tiny enough that direction barely matters.";
+      return f.r < first ? "The push edge count stays below the orange threshold, so the heuristic remains in push mode." : f.r === first ? "Push would now scan 26 million edges (well above the threshold), so the heuristic switches to **pull**." : "The heuristic stays in pull until termination; the final two rounds are tiny enough that direction barely matters.";
     }
     choose("best");
     player = film(fig, scenes(), 1000, draw, say);
@@ -876,7 +876,7 @@
       const q = R.rounds[f.i], { next, sent } = q, good = sent.filter((p) => p.good), twice = range(N).find((v) => new Set(good.filter((p) => p.w === v).map((p) => p.length)).size > 1), big = (s) => s[0].toUpperCase() + s.slice(1);
       if (!f.part) return "Search starts at source node 0 with distance 0—initially the sole vertex in the frontier.";
       if (f.end) { const top = Math.max(...R.seen), v = R.seen.indexOf(top); return `No distances improved in the final round, so the search terminates after **${R.visits} frontier visits** across ${N} nodes${top > 1 ? ` (node ${v} entered the frontier ${top === 2 ? "twice" : `${word(top)} times`})` : ""}. Thick edges trace the shortest-path tree.`; }
-      if (f.part === 1) return f.i === 0 ? "Node 0 relaxes its outgoing edges, proposing candidate distances to its neighbours (green if strictly smaller than the current distance)." : good.length ? "Every frontier vertex relaxes its outgoing edges in parallel using round-start distances; green candidates improve the target's distance." : "No candidate distance improves on an existing value.";
+      if (f.part === 1) return f.i === 0 ? "Node 0 relaxes its outgoing edges, proposing candidate distances to its neighbors (green if strictly smaller than the current distance)." : good.length ? "Every frontier vertex relaxes its outgoing edges in parallel using round-start distances; green candidates improve the target's distance." : "No candidate distance improves on an existing value.";
       const better = next.filter((v) => q.before[v] !== null), v = better[better.length - 1], come = good.filter((p) => p.w === twice).length;
       const two = twice != null ? `${word(come, true)} improving candidates arrive at node ${twice}, and the ${come === 2 ? "smaller" : "smallest"} wins. ` : "";
       return two + (better.length ? `Node ${v}'s distance drops from ${q.before[v]} to ${q.after[v]}, forcing it back into the frontier **for another round**.` : `${big(many(next))} ${next.length === 1 ? "receives a new distance and forms" : "receive new distances and form"} the next frontier.`);
@@ -964,7 +964,7 @@
     }
     function words(f) {
       const [a, b] = S, A_ = a.rounds.length, B_ = b.rounds.length;
-      if (f.r === 0) return "Both algorithms start from the same intersection. Colour encodes how many times each vertex enters the frontier (re-visits).";
+      if (f.r === 0) return "Both algorithms start from the same intersection. Color encodes how many times each vertex enters the frontier (re-visits).";
       if (f.end) return `With threshold \`delta\`, the search finishes in ${A_} rounds at ${fixed(a.visits / G.n, 2)} mean visits per node. Unbounded Bellman–Ford needs ${B_} rounds but **${fixed(b.visits / G.n, 2)} visits per node** (up to ${b.most} for a single node).`;
       if (f.r < Math.min(A_, B_) * 0.4) return "On the left, only vertices inside the current threshold contour enter the frontier; pale vertices beyond it wait until the near set settles, when the threshold advances by `delta`.";
       if (f.r < B_) return "On the right, unconstrained propagation relaxes long-hop shortcuts too late, repeatedly revisiting entire regions of the map.";
@@ -1006,7 +1006,7 @@
       put("n1", small ? A.x : A.x - 14, small ? 12 : A.one[1] - 28, "rounds", { a: small ? "start" : "end", c: "is-strong", f: 13 });
       put("n2", small ? A.x : A.x - 14, small ? 114 : A.two[1] - 34, small ? "mean visits per node" : "mean visits", { a: small ? "start" : "end", c: "is-strong", f: 13 });
       if (!small) put("n2b", A.x - 14, A.two[1] - 17, "per node", { a: "end", c: "is-strong", f: 13 });
-      put("n3", small ? A.x : A.x - 14, small ? A.base - A.high - 46 : A.base - 74, small ? "modelled runtime (ms)" : "modelled", { a: small ? "start" : "end", c: "is-strong", f: 13 });
+      put("n3", small ? A.x : A.x - 14, small ? A.base - A.high - 46 : A.base - 74, small ? "modeled runtime (ms)" : "modeled", { a: small ? "start" : "end", c: "is-strong", f: 13 });
       if (!small) put("n3b", A.x - 14, A.base - 57, "time (ms)", { a: "end", c: "is-strong", f: 13 });
       L.push({ k: "base", t: "line", x: A.x, y: A.base, x2: A.x + A.p * N, y2: A.base, c: "is-axis" });
       // The range in which the time is at most 10 % longer than the shortest one.
@@ -1031,7 +1031,7 @@
       if (f.i === 2) return `Each kernel launch incurs a fixed per-round overhead (here ${a} \u00b5s); orange bars show total launch overhead (rounds × ${a} \u00b5s).`;
       if (f.i === 3) return `Each frontier visit also consumes throughput (here ${b === 1 ? "1 billion" : `${b} billion`} visits/s); blue bars stack the visit cost on top. (Both rates are illustrative.)`;
       const best = range(N).reduce((p, i) => (time(i) < time(p) ? i : p), 0), good = range(N).filter((i) => time(i) <= 1.1 * time(best)), p = DATA[good[0]][0], q = DATA[good[good.length - 1]][0];
-      return `Under this cost model, ${DATA[best][0] ? `\`delta\` = ${comma(DATA[best][0])} minimises runtime` : "removing the limit minimises runtime"}. ${good.length > 1 ? `Across the green band (${q ? `${comma(p)} to ${comma(q)}` : `${comma(p)} upwards`}), total time stays **within 10 %** of optimal.` : "Every other setting runs more than 10 % slower."}`;
+      return `Under this cost model, ${DATA[best][0] ? `\`delta\` = ${comma(DATA[best][0])} minimizes runtime` : "removing the limit minimizes runtime"}. ${good.length > 1 ? `Across the green band (${q ? `${comma(p)} to ${comma(q)}` : `${comma(p)} upward`}), total time stays **within 10 %** of optimal.` : "Every other setting runs more than 10 % slower."}`;
     }
     player = film(fig, frames, 1000, draw, words);
     const again = () => swap(player, frames, 4);
@@ -1136,12 +1136,12 @@
       ui.setCaption(words(f));
     }
     function words(f) {
-      if (!f.k) return "Every vertex starts with a unique random label (shown by colour); label 0 is blue at the top left. Connected vertices must converge to the same component label.";
+      if (!f.k) return "Every vertex starts with a unique random label (shown by color); label 0 is blue at the top left. Connected vertices must converge to the same component label.";
       if (f.r < 2) return "On the right, one thread per edge hooks higher-numbered roots under lower-numbered ones (lines show new parent pointers), retrying on contention—completing in **a single round**.";
-      if (!f.end) return "On the left, each vertex repeatedly adopts its smallest neighbour's label, advancing only one hop per round.";
+      if (!f.end) return "On the left, each vertex repeatedly adopts its smallest neighbor's label, advancing only one hop per round.";
       const K = run.smallest.length, both = `${run.last} rounds for label propagation vs 1 for union-find`;
       if (!paths.length) return `Label propagation takes ${run.last} rounds to converge; parallel union-find finishes in **one**. Drag across either map to sever roads.`;
-      if (K === 1) return `The graph remains connected, though label 0 must detour round the cut (${both}).`;
+      if (K === 1) return `The graph remains connected, though label 0 must detour around the cut (${both}).`;
       return `The cut splits the map into ${word(K)} components, each settling on its smallest label${K === 2 ? ` (${comma(run.smallest[1])} in the second)` : ""} (${both}).`;
     }
     player = film(fig, scenes(), 1000, draw, words);
@@ -1262,7 +1262,7 @@
       });
       rows.slice(0, f.i).forEach((row, r) => ["A", "B"].forEach((t) => {
         const q = row[t], x = C.x[t], here = r === f.i - 1, face = t === "A" ? 1 : -1, inner = x + face * (C.w / 2), left = x - C.w / 2 + 11;
-        if (!q) { if (row.wait === t) { L.push({ k: `c${t}${r}`, t: "cell", x, y: Y(r), w: C.w, h: C.h, r: 7, c: "is-ghost", g: 0 }); put(`w${t}${r}`, left, Y(r), "waits (serialised)", { f: C.f - 0.5 }); } return; }
+        if (!q) { if (row.wait === t) { L.push({ k: `c${t}${r}`, t: "cell", x, y: Y(r), w: C.w, h: C.h, r: 7, c: "is-ghost", g: 0 }); put(`w${t}${r}`, left, Y(r), "waits (serialized)", { f: C.f - 0.5 }); } return; }
         const atomic = q.what === "swap", lost = q.what === "store" && view === "store" && q.old !== q.high, bad = q.bad || lost, back = atomic ? 0.55 : 0.15;
         L.push({ k: `c${t}${r}`, t: "cell", x, y: Y(r), w: C.w, h: C.h, r: 7, c: bad ? "is-bad" : here ? (atomic ? "is-c0" : "is-cur") : "", g: here ? 0.18 : 0, z: here ? 0.6 : 0.2, start: [x - face * 24, Y(r)] });
         const code = q.what === "store" || atomic;
@@ -1465,7 +1465,7 @@
       if (view === "sweep") {
         if (f.climb) return `Phase 1 runs an upward Dijkstra search along higher-rank edges and shortcuts, settling only ${run.climb.length} vertices.`;
         if (!f.k) return "The map combines local streets, main roads and motorways. On the right, vertices are grouped by contraction-hierarchy level, with the largest levels at the bottom.";
-        if (!f.end) return "Phase 2 sweeps downwards one level per round: every vertex in a level relaxes its incoming downward edges in parallel.";
+        if (!f.end) return "Phase 2 sweeps downward one level per round: every vertex in a level relaxes its incoming downward edges in parallel.";
         return `The entire single-source computation takes just **${S_} rounds**, with the final four levels holding ${comma(sum(R.rows.slice(-4).map((r) => r.length)))} of all ${comma(N)} vertices—versus ${Q} rounds for near–far search.`;
       }
       if (!f.k) return `Near–far search starts from the same source with \`delta\` = ${comma(DELTA)}. Each row on the right shows one frontier round.`;

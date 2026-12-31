@@ -319,7 +319,7 @@ for round in range(1, n):  §round
       if (f.p === "sweep") return f.round < ROUNDS ? t(`Round ${f.round} inspects every edge and **changes nothing**. Subsequent rounds would behave identically, so the algorithm can terminate early.`, `Kierros ${f.round} käy samat kaaret läpi uudestaan, eikä **mikään muutu**. Silloin mikään ei muutu myöhemminkään, joten voitaisiin lopettaa.`)
         : t(`Round ${f.round} is the final round and makes no further updates.`, `Kierroksella ${f.round} mikään ei enää muutu.`);
       if (f.p === "end") return turned ? t(`With edges in reverse order, all distances converge only after **three rounds**.`, `Kun kaaret ovat käänteisessä järjestyksessä, etäisyydet ${list(f.d)} ovat oikein vasta **kolmen kierroksen** jälkeen.`)
-        : t(`Because the edge order is favourable, every distance settles in just **one round**. Try reversing the edge order to compare.`, `Etäisyydet ovat ${list(f.d)}. Ne olivat oikein jo **yhden kierroksen** jälkeen, koska kaaret ovat hyvässä järjestyksessä.`);
+        : t(`Because the edge order is favorable, every distance settles in just **one round**. Try reversing the edge order to compare.`, `Etäisyydet ovat ${list(f.d)}. Ne olivat oikein jo **yhden kierroksen** jälkeen, koska kaaret ovat hyvässä järjestyksessä.`);
       const [a, b, w] = EDGES[f.e], A = name(a), B = name(b), d = f.d[a];
       // One text for each stretch of edges.
       const open = d < Infinity, en = turned ? (f.round === 1 ? (open ? "Only the last two edges leave node 0, yielding a **first path** to nodes 2 and 1." : "The first five edges cannot relax anything yet because their source nodes are still unreachable.")
@@ -600,7 +600,7 @@ while len(queue) > 0:
         if (f.p === "visit") {
           if (!visits++) f.en = `Two outgoing edges leave node ${V1}; we compute arrival times at both endpoints and push both pairs onto the heap.`;
           else if (f.fresh.length || !out.length) f.en = rest;
-          else { f.en = out.length > 1 ? `None of the edges from node ${V1} reach a neighbour **earlier** than already known, so nothing is pushed.` : `Via node ${V1}, water reaches node ${name(EDGES[out[0]][1])} at time ${nb(`${f.d[v]} + ${weights[out[0]]} = ${f.d[v] + weights[out[0]]}`)} — no better than the known path, so nothing is pushed.`; later = true; }
+          else { f.en = out.length > 1 ? `None of the edges from node ${V1} reach a neighbor **earlier** than already known, so nothing is pushed.` : `Via node ${V1}, water reaches node ${name(EDGES[out[0]][1])} at time ${nb(`${f.d[v]} + ${weights[out[0]]} = ${f.d[v] + weights[out[0]]}`)} — no better than the known path, so nothing is pushed.`; later = true; }
         }
       }
       return F;
@@ -677,7 +677,7 @@ while len(queue) > 0:
       ui.setCaption(sayCity(f));
     }
     function sayCity(f) {
-      return f.p === "way" ? t(`Street colour encodes travel time from the start; the **fastest route** to the target takes ${plural(Math.round(S.distance[to]), "minute", "minutes")}. Click anywhere or drag the start.`, `Kadun väri kertoo matka-ajan. **Nopein reitti** loppuun kestää ${plural(Math.round(S.distance[to]), "minuutin", "minuuttia")}. Voit osoittaa toista paikkaa tai raahata alkua.`)
+      return f.p === "way" ? t(`Street color encodes travel time from the start; the **fastest route** to the target takes ${plural(Math.round(S.distance[to]), "minute", "minutes")}. Click anywhere or drag the start.`, `Kadun väri kertoo matka-ajan. **Nopein reitti** loppuun kestää ${plural(Math.round(S.distance[to]), "minuutin", "minuuttia")}. Voit osoittaa toista paikkaa tai raahata alkua.`)
         : t("Dijkstra's algorithm settles intersections in increasing order of **travel time**, racing ahead along faster main roads.", "Haku käy keksityn kaupungin risteykset läpi **matka-ajan** mukaisessa järjestyksessä. Valo etenee pääteillä nopeammin, koska niillä pääsee kovempaa.");
     }
     const point = (x, y) => { const v = C.nearest(x, y); if (v === to || v === from) return; to = v; route(); const last = player.frames.length - 1; player.touched = true; if (player.playing) player.pause(); if (player.i !== last) player.go(last, true); else drawCity({ ...player.frames[last], quick: true }, false); };
@@ -1482,11 +1482,11 @@ for k in range(n):  §k
     }
     function sayMany(f) {
       const x = f.D[A][B], best = right[A][B], a = name(A), b = name(B), wrong = n * n - f.good;
-      if (f.p === "start") return inside ? t("With loop `k` placed innermost, the algorithm visits each pair once and tries all intermediate nodes immediately.", "Nyt silmukka `k` on sisimpänä. Ohjelma käsittelee parit yksi kerrallaan ja kokeilee kaikkia välisolmuja heti.") : t("Nodes are numbered left to right, and each matrix pixel represents a pair. Initially, only direct neighbours have finite distance.", "Solmut on numeroitu vasemmalta oikealle. Jokainen matriisin piste on yksi solmupari, ja aluksi vain naapureilla on etäisyys.");
+      if (f.p === "start") return inside ? t("With loop `k` placed innermost, the algorithm visits each pair once and tries all intermediate nodes immediately.", "Nyt silmukka `k` on sisimpänä. Ohjelma käsittelee parit yksi kerrallaan ja kokeilee kaikkia välisolmuja heti.") : t("Nodes are numbered left to right, and each matrix pixel represents a pair. Initially, only direct neighbors have finite distance.", "Solmut on numeroitu vasemmalta oikealle. Jokainen matriisin piste on yksi solmupari, ja aluksi vain naapureilla on etäisyys.");
       if (f.p === "round") return inside ? t("Finished rows inside the frame are never revisited, even though the sub-path entries they depended on may still **decrease** later.", "Kehyksen sisällä olevat rivit ovat valmiit, eikä ohjelma enää palaa niihin.") : t("Intermediate vertices must lie inside the shaded blue region; as it expands, paths **shorten**. Blue pixels are short distances, yellow are long.", "Välisolmut voivat olla vain sinisellä alueella. Kun alue kasvaa, polku **lyhenee**. Siniset pisteet ovat lähellä olevia pareja, keltaiset kaukana olevia.");
       if (!inside) return t(`All entries are now exact, and the path from ${a} to ${b} is **shortest**. Hover the matrix or drag start and target.`, `Nyt kaikki etäisyydet ovat oikein, ja polku solmusta ${a} solmuun ${b} on **lyhin**. Voit osoittaa toista kohtaa matriisissa tai raahata alkua ja loppua.`);
-      return x > best ? t(`From ${a} to ${b}, the wrong loop order yields ${digits(x)} instead of ${best}. Overall, **${comma(wrong)}** entries are too large (red) because their sub-paths were not finalised in time.`, `Etäisyys solmusta ${a} solmuun ${b} on ${best}, mutta ohjelma antaa ${digits(x)}. Liian suuria (punaiset) on **${comma(wrong)}**, koska polkujen osia ei vielä tunnettu.`)
-        : t(`Overall, **${comma(wrong)}** entries are too large (red) because their sub-paths were not finalised in time, though the pair ${a} → ${b} happens to be right.`, `**${comma(wrong)}** etäisyyttä on liian suuria (punaiset), koska polkujen osia ei vielä tunnettu. Etäisyys solmusta ${a} solmuun ${b} on oikein.`);
+      return x > best ? t(`From ${a} to ${b}, the wrong loop order yields ${digits(x)} instead of ${best}. Overall, **${comma(wrong)}** entries are too large (red) because their sub-paths were not finalized in time.`, `Etäisyys solmusta ${a} solmuun ${b} on ${best}, mutta ohjelma antaa ${digits(x)}. Liian suuria (punaiset) on **${comma(wrong)}**, koska polkujen osia ei vielä tunnettu.`)
+        : t(`Overall, **${comma(wrong)}** entries are too large (red) because their sub-paths were not finalized in time, though the pair ${a} → ${b} happens to be right.`, `**${comma(wrong)}** etäisyyttä on liian suuria (punaiset), koska polkujen osia ei vielä tunnettu. Etäisyys solmusta ${a} solmuun ${b} on oikein.`);
     }
 
     const make = () => (view === "few" ? steps() : rounds()), draw = (f, instant) => { clearTimeout(timer); (view === "few" ? drawFew : drawMany)(f, instant); };

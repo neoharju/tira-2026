@@ -9,15 +9,15 @@ hide: true
 
 # Model exam for Part I
 
-Here is a sample exam for Part I. The real exam also consists of five problems in the same style: solving the first three is required to pass, while problems 4 and 5 determine grades 4 and 5 (see [Points and exams]({{ '/completion/' | relative_url }}) for the full grading scheme).
+Here is a sample exam for Part I. The real exam also consists of five problems in the same style. Solving the first three is required to pass, while problems 4 and 5 determine grades 4 and 5 (see [Points and exams]({{ '/completion/' | relative_url }}) for the full grading scheme).
 
-You write your C++ solutions on paper. We grade the algorithmic logic rather than compiler-level syntax, so a missing semicolon or a slightly misremembered standard-library function name won't cost you marks, and you don't need `#include` directives.
+You write your C++ solutions on paper. We grade the algorithmic logic rather than compiler-level syntax, so a missing semicolon or a slightly misremembered standard-library function name will not cost you credit, and you do not need `#include` directives.
 
-Try working through all five problems yourself first—with pen and paper, giving yourself two hours—before reading the answers below.
+Try working through all five problems on paper first, giving yourself two hours, before reading the answers below.
 
 ## Problem 1
 
-A short implementation using loops, conditionals and a list. Required to pass the exam.
+A short implementation over two vectors. Required to pass the exam.
 
 **Example.** Write a function `mix(a, b)` that takes two lists of integers and returns a new list containing their elements alternately, starting with the first element of `a`. Once one list ends, append the remaining elements of the other.
 
@@ -42,7 +42,7 @@ std::vector<int> mix(const std::vector<int>& a, const std::vector<int>& b) {
 
 ## Problem 2
 
-An efficient single-pass algorithm: scan the list once, maintaining the right auxiliary state in variables or a hash structure along the way. Required to pass the exam.
+A single-pass algorithm that maintains auxiliary state in scalar variables or a hash table. Required to pass the exam.
 
 **Example.** Write a function `closest_equal(numbers)` that returns the smallest distance between any two equal elements in a list, measured as the difference between their indices. If all elements are distinct, return −1. Your solution must remain fast on a list of one million elements.
 

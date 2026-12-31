@@ -211,7 +211,7 @@
       return { memory: "In a **struct of arrays (SoA)**, each channel occupies its own contiguous array. The underlying bytes are identical, but all 32 red values now sit together.",
         load: f.round ? "Green and blue reuse the same alpha register, so we don't need to reload it." : "We load 32 red values and 32 alpha values. Because both registers follow the same pixel order, every red byte already aligns with its alpha value.",
         blend: f.round ? "Green and blue reuse the same alpha register, so we don't need to reload it." : "Arithmetic starts immediately, with no shuffle required.",
-        end: "Blending 32 pixels takes just 3 rounds and zero shuffles—a loop simple enough for the compiler to auto-vectorise." }[f.step];
+        end: "Blending 32 pixels takes just 3 rounds and zero shuffles—a loop simple enough for the compiler to auto-vectorize." }[f.step];
     }
     let layout = null;
     const player = new Player(fig, { frames: F, interval: 1100, say: (f) => say(f, f.key === "aos"), apply: (f, i, instant) => draw(f, instant) });
@@ -252,7 +252,7 @@
       for (let i = 0; i < lanes; i++) L.push({ k: `p${i}`, t: "cell", x: GX + seq + par / 2, y: GY + lh * i + (lh - gap) / 2, w: Math.max(1.4, par), h: lh - gap, r: Math.min(3, lh / 4, par / 3), c: "is-c5 is-f", g: 0.04, z: 0.2, ...quick });
       L.push({ k: "end", t: "line", x: GX + seq + par, y: GY - 8, x2: GX + seq + par, y2: GY + GH + 8, c: "is-ok is-line", g: 0.1, ...quick }, { k: "endn", t: "text", x: clamp(GX + seq + par, GX + 30, GX + GW - 40), y: GY + GH + 22, s: `time ${(1 - p + p / T).toFixed(3)}`, c: "is-ok is-num", f: 13, ...quick });
       board.draw(L, instant);
-      show([["threads", comma(T)], ["speedup", fast, "is-cur"], ["thread utilisation", `${((100 * s) / T).toFixed(0)}\u00a0%`]]);
+      show([["threads", comma(T)], ["speedup", fast, "is-cur"], ["thread utilization", `${((100 * s) / T).toFixed(0)}\u00a0%`]]);
       const rest = Math.round(100 * (1 - p));
       ui.setCaption(T === 1 ? `On a single thread, the serial fraction (red) takes ${rest}\u00a0% of the runtime. Drag the handle to add threads.` : `Adding threads shrinks only the parallel blue region; the serial red fraction (${rest}\u00a0% of the work) stays fixed. Speedup can therefore never exceed **${num(limit)}**, however many threads we use.`);
     }
