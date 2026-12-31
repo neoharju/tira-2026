@@ -6,7 +6,7 @@ The course has two licenses. Which one applies depends on the file:
 
 | What | Files | License |
 | --- | --- | --- |
-| **Text**: the English chapters with their code examples, the English pages, and the glossary | `_material_1` to `_material_6`, `pages`, `index.md`, `_data/glossary.yml`, `_data/course_map.yml`, `_data/schedule.yml`, `README.md`, `CORRECTIONS.md` | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| **Text**: the English chapters with their code examples, the English pages, and the glossary | `_material_1` to `_material_7`, `pages`, `index.md`, `_data/glossary.yml`, `_data/course_map.yml`, `_data/schedule.yml`, `README.md`, `CORRECTIONS.md` | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
 | **Artwork and figures**: scenes, figures and icons, together with the scripts, shaders and styles that draw them | `assets/scenes`, `assets/js` (except `ahead.js`, `boot.js` and `site.js`), `assets/css/viz.css`, `assets/img/favicon.svg`, `_includes/icons.html` | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
 | **Source code**: tasks, tests, benchmarks and grader, the site, and all tools | `cpp` and every other file | [GNU AGPL 3.0](https://www.gnu.org/licenses/agpl-3.0.html), only this version |
 
@@ -43,7 +43,7 @@ The scripts of the site load the figures. As an additional permission under sect
 - **The original course.** The Finnish chapters and pages (`_osa_1`, `_osa_2`, `fi`), the pictures in `img`, `informaatiostruktuurit.pdf`, `404.md` and `Gemfile` come from the course of Antti Laaksonen. They are here with his permission, and the licenses above don't apply to them. Please ask him if you want to use them.
 - **Parts I and II.** These chapters follow his course, and some of their short Python examples are his. The license above covers only what was added here.
 - **The logo of the University of Helsinki** (`assets/img/hy_logo.svg`, `assets/img/hy_logo_neg.svg`) belongs to the university.
-- **KaTeX** (`assets/katex`) has the [MIT License](assets/katex/LICENSE), and the **Geist** fonts (`assets/fonts`) have the [SIL Open Font License 1.1](assets/fonts/OFL-Geist.txt).
+- **Third-party vendored assets:** **KaTeX** (`assets/katex`, by Khan Academy) is licensed under the [MIT License](assets/katex/LICENSE) (also mirrored in [`LICENSES/LicenseRef-KaTeX-MIT.txt`](LICENSES/LicenseRef-KaTeX-MIT.txt) for `REUSE.toml`), and the **Geist** fonts (`assets/fonts`) are licensed under the [SIL Open Font License 1.1](assets/fonts/OFL-Geist.txt). None of the course code is MIT-licensed.
 
 ## Contributions
 

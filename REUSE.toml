@@ -16,7 +16,7 @@ SPDX-FileComment = "Additional terms under section 7 of the AGPL are in LICENSE.
 # Text.
 [[annotations]]
 path = [
-  "_material_1/**", "_material_2/**", "_material_3/**", "_material_4/**", "_material_5/**", "_material_6/**",
+  "_material_1/**", "_material_2/**", "_material_3/**", "_material_4/**", "_material_5/**", "_material_6/**", "_material_7/**",
   "pages/**", "index.md", "README.md", "CORRECTIONS.md", "LICENSE.md",
   "_data/glossary.yml", "_data/course_map.yml", "_data/schedule.yml",
 ]
@@ -54,12 +54,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "University of Helsinki"
 SPDX-License-Identifier = "LicenseRef-University-of-Helsinki-Logo"
 
-# Third-party files.
+# Third-party files (vendored libraries and fonts only; course code is AGPL-3.0-only).
 [[annotations]]
 path = "assets/katex/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2013-2020 Khan Academy and other contributors"
-SPDX-License-Identifier = "MIT"
+SPDX-License-Identifier = "LicenseRef-KaTeX-MIT"
+SPDX-FileComment = "Vendored KaTeX math renderer only; see assets/katex/LICENSE."
 
 [[annotations]]
 path = "assets/fonts/**"
